@@ -133,6 +133,8 @@ fn moving_into_a_list_keeps_its_order_and_adds_no_duplicate() {
     assert_eq!(data.bom_alternates_of("mpn:NEW"), [ALT2, ALT]);
     assert!(data.bom_alternates_of("mpn:OLD").is_empty());
     assert_eq!(data.bom_alternates.len(), 1);
+}
+
 fn cell(mpn: &str, distributor: &str) -> signex_types::project::BomFixedCell {
     signex_types::project::BomFixedCell {
         mpn: mpn.into(),
