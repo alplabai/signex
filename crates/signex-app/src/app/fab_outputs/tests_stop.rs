@@ -141,7 +141,7 @@ fn the_step_watch_sends_its_runs_percent_and_hears_stop() {
     watch.progressed(BuildStage::Body, 10, 10);
     watch.progressed(BuildStage::StepFaces, 40, 40);
     let mut sent = Vec::new();
-    while let Ok(Some(message)) = receiver.try_next() {
+    while let Ok(message) = receiver.try_recv() {
         sent.push(message);
     }
     let percents: Vec<_> = sent
@@ -184,7 +184,7 @@ fn the_jobs_step_model_reports_its_progress_through_the_watch() {
     let (job, mut receiver) = watched(dir.path(), &folder, &StopFlag::default());
     run_generate(job).expect("written");
     let mut percents = Vec::new();
-    while let Ok(Some(message)) = receiver.try_next() {
+    while let Ok(message) = receiver.try_recv() {
         if let Message::Pcb(PcbMsg::FabOutputs(FabOutputsMsg::Progressed {
             generation: 7,
             percent,
