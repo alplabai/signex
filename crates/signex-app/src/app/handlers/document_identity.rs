@@ -58,6 +58,8 @@ impl Signex {
         self.document_view.drafts.rekey(old_path, new_path);
         self.rekey_zone_drafts(old_path, new_path);
         self.rekey_note_drafts(old_path, new_path);
+        // The channel the sheet shows goes with it (#2737).
+        self.document_state.rekey_channel_view(old_path, new_path);
         self.rekey_timing_drafts(old_path, new_path);
         // So do a power rail rename waiting on its reads and a drawing value
         // still being typed: left at the old path, the rename would be refused
