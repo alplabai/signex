@@ -242,10 +242,18 @@ pub fn via_layers(via: &Via) -> u32 {
     }
 }
 
-/// A via's copper per group of the layers it reaches that share one
-/// diameter (#2401): one piece, its [`via_shape`], for a via without
-/// per-layer sizes. The layers are a [`layer_bit`] mask.
+/// The copper a via has: its [`via_pieces_full`] without the rings
+/// Remove Unused Pad Shapes took off (#3499). The barrel stays; a piece
+/// left on no layer is dropped.
 pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
+    Ok(without_removed(via_pieces_full(via)?, &via.removed_rings))
+}
+
+/// A via's copper per group of the layers it reaches that share one
+/// diameter (#2401), every ring included: one piece, its [`via_shape`], for
+/// a via without per-layer sizes. The layers are a [`layer_bit`] mask.
+/// Whether a removed ring is still used reads these (#3499).
+pub fn via_pieces_full(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
     let layers = via_layers(via);
     if via.layer_sizes.is_none() {
         return Ok(vec![(layers, via_shape(via)?)]);
@@ -266,10 +274,35 @@ pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
     Ok(pieces)
 }
 
-/// A pad's copper per group of the layers it reaches that share one size
-/// (#2401): one piece, its [`pad_shape`], for a pad without per-layer
-/// sizes. The layers are a [`layer_bit`] mask.
+/// The copper a pad has: its [`pad_pieces_full`] without the rings Remove
+/// Unused Pad Shapes took off (#3499).
 pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
+    Ok(without_removed(
+        pad_pieces_full(footprint, pad)?,
+        &pad.removed_rings,
+    ))
+}
+
+/// `pieces` with the layers `removed` names taken off each; a piece left
+/// on no layer is dropped.
+fn without_removed(pieces: Vec<(u32, Shape)>, removed: &[String]) -> Vec<(u32, Shape)> {
+    let removed = layer_mask(removed.iter().map(String::as_str));
+    if removed == 0 {
+        return pieces;
+    }
+    pieces
+        .into_iter()
+        .filter_map(|(mask, shape)| {
+            let kept = mask & !removed;
+            (kept != 0).then_some((kept, shape))
+        })
+        .collect()
+}
+
+/// A pad's copper per group of the layers it reaches that share one size
+/// (#2401), every ring included: one piece, its [`pad_shape`], for a pad
+/// without per-layer sizes. The layers are a [`layer_bit`] mask.
+pub fn pad_pieces_full(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
     let layers = pad_layers(footprint, pad);
     if pad.layer_sizes.is_none() {
         return Ok(vec![(layers, pad_shape(footprint, pad)?)]);
@@ -362,6 +395,10 @@ pub fn net_at(board: &PcbBoard, at: PointNm, layers: u32) -> Option<u32> {
         .find(|item| item.layers & layers != 0 && item.shape.contains(at, 0))
         .map(|item| item.net)
 }
+
+#[cfg(test)]
+#[path = "copper_rings_tests.rs"]
+mod rings_tests;
 
 #[cfg(test)]
 mod tests {
