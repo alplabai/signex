@@ -44,6 +44,8 @@ mod tests_draft_quit;
 #[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]
+mod tests_lanes_scope;
+#[cfg(test)]
 mod tests_place;
 #[cfg(test)]
 mod tests_window;

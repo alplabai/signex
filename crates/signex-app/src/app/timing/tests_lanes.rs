@@ -113,7 +113,7 @@ fn undo(app: &mut Signex) {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 }
 
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands");
     if let Some((outcome, _task)) = app.run_query(&command, &args) {
@@ -122,7 +122,7 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     app.run_operands_settled(&command, &args).0
 }
 
-fn answered(outcome: CommandOutcome) -> serde_json::Value {
+pub(super) fn answered(outcome: CommandOutcome) -> serde_json::Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
