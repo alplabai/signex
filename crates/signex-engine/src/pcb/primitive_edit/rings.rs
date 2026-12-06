@@ -67,10 +67,10 @@ pub fn rings_of(board: &PcbBoard, item: RingItem) -> Option<&Vec<String>> {
 }
 
 /// Set each item's list. Refused whole, before any write, for an item gone
-/// or named twice, or a list that names a token that is not copper, a layer
-/// twice, a layer the item does not span, or a layer the board does not
-/// have that the item's list does not hold already (a layer a stack edit
-/// took off may stay listed, so a later edit of the list is not refused).
+/// or named twice, a list that names a token that is not copper or a layer
+/// twice, or a layer the list does not hold already that the item does not
+/// span or the board does not have. A stale layer the list holds (outside
+/// the span, or one a stack edit took off) may stay, as the file keeps it.
 pub(in crate::pcb) fn set(
     board: &mut PcbBoard,
     sets: Vec<RingSet>,
@@ -83,12 +83,13 @@ pub(in crate::pcb) fn set(
             return Err(BoardCommandError::DuplicateItem(id));
         }
         let span = span_of(board, set.item).ok_or_else(|| not_found(set.item))?;
-        if let Some(fault) = removed_rings_fault(&set.rings, span) {
+        if let Some(fault) = removed_rings_fault(&set.rings) {
             return Err(BoardCommandError::RemovedRings(fault));
         }
         let held = rings_of(board, set.item).map_or_else(Vec::new, |r| ring_layers(r));
-        let missing = (set.rings.iter().zip(ring_layers(&set.rings)))
-            .find(|(_, layer)| !copper.contains(layer) && !held.contains(layer));
+        let missing = (set.rings.iter().zip(ring_layers(&set.rings))).find(|(_, layer)| {
+            !held.contains(layer) && !(copper.contains(layer) && span.contains(*layer))
+        });
         if let Some((token, _)) = missing {
             return Err(BoardCommandError::RemovedRings(
                 RemovedRingsFault::OutsideSpan(token.clone()),
@@ -116,6 +117,64 @@ pub(in crate::pcb) fn set(
             items,
         },
     })
+}
+
+/// Every via and pad of `board` as a ring item.
+fn ring_items(board: &PcbBoard) -> Vec<RingItem> {
+    let vias = board.vias.iter().map(|v| RingItem::Via(v.uuid));
+    let pads = board.footprints.iter().flat_map(|f| {
+        f.pads.iter().map(|p| RingItem::Pad {
+            footprint: f.uuid,
+            pad: p.uuid,
+        })
+    });
+    let free = board.free.pads.iter().map(|p| RingItem::FreePad(p.uuid));
+    vias.chain(pads).chain(free).collect()
+}
+
+/// A stack edit that takes the copper layers `removed` off (#3499): drop
+/// their tokens from every list. The lists it changed, as they were, so the
+/// stack's inverse puts them back in the same undo step.
+pub(in crate::pcb) fn drop_layers(board: &mut PcbBoard, removed: &[String]) -> Vec<RingSet> {
+    let mut held = Vec::new();
+    if removed.is_empty() {
+        return held;
+    }
+    for item in ring_items(board) {
+        let Some(list) = slot(board, item) else {
+            continue;
+        };
+        if !list.iter().any(|token| removed.contains(token)) {
+            continue;
+        }
+        let kept: Vec<String> = (list.iter())
+            .filter(|token| !removed.contains(*token))
+            .cloned()
+            .collect();
+        let old = std::mem::replace(list, kept);
+        held.push(RingSet { item, rings: old });
+    }
+    held
+}
+
+/// What each item `held` names lists now.
+pub(in crate::pcb) fn current_lists(board: &PcbBoard, held: &[RingSet]) -> Vec<RingSet> {
+    held.iter()
+        .map(|set| RingSet {
+            item: set.item,
+            rings: rings_of(board, set.item).cloned().unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// Give each item `held` names its list; the values were on the board
+/// before, so nothing is checked.
+pub(in crate::pcb) fn put_lists(board: &mut PcbBoard, held: Vec<RingSet>) {
+    for set in held {
+        if let Some(list) = slot(board, set.item) {
+            *list = set.rings;
+        }
+    }
 }
 
 fn not_found(item: RingItem) -> BoardCommandError {

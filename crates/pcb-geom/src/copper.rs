@@ -248,7 +248,8 @@ pub fn via_layers(via: &Via) -> u32 {
 /// a disc of the drill's size, so a pour or a clearance check still keeps
 /// clear of the hole there.
 pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
-    let removed = layer_mask(via.removed_rings.iter().map(String::as_str)) & via_layers(via);
+    // A stale token (outside the span) takes no effect.
+    let removed = bits(via.effective_rings()) & via_layers(via);
     let pieces = via_pieces_full(via)?;
     if removed == 0 {
         return Ok(pieces);
@@ -288,8 +289,9 @@ pub fn via_pieces_full(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
 /// ring Remove Unused Pad Shapes took off (#3499) only the plated barrel:
 /// its slot, or a disc of the drill's size.
 pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
-    let removed =
-        layer_mask(pad.removed_rings.iter().map(String::as_str)) & pad_layers(footprint, pad);
+    // A stale token, or any token on a surface or unplated pad, takes no
+    // effect.
+    let removed = bits(pad.effective_rings()) & pad_layers(footprint, pad);
     let pieces = pad_pieces_full(footprint, pad)?;
     if removed == 0 {
         return Ok(pieces);
@@ -304,6 +306,13 @@ pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>,
         }
     };
     Ok(with_barrel(pieces, removed, barrel))
+}
+
+/// The [`layer_bit`] mask of `layers`.
+fn bits(layers: Vec<CopperLayer>) -> u32 {
+    layers
+        .into_iter()
+        .fold(0, |mask, layer| mask | 1 << layer_bit(layer))
 }
 
 /// `pieces` with the layers of the [`layer_bit`] mask `removed` taken off

@@ -4,39 +4,37 @@
 //! written only when some item has a ring removed and an empty cell is
 //! none, so a board without one re-saves unchanged; such a board needs
 //! `snxpcb/1.21`. A free pad keeps the same text in its `removed_rings`
-//! key. A cell [`removed_rings_fault`] refuses is a load error: read as no
-//! list it would put back copper the user removed.
+//! key. A malformed cell ([`removed_rings_fault`]) is a load error: read as
+//! no list it would put back copper the user removed. A copper token outside
+//! the item's span or the board's stack is stale: it loads and saves as it
+//! is and takes no effect.
 
 use super::FormatError;
 use super::UnknownColumns;
 use super::pcb_rows::row_field_error;
 use super::units::NonFiniteField;
-use crate::pcb_pad_rings::{RingSpan, removed_rings_fault};
+use crate::pcb_pad_rings::removed_rings_fault;
 
 pub(in crate::format) const REMOVED_RINGS_COLUMN: &str = "removed_rings";
 
-/// The cell of `rings` on an item of `span`; `None` for no removed ring. A
-/// list the reader would refuse is not written, so the board can always
-/// reopen.
+/// The cell of `rings`; `None` for no removed ring. A list the reader would
+/// refuse is not written, so the board can always reopen.
 pub(in crate::format) fn removed_rings_cell(
     rings: &[String],
-    span: RingSpan,
 ) -> Result<Option<String>, NonFiniteField> {
     if rings.is_empty() {
         return Ok(None);
     }
-    if removed_rings_fault(rings, span).is_some() {
+    if removed_rings_fault(rings).is_some() {
         return Err(NonFiniteField(REMOVED_RINGS_COLUMN));
     }
     Ok(Some(rings.join(";")))
 }
 
-/// A cell as the removed rings of an item of `span`; an empty or absent
-/// cell is none. Any other cell must name distinct copper layers inside the
-/// span, or the load fails naming the row.
+/// A cell as removed rings; an empty or absent cell is none. Any other cell
+/// must name distinct copper layer tokens, or the load fails naming the row.
 pub(in crate::format) fn read_removed_rings(
     cell: Option<&str>,
-    span: RingSpan,
     block: &str,
     row: usize,
 ) -> Result<Vec<String>, FormatError> {
@@ -44,16 +42,14 @@ pub(in crate::format) fn read_removed_rings(
         return Ok(Vec::new());
     };
     let rings: Vec<String> = text.split(';').map(str::to_string).collect();
-    match removed_rings_fault(&rings, span) {
+    match removed_rings_fault(&rings) {
         None => Ok(rings),
         Some(fault) => Err(row_field_error(
             block,
             row,
             REMOVED_RINGS_COLUMN,
             text,
-            &format!(
-                "{fault}: removed rings are distinct copper layers the item spans, joined by ;"
-            ),
+            &format!("{fault}: removed rings are distinct copper layers, joined by ;"),
         )),
     }
 }
@@ -61,9 +57,8 @@ pub(in crate::format) fn read_removed_rings(
 pub(in crate::format) fn with_removed_rings_cell(
     mut columns: UnknownColumns,
     rings: &[String],
-    span: RingSpan,
 ) -> Result<UnknownColumns, NonFiniteField> {
-    if let Some(cell) = removed_rings_cell(rings, span)? {
+    if let Some(cell) = removed_rings_cell(rings)? {
         columns.set(REMOVED_RINGS_COLUMN, cell);
     }
     Ok(columns)
@@ -71,10 +66,9 @@ pub(in crate::format) fn with_removed_rings_cell(
 
 pub(in crate::format) fn take_removed_rings_cell(
     columns: &mut UnknownColumns,
-    span: RingSpan,
     block: &str,
     row: usize,
 ) -> Result<Vec<String>, FormatError> {
     let cell = columns.take(REMOVED_RINGS_COLUMN);
-    read_removed_rings(cell.as_deref(), span, block, row)
+    read_removed_rings(cell.as_deref(), block, row)
 }
