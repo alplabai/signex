@@ -16,7 +16,7 @@ use signex_types::pcb_via_protection::{PlugSide, ViaFill};
 use uuid::Uuid;
 
 use super::via_stack;
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::app_workspace;
 use crate::panels::pcb_primitive_properties::PcbPrimitiveFacts;
 use crate::panels::pcb_primitive_properties::rows::Look;
 
