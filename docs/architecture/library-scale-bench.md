@@ -87,7 +87,7 @@ it is a full scan with a miss.
   then `LibraryState::sync_view_caches`: the calls the app makes when it opens a
   library, and the first update after it.
 - **Search.** `sync_view_caches` after setting the Components panel's filter
-  string: `PanelQuery::parse` over the cached `SearchKeys` of every row, the
+  string: `SearchQuery::parse` over the cached `SearchKeys` of every row, the
   panel's own code (`panels/components_panel/query.rs`,
   `library/state/panel_rows.rs`), not a reimplementation. The cache is warm, as
   it is while typing.

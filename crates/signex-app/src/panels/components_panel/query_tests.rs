@@ -1,4 +1,5 @@
-//! The Components panel's search display (mockup row 52): its list, summary and header. The word parser's tests are `library/search_words_tests.rs`.
+//! The Components panel's search display (mockup row 52): its list, summary
+//! and header. The word parser's tests are `library/search_words_tests.rs`.
 
 use std::path::Path;
 

@@ -2,7 +2,7 @@
 //! (the project and board it updates, where the list is in its life, and the
 //! list itself), the dialog's own state around it, and the run's.
 
-use std::ops::{Deref, DerefMut};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -87,7 +87,8 @@ pub(crate) struct UpdatePcbRun {
 }
 
 /// The Update PCB dialog, while open: the shared core, which it reaches
-/// through `Deref`, and what only a person's dialog has.
+/// through a read-only `Deref` (writes name `core`), and what only a
+/// person's dialog has.
 #[derive(Debug, Clone)]
 pub struct UpdatePcbState {
     pub(crate) core: UpdatePcbCore,
@@ -102,12 +103,6 @@ impl Deref for UpdatePcbState {
 
     fn deref(&self) -> &UpdatePcbCore {
         &self.core
-    }
-}
-
-impl DerefMut for UpdatePcbState {
-    fn deref_mut(&mut self) -> &mut UpdatePcbCore {
-        &mut self.core
     }
 }
 

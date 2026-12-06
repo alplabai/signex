@@ -121,9 +121,12 @@ impl Signex {
         )
     }
 
-    /// The state in progress ends: the run's goes, else the dialog's.
-    pub(super) fn end_update_pcb(&mut self) {
-        if self.agent.update_pcb_run.take().is_none() {
+    /// Execute ends what it served: the run's state for a run from operands,
+    /// else the dialog's.
+    pub(super) fn end_update_pcb_for(&mut self, from_operands: bool) {
+        if from_operands {
+            self.drop_update_pcb_run();
+        } else {
             self.ui_state.update_pcb = None;
         }
     }

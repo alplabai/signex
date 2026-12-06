@@ -172,7 +172,7 @@ impl Signex {
                 self.refuse_execute(why);
                 return Task::none();
             }
-            self.end_update_pcb();
+            self.end_update_pcb_for(from_operands);
             return Task::none();
         }
         if let Some(why) = self.update_pcb_execute_block() {
@@ -207,7 +207,7 @@ impl Signex {
                 {
                     crate::diagnostics::log_warning(why);
                 }
-                self.end_update_pcb();
+                self.end_update_pcb_for(from_operands);
                 crate::diagnostics::log_info(
                     t!(
                         self.ui_state.i18n,
@@ -422,7 +422,7 @@ impl Signex {
             Ok(task) => task,
             Err(why) => {
                 if let Some(state) = self.ui_state.update_pcb.as_mut() {
-                    state.phase = Phase::Failed(why);
+                    state.core.phase = Phase::Failed(why);
                 }
                 Task::none()
             }

@@ -31,8 +31,8 @@ impl Signex {
                 if let Some(state) = self.ui_state.update_pcb.as_mut()
                     && state.job == job
                 {
-                    state.list = Some(Arc::unwrap_or_clone(list));
-                    state.phase = Phase::Ready;
+                    state.core.list = Some(Arc::unwrap_or_clone(list));
+                    state.core.phase = Phase::Ready;
                 }
                 Task::none()
             }

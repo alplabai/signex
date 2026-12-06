@@ -66,7 +66,12 @@ fn matches(row: &ComponentRow, query: &str) -> bool {
 #[test]
 fn the_module_source_has_no_window_toolkit_and_no_panel_import() {
     let source = include_str!("search_words.rs");
-    assert!(!source.contains("iced"), "search_words names the toolkit");
+    for toolkit in ["iced::", "use iced", "signex_widgets"] {
+        assert!(
+            !source.contains(toolkit),
+            "search_words names the toolkit: {toolkit}"
+        );
+    }
     assert!(
         !source.contains("crate::panels"),
         "search_words reaches into the panel module"
