@@ -121,4 +121,6 @@ fn is_zero(n: &usize) -> bool {
 }
 
 #[cfg(test)]
+mod pad_rings_tests;
+#[cfg(test)]
 mod tests;
