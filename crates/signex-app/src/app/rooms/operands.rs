@@ -13,10 +13,10 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::rooms::{
     PlanShape, RoomOptions, SheetMembers, arrange_room, plan_rooms_from_sheets,
 };
-use signex_i18n::{Translatable, ids, t};
+use signex_i18n::{Translatable, ids};
 use signex_types::format::mm_as_stored_nm;
 use signex_types::object_id::UuidV7Ids;
-use signex_types::pcb::room::{next_room_name, palette_colour};
+use signex_types::pcb::room::{PLACED_ROOM_PREFIX, next_room_name, palette_colour};
 use signex_types::pcb::{PcbBoard, Point, Room, RoomLayer, RoomOutline, RoomSource};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
@@ -176,11 +176,10 @@ pub(crate) fn place_room_by_operands(app: &mut Signex, args: &CommandArgs) -> Ra
         Ok(path) => path,
         Err(why) => return refused_why(why),
     };
-    let prefix = t!(app.ui_state.i18n, ids::ROOMS_DEFAULT_NAME).into_string();
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused_why("the board is not open");
     };
-    let room = match room_of(board, args, &prefix) {
+    let room = match room_of(board, args, PLACED_ROOM_PREFIX) {
         Ok(room) => room,
         Err(reason) => return refused(reason),
     };
