@@ -107,4 +107,5 @@ define_ids! {
     BOM_STUDIO_EXPORT_NOT_MADE = "bom-studio-export-not-made";
     BOM_STUDIO_SNAPSHOT_NOT_SAVED = "bom-studio-snapshot-not-saved";
     BOM_STUDIO_SNAPSHOT_NOT_OPENED = "bom-studio-snapshot-not-opened";
+    BOM_STUDIO_EXPORT_UNRESOLVED = "bom-studio-export-unresolved";
 }

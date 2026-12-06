@@ -4,6 +4,7 @@
 //! tab a `.snxbom` opens. See docs/BOM_STUDIO.md, "Export and .snxbom", and
 //! docs/BOM_SNAPSHOT.md.
 
+mod approved;
 mod column_ids;
 mod money;
 mod msg;
@@ -27,6 +28,8 @@ pub use state::{Alternates, ExportState, SnapshotMeta};
 pub(super) use update::refused_on_snapshot;
 pub(super) use view::export_button;
 
+#[cfg(test)]
+mod tests_approved;
 #[cfg(test)]
 mod tests_flow;
 #[cfg(test)]

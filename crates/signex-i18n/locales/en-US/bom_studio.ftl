@@ -140,3 +140,8 @@ bom-studio-export-not-made = The BOM was not exported: { $why }
 bom-studio-snapshot-not-saved = The BOM snapshot was not saved: { $why }
 # $file is the full path, $why the typed reason.
 bom-studio-snapshot-not-opened = The BOM snapshot { $file } was not opened: { $why }
+# $count is how many approved MPNs were not found in an open library.
+bom-studio-export-unresolved = { $count ->
+    [one] One approved MPN is in no open library, so its row key stands in its place.
+   *[other] { $count } approved MPNs are in no open library, so their row keys stand in their place.
+}

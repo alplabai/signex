@@ -13,7 +13,8 @@ const BOM: &str = "\u{feff}";
 /// The CSV text of the tab's current view.
 fn csv_of(alternates: Alternates) -> String {
     let (app, id) = shown();
-    let sheet = sheet_of(&app.ui_state.i18n, tab(&app, id), alternates).expect("a model");
+    let book = Default::default();
+    let sheet = sheet_of(&app.ui_state.i18n, tab(&app, id), alternates, &book).expect("a model");
     String::from_utf8(sheet.csv().expect("a CSV")).expect("UTF-8")
 }
 
@@ -47,8 +48,13 @@ fn a_filter_and_a_sort_apply_to_the_csv() {
         id,
         TabEvent::HeaderPressed(StudioColumn::Designators),
     );
-    let sheet =
-        sheet_of(&app.ui_state.i18n, tab(&app, id), Alternates::PreferredOnly).expect("a model");
+    let sheet = sheet_of(
+        &app.ui_state.i18n,
+        tab(&app, id),
+        Alternates::PreferredOnly,
+        &Default::default(),
+    )
+    .expect("a model");
     let csv = String::from_utf8(sheet.csv().expect("a CSV")).expect("UTF-8");
     let rows = rows(&csv);
     // The test point, the header and the short-stock 22uF, last first.
@@ -70,8 +76,13 @@ fn a_hidden_column_is_not_in_the_file() {
     let (mut app, id) = shown();
     send(&mut app, id, TabEvent::ColumnToggled(StudioColumn::Stock));
     send(&mut app, id, TabEvent::ColumnToggled(StudioColumn::BuyQty));
-    let sheet =
-        sheet_of(&app.ui_state.i18n, tab(&app, id), Alternates::PreferredOnly).expect("a model");
+    let sheet = sheet_of(
+        &app.ui_state.i18n,
+        tab(&app, id),
+        Alternates::PreferredOnly,
+        &Default::default(),
+    )
+    .expect("a model");
     let csv = String::from_utf8(sheet.csv().expect("a CSV")).expect("UTF-8");
     let header: Vec<&str> = rows(&csv)[0].split(',').collect();
     assert!(!header.contains(&"Stock"), "{header:?}");
@@ -94,8 +105,13 @@ fn the_prices_are_written_as_the_table_writes_them() {
 #[test]
 fn the_xlsx_is_a_workbook_of_the_same_rows() {
     let (app, id) = shown();
-    let sheet =
-        sheet_of(&app.ui_state.i18n, tab(&app, id), Alternates::ExtraRows).expect("a model");
+    let sheet = sheet_of(
+        &app.ui_state.i18n,
+        tab(&app, id),
+        Alternates::ExtraRows,
+        &Default::default(),
+    )
+    .expect("a model");
     let bytes = sheet.xlsx().expect("an XLSX");
     assert_eq!(&bytes[..2], b"PK", "a zip");
 }

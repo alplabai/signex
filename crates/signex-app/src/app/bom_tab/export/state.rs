@@ -4,6 +4,8 @@
 
 use std::path::PathBuf;
 
+use super::approved::ApprovedBook;
+
 /// How the approved MPNs of a line go into a CSV or XLSX (mockup row 113,
 /// "Approved MPNs in CSV / XLSX"; DECISIONS item 11 makes extra columns the
 /// default).
@@ -35,4 +37,6 @@ pub struct SnapshotMeta {
     pub taken_at: String,
     /// The project it was taken from, as the file names it.
     pub project: String,
+    /// The approved MPNs each line of the file lists, preferred first.
+    pub approved: ApprovedBook,
 }

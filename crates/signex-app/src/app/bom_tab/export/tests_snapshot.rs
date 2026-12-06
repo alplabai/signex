@@ -23,7 +23,8 @@ fn project() -> SnapshotProject {
 #[test]
 fn the_snapshot_holds_every_line_with_its_offer_and_issues() {
     let (app, id) = shown();
-    let snapshot = snapshot_of(tab(&app, id), project(), TAKEN.into()).expect("a model");
+    let snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
     assert_eq!(snapshot.taken_at, TAKEN);
     assert_eq!(snapshot.build_qty, BOARDS);
     assert_eq!(snapshot.overage_basis_points, 200);
@@ -74,7 +75,8 @@ fn the_layout_is_the_columns_sort_and_filter_of_the_tab() {
         id,
         TabEvent::HeaderPressed(StudioColumn::Designators),
     );
-    let snapshot = snapshot_of(tab(&app, id), project(), TAKEN.into()).expect("a model");
+    let snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
     let layout = &snapshot.layout;
     assert_eq!(
         layout.columns.len(),
@@ -93,7 +95,8 @@ fn the_layout_is_the_columns_sort_and_filter_of_the_tab() {
 #[test]
 fn a_snapshot_made_from_a_tab_survives_the_codec() {
     let (app, id) = shown();
-    let snapshot = snapshot_of(tab(&app, id), project(), TAKEN.into()).expect("a model");
+    let snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
     let text = bom_snapshot::encode(&snapshot);
     assert_eq!(bom_snapshot::decode(&text), Ok(snapshot));
 }
@@ -106,13 +109,14 @@ fn a_tab_with_no_model_makes_no_snapshot() {
         .get_mut(&id)
         .expect("the tab")
         .built = None;
-    assert!(snapshot_of(tab(&app, id), project(), TAKEN.into()).is_none());
+    assert!(snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).is_none());
 }
 
 #[test]
 fn the_project_path_is_relative_to_the_folder_it_is_saved_in() {
     let (app, id) = shown();
-    let snapshot = snapshot_of(tab(&app, id), project(), TAKEN.into()).expect("a model");
+    let snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
     let beside = with_folder(snapshot.clone(), Path::new("/work/dcdc"));
     assert_eq!(beside.project.path, "ProjectA.snxprj");
     let above = with_folder(snapshot.clone(), Path::new("/work"));
@@ -132,7 +136,7 @@ fn a_snapshot_opens_as_the_tab_it_was_saved_from() {
     );
     send(&mut app, id, TabEvent::ColumnToggled(StudioColumn::Stock));
     let was = tab(&app, id);
-    let snapshot = snapshot_of(was, project(), TAKEN.into()).expect("a model");
+    let snapshot = snapshot_of(was, project(), TAKEN.into(), &Default::default()).expect("a model");
     let file = PathBuf::from("/work/dcdc/power.snxbom");
     let opened = tab_of(&snapshot, file.clone());
 
@@ -188,7 +192,8 @@ fn a_snapshot_opens_as_the_tab_it_was_saved_from() {
 #[test]
 fn a_line_overage_comes_back_as_the_lines_own() {
     let (app, id) = shown();
-    let mut snapshot = snapshot_of(tab(&app, id), project(), TAKEN.into()).expect("a model");
+    let mut snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
     snapshot.lines[1].overage_basis_points = Some(500);
     let opened = tab_of(&snapshot, PathBuf::from("/x.snxbom"));
     let line = &opened.model().expect("a model").lines[1];

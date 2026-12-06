@@ -169,11 +169,15 @@ line's # and Value, in the MPN and Manufacturer columns).
   token, bad JSON, a missing field, a read error) is said in Messages with its
   full path and the typed reason, and nothing opens.
 
-The model holds the preferred MPN and the count of alternates, not their MPNs,
-so a snapshot lists the preferred MPN only and the extra-column and extra-row
-ways have nothing more to write until it does. The price break an offer was
-priced at is not kept either: the order quantity stands in, and the line total
-and order quantity come back the same on open.
+A line's approved MPNs are its preferred MPN, then the alternates the project
+lists for it (library row keys, `bom_alternates`), each looked up in the open
+libraries and replaced by the row's MPN and manufacturer
+(`export/approved.rs`). A row whose library is not open keeps its key in the
+MPN's place, and Messages says how many could not be named. A snapshot keeps
+the list (MPNs only, as the format has no manufacturer) and a reopened
+snapshot tab exports from it. The price break an offer was priced at is not
+kept: the order quantity stands in, and the line total and order quantity
+come back the same on open.
 
 ## Not built yet
 

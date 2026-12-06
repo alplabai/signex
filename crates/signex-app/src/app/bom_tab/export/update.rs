@@ -18,6 +18,7 @@ use signex_types::bom_snapshot::{self, SNXBOM_EXTENSION, SnapshotProject};
 use super::msg::{ExportEvent, ExportKind, Prepared};
 use super::rows::sheet_of;
 use super::snapshot::{rfc3339, snapshot_of, tab_of, with_folder};
+use super::state::Alternates;
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
 use crate::app::page_tab::{page_title, project_display_name};
 use crate::app::state::ProjectId;
@@ -137,10 +138,20 @@ impl Signex {
     /// when it cannot be made.
     pub(super) fn prepare_export(&self, id: ProjectId, kind: ExportKind) -> Option<Prepared> {
         let tab = self.document_view.bom_studio_tabs.get(&id)?;
+        if kind == ExportKind::Snapshot && tab.snapshot.is_some() {
+            return None;
+        }
+        let resolved = self.approved_book(id, tab);
+        let writes_alternates =
+            kind == ExportKind::Snapshot || tab.export.alternates != Alternates::PreferredOnly;
+        if writes_alternates && resolved.unresolved > 0 {
+            let count = u32::try_from(resolved.unresolved).unwrap_or(u32::MAX);
+            crate::diagnostics::log_worded_warning(self.ui_state.i18n.message_plain(
+                ids::BOM_STUDIO_EXPORT_UNRESOLVED,
+                &[("count", signex_i18n::Arg::from(count))],
+            ));
+        }
         if kind == ExportKind::Snapshot {
-            if tab.snapshot.is_some() {
-                return None;
-            }
             let project = self.document_state.project_by_id(id)?;
             let named = SnapshotProject {
                 name: project_display_name(project),
@@ -148,10 +159,15 @@ impl Signex {
             };
             // The clock is read here, in update; the codec never reads it.
             let taken_at = rfc3339(self.ui_state.io.clock.now().with_timezone(&Utc));
-            let snapshot = snapshot_of(tab, named, taken_at)?;
+            let snapshot = snapshot_of(tab, named, taken_at, &resolved.book)?;
             return Some(Prepared::Snapshot(Box::new(snapshot)));
         }
-        let sheet = sheet_of(&self.ui_state.i18n, tab, tab.export.alternates)?;
+        let sheet = sheet_of(
+            &self.ui_state.i18n,
+            tab,
+            tab.export.alternates,
+            &resolved.book,
+        )?;
         let made = match kind {
             ExportKind::Csv => sheet.csv(),
             _ => sheet.xlsx(),
@@ -316,16 +332,12 @@ fn named_with(mut path: PathBuf, ext: &str) -> PathBuf {
 /// Blocking: the text of the `.snxbom` at `path`, refused over
 /// [`MAX_SNAPSHOT_BYTES`].
 fn read_snapshot(path: &Path) -> Result<String, String> {
-    use std::io::Read as _;
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut text = String::new();
-    file.take(MAX_SNAPSHOT_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|e| e.to_string())?;
-    if text.len() as u64 > MAX_SNAPSHOT_BYTES {
+    // The document read every open uses (a person's read, no confinement).
+    let bytes = crate::app::document_ids::read_file_in(None, path).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
         return Err(format!(
             "the file is larger than {MAX_SNAPSHOT_BYTES} bytes"
         ));
     }
-    Ok(text)
+    String::from_utf8(bytes).map_err(|e| e.to_string())
 }

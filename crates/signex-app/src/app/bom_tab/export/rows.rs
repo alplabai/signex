@@ -14,6 +14,7 @@ use signex_i18n::{I18n, ids};
 use signex_output::bom::studio::{StudioColumn, StudioIssue, StudioLine};
 use signex_output::bom::{BomColumn, BomError, BomRow, BomTable};
 
+use super::approved::{ApprovedBook, approved_in};
 use super::state::Alternates;
 use crate::app::bom_tab::state::BomStudioTab;
 use crate::app::bom_tab::view::text as words;
@@ -25,9 +26,8 @@ pub struct Approved {
     pub manufacturer: Option<String>,
 }
 
-/// The approved MPNs of `line`, preferred first. The model holds the
-/// preferred MPN and only how many alternates the line lists, so this is
-/// the preferred one until the model carries the others.
+/// The preferred MPN of `line`, the start of its approved list. The
+/// alternates come from the project (`approved.rs`).
 pub(super) fn approved_of(line: &StudioLine) -> Vec<Approved> {
     line.mpn
         .iter()
@@ -57,7 +57,12 @@ impl Sheet {
 
 /// The sheet of `tab`'s visible lines and shown columns; `None` while the
 /// tab has no model.
-pub(super) fn sheet_of(i18n: &I18n, tab: &BomStudioTab, alternates: Alternates) -> Option<Sheet> {
+pub(super) fn sheet_of(
+    i18n: &I18n,
+    tab: &BomStudioTab,
+    alternates: Alternates,
+    book: &ApprovedBook,
+) -> Option<Sheet> {
     tab.model()?;
     let lines = tab.visible_lines();
     Some(sheet_from(
@@ -66,7 +71,7 @@ pub(super) fn sheet_of(i18n: &I18n, tab: &BomStudioTab, alternates: Alternates) 
         &tab.shown_columns(),
         tab.model().and_then(|model| model.currency.as_deref()),
         alternates,
-        &approved_of,
+        &|line: &StudioLine| approved_in(book, line),
     ))
 }
 

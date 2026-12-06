@@ -21,9 +21,10 @@ use signex_types::bom_snapshot::{
     SnapshotMode, SnapshotOffer, SnapshotPickRule, SnapshotProject,
 };
 
+use super::approved::{ApprovedBook, approved_in};
 use super::column_ids::{column_id, column_of};
 use super::money::{price_of_micros, unit_price_micros};
-use super::rows::approved_of;
+use super::rows::Approved;
 use super::state::SnapshotMeta;
 use crate::app::bom_tab::state::{BomStudioTab, PriceCache, StudioBuilt};
 
@@ -33,6 +34,7 @@ pub(super) fn snapshot_of(
     tab: &BomStudioTab,
     project: SnapshotProject,
     taken_at: String,
+    book: &ApprovedBook,
 ) -> Option<Snapshot> {
     let built = tab.built.as_ref()?;
     let model = &built.model;
@@ -45,7 +47,7 @@ pub(super) fn snapshot_of(
         taken_at,
         price_cache_at: built.cache.newest.map(rfc3339),
         layout: layout_of(tab),
-        lines: model.lines.iter().map(line_of).collect(),
+        lines: model.lines.iter().map(|line| line_of(line, book)).collect(),
         unknown: Default::default(),
     })
 }
@@ -91,7 +93,7 @@ fn layout_of(tab: &BomStudioTab) -> SnapshotLayout {
     }
 }
 
-fn line_of(line: &StudioLine) -> SnapshotLine {
+fn line_of(line: &StudioLine, book: &ApprovedBook) -> SnapshotLine {
     SnapshotLine {
         id: line.id.clone(),
         value: line.value.clone(),
@@ -101,7 +103,7 @@ fn line_of(line: &StudioLine) -> SnapshotLine {
         overage_basis_points: line
             .overage_is_override
             .then(|| line.overage.basis_points()),
-        approved: approved_of(line)
+        approved: approved_in(book, line)
             .into_iter()
             .enumerate()
             .map(|(at, part)| ApprovedMpn {
@@ -208,6 +210,21 @@ pub(super) fn tab_of(snapshot: &Snapshot, file: PathBuf) -> BomStudioTab {
         file,
         taken_at: snapshot.taken_at.clone(),
         project: snapshot.project.name.clone(),
+        approved: snapshot
+            .lines
+            .iter()
+            .map(|line| {
+                let parts = line
+                    .approved
+                    .iter()
+                    .map(|part| Approved {
+                        mpn: part.mpn.clone(),
+                        manufacturer: None,
+                    })
+                    .collect();
+                (line.id.clone(), parts)
+            })
+            .collect(),
     });
     tab
 }
