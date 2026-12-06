@@ -159,8 +159,22 @@ pub fn dropdown_overlay<'a>(
         &size.metrics(),
         |item| opens(item, menu),
     );
-    let panel_x = span.dropdown_x(&placed, width_hint.unwrap_or(size.px(220.0)))?;
-    let panel_anchor = signex_widgets::Translate::new(panel, (panel_x, f32::from(top_padding_px)));
+    let top = f32::from(top_padding_px);
+    let panel_anchor = match width_hint {
+        Some(width) => {
+            let panel_x = span.dropdown_x(&placed, width)?;
+            signex_widgets::Translate::new(panel, (panel_x, top)).boxed()
+        }
+        // The Filter card is sized by its content: placed by its laid-out
+        // width (#3328).
+        None => crate::kit::bar_dropdown::bar_dropdown(
+            panel,
+            span.covering(&placed),
+            placed.trigger_x?,
+            top,
+        )
+        .boxed(),
+    };
     // Dimmed as every menu dims the window behind it (mockup rows 53, 61).
     let backstop = mouse_area(crate::app::view::menu_scrim_fill()).on_press(
         LibraryMessage::PrimitiveEditorEvent {
@@ -172,7 +186,7 @@ pub fn dropdown_overlay<'a>(
     Some(
         Stack::new()
             .push(backstop.boxed())
-            .push(panel_anchor.boxed())
+            .push(panel_anchor)
             .boxed(),
     )
 }
