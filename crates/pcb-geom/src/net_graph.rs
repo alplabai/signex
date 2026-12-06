@@ -90,8 +90,8 @@ pub struct IslandCheck {
 /// Which copper a via or pad node holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rings {
-    /// The copper it has: no ring Remove Unused Pad Shapes took off. An
-    /// item left with no ring is no node.
+    /// The copper it has: only the barrel where Remove Unused Pad Shapes
+    /// took the ring off. An item left with no copper is no node.
     Kept,
     /// Every ring, removed or not: whether a removed ring is used (#3499).
     All,

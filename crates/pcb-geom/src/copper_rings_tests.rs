@@ -1,6 +1,6 @@
-//! #3499: a via's or pad's copper leaves out the rings Remove Unused Pad
-//! Shapes took off; the full pieces, which decide whether a ring is used,
-//! keep every one.
+//! #3499: on a layer whose ring Remove Unused Pad Shapes took off, a via's
+//! or pad's copper is only its plated barrel, a disc of the drill's size;
+//! the full pieces, which decide whether a ring is used, keep every ring.
 
 use std::collections::BTreeSet;
 
@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::net_graph::{net_graph, net_graph_all_rings};
-use crate::tool_fixture::{empty_board, pad_part, track, via, zone};
+use crate::tool_fixture::{MM, empty_board, pad_part, track, via, zone};
 
 fn bit(layer: CopperLayer) -> u32 {
     1 << layer_bit(layer)
@@ -20,24 +20,33 @@ fn inner(n: u8) -> CopperLayer {
     CopperLayer::Inner(InnerCopper::new(n).expect("an inner layer"))
 }
 
-fn layers_of(pieces: &[(u32, Shape)]) -> u32 {
-    pieces.iter().fold(0, |mask, (layers, _)| mask | layers)
-}
-
 fn removed(tokens: &[&str]) -> Vec<String> {
     tokens.iter().map(|t| t.to_string()).collect()
 }
 
+/// The radius of each disc of `pieces` on `layer`.
+fn radii_on(pieces: &[(u32, Shape)], layer: CopperLayer) -> Vec<i64> {
+    pieces_on(pieces.to_vec(), bit(layer))
+        .map(|shape| match shape {
+            Shape::Disc { radius, .. } => radius,
+            other => panic!("not a disc: {other:?}"),
+        })
+        .collect()
+}
+
 #[test]
-fn a_vias_pieces_drop_its_removed_rings_and_its_full_pieces_keep_them() {
+fn a_removed_via_ring_leaves_the_barrel_and_the_full_pieces_keep_the_ring() {
+    // Diameter 0.6 mm, drill 0.3 mm (the fixture's half).
     let mut v = via(1, (0.0, 0.0), 0.6, 1);
     v.removed_rings = removed(&["Inner1Copper", "Inner2Copper"]);
-    let kept = layers_of(&via_pieces(&v).expect("pieces"));
-    assert_eq!(kept & (bit(inner(1)) | bit(inner(2))), 0, "rings removed");
-    assert_ne!(kept & bit(CopperLayer::Top), 0, "the top ring stays");
-    assert_ne!(kept & bit(inner(3)), 0, "a ring not named stays");
-    let full = layers_of(&via_pieces_full(&v).expect("pieces"));
-    assert_eq!(full, u32::MAX, "every ring");
+    let pieces = via_pieces(&v).expect("pieces");
+    for layer in [inner(1), inner(2)] {
+        assert_eq!(radii_on(&pieces, layer), vec![15 * MM / 100], "the barrel");
+    }
+    assert_eq!(radii_on(&pieces, CopperLayer::Top), vec![3 * MM / 10]);
+    assert_eq!(radii_on(&pieces, inner(3)), vec![3 * MM / 10], "not named");
+    let full = via_pieces_full(&v).expect("pieces");
+    assert_eq!(radii_on(&full, inner(1)), vec![3 * MM / 10], "every ring");
 }
 
 #[test]
@@ -50,23 +59,25 @@ fn per_layer_sizes_and_removed_rings_combine() {
     });
     v.removed_rings = removed(&["Inner1Copper"]);
     let pieces = via_pieces(&v).expect("pieces");
-    assert_eq!(pieces.len(), 2, "outer and inner sizes");
-    assert_eq!(layers_of(&pieces) & bit(inner(1)), 0);
-    assert_ne!(layers_of(&pieces) & bit(inner(2)), 0);
+    assert_eq!(pieces.len(), 3, "outer and inner sizes, and the barrel");
+    assert_eq!(radii_on(&pieces, inner(1)), vec![15 * MM / 100]);
+    assert_eq!(radii_on(&pieces, inner(2)), vec![25 * MM / 100]);
 }
 
 #[test]
-fn a_via_with_every_ring_removed_has_no_copper() {
+fn a_via_with_every_ring_removed_keeps_only_its_barrel() {
     let mut v = via(1, (0.0, 0.0), 0.6, 1);
     v.via_type = signex_types::pcb::ViaType::Blind;
     v.layers = removed(&["TopCopper", "Inner1Copper"]);
     v.removed_rings = removed(&["TopCopper", "Inner1Copper"]);
-    assert!(via_pieces(&v).expect("pieces").is_empty());
-    assert!(!via_pieces_full(&v).expect("pieces").is_empty());
+    let pieces = via_pieces(&v).expect("pieces");
+    assert_eq!(pieces.len(), 1);
+    assert_eq!(radii_on(&pieces, CopperLayer::Top), vec![15 * MM / 100]);
+    assert!(radii_on(&pieces, inner(2)).is_empty(), "outside its span");
 }
 
 #[test]
-fn a_through_hole_pads_pieces_drop_its_removed_rings() {
+fn a_removed_through_hole_pad_ring_leaves_the_barrel() {
     let mut part = pad_part(10, (0.0, 0.0), 1.6, 1);
     let pad = &mut part.pads[0];
     pad.pad_type = PadType::Thru;
@@ -77,25 +88,24 @@ fn a_through_hole_pads_pieces_drop_its_removed_rings() {
     });
     pad.removed_rings = removed(&["Inner2Copper"]);
     let (fp, pad) = (&part, &part.pads[0]);
-    let kept = layers_of(&pad_pieces(fp, pad).expect("pieces"));
-    assert_eq!(kept & bit(inner(2)), 0);
-    assert_ne!(kept & bit(inner(1)), 0);
-    assert_eq!(
-        layers_of(&pad_pieces_full(fp, pad).expect("pieces")),
-        u32::MAX
-    );
+    let pieces = pad_pieces(fp, pad).expect("pieces");
+    assert_eq!(radii_on(&pieces, inner(2)), vec![4 * MM / 10], "the barrel");
+    assert_eq!(radii_on(&pieces, inner(1)), vec![8 * MM / 10], "the pad");
+    let full = pad_pieces_full(fp, pad).expect("pieces");
+    assert_eq!(radii_on(&full, inner(2)), vec![8 * MM / 10]);
 }
 
-/// A net-1 via at the origin with a track ending on it on Inner 1, a
-/// net-1 track passing 3 mm off on Inner 2, a net-2 track over it on
-/// Inner 3 and a net-1 zone outline round it on the bottom.
+/// A net-1 via at the origin (ring 0.3 mm, barrel 0.15 mm) with a track
+/// on Inner 1 that meets its ring but not its barrel, a net-1 track
+/// passing 3 mm off on Inner 2, a net-2 track over it on Inner 3 and a
+/// net-1 zone outline round it on the bottom.
 #[test]
 fn contact_layers_name_the_layers_its_net_touches_on_every_ring() {
     let mut board = empty_board();
     let mut v = via(1, (0.0, 0.0), 0.6, 1);
     v.removed_rings = removed(&["Inner1Copper"]);
     board.vias.push(v);
-    let mut on_ring = track(2, (0.0, 0.0), (5.0, 0.0), 1);
+    let mut on_ring = track(2, (0.3, 0.0), (5.0, 0.0), 1);
     on_ring.layer = "Inner1Copper".into();
     let mut passing = track(3, (-5.0, 3.0), (5.0, 3.0), 1);
     passing.layer = "Inner2Copper".into();
@@ -121,6 +131,6 @@ fn contact_layers_name_the_layers_its_net_touches_on_every_ring() {
     assert_eq!(
         kept.contact_layers(at),
         bit(CopperLayer::Bottom),
-        "the removed ring touches nothing"
+        "the barrel alone does not reach the track"
     );
 }

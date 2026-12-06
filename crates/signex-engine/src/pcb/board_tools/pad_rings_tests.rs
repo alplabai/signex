@@ -120,7 +120,15 @@ fn removal_leaves_the_inner_layers_bare_where_nothing_connects() {
         << pcb_geom::layer_bit(signex_types::pcb_layer::CopperLayer::Inner(
             signex_types::pcb_layer::InnerCopper::new(1).expect("inner 1"),
         ));
-    assert!(kept.iter().all(|(layers, _)| layers & inner == 0));
+    let on_inner: Vec<_> = pcb_geom::pieces_on(kept, inner).collect();
+    assert_eq!(
+        on_inner,
+        vec![pcb_geom::Shape::Disc {
+            center: pcb_geom::PointNm::new(0, 0),
+            radius: 150_000,
+        }],
+        "only the 0.3 mm barrel is left on Inner 1"
+    );
 }
 
 #[test]
