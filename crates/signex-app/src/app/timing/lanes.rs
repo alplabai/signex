@@ -1,6 +1,7 @@
 //! Which net each lane of a sheet's timing diagram stands for (#3522 W6):
 //! the lanes as the drawing laid them out (or as the source names them
-//! before a drawing lands), the net names in scope, and the one rule,
+//! before a drawing lands; none while the stored source does not read,
+//! as in ERC), the net names in scope, and the one rule,
 //! `signex_net::link_lanes`. Properties, the canvas cross-probe and
 //! `query_timing_diagrams` all read their links here. The drawn state is
 //! keyed by sheet file and diagram id, as a copied sheet holds the same ids.
@@ -15,13 +16,17 @@ use signex_types::schematic::SchTimingDiagram;
 
 use crate::app::Signex;
 
-/// The lanes of `diagram`, index and name, spacers included: from its
-/// drawing when one landed, else read from its source; none when it does
-/// not read.
+/// The lanes of `diagram`, index and name, spacers included: none when its
+/// stored source does not read, as ERC, the query and `bind_timing_lane`
+/// see it, even while the canvas still shows the last good drawing (#3575
+/// item 10); else from its drawing when one landed, else from its source.
 pub(crate) fn lanes_of(
     diagram: &SchTimingDiagram,
     drawn: Option<&TimingDrawing>,
 ) -> Vec<(u32, String)> {
+    let Ok(document) = signex_wavedrom::parse(&diagram.source) else {
+        return Vec::new();
+    };
     if let Some(drawn) = drawn {
         return drawn
             .lanes
@@ -29,15 +34,11 @@ pub(crate) fn lanes_of(
             .map(|lane| (lane.index, lane.name.clone()))
             .collect();
     }
-    signex_wavedrom::parse(&diagram.source)
-        .map(|document| {
-            document
-                .lane_names()
-                .into_iter()
-                .map(|lane| (u32::try_from(lane.index).unwrap_or(u32::MAX), lane.name))
-                .collect()
-        })
-        .unwrap_or_default()
+    document
+        .lane_names()
+        .into_iter()
+        .map(|lane| (u32::try_from(lane.index).unwrap_or(u32::MAX), lane.name))
+        .collect()
 }
 
 /// The links of `lanes` with `diagram`'s bindings in `nets`.
