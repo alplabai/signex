@@ -630,5 +630,8 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
 }
 
 #[cfg(test)]
+#[path = "stack_rings_tests.rs"]
+mod rings_tests;
+#[cfg(test)]
 #[path = "stack_tests.rs"]
 mod tests;
