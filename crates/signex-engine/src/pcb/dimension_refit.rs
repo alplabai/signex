@@ -8,6 +8,9 @@
 //! (`dimension_follow`), in the same undo step, so undo and redo take both
 //! back together. A locked dimension stays where it is.
 
+use std::cell::OnceCell;
+use std::collections::HashMap;
+
 use pcb_geom::Shape;
 use signex_types::pcb::{Footprint, Pad, PcbBoard};
 use signex_types::pcb_dimension::BoardDimension;
@@ -17,7 +20,7 @@ use signex_types::pcb_graphic::BoardGraphicKind;
 use uuid::Uuid;
 
 use super::command::{BoardCommand, BoardPatch};
-use super::dimension_edges::{line_by_id, refit_angular};
+use super::dimension_edges::{MeasuredLine, line_by_id, refit_angular};
 use super::dimension_follow::{FollowMark, follow_object};
 use super::eco::stable_uuid;
 use super::error::BoardCommandError;
@@ -153,6 +156,71 @@ fn pad_circle_by_id(board: &PcbBoard, uuid: Uuid) -> Option<MeasuredCircle> {
     })
 }
 
+/// Which pad circle an id names: the pad's footprint (`None` for a free
+/// pad), its index there, and whether it is the drill hole or the rim.
+#[derive(Debug, Clone, Copy)]
+struct PadCircleAt {
+    footprint: Option<usize>,
+    pad: usize,
+    hole: bool,
+}
+
+/// Every pad rim and drill hole id of a board, mapped to where its pad
+/// is: one pass over the pads for a refit that resolves many dimensions,
+/// so a dimension whose pad is gone costs a lookup, not a scan (#3611).
+struct PadCircles<'a> {
+    board: &'a PcbBoard,
+    frame: Footprint,
+    /// In pad order: ids are unique on a board, but a duplicate is tried
+    /// in turn, as `pad_circle_by_id` tries it.
+    by_id: HashMap<Uuid, Vec<PadCircleAt>>,
+}
+
+impl<'a> PadCircles<'a> {
+    fn of(board: &'a PcbBoard) -> Self {
+        let placed = (board.footprints.iter().enumerate()).flat_map(|(index, footprint)| {
+            (footprint.pads.iter().enumerate()).map(move |(pad, p)| (Some(index), pad, p.uuid))
+        });
+        let free = (board.free.pads.iter().enumerate()).map(|(pad, p)| (None, pad, p.uuid));
+        let mut by_id: HashMap<Uuid, Vec<PadCircleAt>> = HashMap::new();
+        for (footprint, pad, uuid) in placed.chain(free) {
+            let at = |hole| PadCircleAt {
+                footprint,
+                pad,
+                hole,
+            };
+            by_id.entry(uuid).or_default().push(at(false));
+            by_id.entry(pad_hole_id(uuid)).or_default().push(at(true));
+        }
+        Self {
+            board,
+            frame: free_pad_frame(),
+            by_id,
+        }
+    }
+
+    /// The circle `uuid` names: a pad's rim or its drill hole.
+    fn circle(&self, uuid: Uuid) -> Option<MeasuredCircle> {
+        let named = self.by_id.get(&uuid)?;
+        named.iter().find_map(|at| self.circle_at(*at))
+    }
+
+    fn circle_at(&self, at: PadCircleAt) -> Option<MeasuredCircle> {
+        let (footprint, pad) = match at.footprint {
+            Some(index) => {
+                let footprint = self.board.footprints.get(index)?;
+                (footprint, footprint.pads.get(at.pad)?)
+            }
+            None => (&self.frame, self.board.free.pads.get(at.pad)?),
+        };
+        if at.hole {
+            pad_hole_circle(footprint, pad)
+        } else {
+            pad_rim_circle(footprint, pad)
+        }
+    }
+}
+
 /// The arc or circle of `board` whose edge is nearest `at`, when it is
 /// within `reach` mm of it. Two edges as near, to the nm: a drill hole
 /// wins (#3611: a round pad's rim and its hole compete for every click
@@ -189,18 +257,30 @@ pub fn refit_on(dimension: &BoardDimension, board: &PcbBoard) -> Option<BoardDim
 /// that holds it: a drag preview holds the carried items alone, so an
 /// angular dimension with one edge carried finds the other on the board.
 pub fn refit_in(dimension: &BoardDimension, boards: &[&PcbBoard]) -> Option<BoardDimension> {
+    refit_by(
+        dimension,
+        |id| boards.iter().find_map(|board| circle_by_id(board, id)),
+        |id| boards.iter().find_map(|board| line_by_id(board, id)),
+    )
+}
+
+/// [`refit_in`] with what `dimension` measures found by `circle` (a
+/// radial, diameter or centre mark) or `line` (an angular one's edges).
+fn refit_by(
+    dimension: &BoardDimension,
+    circle: impl Fn(Uuid) -> Option<MeasuredCircle>,
+    line: impl Fn(Uuid) -> Option<MeasuredLine>,
+) -> Option<BoardDimension> {
     // A kind this build does not know follows nothing.
     let kind = dimension.effective_kind()?;
     if dimension.locked {
         return None;
     }
     if kind.measures_circle() {
-        let id = dimension.measures?;
-        let circle = boards.iter().find_map(|board| circle_by_id(board, id))?;
+        let circle = circle(dimension.measures?)?;
         return dimension.refit_to(&circle);
     }
     if kind == DimensionKind::Angular {
-        let line = |id| boards.iter().find_map(|board| line_by_id(board, id));
         let first = line(dimension.measures?)?;
         let second = line(dimension.measures_2?)?;
         return refit_angular(dimension, &first, &second);
@@ -211,14 +291,22 @@ pub fn refit_in(dimension: &BoardDimension, boards: &[&PcbBoard]) -> Option<Boar
 /// The dimensions of `board` that are off what they measure, each put
 /// back on it, and those whose object moved since `marks` were taken (the
 /// board before the edit), each moved with it. A dimension whose object is
-/// gone stays where it is.
+/// gone stays where it is. The pads' circles are looked up by id from one
+/// map, built the first time a dimension needs a pad (#3611).
 pub fn refit_dimensions(board: &PcbBoard, marks: &[FollowMark]) -> Vec<BoardDimension> {
+    let pads = OnceCell::new();
+    let circle = |id: Uuid| {
+        drawn_circles(board)
+            .find(|circle| circle.uuid == id)
+            .or_else(|| pads.get_or_init(|| PadCircles::of(board)).circle(id))
+    };
+    let line = |id: Uuid| line_by_id(board, id);
     board
         .free
         .dimensions
         .iter()
         .filter_map(|dimension| {
-            refit_on(dimension, board).or_else(|| {
+            refit_by(dimension, &circle, &line).or_else(|| {
                 let mark = marks.iter().find(|m| m.dimension == dimension.uuid)?;
                 follow_object(dimension, mark, board)
             })
