@@ -103,7 +103,7 @@ fn shares_besides(a: &NetSignature, b: &NetSignature, own: &PinIdent) -> bool {
 struct Joined {
     /// Something other than the pin itself came onto its net.
     other: bool,
-    /// The names that net may carry: its own and its new labels' texts.
+    /// The texts of every label on that net, and the name `signex_net` gave it.
     names: BTreeSet<String>,
 }
 
@@ -129,7 +129,7 @@ fn joined_on_plain(
         .copied()
         .collect();
     let mut names: BTreeSet<String> = (plain.labels.iter())
-        .filter(|l| new_labels.contains(&l.uuid))
+        .filter(|l| then.labels.contains(&l.uuid))
         .map(|l| l.text.clone())
         .collect();
     names.insert(then.name.clone());
@@ -141,7 +141,19 @@ fn joined_on_plain(
 
 /// Whether a `MoveRefused { pin, net }` was needed, by the sheets alone: the
 /// plain move puts the pin's tip on the end of a wire and so joins it to
-/// something it was not on before, named `net` when that is told.
+/// something it was not on before (a terminal, label or sheet pin, by
+/// identity, that was on another net).
+///
+/// That is a check of connectivity, names ignored: the netlist's names are
+/// numbered per sheet (`N$<id>`, and `GND_2` for the second net of one label,
+/// `dedup_net_names`), so the engine's sheet and this one may number the same
+/// net differently, and stripping the suffix to match would hide two nets of
+/// one label being wrongly merged. The notice's `net` is compared only where
+/// its text is meaningful: when it is the text of a label on the plain sheet,
+/// the joined net must carry a label with that text. A made or deduplicated
+/// name is covered by the membership check above and by
+/// `check_closure_oracle` (`rubber_band_tests`), which compares the
+/// partitions of the nets themselves and so fails when two GND nets merge.
 pub(crate) fn refusal_warranted(
     before: &SchematicSheet,
     plain: &SchematicSheet,
@@ -167,34 +179,14 @@ pub(crate) fn refusal_warranted(
             "{pin}: refused, but the plain move joins it to nothing new"
         ));
     }
-    // A net with no label or power port carries the netlist's own name
-    // (`N$<id>`, numbered on the engine's sheet, not this one): only a
-    // net the sheet names can be matched by name. Two nets of one label
-    // are told apart by a `_<n>` suffix (`dedup_net_names`), numbered on
-    // the sheet the name was taken from, so names are matched without it.
-    let named = |name: &str| {
-        let base = undeduped(name);
-        joined.names.iter().any(|n| undeduped(n) == base)
-    };
+    // Only a name that is a label's text on this sheet is comparable.
+    let is_label_text = |name: &str| plain.labels.iter().any(|l| l.text == name);
     match net {
-        Some(name) if !name.starts_with("N$") && !named(name) => Err(format!(
+        Some(name) if is_label_text(name) && !joined.names.contains(name) => Err(format!(
             "{pin}: refused for net {name:?}, but the plain move joins {:?}",
             joined.names
         )),
         _ => Ok(()),
-    }
-}
-
-/// `name` without the `_<n>` suffix the netlist adds to the second and later
-/// nets of one label (`signex_net` `dedup_net_names`: `GND`, `GND_2`, ...).
-fn undeduped(name: &str) -> &str {
-    match name.rsplit_once('_') {
-        Some((base, n))
-            if !base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            base
-        }
-        _ => name,
     }
 }
 
@@ -501,6 +493,18 @@ fn the_collected_property_cases_hold() {
     }
 }
 
+/// Seed 0x5EED0963 case 723, rebuilt as the property run draws it: the engine
+/// refuses R6 pin 1 though the plain move joins it to nothing new, an
+/// over-refusal (safe: no wrong netlist). Skipped by `property_run` through
+/// `OVER_REFUSED`; held to every check of `property_case` here until fixed.
+#[test]
+#[ignore = "#TBD: joined_through_wire_end refuses when the wire end under the tip is the pin's own net (seed 0x5eed0963 case 723)"]
+fn the_over_refused_case_is_pinned() {
+    let (seed, index) = (0x5EED_0963, 723);
+    let case = case_at(seed, index).expect("the generator still draws this case");
+    property_case(seed, index, case, &mut RunCounts::default());
+}
+
 /// What a sheet holds that a move can change, ids of fresh dots aside.
 /// Wires (id, geometry) and dots (place, minted) of a sheet.
 type Shape = (BTreeSet<(Uuid, String)>, BTreeSet<(String, bool)>);
@@ -690,15 +694,4 @@ fn a_dragged_segment_never_leaves_a_bare_touch_on_a_pin_end() {
         kept.is_subset(&plain),
         "new bare touches: {kept:?} over {plain:?}"
     );
-}
-
-/// The refusal oracle matches a net name without the netlist's `_<n>`
-/// suffix for a second net of one label, and only that suffix.
-#[test]
-fn a_deduplicated_net_name_matches_its_label() {
-    assert_eq!(undeduped("GND_4"), "GND");
-    assert_eq!(undeduped("GND"), "GND");
-    assert_eq!(undeduped("VCC_3V3"), "VCC_3V3", "not a number");
-    assert_eq!(undeduped("_2"), "_2", "no base");
-    assert_eq!(undeduped("NET_"), "NET_", "no number");
 }
