@@ -37,13 +37,16 @@ pub(super) fn parse(bytes: &[u8]) -> Result<PinFile, PinFileError> {
     let mut assignments = Vec::new();
     let mut lines = text.lines().enumerate();
     while let Some((at, first)) = lines.next() {
+        // Continuation lines are appended in place, so a long run of them
+        // stays linear in the file's size.
         let mut logical = first.trim_end().to_string();
-        while let Some(head) = logical.strip_suffix('\\') {
+        while logical.ends_with('\\') {
+            logical.pop();
             let Some((_, next)) = lines.next() else {
-                logical = head.to_string();
                 break;
             };
-            logical = format!("{head} {}", next.trim_end());
+            logical.push(' ');
+            logical.push_str(next.trim_end());
         }
         let line = at + 1;
         let stripped = strip_comment(&logical);
