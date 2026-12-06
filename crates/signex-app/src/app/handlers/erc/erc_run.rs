@@ -151,6 +151,9 @@ impl Signex {
     ) -> super::erc_job::ErcRunInputs {
         let rule_set = self.current_rule_set_identity();
         let ds = &self.document_state;
+        // `replace_engine_at`'s Err arm and an install failing after
+        // `register_schematic_tab` leave a tab without an engine; this relies
+        // on engine construction being infallible (`load_seam_tests.rs`).
         debug_assert!(
             (ds.tabs.iter())
                 .filter(|t| matches!(t.kind, crate::app::TabKind::Schematic))

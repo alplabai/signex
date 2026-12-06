@@ -1,8 +1,9 @@
 //! #2448 step 2 (Hakan, 2026-12-06): Run ERC and live ERC read every open
 //! sheet from its engine, never from the canvas render snapshot, with a
 //! sheet, the board or no sheet active. The render snapshot only lags the
-//! engine (it never copies `net_parameters`), so a net parameter edit is the
-//! case where the two inputs differ.
+//! engine: the partial refresh does not copy `net_parameters`, so the
+//! snapshot lags them until the next full refresh, and a net parameter edit
+//! is the case where the two inputs differ.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -191,8 +192,10 @@ fn erc_input_engine_with_the_board_active_after_an_edit_undo_and_redo() {
 }
 
 /// `a` with a net label CLK on its wire, then a parameter added to CLK from
-/// Properties: the engine holds it, the render snapshot does not (the cache
-/// does not copy `net_parameters`, `schematic_runtime/cache_copy.rs`).
+/// Properties: the engine holds it, the render snapshot does not (the edit
+/// takes the partial refresh, which does not copy `net_parameters`,
+/// `schematic_runtime/cache_copy.rs`, so the snapshot lags them until the
+/// next full refresh).
 fn fixture_with_a_net_parameter_added() -> Fixture {
     let mut a = sheet(0);
     let on_wire = a.wires[0].start;
