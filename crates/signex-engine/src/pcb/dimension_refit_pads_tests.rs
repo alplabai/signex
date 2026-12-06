@@ -170,6 +170,23 @@ fn the_nearer_edge_wins_and_a_tie_goes_to_the_drill() {
     assert_ne!(d.measures, Some(EVEN));
 }
 
+/// Two edges within a nanometre (the storage unit) of a click are a tie,
+/// and the drill wins it. A pad at x = 15.6 clicked at 16.1 is 0.25 mm off
+/// both edges, but in f64 the drill edge comes out 0.2500000000000018 away
+/// and the rim 0.24999999999999822.
+#[test]
+fn a_tie_within_a_nanometre_goes_to_the_drill() {
+    const ODD: Uuid = Uuid::from_u128(0x302);
+    let board: PcbBoard = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(2),
+        "free": {"pads": [thru(ODD, (15.6, 10.0), 1.5, 0.5)]}
+    }))
+    .unwrap();
+    let d = circle_dimension(&board, DimensionKind::Diameter, 0x46, p(16.1, 10.0));
+    assert_eq!(d.value_text(), "⌀0.50mm", "a tie goes to the drill");
+    assert_ne!(d.measures, Some(ODD));
+}
+
 #[test]
 fn a_footprint_move_takes_both_dimensions_in_its_step_and_undo_takes_all_back() {
     let mut engine = engine();
