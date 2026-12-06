@@ -14,6 +14,7 @@ mod msg;
 mod open;
 mod preset;
 mod refresh;
+mod sourcing;
 mod state;
 mod update;
 mod view;

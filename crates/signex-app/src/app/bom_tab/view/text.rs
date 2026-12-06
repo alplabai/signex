@@ -52,6 +52,7 @@ pub(in crate::app::bom_tab) fn issue_label(issue: StudioIssue) -> MessageId {
         StudioIssue::ShortStock => ids::BOM_STUDIO_ISSUE_SHORT_STOCK,
         StudioIssue::Alternate => ids::BOM_STUDIO_ISSUE_ALTERNATE,
         StudioIssue::PreferredLifecycle => ids::BOM_STUDIO_ISSUE_PREFERRED_LIFECYCLE,
+        StudioIssue::FixedGone => ids::BOM_STUDIO_ISSUE_FIXED_GONE,
     }
 }
 

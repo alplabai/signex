@@ -60,11 +60,19 @@ pub const SNXPRJ_FORMAT_SHEET_PREFIXES: &str = "snxprj/1.6";
 /// project without tasks keeps its lower token, byte for byte.
 pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
 
+/// Written when a BOM line keeps a pick rule or a fixed cell (`pick` and
+/// `fixed` on a `bom_alternates` line, #2793; decided by the Laptop for
+/// Caner 2026-12-06, Caner to confirm). A build that reads up to 1.7 keeps
+/// the two keys in the line's unknown-key bag but never follows them, and
+/// the line would be bought by the default rule; it opens 1.8 read-only
+/// instead. A project without a pick keeps its lower token, byte for byte.
+pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_TASKS,
+    current: SNXPRJ_FORMAT_BOM_PICKS,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
@@ -74,13 +82,15 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
         SNXPRJ_FORMAT_SHEET_PREFIXES,
         SNXPRJ_FORMAT_TASKS,
+        SNXPRJ_FORMAT_BOM_PICKS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_TASKS`] when the
-/// project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_BOM_PICKS`] when a
+/// BOM line keeps a pick rule or fixed cell, else [`SNXPRJ_FORMAT_TASKS`]
+/// when the project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
 /// the project numbers by sheet prefix or stores one, else
 /// [`SNXPRJ_FORMAT_PIN_INSIDE_MARKS`] when
 /// a table body has a pin with a second inside-edge mark, else
@@ -93,7 +103,9 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.holds_tasks() {
+    if data.holds_bom_picks() {
+        SNXPRJ_FORMAT_BOM_PICKS
+    } else if data.holds_tasks() {
         SNXPRJ_FORMAT_TASKS
     } else if data.holds_sheet_prefix_numbering() {
         SNXPRJ_FORMAT_SHEET_PREFIXES

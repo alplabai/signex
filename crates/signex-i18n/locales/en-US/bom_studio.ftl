@@ -218,3 +218,57 @@ bom-studio-export-unresolved = { $count ->
     [one] One approved MPN is in no open library, so its row key stands in its place.
    *[other] { $count } approved MPNs are in no open library, so their row keys stand in their place.
 }
+# Pick rules, Compare suppliers and the Sourcing pane (#2793, sourcing unit).
+# (The Alternate and NRND/EOL-preferred issue words are with the other issues above.)
+bom-studio-issue-fixed-gone = Fixed pick not offered
+bom-studio-src-mode-chosen = Chosen supplier
+bom-studio-src-mode-compare = Compare suppliers
+# The Supplier heading in Compare suppliers mode.
+bom-studio-src-col-chosen = Chosen
+bom-studio-src-cmp-stock = Stock
+# $currency is the currency's symbol, "€".
+bom-studio-src-cmp-price = { $currency } @ qty
+bom-studio-src-cmp-pn = Supplier PN
+bom-studio-src-not-carried = not carried
+bom-studio-src-rule-preferred = Preferred MPN first
+bom-studio-src-rule-cheapest = Cheapest in stock
+bom-studio-src-rule-fixed = Fixed
+bom-studio-src-pane = Sourcing
+bom-studio-src-collapse = Collapse or expand. Double-clicking the divider does the same.
+# $mpns approved parts, $suppliers distributor columns.
+bom-studio-src-counts = { $mpns ->
+        [one] { $mpns } MPN
+       *[other] { $mpns } MPNs
+    } × { $suppliers } distributors
+bom-studio-src-overage-project = project
+bom-studio-src-overage-line = line
+bom-studio-src-add-mpn = Add MPN
+bom-studio-src-add-distributor = + Distributor
+bom-studio-src-price-breaks = Price breaks
+bom-studio-src-head-mpn = Approved MPN · priority
+# $currency is the currency's symbol.
+bom-studio-src-head-cell = stock · { $currency } @ break · extended
+bom-studio-src-preferred = Preferred
+bom-studio-src-remove = Remove from the approved list
+bom-studio-src-stock-in = { $stock } in stock
+bom-studio-src-stock-short = { $stock } < { $need }
+bom-studio-src-none-selected-title = No line selected
+bom-studio-src-none-selected-text = Select a line in the table to see its sourcing matrix.
+bom-studio-src-selected-lines = { $count } selected lines, one block each
+# $value is the line's value.
+bom-studio-src-no-approved-title = { $value } has no approved MPN yet
+bom-studio-src-no-approved-text = Add one to see stock and prices at every distributor.
+bom-studio-src-legend-cheapest = cheapest in stock
+bom-studio-src-legend-pick = current pick
+bom-studio-src-legend-short = not enough stock
+bom-studio-src-legend-note = Each cell uses the break that fits the order quantity (after MOQ and order multiple). A saving note shows only when the next break costs less in total. Hover a cell, or turn on Price breaks, for every break. Click a cell to make it the line's pick (the rule becomes Fixed). Drag rows to set priority.
+bom-studio-src-legend-stored = Stored on the components in the project, the same list as schematic Properties ▸ Part ▸ Manufacturer parts. Project default rule: Preferred MPN first (BOM Studio settings).
+# $qty is a price break's quantity.
+bom-studio-src-tier = { $qty }+
+bom-studio-src-selected = { $count ->
+        [one] 1 line selected
+       *[other] { $count } lines selected
+    }
+bom-studio-src-pick-cheapest = Pick cheapest in stock
+# $variant is the name of a variant the project no longer has.
+bom-studio-src-stale-variant = Variant { $variant } is no longer in the project. Its sourcing for this line is kept.

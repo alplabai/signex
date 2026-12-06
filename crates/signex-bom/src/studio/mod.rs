@@ -19,6 +19,9 @@ mod compare;
 mod need;
 mod pick;
 mod query;
+mod sourcing;
+#[cfg(test)]
+mod sourcing_tests;
 #[cfg(test)]
 mod tests;
 
@@ -34,6 +37,10 @@ pub use pick::{
     PickRule, Resolution, approved_parts, book_distributors, pick_cheapest, resolve_picks,
 };
 pub use query::{FilterCounts, StudioFilter, StudioQuery, StudioSort};
+pub use sourcing::{
+    CellState, PartFacts, RowFacts, RowFactsBook, SourcedLine, Sourcing, TIERS, rule_from_stored,
+    tier_prices,
+};
 
 /// The part's manufacturer, in the `custom` fields a row may carry it in.
 const MANUFACTURER_FIELDS: [&str; 3] = ["Manufacturer", "Mfr", "MFG"];
@@ -77,11 +84,16 @@ pub enum StudioIssue {
     Alternate,
     /// The preferred MPN is NRND or EOL (item 9); allowed, never refused.
     PreferredLifecycle,
+    /// The line is Fixed on an MPN or distributor that is no longer offered
+    /// (#2793). The fixed cell stays saved; nothing is bought until a
+    /// person picks again.
+    FixedGone,
 }
 
 impl StudioIssue {
     pub fn label(self) -> &'static str {
         match self {
+            Self::FixedGone => "Fixed pick not offered",
             Self::NoMpn => "No MPN",
             Self::NoFootprint => "No footprint",
             Self::NoPrice => "No price",

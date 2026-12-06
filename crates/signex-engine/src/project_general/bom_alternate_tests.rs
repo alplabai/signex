@@ -133,4 +133,66 @@ fn moving_into_a_list_keeps_its_order_and_adds_no_duplicate() {
     assert_eq!(data.bom_alternates_of("mpn:NEW"), [ALT2, ALT]);
     assert!(data.bom_alternates_of("mpn:OLD").is_empty());
     assert_eq!(data.bom_alternates.len(), 1);
+fn cell(mpn: &str, distributor: &str) -> signex_types::project::BomFixedCell {
+    signex_types::project::BomFixedCell {
+        mpn: mpn.into(),
+        distributor: distributor.into(),
+    }
+}
+
+/// #2793: a pick rule, a fixed cell and a bulk pick are each one undo step;
+/// a bulk pick with one refused cell changes and records nothing.
+#[test]
+fn pick_edits_are_undo_steps_and_a_bulk_pick_is_one() {
+    use signex_types::project::BomPickRule;
+    let other = "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-000000000002";
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let set = ProjectBomCommand::SetPick {
+        line: LINE.into(),
+        pick: BomPickRule::CheapestInStock,
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &set), Ok(true));
+    assert_eq!(data.bom_pick_of(LINE).0, BomPickRule::CheapestInStock);
+    assert_eq!(history.apply_bom_alternate(&mut data, &set), Ok(false));
+
+    let bulk = ProjectBomCommand::FixCells {
+        cells: vec![
+            (LINE.into(), cell("A-1", "Mouser")),
+            (other.into(), cell("B-2", "LCSC")),
+        ],
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &bulk), Ok(true));
+    assert_eq!(data.bom_pick_of(other).0, BomPickRule::Fixed);
+    let refused = ProjectBomCommand::FixCells {
+        cells: vec![
+            (LINE.into(), cell("C-3", "DigiKey")),
+            (other.into(), cell("", "LCSC")),
+        ],
+    };
+    let before = data.bom_alternates.clone();
+    assert!(history.apply_bom_alternate(&mut data, &refused).is_err());
+    assert_eq!(data.bom_alternates, before);
+
+    // A pick made in a variant is its own undo step and writes the override.
+    let in_lite = ProjectBomCommand::InVariant {
+        variant: "Lite".into(),
+        edit: Box::new(ProjectBomCommand::FixCell {
+            line: LINE.into(),
+            cell: cell("L-9", "DigiKey"),
+        }),
+    };
+    let base_before = data.bom_pick_of(LINE).0;
+    assert_eq!(history.apply_bom_alternate(&mut data, &in_lite), Ok(true));
+    assert_eq!(data.bom_pick_in(Some("Lite"), LINE).0, BomPickRule::Fixed);
+    assert_eq!(data.bom_pick_of(LINE).0, base_before);
+    assert!(history.undo(&mut data));
+    assert!(data.bom_alternates[0].variants.is_empty());
+
+    assert!(history.undo(&mut data), "the bulk pick, in one step");
+    assert_eq!(data.bom_pick_of(LINE).0, BomPickRule::CheapestInStock);
+    assert!(data.bom_pick_of(other).1.is_none());
+    assert!(history.undo(&mut data));
+    assert!(data.bom_alternates.is_empty());
+    assert!(!history.can_undo());
 }

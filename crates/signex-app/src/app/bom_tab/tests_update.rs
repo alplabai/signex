@@ -10,7 +10,7 @@ use signex_types::bom_template::encode_bom_template;
 use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use super::build::build_studio;
+use super::build::{BuildExtras, build_studio};
 use super::msg::{BomStudioMsg, TabEvent};
 use super::preset::preset_columns;
 use super::state::BomStudioTab;
@@ -376,7 +376,7 @@ fn the_build_reads_the_open_sheets_of_the_project() {
         build_quantity: 3,
         ..Default::default()
     };
-    let built = build_studio(ctx, opts, settings, None);
+    let built = build_studio(ctx, opts, settings, BuildExtras::default());
     assert_eq!(built.model.lines.len(), 2);
     assert_eq!(built.model.build_quantity, 3);
     assert!(built.places.contains_key("R1"), "{:?}", built.places);

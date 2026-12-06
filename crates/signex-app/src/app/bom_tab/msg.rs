@@ -4,6 +4,7 @@
 
 use signex_output::bom::studio::{StudioColumn, StudioFilter};
 
+use super::sourcing::SourcingEvent;
 use super::state::StudioBuilt;
 use crate::app::state::ProjectId;
 use crate::app::{ExportMsg, Message};
@@ -86,4 +87,7 @@ pub enum TabEvent {
     CrossProbeRequested(String),
     /// An in-place edit, the row menu, Add MPN or Find alternates.
     Edit(super::edit::EditEvent),
+    /// Something happened in the pick rules, Compare suppliers or the
+    /// Sourcing pane (#2793).
+    Sourcing(SourcingEvent),
 }

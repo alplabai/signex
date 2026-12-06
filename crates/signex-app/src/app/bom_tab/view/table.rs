@@ -13,7 +13,7 @@ use signex_i18n::{UserText, ids, t};
 use signex_output::bom::studio::{Pin, StudioColumn, StudioLine};
 use signex_widgets::{Label, button, text};
 
-use super::{SP, Studio, TS, empty, text as words};
+use super::{SP, Studio, TS, compare, empty, text as words};
 use crate::app::Message;
 use crate::app::bom_tab::msg::TabEvent;
 use crate::kit::button as kit_button;
@@ -150,6 +150,10 @@ fn section<'a>(
 /// A heading: the column's name and its sort arrow, which is the accent
 /// colour on the column the table is sorted by.
 fn head<'a>(s: &Studio<'a>, column: &StudioColumn) -> Element<'a, Message> {
+    // A supplier's group has its own heading and no sort.
+    if let StudioColumn::PerSupplier(supplier) = column {
+        return compare::head(s, supplier);
+    }
     let r = resolve(s.tokens);
     let sort = &s.tab.query.sort;
     let is_sorted = sort.column == *column;
@@ -194,6 +198,10 @@ fn head<'a>(s: &Studio<'a>, column: &StudioColumn) -> Element<'a, Message> {
 
 /// The heading's words: the price columns carry the currency's sign.
 fn heading<'a>(s: &Studio<'a>, column: &StudioColumn) -> Label<'a> {
+    // Compare suppliers shows every supplier, so Supplier is the chosen one.
+    if *column == StudioColumn::Supplier && s.tab.sourcing.is_compare() {
+        return s.words(ids::BOM_STUDIO_SRC_COL_CHOSEN).into();
+    }
     match (words::is_priced(column), words::column_label(column)) {
         (true, Some(id)) => {
             let sign = s.currency().map(words::currency_symbol).unwrap_or_default();
@@ -275,7 +283,7 @@ fn cell<'a>(s: &Studio<'a>, line: &StudioLine, column: &StudioColumn) -> TableCe
         StudioColumn::Stock => optional(s, line.stock.map(words::grouped)),
         StudioColumn::BuyQty => optional(s, line.buy_qty.map(words::grouped)),
         StudioColumn::PriceAge => optional(s, line.price_age.clone()),
-        StudioColumn::PerSupplier(_) => dash(s),
+        StudioColumn::PerSupplier(supplier) => compare::cell(s, line, supplier),
         StudioColumn::Status => status_cell(s, line),
     }
 }

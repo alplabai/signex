@@ -251,6 +251,7 @@ pub(super) fn filter_row<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     }
     line = line
         .push(Space::new().width(Length::Fill).boxed())
+        .push(super::pick_rule::mode_switch(s))
         .push(caption(s, s.words(ids::BOM_STUDIO_GROUP_BY)))
         .push(group_field(s))
         .push(columns::chooser(s));

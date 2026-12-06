@@ -12,8 +12,9 @@ use chrono::{DateTime, Utc};
 use iced::Task;
 use signex_i18n::{ids, t};
 use signex_output::ExportContext;
-use signex_output::bom::studio::{StudioModel, StudioSettings};
+use signex_output::bom::studio::{RowFactsBook, Sourcing, StudioModel, StudioSettings};
 use signex_output::bom::{BomGrouping, BomOptions, PriceBook, rollup_with_validation};
+use signex_types::project::BomLineAlternates;
 
 use super::msg::BomStudioMsg;
 use super::state::{PartPlace, PriceCache, StudioBuilt};
@@ -40,11 +41,14 @@ impl Signex {
             tab.currency.clone(),
         );
         let gathered = self.gather_bom_inputs(id, variant, boards);
+        let alternates = self.project_bom_alternates(id);
+        let facts = self.approved_row_facts(id);
         let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
             return Task::none();
         };
         tab.build.generation += 1;
         tab.build.epoch = Some(epoch);
+        tab.build.alternates_seen = alternates;
         let generation = tab.build.generation;
         let (ctx, opts) = match gathered {
             Ok(inputs) => inputs,
@@ -63,7 +67,10 @@ impl Signex {
             line_overage: Default::default(),
             currency,
         };
-        let newest = newest_price(&self.library);
+        let newest = BuildExtras {
+            newest: newest_price(&self.library),
+            facts,
+        };
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || build_studio(ctx, opts, settings, newest))
@@ -113,6 +120,10 @@ impl Signex {
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
             board_left_out: self.board_left_out_of_bom(&source),
             alternates: self.bom_alternates_of(&source),
+            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(
+                &self.library,
+                scope.as_ref(),
+            ),
             boards,
             ..BomOptions::default()
         };
@@ -131,11 +142,21 @@ impl Signex {
             return Task::none();
         };
         let epoch = docs.sheet_content_epoch;
+        // An edit or an undo of an alternate or a pick changes the project,
+        // not its sheets.
+        let alternates = self.project_bom_alternates(id);
         let stale = self
             .document_view
             .bom_studio_tabs
             .get(&id)
-            .is_some_and(|tab| !tab.build.pending && tab.build.epoch != Some(epoch));
+            .is_some_and(|tab| {
+                let moved = tab
+                    .build
+                    .alternates_seen
+                    .as_ref()
+                    .is_some_and(|seen| Some(seen) != alternates.as_ref());
+                !tab.build.pending && (tab.build.epoch != Some(epoch) || moved)
+            });
         if stale {
             self.request_bom_studio_build(id)
         } else {
@@ -183,18 +204,55 @@ fn newest_price(library: &crate::library::LibraryState) -> Option<DateTime<Utc>>
         .max()
 }
 
+/// What the worker needs besides the roll-up's inputs: when the newest
+/// price was fetched, and what the library says of the rows the alternates
+/// name.
+#[derive(Debug, Default)]
+pub(super) struct BuildExtras {
+    pub newest: Option<DateTime<Utc>>,
+    pub facts: RowFactsBook,
+}
+
+impl Signex {
+    /// The project's BOM alternates and picks as stored.
+    pub(super) fn project_bom_alternates(&self, id: ProjectId) -> Option<Vec<BomLineAlternates>> {
+        let project = self.document_state.project_by_id(id)?;
+        Some(project.data.bom_alternates.clone())
+    }
+
+    /// The library's facts about the rows `id`'s alternates may name.
+    fn approved_row_facts(&self, id: ProjectId) -> RowFactsBook {
+        let Some(project) = self.document_state.project_by_id(id) else {
+            return RowFactsBook::new();
+        };
+        let scope = self.project_library_ids(Some(project));
+        crate::library::bom_prices::row_facts_in(&self.library, scope.as_ref())
+    }
+}
+
 /// The roll-up and the model: runs on the worker port.
 pub(super) fn build_studio(
     ctx: ExportContext,
     opts: BomOptions,
     settings: StudioSettings,
-    newest: Option<DateTime<Utc>>,
+    extras: BuildExtras,
 ) -> StudioBuilt {
     let (table, _) = rollup_with_validation(&ctx, &opts);
+    let mut model = StudioModel::build(Some(&table), &opts.price_book, &settings);
+    let sourcing = Sourcing::build(
+        &table,
+        &model,
+        &opts.price_book,
+        &extras.facts,
+        &opts.alternates,
+        opts.active_variant.as_deref(),
+    );
+    model.apply_sourcing(&sourcing);
     StudioBuilt {
-        model: StudioModel::build(Some(&table), &opts.price_book, &settings),
+        model,
+        sourcing,
         places: places_of(&ctx),
-        cache: price_cache_of(&opts.price_book, newest),
+        cache: price_cache_of(&opts.price_book, extras.newest),
     }
 }
 

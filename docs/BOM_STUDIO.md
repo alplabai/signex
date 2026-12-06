@@ -118,7 +118,46 @@ cache, and Status: the mockup's 19 with three distributors; 13 are shown by
 default. Tick a column to show it, drag its grip onto another row of the same
 group to reorder it. `#`, Value and Status are pinned and cannot be moved.
 Reset to default restores the 13 and the order. A distributor's group is listed
-and greyed: its data arrives with Compare suppliers.
+and greyed in Chosen supplier mode; in Compare suppliers mode it is ticked, and
+that mode keeps its own ticks (`#`, Value, Qty, Chosen, Line total, every
+supplier's group and Status by default).
+
+## Pick rules, Compare suppliers and the Sourcing pane
+
+Each line buys from one cell, an approved MPN at one distributor. Its rule is
+Preferred MPN first (the default: the preferred MPN's cheapest distributor
+with enough stock, else the next approved MPN's), Cheapest in stock (over every
+approved MPN) or Fixed (a cell picked by hand). Lines that share an MPN and a
+distributor add their needs against its stock. The rule, the fixed cell and
+the approved list are stored in the project on the line's `bom_alternates`
+entry (`pick`, `fixed`, `rows`; `docs/FORMAT_VERSIONS.md`, `snxprj/1.8`), and
+a line may override rows and rule for one variant (`variants`): the Variant
+select reads the override when there is one, and a pick made while a variant is
+shown writes only that variant's override. A Fixed cell no longer offered stays
+saved and the line shows "Fixed pick not offered"; an override of a variant the
+project no longer has stays saved and the pane names it.
+
+Every change (a rule, a pressed price or cell, a reorder or removal of an
+approved MPN, Pick cheapest in stock for the ticked lines) is one step of the
+project's General history, so Undo takes it back whole.
+
+**Compare suppliers** (the segmented control in toolbar row two) draws each
+supplier's Stock, price at the applied break and Supplier PN, calls Supplier
+"Chosen" and folds the details column away. The cheapest in-stock price is
+green, a price without enough stock has an amber stock figure and is never the
+cheapest, the line's pick has the accent ring, and a press on a price picks it.
+
+**The Sourcing pane** splits the tab under the table, full width: its header
+carries the line, its need, "N MPNs × K distributors", the Overage (tagged
+"project" or "line"), the pick rule, Add MPN (inert until the edits of BOM
+Studio send it) and the Price breaks toggle. A row per approved MPN, preferred
+first, has a grip (an alternate's grip reorders the list), the manufacturer and
+lifecycle and a remove button; a column per distributor shows stock, the unit
+price at the break, the extended cost, the order and the supplier PN, with the
+saving note only when a bigger order costs less. Hover a cell, or turn on Price
+breaks, for the 1, 10, 100 and 1000 breaks. The divider drags (the share is kept
+in the tab), a double-click on it or the collapse button folds the pane, and
+ticked lines stack one block each.
 
 Save as column preset… asks for a file and writes the shown columns as a BOM
 template (`snxbomt/1`, `docs/BOM_COLUMNS.md`) through the BOM dialog's template
@@ -253,6 +292,9 @@ Sourcing matrix and its pane, inline edits (MPN, Supplier, the line's own
 overage), alternates management, Export's popover and
 Sourcing matrix and its pane, the line's own overage, reordering and removing
 approved MPNs, Refresh prices, Export's popover and
+Inline edits (MPN, Supplier, the line's own overage), alternates management
+(Add MPN, making an alternate the preferred part, + Distributor), Refresh
+prices, Export's popover and
 `.snxbom`. The controls for them are left out of the tab, except Export and
 Search suppliers…, which are drawn disabled to keep the layout.
 overage), alternates management and Refresh prices. The controls for them are

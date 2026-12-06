@@ -132,7 +132,7 @@ fn card<'a>(s: &Studio<'a>) -> Element<'a, Message> {
 fn column_row<'a>(s: &Studio<'a>, column: &StudioColumn) -> Element<'a, Message> {
     let r = resolve(s.tokens);
     let is_pinned = column.pin().is_some();
-    let is_on = s.tab.shown.contains(column);
+    let is_on = s.tab.is_shown(column);
     let grip = text(s.words(ids::BOM_STUDIO_GRIP))
         .size(TS.caption)
         .color(if is_pinned { r.ink4 } else { r.ink3 });
@@ -144,7 +144,9 @@ fn column_row<'a>(s: &Studio<'a>, column: &StudioColumn) -> Element<'a, Message>
             .interaction(iced::mouse::Interaction::Grab)
             .boxed()
     };
-    let tick: Element<'a, Message> = if matches!(column, StudioColumn::PerSupplier(_)) {
+    // A supplier's group is ticked in Compare suppliers mode only.
+    let is_greyed = matches!(column, StudioColumn::PerSupplier(_)) && !s.tab.sourcing.is_compare();
+    let tick: Element<'a, Message> = if is_greyed {
         disabled_pip(s.tokens, is_on)
     } else {
         let mark = if is_on { PipMark::On } else { PipMark::Off };

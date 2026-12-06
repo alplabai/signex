@@ -400,13 +400,18 @@ pub struct LinePick {
     pub preferred_worn: bool,
     /// Some approved MPN has a priced offer at all.
     pub has_offers: bool,
+    /// The line is Fixed on a cell whose MPN or distributor is no longer
+    /// offered. The cell stays saved; the line warns (#2793).
+    pub fixed_gone: bool,
 }
 
 impl LinePick {
     /// The issues the pick adds to its line, problems first.
     pub fn issues(&self) -> Vec<StudioIssue> {
         let mut issues = Vec::new();
-        if self.cell.is_none() || self.short {
+        if self.fixed_gone {
+            issues.push(StudioIssue::FixedGone);
+        } else if self.cell.is_none() || self.short {
             issues.push(if self.has_offers || self.cell.is_some() {
                 StudioIssue::ShortStock
             } else {
@@ -482,6 +487,7 @@ fn line_pick(line: &LineSourcing, at: Option<(usize, usize)>, claims: &Claims) -
         short: false,
         preferred_worn: line.preferred_is_worn(),
         has_offers,
+        fixed_gone: at.is_none() && matches!(line.rule, PickRule::Fixed(_)),
     };
     if let Some((p, o)) = at {
         let (part, offer) = (&line.parts[p], &line.parts[p].offers[o]);
@@ -557,6 +563,7 @@ impl StudioModel {
                         | StudioIssue::ShortStock
                         | StudioIssue::Alternate
                         | StudioIssue::PreferredLifecycle
+                        | StudioIssue::FixedGone
                 )
             });
             if !line.dnp {

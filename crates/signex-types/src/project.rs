@@ -66,8 +66,8 @@ mod variants_tests;
 pub use annotate_undo::AnnotateUndo;
 pub use annotation::{AnnotationSettings, AnnotationState};
 pub use bom_alternates::{
-    BomAlternateProblem, BomLineAlternates, MAX_BOM_KEY_CHARS, MPN_LINE_PREFIX, bom_line_key,
-    bom_mpn_key, bom_row_key,
+    BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule, BomVariantPick,
+    MAX_BOM_KEY_CHARS, MPN_LINE_PREFIX, bom_line_key, bom_mpn_key, bom_row_key,
 };
 pub use checklist::{
     CHECKLIST_KEY, CHECKLIST_TEMPLATES, CSV_COLUMNS, ChecklistField, ChecklistItem, ChecklistLink,
@@ -128,9 +128,10 @@ pub use setup_profile::{
 };
 pub use tasks::{MAX_TASK_CHARS, ProjectTask, TASKS_KEY, TaskProblem, TaskTarget};
 pub use token::{
-    SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
-    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1,
-    SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_BOM_PICKS, SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
+    SNXPRJ_FORMAT_PIN_INSIDE_MARKS, SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS,
+    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
+    snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{

@@ -99,6 +99,29 @@ impl StudioColumn {
         )
     }
 
+    /// The columns on in Compare suppliers mode (mockup BCOL0): the part's
+    /// number, value and quantity, the chosen supplier and its line total,
+    /// every supplier's group and Status.
+    pub fn default_compare<S: AsRef<str>>(suppliers: &[S]) -> Vec<Self> {
+        Self::catalog(suppliers)
+            .into_iter()
+            .filter(Self::is_default_compare)
+            .collect()
+    }
+
+    pub fn is_default_compare(&self) -> bool {
+        matches!(
+            self,
+            Self::Index
+                | Self::Value
+                | Self::Qty
+                | Self::Supplier
+                | Self::LineTotal
+                | Self::PerSupplier(_)
+                | Self::Status
+        )
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Index => "#",
