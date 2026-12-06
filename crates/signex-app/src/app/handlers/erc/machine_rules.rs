@@ -294,6 +294,11 @@ impl Signex {
                  defaults used"
                     .into(),
             ),
+            MachineRulesOrigin::NoConfigFolder => Some(
+                "this machine has no config folder for rule profiles, so no User Default \
+                 rule profile is read; built-in defaults used"
+                    .into(),
+            ),
             MachineRulesOrigin::Unreadable(why) => Some(format!(
                 "the User Default rule profile could not be read, so built-in defaults were \
                  used: {why}"
@@ -345,8 +350,11 @@ impl Signex {
             }
             Ok(None) => {
                 self.ui_state.machine_rules_problem = None;
-                self.document_state
-                    .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+                // With no config folder there was no file to look for.
+                if self.document_state.machine_rules.origin != MachineRulesOrigin::NoConfigFolder {
+                    self.document_state
+                        .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+                }
             }
             // The file stays as it is: a later edit refuses to replace an
             // unreadable profile, so the user's file is never overwritten.

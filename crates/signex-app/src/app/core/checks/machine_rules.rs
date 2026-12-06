@@ -49,6 +49,8 @@ pub enum MachineRulesOrigin {
     UserDefault,
     /// There is no `User Default` profile file (a fresh machine, CI).
     NoProfile,
+    /// The platform has no config folder, so there is no profile to read.
+    NoConfigFolder,
     /// The `User Default` profile file could not be read, for the reason
     /// given; the file is left as it is.
     Unreadable(String),

@@ -474,6 +474,28 @@ fn the_built_in_defaults_note_tells_a_window_from_a_hermetic_run() {
     assert_eq!(app.rule_source_note(true), None);
 }
 
+/// #3625: with no config folder there is no profile to read later, so the
+/// note says so, and the boot read's "no file" answer does not change it.
+#[test]
+fn with_no_config_folder_the_note_promises_no_later_read() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoConfigFolder);
+    let _ = app.handle_user_default_loaded(&Ok(None));
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NoConfigFolder
+    );
+    let note = app.rule_source_note(false).expect("a note");
+    assert!(note.contains("no config folder"), "{note}");
+    assert!(!note.contains("not been read yet"), "{note}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+}
+
 #[test]
 fn the_migration_is_followed_by_loading_the_user_default() {
     let mut app = no_project();

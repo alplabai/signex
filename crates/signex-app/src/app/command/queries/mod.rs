@@ -17,7 +17,8 @@
 //! `list_snippets` and `list_templates` (#1283, `app::design_reuse`),
 //! `query_net_ties` (#1277), the user's rule profiles
 //! `query_rule_profiles` (#3625, read off the UI thread), the BOM's
-//! `bom_lines` (#1988), the project's differential pairs `list_diff_pairs` (#2952, `app::diff_pair_classes`),
+//! `bom_lines` (#1988), the project's differential pairs
+//! `list_diff_pairs` (#2952, `app::diff_pair_classes`),
 //! `query_footprint_assignments` (#2937, `footprint_assign_operands`),
 //! `check_board_against_schematic` (#2462, `app::compare_board`),
 //! `board_status` (#2460), `query_rail_budget` (#2943), the BOM and part

@@ -72,8 +72,15 @@ impl Signex {
         });
         // The old prefs.json rules become the user's default profile; here,
         // not in `new`, so a test app never writes a profile library.
+        let has_profiles_dir = crate::rule_profiles::profiles_dir().is_some();
         app.document_state
-            .expect_machine_rules_load(crate::rule_profiles::profiles_dir().is_some());
+            .expect_machine_rules_load(has_profiles_dir);
+        if !has_profiles_dir {
+            // A check report says why the built-in defaults run (#3625).
+            app.document_state.set_machine_rules_origin(
+                crate::app::core::checks::machine_rules::MachineRulesOrigin::NoConfigFolder,
+            );
+        }
         let profile_migration = Self::migrate_default_profile_task();
         let controls_probe = Self::detect_window_controls_task();
         // The one-time macOS shortcut question opens a native dialog and
