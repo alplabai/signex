@@ -10,6 +10,7 @@ pub use computed::{
 };
 mod priced;
 mod pricing;
+pub mod studio;
 pub use priced::{
     BuildOrder, PricedAlternate, PricedBom, PricedLine, ServedBy, Shortfall, apply_alternates,
     line_key, priced_bom,
