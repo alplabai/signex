@@ -444,7 +444,7 @@ fn reseeding_the_committed_library_changes_no_file() {
         after.keys().collect::<Vec<_>>(),
         "--force would add or remove a file"
     );
-    for file in rendered {
+    for file in rendered.footprints {
         assert!(
             file.kept_committed,
             "{} was rewritten over a committed copy",
@@ -503,6 +503,7 @@ fn a_changed_footprint_is_rewritten_and_the_rest_are_kept() {
     std::fs::write(&path, &edited).expect("edit");
     let rendered = stock_gen::write_library(dir.path()).expect("reseed");
     let this = rendered
+        .footprints
         .iter()
         .find(|f| f.file_name == row.file_name())
         .expect("rendered");
@@ -510,6 +511,7 @@ fn a_changed_footprint_is_rewritten_and_the_rest_are_kept() {
     assert_eq!(std::fs::read_to_string(&path).expect("read"), this.text);
     assert!(
         rendered
+            .footprints
             .iter()
             .filter(|f| f.file_name != row.file_name())
             .all(|f| f.kept_committed)
