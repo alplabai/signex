@@ -288,8 +288,9 @@ pub struct TimingDiagrams {
     /// The drafts, by sheet and diagram, whose refusal this message said
     /// already: one Messages line per draft per action (#3579).
     pub(crate) refusals_said: HashSet<(std::path::PathBuf, uuid::Uuid)>,
-    /// A close, quit, branch switch or Remove that found a refused draft
-    /// while another card waited on its own choice: it asks once that card
-    /// is answered (`resume_held_drafts_wait`, #3579).
-    pub(crate) waiting_held: Option<super::held::HeldDraftsWait>,
+    /// The closes, quits, branch switches and Removes that found a refused
+    /// draft while a card waited on its own choice, in order, each once:
+    /// each asks in turn once no card waits (`resume_held_drafts_wait`,
+    /// #3579).
+    pub(crate) waiting_held: std::collections::VecDeque<super::held::HeldDraftsWait>,
 }

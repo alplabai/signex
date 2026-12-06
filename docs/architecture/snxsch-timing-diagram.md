@@ -262,7 +262,10 @@ close. The card never replaces a card waiting on its own choice (File
 Changed on Disk): the close waits and Messages says so, and once that card
 is answered (any choice, or its dismiss) the close, quit, branch switch or
 Remove comes back through its own entry, tries the drafts again and asks
-about what is still refused; a close with nothing left held goes on. The
+about what is still refused; a close with nothing left held goes on. A
+held-drafts card up makes a new one wait the same way. The waiting
+requests queue in order, each once, and come back one at a time: the next
+after the card the one before raised is answered. The
 card names a
 sheet by its path in its project. A refusal is said once per message
 however many commits run, and a headless end says each draft once.

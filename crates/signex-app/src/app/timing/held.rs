@@ -191,15 +191,8 @@ impl Signex {
     /// Messages says so, and it comes back once that card is answered
     /// (`resume_held_drafts_wait`, #3579).
     fn ask_about_held_timing_drafts(&mut self, held: Vec<HeldTimingDraft>, wait: HeldDraftsWait) {
-        if self.another_card_waits() {
-            for draft in &held {
-                crate::diagnostics::log_worded_warning(
-                    t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_WAITING,
-                        "sheet" => draft.sheet.display().to_string())
-                    .into_string(),
-                );
-            }
-            self.ui_state.timing.waiting_held = Some(wait);
+        if self.a_choice_card_waits() {
+            self.queue_held_drafts_wait(&held, wait);
             return;
         }
         let lines: Vec<String> = (held.iter())
@@ -219,27 +212,61 @@ impl Signex {
         self.document_view.error_notice = Some(notice);
     }
 
-    /// Whether a card other than the held drafts' is up, waiting on its own
-    /// choice (File Changed on Disk, a trust or Save Project As card).
-    fn another_card_waits(&self) -> bool {
-        (self.document_view.error_notice.as_ref()).is_some_and(|notice| {
-            notice.action.is_some()
-                && !matches!(notice.action, Some(NoticeAction::HeldTimingDrafts { .. }))
-        })
+    /// Whether a card waiting on a choice is up: File Changed on Disk, a
+    /// trust or Save Project As card, or a held-drafts card of its own.
+    fn a_choice_card_waits(&self) -> bool {
+        (self.document_view.error_notice.as_ref()).is_some_and(|notice| notice.action.is_some())
     }
 
-    /// Run after every message: a close, quit, branch switch or Remove that
-    /// waited behind another card comes back once that card is answered.
-    /// It goes through its own entry, which tries the drafts again and asks
-    /// about what is still refused; what the answer closed or reloaded is
-    /// not asked about, and a close with nothing left held goes on.
-    pub(crate) fn resume_held_drafts_wait(&mut self) -> Task<Message> {
-        if self.another_card_waits() {
-            return Task::none();
+    /// `wait` waits behind the card that is up: queued once, in order, and
+    /// said in Messages. The same request again, or the one the card up is
+    /// asking about, is not queued twice.
+    fn queue_held_drafts_wait(&mut self, held: &[HeldTimingDraft], wait: HeldDraftsWait) {
+        let shown =
+            (self.document_view.error_notice.as_ref()).and_then(|notice| match &notice.action {
+                Some(NoticeAction::HeldTimingDrafts { wait, .. }) => Some(wait),
+                _ => None,
+            });
+        let queue = &self.ui_state.timing.waiting_held;
+        if shown == Some(&wait) || queue.contains(&wait) {
+            return;
         }
-        let Some(wait) = self.ui_state.timing.waiting_held.take() else {
-            return Task::none();
-        };
+        for draft in held {
+            crate::diagnostics::log_worded_warning(
+                t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_WAITING,
+                    "sheet" => draft.sheet.display().to_string())
+                .into_string(),
+            );
+        }
+        self.ui_state.timing.waiting_held.push_back(wait);
+    }
+
+    /// Run after every message: the closes, quits, branch switches and
+    /// Removes that waited behind a card come back, in order, once no card
+    /// waits on a choice; each until one asks again (its card is then up,
+    /// and the rest wait for its answer).
+    pub(crate) fn resume_held_drafts_wait(&mut self) -> Task<Message> {
+        let mut tasks = Vec::new();
+        while !self.a_choice_card_waits() {
+            let Some(wait) = self.ui_state.timing.waiting_held.pop_front() else {
+                break;
+            };
+            // A quit that does not exit (its unsaved prompt) lets the rest
+            // wait for the next message.
+            let quit = wait == HeldDraftsWait::Quit;
+            tasks.push(self.resume_one_held_drafts_wait(wait));
+            if quit {
+                break;
+            }
+        }
+        Task::batch(tasks)
+    }
+
+    /// One waiting request through its own entry, which tries the drafts
+    /// again and asks about what is still refused; what the answer closed
+    /// or reloaded is not asked about, and a close with nothing left held
+    /// goes on.
+    fn resume_one_held_drafts_wait(&mut self, wait: HeldDraftsWait) -> Task<Message> {
         match wait {
             HeldDraftsWait::Tabs {
                 closing,
