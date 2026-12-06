@@ -63,6 +63,10 @@ pub struct RunReport {
     /// Typed timing sources a headless run ended with unwritten (#3579): the
     /// run exits 1 when there is any.
     pub unwritten_drafts: u64,
+    /// The lines naming them that `main` prints on standard error: set only
+    /// when the log level hid the app's own warning line, so each is said
+    /// once (`unwritten_lines_to_print`).
+    pub unwritten_lines: Vec<String>,
 }
 
 impl RunReport {
@@ -199,13 +203,10 @@ fn run_headless(
     let (unsaved, unwritten) = session.finish()?;
     // Each was said at the end, in Messages and on standard error, as every
     // worded warning is (#3579). A log level that hides warnings hid it, so
-    // it is printed here then: the reason before the exit 1, once.
-    if !shows_warnings(diagnostics::configured_level_label()) {
-        for line in &unwritten {
-            eprintln!("[signex-cli] {line}");
-        }
-    }
+    // `main` prints it then: the reason before the exit 1, once.
     report.unwritten_drafts = unwritten.len() as u64;
+    report.unwritten_lines =
+        unwritten_lines_to_print(diagnostics::configured_level_label(), unwritten);
     let saves = options.capabilities.contains(&Capability::Save);
     let note = if unsaved.is_empty() {
         "no unsaved changes".to_string()
@@ -231,6 +232,17 @@ fn shows_warnings(label: &str) -> bool {
     !matches!(label, "off" | "error")
 }
 
+/// The unwritten-draft `lines` `main` must print itself at the log level
+/// `label`: all of them when it hides warnings, else none (the app's
+/// warning line already said each).
+fn unwritten_lines_to_print(label: &str, lines: Vec<String>) -> Vec<String> {
+    if shows_warnings(label) {
+        Vec::new()
+    } else {
+        lines
+    }
+}
+
 /// Read the commands (one, or a line each from `input`) and print one result
 /// line for each, stopping at the first that is not ok unless `--keep-going`.
 fn drive(
@@ -243,6 +255,7 @@ fn drive(
         commands: 0,
         not_ok: 0,
         unwritten_drafts: 0,
+        unwritten_lines: Vec::new(),
     };
     let mut emit_line = |line: &ResultLine| -> Result<(), String> {
         report.commands += 1;
@@ -320,6 +333,7 @@ mod tests {
             commands: 1,
             not_ok,
             unwritten_drafts,
+            unwritten_lines: Vec::new(),
         }
     }
 
@@ -336,9 +350,14 @@ mod tests {
     /// drafts itself; where the worded warning shows, it does not again.
     #[test]
     fn the_unwritten_lines_are_printed_once_at_any_level() {
-        assert!(!shows_warnings("off") && !shows_warnings("error"));
+        let lines = || vec!["one".to_string(), "two".to_string()];
+        for label in ["off", "error"] {
+            let printed = unwritten_lines_to_print(label, lines());
+            assert_eq!(printed, lines(), "{label}: the CLI prints them");
+        }
         for label in ["warn", "info", "debug", "trace"] {
-            assert!(shows_warnings(label), "{label}");
+            let printed = unwritten_lines_to_print(label, lines());
+            assert!(printed.is_empty(), "{label}: the warning said them");
         }
     }
 
