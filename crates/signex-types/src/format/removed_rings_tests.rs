@@ -327,10 +327,8 @@ fn a_list_of_stale_tokens_alone_still_writes_1_21() {
     assert_eq!(token_of(&save(&smd)), SNXPCB_FORMAT_V1_21);
 }
 
-/// With the content of a lower token (a dimension that is not aligned), a
-/// ring still writes 1.21, and clearing the last ring writes what the rest
-/// of the board needs. Once the dimension kinds of #2906 write 1.20, this is
-/// the 1.20 / 1.21 pair.
+/// With 1.20 content (a #2906 diameter dimension), a ring still writes 1.21,
+/// and clearing the last ring writes 1.20 again.
 #[test]
 fn a_ring_outranks_lower_content_and_clearing_it_writes_that_token() {
     let mut both = board(&["Inner1Copper"], &[], &[]);
@@ -340,15 +338,14 @@ fn a_ring_outranks_lower_content_and_clearing_it_writes_that_token() {
         Point::new(20.0, 5.0),
         -2.5,
     );
-    dimension.kind = crate::pcb_dimension_kind::DimensionKind::Horizontal;
+    dimension.set_kind(crate::pcb_dimension_kind::DimensionKind::Diameter);
     both.free.dimensions.push(dimension);
     let lower = {
         let mut cleared = both.clone();
         cleared.vias[0].removed_rings.clear();
         snxpcb_token(&cleared)
     };
-    assert_ne!(lower, SNXPCB_FORMAT_V1, "the dimension needs its own token");
-    assert_ne!(lower, SNXPCB_FORMAT_V1_21);
+    assert_eq!(lower, super::SNXPCB_FORMAT_V1_20, "the diameter needs 1.20");
     assert_eq!(token_of(&save(&both)), SNXPCB_FORMAT_V1_21);
     both.vias[0].removed_rings.clear();
     let text = save(&both);
