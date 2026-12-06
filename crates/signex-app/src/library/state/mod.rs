@@ -1014,6 +1014,9 @@ pub enum ComponentsRowAction {
     Place,
     /// Open the row's Component Preview tab for editing.
     Open,
+    /// Open Change Component on the one selected placed part with this row
+    /// picked (#1297).
+    SwapSelectedPart,
     /// Copy the row's internal part number to the clipboard.
     CopyPartNumber,
 }

@@ -9,7 +9,11 @@ define_ids! {
     PROPERTIES_LIBRARY_OLDER_INSTANCES = "properties-library-older-instances";
     PROPERTIES_LIBRARY_ONLY_THIS_ONE = "properties-library-only-this-one";
     PROPERTIES_LIBRARY_ONLY_THIS_ONE_TIP = "properties-library-only-this-one-tip";
-    MENU_BAR_SEARCH_PLACEHOLDER = "menu-bar-search-placeholder";
+    PROPERTIES_PART_SUPPLY_LIFECYCLE = "properties-part-supply-lifecycle";
+    PROPERTIES_PART_SUPPLY_STOCK = "properties-part-supply-stock";
+    PROPERTIES_PART_SUPPLY_STOCK_LINE = "properties-part-supply-stock-line";
+    PROPERTIES_PART_SUPPLY_STOCK_UNKNOWN = "properties-part-supply-stock-unknown";
+    MENU_BAR_SEARCH_PLACEHOLDER ="menu-bar-search-placeholder";
     MENU_BAR_LIGHT_THEME = "menu-bar-light-theme";
     MENU_BAR_DARK_THEME = "menu-bar-dark-theme";
     MENU_BAR_SEARCH_BUTTON = "menu-bar-search-button";

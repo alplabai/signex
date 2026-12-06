@@ -133,6 +133,8 @@ pub fn column_value(
             .stock
             .map_or(CellValue::Missing, |n| CellValue::Number(n as f64)),
         ColumnKey::Price => facts.price.map_or(CellValue::Missing, CellValue::number),
+        // The state's key, not its words: the panel words it from the catalog.
+        ColumnKey::Lifecycle => CellValue::text(row.state.as_str()),
         ColumnKey::Param(name) => param_value(row, template, name),
     }
 }

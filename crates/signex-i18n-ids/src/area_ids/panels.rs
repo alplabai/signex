@@ -592,6 +592,7 @@ define_ids! {
     PANELS_COMPONENTS_COLUMN_FOOTPRINT = "panels-components-column-footprint";
     PANELS_COMPONENTS_COLUMN_STOCK = "panels-components-column-stock";
     PANELS_COMPONENTS_COLUMN_PRICE = "panels-components-column-price";
+    PANELS_COMPONENTS_COLUMN_LIFECYCLE = "panels-components-column-lifecycle";
     PANELS_COMPONENTS_RANGE = "panels-components-range";
     PANELS_COMPONENTS_AT_LEAST = "panels-components-at-least";
     PANELS_COMPONENTS_AT_MOST = "panels-components-at-most";
