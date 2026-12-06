@@ -11,9 +11,10 @@ use signex_types::pcb_dimension_kind::{DimensionKind, RADIAL_FIT_TOLERANCE_MM};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use uuid::Uuid;
 
-/// Below this sine of the angle between them two edges count as parallel:
-/// they meet nowhere a dimension can draw.
-const PARALLEL_SINE: f64 = 1e-9;
+/// Below this sine of the angle between them (about 0.1°) two edges count
+/// as parallel: their crossing would lie far off the board, so a placement
+/// refuses them and a refit leaves the dimension where it is.
+pub const PARALLEL_SINE: f64 = 1.7e-3;
 
 /// A straight piece of the board an angular dimension can measure.
 #[derive(Debug, Clone, Copy, PartialEq)]
