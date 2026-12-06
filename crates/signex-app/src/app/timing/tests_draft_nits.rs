@@ -109,6 +109,9 @@ fn the_card_never_replaces_a_notice_waiting_on_a_choice() {
 /// A project whose one sheet's diagram is named `name`, typed in and
 /// refused.
 fn refused_in_named_diagram(dir: &Path, name: &str) -> (Signex, PathBuf) {
+    // A plain warning reaches Messages through the logger: install it, or
+    // only the worded lines would be counted.
+    let _ = crate::diagnostics::init_logging();
     let mut sheet = sheet_with_diagram();
     if let Some(SchDrawing::TimingDiagram(diagram)) = sheet.drawings.first_mut() {
         diagram.name = name.to_string();
