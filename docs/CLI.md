@@ -1350,8 +1350,9 @@ query_timing_diagrams document=<sheet>
 binding records the lane's name now, so binding a stale lane again (or
 Keep for <new name>) makes it current. Without `net`, or with an empty one,
 the binding is removed and the lane links by name again. A lane the
-diagram does not have, a source that does not read, and a locked diagram
-are refused with the reason. It answers `{"changed", "bindings": [{"lane",
+diagram does not have, a source that does not read, a locked diagram, and
+a `net` no sheet of the design names ("NOPE is not a net of this design;
+nothing was bound", #3575) are refused with the reason. It answers `{"changed", "bindings": [{"lane",
 "lane_name", "net"}]}`.
 
 `query_timing_diagrams` is a query: per diagram of the open sheet its `id`,
@@ -1361,8 +1362,9 @@ are refused with the reason. It answers `{"changed", "bindings": [{"lane",
 `bindings`, and each named lane `{index, name, net, how, candidates,
 stale_as}`. `how` is `bound`, `exact`, `case_folded`, `ambiguous` (then
 `candidates` lists the nets that match ignoring case and `net` is null) or
-`none`; `stale_as` is the name a binding was made under when the lane has
-been renamed since. The rule is in
+`none` (a lane bound to a net the design no longer has is `none` too, its
+`net` null and the net still in `bindings`); `stale_as` is the name a
+binding was made under when the lane has been renamed since. The rule is in
 [architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md),
 "Lanes and nets". Without operands `bind_timing_lane` says which Properties
 section runs it.

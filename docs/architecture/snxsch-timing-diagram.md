@@ -135,7 +135,10 @@ the lanes (index and name, spacers counted) and the net names in scope.
    names. When the lane at that index now has another name, the binding is
    kept on its net and the lane is shown stale; it never moves to another
    lane. Keep for <new name>, or picking a net again, records the new name
-   at the same index, one undo step.
+   at the same index, one undo step. A binding to a net not in scope (never
+   there, or renamed or removed since) leaves the lane unmatched, `how`
+   `none`, and `LaneLink::missing_net` names that net for ERC; the binding
+   stays in the sheet and the lane's own name is not tried (#3575).
 2. Else the net of the lane's exact name.
 3. Else the one net whose name matches ignoring case. The sheet's own nets
    are asked first, then the project's; two or more matches in the first
@@ -171,7 +174,9 @@ Source draft before a binding.
 
 ERC (`signex-erc/src/timing.rs`): `timing_lane_unmatched`, "Lane {lane} of
 {diagram} matches no net", for a named lane with no net or an ambiguous
-one, and `timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
+one, and "Lane {lane} of {diagram} is bound to {net}, which is not a net of
+this design" for a lane bound to a missing net (#3575);
+`timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
 as {bound name}". Both Info, in the Parts group beside the annotation
 rules, at the lane band's centre; {diagram} is `display_name` with the
 head text the parse read. The bands come from the renderer's layout scaled
