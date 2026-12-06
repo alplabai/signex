@@ -852,7 +852,7 @@ A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 function
 A tier is a unit of the test suite, not yet a crate. Until the lift, the core lives inside `signex-app` (`src/app/core/`), and `test_adapter` drives the whole `Signex`, so a separate "core tests" crate would link the same crate, iced and wgpu included, and would see only `pub` items: the tests' `pub(crate)` reach would have to widen `signex-app`'s surface, against the front-door rule above. What costs build time is the number of test binaries, each of which links `signex-app` once (#3586).
 
 - **Until the lift:** `signex-app`'s integration tests are one binary, `crates/signex-app/tests/it/main.rs`, with one module per tier: `it/core/` drives the core through `test_adapter`, `it/gui/` drives `Signex::update` through `test_gui`, and `it/fixtures/` holds shared start states (#3503). CI can run one tier by module filter. The drivers stay inside `signex-app`, because they call its front doors (#3502). #3601 does the move.
-- **At the lift (slice 9):** the core tier moves into a test crate that depends only on `signex-workspace` and `signex-io-memory`. It links no GUI stack, and the compiler then holds it to the core's public port. Its tests move by swapping the driver (Rules, "Two layers"), not by rewriting them. The GUI tier stays in `signex-app`'s single binary.
+- **At the lift (slice 9):** the core tier moves into a test crate that depends only on `signex-core` and `signex-io-memory`. It links no GUI stack, and the compiler then holds it to the core's public port. Its tests move by swapping the driver (Rules, "Two layers"), not by rewriting them. The GUI tier stays in `signex-app`'s single binary.
 
 ### Choices
 
@@ -863,7 +863,7 @@ A tier is a unit of the test suite, not yet a crate. Until the lift, the core li
 5. **Ratchet mode:** [x] blocks from the pilot, with the base comparison, the helper-call check and the `approved` line · [ ] reports only during the pilot, blocks after it · [ ] none
 6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [x] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
 7. **Pilot:** [x] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
-8. **Where the tiers live** (2026-12-06, #3601): [x] one integration-test binary in `signex-app` with a module per tier until the lift; at slice 9 the core tier becomes its own test crate over `signex-workspace` and `signex-io-memory` · [ ] two test crates now (core and GUI) · [ ] one binary per test file, as before
+8. **Where the tiers live** (2026-12-06, #3601): [x] one integration-test binary in `signex-app` with a module per tier until the lift; at slice 9 the core tier becomes its own test crate over `signex-core` and `signex-io-memory` · [ ] two test crates now (core and GUI) · [ ] one binary per test file, as before
 
 ### Sources
 
