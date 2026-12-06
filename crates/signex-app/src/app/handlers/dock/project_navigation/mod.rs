@@ -330,6 +330,10 @@ impl Signex {
                 // items we haven't touched yet. Collects close tasks
                 // into a single batch so orphan-window close commands
                 // from every tab fire concurrently.
+                let all: Vec<usize> = (0..self.document_state.tabs.len()).collect();
+                if self.ask_before_closing_tabs(&all, true) {
+                    return Task::none();
+                }
                 self.cancel_in_flight_reads();
                 let mut tasks = Vec::new();
                 for idx in (0..self.document_state.tabs.len()).rev() {

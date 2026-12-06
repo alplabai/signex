@@ -535,15 +535,12 @@ mod tests {
     use crate::styles::tokens::contrast_ratio;
     use signex_types::theme::{ThemeId, canvas_colors};
 
-    /// The stroke for `severity` from the fixed base inks the marker contrast
-    /// tests sweep.
-    fn marker_stroke(severity: ErcSeverity, paper: Color, background: Color) -> Color {
-        let base = match severity {
-            ErcSeverity::Error => Color::from_rgb(0.95, 0.25, 0.25),
-            ErcSeverity::Warning => Color::from_rgb(0.98, 0.72, 0.20),
-            ErcSeverity::Info => Color::from_rgb(0.30, 0.55, 0.85),
-        };
-        marker_stroke_from(base, paper, background)
+    /// The stroke the canvas draws for `severity` with `id`'s own Graphite
+    /// inks, on `colors` (the theme's sheet unless a test swaps it).
+    fn marker_stroke(id: ThemeId, severity: ErcSeverity, colors: &CanvasColors) -> Color {
+        let tokens = signex_types::theme::theme_tokens(id);
+        let graphite = crate::canvas::GraphiteCanvasInk::from_tokens(&tokens);
+        point_marker_stroke(severity, colors, &graphite)
     }
 
     #[test]
@@ -817,13 +814,20 @@ mod tests {
 
     #[test]
     fn a_light_paper_on_a_dark_background_still_reads_on_the_paper() {
-        let (light, dark) = (iced::Color::WHITE, iced::Color::BLACK);
-        for severity in [ErcSeverity::Error, ErcSeverity::Warning, ErcSeverity::Info] {
-            let stroke = marker_stroke(severity, light, dark);
-            assert!(
-                contrast_ratio(stroke, light) >= MARKER_MIN_CONTRAST,
-                "{severity:?}"
-            );
+        let light = iced::Color::WHITE;
+        for &id in ThemeId::BUILTINS {
+            let colors = CanvasColors {
+                paper: signex_types::theme::Color::new(0xFF, 0xFF, 0xFF, 0xFF),
+                background: signex_types::theme::Color::new(0, 0, 0, 0xFF),
+                ..canvas_colors(id)
+            };
+            for severity in [ErcSeverity::Error, ErcSeverity::Warning, ErcSeverity::Info] {
+                let stroke = marker_stroke(id, severity, &colors);
+                assert!(
+                    contrast_ratio(stroke, light) >= MARKER_MIN_CONTRAST,
+                    "{severity:?} on {id:?}"
+                );
+            }
         }
     }
 
@@ -834,7 +838,7 @@ mod tests {
             let colors = canvas_colors(id);
             let (paper, background) = (to_iced(&colors.paper), to_iced(&colors.background));
             for severity in severities {
-                let stroke = marker_stroke(severity, paper, background);
+                let stroke = marker_stroke(id, severity, &colors);
                 for sheet in [paper, background] {
                     let ratio = contrast_ratio(stroke, sheet);
                     assert!(

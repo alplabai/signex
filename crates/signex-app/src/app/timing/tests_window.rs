@@ -23,7 +23,7 @@ fn item() -> SelectedItem {
 }
 
 /// The timing field of `window`'s own Properties.
-fn window_field(app: &Signex, window: iced::window::Id) -> Option<&TimingSource> {
+pub(super) fn window_field(app: &Signex, window: iced::window::Id) -> Option<&TimingSource> {
     let ctx = &app.document_view.window_panel_ctx[&window];
     ctx.annotation.timing.source.as_ref()
 }
@@ -37,7 +37,7 @@ fn window_panel(app: &mut Signex, window: iced::window::Id, msg: TimingPanelMsg)
 
 /// `a`, with the diagram selected, in an undocked window; `b` active in
 /// the main window; `TYPED` typed into the window's Source field.
-fn typed_in_undocked_window() -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
+pub(super) fn typed_in_undocked_window() -> (tempfile::TempDir, Signex, PathBuf, iced::window::Id) {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, _task) = Signex::new();
     app.ui_state.first_run_tour_open = false;

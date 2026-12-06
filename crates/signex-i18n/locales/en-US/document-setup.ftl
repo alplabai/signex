@@ -240,3 +240,17 @@ setup-template-save-failed = The template was not saved: { $why }
 setup-template-sheet-opened = { $sheet } was made from the template and opened unsaved.
 setup-template-sheet-taken = { $sheet } is already open
 setup-template-sheet-failed = New Schematic from template: { $why }
+
+# Why a template is refused while it is read or put on a new project
+# (#3575). Each is worded in en-US off the update thread and goes on inside
+# an error text. $path is a file or folder, $folder the template's folder,
+# $name the file name the template lists.
+setup-template-no-sheet = there is no sheet template at { $path }
+setup-template-no-project = there is no project template at { $path }
+setup-template-not-inside = { $folder }: `{ $name }` is not a file inside the template
+setup-template-listed-missing = { $path } is listed but missing
+setup-template-no-folder = { $path } has no folder
+setup-template-not-written = { $path } was not written
+# A template sheet listed under the name the new project's own sheet takes
+# (#3519): $sheet is the template's file name, $project the project's name.
+setup-template-sheet-named-as-root = the template has a sheet named `{ $sheet }`, the name of the new project's own sheet: give the project another name than `{ $project }`

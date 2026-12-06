@@ -1,7 +1,7 @@
-//! Field faces: the read-only frame and row, and the bare text input of a
-//! dialog's search field.
+//! Field faces: the read-only frame and row. A bare text input inside a
+//! field frame is `form::frameless_input` (or `frameless_input_with_selection`).
 
-use iced::widget::{container, text_input};
+use iced::widget::container;
 use iced::{Background, Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 
@@ -48,26 +48,10 @@ pub fn read_only_row(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Styl
     }
 }
 
-/// A text input with no fill and no edge of its own (it sits on a field
-/// frame): `ink` text, `placeholder` hint, and the `selection` colour as
-/// given (unlike `form::frameless_input`, which derives it from an accent).
-pub fn bare_search_input(
-    ink: Color,
-    placeholder: Color,
-    selection: Color,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |_: &Theme, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder,
-        value: ink,
-        selection,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::widget::text_input;
     use signex_types::theme::{ThemeId, theme_tokens};
 
     /// A read-only field sits on `sunken` with `ink3` text.
@@ -83,10 +67,11 @@ mod tests {
     /// The search input paints nothing of its own.
     #[test]
     fn the_search_input_is_transparent_and_edgeless() {
-        let s = bare_search_input(Color::WHITE, Color::BLACK, Color::BLACK)(
-            &Theme::Dark,
-            text_input::Status::Active,
-        );
+        let s = crate::kit::form::frameless_input_with_selection(
+            Color::BLACK,
+            Color::WHITE,
+            Color::BLACK,
+        )(&Theme::Dark, text_input::Status::Active);
         assert_eq!(s.background, Background::Color(Color::TRANSPARENT));
         assert_eq!(s.border, Border::default());
     }

@@ -66,8 +66,10 @@ impl Signex {
             return Some(Task::none());
         };
         // Only what the copy carries is deleted: a pour that may follow a
-        // Net Blanket stays on the board (#3549).
-        let items = BoardClipboard::carried(board, &items);
+        // Net Blanket stays on the board (#3549), and Messages says so.
+        let carried = BoardClipboard::carried(board, &items);
+        let kept_pours = items.len() - carried.len();
+        let items = carried;
         let commands = match placement::delete_commands(board, items) {
             Ok(commands) => commands,
             Err(refusal) => {
@@ -90,6 +92,13 @@ impl Signex {
             Ok(_) => {
                 self.interaction_state.pcb_selection.clear_selection();
                 self.refresh_pcb_highlight();
+                if kept_pours > 0 {
+                    crate::diagnostics::log_info(
+                        t!(self.ui_state.i18n, ids::PCB_CUT_KEPT_BLANKET_POURS,
+                            "count" => kept_pours)
+                        .into_string(),
+                    );
+                }
                 Some(board_copy_written())
             }
             Err(error) => {

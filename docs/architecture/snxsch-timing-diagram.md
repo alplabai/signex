@@ -135,7 +135,13 @@ the lanes (index and name, spacers counted) and the net names in scope.
    names. When the lane at that index now has another name, the binding is
    kept on its net and the lane is shown stale; it never moves to another
    lane. Keep for <new name>, or picking a net again, records the new name
-   at the same index, one undo step.
+   at the same index, one undo step. A binding to a net not in scope (never
+   there, or renamed or removed since) leaves the lane unmatched, `how`
+   `none`, and `LaneLink::missing_net` names that net for ERC; the binding
+   stays in the sheet and the lane's own name is not tried (#3575). That
+   holds only while the scope is the whole design (`NetNames::is_complete`):
+   with a project sheet left out, the binding stays `bound` and
+   `LaneLink::unchecked` is set, as the net may be on that sheet.
 2. Else the net of the lane's exact name.
 3. Else the one net whose name matches ignoring case. The sheet's own nets
    are asked first, then the project's; two or more matches in the first
@@ -152,6 +158,26 @@ over the project's other sheets (`project_lane_nets`, together
 open one, kept per sheet by its revision so the panel and the probe build
 no netlist twice. A diagram is never a netlist input: `build_netlist`
 ignores it (`a_timing_diagram_adds_no_net`).
+
+Because the app reads open sheets only, its scope is the whole design only
+when every sheet of the project has an engine (#3575 S4). The app counts
+the closed ones without reading a file (`app/timing/lanes.rs`,
+`closed_sheets`): the pages the `.snxprj` lists and the children its open
+sheets name, by folded key, less the open ones. A closed sheet's own
+children are not known, so the count can be low, but it is zero only when
+every sheet is open. While it is above zero, closing a sheet never flips a
+binding: a lane bound to a net no open sheet names stays bound in
+Properties, the cross-probe and `query_timing_diagrams`, which say "Not
+checked: 1 project sheet is closed" (`timing-lanes-not-checked`; the query
+in each lane's `not_checked`, with `closed_project_sheets` on the answer),
+and `bind_timing_lane` binds such a net instead of refusing it. ERC reads
+every sheet, so it is unchanged (`tests_lanes_scope`).
+
+A `.snxprj` page or child reference that names no file, or a path reached
+through a symlink or joined another way, never matches an open sheet, so it
+counts as closed and the scope stays incomplete: bindings stay "Not checked"
+and a bind to an unknown net is not refused. ERC still reports the dangling
+reference. Reading the closed sheets' nets, as ERC does, is #3626.
 
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
@@ -171,7 +197,9 @@ Source draft before a binding.
 
 ERC (`signex-erc/src/timing.rs`): `timing_lane_unmatched`, "Lane {lane} of
 {diagram} matches no net", for a named lane with no net or an ambiguous
-one, and `timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
+one, and "Lane {lane} of {diagram} is bound to {net}, which is not a net of
+this design" for a lane bound to a missing net (#3575);
+`timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
 as {bound name}". Both Info, in the Parts group beside the annotation
 rules, at the lane band's centre; {diagram} is `display_name` with the
 head text the parse read. The bands come from the renderer's layout scaled
@@ -230,6 +258,50 @@ person's typed text; an open draft never overwrites a later edit. An
 agent's `apply_edits` list writes every draft, on every sheet, after its
 revision checks and before its transactions open, each as its own step,
 so a list that refuses leaves the typed text written (#3577). A discard of the sheet drops its draft with its other edits.
+
+A draft is never dropped silently (#3578, #3579). Every draft a close or a
+discard drops is said in Messages, naming its sheet. An agent's close of a
+sheet holding a draft, pending or refused, in any Properties, is refused
+at the channel's gate and in the close itself, as for a title-block draft
+(#2546). The person's close of a sheet whose draft its sheet refused (the
+tab's close button, Close, Close All, Close All Others, Close to the Right,
+the project tree's Close All Documents, Close Document in an undocked
+window, Close Project) and a quit first try every draft again and then ask
+on one card listing each refused draft and why (`app/timing/held.rs`). A
+tab close offers Keep open (the default: those sheets stay open with their
+drafts, the other tabs close), Discard draft (dropped, said in Messages,
+then everything closes) and Cancel (nothing closes). Close Project and a
+quit offer Discard draft and Cancel only; Save All cannot write a refused
+draft, so it does not count one, and the quit card offers no Save. A
+headless end says each refused draft in Messages and the CLI exits 1
+(`docs/CLI.md`). A lock from Properties (`ToggleItemLocked`) writes the
+active sheet's draft first, as its own step.
+
+The same card asks before a branch switch starts (it closes and reopens the
+projects under the repository) and before Remove from Project, whose dialog
+waits; both offer Discard draft and Cancel. Remove lands the target's
+pending drafts first, so its unsaved prompt sees them. Close Project asks
+for the sheets its tabs hold and the sheets it lists, and asks again once
+its sheet read lands, for a draft refused meanwhile. A typed or headless
+`close_active_document` lands the sheet's drafts and refuses, naming the
+refused one, since nobody can answer a card there. Discard draft drops only
+the drafts the card listed; one typed since stays and is written by the
+close. The card never replaces a card waiting on its own choice (File
+Changed on Disk): the close waits and Messages says so, and once that card
+is answered (any choice, or its dismiss) the close, quit, branch switch or
+Remove comes back through its own entry, tries the drafts again and asks
+about what is still refused; a close with nothing left held goes on. A
+held-drafts card up makes a new one wait the same way. The waiting
+requests queue in order, each once, and come back one at a time: the next
+after the card the one before raised is answered, right after the message
+that answered it. A branch switch's checkout holds the rest until it ends;
+a held-drafts card another card was set over comes back once that one is
+answered (Cancel, Esc or closing its window drops it); a waiting Remove
+goes on only on the dialog for its own target; Close Project asked again
+after its sheet read does not run its before-close Export Jobs again. The
+card names a
+sheet by its path in its project. A refusal is said once per message
+however many commits run, and a headless end says each draft once.
 iced's text editor sends no blur, so a click elsewhere that changes no
 selection leaves the draft drawn and owed until one of the moments above.
 
@@ -245,5 +317,10 @@ selection leaves the draft drawn and owed until one of the moments above.
 `signex-notebook` `note::tests_svg_drawing::*`, `note::dash::tests::*`;
 `signex-output` `timing::tests::*`, `svg::timing_tests::*`; `signex-app`
 `app::timing::tests::*`, `app::timing::tests_place::*`,
-`app::timing::tests_draft::*`, `canvas::draw::timing_tests::*`,
+`app::timing::tests_draft::*`, `app::timing::tests_draft_close::*`,
+`app::timing::tests_draft_quit::*`, `app::timing::tests_draft_answer::*`,
+`app::timing::tests_draft_cancel::*`, `app::timing::tests_draft_review::*`,
+`app::timing::tests_draft_nits::*`, `app::timing::tests_draft_wait::*`,
+`app::timing::tests_draft_requeue::*`,
+`app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.

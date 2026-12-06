@@ -76,11 +76,15 @@ impl Signex {
     /// flushed and the app exits. While a rename or delete runs the session
     /// does not end (reported; call again once it finished). Unsaved
     /// documents and library rows are not saved, as there is nobody to ask;
-    /// each is reported.
+    /// each is reported, and so is each typed timing source its sheet
+    /// refused (`unwritten_timing_draft_lines`, #3579).
     pub fn end_headless_session(&mut self) -> Task<Message> {
+        // The end says each unwritten draft once, below (#3579).
+        self.hush_timing_refusals();
         if !self.prepare_quit() {
             return Task::none();
         }
+        self.say_unwritten_timing_drafts();
         for row in self.library.dirty_editors(&self.document_state.row_drafts) {
             crate::diagnostics::log_warning(format!(
                 "Headless session ended with unsaved changes in library row {} of {} in {}",

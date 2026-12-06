@@ -3,7 +3,7 @@
 //! button beside an edited box, and the refusal note under it. Pure.
 
 use iced::widget::{Row, Space, container, row};
-use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::project::{SchematicDefaultField, SchematicDefaultOverrides};
 use signex_types::schematic::SCHEMATIC_DEFAULT_FONT;
@@ -17,7 +17,6 @@ use crate::app::Message;
 use crate::app::project_tab::ProjectTabMsg;
 use crate::app::project_tab::general::tab_message;
 use crate::app::state::ProjectId;
-use crate::kit::chrome_faces::fields::bare_search_input;
 use crate::kit::frame;
 use crate::styles::{Radii, ti, tokens as ink};
 
@@ -184,7 +183,7 @@ fn bare_input(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let (placeholder, value) = (ink::resolve(tokens).ink4, ti(tokens.text));
-    bare_search_input(value, placeholder, Color { a: 0.4, ..value })
+    crate::kit::form::frameless_input(placeholder, value, value)
 }
 
 /// The box of a field in `state`: hairline when built-in, the accent when

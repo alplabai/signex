@@ -19,6 +19,7 @@ use std::path::Path;
 
 use signex_types::atomic_io::atomic_write;
 
+use super::symbols::RenderedSymbol;
 use super::{RenderedStockFile, manifest, symbols};
 
 /// Start of the format line every `.snxfpt` file opens with.
@@ -65,21 +66,36 @@ fn write_footprint(path: &Path, text: &str) -> Result<bool, Box<dyn Error>> {
 /// the id tables, so a rerun rewrites identical bytes, and a rerun over the
 /// committed library changes no file. Never runs `git init`: the bundled tree
 /// is a plain directory inside the Signex repo.
-pub fn write_library(root: &Path) -> Result<Vec<RenderedStockFile>, Box<dyn Error>> {
+pub fn write_library(root: &Path) -> Result<WrittenLibrary, Box<dyn Error>> {
     let footprints = root.join("footprints");
     std::fs::create_dir_all(&footprints)?;
     let symbols_dir = root.join("symbols");
     std::fs::create_dir_all(&symbols_dir)?;
-    for sym in symbols::render_all()? {
-        write_if_changed(&symbols_dir.join(&sym.file_name), sym.text.as_bytes())?;
+    let mut symbols_rendered = symbols::render_all()?;
+    for sym in &mut symbols_rendered {
+        sym.written = write_if_changed(&symbols_dir.join(&sym.file_name), sym.text.as_bytes())?;
     }
-    write_if_changed(
+    let manifest_written = write_if_changed(
         &root.join(manifest::SNXLIB_FILE_NAME),
         manifest::render_manifest()?.as_bytes(),
     )?;
-    let mut rendered = super::render_all()?;
-    for file in &mut rendered {
+    let mut footprints_rendered = super::render_all()?;
+    for file in &mut footprints_rendered {
         file.kept_committed = write_footprint(&footprints.join(&file.file_name), &file.text)?;
     }
-    Ok(rendered)
+    Ok(WrittenLibrary {
+        footprints: footprints_rendered,
+        symbols: symbols_rendered,
+        manifest_written,
+    })
+}
+
+/// What [`write_library`] rendered and which files it wrote.
+pub struct WrittenLibrary {
+    /// Every footprint; `kept_committed` says which were left as they were.
+    pub footprints: Vec<RenderedStockFile>,
+    /// Every symbol; `written` says which were written.
+    pub symbols: Vec<RenderedSymbol>,
+    /// Whether the `Stock.snxlib` manifest was written.
+    pub manifest_written: bool,
 }
