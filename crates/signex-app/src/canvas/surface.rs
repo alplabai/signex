@@ -30,6 +30,10 @@ pub(super) struct SurfaceLayers {
     pub(super) content_shift: Option<(usize, Vector)>,
     /// The retained rotated-text layer above the content (#2128), the same way.
     pub(super) text_shift: Option<(usize, Vector)>,
+    /// The one layer drawn scaled about the frame origin before its
+    /// translation: the retained rotated-text layer after a zoom inside one
+    /// tolerance bucket (#2128). Its index in `layers` and the scale.
+    pub(super) scaled: Option<(usize, f32)>,
     /// The cached selection halos of a drag frame, drawn translated by the
     /// drag delta: their index in `layers` and the translation.
     pub(super) selection_shift: Option<(usize, Vector)>,
@@ -58,6 +62,7 @@ impl SchematicCanvas<'_> {
         let mut layers = Vec::with_capacity(5);
         let mut content_shift = None;
         let mut text_shift = None;
+        let mut scaled = None;
         let mut selection_shift = None;
         let mut background_shift = None;
 
@@ -119,8 +124,11 @@ impl SchematicCanvas<'_> {
                     drag_offset,
                     allow_shift,
                 ) {
-                    if texts.shift != Vector::ZERO {
+                    if texts.is_moved() {
                         text_shift = Some((layers.len(), texts.shift));
+                    }
+                    if texts.scale != 1.0 {
+                        scaled = Some((layers.len(), texts.scale));
                     }
                     layers.push(texts.geometry);
                 }
@@ -154,6 +162,7 @@ impl SchematicCanvas<'_> {
                 layers,
                 content_shift,
                 text_shift,
+                scaled,
                 selection_shift,
                 background_shift,
             };
@@ -208,6 +217,7 @@ impl SchematicCanvas<'_> {
             layers,
             content_shift,
             text_shift,
+            scaled,
             selection_shift,
             background_shift,
         }
@@ -327,14 +337,15 @@ impl Widget<Message, Theme, Renderer> for SchematicSurface<'_> {
 }
 
 /// Draw `frame` in one clipped layer: the content and rotated-text layers under
-/// their translations, every other layer as it is. One layer for all of them
-/// keeps their order against each other (within a renderer layer, text draws
-/// above every mesh).
+/// their translations (the rotated-text layer scaled first after a zoom), every
+/// other layer as it is. One layer for all of them keeps their order against
+/// each other (within a renderer layer, text draws above every mesh).
 pub(super) fn draw_layers(renderer: &mut Renderer, bounds: Rectangle, frame: SurfaceLayers) {
     let SurfaceLayers {
         layers,
         content_shift,
         text_shift,
+        scaled,
         selection_shift,
         background_shift,
     } = frame;
@@ -346,11 +357,20 @@ pub(super) fn draw_layers(renderer: &mut Renderer, bounds: Rectangle, frame: Sur
                     .flatten()
                     .find_map(|(at, shift)| (at == index).then_some(shift));
                 let shift = moved.or(background_shift.filter(|_| index == 0));
-                match shift {
-                    Some(shift) => {
+                let scale = scaled.and_then(|(at, scale)| (at == index).then_some(scale));
+                match (shift, scale) {
+                    (shift, Some(scale)) => {
+                        let shift = shift.unwrap_or(Vector::ZERO);
+                        let placed = iced::Transformation::translate(shift.x, shift.y)
+                            * iced::Transformation::scale(scale);
+                        renderer.with_transformation(placed, |renderer| {
+                            renderer.draw_geometry(layer);
+                        });
+                    }
+                    (Some(shift), None) => {
                         renderer.with_translation(shift, |renderer| renderer.draw_geometry(layer));
                     }
-                    None => renderer.draw_geometry(layer),
+                    (None, None) => renderer.draw_geometry(layer),
                 }
             }
         });

@@ -72,6 +72,61 @@ fn a_fractional_pan_moves_the_gpu_text_layer_and_a_far_pan_rebuilds_it() {
     assert_eq!(rebuilds(), 2, "a pan past the margin did not rebuild");
 }
 
+/// Zoom by `factor` about the middle of the viewport, as the wheel does.
+fn zoom(slot: &CanvasSlot, factor: f32) {
+    let centre = bounds().center();
+    let mut camera = slot.camera_mut();
+    camera.scale *= factor;
+    camera.offset.x = centre.x - (centre.x - camera.offset.x) * factor;
+    camera.offset.y = centre.y - (centre.y - camera.offset.y) * factor;
+}
+
+/// The GPU text layer is reused across a zoom inside one tolerance bucket
+/// like the CPU one (#2128), drawn scaled; a zoom past the bucket rebuilds.
+/// The fixture's 8 px/mm is the top of its bucket, so the in-bucket zoom is out.
+#[test]
+fn a_zoom_inside_one_bucket_scales_the_gpu_text_layer_and_one_past_it_rebuilds() {
+    let slot = slot_with(&fixture());
+    let renderer = crate::layout_probe::headless_renderer();
+    let (overrides, filters) = (Default::default(), Default::default());
+    let prefs = test_prefs(&overrides, &filters);
+    let layer = || {
+        SchematicCanvas::new(&slot, prefs)
+            .gpu_overlay()
+            .static_text_layer(&renderer, bounds())
+    };
+    let rebuilds = || slot.gpu_text_surface.borrow().rebuilds();
+    layer();
+    assert_eq!(rebuilds(), 1, "the first frame builds");
+    let built = slot.camera().clone();
+    zoom(&slot, 0.9);
+    let zoomed = layer();
+    assert_eq!(rebuilds(), 1, "a zoom inside the bucket rebuilt");
+    assert!((zoomed.scale - 0.9).abs() < 1e-5, "{}", zoomed.scale);
+    assert!(zoomed.is_moved());
+    // A world point of the layer lands where the live camera puts it.
+    let live = slot.camera().clone();
+    for world in [5.0_f32, 27.0] {
+        let placed_x = (built.offset.x + world * built.scale) * zoomed.scale + zoomed.shift.x;
+        let placed_y = (built.offset.y + world * built.scale) * zoomed.scale + zoomed.shift.y;
+        let wanted_x = live.offset.x + world * live.scale;
+        let wanted_y = live.offset.y + world * live.scale;
+        assert!(
+            (placed_x - wanted_x).abs() < 1e-2,
+            "{placed_x} vs {wanted_x}"
+        );
+        assert!(
+            (placed_y - wanted_y).abs() < 1e-2,
+            "{placed_y} vs {wanted_y}"
+        );
+    }
+    zoom(&slot, 1.25);
+    let past = layer();
+    assert_eq!(rebuilds(), 2, "9 px/mm is the next bucket");
+    assert_eq!(past.scale, 1.0);
+    assert_eq!(past.shift, Vector::ZERO);
+}
+
 fn text_layer(slot: &CanvasSlot) -> iced::Element<'_, crate::app::Message> {
     let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
     let filters = Box::leak(Box::new(std::collections::HashSet::new()));
@@ -178,4 +233,51 @@ fn the_cpu_content_layer_and_the_gpu_text_layer_are_retained_apart() {
         .static_text_layer(&renderer, bounds());
     assert_eq!(slot.content_surface.borrow().rebuilds(), 1);
     assert_eq!(slot.gpu_text_surface.borrow().rebuilds(), 1);
+}
+
+/// #3592: the GPU text layer checks a rebuilt scene at the build camera too.
+/// The document is swapped without `clear_content_cache`: unchanged, the
+/// layer is reused; with the rotated label's text changed, it is rebuilt.
+#[test]
+fn a_rebuilt_scene_in_place_rebuilds_the_gpu_text_layer_only_when_its_texts_change() {
+    let mut sheet = fixture();
+    let mut slot = slot_with(&sheet);
+    let renderer = crate::layout_probe::headless_renderer();
+    let (overrides, filters) = (Default::default(), Default::default());
+    let prefs = test_prefs(&overrides, &filters);
+    let draw = |slot: &CanvasSlot| {
+        SchematicCanvas::new(slot, prefs)
+            .gpu_overlay()
+            .static_text_layer(&renderer, bounds())
+    };
+    let swap =
+        |slot: &mut CanvasSlot, sheet: &signex_types::schematic::SchematicSheet, revision: u64| {
+            slot.set_render_cache(Some(
+                crate::schematic_runtime::SchematicRenderCache::from_sheet_at(sheet, revision),
+            ));
+        };
+    draw(&slot);
+    assert_eq!(slot.gpu_text_surface.borrow().rebuilds(), 1);
+
+    swap(&mut slot, &sheet, 2);
+    let layer = draw(&slot);
+    assert_eq!(
+        slot.gpu_text_surface.borrow().rebuilds(),
+        1,
+        "an unchanged scene rebuilt the layer"
+    );
+    assert!(!layer.is_moved(), "drawn where it was built");
+
+    assert_eq!(
+        sheet.labels[1].rotation, 90.0,
+        "the fixture's rotated label"
+    );
+    sheet.labels[1].text = "NETCHANGED".into();
+    swap(&mut slot, &sheet, 3);
+    draw(&slot);
+    assert_eq!(
+        slot.gpu_text_surface.borrow().rebuilds(),
+        2,
+        "the stale text was kept"
+    );
 }

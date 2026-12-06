@@ -21,6 +21,7 @@ Nothing is deleted. The row is in `docs/DECISIONS.md`.
 
 ```text
 bash scripts/bench_schematic_render.sh out.log          # one process per path / MSAA / view
+bash scripts/bench_schematic_render_table.sh bench-out  # the #2128 after-table, see "After #2128"
 SIGNEX_BENCH_SIZE=medium|small  SIGNEX_BENCH_DPR=2  SIGNEX_BENCH_VARIANT=norot|notext
 SIGNEX_BENCH_AAS="off msaa4"  SIGNEX_BENCH_AUX=0|1  SIGNEX_BENCH_GRID=0
 cargo test -p signex-app --release --lib render_bench -- --ignored --nocapture --test-threads=1   # one process
@@ -56,8 +57,9 @@ iced's `()` renderer only exists in debug builds.
   `slot.camera_mut()`, not through the app's update path; only the drag sends
   real events. `cold` fresh slot and tree; `idle` same camera, cache hit;
   `pan` whole-pixel steps (6, 4 px) over 60 frames; `pan-frac` 6.37, 4.21 px
-  steps (no retained reuse); `zoom` 30 steps of x1.05 about the window centre
-  (a cache miss each); `drag` press on a selected wire, then 4, 2 px per frame
+  steps (no retained reuse of the atlas layers); `zoom` 30 steps of x1.05
+  about the window centre (a cache miss each for the content; see "After
+  #2128" for the rotated-text layer); `drag` press on a selected wire, then 4, 2 px per frame
   with 270 items selected (45 symbols and 144 wires move). MSAA is
   `Antialiasing::MSAAx4` on the engine.
 - **Stats.** Median / p95 of 20 to 60 frames after 3 warm-up frames
@@ -83,9 +85,11 @@ layer of their own above the content (`docs/RENDERING_RULES.md`,
 "sch-rotated-text"): an idle frame reuses it unchanged and a whole-pixel pan
 moves it, as the content layer already did. Idle frames did no rotated-text
 work before the split either (#2166), so the split is groundwork for the cache
-misses: a cold build, a zoom or a fractional pan still lays out every rotated
-text, and only the glyph meshes come from the fork's cache. Before and after
-numbers, taken with the rerun command below (`work` and `fit`), go in #2128.
+misses. Since 2026-12-05 a fractional pan moves the layer, and a zoom inside
+one tolerance bucket scales it; a cold build and a zoom into another bucket
+still lay out every rotated text, and only the glyph meshes come from the
+fork's cache. Before and after numbers, taken with the command in "After
+#2128" (`work` and `fit`), go in #2128.
 
 | `full`, 960 rotated texts, total ms median / p95 | idle | pan | zoom |
 |---|---|---|---|
@@ -160,6 +164,38 @@ retained). At dpr 2 the windowed surfaces dominate (1.0 to 2.4 GB for both).
   canvas today, not better.
 - **Rotated text:** nothing yet; the cached-outline direction above is what changes it. The fallback has the same per-text cost as the
   canvas, and loses the canvas's pan reuse (76 vs 59 ms on `full`).
+
+## After #2128
+
+The after-table for #2128 is taken on the machine of the 2026-11-06 baseline
+(Apple M2 Pro, Metal), from the repository root, with one command:
+
+```text
+bash scripts/bench_schematic_render_table.sh bench-out
+```
+
+It runs `scripts/bench_schematic_render.sh` with variant `full` (960 rotated
+texts), MSAA off, both paths (canvas and GPU mount) and both views (`work` and
+`fit`), one process per path and view, without the single-layer runs. It
+writes the raw `BENCH` lines to `bench-out/bench-schematic-render.log` and the
+table to `bench-out/bench-schematic-render-table.md`, and prints the table.
+The cases are cold, idle, pan, pan-frac, zoom and drag (drag on `work` only),
+median / p95 ms per frame, with the process footprint of the idle run.
+`SIGNEX_BENCH_VARIANT=norot`, `SIGNEX_BENCH_AAS="off msaa4"` and the other
+variables of the rerun block above still apply.
+
+The zoom case steps the scale by x1.05 about the window centre. Since the
+rotated-text layer is reused across a zoom inside one quarter-octave
+tolerance bucket (`docs/RENDERING_RULES.md`, "sch-rotated-text"), about three
+steps in four reuse it and the step that leaves the bucket rebuilds it. The
+content layer still rebuilds on every zoom step.
+
+Paste the printed table below, replacing the placeholder, with the commit it
+names, and post the same table in #2128 and #199.
+
+| path | MSAA | view | cold | idle | pan | pan-frac | zoom | drag | footprint |
+|---|---|---|---|---|---|---|---|---|---|
+| (not measured yet) | | | | | | | | | |
 
 ## Not measurable here
 

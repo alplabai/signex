@@ -69,6 +69,7 @@ impl SchematicCanvas<'_> {
             return super::retained::RetainedLayer {
                 geometry,
                 shift: iced::Vector::ZERO,
+                scale: 1.0,
             };
         }
         if drag_offset.is_none() {
@@ -98,6 +99,7 @@ impl SchematicCanvas<'_> {
         super::retained::RetainedLayer {
             geometry: frame.into_geometry(),
             shift: iced::Vector::ZERO,
+            scale: 1.0,
         }
     }
 
@@ -234,11 +236,7 @@ impl SchematicCanvas<'_> {
                 draw_scene_pass(frame, scene, to_screen, options, texts)
             }
             (ContentMode::Cpu, ContentPass::OutlineTexts) => {
-                let any = scene
-                    .texts
-                    .iter()
-                    .any(|text| rotated_text::cpu_draws_beside_gpu(text, options));
-                if !split || !any {
+                if !rotated_text::cpu_layer_draws_texts(scene, options) {
                     return TextPassCounts::default();
                 }
                 rotated_text::start_above_atlas_texts(frame);
