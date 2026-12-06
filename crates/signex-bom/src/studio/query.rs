@@ -32,7 +32,7 @@ impl StudioFilter {
     pub fn matches(self, line: &StudioLine) -> bool {
         match self {
             Self::All => true,
-            Self::Issues => !line.issues.is_empty(),
+            Self::Issues => line.has_problem(),
             Self::NoPrice => !line.dnp && line.unit_price.is_none(),
             Self::Dnp => line.dnp,
         }
@@ -168,6 +168,6 @@ fn compare(column: &StudioColumn, a: &StudioLine, b: &StudioLine) -> Ordering {
         // the build quantity once lines carry every supplier's offer.
         StudioColumn::PerSupplier(_) => Ordering::Equal,
         // Lines with issues first when ascending.
-        StudioColumn::Status => a.issues.is_empty().cmp(&b.issues.is_empty()),
+        StudioColumn::Status => b.has_problem().cmp(&a.has_problem()),
     }
 }

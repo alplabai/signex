@@ -15,7 +15,9 @@
 //! the one quote a line is priced from in [`StudioModel::build`].
 
 mod columns;
+mod compare;
 mod need;
+mod pick;
 mod query;
 #[cfg(test)]
 mod tests;
@@ -25,7 +27,12 @@ use std::collections::BTreeMap;
 use crate::{BomPrice, BomRow, BomTable, PriceBook, line_key, price_of, round_cents};
 
 pub use columns::{Pin, StudioColumn, StudioColumnGroup};
+pub use compare::{CompareCell, compare_cells};
 pub use need::{Overage, need_label};
+pub use pick::{
+    ApprovedPart, BulkPick, CellKey, CellQuote, Claims, LinePick, LineSourcing, NextBreak, Offer,
+    PickRule, Resolution, approved_parts, book_distributors, pick_cheapest, resolve_picks,
+};
 pub use query::{FilterCounts, StudioFilter, StudioQuery, StudioSort};
 
 /// The part's manufacturer, in the `custom` fields a row may carry it in.
@@ -63,8 +70,13 @@ pub enum StudioIssue {
     /// A line that has an MPN or a library row, and no cached price in the
     /// currency. A line with no MPN says `NoMpn` instead.
     NoPrice,
-    /// The quote holds fewer than the line needs.
+    /// The quote holds fewer than the line needs (all lines picking the
+    /// same part and distributor counted together).
     ShortStock,
+    /// The pick is not the preferred MPN (item 10); a status, not a fault.
+    Alternate,
+    /// The preferred MPN is NRND or EOL (item 9); allowed, never refused.
+    PreferredLifecycle,
 }
 
 impl StudioIssue {
@@ -74,7 +86,14 @@ impl StudioIssue {
             Self::NoFootprint => "No footprint",
             Self::NoPrice => "No price",
             Self::ShortStock => "Short stock",
+            Self::Alternate => "Alternate",
+            Self::PreferredLifecycle => "Preferred part is NRND/EOL",
         }
+    }
+
+    /// Whether the Issues filter counts it: everything but `Alternate`.
+    pub fn is_problem(self) -> bool {
+        self != Self::Alternate
     }
 }
 
@@ -123,6 +142,11 @@ impl StudioLine {
     /// "need 306 (300 + 2 %)".
     pub fn need_label(&self) -> String {
         need_label(self.need, self.base_need, self.overage)
+    }
+
+    /// Whether any of the line's issues is a problem (not just `Alternate`).
+    pub fn has_problem(&self) -> bool {
+        self.issues.iter().any(|issue| issue.is_problem())
     }
 }
 
