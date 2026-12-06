@@ -167,8 +167,11 @@ pub(crate) fn refusal_warranted(
             "{pin}: refused, but the plain move joins it to nothing new"
         ));
     }
+    // A net with no label or power port carries the netlist's own name
+    // (`N$<id>`, numbered on the engine's sheet, not this one): only a
+    // net the sheet names can be matched by name.
     match net {
-        Some(name) if !joined.names.contains(name) => Err(format!(
+        Some(name) if !name.starts_with("N$") && !joined.names.contains(name) => Err(format!(
             "{pin}: refused for net {name:?}, but the plain move joins {:?}",
             joined.names
         )),

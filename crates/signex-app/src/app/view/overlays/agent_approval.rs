@@ -1,5 +1,6 @@
-//! The agent approval line (#2274): one line at the bottom of every open
-//! window (an agent may act on an undocked board, #2550) while an agent's
+//! The agent approval line (#2274): one line at the bottom of the main
+//! window and of each undocked tab's window (an agent may act on an
+//! undocked board, #2550) while an agent's
 //! request waits for the person's answer, with Allow, Allow for this
 //! session and Deny; an answer in any window answers it (#3320). Never a
 //! dialog: only the line takes the pointer, so the person keeps working
