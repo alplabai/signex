@@ -157,10 +157,10 @@ fn part_row<'a>(
         container(row)
             .padding([SP.xs, SP.s])
             .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: ground.map(iced::Background::Color),
-                ..container::Style::default()
-            }),
+            .style(crate::kit::note_face::band(
+                ground.unwrap_or(iced::Color::TRANSPARENT),
+                iced::Border::default(),
+            )),
     )
     .on_release(sourcing(
         s.project_id,
