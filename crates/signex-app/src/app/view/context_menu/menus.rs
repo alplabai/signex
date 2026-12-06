@@ -71,6 +71,7 @@ pub(super) const CANVAS_SHORTCUT_IDS: &[&str] = &[
     "toggle_ratsnest",
     "gloss_selected_routes",
     "add_teardrops",
+    "remove_unused_pad_shapes",
     "board_shape_from_selection",
     "keepout_from_selection",
     "arrange_in_box",

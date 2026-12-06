@@ -21,6 +21,7 @@ pub(crate) mod block_diagram_export;
 pub(crate) mod block_diagram_sync;
 pub use block_diagram_sync::BlockDiagramSyncMsg;
 pub(crate) mod board_output;
+pub(crate) mod board_pad_shapes;
 pub(crate) mod board_panel;
 pub(crate) mod board_reannotate;
 pub(crate) mod board_reuse;
@@ -226,6 +227,7 @@ pub use board_output::{
     BoardOutputDialog, BoardOutputMsg, BoardOutputState, BoardPrintFlag, BoardPrintState,
     BoardReportsState,
 };
+pub use board_pad_shapes::{PadShapesMsg, PadShapesState};
 pub use board_panel::BoardPanelMsg;
 pub use board_reannotate::{BoardReannotateMsg, BoardReannotateState, ReannotateProblem};
 pub use board_reuse::ReuseBlockMsg;

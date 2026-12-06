@@ -667,11 +667,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `remove_board_panel` | Remove the board's panel | pcb | — | — |
 | `remove_length_group` | Remove a length-matching group of a board; its nets stay | pcb | — | — |
 | `remove_teardrops` | Remove the teardrops of the selected nets, or of every net | pcb | — | — |
+| `remove_unused_pad_shapes` | Remove the rings of vias and through-hole pads on inner layers where nothing connects to them | pcb | — | — |
 | `rename_net_class` | Rename a net class | design | — | — |
 | `repour_all` | Fill every polygon pour of the board again and report their copper | pcb | — | — |
 | `repour_selected` | Fill the selected polygon pours again and report their copper | pcb | — | — |
 | `reset_board_origin` | Move the board origin to the bottom-left of the board outline | edit | — | — |
 | `reset_layer_colors` | Give every layer the board palette color again | view | — | — |
+| `restore_pad_shapes` | Put back the removed rings of vias and through-hole pads | pcb | — | — |
 | `route_options` | Read or set the Interactive Routing options of a board | pcb | — | — |
 | `rules_add` | Add a design rule | design | — | — |
 | `rules_conflicts` | List shadowed and conflicting design rules | validation | — | — |

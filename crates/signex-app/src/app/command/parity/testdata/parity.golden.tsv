@@ -1627,6 +1627,11 @@ remove_teardrops	operand_handler	run_operands: named document	core	origin,settin
 remove_teardrops	in_window_rewrite	document_window	gui	window	routing
 remove_teardrops	refusal_needs	Pcb	core	active document,window	routing
 remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
+remove_unused_pad_shapes	bridge	Pcb(Tools(PadShapesRemoveRequested))	gui	active document,window,selection	handler
+remove_unused_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+remove_unused_pad_shapes	in_window_rewrite	document_window	gui	window	routing
+remove_unused_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
+remove_unused_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
 rename_net_class	operand_handler	run_operands: named document	core	origin	handler
 rename_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rename_net_class	headless_missing_operand	needs `document`	core	none	routing
@@ -1672,6 +1677,11 @@ reset_workspace_layout	in_window_rewrite	document_window	gui	window	routing
 reset_workspace_layout	headless_refusal	headless_refusal	gui	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
+restore_pad_shapes	bridge	Pcb(Tools(PadShapesRestoreRequested))	gui	active document,window,selection	handler
+restore_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+restore_pad_shapes	in_window_rewrite	document_window	gui	window	routing
+restore_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
+restore_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
 restore_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotRestoreRequested))	gui	window	handler
 restore_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
 restore_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing

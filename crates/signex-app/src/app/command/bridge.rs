@@ -652,6 +652,9 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_shape_from_selection" => board_tools(BoardToolsMsg::BoardShapeRequested),
         "keepout_from_selection" => board_tools(BoardToolsMsg::KeepoutRequested),
         "arrange_in_box" => board_tools(BoardToolsMsg::ArrangeRequested),
+        // #3499: each opens its dialog with a preview.
+        "remove_unused_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRemoveRequested),
+        "restore_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRestoreRequested),
         // #2410: the two pads selected on the board name the pins or gates.
         "swap_pins" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Pins),
         "swap_gates" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Gates),

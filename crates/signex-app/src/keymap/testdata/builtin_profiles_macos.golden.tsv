@@ -382,6 +382,8 @@ signex_standard	hint	-	-	set_via_span
 signex_standard	hint	-	-	stitch_vias
 signex_standard	hint	-	-	add_teardrops
 signex_standard	hint	-	-	remove_teardrops
+signex_standard	hint	-	-	remove_unused_pad_shapes
+signex_standard	hint	-	-	restore_pad_shapes
 signex_standard	hint	-	-	set_teardrop_rule
 signex_standard	hint	-	-	set_pad_teardrop
 signex_standard	hint	-	-	gloss_selected_routes
@@ -1152,6 +1154,8 @@ classic	hint	-	-	set_via_span
 classic	hint	-	-	stitch_vias
 classic	hint	-	-	add_teardrops
 classic	hint	-	-	remove_teardrops
+classic	hint	-	-	remove_unused_pad_shapes
+classic	hint	-	-	restore_pad_shapes
 classic	hint	-	-	set_teardrop_rule
 classic	hint	-	-	set_pad_teardrop
 classic	hint	-	-	gloss_selected_routes

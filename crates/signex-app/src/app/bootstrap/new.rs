@@ -527,6 +527,7 @@ impl Signex {
                 device_sheet: Default::default(),
                 board_reannotate: None,
                 board_reannotate_options: Default::default(),
+                pad_shapes: None,
                 rooms: Default::default(),
                 fab_outputs: None,
                 diff_pair_classes: None,

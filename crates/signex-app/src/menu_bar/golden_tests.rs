@@ -511,6 +511,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("stitch_vias", "StitchVias"),
     ("add_teardrops", "AddTeardrops"),
     ("remove_teardrops", "RemoveTeardrops"),
+    // #3499: fixture names only.
+    ("remove_unused_pad_shapes", "RemoveUnusedPadShapes"),
+    ("restore_pad_shapes", "RestorePadShapes"),
     ("gloss_selected_routes", "GlossSelectedRoutes"),
     ("board_shape_from_selection", "BoardShapeFromSelection"),
     ("keepout_from_selection", "KeepoutFromSelection"),

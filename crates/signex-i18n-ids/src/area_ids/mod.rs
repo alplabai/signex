@@ -99,6 +99,7 @@ mod panels_pcb_filters;
 mod panels_project_summary;
 mod panels_properties;
 mod pcb_layers;
+mod pcb_pad_shapes;
 mod pcb_properties;
 mod pcb_reannotate;
 mod preferences_appearance;
@@ -206,6 +207,7 @@ pub use panels_pcb_filters::*;
 pub use panels_project_summary::*;
 pub use panels_properties::*;
 pub use pcb_layers::*;
+pub use pcb_pad_shapes::*;
 pub use pcb_properties::*;
 pub use pcb_reannotate::*;
 pub use preferences_appearance::*;
@@ -316,6 +318,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels_project_summary::PANELS_PROJECT_SUMMARY,
         panels_properties::PANELS_PROPERTIES,
         pcb_layers::PCB_LAYERS,
+        pcb_pad_shapes::PCB_PAD_SHAPES,
         pcb_properties::PCB_PROPERTIES,
         pcb_reannotate::PCB_REANNOTATE,
         preferences_appearance::PREFERENCES_APPEARANCE,

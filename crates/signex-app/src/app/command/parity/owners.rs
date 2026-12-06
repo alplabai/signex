@@ -626,9 +626,12 @@ const MENU_SESSION: &[&str] = &[
     "reannotate_board",
     "refresh_view",
     "remove_last_vertex",
+    // #3499: opens its dialog; OK is the edit.
+    "remove_unused_pad_shapes",
     "repeat_last_item",
     "report_manager_bom",
     "reset_schematic_designators",
+    "restore_pad_shapes",
     "rubber_stamp_copy",
     "run_output_job",
     "save_document_as",

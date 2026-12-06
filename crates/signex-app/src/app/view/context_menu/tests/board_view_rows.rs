@@ -484,6 +484,8 @@ fn the_board_menu_offers_the_selection_tools() {
     for (label, command) in [
         ("Gloss Selected Routes", "gloss_selected_routes"),
         ("Add Teardrops", "add_teardrops"),
+        // #3499: opens its dialog on the selected vias and pads.
+        ("Remove Unused Pad Shapes…", "remove_unused_pad_shapes"),
         ("Board Shape from Selection", "board_shape_from_selection"),
         ("Keepout from Selection", "keepout_from_selection"),
         ("Arrange in Box", "arrange_in_box"),

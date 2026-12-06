@@ -1981,7 +1981,7 @@ Agents and the CLI read the same answers with `measure_board`,
 
 ## Board Tools
 
-Seven Tools rows edit the board in view (#2408, #2409); the menu side is in
+Nine Tools rows edit the board in view (#2408, #2409, #3499); the menu side is in
 `MENU_BAR.md`, "Tools: board edits". Each builds its edit in
 `signex_engine::pcb::board_tools` from geometry in `pcb_geom` (integer nm)
 and runs it as one board undo step. The same command with operands acts on
@@ -2172,6 +2172,35 @@ edge, by their bounds as placed (turned and mirrored). Components that are
 not selected are not avoided, even inside the box. A box too small is refused
 and nothing moves. Esc drops the box. With operands `ids` names the
 components and `start` and `end` the box.
+
+### Remove Unused Pad Shapes and Restore Pad Shapes
+
+A via or a plated through-hole pad has a ring on every copper layer it
+spans (#3499). `remove_unused_pad_shapes` takes the ring off the inner
+layers where nothing of its net connects: no track, arc, pad or via of the
+net touches it there, and no zone of the net covers it (its outline, filled
+or not). The plated barrel and its clearance stay. Include outer layers
+(vias) also takes a via's top and bottom rings; a pad keeps its outer rings.
+Locked vias and the pads of locked footprints are left and counted.
+`restore_pad_shapes` puts removed rings back, on every layer or on the
+layers picked. The removed layers are stored per via or pad, so nothing is
+lost, and a later connection of the net on a removed layer brings that ring
+back in the same undo step.
+
+From Tools (or the palette, or the board's right-click menu) each opens a
+dialog on the board in view (`app/board_pad_shapes/`): the scope (the whole
+board, the vias, pads and footprints selected when it opened, or the nets
+ticked in its list, the selection's nets ticked first), the items (vias,
+through-hole pads or both), Include outer layers (vias) for Remove or the
+layer pick for Restore, and a preview table of the via and pad rings per
+copper layer the run would change
+(`board_tools::unused_pad_shapes_preview`; Restore's from the edit it would
+build). Nothing changes until OK, which runs the whole run as one undo step
+and says per layer in Messages how many rings it changed. A board edited
+while the dialog is open gets a new preview before OK runs. With operands
+`ids`, `nets` (names, comma separated) and `kinds` (`vias`, `pads`, `both`)
+set the scope, `include_outer` the outer layers and `layers` (copper layer
+tokens) Restore's layers.
 
 ## Pin and gate swap
 

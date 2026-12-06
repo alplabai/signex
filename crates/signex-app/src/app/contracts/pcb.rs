@@ -69,6 +69,8 @@ pub enum PcbMsg {
     Sketch(BoardSketchMsg),
     /// Tools ▸ Re-Annotate Board and its dialog (#1312).
     Reannotate(crate::app::BoardReannotateMsg),
+    /// The Remove Unused Pad Shapes and Restore Pad Shapes dialog (#3499).
+    PadShapes(crate::app::PadShapesMsg),
     /// File ▸ Fabrication Outputs and its dialog (#2388).
     FabOutputs(crate::app::FabOutputsMsg),
     /// Tools ▸ Panelize Board and Remove Panel (#2410).
@@ -186,6 +188,11 @@ pub enum BoardToolsMsg {
     /// `arrange_in_box`: the box tool is armed for the selected components;
     /// its two corner clicks arrive as board canvas clicks.
     ArrangeRequested,
+    /// `remove_unused_pad_shapes` (#3499): its dialog opens on the board in
+    /// view with a preview of the rings it would take off.
+    PadShapesRemoveRequested,
+    /// `restore_pad_shapes` (#3499): its dialog opens on the board in view.
+    PadShapesRestoreRequested,
 }
 
 /// Length tuning asked for on the board in view (#2389), from the PCB

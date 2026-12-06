@@ -13,6 +13,7 @@ mod assign_footprints;
 mod autosave_recovery;
 mod back_annotate;
 mod board_output;
+mod board_pad_shapes;
 mod board_reannotate;
 mod bom;
 pub(in crate::app) use bom::{
