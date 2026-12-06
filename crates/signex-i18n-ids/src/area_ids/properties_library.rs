@@ -13,7 +13,7 @@ define_ids! {
     PROPERTIES_PART_SUPPLY_STOCK = "properties-part-supply-stock";
     PROPERTIES_PART_SUPPLY_STOCK_LINE = "properties-part-supply-stock-line";
     PROPERTIES_PART_SUPPLY_STOCK_UNKNOWN = "properties-part-supply-stock-unknown";
-    MENU_BAR_SEARCH_PLACEHOLDER ="menu-bar-search-placeholder";
+    MENU_BAR_SEARCH_PLACEHOLDER = "menu-bar-search-placeholder";
     MENU_BAR_LIGHT_THEME = "menu-bar-light-theme";
     MENU_BAR_DARK_THEME = "menu-bar-dark-theme";
     MENU_BAR_SEARCH_BUTTON = "menu-bar-search-button";

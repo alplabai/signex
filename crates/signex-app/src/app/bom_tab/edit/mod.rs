@@ -7,7 +7,8 @@
 //!   sheet refuses with the lease reason.
 //! - **Approved MPNs** are the project's `bom_alternates` of the line, edited
 //!   as one step of the project's General history (Add MPN, Find alternates).
-//!   The per-variant override of mockup row 113 is not stored yet.
+//!   In a variant view the edit goes to that variant's override (mockup
+//!   row 113).
 //!
 //! See docs/BOM_STUDIO.md, "In-place edits".
 

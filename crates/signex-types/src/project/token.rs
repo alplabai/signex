@@ -60,12 +60,11 @@ pub const SNXPRJ_FORMAT_SHEET_PREFIXES: &str = "snxprj/1.6";
 /// project without tasks keeps its lower token, byte for byte.
 pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
 
-/// Written when a BOM line keeps a pick rule or a fixed cell (`pick` and
-/// `fixed` on a `bom_alternates` line, #2793; decided by the Laptop for
-/// Caner 2026-12-06, Caner to confirm). A build that reads up to 1.7 keeps
-/// the two keys in the line's unknown-key bag but never follows them, and
-/// the line would be bought by the default rule; it opens 1.8 read-only
-/// instead. A project without a pick keeps its lower token, byte for byte.
+/// Written when a BOM line keeps a pick rule, a fixed cell or a variant
+/// override (`pick`, `fixed` and `variants` on a `bom_alternates` line,
+/// #2793). A build that reads up to 1.7 keeps these keys in the line's
+/// unknown-key bag but never follows them, and the line would be bought by
+/// the default rule; it opens 1.8 read-only instead. A project without a pick keeps its lower token, byte for byte.
 pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
 
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
