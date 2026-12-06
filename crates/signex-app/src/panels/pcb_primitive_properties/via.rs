@@ -616,3 +616,7 @@ fn not_stored<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMs
 #[cfg(test)]
 #[path = "via_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "via_render_tests.rs"]
+mod render_tests;
