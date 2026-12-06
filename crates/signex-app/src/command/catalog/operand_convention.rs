@@ -396,6 +396,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("gloss_pushed", OperandKind::Text),
     // #3522: a lane of a sheet timing diagram, by its index from 0.
     ("lane", OperandKind::Text),
+    // #3499: Remove Unused Pad Shapes takes a via's outer rings too.
+    ("include_outer", OperandKind::Bool),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design
