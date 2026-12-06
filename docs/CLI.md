@@ -1354,19 +1354,25 @@ Keep for <new name>) makes it current. Without `net`, or with an empty one,
 the binding is removed and the lane links by name again. A lane the
 diagram does not have, a source that does not read, a locked diagram, and
 a `net` no sheet of the design names ("NOPE is not a net of this design;
-nothing was bound", #3575) are refused with the reason. It answers `{"changed", "bindings": [{"lane",
-"lane_name", "net"}]}`.
+nothing was bound", #3575) are refused with the reason. The app reads the
+open sheets only, so that last refusal comes only while every sheet of the
+project is open; with one closed, a `net` no open sheet names is bound. It
+answers `{"changed", "bindings": [{"lane", "lane_name", "net"}]}`.
 
-`query_timing_diagrams` is a query: per diagram of the open sheet its `id`,
-`name` (the name, else the head text, else "Timing diagram N"), `kind`
-(`signal` or `register`, none when the source does not read), `position`,
-`rotation`, `scale_percent`, `size_mm`, `locked`, `error`, `warnings`, its
-`bindings`, and each named lane `{index, name, net, how, candidates,
-stale_as}`. `how` is `bound`, `exact`, `case_folded`, `ambiguous` (then
-`candidates` lists the nets that match ignoring case and `net` is null) or
-`none` (a lane bound to a net the design no longer has is `none` too, its
-`net` null and the net still in `bindings`); `stale_as` is the name a
-binding was made under when the lane has been renamed since. The rule is in
+`query_timing_diagrams` is a query: `closed_project_sheets`, how many
+sheets of the project are not open, and per diagram of the open sheet its
+`id`, `name` (the name, else the head text, else "Timing diagram N"),
+`kind` (`signal` or `register`, none when the source does not read),
+`position`, `rotation`, `scale_percent`, `size_mm`, `locked`, `error`,
+`warnings`, its `bindings`, and each named lane `{index, name, net, how,
+candidates, stale_as, not_checked}`. `how` is `bound`, `exact`,
+`case_folded`, `ambiguous` (then `candidates` lists the nets that match
+ignoring case and `net` is null) or `none` (a lane bound to a net the design
+no longer has is `none` too, its `net` null and the net still in
+`bindings`); `stale_as` is the name a binding was made under when the lane
+has been renamed since. While a sheet of the project is closed, a lane bound
+to a net no open sheet names stays `bound` and `not_checked` says why ("Not
+checked: 1 project sheet is closed"); otherwise it is null. The rule is in
 [architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md),
 "Lanes and nets". Without operands `bind_timing_lane` says which Properties
 section runs it.

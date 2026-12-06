@@ -5,8 +5,10 @@
 //!
 //! Order: an explicit binding (any net or bus member in scope, kept even
 //! when the lane was renamed since, then shown stale; a binding to a net
-//! not in scope leaves the lane unmatched), then the net of the lane's
-//! exact name, then the one net whose name matches ignoring case. The
+//! not in scope leaves the lane unmatched while the scope is the whole
+//! design, and stays bound, not checked, while a sheet of the project is
+//! closed), then the net of the lane's exact name, then the one net whose
+//! name matches ignoring case. The
 //! sheet's nets are asked first, then the project's; a case-insensitive
 //! match counts only when it is unique in the first scope that has one, so
 //! two or more are a choice for the user and never bound on their own.
@@ -19,6 +21,10 @@ use signex_types::schematic::{LaneBinding, SchematicSheet, parse_bus_name};
 pub struct NetNames {
     pub sheet: Vec<String>,
     pub project: Vec<String>,
+    /// How many sheets of the project the names were not read from (the
+    /// app reads its open sheets only). Zero: the names are the whole
+    /// design's, so a net they lack is missing.
+    pub closed_sheets: usize,
 }
 
 impl NetNames {
@@ -30,7 +36,22 @@ impl NetNames {
     ) -> Self {
         let sheet = sorted_once(sheet);
         let project = sorted_once(project.into_iter().chain(sheet.iter().cloned()));
-        Self { sheet, project }
+        Self {
+            sheet,
+            project,
+            closed_sheets: 0,
+        }
+    }
+
+    /// These names, read with `closed` sheets of the project left out.
+    pub fn with_closed_sheets(mut self, closed: usize) -> Self {
+        self.closed_sheets = closed;
+        self
+    }
+
+    /// Whether the names are the whole design's: no sheet was left out.
+    pub fn is_complete(&self) -> bool {
+        self.closed_sheets == 0
     }
 
     /// The names of `sheet` alone, with no project around it.
@@ -136,7 +157,12 @@ pub struct LaneLink {
     pub stale_as: Option<String>,
     /// For a binding to a net no name in scope holds, that net: the lane
     /// is unmatched ([`LaneHow::None`]) and the binding stays in the sheet.
+    /// Only while the scope is the whole design ([`NetNames::is_complete`]).
     pub missing_net: Option<String>,
+    /// A binding to a net no name in scope holds while sheets of the
+    /// project were left out ([`NetNames::closed_sheets`]): the lane stays
+    /// [`LaneHow::Bound`], its net not checked.
+    pub unchecked: bool,
 }
 
 impl LaneLink {
@@ -176,13 +202,18 @@ fn link_one(lane: u32, name: &str, binding: Option<&LaneBinding>, nets: &NetName
         candidates: Vec::new(),
         stale_as: None,
         missing_net: None,
+        unchecked: false,
     };
     if let Some(binding) = binding {
         // A binding to a net not in scope (never there, or renamed or
-        // removed since) stands for no net: unmatched, never bound.
+        // removed since) stands for no net: unmatched, never bound. With a
+        // sheet left out the net may be on it, so the binding stands.
         if !nets.contains(&binding.net) {
-            link.missing_net = Some(binding.net.clone());
-            return link;
+            if nets.is_complete() {
+                link.missing_net = Some(binding.net.clone());
+                return link;
+            }
+            link.unchecked = true;
         }
         link.net = Some(binding.net.clone());
         link.how = LaneHow::Bound;

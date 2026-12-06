@@ -2,7 +2,8 @@
 //! (#3522 W6): lane `lane` of the timing diagram bound to `net`, or its
 //! binding removed when `net` is missing or empty; the same edit as a pick
 //! in Properties ▸ Lanes and nets, one undo step. Answers with the
-//! diagram's bindings; a net the design does not have is refused (#3575).
+//! diagram's bindings; a net the design does not have is refused while
+//! every sheet of the project is open (#3575).
 //! See docs/CLI.md, "Timing diagrams".
 
 use iced::Task;
@@ -32,11 +33,13 @@ fn lane_index(args: &CommandArgs) -> Result<u32, String> {
 
 /// The refusal of a `net` that no net name in scope of the edit sheet
 /// holds (`Signex::lane_net_names`): bound, the lane would stand for no
-/// net. `None` for an empty `net`, which unbinds.
+/// net. Only while every sheet of the project is open, as a closed one may
+/// name it (#3575 S4). `None` for an empty `net`, which unbinds.
 fn unknown_net(app: &Signex, net: Option<&str>) -> Option<CommandOutcome> {
     let net = net.map(str::trim).filter(|n| !n.is_empty())?;
     let path = app.document_state.edit_path()?;
-    if app.lane_net_names(path).contains(net) {
+    let names = app.lane_net_names(path);
+    if names.contains(net) || !names.is_complete() {
         return None;
     }
     let reason = Translatable::new(ids::TIMING_LANES_NET_UNKNOWN).arg("net", net.to_string());

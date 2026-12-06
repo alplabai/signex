@@ -52,6 +52,7 @@ mod tests_window;
 
 pub use bind::TimingLaneMsg;
 pub use held::{HeldDraftsWait, HeldTimingDraft};
+pub(crate) use lanes::not_checked;
 pub use panel::TimingPanelMsg;
 pub use probe::{LaneMarks, LaneProbe};
 

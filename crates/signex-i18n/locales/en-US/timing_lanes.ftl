@@ -51,3 +51,9 @@ timing-lanes-probe-pins = { $lane } lane ↔ net { $net } · { $count ->
 timing-lanes-probe-none = Lane { $lane } matches no net
 # `bind_timing_lane` refusing a net no sheet of the design names (#3575).
 timing-lanes-net-unknown = { $net } is not a net of this design; nothing was bound
+# A bound lane whose net no open sheet names while sheets of the project
+# are closed: the binding stands, its net not checked (#3575).
+timing-lanes-not-checked = Not checked: { $count ->
+        [one] 1 project sheet is closed
+       *[other] { $count } project sheets are closed
+    }

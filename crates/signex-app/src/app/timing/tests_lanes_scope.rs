@@ -252,3 +252,28 @@ fn with_every_sheet_open_a_missing_net_is_unmatched_and_refused() {
     assert!(reason.contains("is not a net of this design"), "{reason}");
     assert_eq!(s.bindings(), before, "nothing was bound");
 }
+
+/// Properties says why a bound net was not checked, with the count of
+/// closed project sheets, and says nothing while every sheet is open.
+#[test]
+fn properties_says_a_binding_was_not_checked_while_a_sheet_is_closed() {
+    use signex_i18n::RenderTranslatable as _;
+    let mut s = scope_with(Vec::new());
+    let said = |s: &mut Scope| {
+        let row = s.row(0);
+        let ctx = &s.app.document_view.panel_ctx.annotation;
+        let view = ctx.timing_lanes.as_ref().expect("Lanes and nets");
+        (
+            view.closed_sheets,
+            view.not_checked(&row).map(|t| t.render_en_us()),
+        )
+    };
+    assert_eq!(said(&mut s), (0, None), "checked: every sheet is open");
+
+    s.close_child();
+    let (closed, line) = said(&mut s);
+    assert_eq!(closed, 1);
+    let line = line.expect("Properties says so");
+    let line = line.replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(line, "Not checked: 1 project sheet is closed");
+}
