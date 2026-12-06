@@ -686,6 +686,9 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
         cmd_item_gated(ctx, cmd("stitch_vias", "")),
         cmd_item_gated(ctx, cmd("add_teardrops", "")),
         cmd_item_gated(ctx, cmd("remove_teardrops", "")),
+        // #3499: each opens its dialog with a preview.
+        cmd_item_gated(ctx, cmd("remove_unused_pad_shapes", "")),
+        cmd_item_gated(ctx, cmd("restore_pad_shapes", "")),
         cmd_item_gated(ctx, cmd("gloss_selected_routes", "")),
         cmd_item_gated(ctx, cmd("board_shape_from_selection", "")),
         cmd_item_gated(ctx, cmd("keepout_from_selection", "")),

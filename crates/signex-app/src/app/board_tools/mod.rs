@@ -25,10 +25,11 @@ use iced::Task;
 use pcb_geom::ItemRef;
 use signex_drc::DrcRules;
 use signex_engine::pcb::board_tools::{
-    StitchArea, ToolEdit, ToolRefusal, ToolReport, add_teardrops, default_stitch_pitch_mm,
-    remove_teardrops,
+    PadShapeCount, StitchArea, ToolEdit, ToolRefusal, ToolReport, add_teardrops,
+    default_stitch_pitch_mm, remove_teardrops,
 };
 use signex_i18n::{ids, t};
+use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
@@ -41,6 +42,7 @@ pub(crate) use pad_shape_operands::{
     remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,
 };
 
+use crate::app::board_pad_shapes::PadShapesMode;
 use crate::app::command::{CommandOutcome, OperandValue, translator};
 use crate::app::{BoardToolsMsg, Message, Signex};
 
@@ -54,6 +56,8 @@ fn command_of(event: BoardToolsMsg) -> &'static str {
         BoardToolsMsg::BoardShapeRequested => "board_shape_from_selection",
         BoardToolsMsg::KeepoutRequested => "keepout_from_selection",
         BoardToolsMsg::ArrangeRequested => "arrange_in_box",
+        BoardToolsMsg::PadShapesRemoveRequested => "remove_unused_pad_shapes",
+        BoardToolsMsg::PadShapesRestoreRequested => "restore_pad_shapes",
     }
 }
 
@@ -173,7 +177,9 @@ fn translated_targets(
         BoardToolsMsg::StitchRequested
         | BoardToolsMsg::TeardropsAddRequested
         | BoardToolsMsg::TeardropsRemoveRequested
-        | BoardToolsMsg::ArrangeRequested => None,
+        | BoardToolsMsg::ArrangeRequested
+        | BoardToolsMsg::PadShapesRemoveRequested
+        | BoardToolsMsg::PadShapesRestoreRequested => None,
     }
 }
 
@@ -198,6 +204,11 @@ impl Signex {
         let items = self
             .with_pcb_selection(|sel, _| sel.selection().items().collect::<Vec<_>>())
             .unwrap_or_default();
+        // #3499: the pad shape tools open their dialog with a preview.
+        if let Some(mode) = PadShapesMode::of(event) {
+            self.open_pad_shapes(mode, path, &items);
+            return Task::none();
+        }
         let Some(board) = self.document_state.pcb_board(&path) else {
             return Task::none();
         };
@@ -220,11 +231,14 @@ impl Signex {
             BoardToolsMsg::StitchRequested => stitch_selection(board, &picked, gap),
             BoardToolsMsg::TeardropsAddRequested => add_teardrops(board, nets, gap, Uuid::now_v7),
             BoardToolsMsg::TeardropsRemoveRequested => remove_teardrops(board, nets),
-            // Translated above; Arrange arms its box.
+            // Translated above; Arrange arms its box; the pad shape tools
+            // open their dialog.
             BoardToolsMsg::GlossRequested
             | BoardToolsMsg::BoardShapeRequested
             | BoardToolsMsg::KeepoutRequested
-            | BoardToolsMsg::ArrangeRequested => return Task::none(),
+            | BoardToolsMsg::ArrangeRequested
+            | BoardToolsMsg::PadShapesRemoveRequested
+            | BoardToolsMsg::PadShapesRestoreRequested => return Task::none(),
         };
         let ran = self.run_board_tool(&path, built);
         self.say_board_tool(command_of(event), &ran);
@@ -288,7 +302,10 @@ impl Signex {
     /// The Messages line for a tool's result.
     pub(crate) fn say_board_tool(&self, command: &str, ran: &Result<ToolReport, String>) {
         let i18n = &self.ui_state.i18n;
-        let tool = crate::menu_bar::cmd_label(i18n, command, command);
+        // A row that opens a dialog ends in an ellipsis the line leaves out.
+        let tool = crate::menu_bar::cmd_label(i18n, command, command)
+            .trim_end_matches('…')
+            .to_string();
         match ran {
             Ok(report) => {
                 crate::diagnostics::log_info(
@@ -299,6 +316,7 @@ impl Signex {
                         "changed" => report.changed.len() + report.outline_points.min(1))
                     .into_string(),
                 );
+                say_pad_shapes(i18n, &tool, &report.pad_shapes);
                 if report.skipped > 0 {
                     crate::diagnostics::log_warning(
                         t!(i18n, ids::PCB_BOARD_TOOL_SKIPPED,
@@ -312,6 +330,22 @@ impl Signex {
                     .into_string(),
             ),
         }
+    }
+}
+
+/// One Messages line per copper layer of a pad shape tool's report (#3499):
+/// how many via and pad rings it took off or put back there.
+fn say_pad_shapes(i18n: &signex_i18n::I18n, tool: &str, rows: &[PadShapeCount]) {
+    for row in rows {
+        let Some(layer) = parse_pcb_layer(&row.layer) else {
+            continue;
+        };
+        let layer = crate::pcb_canvas::layer_style::role_layer_name(i18n, layer).into_string();
+        crate::diagnostics::log_info(
+            t!(i18n, ids::PCB_BOARD_TOOL_PAD_SHAPES,
+                "tool" => tool, "layer" => layer, "vias" => row.vias, "pads" => row.pads)
+            .into_string(),
+        );
     }
 }
 

@@ -968,6 +968,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "repour_selected",
             "unfill_selected",
             "remove_teardrops",
+            // #3499: the dialog opens on the selection's vias, pads and nets.
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
         ],
         Bridge,
         &[Selection],

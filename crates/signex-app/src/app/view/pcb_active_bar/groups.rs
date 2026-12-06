@@ -10,7 +10,7 @@ use signex_types::theme::ThemeId;
 use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
-use super::{bar_message, run, tool_icon};
+use super::{bar_message, dimension_icon, run, tool_icon};
 use crate::app::command::{CommandContext, is_enabled};
 use crate::app::pcb_bar_groups::{PcbBarGroup, PcbBarLastTools, PcbBarRow};
 use crate::app::pcb_tools::BoardPlaceTool;
@@ -215,7 +215,7 @@ fn menu_icon(row: PcbBarRow, tid: ThemeId) -> svg::Handle {
             ic::icon_pcb_copper_area(tid)
         }
         T::TextString => ic::icon_dd_text_string(tid),
-        T::Dimension(_) => ic::icon_pcb_dimension(tid),
+        T::Dimension(kind) => dimension_icon(kind, tid),
         T::Keepout => ic::icon_pcb_keepout(tid),
         T::Room => ic::icon_dd_rect(tid),
         T::Line => ic::icon_dd_line(tid),

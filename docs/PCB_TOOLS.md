@@ -1109,8 +1109,8 @@ empty note clears it); a placed datum shows its Axis, an X or Y segmented
 control. The illustration draws a diameter, leader or centre mark as the
 radial leader and an angular, baseline or datum dimension as the aligned
 one. Angular, diameter, leader, datum, baseline and centre-mark dimensions
-(#2906) have their model, their `snxpcb/1.20` keys and their drawing
-(below); their tools come with the rest of #2906.
+(#2906) have their model, their `snxpcb/1.20` keys, their drawing and their
+tools (below).
 
 ### Dimension kinds {#dimension-kinds}
 
@@ -1139,10 +1139,11 @@ last. Each kind takes the dimension look settings below.
   leader, with no extension lines and no Offset callout.
 
 The #2906 kinds follow in the menu order Diameter, Angular, Baseline,
-Datum, Leader, Center Mark (`DimensionKind::ALL`). Their model and file
-keys exist (`snxpcb/1.20`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and
-they draw (`signex_types::pcb_dimension_drawing*`); their tools come with
-the rest of #2906. What each measures
+Datum, Leader, Center Mark (`DimensionKind::ALL`), each its own command
+(`place_board_dimension_diameter`, `_angular`, `_baseline`, `_datum`,
+`_leader`, `_center_mark`, no default keys). Their file keys are
+`snxpcb/1.20` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and they draw
+through `signex_types::pcb_dimension_drawing*`. What each measures
 (`signex_types::pcb_dimension_value`, `LinearDimension::value`) and draws:
 
 - **Diameter**: twice the distance from Start (the centre) to End (a point
@@ -1527,7 +1528,7 @@ group (#2392), from the table in `crates/signex-app/src/app/pcb_bar_groups.rs`:
 | Via / Pad | Via, Pad |
 | Copper areas | Polygon Pour, Pour Cutout, Slice Pour, Solid Region, Fill, Keepout, Repour Selected, Repour All, Unfill Selected |
 | Copper drawing | Track, Arc |
-| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507) |
+| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507), Diameter, Angular, Baseline, Datum, Leader, Center Mark (#2906) |
 | Text | String |
 | Graphics | Line, Arc, Full Circle, Rectangle, Text Frame |
 
@@ -2067,7 +2068,7 @@ Agents and the CLI read the same answers with `measure_board`,
 
 ## Board Tools
 
-Seven Tools rows edit the board in view (#2408, #2409); the menu side is in
+Nine Tools rows edit the board in view (#2408, #2409, #3499); the menu side is in
 `MENU_BAR.md`, "Tools: board edits". Each builds its edit in
 `signex_engine::pcb::board_tools` from geometry in `pcb_geom` (integer nm)
 and runs it as one board undo step. The same command with operands acts on
@@ -2258,6 +2259,35 @@ edge, by their bounds as placed (turned and mirrored). Components that are
 not selected are not avoided, even inside the box. A box too small is refused
 and nothing moves. Esc drops the box. With operands `ids` names the
 components and `start` and `end` the box.
+
+### Remove Unused Pad Shapes and Restore Pad Shapes
+
+A via or a plated through-hole pad has a ring on every copper layer it
+spans (#3499). `remove_unused_pad_shapes` takes the ring off the inner
+layers where nothing of its net connects: no track, arc, pad or via of the
+net touches it there, and no zone of the net covers it (its outline, filled
+or not). The plated barrel and its clearance stay. Include outer layers
+(vias) also takes a via's top and bottom rings; a pad keeps its outer rings.
+Locked vias and the pads of locked footprints are left and counted.
+`restore_pad_shapes` puts removed rings back, on every layer or on the
+layers picked. The removed layers are stored per via or pad, so nothing is
+lost, and a later connection of the net on a removed layer brings that ring
+back in the same undo step.
+
+From Tools (or the palette, or the board's right-click menu) each opens a
+dialog on the board in view (`app/board_pad_shapes/`): the scope (the whole
+board, the vias, pads and footprints selected when it opened, or the nets
+ticked in its list, the selection's nets ticked first), the items (vias,
+through-hole pads or both), Include outer layers (vias) for Remove or the
+layer pick for Restore, and a preview table of the via and pad rings per
+copper layer the run would change
+(`board_tools::unused_pad_shapes_preview`; Restore's from the edit it would
+build). Nothing changes until OK, which runs the whole run as one undo step
+and says per layer in Messages how many rings it changed. A board edited
+while the dialog is open gets a new preview before OK runs. With operands
+`ids`, `nets` (names, comma separated) and `kinds` (`vias`, `pads`, `both`)
+set the scope, `include_outer` the outer layers and `layers` (copper layer
+tokens) Restore's layers.
 
 ## Pin and gate swap
 
