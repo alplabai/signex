@@ -4,6 +4,7 @@
 
 use signex_output::bom::studio::{StudioColumn, StudioFilter};
 
+use super::sourcing::SourcingEvent;
 use super::state::StudioBuilt;
 use crate::app::state::ProjectId;
 use crate::app::{ExportMsg, Message};
@@ -80,4 +81,7 @@ pub enum TabEvent {
     ColumnPresetRequested,
     /// Cross-probe to schematic, for a line by its id.
     CrossProbeRequested(String),
+    /// Something happened in the pick rules, Compare suppliers or the
+    /// Sourcing pane (#2793).
+    Sourcing(SourcingEvent),
 }

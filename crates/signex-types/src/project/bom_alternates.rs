@@ -4,14 +4,20 @@
 //! library row its parts were placed from, `<library id>/<row id>`, or
 //! `mpn:<MPN>` for parts placed without one. An alternate is a library row,
 //! `<library id>/<row id>`. Stored in the `.snxprj` under `bom_alternates`,
-//! skipped when empty; no format token changes. See `docs/CLI.md`, "BOM".
+//! skipped when empty. A line also keeps its pick rule and, for the Fixed
+//! rule, the cell it is fixed on, and may override the rows and the pick for
+//! one variant (#2793); all three are written only when set, and then the
+//! project is `snxprj/1.8`. See `docs/CLI.md`, "BOM", and
+//! `docs/FORMAT_VERSIONS.md`.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 use uuid::Uuid;
 
-use super::{ProjectData, UnknownJson};
+use super::{ProjectData, UnknownJson, is_base_variant};
 
 /// The `.snxprj` key the alternates are stored under.
 pub(crate) const BOM_ALTERNATES_KEY: &str = "bom_alternates";
@@ -22,12 +28,67 @@ pub const MAX_BOM_KEY_CHARS: usize = 256;
 /// The prefix of a line key that names its parts by MPN.
 pub const MPN_LINE_PREFIX: &str = "mpn:";
 
-/// One BOM line's alternates, most preferred first.
+/// How a BOM line chooses where to buy (#2793, mockup row 113).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BomPickRule {
+    /// The preferred MPN's cheapest in-stock distributor, else the next
+    /// approved MPN's (the default, never written).
+    #[default]
+    PreferredFirst,
+    /// The cheapest in-stock cell over every approved MPN.
+    CheapestInStock,
+    /// The cell in `fixed`, until a person picks another.
+    Fixed,
+}
+
+impl BomPickRule {
+    /// Whether this is the rule a line has when none is stored.
+    pub fn is_default(&self) -> bool {
+        *self == Self::PreferredFirst
+    }
+}
+
+/// The cell a Fixed line buys from: an approved MPN at one distributor,
+/// held by name so a reorder of the approved list moves nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BomFixedCell {
+    pub mpn: String,
+    pub distributor: String,
+}
+
+/// One variant's override of a line's approved rows and pick (DECISIONS
+/// item 8). While a variant has one, it replaces the line's own rows, rule
+/// and fixed cell as a whole for that variant.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BomVariantPick {
+    #[serde(default)]
+    pub rows: Vec<String>,
+    #[serde(default, skip_serializing_if = "BomPickRule::is_default")]
+    pub pick: BomPickRule,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<BomFixedCell>,
+}
+
+/// One BOM line's alternates, most preferred first, and its pick.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BomLineAlternates {
     pub line: String,
     #[serde(default)]
     pub rows: Vec<String>,
+    /// How the line chooses its cell; not written while it is the default.
+    #[serde(default, skip_serializing_if = "BomPickRule::is_default")]
+    pub pick: BomPickRule,
+    /// The cell of the Fixed rule. Kept while another rule is on, so a
+    /// return to Fixed finds it; kept, with a warning on the line, when its
+    /// MPN or distributor is no longer offered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<BomFixedCell>,
+    /// The per-variant overrides, by variant name. One whose variant is no
+    /// longer in the project stays saved (see
+    /// [`ProjectData::stale_bom_variants`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variants: BTreeMap<String, BomVariantPick>,
     /// Keys written by a newer build that this one does not know; kept so a
     /// save does not drop them (#788).
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
@@ -75,6 +136,49 @@ pub enum BomAlternateProblem {
         "the project's BOM alternates could not be read; they are kept as written and are not edited"
     )]
     Unreadable,
+    #[error("line {0} has no fixed cell: pick a distributor's price first")]
+    NoFixedCell(String),
+    #[error("a fixed cell names an MPN and a distributor, each up to 256 characters")]
+    BadCell,
+    #[error("`{0}` is no variant name: give 1 to 256 characters, none a control character")]
+    BadVariant(String),
+}
+
+/// `cell` with its two names trimmed; refused when one is empty, too long
+/// or holds a control character.
+fn checked_cell(cell: BomFixedCell) -> Result<BomFixedCell, BomAlternateProblem> {
+    let sound = |text: &str| {
+        !text.is_empty()
+            && text.chars().count() <= MAX_BOM_KEY_CHARS
+            && !text.chars().any(char::is_control)
+    };
+    let (mpn, distributor) = (cell.mpn.trim(), cell.distributor.trim());
+    if !sound(mpn) || !sound(distributor) {
+        return Err(BomAlternateProblem::BadCell);
+    }
+    Ok(BomFixedCell {
+        mpn: mpn.to_string(),
+        distributor: distributor.to_string(),
+    })
+}
+
+/// The variant an edit writes: `None` for Base (the line's own rows and
+/// pick), else the trimmed name; refused when it is empty, too long or holds
+/// a control character.
+fn checked_variant(variant: Option<&str>) -> Result<Option<&str>, BomAlternateProblem> {
+    let Some(name) = variant.map(str::trim) else {
+        return Ok(None);
+    };
+    if is_base_variant(name) {
+        return Ok(None);
+    }
+    if name.is_empty()
+        || name.chars().count() > MAX_BOM_KEY_CHARS
+        || name.chars().any(char::is_control)
+    {
+        return Err(BomAlternateProblem::BadVariant(name.to_string()));
+    }
+    Ok(Some(name))
 }
 
 /// `<library id>/<row id>`, both hyphenated uuids, as written; `None` for
@@ -115,6 +219,38 @@ pub fn bom_mpn_key(mpn: &str) -> String {
     mpn.trim().to_uppercase()
 }
 
+/// What an edit reads and writes: the line's own rows, rule and cell, or
+/// one variant's override of them.
+struct Scope<'a> {
+    rows: &'a mut Vec<String>,
+    pick: &'a mut BomPickRule,
+    fixed: &'a mut Option<BomFixedCell>,
+}
+
+/// `entry`'s scope for `variant`. A variant with no override gets one that
+/// starts as a copy of the line's own, so the edit changes only that
+/// variant.
+fn scope<'a>(entry: &'a mut BomLineAlternates, variant: Option<&str>) -> Scope<'a> {
+    let Some(name) = variant else {
+        return Scope {
+            rows: &mut entry.rows,
+            pick: &mut entry.pick,
+            fixed: &mut entry.fixed,
+        };
+    };
+    let copy = BomVariantPick {
+        rows: entry.rows.clone(),
+        pick: entry.pick,
+        fixed: entry.fixed.clone(),
+    };
+    let held = entry.variants.entry(name.to_string()).or_insert(copy);
+    Scope {
+        rows: &mut held.rows,
+        pick: &mut held.pick,
+        fixed: &mut held.fixed,
+    }
+}
+
 impl ProjectData {
     /// The file has a `bom_alternates` value this build could not read: kept
     /// verbatim for re-save.
@@ -131,33 +267,102 @@ impl ProjectData {
         Ok(())
     }
 
+    /// The rows, rule and fixed cell the line `line` (a stored key) has in
+    /// `variant`: the variant's override when it has one, else the line's
+    /// own.
+    fn bom_scope_of(
+        &self,
+        variant: Option<&str>,
+        line: &str,
+    ) -> (&[String], BomPickRule, Option<&BomFixedCell>) {
+        let Some(entry) = self.bom_alternates.iter().find(|e| e.line == line) else {
+            return (Default::default(), BomPickRule::default(), None);
+        };
+        match variant.and_then(|name| entry.variants.get(name)) {
+            Some(held) => (&held.rows, held.pick, held.fixed.as_ref()),
+            None => (&entry.rows, entry.pick, entry.fixed.as_ref()),
+        }
+    }
+
     /// The alternates of the line `line` (a stored key), most preferred
     /// first; empty when it has none.
     pub fn bom_alternates_of(&self, line: &str) -> &[String] {
+        self.bom_alternates_in(None, line)
+    }
+
+    /// The alternates of `line` in `variant` (`None` or Base is the line's
+    /// own): the variant's override when it has one.
+    pub fn bom_alternates_in(&self, variant: Option<&str>, line: &str) -> &[String] {
+        self.bom_scope_of(variant, line).0
+    }
+
+    /// The rule of the line `line` (a stored key) and its fixed cell; the
+    /// default rule and no cell when it has no entry.
+    pub fn bom_pick_of(&self, line: &str) -> (BomPickRule, Option<&BomFixedCell>) {
+        self.bom_pick_in(None, line)
+    }
+
+    /// The rule and fixed cell of `line` in `variant`.
+    pub fn bom_pick_in(
+        &self,
+        variant: Option<&str>,
+        line: &str,
+    ) -> (BomPickRule, Option<&BomFixedCell>) {
+        let (_, pick, fixed) = self.bom_scope_of(variant, line);
+        (pick, fixed)
+    }
+
+    /// Whether any line keeps a pick rule, a fixed cell or a variant
+    /// override: the project is then written as `snxprj/1.8`.
+    pub fn holds_bom_picks(&self) -> bool {
+        self.bom_alternates.iter().any(|entry| {
+            !entry.pick.is_default() || entry.fixed.is_some() || !entry.variants.is_empty()
+        })
+    }
+
+    /// The overrides whose variant is not in the project any more, as
+    /// `(line, variant)`. They stay saved; the Sourcing pane names them.
+    pub fn stale_bom_variants(&self) -> Vec<(String, String)> {
+        let known = |name: &str| {
+            self.variant_definitions
+                .iter()
+                .any(|variant| variant.trim().eq_ignore_ascii_case(name.trim()))
+        };
         self.bom_alternates
             .iter()
-            .find(|entry| entry.line == line)
-            .map_or(&[], |entry| entry.rows.as_slice())
+            .flat_map(|entry| {
+                entry
+                    .variants
+                    .keys()
+                    .filter(|name| !known(name))
+                    .map(|name| (entry.line.clone(), name.clone()))
+            })
+            .collect()
     }
 
     /// Add `row` after the line's other alternates.
     pub fn add_bom_alternate(&mut self, line: &str, row: &str) -> Result<(), BomAlternateProblem> {
+        self.add_bom_alternate_in(None, line, row)
+    }
+
+    /// [`Self::add_bom_alternate`] in `variant`'s override.
+    pub fn add_bom_alternate_in(
+        &mut self,
+        variant: Option<&str>,
+        line: &str,
+        row: &str,
+    ) -> Result<(), BomAlternateProblem> {
         self.alternates_editable()?;
+        let variant = checked_variant(variant)?;
         let (line, row) = (bom_line_key(line)?, bom_row_key(row)?);
         if line == row {
             return Err(BomAlternateProblem::OwnPart { row });
         }
-        if self.bom_alternates_of(&line).contains(&row) {
+        if self.bom_alternates_in(variant, &line).contains(&row) {
             return Err(BomAlternateProblem::AlreadyListed { line, row });
         }
-        match self.bom_alternates.iter_mut().find(|e| e.line == line) {
-            Some(entry) => entry.rows.push(row),
-            None => self.bom_alternates.push(BomLineAlternates {
-                line,
-                rows: vec![row],
-                unknown: UnknownJson::default(),
-            }),
-        }
+        let at = self.bom_line_entry(&line);
+        scope(&mut self.bom_alternates[at], variant).rows.push(row);
         Ok(())
     }
 
@@ -168,14 +373,24 @@ impl ProjectData {
         line: &str,
         row: &str,
     ) -> Result<(), BomAlternateProblem> {
+        self.remove_bom_alternate_in(None, line, row)
+    }
+
+    /// [`Self::remove_bom_alternate`] in `variant`'s override.
+    pub fn remove_bom_alternate_in(
+        &mut self,
+        variant: Option<&str>,
+        line: &str,
+        row: &str,
+    ) -> Result<(), BomAlternateProblem> {
         self.alternates_editable()?;
+        let variant = checked_variant(variant)?;
         let (line, row) = (bom_line_key(line)?, bom_row_key(row)?);
-        let place = self.alternate_place(&line, &row)?;
-        let entry = &mut self.bom_alternates[place.0];
-        entry.rows.remove(place.1);
-        if entry.rows.is_empty() {
-            self.bom_alternates.remove(place.0);
-        }
+        let (entry, at) = self.alternate_place(variant, &line, &row)?;
+        scope(&mut self.bom_alternates[entry], variant)
+            .rows
+            .remove(at);
+        self.prune_bom_line(entry);
         Ok(())
     }
 
@@ -187,10 +402,22 @@ impl ProjectData {
         row: &str,
         position: usize,
     ) -> Result<(), BomAlternateProblem> {
+        self.move_bom_alternate_in(None, line, row, position)
+    }
+
+    /// [`Self::move_bom_alternate`] in `variant`'s override.
+    pub fn move_bom_alternate_in(
+        &mut self,
+        variant: Option<&str>,
+        line: &str,
+        row: &str,
+        position: usize,
+    ) -> Result<(), BomAlternateProblem> {
         self.alternates_editable()?;
+        let variant = checked_variant(variant)?;
         let (line, row) = (bom_line_key(line)?, bom_row_key(row)?);
-        let (entry, at) = self.alternate_place(&line, &row)?;
-        let count = self.bom_alternates[entry].rows.len();
+        let (entry, at) = self.alternate_place(variant, &line, &row)?;
+        let count = self.bom_alternates_in(variant, &line).len();
         if position == 0 || position > count {
             return Err(BomAlternateProblem::NoPosition {
                 line,
@@ -198,15 +425,99 @@ impl ProjectData {
                 count,
             });
         }
-        let rows = &mut self.bom_alternates[entry].rows;
+        let rows = scope(&mut self.bom_alternates[entry], variant).rows;
         let moved = rows.remove(at);
         rows.insert(position - 1, moved);
         Ok(())
     }
 
-    /// The entry of `line` and the place of `row` in it.
+    /// Set the line's rule. `Fixed` needs a cell the line already holds
+    /// (see [`Self::fix_bom_cell`]); the cell is kept when another rule is
+    /// set.
+    pub fn set_bom_pick(
+        &mut self,
+        line: &str,
+        pick: BomPickRule,
+    ) -> Result<(), BomAlternateProblem> {
+        self.set_bom_pick_in(None, line, pick)
+    }
+
+    /// [`Self::set_bom_pick`] in `variant`'s override.
+    pub fn set_bom_pick_in(
+        &mut self,
+        variant: Option<&str>,
+        line: &str,
+        pick: BomPickRule,
+    ) -> Result<(), BomAlternateProblem> {
+        self.alternates_editable()?;
+        let variant = checked_variant(variant)?;
+        let line = bom_line_key(line)?;
+        if pick == BomPickRule::Fixed && self.bom_pick_in(variant, &line).1.is_none() {
+            return Err(BomAlternateProblem::NoFixedCell(line));
+        }
+        let at = self.bom_line_entry(&line);
+        *scope(&mut self.bom_alternates[at], variant).pick = pick;
+        self.prune_bom_line(at);
+        Ok(())
+    }
+
+    /// Fix the line on `cell`: the rule becomes Fixed.
+    pub fn fix_bom_cell(
+        &mut self,
+        line: &str,
+        cell: BomFixedCell,
+    ) -> Result<(), BomAlternateProblem> {
+        self.fix_bom_cell_in(None, line, cell)
+    }
+
+    /// [`Self::fix_bom_cell`] in `variant`'s override.
+    pub fn fix_bom_cell_in(
+        &mut self,
+        variant: Option<&str>,
+        line: &str,
+        cell: BomFixedCell,
+    ) -> Result<(), BomAlternateProblem> {
+        self.alternates_editable()?;
+        let variant = checked_variant(variant)?;
+        let line = bom_line_key(line)?;
+        let cell = checked_cell(cell)?;
+        let at = self.bom_line_entry(&line);
+        let held = scope(&mut self.bom_alternates[at], variant);
+        *held.pick = BomPickRule::Fixed;
+        *held.fixed = Some(cell);
+        Ok(())
+    }
+
+    /// Drop the entry at `at` when it holds nothing: no alternate, the
+    /// default rule, no fixed cell, no override and no key of a newer build.
+    fn prune_bom_line(&mut self, at: usize) {
+        let entry = &self.bom_alternates[at];
+        if entry.rows.is_empty()
+            && entry.pick.is_default()
+            && entry.fixed.is_none()
+            && entry.variants.is_empty()
+            && entry.unknown.is_empty()
+        {
+            self.bom_alternates.remove(at);
+        }
+    }
+
+    /// The place of the entry of `line`, added empty when it has none.
+    fn bom_line_entry(&mut self, line: &str) -> usize {
+        if let Some(at) = self.bom_alternates.iter().position(|e| e.line == line) {
+            return at;
+        }
+        self.bom_alternates.push(BomLineAlternates {
+            line: line.to_string(),
+            ..BomLineAlternates::default()
+        });
+        self.bom_alternates.len() - 1
+    }
+
+    /// The entry of `line` and the place of `row` in its rows in `variant`.
     fn alternate_place(
         &self,
+        variant: Option<&str>,
         line: &str,
         row: &str,
     ) -> Result<(usize, usize), BomAlternateProblem> {
@@ -219,8 +530,8 @@ impl ProjectData {
             .iter()
             .position(|e| e.line == line)
             .ok_or_else(not_listed)?;
-        let at = self.bom_alternates[entry]
-            .rows
+        let at = self
+            .bom_alternates_in(variant, line)
             .iter()
             .position(|r| r == row)
             .ok_or_else(not_listed)?;

@@ -5,15 +5,19 @@
 //! and draws them; every press is a [`TabEvent`].
 
 mod columns;
+mod compare;
 mod details;
 mod empty;
+mod matrix;
+mod pane;
+mod pick_rule;
 mod table;
 pub(super) mod text;
 mod toolbar;
 
 use iced::widget::button::{Status, Style};
-use iced::widget::{Column, Row, container};
-use iced::{Alignment, Element, Length, Widget as _};
+use iced::widget::{Column, Row, container, mouse_area};
+use iced::{Alignment, Element, Length, Size, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_output::bom::studio::StudioColumn;
 use signex_types::theme::ThemeTokens;
@@ -34,6 +38,7 @@ const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const DETAILS_WIDTH: f32 = 320.0;
 
 /// What every part of the tab reads while it draws.
+#[derive(Clone, Copy)]
 pub(super) struct Studio<'a> {
     pub project_id: ProjectId,
     pub tab: &'a BomStudioTab,
@@ -115,6 +120,7 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill)
             .push(toolbar::filter_row(&studio))
+            .push(pick_rule::selection_bar(&studio))
             .push(content(&studio));
         DocTabShell::new(body.boxed(), style)
             .toolbar(toolbar::top_row(&studio))
@@ -123,17 +129,86 @@ impl Signex {
     }
 }
 
-/// The table and the details column, or why there is no table.
+/// The table and the details column over the Sourcing pane, or why there is
+/// no table.
 fn content<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     if s.tab.model().is_none() {
         return empty::without_model(s);
     }
-    Row::<Element<'a, Message>>::new()
+    let s = *s;
+    iced::widget::responsive(move |size| split(&s, size)).boxed()
+}
+
+/// The table above, the divider, the pane below. The divider drags: the
+/// pointer's place in the body, `size` tall, is the pane's share.
+fn split<'a>(s: &Studio<'a>, size: Size) -> Element<'a, Message> {
+    let view = &s.tab.sourcing;
+    let (top, below) = if view.collapsed {
+        (Length::Fill, Length::Shrink)
+    } else {
+        (
+            Length::FillPortion(1000 - view.permille),
+            Length::FillPortion(view.permille),
+        )
+    };
+    let id = s.project_id;
+    let body = Column::<Element<'a, Message>>::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(container(upper(s)).width(Length::Fill).height(top))
+        .push(divider(s))
+        .push(container(pane::view(s)).width(Length::Fill).height(below));
+    let body = mouse_area(body);
+    if !view.divider_held {
+        return body.boxed();
+    }
+    let height = size.height.max(1.0);
+    body.on_move(move |at| {
+        pick_rule::sourcing(
+            id,
+            super::sourcing::SourcingEvent::DividerMoved(at.y / height),
+        )
+    })
+    .on_release(pick_rule::sourcing(
+        id,
+        super::sourcing::SourcingEvent::DividerReleased,
+    ))
+    .boxed()
+}
+
+/// The handle between the table and the pane: a hairline to drag, which a
+/// double-click collapses or opens.
+fn divider<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+    let id = s.project_id;
+    mouse_area(
+        container(crate::kit::divider::horizontal(s.tokens))
+            .width(Length::Fill)
+            .padding([SP.xs, 0.0]),
+    )
+    .on_press(pick_rule::sourcing(
+        id,
+        super::sourcing::SourcingEvent::DividerPressed,
+    ))
+    .on_double_click(pick_rule::sourcing(
+        id,
+        super::sourcing::SourcingEvent::PaneToggled,
+    ))
+    .interaction(iced::mouse::Interaction::ResizingVertically)
+    .boxed()
+}
+
+/// The table, and beside it the details column; Compare suppliers folds the
+/// details away to leave the room to the suppliers.
+fn upper<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+    let row = Row::<Element<'a, Message>>::new()
         .width(Length::Fill)
         .height(Length::Fill)
         .align_y(Alignment::Start)
-        .push(table::view(s))
-        .push(crate::kit::divider::vertical(s.tokens))
+        .push(table::view(s));
+    if s.tab.sourcing.is_compare() {
+        return row.boxed();
+    }
+    row.push(crate::kit::divider::vertical(s.tokens))
         .push(
             container(details::view(s))
                 .width(Length::Fixed(DETAILS_WIDTH))

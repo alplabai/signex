@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, TimeZone, Utc};
-use signex_output::bom::studio::{StudioModel, StudioSettings};
+use signex_output::bom::studio::{RowFactsBook, Sourcing, StudioModel, StudioSettings};
 use signex_output::bom::{BomRow, BomTable, PriceBook, PriceQuote};
 use uuid::Uuid;
 
@@ -144,8 +144,11 @@ pub(super) fn built() -> StudioBuilt {
             )
         })
         .collect();
+    let model = StudioModel::build(Some(&table), &book, &settings);
+    let sourcing = Sourcing::build(&table, &model, &book, &RowFactsBook::new(), &[], None);
     StudioBuilt {
-        model: StudioModel::build(Some(&table), &book, &settings),
+        model,
+        sourcing,
         places,
         cache: price_cache_of(&book, Some(cached_at())),
     }

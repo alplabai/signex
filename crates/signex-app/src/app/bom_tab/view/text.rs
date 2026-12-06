@@ -50,6 +50,9 @@ pub(in crate::app::bom_tab) fn issue_label(issue: StudioIssue) -> MessageId {
         StudioIssue::NoFootprint => ids::BOM_STUDIO_ISSUE_NO_FOOTPRINT,
         StudioIssue::NoPrice => ids::BOM_STUDIO_ISSUE_NO_PRICE,
         StudioIssue::ShortStock => ids::BOM_STUDIO_ISSUE_SHORT_STOCK,
+        StudioIssue::Alternate => ids::BOM_STUDIO_ISSUE_ALTERNATE,
+        StudioIssue::PreferredLifecycle => ids::BOM_STUDIO_ISSUE_PREFERRED_LIFECYCLE,
+        StudioIssue::FixedGone => ids::BOM_STUDIO_ISSUE_FIXED_GONE,
     }
 }
 
@@ -91,7 +94,11 @@ pub(in crate::app::bom_tab) fn currency_option(code: &str) -> String {
 }
 
 /// "4.86 €": `amount` to `decimals` places with the currency's sign.
-pub(in crate::app::bom_tab) fn money(amount: f64, decimals: usize, currency: Option<&str>) -> String {
+pub(in crate::app::bom_tab) fn money(
+    amount: f64,
+    decimals: usize,
+    currency: Option<&str>,
+) -> String {
     match currency {
         Some(code) => format!("{amount:.decimals$} {}", currency_symbol(code)),
         None => format!("{amount:.decimals$}"),

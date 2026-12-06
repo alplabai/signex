@@ -214,12 +214,12 @@ fn an_entry_outside_the_project_folder_is_refused_when_planned() {
     assert!(why.contains("../elsewhere.snxpcb"), "{why}");
 }
 
-/// The read-only project of `app_workspace`, read as `snxprj/1.8`, with
+/// The read-only project of `app_workspace`, read as `snxprj/1.99`, with
 /// unsaved settings.
 fn read_only_app() -> (crate::app::Signex, crate::app::ProjectId, PathBuf) {
     let mut app = app_workspace("/ro", &[]);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.8".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.99".into());
     let (id, path) = (project.id, project.path.clone());
     app.document_state.mark_document_dirty(&path);
     (app, id, path)
@@ -243,7 +243,7 @@ fn a_read_only_save_refusal_offers_save_project_as_and_it_opens_on_that_project(
     assert!(app.document_view.error_notice.is_none(), "the card closes");
     let dialog = app.ui_state.save_project_as.as_deref().expect("dialog");
     assert_eq!(dialog.project, id);
-    assert_eq!(dialog.read_only_format.as_deref(), Some("snxprj/1.8"));
+    assert_eq!(dialog.read_only_format.as_deref(), Some("snxprj/1.99"));
     assert_eq!(dialog.name, "ProjectA copy");
 }
 

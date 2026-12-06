@@ -1,12 +1,13 @@
 //! The BOM alternates edits (#2938): add an alternate part to a BOM line,
-//! take one off, or move one in the line's order. Each is one step on the
-//! project's General history; the checks that refuse one live in
-//! `signex-types`.
+//! take one off, or move one in the line's order; and the pick edits of BOM
+//! Studio (#2793): a line's rule, the cell it is fixed on, and several
+//! lines fixed at once. Each is one step on the project's General history;
+//! the checks that refuse one live in `signex-types`.
 
-use signex_types::project::{BomAlternateProblem, ProjectData};
+use signex_types::project::{BomAlternateProblem, BomFixedCell, BomPickRule, ProjectData};
 
-/// One edit of a BOM line's alternates. `line` is the line key and `row` a
-/// library row key, as `signex_types::project::bom_line_key` and
+/// One edit of a BOM line's alternates or pick. `line` is the line key and
+/// `row` a library row key, as `signex_types::project::bom_line_key` and
 /// `bom_row_key` read them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProjectBomCommand {
@@ -25,28 +26,73 @@ pub enum ProjectBomCommand {
         row: String,
         position: usize,
     },
+    /// Set the line's pick rule; `Fixed` needs a cell the line holds.
+    SetPick {
+        line: String,
+        pick: BomPickRule,
+    },
+    /// Fix the line on `cell`; the rule becomes Fixed.
+    FixCell {
+        line: String,
+        cell: BomFixedCell,
+    },
+    /// Fix several lines at once: one step, all or none.
+    FixCells {
+        cells: Vec<(String, BomFixedCell)>,
+    },
+    /// `edit` in one variant's override of the rows and the pick instead of
+    /// the line's own (Base is the line's own).
+    InVariant {
+        variant: String,
+        edit: Box<ProjectBomCommand>,
+    },
 }
 
 impl ProjectBomCommand {
     /// Apply to `data`. A refused edit changes nothing.
     pub fn apply(&self, data: &mut ProjectData) -> Result<(), BomAlternateProblem> {
+        self.apply_in(data, None)
+    }
+
+    fn apply_in(
+        &self,
+        data: &mut ProjectData,
+        variant: Option<&str>,
+    ) -> Result<(), BomAlternateProblem> {
         match self {
-            Self::AddAlternate { line, row } => data.add_bom_alternate(line, row),
-            Self::RemoveAlternate { line, row } => data.remove_bom_alternate(line, row),
+            Self::AddAlternate { line, row } => data.add_bom_alternate_in(variant, line, row),
+            Self::RemoveAlternate { line, row } => data.remove_bom_alternate_in(variant, line, row),
             Self::MoveAlternate {
                 line,
                 row,
                 position,
-            } => data.move_bom_alternate(line, row, *position),
+            } => data.move_bom_alternate_in(variant, line, row, *position),
+            Self::SetPick { line, pick } => data.set_bom_pick_in(variant, line, *pick),
+            Self::FixCell { line, cell } => data.fix_bom_cell_in(variant, line, cell.clone()),
+            Self::FixCells { cells } => {
+                let before = data.bom_alternates.clone();
+                for (line, cell) in cells {
+                    if let Err(problem) = data.fix_bom_cell_in(variant, line, cell.clone()) {
+                        data.bom_alternates = before;
+                        return Err(problem);
+                    }
+                }
+                Ok(())
+            }
+            Self::InVariant { variant, edit } => edit.apply_in(data, Some(variant.as_str())),
         }
     }
 
-    /// The line the edit names, as typed.
+    /// The line the edit names, as typed; the first of several.
     pub fn line(&self) -> &str {
         match self {
             Self::AddAlternate { line, .. }
             | Self::RemoveAlternate { line, .. }
-            | Self::MoveAlternate { line, .. } => line,
+            | Self::MoveAlternate { line, .. }
+            | Self::SetPick { line, .. }
+            | Self::FixCell { line, .. } => line,
+            Self::FixCells { cells } => cells.first().map_or("", |(line, _)| line),
+            Self::InVariant { edit, .. } => edit.line(),
         }
     }
 }

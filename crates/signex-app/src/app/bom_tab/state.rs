@@ -9,9 +9,12 @@ use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use signex_output::bom::studio::{
-    Overage, StudioColumn, StudioColumnGroup, StudioFilter, StudioLine, StudioModel, StudioQuery,
+    Overage, Sourcing, StudioColumn, StudioColumnGroup, StudioFilter, StudioLine, StudioModel,
+    StudioQuery,
 };
 use uuid::Uuid;
+
+use super::sourcing::SourcingView;
 
 /// Where a designator sits: the sheet to open and the part to select there.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +40,8 @@ pub struct PriceCache {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StudioBuilt {
     pub model: StudioModel,
+    /// The approved parts, offers and picks of the lines (#2793).
+    pub sourcing: Sourcing,
     /// By designator.
     pub places: HashMap<String, PartPlace>,
     pub cache: PriceCache,
@@ -51,13 +56,16 @@ pub enum Menu {
 }
 
 /// Where the tab's build stands.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BuildState {
     /// Bumped by every request; an answer for another one is dropped.
     pub generation: u64,
     pub pending: bool,
     /// The sheet content count the last answer was built for.
     pub epoch: Option<u64>,
+    /// The project's BOM alternates and picks the last request read; a
+    /// change of them (an edit, an undo) asks for a build again.
+    pub alternates_seen: Option<Vec<signex_types::project::BomLineAlternates>>,
     /// Why the last build failed, in words.
     pub error: Option<String>,
 }
@@ -91,6 +99,8 @@ pub struct BomStudioTab {
     pub drag: Option<StudioColumn>,
     pub built: Option<StudioBuilt>,
     pub build: BuildState,
+    /// The column mode, the Sourcing pane and its divider.
+    pub sourcing: SourcingView,
 }
 
 impl Default for BomStudioTab {
@@ -122,6 +132,7 @@ impl BomStudioTab {
             drag: None,
             built: None,
             build: BuildState::default(),
+            sourcing: SourcingView::seeded(&no_suppliers),
         }
     }
 
@@ -177,6 +188,7 @@ impl BomStudioTab {
         // lands at the end of its group.
         order.sort_by_key(StudioColumn::group);
         self.shown.retain(|column| catalog.contains(column));
+        self.sourcing.relist(&catalog, &self.order);
         self.order = order;
     }
 
@@ -241,18 +253,29 @@ impl BomStudioTab {
     }
 
     /// The columns the table draws, in order: the ticked ones, each group's
-    /// together in the chooser's order, Part then Sourcing then Status. A
-    /// supplier's group draws only in Compare mode, a later unit.
+    /// together in the chooser's order, Part then a supplier's group, then
+    /// Sourcing, then Status. A supplier's group draws only in Compare
+    /// mode, which has its own ticks.
     pub fn shown_columns(&self) -> Vec<StudioColumn> {
+        let compare = self.sourcing.is_compare();
         let mut columns: Vec<StudioColumn> = self
             .order
             .iter()
-            .filter(|column| self.shown.contains(*column))
-            .filter(|column| !matches!(column, StudioColumn::PerSupplier(_)))
+            .filter(|column| self.is_shown(column))
+            .filter(|column| compare || !matches!(column, StudioColumn::PerSupplier(_)))
             .cloned()
             .collect();
         columns.sort_by_key(|column| table_rank(column.group()));
         columns
+    }
+
+    /// The tick of `column` in the shown mode.
+    pub fn is_shown(&self, column: &StudioColumn) -> bool {
+        if self.sourcing.is_compare() {
+            self.sourcing.shown_compare.contains(column)
+        } else {
+            self.shown.contains(column)
+        }
     }
 
     /// "13 / 19": the ticked columns over every column of the chooser.
@@ -260,24 +283,31 @@ impl BomStudioTab {
         let shown = self
             .order
             .iter()
-            .filter(|column| self.shown.contains(*column))
+            .filter(|column| self.is_shown(column))
             .count();
         (shown, self.order.len())
     }
 
-    /// The chooser's tick of `column`.
+    /// The chooser's tick of `column`, in the shown mode.
     pub fn toggle_column(&mut self, column: StudioColumn) {
-        if !self.shown.remove(&column) {
-            self.shown.insert(column);
+        let set = if self.sourcing.is_compare() {
+            &mut self.sourcing.shown_compare
+        } else {
+            &mut self.shown
+        };
+        if !set.remove(&column) {
+            set.insert(column);
         }
     }
 
-    /// Reset to default: the columns and order Chosen supplier mode opens
-    /// with.
+    /// Reset to default: the columns and order the shown mode opens with.
     pub fn reset_columns(&mut self) {
         let suppliers = self.suppliers();
         self.order = StudioColumn::catalog(&suppliers);
         self.shown = StudioColumn::default_chosen(&suppliers)
+            .into_iter()
+            .collect();
+        self.sourcing.shown_compare = StudioColumn::default_compare(&suppliers)
             .into_iter()
             .collect();
     }

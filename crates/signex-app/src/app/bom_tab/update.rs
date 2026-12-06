@@ -123,6 +123,7 @@ impl Signex {
             }
             TabEvent::ColumnPresetRequested => return self.save_bom_column_preset(id),
             TabEvent::CrossProbeRequested(line) => return self.bom_studio_cross_probe(id, &line),
+            TabEvent::Sourcing(event) => return self.bom_studio_sourcing(id, event),
         }
         Task::none()
     }

@@ -83,6 +83,34 @@ pub fn lifecycle_book_in(
     book
 }
 
+/// The MPN, manufacturer and lifecycle word of every row of every open
+/// library, by `(library_id, row_id)`: what BOM Studio names an approved
+/// part by, when the part is an alternate (#2793). `allowed` limits the
+/// libraries as in [`price_book_in`].
+pub fn row_facts_in(
+    library: &LibraryState,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> signex_output::bom::studio::RowFactsBook {
+    let mut facts = signex_output::bom::studio::RowFactsBook::new();
+    for open in &library.open_libraries {
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
+        for row in open.tables.values().flatten() {
+            let manufacturer = row.primary_mpn.manufacturer.trim();
+            facts.insert(
+                library_row_key(&open.library_id.to_string(), &row.row_id.to_string()),
+                signex_output::bom::studio::RowFacts {
+                    mpn: row.primary_mpn.mpn.clone(),
+                    manufacturer: (!manufacturer.is_empty()).then(|| manufacturer.to_string()),
+                    lifecycle: Some(row.state.bom_word().to_string()),
+                },
+            );
+        }
+    }
+    facts
+}
+
 /// The cached quotes of `row` of `open`, in its listing order; empty when
 /// none is cached. What the BOM prices a row from, and what `search_parts`
 /// answers (#1297).
