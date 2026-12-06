@@ -149,7 +149,7 @@ fn part_row<'a>(
     let ground = if is_held {
         Some(resolve(s.tokens).selected)
     } else if sourced.is_own(part) {
-        Some(resolve(s.tokens).accent_soft)
+        Some(resolve(s.tokens).chip_neutral)
     } else {
         None
     };
@@ -157,10 +157,10 @@ fn part_row<'a>(
         container(row)
             .padding([SP.xs, SP.s])
             .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: ground.map(iced::Background::Color),
-                ..container::Style::default()
-            }),
+            .style(crate::kit::note_face::band(
+                ground.unwrap_or(iced::Color::TRANSPARENT),
+                iced::Border::default(),
+            )),
     )
     .on_release(sourcing(
         s.project_id,
@@ -249,7 +249,7 @@ fn name_column<'a>(
     } else {
         tooltip(
             button(
-                text(signex_widgets::raw("\u{00D7}"))
+                text(s.words(ids::BOM_STUDIO_SRC_REMOVE_MARK))
                     .size(TS.label)
                     .color(r.ink3),
             )

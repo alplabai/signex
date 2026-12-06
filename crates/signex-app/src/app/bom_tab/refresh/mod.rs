@@ -29,7 +29,7 @@ use super::state::BomStudioTab;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::library::bom_refresh_run::BomRefreshRun;
-use crate::library::pricing::{LineLevel, PricingRefreshRun, QUIT_WAIT, SetOnDrop, resolve_client};
+use crate::library::pricing::{LineLevel, SetOnDrop, resolve_client};
 use crate::library::refresh::RefreshFollowUp;
 
 /// What happened in a refresh.
@@ -159,35 +159,6 @@ impl Signex {
             .map(|path| self.refresh_library_task(path, RefreshFollowUp::PricingSaved))
             .collect();
         Task::batch(reloads).chain(Task::done(Message::from(RefreshMsg::Reloaded(id))))
-    }
-
-    /// Quit path: wait (briefly) for the refresh worker, so the app never
-    /// exits between its library write and its commit. The caller has
-    /// already cancelled it, so a run that has not begun writing stops at its
-    /// next check; one that is writing finishes first.
-    pub(crate) fn wait_for_bom_refresh_then(&mut self, next: Task<Message>) -> Task<Message> {
-        let Some(run) = &self.library.bom_refresh else {
-            return next;
-        };
-        let finished = Arc::clone(&run.finished);
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
-                })
-                .await
-                .unwrap_or(false)
-            },
-            |finished| {
-                if !finished {
-                    crate::diagnostics::log_warning(
-                        "Quit: the BOM Studio price refresh was still saving after 5 s; exiting anyway.",
-                    );
-                }
-                Message::noop()
-            },
-        )
-        .chain(next)
     }
 
     fn log_bom_refresh(&mut self, level: LineLevel, line: String) {

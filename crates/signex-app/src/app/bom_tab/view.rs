@@ -201,7 +201,7 @@ fn divider<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     mouse_area(
         container(crate::kit::divider::horizontal(s.tokens))
             .width(Length::Fill)
-            .padding([SP.xs, 0.0]),
+            .padding(crate::kit::inset::vertical(SP.xs)),
     )
     .on_press(pick_rule::sourcing(
         id,

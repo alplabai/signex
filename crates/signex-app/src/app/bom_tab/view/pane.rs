@@ -93,15 +93,15 @@ fn header<'a>(s: &Studio<'a>, lines: &[&'a StudioLine]) -> Element<'a, Message> 
     let r = resolve(s.tokens);
     let collapse = tooltip(
         button(
-            text(signex_widgets::raw(if s.tab.sourcing.collapsed {
-                "\u{25B8}"
+            text(s.words(if s.tab.sourcing.collapsed {
+                ids::BOM_STUDIO_SRC_PANE_CLOSED_MARK
             } else {
-                "\u{25BE}"
+                ids::BOM_STUDIO_SRC_PANE_OPEN_MARK
             }))
             .size(TS.body)
             .color(r.ink3),
         )
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(kit_button::bare)
         .on_press(sourcing(s.project_id, SourcingEvent::PaneToggled))
         .boxed(),

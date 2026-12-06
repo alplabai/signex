@@ -68,7 +68,7 @@ impl Signex {
             return Task::none();
         };
         let sink = Arc::clone(&kept.store);
-        crate::fonts::background_pref_merge(
+        crate::io_ports::prefs::keep_merged(
             crate::bom_overage::PREFS_KEY,
             move || sink.write(&value),
             |result| Message::from(BomStudioMsg::OverageKept(result)),

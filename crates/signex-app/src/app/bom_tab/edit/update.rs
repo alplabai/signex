@@ -78,7 +78,7 @@ impl Signex {
                 }
                 let mpn = self.bom_edit_line(id, &line).and_then(|line| line.mpn);
                 if let Some(mpn) = mpn {
-                    return iced::clipboard::write(mpn).discard();
+                    return crate::io_ports::copy_text(mpn);
                 }
             }
             EditEvent::AddModeChanged(mode) => self.bom_search_again(id, Some(mode), None),
