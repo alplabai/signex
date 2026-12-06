@@ -421,7 +421,7 @@ fn a_run_while_the_dialog_is_open_is_refused() {
     );
     let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
     assert!(
-        app.agent.update_pcb_job.is_none() && !state.apply,
+        app.agent.update_pcb_run.is_none() && !state.apply,
         "still the person's"
     );
 }
@@ -439,8 +439,8 @@ fn the_dialog_does_not_open_over_a_waiting_run() {
         panic!("the run waits for its list");
     };
     let _ = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
-    assert!(app.ui_state.update_pcb.is_some(), "the run");
-    assert!(app.agent.update_pcb_job.is_some(), "the run is kept");
+    assert!(app.agent.update_pcb_run.is_some(), "the run is kept");
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog opened");
     assert!(
         app.document_view.error_notice.is_some(),
         "the person is told"
@@ -458,4 +458,66 @@ fn a_board_that_cannot_be_opened_is_answered_why() {
     let outcome = run(&mut app, &[&document(tmp.path()), "apply=true"]);
     assert!(refusal(&outcome).contains("did not run"), "{outcome:?}");
     assert!(app.ui_state.update_pcb.is_none(), "the run ended");
+}
+
+/// #3032: a run waits in the agent's slot, not in the dialog's UI state; a
+/// second run is refused while it waits, and a dialog does not open over it.
+#[test]
+fn a_waiting_run_lives_in_the_run_slot_and_holds_the_busy_lock() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(tmp.path());
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog state");
+    let run = app.agent.update_pcb_run.as_deref().expect("the run");
+    assert!(run.call.dry_run, "its call is part of the run");
+    assert!(!run.core.is_ready(), "the list is not read yet");
+
+    let (second, _) = app.run_operands(&id, &args);
+    assert!(
+        refusal(&second).contains("already open or running"),
+        "{second:?}"
+    );
+    let _ = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog over the run");
+    assert!(app.agent.update_pcb_run.is_some(), "the run is kept");
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+    assert!(app.agent.update_pcb_run.is_none(), "a finished run ends");
+}
+
+/// A finished dry run, a finished apply and a run that failed each clear the
+/// run slot, and what they answer is what the run answered before.
+#[test]
+fn every_end_of_a_run_clears_the_run_slot() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let dry = answered(run(&mut app, &[&document(tmp.path()), "dry_run=true"]));
+    assert!(app.agent.update_pcb_run.is_none(), "a dry run ends");
+    assert_eq!(board_value(&app, tmp.path()), "1k");
+
+    let applied = answered(run(&mut app, &[&document(tmp.path()), "apply=true"]));
+    assert!(app.agent.update_pcb_run.is_none(), "an apply ends");
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    let (dry_row, applied_row) = (
+        row(&dry, "set_value", "R1"),
+        row(&applied, "set_value", "R1"),
+    );
+    for field in ["from", "to", "applies", "footprint"] {
+        assert_eq!(dry_row[field], applied_row[field], "{field}");
+    }
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(applied["dry_run"], false);
+
+    let mut broken = fixture(tempfile::tempdir().expect("tmp").path());
+    broken.document_state.projects[0].data.pcb_file = Some("missing.snxpcb".to_string());
+    let outcome = run(&mut broken, &["apply=true"]);
+    assert!(refusal(&outcome).contains("did not run"), "{outcome:?}");
+    assert!(broken.agent.update_pcb_run.is_none(), "a failed run ends");
+    assert!(broken.ui_state.update_pcb.is_none());
 }

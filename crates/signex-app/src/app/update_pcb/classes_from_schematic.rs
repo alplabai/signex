@@ -43,13 +43,13 @@ impl crate::app::Signex {
 
     /// How many net classes Execute adds or changes for the open dialog;
     /// zero before the list is read.
-    pub(crate) fn update_pcb_class_count(&self, state: &super::UpdatePcbState) -> usize {
+    pub(crate) fn update_pcb_class_count(&self, state: &super::UpdatePcbCore) -> usize {
         self.update_pcb_class_names(state).len()
     }
 
     /// The net classes Execute adds or changes for the open dialog, in
     /// edit order: the `net_classes` of a run from operands' answer.
-    pub(crate) fn update_pcb_class_names(&self, state: &super::UpdatePcbState) -> Vec<String> {
+    pub(crate) fn update_pcb_class_names(&self, state: &super::UpdatePcbCore) -> Vec<String> {
         let (Some(snapshot), Some(board)) = (state.snapshot.as_deref(), state.board.as_deref())
         else {
             return Vec::new();

@@ -298,7 +298,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // The board update acts on the project its `document` names (#2470),
     // else on the active project (the workspace pointer, not the tab in
-    // view); an open Update PCB dialog only refuses it.
+    // view); an open Update PCB dialog or a run waiting for its list (the
+    // agent's own slot, not UI state) only refuses it (#3032).
     (&["update_pcb_from_schematic"], Operand, &[ActiveDocument]),
     (
         &["update_pcb_from_schematic"],
