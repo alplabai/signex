@@ -12,12 +12,15 @@ use pcb_geom::ItemRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
+use super::pcb_placement_window_tests::{click as board_click, in_main, menu_in_window};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::view::overlay_id::scope_pcb_canvas_message;
 use crate::app::{EditMsg, Message, Signex};
 use crate::canvas::Camera;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
-use crate::pcb_canvas::PcbCanvasState;
+use crate::pcb_canvas::{PcbCanvas, PcbCanvasState};
+use crate::test_gui::Scene;
 
 const U1: Uuid = Uuid::from_u128(0x10);
 const D1: Uuid = Uuid::from_u128(0x20);
@@ -81,6 +84,9 @@ fn board() -> PcbBoard {
 struct Rig {
     app: Signex,
     path: PathBuf,
+    /// The undocked window whose canvas the pointer events go to (`None`:
+    /// the main window's).
+    window: Option<iced::window::Id>,
     state: PcbCanvasState,
     _dir: tempfile::TempDir,
 }
@@ -90,12 +96,36 @@ fn rig() -> Rig {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let path = dir.path().join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board());
-    let mut rig = Rig {
+    framed(Rig {
         app,
         path,
+        window: None,
+        state: PcbCanvasState::default(),
+        _dir: dir,
+    })
+}
+
+/// Board A, the rig's board, undocked in its own window, which the rig's
+/// pointer events go to; board B, returned, shown in the main window.
+fn window_rig() -> (Rig, PathBuf) {
+    let mut scene = Scene::new();
+    let a = scene.open_board("a.snxpcb", &board());
+    let b = scene.open_board("b.snxpcb", &board());
+    let window = scene.undock(&a);
+    scene.show_in_main(&b);
+    let (app, dir) = scene.into_parts();
+    let rig = Rig {
+        app,
+        path: a,
+        window: Some(window),
         state: PcbCanvasState::default(),
         _dir: dir,
     };
+    (framed(rig), b)
+}
+
+/// `rig` with its canvas sized and centred on the parts.
+fn framed(mut rig: Rig) -> Rig {
     // The first event sizes the canvas (and fits a pending board fit).
     rig.send(
         Event::Mouse(mouse::Event::CursorMoved {
@@ -105,7 +135,7 @@ fn rig() -> Rig {
     );
     // Centre on the parts with room around them, so every point a test
     // uses is on the canvas.
-    let canvas = &rig.app.interaction_state.pcb_canvas;
+    let canvas = rig.canvas();
     let step = Camera::zoom_step_factor(Camera::ZOOM_STEP_PERCENT_DEFAULT);
     for _ in 0..3 {
         let _ = canvas.zoom_about_centre(false, step);
@@ -115,10 +145,24 @@ fn rig() -> Rig {
 }
 
 impl Rig {
+    /// The canvas the rig's pointer events go to.
+    fn canvas(&self) -> &PcbCanvas {
+        let interaction = &self.app.interaction_state;
+        match self.window {
+            Some(window) => &interaction.pcb_canvases[&window],
+            None => &interaction.pcb_canvas,
+        }
+    }
+
     /// Run `event` through the canvas at `cursor` and the message it
-    /// publishes through `Signex::update`.
+    /// publishes through `Signex::update`, remapped for an undocked window
+    /// as its view remaps it.
     fn send(&mut self, event: Event, cursor: iced::Point) {
-        let canvas = &self.app.interaction_state.pcb_canvas;
+        let interaction = &self.app.interaction_state;
+        let canvas = match self.window {
+            Some(window) => &interaction.pcb_canvases[&window],
+            None => &interaction.pcb_canvas,
+        };
         let action = canvas.update(
             &mut self.state,
             &event,
@@ -126,13 +170,17 @@ impl Rig {
             mouse::Cursor::Available(cursor),
         );
         if let Some(message) = action.and_then(|a| a.into_inner().0) {
+            let message = match self.window {
+                Some(window) => scope_pcb_canvas_message(window, message),
+                None => message,
+            };
             let _ = self.app.update(message);
         }
     }
 
     /// The canvas pixel showing board point `(x, y)`.
     fn screen(&self, (x, y): (f64, f64)) -> iced::Point {
-        let canvas = &self.app.interaction_state.pcb_canvas;
+        let canvas = self.canvas();
         let world = |sx: f32, sy: f32| canvas.screen_to_world(iced::Point::new(sx, sy), BOUNDS);
         let (o, ex, ey) = (world(0.0, 0.0), world(1.0, 0.0), world(0.0, 1.0));
         let (ax, ay) = (ex.x - o.x, ex.y - o.y);
@@ -456,6 +504,173 @@ fn string_and_graphics_tools_place_from_canvas_clicks() {
             serde_json::to_string(rig.board()).unwrap(),
             before,
             "{command} on {layer}: one undo step"
+        );
+    }
+}
+
+/// What the board canvas draws: the strokes, rings and fills of the scene
+/// both the CPU and the GPU mount render, and the texts its text layer
+/// paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    lines: usize,
+    arcs: usize,
+    circles: usize,
+    polygons: usize,
+    texts: usize,
+}
+
+fn drawn(canvas: &PcbCanvas) -> Drawn {
+    let scene = canvas.gpu_scene().expect("the board is drawn");
+    let snapshot = canvas.active_renderer_snapshot().expect("a board snapshot");
+    Drawn {
+        lines: scene.lines.len() + scene.overlay_lines.len(),
+        arcs: scene.arcs.len(),
+        circles: scene.circles.len() + scene.overlay_circles.len(),
+        polygons: scene.polygons.len() + scene.top_polygons.len() + scene.overlay_polygons.len(),
+        texts: snapshot.texts.len(),
+    }
+}
+
+/// #2869 — what String and each Graphics tool place on the top overlay is
+/// in the board canvas's render: a string adds one text, a line one stroke,
+/// a circle one ring, and an arc, a rectangle and a text frame add strokes
+/// or text lines. Undo leaves the render as it was.
+#[test]
+fn string_and_graphics_tools_place_what_the_board_canvas_draws() {
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    type Count = fn(&Drawn) -> usize;
+    fn lines(drawn: &Drawn) -> usize {
+        drawn.lines
+    }
+    fn circles(drawn: &Drawn) -> usize {
+        drawn.circles
+    }
+    fn texts(drawn: &Drawn) -> usize {
+        drawn.texts
+    }
+    // The tool, its clicks, what it adds to and whether by exactly one.
+    let cases: [(&str, &[(f64, f64)], Count, bool); 6] = [
+        ("place_board_string", &[(30.0, 22.0)], texts, true),
+        (
+            "place_board_line",
+            &[(26.0, 20.0), (34.0, 20.0)],
+            lines,
+            true,
+        ),
+        (
+            "place_board_graphic_arc",
+            &[(30.0, 22.0), (34.0, 22.0), (30.0, 26.0)],
+            lines,
+            false,
+        ),
+        (
+            "place_board_circle",
+            &[(30.0, 22.0), (33.0, 22.0)],
+            circles,
+            true,
+        ),
+        (
+            "place_board_rectangle",
+            &[(26.0, 18.0), (34.0, 26.0)],
+            lines,
+            false,
+        ),
+        (
+            "place_board_text_frame",
+            &[(26.0, 18.0), (34.0, 26.0)],
+            texts,
+            false,
+        ),
+    ];
+    let overlay = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
+    for (command, points, count, by_one) in cases {
+        let mut rig = rig();
+        let pick = crate::app::PcbViewMsg::ActiveLayerPicked(overlay);
+        let _ = rig.app.update(Message::Pcb(crate::app::PcbMsg::View(pick)));
+        let id = AppCommandId::new(command).expect("a catalog id");
+        let _ = rig.app.update(Message::Menu(MenuMessage::Command(id)));
+        let before = drawn(rig.canvas());
+        for &at in points {
+            rig.click(at);
+        }
+        assert_eq!(
+            placed_layers(rig.board()),
+            ["TopSilkscreen"],
+            "{command} placed one object"
+        );
+        let after = drawn(rig.canvas());
+        if by_one {
+            assert_eq!(count(&after), count(&before) + 1, "{command}: {after:?}");
+        } else {
+            assert!(count(&after) > count(&before), "{command}: {after:?}");
+        }
+        let _ = rig.app.update(Message::Edit(EditMsg::Undo));
+        assert_eq!(drawn(rig.canvas()), before, "{command}: undone");
+    }
+}
+
+fn board_json(app: &Signex, path: &std::path::Path) -> String {
+    serde_json::to_string(app.document_state.pcb_board(path).expect("board")).unwrap()
+}
+
+fn undo_len(app: &Signex, path: &std::path::Path) -> usize {
+    let engine = app.document_state.board_engine(path).expect("engine");
+    engine.undo_len()
+}
+
+/// #2869 — String and Line armed in an undocked board window place from
+/// pointer clicks on that window's canvas: on the window's board, one undo
+/// step each, which the window's Undo takes back. The main window's board
+/// takes nothing, not even a click on it. An undocked window mounts no PCB
+/// Active Bar, so the tool is armed from the window's menu bar.
+#[test]
+fn string_and_line_place_from_clicks_in_an_undocked_board_window() {
+    let cases: [(&str, &[(f64, f64)]); 2] = [
+        ("place_board_string", &[(30.0, 22.0)]),
+        ("place_board_line", &[(26.0, 20.0), (34.0, 20.0)]),
+    ];
+    for (command, points) in cases {
+        let (mut rig, main_board) = window_rig();
+        let window = rig.window.expect("an undocked window");
+        let before = serde_json::to_string(rig.board()).unwrap();
+        let main_before = board_json(&rig.app, &main_board);
+        let steps = undo_len(&rig.app, &rig.path);
+        menu_in_window(&mut rig.app, window, command);
+        let armed = rig.app.interaction_state.pcb_tool.as_ref();
+        assert_eq!(
+            armed.map(|session| (session.path.clone(), session.window)),
+            Some((rig.path.clone(), Some(window))),
+            "{command} armed on the window's board"
+        );
+        for &at in points {
+            rig.click(at);
+        }
+        assert_eq!(
+            placed_layers(rig.board()),
+            ["TopCopper"],
+            "{command} placed one object on the window's board"
+        );
+        assert_eq!(
+            undo_len(&rig.app, &rig.path),
+            steps + 1,
+            "{command}: one undo step"
+        );
+        assert!(
+            rig.app.interaction_state.pcb_tool.is_some(),
+            "{command} stays armed"
+        );
+        in_main(&mut rig.app, board_click(30.0, 22.0));
+        assert_eq!(
+            board_json(&rig.app, &main_board),
+            main_before,
+            "{command}: the main window's board took nothing"
+        );
+        menu_in_window(&mut rig.app, window, "undo");
+        assert_eq!(
+            serde_json::to_string(rig.board()).unwrap(),
+            before,
+            "{command}: the window's Undo took it back"
         );
     }
 }
