@@ -265,5 +265,6 @@ selection leaves the draft drawn and owed until one of the moments above.
 `app::timing::tests::*`, `app::timing::tests_place::*`,
 `app::timing::tests_draft::*`, `app::timing::tests_draft_close::*`,
 `app::timing::tests_draft_quit::*`, `app::timing::tests_draft_answer::*`,
+`app::timing::tests_draft_cancel::*`,
 `app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.
