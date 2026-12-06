@@ -223,6 +223,9 @@ pub struct FabOutputsState {
     pub step_percent: Option<u8>,
     /// Stop for the write in flight (#2498); `None` when idle.
     pub stop: Option<StopFlag>,
+    /// Stop was asked for the write in flight; the footer says so and
+    /// greys Stop. Set in `update`, so the view reads no shared flag.
+    pub stopping: bool,
     pub outcome: Option<Result<FabWritten, FabProblem>>,
     /// The board's panel as columns and rows when it has one (#2410).
     pub panel: Option<(u32, u32)>,
@@ -258,6 +261,7 @@ impl FabOutputsState {
             writing: None,
             step_percent: None,
             stop: None,
+            stopping: false,
             outcome: None,
             panel: None,
             whole_panel: false,

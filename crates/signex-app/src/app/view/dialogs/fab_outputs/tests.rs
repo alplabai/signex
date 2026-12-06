@@ -243,7 +243,7 @@ fn a_running_generate_shows_the_step_percent_and_stop() {
         state.step_percent = Some(42);
     }
     let shown = texts(&app);
-    let percent = t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => 42u8).into_string();
+    let percent = t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => 42usize).into_string();
     assert!(has(&shown, &percent), "{shown:?}");
     let cancel = t!(i18n, ids::FAB_OUTPUTS_CANCEL).into_string();
     assert!(!has(&shown, &cancel), "Stop, not Cancel, while a run goes");
@@ -253,7 +253,8 @@ fn a_running_generate_shows_the_step_percent_and_stop() {
         "Stop is live while the run goes"
     );
 
-    stop.set();
+    let _ = app.update(Message::from(FabOutputsMsg::StopRequested));
+    assert!(stop.is_set(), "Stop reaches the run");
     let shown = texts(&app);
     let stopping = t!(i18n, ids::FAB_OUTPUTS_STOPPING).into_string();
     assert!(has(&shown, &stopping), "{shown:?}");

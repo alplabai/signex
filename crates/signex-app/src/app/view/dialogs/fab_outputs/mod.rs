@@ -114,11 +114,13 @@ fn footer_caption(
     i18n: &I18n,
 ) -> Option<signex_i18n::Localized> {
     if state.writing.is_some() {
-        if state.stop.as_ref().is_some_and(|stop| stop.is_set()) {
+        if state.stopping {
             return Some(t!(i18n, ids::FAB_OUTPUTS_STOPPING));
         }
         return Some(match state.step_percent {
-            Some(percent) => t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => percent),
+            Some(percent) => {
+                t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => usize::from(percent))
+            }
             None => t!(i18n, ids::FAB_OUTPUTS_WRITING),
         });
     }
@@ -146,11 +148,8 @@ fn with_footer<'a>(
         .can_generate(ticked)
         .then(|| fo(FabOutputsMsg::GenerateRequested));
     let actions = if state.writing.is_some() {
-        let stop = state
-            .stop
-            .as_ref()
-            .is_some_and(|stop| !stop.is_set())
-            .then(|| fo(FabOutputsMsg::StopRequested));
+        let stop =
+            (state.stop.is_some() && !state.stopping).then(|| fo(FabOutputsMsg::StopRequested));
         vec![
             kit::footer_action(FooterKind::Cancel, t!(i18n, ids::FAB_OUTPUTS_STOP), stop),
             kit::footer_action(

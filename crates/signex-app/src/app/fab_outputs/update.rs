@@ -19,7 +19,7 @@ use crate::ignore::IgnoreResult as _;
 /// `job` with Stop: its STEP model reports to `progress` as run
 /// `generation` and stops when `stop` is set, and the files are written
 /// only when it is not (#2498).
-fn watched_job(
+pub(super) fn watched_job(
     mut job: GenerateJob,
     generation: u64,
     stop: StopFlag,
@@ -35,7 +35,7 @@ fn watched_job(
 
 /// A STEP model Stop ended comes back as refused; it is a stopped run,
 /// which wrote nothing.
-fn stopped_or(stop: &StopFlag, problem: FabProblem) -> FabProblem {
+pub(super) fn stopped_or(stop: &StopFlag, problem: FabProblem) -> FabProblem {
     match problem {
         FabProblem::StepRefused(_) if stop.is_set() => FabProblem::Stopped,
         problem => problem,
@@ -296,6 +296,7 @@ impl Signex {
         state.writing = Some(generation);
         state.step_percent = None;
         state.stop = Some(stop.clone());
+        state.stopping = false;
         state.outcome = None;
         state.generated_at = None;
         // The STEP model's progress comes back as `Progressed` on the way,
@@ -327,11 +328,12 @@ impl Signex {
     /// Stop: the write in flight ends at the kernel's next step and writes
     /// nothing; its `Written` still arrives and ends the run.
     fn stop_fab_outputs(&mut self) {
-        if let Some(state) = self.ui_state.fab_outputs.as_deref()
+        if let Some(state) = self.ui_state.fab_outputs.as_deref_mut()
             && state.writing.is_some()
             && let Some(stop) = &state.stop
         {
             stop.set();
+            state.stopping = true;
             log::info!("Fabrication Outputs: stopping {}", state.folder);
         }
     }
@@ -351,6 +353,7 @@ impl Signex {
             state.writing = None;
             state.step_percent = None;
             state.stop = None;
+            state.stopping = false;
             state.outcome = Some(result);
             // The clock is read here, when the outcome arrives, never in view.
             state.generated_at = Some(chrono::Local::now().time());

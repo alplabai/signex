@@ -10,6 +10,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::stop::FabStepWatch;
+use super::update::{stopped_or, watched_job};
+use super::write::run_generate;
 use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem, StopFlag};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -156,6 +158,62 @@ fn the_step_watch_sends_its_runs_percent_and_hears_stop() {
     assert!(!watch.is_cancelled());
     stop.set();
     assert!(watch.is_cancelled(), "Stop stops the kernel");
+}
+
+/// The dialog's job for the plain board with its STEP model watched as run
+/// 7 by `stop`, progress going to the returned receiver.
+fn watched(
+    dir: &Path,
+    folder: &Path,
+    stop: &StopFlag,
+) -> (super::GenerateJob, mpsc::Receiver<Message>) {
+    let (app, _) = app_with_dialog(dir, folder);
+    let state = shown(&app);
+    let job = app.generate_job(state, step_only(), plain_board());
+    // Room for every percent from 0 to 100: none is dropped.
+    let (sender, receiver) = mpsc::channel(128);
+    (watched_job(job, 7, stop.clone(), sender), receiver)
+}
+
+/// The job's STEP model reports through the watch the dialog gives it, to
+/// 100% for run 7.
+#[test]
+fn the_jobs_step_model_reports_its_progress_through_the_watch() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("fab");
+    let (job, mut receiver) = watched(dir.path(), &folder, &StopFlag::default());
+    run_generate(job).expect("written");
+    let mut percents = Vec::new();
+    while let Ok(Some(message)) = receiver.try_next() {
+        if let Message::Pcb(PcbMsg::FabOutputs(FabOutputsMsg::Progressed {
+            generation: 7,
+            percent,
+        })) = message
+        {
+            percents.push(percent);
+        }
+    }
+    assert_eq!(percents.last(), Some(&100), "{percents:?}");
+    assert!(folder.join("board-board.step").is_file());
+}
+
+/// The kernel itself stops: with the last check before writing taken away,
+/// a stopped model still writes nothing and is reported as stopped.
+#[test]
+fn the_kernel_stops_the_model_and_the_dialog_reports_it_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("fab");
+    let stop = StopFlag::default();
+    let (mut job, _receiver) = watched(dir.path(), &folder, &stop);
+    job.stop = None;
+    stop.set();
+    let problem = run_generate(job).expect_err("the kernel stopped");
+    assert!(
+        matches!(problem, FabProblem::StepRefused(_)),
+        "the kernel's stop: {problem:?}"
+    );
+    assert_eq!(stopped_or(&stop, problem), FabProblem::Stopped);
+    assert!(!folder.join("board-board.step").exists(), "nothing written");
 }
 
 /// The footer's percent follows the run in flight; an older run's progress
