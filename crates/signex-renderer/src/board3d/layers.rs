@@ -437,15 +437,18 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         }
     });
     for (via, drawn) in board.vias.iter().zip(&input.every.vias) {
-        let side = match face {
-            Face::Top => via.attributes.top,
-            Face::Bottom => via.attributes.bottom,
+        let (side, copper) = match face {
+            Face::Top => (via.attributes.top, CopperLayer::Top),
+            Face::Bottom => (via.attributes.bottom, CopperLayer::Bottom),
         };
         if side.tented {
             continue;
         }
         let grow = side.expansion.manual_mm().unwrap_or(0.0) as f32;
-        let base = if via.attributes.from_hole_edge {
+        // A face whose ring was removed (#3499) opens round the bare
+        // barrel, from the hole's edge, as the design rule check reads it.
+        let bare = via.ring_removed_on(copper);
+        let base = if via.attributes.from_hole_edge || bare {
             drawn.drill_mm
         } else {
             drawn.diameter_mm
