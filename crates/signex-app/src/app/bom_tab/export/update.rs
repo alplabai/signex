@@ -332,12 +332,18 @@ fn named_with(mut path: PathBuf, ext: &str) -> PathBuf {
 /// Blocking: the text of the `.snxbom` at `path`, refused over
 /// [`MAX_SNAPSHOT_BYTES`].
 fn read_snapshot(path: &Path) -> Result<String, String> {
-    // The document read every open uses (a person's read, no confinement).
-    let bytes = crate::app::document_ids::read_file_in(None, path).map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
-        return Err(format!(
-            "the file is larger than {MAX_SNAPSHOT_BYTES} bytes"
-        ));
-    }
+    read_snapshot_capped(path, MAX_SNAPSHOT_BYTES)
+}
+
+/// Blocking: the text of the regular file at `path`, at most `max` bytes:
+/// the size is checked on the opened handle before anything is read, so an
+/// oversize file is never loaded (#3620).
+pub(super) fn read_snapshot_capped(path: &Path, max: u64) -> Result<String, String> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    let bytes = crate::io_ports::read_capped(path, max).map_err(|why| match why {
+        UntrustedRead::TooLarge { .. } => format!("the file is larger than {max} bytes"),
+        UntrustedRead::NotARegularFile => "it is not a regular file".to_string(),
+        UntrustedRead::Io(error) => error.to_string(),
+    })?;
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
