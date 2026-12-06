@@ -156,13 +156,12 @@ impl Signex {
     }
 
     /// [`Self::boot_headless`] checking a project that stores no rules with
-    /// the user's own `User Default` profile, as the window does (#3600). It
-    /// is read, never written, from the user's config root past the run's
-    /// throwaway one ([`crate::rule_profiles::user_profiles_dir`]). No file
-    /// means the built-in defaults; a file that does not read means the
-    /// built-in defaults and a warning. A check report names which
-    /// (`rule_set.rule_source`).
-    pub fn boot_headless_with_user_default(
+    /// the built-in defaults: no profile of the person's is read, so the same
+    /// command gives the same result on every machine (#3625, reverting the
+    /// #3600 default; ADR-0006 N11). A check reads the person's profile only
+    /// when it names one (`rules=user_default`, `rules=<name>`). A check
+    /// report names the source (`rule_set.rule_source`).
+    pub fn boot_headless_hermetic(
         paths: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         Self::boot_headless_inner(paths, None, None)
@@ -209,15 +208,11 @@ impl Signex {
         app.ui_state.live_erc.runs_here = false;
         // And lists no project: the run holds its own (`agent_client::hold`).
         app.agent.lists_projects = false;
+        // Without `rules` nothing is read: the built-in defaults stand
+        // (`MachineRulesOrigin::NotRead`).
         let rules_applied = match rules {
             Some(rules) => app.handle_user_default_loaded(&Ok(Some(rules.clone()))),
-            // The window's read of the profile, from the user's library; its
-            // edits wait for it as they do in the window.
-            None => {
-                let dir = crate::rule_profiles::user_profiles_dir();
-                app.document_state.expect_machine_rules_load(dir.is_some());
-                Self::load_user_default_task_from(dir)
-            }
+            None => Task::none(),
         };
         let opens = Self::startup_open_messages(paths)
             .into_iter()
@@ -229,7 +224,7 @@ impl Signex {
     }
 
     /// Which rules a project that stores none is checked with, as a check
-    /// report names them (`user_default` or `built_in_defaults`, with why),
+    /// report names them (`built_in_defaults` in a hermetic run, with why),
     /// for a runner's log.
     pub fn machine_rule_source(&self) -> String {
         let source = self.document_state.machine_rules.rule_source(false);

@@ -15,7 +15,8 @@
 //! with the Variant Manager's `compare_variants` and `variant_bom` (#2949),
 //! `project_checklist` (#1291, with the last run of the checklist's checks),
 //! `list_snippets` and `list_templates` (#1283, `app::design_reuse`),
-//! `query_net_ties` (#1277), the BOM's `bom_lines` (#1988), the project's
+//! `query_net_ties` (#1277), the user's rule profiles
+//! `query_rule_profiles` (#3625, read off the UI thread), the BOM's `bom_lines` (#1988), the project's
 //! differential pairs `list_diff_pairs` (#2952, `app::diff_pair_classes`),
 //! `query_footprint_assignments` (#2937, `footprint_assign_operands`),
 //! `check_board_against_schematic` (#2462, `app::compare_board`),
@@ -68,6 +69,7 @@ mod rail_budget;
 mod read;
 mod render_raster;
 mod render_view;
+mod rule_profiles;
 mod sheet_view;
 mod similar_items;
 mod transient;
@@ -93,6 +95,8 @@ const QUERY_IDS: &[&str] = &[
     "check_erc",
     "check_drc",
     "check_requirements",
+    // #3625: the user's rule profiles, read off the UI thread.
+    "query_rule_profiles",
     "rules_list",
     "rules_get",
     "rules_effective",
@@ -202,6 +206,7 @@ impl Signex {
             "check_erc" => return Some(self.check_erc(command, args)),
             "check_drc" => return Some(self.check_drc(command, args)),
             "check_requirements" => return Some(self.check_requirements(command, args)),
+            "query_rule_profiles" => return Some(self.query_rule_profiles(command, args)),
             // Waits for the project's net index when it is not current.
             "query_cross_references" => return Some(self.query_cross_references(command, args)),
             // The project's power tree, stitched off the UI thread (#1313).

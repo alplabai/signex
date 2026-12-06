@@ -611,6 +611,13 @@ mod tests {
         assert!(refusal(&id("project_save_checklist_template")).is_some());
     }
 
+    /// #3625: the person's rule profiles are listed on the channel, a read
+    /// of the names a check's `rules=` takes.
+    #[test]
+    fn the_rule_profiles_are_listed_on_the_channel() {
+        assert_eq!(refusal(&id("query_rule_profiles")), None);
+    }
+
     /// #2495: no extension command is on the agent channel in version 1,
     /// with a reason that says so rather than "unknown command".
     #[test]

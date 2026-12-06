@@ -18,6 +18,7 @@ use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
+use super::erc::NamedRules;
 use super::pcb_drc::{Layers, drc_layers, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
@@ -45,17 +46,21 @@ impl Signex {
             Some(ids) => self.session_library_roots_of(&ids),
             None => self.session_library_roots(),
         };
-        self.drc_check_job_with(board, project, libraries)
+        self.drc_check_job_with(board, project, libraries, None)
     }
 
     /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`
     /// rather than the session's open ones: the job's result then depends on
     /// the board, its project and the machine's rules, not on what is open.
+    /// With `named`, the rule profile of that name stands in for the
+    /// machine's rules (#3625), read by the job; a project's stored rules
+    /// still win, and the job fails when no profile has that name.
     pub(crate) fn drc_check_job_with(
         &self,
         board: &Path,
         project: Option<&LoadedProject>,
         libraries: DrcLibraries,
+        named: Option<NamedRules>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
         let open = self.document_state.pcb_board(board).cloned();
         let classes = project
@@ -63,7 +68,7 @@ impl Signex {
             .unwrap_or_default();
         let stored = project.and_then(|p| p.data.rules.as_ref());
         let (profile, project_layer) = drc_layers(stored, &self.document_state.machine_rules.drc);
-        let layers = Layers {
+        let mut layers = Layers {
             profile: profile.cloned(),
             project: project_layer.cloned(),
         };
@@ -75,9 +80,20 @@ impl Signex {
             .then(|| LOOSE_BOARD_WARNING.to_string())
             .into_iter()
             .collect();
-        warnings.extend(self.insert_rule_source(stored.is_some(), &mut rule_set));
+        let stores_rules = stored.is_some();
+        if stores_rules || named.is_none() {
+            warnings.extend(self.insert_rule_source(stores_rules, &mut rule_set));
+        }
         let path = board.to_path_buf();
         move || {
+            if let Some(named) = named {
+                let profile = named.read()?;
+                if stores_rules {
+                    named.note_not_used(&mut rule_set);
+                } else {
+                    layers.profile = Some(named.drc_layer(&profile, &mut rule_set));
+                }
+            }
             let board = match open {
                 Some(board) => board,
                 None => read_board(&path, confine.as_deref())?,

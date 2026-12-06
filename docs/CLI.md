@@ -1499,7 +1499,7 @@ saves the selection to the project, named after its parts' designators.
 ## Checks on demand
 
 ```text
-check_erc document=<sheet> [baseline=<run>]
+check_erc document=<sheet> [baseline=<run>] [rules=user_default|<profile name>]
 ```
 
 `check_erc` (#2199, decision
@@ -1507,7 +1507,8 @@ https://github.com/alplabai/signex/issues/2199#issuecomment-6798772157) runs
 ERC when an agent asks for it, not after every edit. It checks the project of
 the named sheet (a loose sheet on its own, with the sheets its sheet symbols
 place) the way Run ERC does: the same rules, the project's stored rule set or
-else this machine's, the pin matrix, the project's `erc.dsl`, its waivers and
+else (in a headless run) the built-in defaults or the profile `rules=` names,
+the pin matrix, the project's `erc.dsl`, its waivers and
 the project-wide passes. Open sheets are checked as they are in memory, unsaved
 edits included; closed ones are read from disk off the UI thread, and the
 answer comes when the run lands. It is read-only: the check itself writes
@@ -1580,16 +1581,35 @@ too):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
   cannot read), `profile` (the profile it was saved from, or `null`),
-  `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`
-  and, when the built-in defaults ran, `rule_source_note` (why).
+  `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`,
+  `rule_profile` when a named profile ran, and `rule_source_note` when the
+  built-in defaults ran (why) or a named profile was not used.
 - `rule_source` (#3600, ERC and DRC): `project` (the project's stored rule
-  set), `user_default` (the user's `User Default` rule profile, as the window
-  uses it) or `built_in_defaults`. A headless run reads `User Default`,
-  read-only, from the user's own config root (see "Security"); with no such
-  file (CI, a fresh machine) the built-in defaults run and
-  `rule_source_note` says the profile does not exist. A file that does not
-  read is left as it is, the built-in defaults run, and the note (also in
-  `warnings`) says it could not be read and why, as the window warns.
+  set), `user_default` (the person's `User Default` profile), `named_profile`
+  (another profile of theirs) or `built_in_defaults`. `source` stays
+  `machine` for every rule set that is not the project's.
+- Without `rules=` a headless run checks a project that stores no rules with
+  the built-in defaults, and `rule_source_note` says no profile was named. It
+  reads no profile of the person's, so the same command gives the same
+  result on every machine (#3625, decided by Hakan 2026-12-06 after ADR-0006
+  N11; this reverts #3600, which read `User Default` by default). Over the
+  agent channel the check runs in the person's Signex and, without `rules=`,
+  uses the window's own rules (its `User Default`), as Run ERC does.
+- `rules=user_default` or `rules=<profile name>` (#3625): check a project
+  that stores no rules with that profile of the person's: `user_default` (or
+  `User Default`) for their `User Default` profile, else the profile of that
+  name `query_rule_profiles` lists (see "Rule profiles" below), compared as
+  written. It is a name, never a file path. The profile is only read, from
+  the person's rule-profile library, by the check off the UI thread (see
+  "Security"). `rule_source` is `user_default` or `named_profile`,
+  `rule_profile` and `profile` name it, and `sha256` is the hash of its rules
+  (its `drc` section for DRC). A name no profile has, or a profile file that
+  cannot be read, refuses the check with the reason ("there is no rule
+  profile named \"X\" ...", "... could not be read ..."); the check never
+  falls back to other rules. The project's stored rules come first: such a
+  project is checked with them, `rule_source` is `project`, and
+  `rule_source_note` says the named profile was not used. The name is still
+  looked up, so an unknown name is refused there too.
 - For a sheet of a project, in a headless run or for an agent, the check
   reads from disk only what a query may read (`docs/AGENT_SOCKET.md`,
   "Security"): a page, the root, a child sheet or `erc.dsl` outside the
@@ -1625,6 +1645,36 @@ Known limits:
   put in its place). The headless queries have the same gap; using it needs
   write access to the project folder.
 
+### Rule profiles
+
+```text
+query_rule_profiles
+```
+
+The rule profiles a check's `rules=` can name (#3625, decided by Hakan
+2026-12-06) are the files of the person's rule-profile library
+(`rule-profiles/*.snxrules` in their config root), the ones Preferences ▸
+Rule Profiles shows, plus the shipped profile (naming it runs the
+built-in rules, reported as `named_profile`). The CLI only reads them: it
+creates, changes, renames and deletes none (creating one from the CLI is
+#3629).
+
+`query_rule_profiles` lists them as the window does: the shipped profile,
+`User Default` when it exists, then the rest by name. `kind` is
+`built_in`, `user_default` or `user`. `problems` has a sentence for each
+library file that could not be used (unreadable, from a newer Signex, a
+repeated name); such a file is left as it is. `folder` is the library's
+folder, or `null` on a platform with no config folder. It is read-only, reads
+the library only when it is run, needs `read` and is on the agent channel.
+
+```json
+{"folder": "/home/me/.config/signex/rule-profiles",
+ "profiles": [{"name": "Signex Default", "version": "1.7", "kind": "built_in"},
+   {"name": "User Default", "version": "1.0", "kind": "user_default"},
+   {"name": "Strict", "version": "1.7", "kind": "user"}],
+ "problems": []}
+```
+
 ### `toggle_live_erc`
 
 ```text
@@ -1654,7 +1704,7 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 ### `check_drc`
 
 ```text
-check_drc document=<board> [baseline=<run>] [libraries=<files>]
+check_drc document=<board> [baseline=<run>] [libraries=<files>] [rules=user_default|<profile name>]
 ```
 
 `libraries` (#3032) lists the `.snxlib` files the parts' 3D models are read
@@ -1671,7 +1721,9 @@ https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
 https://github.com/alplabai/signex/issues/2199#issuecomment-6818011610) runs
 DRC on the one `.snxpcb` named, with Run DRC's checks and its choice of rule
 layers (the project's `rules.drc` when the project stores a rule set, else
-this machine's User Default layer, the rule text compiled for the run). The
+this machine's layer: in a headless run the built-in defaults or the `drc`
+section of the profile `rules=` names, in a window its User Default; the
+rule text compiled for the run). The
 project is the board's own: the one that lists it as its `pcb_file`. A board
 in no open project is checked with its own setup rules and this machine's
 layer, and `warnings` says so. Run DRC takes the same project, whichever
@@ -1738,9 +1790,9 @@ The answer is a check report (above), `"check": "drc"`:
   could not check (#2300).
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
   `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
-  `from_default` (no clearance set in Board Setup), and `rule_source` and
-  `rule_source_note` (as for ERC; the profile layer is the `drc` section of
-  `User Default`).
+  `from_default` (no clearance set in Board Setup), and `rule_source`,
+  `rule_profile` and `rule_source_note` (as for ERC; the profile layer is
+  the `drc` section of the profile `rules=` names, else the built-in one).
 - `waived` and `lapsed` come from the board's own waivers, the ones the DRC
   panel and Run DRC read (`[board_options] drc_waivers` in the `.snxpcb`,
   #2307). A waived finding is in `waived` with its waiver, not in
@@ -4142,13 +4194,16 @@ is enforced before the app sees a command.
   it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
   read-only one (#2977): a run that holds `run-cells` reads the Python-cell
   answers kept in the user's `prefs.json`, so its export runs only the
-  cells the person allowed for that project folder. A third, read-only one
-  (#3600, decided by Hakan 2026-12-06): the run reads the user's `User
-  Default` rule profile (`rule-profiles/user-default.snxrules`) once at
-  start, so `check_erc` and `check_drc` of a project that stores no rules
-  check it as the window does; it never writes it (an edit of the machine's
-  rules in the run lands in the throwaway root). Nothing else in the run
-  reads the user's config.
+  cells the person allowed for that project folder. A third, read-only one,
+  used only on explicit request (#3625, decided by Hakan 2026-12-06,
+  replacing #3600's read at start): `check_erc` and `check_drc` with
+  `rules=user_default` or `rules=<name>` read that one profile from the
+  user's rule-profile library (`rule-profiles/`), and `query_rule_profiles`
+  reads the library to list it. A run that names no profile reads none, so
+  its checks give the same result on every machine (ADR-0006 N11). No
+  command of the run writes, renames or deletes a profile, and `rules=`
+  takes a profile name only, never a path, so no file outside the library is
+  read as rules. Nothing else in the run reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a
   reviewed few: `query_library` reads only the rows the app already holds,

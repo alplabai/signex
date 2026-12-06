@@ -710,21 +710,25 @@ pub const BOM_LINES: &[Operand] = &[
     optional("grouping", OperandKind::Text),
 ];
 /// `check_erc` (#2199): ERC on the project of the named sheet, answered as a
-/// check report; `baseline` is an earlier answer's `run`.
+/// check report; `baseline` is an earlier answer's `run`; `rules` the profile
+/// (`user_default` or a name) a project with no rules is checked by (#3625).
 pub const CHECK_ERC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("baseline", OperandKind::Text),
+    optional("rules", OperandKind::Text),
 ];
 /// `toggle_live_erc` (#1288): the live ERC preference; without `enabled` it
 /// flips.
 pub const TOGGLE_LIVE_ERC: &[Operand] = &[optional("enabled", OperandKind::Bool)];
 /// `check_drc` (#2199): DRC on the named board, answered as a check report;
 /// `baseline` is an earlier answer's `run` on the same board; `libraries`
-/// the `.snxlib` files the parts' 3D models are read from (#3032).
+/// the `.snxlib` files the parts' 3D models are read from (#3032); `rules` as
+/// in `check_erc`.
 pub const CHECK_DRC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("baseline", OperandKind::Text),
     optional("libraries", OperandKind::Text),
+    optional("rules", OperandKind::Text),
 ];
 /// `query_part_heights` (#2939): the named board; `libraries` as in
 /// `check_drc`.

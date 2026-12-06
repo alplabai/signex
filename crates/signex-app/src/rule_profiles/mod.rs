@@ -41,8 +41,9 @@ pub fn profiles_dir() -> Option<PathBuf> {
 }
 
 /// The profile library in the user's own config root, past a headless run's
-/// throwaway one: read-only, for the `User Default` profile a headless check
-/// runs with (#3600, the carve-out of [`crate::config_root::user_config_root`]).
+/// throwaway one (the carve-out of [`crate::config_root::user_config_root`]),
+/// read-only and only when a command asks for it: the profile a check's
+/// `rules=` names and `query_rule_profiles` (#3625).
 pub fn user_profiles_dir() -> Option<PathBuf> {
     Some(crate::config_root::user_config_root()?.join(PROFILES_DIR_NAME))
 }
@@ -201,6 +202,28 @@ pub fn resolve_profile(
         Some((path, FileError::Unreadable(e))) => Err(format!(
             "the profile file {} could not be opened: {e}",
             path.display()
+        )),
+    }
+}
+
+/// The profile a person or a command names (#3625): the shipped one by its
+/// name, else the library's profile of that name, as [`resolve_profile`]
+/// finds it. No such profile is an error, never the built-in defaults.
+pub fn profile_named(dir: Option<&Path>, name: &str) -> Result<RuleProfile, String> {
+    let source = if name == BUILTIN_PROFILE_NAME {
+        SOURCE_BUILTIN
+    } else {
+        signex_erc::project_rules::profile::SOURCE_USER
+    };
+    let reference = RuleProfileRef {
+        name: name.to_string(),
+        source: source.into(),
+        ..Default::default()
+    };
+    match resolve_profile(dir, &reference)? {
+        Some((profile, _)) => Ok(profile),
+        None => Err(format!(
+            "there is no rule profile named \"{name}\" (list them with `query_rule_profiles`)"
         )),
     }
 }

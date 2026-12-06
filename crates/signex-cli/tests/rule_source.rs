@@ -1,10 +1,12 @@
-//! #3600 (decision of 2026-12-06): a project that stores no rules of its own
-//! is checked with the user's `User Default` rule profile, as in the window;
-//! with none, the built-in defaults, and the report says so. The profile is
-//! read, never written. A temp home stands in for the user's:
-//! `dirs::config_dir` reads `XDG_CONFIG_HOME` on Linux and `HOME` on macOS,
-//! and a binary built with the test redirect takes the same folder from
-//! `TEST_USER_CONFIG_ROOT_ENV` (as `keymap_commands.rs` does).
+//! Which rules `check_erc` and `check_drc` run, as `rule_set.rule_source`
+//! reports (#3600). #3625 (Hakan, 2026-12-06, ADR-0006 N11) reverts #3600's
+//! default: the CLI is hermetic, so a project that stores no rules is
+//! checked with the built-in defaults; `rules=user_default` and
+//! `rules=<name>` read a profile of the person's, only when named, and only
+//! read it. A temp home stands in for the user's: `dirs::config_dir` reads
+//! `XDG_CONFIG_HOME` on Linux and `HOME` on macOS, and a binary built with
+//! the test redirect takes the same folder from `TEST_USER_CONFIG_ROOT_ENV`
+//! (as `keymap_commands.rs` does).
 #![cfg(unix)]
 
 mod support;
@@ -34,20 +36,33 @@ fn user_default_file(root: &Path) -> PathBuf {
 
 /// A `User Default` profile turning ERC `unused_pin` and DRC clearance off.
 fn write_user_default(root: &Path) -> Vec<u8> {
-    let mut profile = RuleProfile::new("User Default", "1", ErcRules::default());
-    profile
-        .erc
-        .severity
-        .insert("unused_pin".into(), "off".into());
-    profile
-        .drc
-        .severity
-        .insert("builtin::clearance".into(), "off".into());
+    write_profile(root, "User Default", true)
+}
+
+/// The profile `name` in the user's library under `root`: with `quiet`, ERC
+/// `unused_pin` and DRC clearance off, else the built-in defaults.
+fn write_profile(root: &Path, name: &str, quiet: bool) -> Vec<u8> {
+    let mut profile = RuleProfile::new(name, "1", ErcRules::default());
+    if quiet {
+        profile
+            .erc
+            .severity
+            .insert("unused_pin".into(), "off".into());
+        profile
+            .drc
+            .severity
+            .insert("builtin::clearance".into(), "off".into());
+    }
     let bytes = profile.to_json_bytes();
-    let file = user_default_file(root);
+    let file = profiles_dir(root).join(signex_app::rule_profiles::file_name_for(name));
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, &bytes).unwrap();
     bytes
+}
+
+/// The rule-profile library in the user's config root `root`.
+fn profiles_dir(root: &Path) -> PathBuf {
+    root.join("rule-profiles")
 }
 
 /// GND and VCC tracks 0.1 mm apart, under the Standard setup's clearance.
@@ -101,6 +116,18 @@ fn project(root: &Path, own_rules: bool) -> PathBuf {
 
 /// `check_erc` then `check_drc`, with `home` as the user's home.
 fn check_both(project: &Path, home: &Path) -> Output {
+    run_as_user(
+        home,
+        &["run", project.to_str().unwrap()],
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch"}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb"}}),
+        ],
+    )
+}
+
+/// `signex-cli <args>` running `commands`, with `home` as the user's home.
+fn run_as_user(home: &Path, args: &[&str], commands: &[Value]) -> Output {
     let config = home.join(".config");
     let root = user_root(home);
     let env = [
@@ -111,13 +138,18 @@ fn check_both(project: &Path, home: &Path) -> Output {
             root.as_path(),
         ),
     ];
-    run_cli_env(
+    run_cli_env(args, jsonl(commands), &env)
+}
+
+/// `check_erc` then `check_drc` with `rules=<rules>`.
+fn check_both_with(project: &Path, home: &Path, rules: &str) -> Output {
+    run_as_user(
+        home,
         &["run", project.to_str().unwrap()],
-        jsonl(&[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch"}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb"}}),
-        ]),
-        &env,
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": rules}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": rules}}),
+        ],
     )
 }
 
@@ -137,8 +169,20 @@ fn answers(out: &Output) -> (&Value, &Value) {
     (&out.lines[0]["data"], &out.lines[1]["data"])
 }
 
+// The four tests below were #3600's. Hakan's decision of 2026-12-06 on #3625
+// (ADR-0006 N11, a hermetic CLI) reverts its default: without `rules=` a
+// check never reads the person's profile and runs the built-in defaults;
+// `rules=user_default` reads `User Default`, only when named, and only reads.
+
+/// The refusal reason of `line`, or a panic naming what came back.
+fn refusal<'a>(out: &'a Output, line: usize) -> &'a str {
+    let line = &out.lines[line];
+    assert_eq!(line["status"], "refused", "{}\n{}", out.stdout, out.stderr);
+    line["reason"].as_str().expect("reason")
+}
+
 #[test]
-fn a_project_without_rules_is_checked_with_the_users_default_profile() {
+fn without_rules_a_project_is_checked_with_the_built_in_defaults_not_user_default() {
     let (_guard, root) = temp_root();
     let (_home_guard, home) = temp_root();
     let user_root = user_root(&home);
@@ -148,12 +192,31 @@ fn a_project_without_rules_is_checked_with_the_users_default_profile() {
     let out = check_both(&project, &home);
     let (erc, drc) = answers(&out);
 
-    assert!(!has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
-    assert_eq!(erc["rule_set"]["rule_source"], "user_default");
-    assert_eq!(erc["rule_set"]["source"], "machine", "the old field stays");
-    assert!(erc["rule_set"].get("rule_source_note").is_none());
-    assert!(!has_rule(drc, "builtin::clearance"), "{}", out.stdout);
-    assert_eq!(drc["rule_set"]["rule_source"], "user_default");
+    // #3625: the same command gives the same result on every machine.
+    assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "built_in_defaults");
+        assert_eq!(
+            report["rule_set"]["source"], "machine",
+            "the old field stays"
+        );
+        let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
+        assert!(note.contains("no rule profile was named"), "{note}");
+    }
+
+    // Named, `User Default` is used.
+    let named = check_both_with(&project, &home, "user_default");
+    let (erc, drc) = answers(&named);
+    assert!(!has_rule(erc, "builtin::unused_pin"), "{}", named.stdout);
+    assert!(!has_rule(drc, "builtin::clearance"), "{}", named.stdout);
+    let profile = RuleProfile::from_json_bytes(&stored).unwrap();
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "user_default");
+        assert_eq!(report["rule_set"]["rule_profile"], "User Default");
+        assert!(report["rule_set"].get("rule_source_note").is_none());
+    }
+    assert_eq!(drc["rule_set"]["sha256"], profile.drc.sha256_hex());
     let after = std::fs::read(user_default_file(&user_root)).unwrap();
     assert_eq!(after, stored, "the user's profile is never written");
 }
@@ -172,8 +235,20 @@ fn with_no_user_default_profile_the_built_in_defaults_are_used_and_named() {
     assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
     for report in [erc, drc] {
         assert_eq!(report["rule_set"]["rule_source"], "built_in_defaults");
-        let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
-        assert!(note.contains("does not exist"), "{note}");
+        assert!(report["rule_set"]["rule_source_note"].is_string());
+    }
+    // #3625: naming a profile that does not exist refuses the check.
+    let named = run_as_user(
+        &home,
+        &["run", project.to_str().unwrap(), "--keep-going"],
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "user_default"}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "user_default"}}),
+        ],
+    );
+    for line in 0..2 {
+        let reason = refusal(&named, line);
+        assert!(reason.contains("\"User Default\""), "{reason}");
     }
     assert!(
         !user_root.join("rule-profiles").exists(),
@@ -190,15 +265,23 @@ fn a_project_with_its_own_rules_ignores_the_users_default_profile() {
     let project = project(&root, true);
 
     let out = check_both(&project, &home);
-    let (erc, drc) = answers(&out);
+    let named = check_both_with(&project, &home, "user_default");
 
-    assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
-    assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
-    for report in [erc, drc] {
-        assert_eq!(report["rule_set"]["rule_source"], "project");
-        assert_eq!(report["rule_set"]["source"], "project");
-        assert!(report["rule_set"].get("rule_source_note").is_none());
+    for out in [&out, &named] {
+        let (erc, drc) = answers(out);
+        assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+        assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+        for report in [erc, drc] {
+            assert_eq!(report["rule_set"]["rule_source"], "project");
+            assert_eq!(report["rule_set"]["source"], "project");
+        }
     }
+    // #3625: named but not used, and the report says so.
+    let (erc, _) = answers(&named);
+    let note = erc["rule_set"]["rule_source_note"].as_str().unwrap();
+    assert!(note.contains("\"User Default\" was not used"), "{note}");
+    let (erc, _) = answers(&out);
+    assert!(erc["rule_set"].get("rule_source_note").is_none());
 }
 
 #[test]
@@ -211,20 +294,190 @@ fn an_unreadable_user_default_profile_is_reported_and_left_as_it_is() {
     std::fs::write(&file, b"{ not json").unwrap();
     let project = project(&root, false);
 
+    // #3625: not named, it is not read, so nothing warns about it.
     let out = check_both(&project, &home);
     let (erc, drc) = answers(&out);
-
     assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
     for report in [erc, drc] {
         assert_eq!(report["rule_set"]["rule_source"], "built_in_defaults");
         let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
-        assert!(note.contains("could not be read"), "{note}");
-        let warnings = report["warnings"].as_array().expect("warnings");
-        assert!(
-            warnings.iter().any(|w| w.as_str() == Some(note)),
-            "{}",
-            out.stdout
-        );
+        assert!(!note.contains("could not be read"), "{note}");
+    }
+
+    // Named, the check is refused with why.
+    let named = run_as_user(
+        &home,
+        &["run", project.to_str().unwrap(), "--keep-going"],
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "user_default"}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "user_default"}}),
+        ],
+    );
+    for line in 0..2 {
+        let reason = refusal(&named, line);
+        assert!(reason.contains("could not be read"), "{reason}");
     }
     assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+}
+
+// #3625 (decision of 2026-12-06): `rules=<name>` checks with a profile of
+// the person's library, named by its name, after the project's own rules;
+// `query_rule_profiles` lists the names. Both only read.
+
+#[test]
+fn a_named_profile_beats_the_users_default_profile() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_user_default(&user_root);
+    let loud = write_profile(&user_root, "Loud", false);
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, "Loud");
+    let (erc, drc) = answers(&out);
+
+    assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "named_profile");
+        assert_eq!(report["rule_set"]["rule_profile"], "Loud");
+        assert_eq!(report["rule_set"]["profile"], "Loud");
+        assert!(report["rule_set"].get("rule_source_note").is_none());
+    }
+    let after = std::fs::read(profiles_dir(&user_root).join("loud.snxrules")).unwrap();
+    assert_eq!(after, loud, "a named profile is only read");
+}
+
+#[test]
+fn a_named_profile_applies_its_own_rules() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_profile(&user_root, "Quiet", true);
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, "Quiet");
+    let (erc, drc) = answers(&out);
+
+    assert!(!has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(!has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    assert_eq!(erc["rule_set"]["rule_source"], "named_profile");
+    assert_eq!(drc["rule_set"]["rule_source"], "named_profile");
+}
+
+#[test]
+fn a_projects_own_rules_beat_a_named_profile() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_profile(&user_root, "Quiet", true);
+    let project = project(&root, true);
+
+    let out = check_both_with(&project, &home, "Quiet");
+    let (erc, drc) = answers(&out);
+
+    assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "project");
+        let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
+        assert!(note.contains("\"Quiet\" was not used"), "{note}");
+    }
+}
+
+#[test]
+fn an_unknown_profile_name_is_refused_never_a_silent_fallback() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    write_user_default(&user_root(&home));
+    let project = project(&root, false);
+
+    let out = run_as_user(
+        &home,
+        &["run", project.to_str().unwrap(), "--keep-going"],
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "Nope"}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "Nope"}}),
+        ],
+    );
+
+    for line in 0..2 {
+        let reason = refusal(&out, line);
+        assert!(reason.contains("\"Nope\""), "{reason}");
+        assert!(reason.contains("no rule profile"), "{reason}");
+    }
+}
+
+#[test]
+fn a_profile_path_is_not_a_profile_name() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_profile(&user_root, "Quiet", true);
+    let file = profiles_dir(&user_root).join("quiet.snxrules");
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, file.to_str().unwrap());
+
+    assert!(
+        refusal(&out, 0).contains("no rule profile"),
+        "{}",
+        out.stdout
+    );
+}
+
+fn listed(answer: &Value) -> Vec<(String, String)> {
+    answer["profiles"]
+        .as_array()
+        .expect("profiles")
+        .iter()
+        .map(|p| {
+            let field = |key: &str| p[key].as_str().unwrap_or_default().to_string();
+            (field("name"), field("kind"))
+        })
+        .collect()
+}
+
+#[test]
+fn the_profiles_are_listed_as_the_window_lists_them_and_left_as_they_are() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    let user_default = write_user_default(&user_root);
+    let quiet = write_profile(&user_root, "Quiet", true);
+    let project = project(&root, false);
+
+    let out = run_as_user(
+        &home,
+        &["run", project.to_str().unwrap()],
+        &[json!({"id": "query_rule_profiles"})],
+    );
+
+    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
+    let answer = &out.lines[0]["data"];
+    let listed = listed(answer);
+    assert_eq!(
+        listed,
+        [
+            ("Signex Default".to_string(), "built_in".to_string()),
+            ("User Default".to_string(), "user_default".to_string()),
+            ("Quiet".to_string(), "user".to_string()),
+        ]
+    );
+    // The window's own loader gives the same list.
+    let dir = profiles_dir(&user_root);
+    let library = signex_app::rule_profiles::list_library(Some(&dir));
+    let names: Vec<_> = library
+        .profiles
+        .iter()
+        .map(|l| l.profile.name.clone())
+        .collect();
+    let answered: Vec<_> = listed.into_iter().map(|(name, _)| name).collect();
+    assert_eq!(answered, names);
+    assert_eq!(answer["folder"], dir.display().to_string());
+    assert_eq!(
+        std::fs::read(user_default_file(&user_root)).unwrap(),
+        user_default
+    );
+    assert_eq!(std::fs::read(dir.join("quiet.snxrules")).unwrap(), quiet);
 }

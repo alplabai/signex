@@ -39,12 +39,12 @@ pub struct Session {
 
 impl Session {
     /// Boot the app with `project` open (a `.snxprj`, or a loose sheet),
-    /// checking a project that stores no rules with the user's `User
-    /// Default` profile (read, never written; #3600), and wait until it is
-    /// loaded.
+    /// checking a project that stores no rules with the built-in defaults
+    /// unless a check names a profile (#3625: hermetic, no profile of the
+    /// person's is read at start), and wait until it is loaded.
     pub fn start(project: PathBuf, policy: Policy, run_id: String) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
-        let (mut app, boot) = Signex::boot_headless_with_user_default(vec![project.clone()])
+        let (mut app, boot) = Signex::boot_headless_hermetic(vec![project.clone()])
             .map_err(|error| error.to_string())?;
         let mut driver = TaskDriver::new();
         driver

@@ -23,6 +23,7 @@ define_ids! {
         CMD_QUERY_LIBRARY = "cmd-query-library";
         CMD_QUERY_PROVENANCE = "cmd-query-provenance";
         CMD_CHECK_ERC = "cmd-check-erc";
+        CMD_QUERY_RULE_PROFILES = "cmd-query-rule-profiles";
         CMD_CHECK_REQUIREMENTS = "cmd-check-requirements";
         CMD_QUERY_RAIL_BUDGET = "cmd-query-rail-budget";
         CMD_RENDER_VIEW = "cmd-render-view";

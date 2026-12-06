@@ -12,7 +12,7 @@
 
 use iced::Task;
 
-use super::check_run::CheckTarget;
+use super::check_run::{CheckTarget, named_rules};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::DRC_CHECK;
@@ -53,7 +53,7 @@ impl Signex {
             Ok(libraries) => libraries,
             Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
         };
-        let job = self.drc_check_job_with(&board, project, libraries);
+        let job = self.drc_check_job_with(&board, project, libraries, named_rules(args));
         let target = CheckTarget {
             check: DRC_CHECK,
             document: board.clone(),

@@ -278,9 +278,13 @@ impl Signex {
         }
         match &self.document_state.machine_rules.origin {
             MachineRulesOrigin::UserDefault => None,
-            MachineRulesOrigin::NotRead => {
-                Some("no User Default rule profile was read; built-in defaults used".into())
-            }
+            // A headless run (#3625) reads a profile only when a check names
+            // one with `rules=`.
+            MachineRulesOrigin::NotRead => Some(
+                "no rule profile was named (rules=user_default or rules=<name>), so none was \
+                 read; built-in defaults used"
+                    .into(),
+            ),
             MachineRulesOrigin::NoProfile => Some(
                 "the User Default rule profile does not exist on this machine; built-in \
                  defaults used"
@@ -299,8 +303,8 @@ impl Signex {
         Self::load_user_default_task_from(rule_profiles::profiles_dir())
     }
 
-    /// [`Self::load_user_default_task`] from the profile library `dir`; a
-    /// headless run reads the user's own (`rule_profiles::user_profiles_dir`).
+    /// [`Self::load_user_default_task`] from the profile library `dir`. A
+    /// headless run reads none (#3625).
     pub(crate) fn load_user_default_task_from(dir: Option<std::path::PathBuf>) -> Task<Message> {
         let Some(dir) = dir else {
             return Task::done(Message::Erc(ErcMsg::UserDefaultLoaded(Arc::new(Ok(None)))));

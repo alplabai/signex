@@ -428,6 +428,7 @@ query_pins
 query_power_tree
 query_provenance
 query_rail_budget
+query_rule_profiles
 query_timing_diagrams
 read_document
 read_output_job

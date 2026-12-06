@@ -14,4 +14,6 @@ define_ids! {
     DIALOG_ERC_PROFILE_VERSION_PLACEHOLDER = "dialog-erc-profile-version-placeholder";
     DIALOG_ERC_PROFILE_HASH_ONLY = "dialog-erc-profile-hash-only";
     DIALOG_ERC_PROFILE_UPDATE_HEADING = "dialog-erc-profile-update-heading";
+    // query_rule_profiles refusal (#3625)
+    DIALOG_ERC_PROFILE_CMD_NOT_LISTED = "dialog-erc-profile-cmd-not-listed";
 }

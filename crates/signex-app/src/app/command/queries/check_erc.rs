@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use iced::Task;
 
-use super::check_run::CheckTarget;
+use super::check_run::{CheckTarget, named_rules};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::erc::ERC_CHECK;
@@ -34,13 +34,21 @@ impl Signex {
             .projects
             .iter()
             .find(|project| project.path == scope);
-        let job = self.erc_check_job(&sheet, project);
         let target = CheckTarget {
             check: ERC_CHECK,
-            document: sheet,
+            document: sheet.clone(),
             scope,
         };
-        self.start_check(command, args, target, move || Ok(job()))
+        match named_rules(args) {
+            Some(named) => {
+                let job = self.erc_check_job_named(&sheet, project, named);
+                self.start_check(command, args, target, job)
+            }
+            None => {
+                let job = self.erc_check_job(&sheet, project);
+                self.start_check(command, args, target, move || Ok(job()))
+            }
+        }
     }
 
     /// The sheet `args` names and what checking it covers: its project's

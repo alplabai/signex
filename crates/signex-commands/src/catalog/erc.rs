@@ -26,6 +26,18 @@ pub(super) const ERC: &[CommandMetadata] = &[
         operands: operands::CHECK_ERC,
         ..CommandMetadata::DEFAULT
     },
+    // #3625: the person's rule profiles, the names a check's `rules=` takes;
+    // read-only (a person manages them in Preferences ▸ Rule Profiles).
+    CommandMetadata {
+        id: "query_rule_profiles",
+        category: "validation",
+        label: command_ids::CMD_QUERY_RULE_PROFILES,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "open_erc_dialog",
         category: "validation",
