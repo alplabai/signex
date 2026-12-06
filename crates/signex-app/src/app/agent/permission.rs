@@ -303,7 +303,7 @@ impl Signex {
             Subscription::run_with(("agent-answer-guard", guard), |(_, guard)| {
                 let guard = *guard;
                 iced::futures::stream::once(async move {
-                    tokio::time::sleep(ANSWER_GUARD).await;
+                    crate::io_ports::clock::sleep(ANSWER_GUARD).await;
                     Message::Agent(AgentMsg::AnswerGuardEnded { guard })
                 })
             })

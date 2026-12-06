@@ -176,10 +176,12 @@ pub(crate) fn place_room_by_operands(app: &mut Signex, args: &CommandArgs) -> Ra
         Ok(path) => path,
         Err(why) => return refused_why(why),
     };
+    // A fixed document prefix, not the UI language's (#2737).
+    let prefix = String::from(PLACED_ROOM_PREFIX);
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused_why("the board is not open");
     };
-    let room = match room_of(board, args, PLACED_ROOM_PREFIX) {
+    let room = match room_of(board, args, &prefix) {
         Ok(room) => room,
         Err(reason) => return refused(reason),
     };
