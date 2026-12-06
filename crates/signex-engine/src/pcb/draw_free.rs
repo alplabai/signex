@@ -322,7 +322,7 @@ pub fn new_kind_dimension(
     let (along, _) = kind.measure(start, end)?;
     let offset = (through.x - start.x) * -along.y + (through.y - start.y) * along.x;
     let mut dimension = LinearDimension::new(id, start, end, offset);
-    dimension.kind = kind;
+    dimension.set_kind(kind);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
 }

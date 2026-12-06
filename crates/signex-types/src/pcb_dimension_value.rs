@@ -64,8 +64,10 @@ impl LinearDimension {
     /// What this dimension measures, as its kind says. A datum without an
     /// `origin` measures from `start`, and without an `axis` along X.
     pub fn value(&self) -> DimensionValue {
-        match self.kind {
-            _ if self.unknown_kind.is_some() => DimensionValue::Unmeasured,
+        let Some(kind) = self.effective_kind() else {
+            return DimensionValue::Unmeasured;
+        };
+        match kind {
             DimensionKind::Aligned
             | DimensionKind::Horizontal
             | DimensionKind::Vertical
@@ -116,7 +118,7 @@ impl LinearDimension {
                 .first()
                 .map(|&mm| self.length_text(mm))
                 .unwrap_or_default(),
-            DimensionValue::Unmeasured if self.kind == DimensionKind::Leader => {
+            DimensionValue::Unmeasured if self.effective_kind() == Some(DimensionKind::Leader) => {
                 self.text.clone().unwrap_or_default()
             }
             DimensionValue::Unmeasured => String::new(),
@@ -137,9 +139,9 @@ impl LinearDimension {
     /// `mm` in the dimension's style; a radius reads `R` and a diameter `⌀`
     /// before the number.
     fn length_text(&self, mm: f64) -> String {
-        let mark = match self.kind {
-            DimensionKind::Radial => "R",
-            DimensionKind::Diameter => "⌀",
+        let mark = match self.effective_kind() {
+            Some(DimensionKind::Radial) => "R",
+            Some(DimensionKind::Diameter) => "⌀",
             _ => return self.style.value_text(mm, self.precision),
         };
         let mut style = self.style.clone();

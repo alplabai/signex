@@ -239,14 +239,15 @@ pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimen
 /// them, or a field only they read is set.
 pub(in crate::format) fn dimension_uses_1_20_keys(d: &LinearDimension) -> bool {
     let earlier_kind = matches!(
-        d.kind,
-        DimensionKind::Aligned
-            | DimensionKind::Horizontal
-            | DimensionKind::Vertical
-            | DimensionKind::Radial
+        d.effective_kind(),
+        Some(
+            DimensionKind::Aligned
+                | DimensionKind::Horizontal
+                | DimensionKind::Vertical
+                | DimensionKind::Radial
+        )
     );
     !earlier_kind
-        || d.unknown_kind.is_some()
         || d.measures_2.is_some()
         || d.vertex.is_some()
         || d.text.is_some()
@@ -364,8 +365,11 @@ pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonF
         text_height,
         precision: d.precision,
         // An unknown kind goes back as the file named it.
-        kind: (d.unknown_kind.clone())
-            .or_else(|| (d.kind != DimensionKind::Aligned).then(|| kind_token(d.kind).to_string())),
+        kind: match d.effective_kind() {
+            None => d.unknown_kind.clone(),
+            Some(DimensionKind::Aligned) => None,
+            Some(kind) => Some(kind_token(kind).to_string()),
+        },
         measures: d.measures,
         measures_2: d.measures_2,
         vertex: point_key(d.vertex, "vertex")?,
