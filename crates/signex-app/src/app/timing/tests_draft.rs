@@ -45,7 +45,7 @@ pub(super) fn sheet_with_diagram() -> SchematicSheet {
 
 /// An app with `main.snxsch` in `dir` holding one diagram, selected, its
 /// Properties built.
-fn app_with_diagram(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn app_with_diagram(dir: &Path) -> (Signex, PathBuf) {
     let (mut app, _task) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     let path = dir.join("main.snxsch");

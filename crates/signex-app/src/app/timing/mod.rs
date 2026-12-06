@@ -32,6 +32,10 @@ mod tests_draft;
 #[cfg(test)]
 mod tests_draft_agent;
 #[cfg(test)]
+mod tests_draft_close;
+#[cfg(test)]
+mod tests_draft_quit;
+#[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]
 mod tests_place;
