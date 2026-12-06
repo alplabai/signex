@@ -57,6 +57,16 @@ fn each_look_field_maps_to_its_edit() {
         dimension_edit(&width),
         Some(Ok(DimensionEdit::LineWidth(0.2)))
     );
+    // #2906: a leader's Note is its Text field; a datum's Axis its pick.
+    assert_eq!(
+        dimension_edit(&PrimitiveEdit::Text("See note 3".into())),
+        Some(Ok(DimensionEdit::Text("See note 3".into())))
+    );
+    let axis = signex_types::pcb_dimension_value::DatumAxis::Y;
+    assert_eq!(
+        dimension_edit(&PrimitiveEdit::DatumAxis(axis)),
+        Some(Ok(DimensionEdit::Axis(axis)))
+    );
 }
 
 #[test]

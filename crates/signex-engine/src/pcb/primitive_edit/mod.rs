@@ -91,6 +91,10 @@ pub enum PrimitiveEditRefusal {
     /// A free pad follows the board's mask and paste rule (#3228).
     #[error("a free pad follows the board's mask and paste rule")]
     FreePadMask,
+    /// A leader's note or a datum's axis set on a dimension of another
+    /// kind (#2906).
+    #[error("that setting is not one of this dimension kind's")]
+    NotOfDimensionKind,
 }
 
 fn finite(value: f64) -> Result<f64, PrimitiveEditRefusal> {

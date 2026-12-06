@@ -7,6 +7,8 @@ use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{BoardText, Pad, PcbBoard, Point};
 use signex_types::pcb_arc::{ArcSweep, TrackArc};
 use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension_kind::DimensionKind;
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::PcbLayer;
@@ -203,6 +205,10 @@ pub enum DimensionEdit {
     Layer(PcbLayer),
     /// A field of its look (#2868).
     Style(DimensionStyleEdit),
+    /// A leader's note (#2906); empty clears it.
+    Text(String),
+    /// A datum's axis (#2906).
+    Axis(DatumAxis),
 }
 
 pub use signex_types::pcb_dimension::DIMENSION_MAX_PRECISION;
@@ -239,11 +245,33 @@ pub fn apply_dimension(
         // Any layer, copper included (Caner, 2026-11-21).
         DimensionEdit::Layer(layer) => dimension.layer = pcb_layer_token(layer),
         DimensionEdit::Style(edit) => apply_style(dimension, &edit)?,
+        DimensionEdit::Text(text) if dimension.effective_kind() == Some(DimensionKind::Leader) => {
+            dimension.text = (!text.is_empty()).then_some(text);
+        }
+        DimensionEdit::Axis(axis) if dimension.effective_kind() == Some(DimensionKind::Datum) => {
+            dimension.axis = Some(axis);
+        }
+        DimensionEdit::Text(_) | DimensionEdit::Axis(_) => {
+            return Err(PrimitiveEditRefusal::NotOfDimensionKind);
+        }
     }
-    if dimension.start == dimension.end {
+    if measures_nothing(dimension) {
         return Err(PrimitiveEditRefusal::NoLength);
     }
     Ok(())
+}
+
+/// Whether `dimension` is left measuring nothing: both ends on one point
+/// (#2373), a leader with every elbow there too. A datum reads from its
+/// `origin` and a centre mark can have its own size (#2906), so their
+/// ends may meet.
+fn measures_nothing(dimension: &LinearDimension) -> bool {
+    let (start, end) = (dimension.start, dimension.end);
+    match dimension.effective_kind() {
+        Some(DimensionKind::Datum | DimensionKind::CenterMark) => false,
+        Some(DimensionKind::Leader) => start == end && dimension.points.iter().all(|&p| p == start),
+        _ => start == end,
+    }
 }
 
 /// The command setting `edit` on every free pad in `pads`. Positions and
