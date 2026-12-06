@@ -75,7 +75,6 @@ jobs:
         id: decide
         env:
           CI_EVENT: ${{ github.event_name }}
-          CI_REF: ${{ github.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -128,15 +127,14 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
-          # The macOS tests (#3352): macOS has 5 runners org-wide, so they run
-          # on trunk pushes, the nightly schedule, manual runs and PRs
-          # labelled `ci:macos`, as one part; Windows always runs three. The
-          # label is read live, because a re-run reuses the old payload. A
-          # failed lookup leaves macOS out; its tests are not required.
+          # The macOS tests (#3352, #3586): macOS has 5 runners org-wide, so
+          # they run on the nightly schedule, manual runs and PRs labelled
+          # `ci:macos`, as one part, but not on trunk pushes; Windows always
+          # runs three. The label is read live, because a re-run reuses the
+          # old payload. A failed lookup leaves macOS out; its tests are not
+          # required.
           macos=false
           if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
-            macos=true
-          elif [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/trunk ]; then
             macos=true
           elif [ -n "$PR_NUMBER" ]; then
             labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
@@ -453,8 +451,8 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
         shell: bash
         run: |
-          du -sh "$RUNNER_TEMP/dylint-target" "$RUNNER_TEMP"/dylint-target/* \
-            ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
+          du -h -d1 "$RUNNER_TEMP/dylint-target" 2>/dev/null || true
+          du -sh ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
 
       # Linux only: the nightly macOS and Windows runs start cold rather than
       # spend the repository's cache on a build directory per OS.
@@ -654,8 +652,23 @@ jobs:
         with:
           tool: cargo-nextest
 
+      # macOS only (#3586): linking ~60 integration-test binaries in parallel
+      # on a 3-vCPU, 7 GB runner made links 4x slower in slow runs; memory
+      # pressure is the suspect. Set here, not in `env:`, so other OSes keep
+      # cargo's default rather than an empty value.
+      - name: Limit build parallelism on macOS
+        if: runner.os == 'macOS'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
       - name: Build the test archive
         run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      # Confirms or rules out memory pressure on a slow run (#3586).
+      - name: Report memory pressure (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          memory_pressure || true
+          vm_stat || true
 
       - uses: actions/upload-artifact@v4
         with:
