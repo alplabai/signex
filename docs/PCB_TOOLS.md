@@ -1442,7 +1442,7 @@ group (#2392), from the table in `crates/signex-app/src/app/pcb_bar_groups.rs`:
 | Via / Pad | Via, Pad |
 | Copper areas | Polygon Pour, Pour Cutout, Slice Pour, Solid Region, Fill, Keepout, Repour Selected, Repour All, Unfill Selected |
 | Copper drawing | Track, Arc |
-| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507) |
+| Dimensions | Aligned, Linear Horizontal, Linear Vertical, Radial (#2507), Diameter, Angular, Baseline, Datum, Leader, Center Mark (#2906) |
 | Text | String |
 | Graphics | Line, Arc, Full Circle, Rectangle, Text Frame |
 

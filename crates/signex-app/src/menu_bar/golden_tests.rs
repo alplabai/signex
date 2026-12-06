@@ -338,6 +338,25 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
         "PlaceBoardDimensionVertical",
     ),
     ("place_board_dimension_radial", "PlaceBoardDimensionRadial"),
+    // #2906: the further dimension kinds, fixture names only.
+    (
+        "place_board_dimension_diameter",
+        "PlaceBoardDimensionDiameter",
+    ),
+    (
+        "place_board_dimension_angular",
+        "PlaceBoardDimensionAngular",
+    ),
+    (
+        "place_board_dimension_baseline",
+        "PlaceBoardDimensionBaseline",
+    ),
+    ("place_board_dimension_datum", "PlaceBoardDimensionDatum"),
+    ("place_board_dimension_leader", "PlaceBoardDimensionLeader"),
+    (
+        "place_board_dimension_center_mark",
+        "PlaceBoardDimensionCenterMark",
+    ),
     // #2424: Place ▸ Graphics on a board, fixture names only.
     ("place_board_line", "PlaceBoardLine"),
     ("place_board_graphic_arc", "PlaceBoardGraphicArc"),

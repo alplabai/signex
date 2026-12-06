@@ -593,6 +593,25 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "place_board_dimension_radial" => {
             board_tool(BoardPlaceTool::Dimension(DimensionKind::Radial))
         }
+        // #2906: the further kinds.
+        "place_board_dimension_diameter" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Diameter))
+        }
+        "place_board_dimension_angular" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Angular))
+        }
+        "place_board_dimension_baseline" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Baseline))
+        }
+        "place_board_dimension_datum" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Datum))
+        }
+        "place_board_dimension_leader" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Leader))
+        }
+        "place_board_dimension_center_mark" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::CenterMark))
+        }
         "cycle_arc_mode" => Message::Pcb(PcbMsg::ArcModeStepped),
         "change_footprint" => Message::Pcb(PcbMsg::FootprintSwap(
             crate::app::FootprintSwapMsg::Requested,

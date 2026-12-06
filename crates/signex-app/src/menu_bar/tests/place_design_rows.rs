@@ -583,6 +583,13 @@ fn place_dimension_on_a_board_arms_each_kind() {
         ("Place/Dimension/Linear Horizontal", K::Horizontal),
         ("Place/Dimension/Linear Vertical", K::Vertical),
         ("Place/Dimension/Radial", K::Radial),
+        // #2906: the further kinds.
+        ("Place/Dimension/Diameter", K::Diameter),
+        ("Place/Dimension/Angular", K::Angular),
+        ("Place/Dimension/Baseline", K::Baseline),
+        ("Place/Dimension/Datum", K::Datum),
+        ("Place/Dimension/Leader", K::Leader),
+        ("Place/Dimension/Center Mark", K::CenterMark),
     ] {
         let mut app = loaded_board_app();
         let _ = click(&mut app, row);

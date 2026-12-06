@@ -101,6 +101,31 @@ fn each_group_opens_its_dropdown_and_a_row_arms_its_tool() {
             PcbBarGroup::Dimensions,
             BoardPlaceTool::Dimension(DimensionKind::Radial),
         ),
+        // #2906: the further kinds.
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::Diameter),
+        ),
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::Angular),
+        ),
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::Baseline),
+        ),
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::Datum),
+        ),
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::Leader),
+        ),
+        (
+            PcbBarGroup::Dimensions,
+            BoardPlaceTool::Dimension(DimensionKind::CenterMark),
+        ),
         (
             PcbBarGroup::Dimensions,
             BoardPlaceTool::Dimension(DimensionKind::Aligned),
@@ -223,8 +248,8 @@ fn a_group_of_one_row_is_a_button_with_no_dropdown() {
     assert!(button.on_right_press.is_none(), "{group:?} has no dropdown");
 }
 
-/// #2507: the Dimensions group opens a dropdown of the dimension kinds,
-/// each live with the dimension glyph; the button starts on Aligned.
+/// #2507, #2906: the Dimensions group opens a dropdown of the dimension
+/// kinds, each live with a glyph; the button starts on Aligned.
 #[test]
 fn the_dimensions_group_lists_the_dimension_kinds() {
     let app = board_app();
@@ -240,6 +265,12 @@ fn the_dimensions_group_lists_the_dimension_kinds() {
             "Linear Horizontal Dimension",
             "Linear Vertical Dimension",
             "Radial Dimension",
+            "Diameter Dimension",
+            "Angular Dimension",
+            "Baseline Dimension",
+            "Datum Dimension",
+            "Leader",
+            "Center Mark",
         ]
     );
     assert!(kinds.iter().all(|row| !row.disabled && row.icon.is_some()));

@@ -631,7 +631,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `place_board_component` | Pick a library part and place its footprint on the board | place | — | — |
 | `place_board_diff_pair` | Route a differential pair side by side at its coupled width and gap, around other nets | place | — | — |
 | `place_board_dimension` | Place an aligned dimension on the board, measured along its two points | place | — | — |
+| `place_board_dimension_angular` | Place an angular dimension on the board, the angle between two edges | place | — | — |
+| `place_board_dimension_baseline` | Place a baseline dimension on the board, each point measured from one base | place | — | — |
+| `place_board_dimension_center_mark` | Place a center mark on an arc or circle of the board | place | — | — |
+| `place_board_dimension_datum` | Place a datum dimension on the board, each point's offset from an origin | place | — | — |
+| `place_board_dimension_diameter` | Place a diameter dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_horizontal` | Place a linear dimension on the board, measured across | place | — | — |
+| `place_board_dimension_leader` | Place a leader on the board, a note with an arrow | place | — | — |
 | `place_board_dimension_radial` | Place a radial dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_vertical` | Place a linear dimension on the board, measured up or down | place | — | — |
 | `place_board_fill` | Place a rectangle of solid copper on the active copper layer | place | `P F` | `Shift+Alt+F` |

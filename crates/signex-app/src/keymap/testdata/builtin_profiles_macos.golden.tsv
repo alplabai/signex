@@ -407,6 +407,12 @@ signex_standard	hint	-	-	place_board_dimension
 signex_standard	hint	-	-	place_board_dimension_horizontal
 signex_standard	hint	-	-	place_board_dimension_vertical
 signex_standard	hint	-	-	place_board_dimension_radial
+signex_standard	hint	-	-	place_board_dimension_diameter
+signex_standard	hint	-	-	place_board_dimension_angular
+signex_standard	hint	-	-	place_board_dimension_baseline
+signex_standard	hint	-	-	place_board_dimension_datum
+signex_standard	hint	-	-	place_board_dimension_leader
+signex_standard	hint	-	-	place_board_dimension_center_mark
 signex_standard	hint	-	-	place_board_line
 signex_standard	hint	-	-	place_board_graphic_arc
 signex_standard	hint	-	-	place_board_circle
@@ -1171,6 +1177,12 @@ classic	hint	-	-	place_board_dimension
 classic	hint	-	-	place_board_dimension_horizontal
 classic	hint	-	-	place_board_dimension_vertical
 classic	hint	-	-	place_board_dimension_radial
+classic	hint	-	-	place_board_dimension_diameter
+classic	hint	-	-	place_board_dimension_angular
+classic	hint	-	-	place_board_dimension_baseline
+classic	hint	-	-	place_board_dimension_datum
+classic	hint	-	-	place_board_dimension_leader
+classic	hint	-	-	place_board_dimension_center_mark
 classic	hint	-	-	place_board_line
 classic	hint	-	-	place_board_graphic_arc
 classic	hint	-	-	place_board_circle

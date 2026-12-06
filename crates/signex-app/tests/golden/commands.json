@@ -1545,7 +1545,37 @@
     "category": "place"
   },
   {
+    "id": "place_board_dimension_angular",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_baseline",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_center_mark",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_datum",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_diameter",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "place_board_dimension_horizontal",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_leader",
     "group": "Pcb",
     "category": "place"
   },

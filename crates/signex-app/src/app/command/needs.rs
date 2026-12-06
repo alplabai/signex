@@ -602,6 +602,13 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_board_dimension_horizontal"
         | "place_board_dimension_vertical"
         | "place_board_dimension_radial"
+        // #2906: the further dimension kinds.
+        | "place_board_dimension_diameter"
+        | "place_board_dimension_angular"
+        | "place_board_dimension_baseline"
+        | "place_board_dimension_datum"
+        | "place_board_dimension_leader"
+        | "place_board_dimension_center_mark"
         // #2424: the Graphics tools.
         | "place_board_line"
         | "place_board_graphic_arc"
