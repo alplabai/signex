@@ -578,6 +578,12 @@ mod tests {
         assert_eq!(s.border.color, CANVAS_EDGE);
     }
 
+    /// A fact's name on a board card keeps its grey, #8E9097.
+    #[test]
+    fn the_board_card_key_keeps_its_grey() {
+        assert_eq!(CANVAS_KEY.into_rgba8(), [0x8E, 0x90, 0x97, 0xFF]);
+    }
+
     #[test]
     fn a_drop_zone_washes_in_its_accent() {
         let s = drop_zone(A, 2.0, 4.0)(&Theme::Dark);
