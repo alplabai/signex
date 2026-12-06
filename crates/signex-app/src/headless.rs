@@ -208,11 +208,16 @@ impl Signex {
         app.ui_state.live_erc.runs_here = false;
         // And lists no project: the run holds its own (`agent_client::hold`).
         app.agent.lists_projects = false;
-        // Without `rules` nothing is read: the built-in defaults stand
-        // (`MachineRulesOrigin::NotRead`).
+        // Without `rules` nothing is read: the built-in defaults stand, and a
+        // check report says no profile was named.
         let rules_applied = match rules {
             Some(rules) => app.handle_user_default_loaded(&Ok(Some(rules.clone()))),
-            None => Task::none(),
+            None => {
+                app.document_state.set_machine_rules_origin(
+                    crate::app::core::checks::machine_rules::MachineRulesOrigin::Hermetic,
+                );
+                Task::none()
+            }
         };
         let opens = Self::startup_open_messages(paths)
             .into_iter()

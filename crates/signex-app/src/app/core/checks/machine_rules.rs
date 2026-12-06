@@ -38,9 +38,13 @@ pub struct MachineRules {
 /// the run uses the built-in defaults.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum MachineRulesOrigin {
-    /// No profile was read: the built-in defaults.
+    /// No profile was read yet: the built-in defaults until the boot read
+    /// of `User Default` lands.
     #[default]
     NotRead,
+    /// A hermetic headless run (#3625): no profile is read unless a check
+    /// names one with `rules=`, so the built-in defaults.
+    Hermetic,
     /// The `User Default` profile file.
     UserDefault,
     /// There is no `User Default` profile file (a fresh machine, CI).

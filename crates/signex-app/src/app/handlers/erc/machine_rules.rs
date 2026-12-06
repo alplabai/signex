@@ -278,9 +278,13 @@ impl Signex {
         }
         match &self.document_state.machine_rules.origin {
             MachineRulesOrigin::UserDefault => None,
-            // A headless run (#3625) reads a profile only when a check names
-            // one with `rules=`.
             MachineRulesOrigin::NotRead => Some(
+                "the User Default rule profile has not been read yet; built-in defaults used"
+                    .into(),
+            ),
+            // A hermetic headless run (#3625) reads a profile only when a
+            // check names one with `rules=`.
+            MachineRulesOrigin::Hermetic => Some(
                 "no rule profile was named (rules=user_default or rules=<name>), so none was \
                  read; built-in defaults used"
                     .into(),

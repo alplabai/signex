@@ -448,6 +448,32 @@ fn the_rule_source_turns_user_default_only_when_the_profile_write_lands() {
     );
 }
 
+/// #3625: before the boot read of `User Default` lands, a window's check
+/// says the profile is not read yet; a hermetic headless run says no profile
+/// was named. Both run the built-in defaults.
+#[test]
+fn the_built_in_defaults_note_tells_a_window_from_a_hermetic_run() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NotRead
+    );
+    let window = app.rule_source_note(false).expect("a note");
+    assert!(window.contains("has not been read yet"), "{window}");
+    assert!(!window.contains("no rule profile was named"), "{window}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Hermetic);
+    let hermetic = app.rule_source_note(false).expect("a note");
+    assert!(hermetic.contains("no rule profile was named"), "{hermetic}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+    assert_eq!(app.rule_source_note(true), None);
+}
+
 #[test]
 fn the_migration_is_followed_by_loading_the_user_default() {
     let mut app = no_project();

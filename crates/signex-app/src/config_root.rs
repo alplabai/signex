@@ -82,7 +82,8 @@ pub fn default_config_root() -> Option<PathBuf> {
 /// `run-cells` runs cells by (`crate::headless::user_cell_trust_answers`,
 /// #2977); and, read-only and only when a command asks for it (a check's
 /// `rules=`, `query_rule_profiles`), the rule-profile library
-/// (`crate::rule_profiles::user_profiles_dir`, #3625). Does not count as a config read. Nothing else may use it.
+/// (`crate::rule_profiles::user_profiles_dir`, #3625). Does not count as a
+/// config read. Nothing else may use it.
 ///
 /// Under the test redirect it is the folder [`TEST_USER_CONFIG_ROOT_ENV`]
 /// names, else the redirect root: a `signex-cli` binary built with the

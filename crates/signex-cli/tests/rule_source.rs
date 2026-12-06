@@ -235,7 +235,8 @@ fn with_no_user_default_profile_the_built_in_defaults_are_used_and_named() {
     assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
     for report in [erc, drc] {
         assert_eq!(report["rule_set"]["rule_source"], "built_in_defaults");
-        assert!(report["rule_set"]["rule_source_note"].is_string());
+        let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
+        assert!(note.contains("no rule profile was named"), "{note}");
     }
     // #3625: naming a profile that does not exist refuses the check.
     let named = run_as_user(
@@ -285,7 +286,7 @@ fn a_project_with_its_own_rules_ignores_the_users_default_profile() {
 }
 
 #[test]
-fn an_unreadable_user_default_profile_is_reported_and_left_as_it_is() {
+fn an_unreadable_user_default_profile_is_refused_only_when_named_and_left_as_it_is() {
     let (_guard, root) = temp_root();
     let (_home_guard, home) = temp_root();
     let user_root = user_root(&home);
@@ -363,6 +364,123 @@ fn a_named_profile_applies_its_own_rules() {
     assert!(!has_rule(drc, "builtin::clearance"), "{}", out.stdout);
     assert_eq!(erc["rule_set"]["rule_source"], "named_profile");
     assert_eq!(drc["rule_set"]["rule_source"], "named_profile");
+}
+
+/// #3625: the ERC `sha256` is the hash of the named profile's rules: the
+/// same for two profiles with the same rules, another for other rules.
+#[test]
+fn the_erc_sha256_is_the_named_profiles() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_user_default(&user_root);
+    write_profile(&user_root, "Quiet", true);
+    write_profile(&user_root, "Loud", false);
+    let project = project(&root, false);
+
+    let sha = |rules: &str| {
+        let out = check_both_with(&project, &home, rules);
+        let (erc, _) = answers(&out);
+        erc["rule_set"]["sha256"]
+            .as_str()
+            .expect("sha256")
+            .to_string()
+    };
+    let (quiet, same_rules, loud) = (sha("Quiet"), sha("user_default"), sha("Loud"));
+    let built_in = {
+        let out = check_both(&project, &home);
+        let (erc, _) = answers(&out);
+        erc["rule_set"]["sha256"]
+            .as_str()
+            .expect("sha256")
+            .to_string()
+    };
+
+    assert_eq!(quiet.len(), 64, "{quiet}");
+    assert_eq!(quiet, same_rules, "the same rules, the same hash");
+    assert_ne!(quiet, loud);
+    assert_eq!(loud, built_in, "the built-in rules, the built-in hash");
+}
+
+/// `rules=<text>` for `check_erc` and `check_drc`, run on after a refusal.
+fn check_both_keep_going(project: &Path, home: &Path, rules: &str) -> Output {
+    run_as_user(
+        home,
+        &["run", project.to_str().unwrap(), "--keep-going"],
+        &[
+            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": rules}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": rules}}),
+        ],
+    )
+}
+
+/// #3625: `User Default` by its own name is the same as `user_default`.
+#[test]
+fn the_user_default_profile_can_be_named_by_its_name() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    write_user_default(&user_root(&home));
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, "User Default");
+    let (erc, drc) = answers(&out);
+
+    assert!(!has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(!has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "user_default");
+        assert_eq!(report["rule_set"]["rule_profile"], "User Default");
+    }
+}
+
+/// #3625: the shipped profile by its name runs the built-in rules, reported
+/// as a named profile, even with a `User Default` on the machine.
+#[test]
+fn the_shipped_profile_can_be_named() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    write_user_default(&user_root(&home));
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, "Signex Default");
+    let (erc, drc) = answers(&out);
+
+    assert!(has_rule(erc, "builtin::unused_pin"), "{}", out.stdout);
+    assert!(has_rule(drc, "builtin::clearance"), "{}", out.stdout);
+    for report in [erc, drc] {
+        assert_eq!(report["rule_set"]["rule_source"], "named_profile");
+        assert_eq!(report["rule_set"]["rule_profile"], "Signex Default");
+    }
+}
+
+/// #3625: a name is compared as written; an empty one, another case, a
+/// relative path, or a library file in the shipped name's place in another
+/// case is refused.
+#[test]
+fn a_name_that_is_not_a_listed_profile_name_is_refused() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_profile(&user_root, "Quiet", true);
+    write_profile(&user_root, "signex default", true);
+    let project = project(&root, false);
+
+    let cases = [
+        ("quiet", "no rule profile"),
+        ("", "no rule profile"),
+        ("../rule-profiles/quiet.snxrules", "no rule profile"),
+        (
+            "signex default",
+            "the shipped profile's name in another case",
+        ),
+    ];
+    for (rules, why) in cases {
+        let out = check_both_keep_going(&project, &home, rules);
+        for line in 0..2 {
+            let reason = refusal(&out, line);
+            assert!(reason.contains(why), "rules={rules:?}: {reason}");
+        }
+    }
 }
 
 #[test]

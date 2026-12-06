@@ -208,8 +208,16 @@ pub fn resolve_profile(
 
 /// The profile a person or a command names (#3625): the shipped one by its
 /// name, else the library's profile of that name, as [`resolve_profile`]
-/// finds it. No such profile is an error, never the built-in defaults.
+/// finds it. No such profile is an error, never the built-in defaults. A
+/// library file in the shipped name's place (in another case) is not
+/// listed (`list_library`), so it is not found here either.
 pub fn profile_named(dir: Option<&Path>, name: &str) -> Result<RuleProfile, String> {
+    if name != BUILTIN_PROFILE_NAME && name.eq_ignore_ascii_case(BUILTIN_PROFILE_NAME) {
+        return Err(format!(
+            "\"{name}\" is the shipped profile's name in another case; name it \
+             \"{BUILTIN_PROFILE_NAME}\""
+        ));
+    }
     let source = if name == BUILTIN_PROFILE_NAME {
         SOURCE_BUILTIN
     } else {

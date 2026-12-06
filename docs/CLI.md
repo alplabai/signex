@@ -1600,7 +1600,8 @@ too):
   that stores no rules with that profile of the person's: `user_default` (or
   `User Default`) for their `User Default` profile, else the profile of that
   name `query_rule_profiles` lists (see "Rule profiles" below), compared as
-  written. It is a name, never a file path. The profile is only read, from
+  written (the shipped profile's name in another case is refused, as the
+  listing leaves such a file out). It is a name, never a file path. The profile is only read, from
   the person's rule-profile library, by the check off the UI thread (see
   "Security"). `rule_source` is `user_default` or `named_profile`,
   `rule_profile` and `profile` name it, and `sha256` is the hash of its rules
