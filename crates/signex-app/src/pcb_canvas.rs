@@ -4,6 +4,8 @@ mod board_text;
 mod camera;
 mod carry;
 mod carry_items;
+#[cfg(test)]
+mod carry_items_tests;
 mod content;
 #[cfg(test)]
 mod content_pixel_tests;
