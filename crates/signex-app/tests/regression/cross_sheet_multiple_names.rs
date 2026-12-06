@@ -83,7 +83,7 @@ fn an_erc_run_reports_a_net_named_differently_on_two_sheets() {
 
     crate::settle_support::settle(&mut app, Message::Erc(ErcMsg::Run));
 
-    let found: Vec<&signex_erc::Violation> = app.ui_state.erc_violations_by_path[&root_path]
+    let found: Vec<&signex_erc::Violation> = app.document_state.erc.violations_by_path[&root_path]
         .iter()
         .filter(|v| v.rule == signex_erc::RuleKind::NetMultipleNames)
         .collect();

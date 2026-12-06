@@ -376,7 +376,7 @@ fn render_snapshot_with_a_pcb_tab_active_is_none_and_erc_files_nothing_under_the
     );
     assert!(snapshot.is_none(), "the main canvas holds no sheet");
     fx.adapter.app.run_erc_blocking();
-    let filed = &fx.adapter.app.ui_state.erc_violations_by_path;
+    let filed = &fx.adapter.app.document_state.erc.violations_by_path;
     assert!(
         !filed.contains_key(&board),
         "nothing is filed under the board"

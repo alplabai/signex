@@ -194,7 +194,7 @@ impl Signex {
             revision,
             self.window_panel_inputs_stamp(),
             self.library.data_version,
-            self.ui_state.erc_running,
+            self.document_state.erc.running,
         )
     }
 

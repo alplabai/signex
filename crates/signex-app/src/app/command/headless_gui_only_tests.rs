@@ -236,7 +236,7 @@ impl Session {
             interaction_snapshot(&self.app),
             self.app.ui_state.annotate_reset_confirm,
             self.app.ui_state.erc_dialog_open,
-            self.app.ui_state.erc_run_rule_set,
+            self.app.document_state.erc.rule_set,
             self.app.document_state.is_document_dirty(&self.path),
             sheet.wires.len(),
             sheet.symbols.len(),
@@ -256,7 +256,7 @@ impl Session {
             engine.undo_position(),
             self.app.document_state.is_document_dirty(&self.path),
             self.app.interaction_state.active_canvas().selected,
-            self.app.ui_state.erc_run_rule_set,
+            self.app.document_state.erc.rule_set,
         )
     }
 
@@ -350,10 +350,11 @@ fn selection_copy_check() {
     );
     assert_eq!(session.run("unselect_all"), CommandOutcome::Ran);
     assert_eq!(session.selected(), 0);
-    assert!(session.app.ui_state.erc_run_rule_set.is_none());
+    assert!(session.app.document_state.erc.rule_set.is_none());
     assert_eq!(session.run("run_erc"), CommandOutcome::Ran);
     assert!(
-        session.app.ui_state.erc_run_rule_set.is_some() && !session.app.ui_state.erc_running,
+        session.app.document_state.erc.rule_set.is_some()
+            && !session.app.document_state.erc.running,
         "the ERC run finished and left its results"
     );
 }

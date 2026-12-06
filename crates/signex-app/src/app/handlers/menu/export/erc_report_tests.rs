@@ -15,7 +15,7 @@ fn violation(rule: RuleKind, severity: Severity, msg: &str, x: f64) -> Violation
 
 fn app_with_erc() -> Signex {
     let (mut app, _task) = Signex::new();
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         PathBuf::from("b.snxsch"),
         vec![violation(
             RuleKind::DanglingWire,
@@ -24,7 +24,7 @@ fn app_with_erc() -> Signex {
             5.0,
         )],
     );
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         PathBuf::from("a.snxsch"),
         vec![
             violation(RuleKind::UnusedPin, Severity::Error, "e", 1.0),
@@ -157,8 +157,9 @@ fn picking_a_path_without_erc_surfaces_the_refusal() {
 #[test]
 fn erc_ran_clean_exports_a_header_only_report_without_refusal() {
     let (mut app, _task) = Signex::new();
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(PathBuf::from("clean.snxsch"), Vec::new());
     assert_eq!(app.erc_report_rows().expect("ERC has run").len(), 0);
     let _ = app.update(Message::Export(ExportMsg::ErcReportPathChosen(Ok(
@@ -171,7 +172,7 @@ fn erc_ran_clean_exports_a_header_only_report_without_refusal() {
 fn same_file_name_in_two_directories_gets_distinct_sheet_keys() {
     let (mut app, _task) = Signex::new();
     for dir in ["one", "two"] {
-        app.ui_state.erc_violations_by_path.insert(
+        app.document_state.erc.violations_by_path.insert(
             PathBuf::from(dir).join("power.snxsch"),
             vec![violation(RuleKind::UnusedPin, Severity::Error, "e", 1.0)],
         );
@@ -185,7 +186,7 @@ fn same_file_name_in_two_directories_gets_distinct_sheet_keys() {
 #[test]
 fn html_report_from_the_panel_rows_escapes_net_names() {
     let mut app = app_with_erc();
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         PathBuf::from("c.snxsch"),
         vec![violation(
             RuleKind::SinglePinNet,

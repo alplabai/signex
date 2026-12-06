@@ -65,8 +65,9 @@ fn run_erc(app: &mut Signex) {
 /// The Y the ERC panel shows for the child's orphan label.
 fn shown_child_y(app: &Signex, child: &Path) -> f64 {
     let filed = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .get(child)
         .into_iter()
         .flatten()
@@ -99,7 +100,7 @@ fn a_closed_sheet_finding_shows_y_from_the_paper_the_run_read() {
     let child = dir.join("child.snxsch");
     run_erc(&mut app);
     let shown = shown_child_y(&app, &child);
-    let paper = app.ui_state.erc_page_frames.get(&child).copied();
+    let paper = app.document_state.erc.page_frames.get(&child).copied();
     std::fs::remove_dir_all(&dir).ok();
 
     let height = paper_height_mm(CHILD_PAPER);
@@ -120,7 +121,7 @@ fn a_closed_sheet_finding_shows_y_from_the_origin_the_run_read() {
     let child = dir.join("child.snxsch");
     run_erc(&mut app);
     let shown = shown_child_y(&app, &child);
-    let paper = app.ui_state.erc_page_frames.get(&child).copied();
+    let paper = app.document_state.erc.page_frames.get(&child).copied();
     std::fs::remove_dir_all(&dir).ok();
 
     let height = paper_height_mm(CHILD_PAPER);

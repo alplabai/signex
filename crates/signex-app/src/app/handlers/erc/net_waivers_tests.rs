@@ -39,8 +39,9 @@ fn app_with_two_failing_nets() -> (Signex, std::path::PathBuf) {
 /// Names of the nets the rule currently flags, sorted.
 fn flagged(app: &Signex) -> Vec<String> {
     let mut nets: Vec<String> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .filter(|v| v.rule_id.to_string() == RULE)
