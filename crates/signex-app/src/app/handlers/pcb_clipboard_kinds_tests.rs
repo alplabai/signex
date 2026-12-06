@@ -357,6 +357,33 @@ fn cut_leaves_a_blanket_pour_it_did_not_copy() {
     assert_eq!(copy.len(), 1, "only the string was copied");
 }
 
+/// #3575 item 13: the Cut that keeps a Net Blanket pour says so in
+/// Messages, with the reason.
+#[test]
+fn a_cut_that_keeps_a_blanket_pour_says_why() {
+    use signex_types::schematic::InstancePath;
+    use signex_types::zone_blanket::BlanketPourLink;
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = board();
+    let link = BlanketPourLink::new(InstancePath::default(), Uuid::from_u128(0x51));
+    source.zones[0].blanket = Some(link);
+    let (mut app, _path) = app_with(dir.path(), source);
+    // After the count's isolation marks, so a plain `contains` finds it.
+    let needle = "Update PCB keeps one pour per Net Blanket";
+    let before = crate::diagnostics::logged_count(needle);
+    select(&mut app, &[new_kinds()[0], ItemRef::Text(TEXT)]);
+    run(&mut app, "cut");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .any(|line| {
+            line == "Cut: 1 Net Blanket pour stays on the board. Update PCB keeps one pour \
+                     per Net Blanket, so a pour that follows one is not copied or cut."
+        });
+    assert!(said, "the line gives the reason");
+}
+
 /// #3549 nit 17: a paste onto a board without a copper layer the copy
 /// uses is refused whole, with the Messages line naming the layer.
 #[test]

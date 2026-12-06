@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+use signex_i18n::{Arg, I18n, MessageId, ids};
 use signex_types::object_id::UuidV7Ids;
 use signex_types::project::{ProjectData, SheetEntry};
 use signex_types::reuse::template::{apply_project_template, apply_sheet_template_content};
@@ -43,7 +44,7 @@ pub(crate) fn sheet_from_template(
     counters: &mut HashMap<String, u32>,
 ) -> Result<SchematicSheet, String> {
     let source = load_sheet_file(template)?
-        .ok_or_else(|| format!("there is no sheet template at {}", template.display()))?;
+        .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NO_SHEET, template))?;
     apply_sheet_template_content(&source, &mut sheet, &mut UuidV7Ids, counters);
     Ok(sheet)
 }
@@ -69,12 +70,29 @@ pub(super) fn inside(folder: &Path, name: &str) -> Result<PathBuf, String> {
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
     if name.trim().is_empty() || !stays {
-        return Err(format!(
-            "{}: `{name}` is not a file inside the template",
-            folder.display()
+        return Err(said(
+            ids::SETUP_TEMPLATE_NOT_INSIDE,
+            &[("folder", shown(folder)), ("name", Arg::from(name))],
         ));
     }
     Ok(folder.join(relative))
+}
+
+/// The refusal `id` of this path in the catalog's en-US words. It is worked
+/// out off the update thread, where no UI language is at hand, and goes on
+/// inside an error text, as the new project's other refusals do.
+fn said(id: MessageId, args: &[(&str, Arg)]) -> String {
+    I18n::en_us().message_plain(id, args)
+}
+
+/// [`said`] of a refusal whose one argument is the file or folder `path`.
+fn said_of(id: MessageId, path: &Path) -> String {
+    said(id, &[("path", shown(path))])
+}
+
+/// `path` as a message shows it.
+fn shown(path: &Path) -> Arg {
+    Arg::from(path.display().to_string())
 }
 
 /// Read the project template in `folder`: its one `.snxprj`, the sheet it
@@ -82,10 +100,7 @@ pub(super) fn inside(folder: &Path, name: &str) -> Result<PathBuf, String> {
 /// its board. A listed file that cannot be read refuses the template.
 pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, String> {
     if !folder.is_dir() {
-        return Err(format!(
-            "there is no project template at {}",
-            folder.display()
-        ));
+        return Err(said_of(ids::SETUP_TEMPLATE_NO_PROJECT, folder));
     }
     let file = signex_types::reuse::project_template_file(folder)?;
     let data = signex_types::project::parse_project(&file)
@@ -106,7 +121,7 @@ pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, St
     {
         let path = inside(folder, &entry.filename)?;
         let other = load_sheet_file(&path)?
-            .ok_or_else(|| format!("{} is listed but missing", path.display()))?;
+            .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_LISTED_MISSING, &path))?;
         others.push((entry.clone(), other));
     }
     let board = match &data.pcb_file {
@@ -138,7 +153,7 @@ pub(crate) fn apply_project_template_to(
 ) -> Result<(), String> {
     let dir = project_file
         .parent()
-        .ok_or_else(|| format!("{} has no folder", project_file.display()))?;
+        .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NO_FOLDER, project_file))?;
     refuse_sheet_named_as_root(template, dir, sheet_file)?;
     let mut data = signex_types::project::parse_project(project_file)
         .map_err(|error| format!("{}: {error}", project_file.display()))?;
@@ -171,7 +186,7 @@ pub(crate) fn apply_project_template_to(
         return Ok(());
     };
     let made = load_sheet_file(sheet_file)?
-        .ok_or_else(|| format!("{} was not written", sheet_file.display()))?;
+        .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NOT_WRITTEN, sheet_file))?;
     // The whole sheet, numbered as the template numbers it: the other
     // sheets keep their designators too. Only its own id is new.
     let mut root = source.clone();
@@ -195,10 +210,12 @@ fn refuse_sheet_named_as_root(
     for (entry, _) in &template.others {
         if path_key_with(&inside(dir, &entry.filename)?, fold) == root {
             let project = sheet_file.file_stem().unwrap_or_default().to_string_lossy();
-            return Err(format!(
-                "the template has a sheet named `{}`, the name of the new \
-                 project's own sheet: give the project another name than `{project}`",
-                entry.filename
+            return Err(said(
+                ids::SETUP_TEMPLATE_SHEET_NAMED_AS_ROOT,
+                &[
+                    ("sheet", Arg::from(entry.filename.as_str())),
+                    ("project", Arg::from(project.into_owned())),
+                ],
             ));
         }
     }

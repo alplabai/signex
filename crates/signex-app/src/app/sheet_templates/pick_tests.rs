@@ -196,3 +196,30 @@ fn a_template_without_zone_markers_seeds_no_zones() {
     let seeded = seeded_frame(&t, current);
     assert_eq!((seeded.horizontal_zones, seeded.vertical_zones), (0, 0));
 }
+
+/// #3575 item 8: Esc closes the open Template ▾ menu first and goes no
+/// further; the next Esc is the canvas's again.
+#[test]
+fn esc_closes_the_open_template_menu() {
+    let (mut app, _path) = app_with(a4_sheet());
+    app.ui_state.first_run_tour_open = false;
+    let properties = crate::panels::PanelKind::Properties;
+    app.document_view.dock.show_panel(properties);
+    pick(&mut app, Some("iso_a3_portrait"));
+    app.refresh_panel_ctx();
+    let toggled = PanelMsg::PageTemplate(PageTemplateMsg::MenuToggled);
+    let _ = app.update(Message::Dock(DockMessage::Panel(toggled)));
+    let is_open = |app: &Signex| {
+        app.document_view
+            .panel_ctx
+            .document_options
+            .template_menu_open
+    };
+    assert!(is_open(&app));
+    assert!(app.page_template_escape().is_some(), "the menu claims Esc");
+
+    let esc = crate::app::InputMsg::EscapePressed { window: None };
+    let _ = app.update(Message::Input(esc));
+    assert!(!is_open(&app), "Esc closed the menu");
+    assert!(app.page_template_escape().is_none(), "the next Esc goes on");
+}

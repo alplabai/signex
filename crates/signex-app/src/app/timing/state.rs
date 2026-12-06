@@ -285,4 +285,15 @@ pub struct TimingDiagrams {
     pub lane_pick: Option<(std::path::PathBuf, uuid::Uuid, u32)>,
     /// The lane nets of the open sheets (`lanes::LaneNetCache`).
     pub(crate) lane_nets: super::lanes::LaneNetCache,
+    /// The drafts, by sheet and diagram, whose refusal this message said
+    /// already: one Messages line per draft per action (#3579).
+    pub(crate) refusals_said: HashSet<(std::path::PathBuf, uuid::Uuid)>,
+    /// The closes, quits, branch switches and Removes that found a refused
+    /// draft while a card waited on its own choice, in order, each once:
+    /// each asks in turn once no card waits (`resume_held_drafts_wait`,
+    /// #3579).
+    pub(crate) waiting_held: std::collections::VecDeque<super::held::HeldDraftsWait>,
+    /// What the held-drafts card up asks about, until it is answered or
+    /// dismissed: a card set over it puts this back in the queue.
+    pub(crate) shown_held: Option<super::held::HeldDraftsWait>,
 }

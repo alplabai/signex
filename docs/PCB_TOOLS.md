@@ -1781,7 +1781,9 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
   Update PCB keeps one pour per blanket (#2664). Neither is a pour whose
   blanket link only a later build reads (it is kept as a foreign key), as
   that build would see two pours following one blanket (#3549). Cut leaves
-  a pour it did not carry on the board: it deletes what it copied.
+  a pour it did not carry on the board: it deletes what it copied, and the
+  Messages panel says how many Net Blanket pours stayed and why
+  (`pcb-cut-kept-blanket-pours`, #3575).
 - **Missing layers.** A paste or duplicate is refused whole when the copy
   holds an item (an area, string, drawing, free arc, free pad, dimension,
   track or via) on a copper layer the board does not have; the Messages

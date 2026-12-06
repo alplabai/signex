@@ -39,7 +39,7 @@ fn track(n: u128, net: u32, a: (f64, f64), b: (f64, f64)) -> Segment {
 /// Nets GND, VCC, SIG and AUX on the Standard setup (0.15 mm clearance):
 /// GND and VCC 0.1 mm apart (a clearance), AUX over GND (a short), SIG
 /// 0.6 mm from VCC (clean).
-fn sample_board() -> PcbBoard {
+pub(super) fn sample_board() -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();

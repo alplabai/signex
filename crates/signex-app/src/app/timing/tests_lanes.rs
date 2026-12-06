@@ -1,12 +1,14 @@
 //! #3522 W6, mockup #m231 "Lanes and nets": a lane's net as Properties
 //! shows it (auto, bound, ambiguous, stale), binding by a pick, Keep for
 //! <new name> and `bind_timing_lane`, each one undo step, and
-//! `query_timing_diagrams`.
+//! `query_timing_diagrams`; no lanes anywhere while the source does not
+//! read, and Esc on the open Template ▾ list (#3575 items 8 and 10).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::widget::text_editor::{Action, Edit};
+use signex_erc::RuleKind;
 use signex_net::LaneHow;
 use signex_types::schematic::{
     Label, LabelType, LaneBinding, Point, SchDrawing, SchTimingDiagram, SchematicSheet,
@@ -19,7 +21,8 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::panels::{AnnotationPanelMsg, PanelMsg, TimingLanesView};
+use crate::panels::{AnnotationPanelMsg, PanelKind, PanelMsg, TimingLanesView};
+use crate::task_driver::TaskDriver;
 
 const LANES: &str = r#"{ signal: [
   { name: "clk", wave: "p..." },
@@ -37,8 +40,9 @@ fn label(text: &str) -> Label {
     Label::new(text, Point::new(0.0, 0.0), LabelType::Net)
 }
 
-/// One sheet: nets CLK, HOLD_N and Hold_N, and the diagram, its lane DQ2
-/// (index 3, after a spacer) bound as DATA2 to D2.
+/// One sheet: nets CLK, HOLD_N, Hold_N, D2 and WP, and the diagram, its
+/// lane DQ2 (index 3, after a spacer) bound as DATA2 to D2. A binding to a
+/// net the design lacks is unmatched (#3575), so D2 and WP are labelled.
 fn app_in(dir: &Path) -> (Signex, PathBuf) {
     let (mut app, _task) = Signex::new();
     let mut diagram = SchTimingDiagram::new(
@@ -55,7 +59,13 @@ fn app_in(dir: &Path) -> (Signex, PathBuf) {
     });
     let sheet = SchematicSheet {
         paper_size: "A4".into(),
-        labels: vec![label("CLK"), label("HOLD_N"), label("Hold_N")],
+        labels: vec![
+            label("CLK"),
+            label("HOLD_N"),
+            label("Hold_N"),
+            label("D2"),
+            label("WP"),
+        ],
         drawings: vec![SchDrawing::TimingDiagram(diagram)],
         ..Default::default()
     };
@@ -103,7 +113,7 @@ fn undo(app: &mut Signex) {
     let _ = app.update(Message::Edit(EditMsg::Undo));
 }
 
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands");
     if let Some((outcome, _task)) = app.run_query(&command, &args) {
@@ -112,7 +122,7 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     app.run_operands_settled(&command, &args).0
 }
 
-fn answered(outcome: CommandOutcome) -> serde_json::Value {
+pub(super) fn answered(outcome: CommandOutcome) -> serde_json::Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
@@ -257,6 +267,51 @@ fn bind_timing_lane_headless_binds_and_unbinds_in_one_step_each() {
     assert!(is_refused, "{refused:?}");
 }
 
+/// #3575: a net no sheet of the design names is refused, saying which;
+/// nothing is bound and no undo step is made.
+#[test]
+fn bind_timing_lane_refuses_a_net_the_design_lacks() {
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    let document = format!("document={}", path.display());
+    let uuid = format!("id={}", diagram_id());
+    let before = bindings(&app);
+    let revision = |app: &Signex| {
+        app.document_state
+            .active_engine()
+            .expect("engine")
+            .revision()
+    };
+    let at = revision(&app);
+
+    let operands = [document.as_str(), uuid.as_str(), "lane=0", "net=NOPE"];
+    let refused = run(&mut app, "bind_timing_lane", &operands);
+    let CommandOutcome::Disabled { reason } = &refused else {
+        panic!("not refused: {refused:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.contains("NOPE"), "{reason}");
+    assert!(reason.contains("is not a net of this design"), "{reason}");
+    assert_eq!(bindings(&app), before);
+    assert_eq!(revision(&app), at, "no undo step");
+
+    // A net of the design binds; a lane the diagram lacks is still refused
+    // for the lane, with a known net.
+    let operands = [document.as_str(), uuid.as_str(), "lane=0", "net=CLK"];
+    let answer = answered(run(&mut app, "bind_timing_lane", &operands));
+    assert_eq!(answer["changed"], true);
+    let operands = [document.as_str(), uuid.as_str(), "lane=9", "net=CLK"];
+    let refused = run(&mut app, "bind_timing_lane", &operands);
+    let CommandOutcome::Disabled { reason } = &refused else {
+        panic!("not refused: {refused:?}");
+    };
+    assert!(
+        !reason.render_en_us().contains("is not a net"),
+        "{refused:?}"
+    );
+}
+
 #[test]
 fn query_timing_diagrams_answers_each_lane_with_its_net_and_how() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -283,4 +338,91 @@ fn query_timing_diagrams_answers_each_lane_with_its_net_and_how() {
     let dq2 = lanes.iter().find(|l| l["name"] == "DQ2").expect("DQ2");
     assert_eq!(dq2["stale_as"], "DATA2");
     assert_eq!(dq2["index"], 3, "spacers count");
+}
+
+/// #3575 item 8: Esc closes the open Template ▾ list first and goes no
+/// further, so the diagram stays selected.
+#[test]
+fn esc_closes_the_template_list_before_the_canvas() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _path) = app_in(dir.path());
+    app.ui_state.first_run_tour_open = false;
+    app.document_view.dock.show_panel(PanelKind::Properties);
+    panel(&mut app, TimingPanelMsg::TemplateToggled);
+    let is_open = |app: &Signex| app.document_view.panel_ctx.annotation.timing.template_open;
+    assert!(is_open(&app));
+    assert!(
+        app.timing_template_escape().is_some(),
+        "the list claims Esc"
+    );
+
+    let esc = crate::app::InputMsg::EscapePressed { window: None };
+    let _ = app.update(Message::Input(esc));
+    assert!(!is_open(&app), "Esc closed the list");
+    let selected = &app.interaction_state.active_canvas().selected;
+    assert_eq!(selected.len(), 1, "the diagram stays selected");
+    assert!(
+        app.timing_template_escape().is_none(),
+        "the next Esc goes on"
+    );
+}
+
+/// Run every task `app` owes, the drawings included.
+fn settle(app: &mut Signex) {
+    let task = app.update(Message::noop());
+    TaskDriver::new()
+        .settle(app, task)
+        .expect("the tasks settle");
+}
+
+/// The `timing_lane_unmatched` findings ERC raises on the sheet at `path`.
+fn erc_lanes(app: &Signex, path: &Path) -> usize {
+    let engine = app.document_state.engines.get(path).expect("engine");
+    let found = signex_erc::run(engine.document());
+    (found.iter())
+        .filter(|v| v.rule == RuleKind::TimingLaneUnmatched)
+        .count()
+}
+
+/// #3575 item 10: a stored source that does not read has no lanes
+/// anywhere, though the canvas still shows its last good drawing greyed.
+/// Properties marks the error and lists none, as ERC, the query and
+/// `bind_timing_lane` see none.
+#[test]
+fn a_source_that_does_not_read_has_no_lanes_anywhere() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    settle(&mut app);
+    assert!(app.shown_timing_drawing(&path, diagram_id()).is_some());
+    assert_eq!(lanes_view(&mut app).rows.len(), 4, "lanes while it reads");
+    assert!(erc_lanes(&app, &path) > 0, "WP_N matches no net");
+
+    let broken = r#"{ signal: [ { name: "clk" "#;
+    panel(&mut app, TimingPanelMsg::SourceActed(Action::SelectAll));
+    let paste = Edit::Paste(Arc::new(broken.to_string()));
+    panel(&mut app, TimingPanelMsg::SourceActed(Action::Edit(paste)));
+    panel(&mut app, TimingPanelMsg::SourceCommitted);
+    settle(&mut app);
+    assert_eq!(diagram(&app).source, broken);
+    let shown = app.shown_timing_drawing(&path, diagram_id());
+    assert!(shown.is_some(), "the canvas keeps the last good drawing");
+
+    let view = lanes_view(&mut app);
+    assert!(view.rows.is_empty(), "Properties lists no lanes");
+    let timing = &app.document_view.panel_ctx.annotation.timing;
+    let facts = &timing.source.as_ref().expect("the field").facts;
+    assert!(facts.error.is_some(), "Properties marks the error");
+
+    assert_eq!(erc_lanes(&app, &path), 0, "ERC reads no lanes");
+
+    let document = format!("document={}", path.display());
+    let answer = answered(run(&mut app, "query_timing_diagrams", &[&document]));
+    let d = &answer["diagrams"][0];
+    assert!(!d["error"].is_null(), "the query names the error");
+    assert_eq!(d["lanes"].as_array().map(Vec::len), Some(0));
+
+    let uuid = format!("id={}", diagram_id());
+    let refused = run(&mut app, "bind_timing_lane", &[&document, &uuid, "lane=4"]);
+    let is_refused = matches!(refused, CommandOutcome::Disabled { .. });
+    assert!(is_refused, "{refused:?}");
 }

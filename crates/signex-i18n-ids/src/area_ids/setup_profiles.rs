@@ -95,4 +95,13 @@ define_ids! {
     SETUP_TEMPLATE_SHEET_OPENED = "setup-template-sheet-opened";
     SETUP_TEMPLATE_SHEET_TAKEN = "setup-template-sheet-taken";
     SETUP_TEMPLATE_SHEET_FAILED = "setup-template-sheet-failed";
+    // Why a template is refused while it is read or put on a new project
+    // (#3575 item 16).
+    SETUP_TEMPLATE_NO_SHEET = "setup-template-no-sheet";
+    SETUP_TEMPLATE_NO_PROJECT = "setup-template-no-project";
+    SETUP_TEMPLATE_NOT_INSIDE = "setup-template-not-inside";
+    SETUP_TEMPLATE_LISTED_MISSING = "setup-template-listed-missing";
+    SETUP_TEMPLATE_NO_FOLDER = "setup-template-no-folder";
+    SETUP_TEMPLATE_NOT_WRITTEN = "setup-template-not-written";
+    SETUP_TEMPLATE_SHEET_NAMED_AS_ROOT = "setup-template-sheet-named-as-root";
 }

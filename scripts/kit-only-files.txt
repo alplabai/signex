@@ -75,6 +75,7 @@ crates/signex-app/src/app/view/dialogs/workspace_layouts/save.rs
 crates/signex-app/src/app/view/modals.rs
 crates/signex-app/src/app/view/net_color/mod.rs
 crates/signex-app/src/app/view/net_color/palette.rs
+crates/signex-app/src/app/view/overlay_id.rs
 crates/signex-app/src/app/view/overlays/net_hover.rs
 crates/signex-app/src/app/view/overlays/notebook_origin.rs
 crates/signex-app/src/app/view/overlays/palette/dropdown.rs

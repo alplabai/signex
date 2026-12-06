@@ -715,6 +715,13 @@ pcb-pocket-depth-unplaced = Pocket { $id }: the layer stack does not give every 
 # Paste, Paste Special or Duplicate ($command) of a copy holding an item on a
 # copper layer ($layer) the board does not have (#3508): nothing is pasted.
 pcb-paste-layer-missing = { $command }: nothing was pasted. The copy holds an item on { $layer }, which this board does not have. Add the layer in the Layer Stack, or leave that item out of the copy.
+# A Cut whose selection held pours that may follow a Net Blanket ($count of
+# them, #3575): they are not copied, so the Cut leaves them on the board.
+pcb-cut-kept-blanket-pours = Cut: { $count ->
+    [one] 1 Net Blanket pour stays
+   *[other] { $count } Net Blanket pours stay
+} on the board. Update PCB keeps one pour per Net Blanket, so a pour that follows one is not copied or cut.
+
 # A paste ($command) left out $count dimensions of a kind this build does
 # not know (copied from a board of a later build): on this board they would
 # make every save fail.
