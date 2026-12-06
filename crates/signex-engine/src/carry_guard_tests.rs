@@ -587,6 +587,8 @@ fn every_contact_plain_commits_the_plain_move() {
     let mut checked = 0;
     for seed in [0x5EED_0963, 0xC0FFEE, 0xBADC_AB1E, 0x1234_5678] {
         let mut rng = Lcg(seed);
+        // #3617: the known over-refusal, let through and counted.
+        let mut over_refused = 0;
         for index in 0..500 {
             let Some(case) = random_case(&mut rng) else {
                 continue;
@@ -616,10 +618,9 @@ fn every_contact_plain_commits_the_plain_move() {
                 let moved: Vec<SelectedItem> =
                     case.moves.iter().map(|(item, _, _)| *item).collect();
                 let moved_tips = crate::moved_pin_tips(&case.sheet, &moved);
-                if let Err(why) =
-                    check_refusals_known(&case.sheet, plain.document(), &moved_tips, &notices)
-                {
-                    panic!("seed {seed:#x} case {index}: {why}");
+                match check_refusals_known(&case.sheet, plain.document(), &moved_tips, &notices) {
+                    Ok(n) => over_refused += n,
+                    Err(why) => panic!("seed {seed:#x} case {index}: {why}"),
                 }
                 assert_eq!(
                     shape(kept.document()),
@@ -668,6 +669,7 @@ fn every_contact_plain_commits_the_plain_move() {
             }
             checked += 1;
         }
+        eprintln!("seed {seed:#x}: {over_refused} refusals over-refused (#3617)");
     }
     assert!(checked > 1000, "only {checked} cases");
 }

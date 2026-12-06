@@ -1538,8 +1538,18 @@ impl RunCounts {
 fn random_rubber_band_moves_never_change_the_netlist() {
     let mut total = RunCounts::default();
     for seed in [0x5EED_0963, 0xC0FFEE, 0xBADC_AB1E, 0x1234_5678] {
-        total.add(&property_run(seed, 2000));
+        let run = property_run(seed, 2000);
+        // #3617: the known over-refusal, let through and counted.
+        eprintln!(
+            "seed {seed:#x}: {} refusals over-refused (#3617)",
+            run.over_refused
+        );
+        total.add(&run);
     }
+    eprintln!(
+        "over-refused in all seeds: {} refusals (#3617)",
+        total.over_refused
+    );
     // Under `RUBBER_BAND_ALL` every failing case, one line each.
     let failures = COLLECTED.with(|all| std::mem::take(&mut *all.borrow_mut()));
     assert!(
