@@ -23,12 +23,17 @@ use crate::app::projector::RefreshScope;
 impl Signex {
     /// Run `command` on the engine of the sheet at `path`, as one undo step.
     /// `Ok(true)` when the sheet changed, `Ok(false)` when the command found
-    /// nothing to change; `Err` carries the reason it was refused.
+    /// nothing to change; `Err` carries the reason it was refused. A sheet
+    /// shown as a channel tab is refused, as the window's own edits are
+    /// (decided by Caner 2026-12-06, #2737, following #1279).
     pub(crate) fn execute_on_sheet(
         &mut self,
         path: &Path,
         command: signex_engine::Command,
     ) -> Result<bool, String> {
+        if let Some(reason) = self.refuse_if_channel_view_at(path) {
+            return Err(reason);
+        }
         if let Some(reason) = self.refuse_if_leased(path, crate::extension::EditKind::Edit) {
             return Err(reason);
         }

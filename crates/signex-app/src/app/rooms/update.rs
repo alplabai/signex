@@ -204,10 +204,9 @@ impl Signex {
     /// A room drawn by hand on `board`: the next free `Room N` name and the
     /// palette colour after the rooms it has.
     fn new_drawn_room(&self, board: &PcbBoard, id: Uuid, outline: RoomOutline) -> Room {
-        let prefix = t!(self.ui_state.i18n, ids::ROOMS_DEFAULT_NAME).into_string();
         Room::drawn(
             id,
-            next_room_name(&board.rooms, &prefix),
+            next_room_name(&board.rooms, signex_types::pcb::room::PLACED_ROOM_PREFIX),
             palette_colour(board.rooms.len()),
             outline,
         )

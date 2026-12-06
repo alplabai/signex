@@ -115,7 +115,7 @@ by Caner on 2026-11-27). Four modes:
 | Mode | Edits in a document (in memory, one undo step each) | Writes to disk (save, export, library writes, removals) | Reads and queries |
 |---|---|---|---|
 | Plan | refused | refused | allowed |
-| Manual (the default) | each call asks the person | each call asks | allowed |
+| Manual (the default) | each call asks the person, with "Allow for this session" | each call asks, with "Allow for this session" | allowed |
 | Auto-edit | allowed | asks, with "Allow for this session" | allowed |
 | Full auto | allowed | allowed, inside the project | allowed |
 
@@ -124,8 +124,12 @@ by Caner on 2026-11-27). Four modes:
   the person's `prefs.json` (`agent_permission_modes`, the project file's
   path to the mode name), never in the project, which may be shared through
   git. A project with no entry is Manual. Under it, "Connected agents" lists
-  each connection (its client name, or its pid) with a mode of its own for
-  as long as it lasts; Project follows the project's mode. The name is the
+  each client process (its client name, or its pid) with a mode of its own
+  for as long as one of its connections lasts; Project follows the
+  project's mode. The listener has no connection id, so a mode and the
+  session allowances ("Allow for this session") belong to the client
+  process: every connection of one process shares them, and they end when
+  its last connection closes (a mode per connection is #3607). The name is the
   one the client process gave on its first request (none if it gave none),
   kept until its connections close: a later name, or a request with none,
   stays on the same row and mode (#3301). Nothing an agent sends changes
@@ -142,10 +146,15 @@ by Caner on 2026-11-27). Four modes:
   --mode` run sends its own); the app applies the stricter of it and the
   person's, so a client can only lower its rights. Plan's refusal names the
   mode and is an access event.
-- **Asking.** A request the mode asks about waits with nothing changed. The
-  window shows one line above the status bar, "Agent <client> wants to
-  <command> <document>", with Allow, Allow for this session and Deny, and
-  Messages says the same once. It is never a dialog and never takes the
+- **Asking.** A request the mode asks about waits with nothing changed.
+  Every open window (the main window and each undocked one, since an agent
+  may act on an undocked board) shows the same line above its status bar,
+  "Agent <client> wants to <command> <document>", with Allow, Allow for
+  this session and Deny, and Messages says the same once. An answer in any
+  window answers it, and the line goes from every window. After an answer
+  the next request's buttons are greyed and take no click for 400 ms, so
+  the second click of a double-click on Allow does not answer it (decided
+  by Caner 2026-12-06, #3320). It is never a dialog and never takes the
   person's focus; later requests queue behind it ("+N waiting"). It paints
   above every open dialog (Preferences included), so it can be answered
   while one is up; only a blocking card (an error notice, Print Preview)
@@ -154,11 +163,12 @@ by Caner on 2026-11-27). Four modes:
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
   still open, its `if_revision`); Allow for this session also lets the
-  connection's next requests of the same class (edit, or write) run unasked
-  until it closes; Deny refuses it ("The person denied ..."). A request
-  nobody answers is refused after 60 s ("No answer from the person within
-  60 s"), and one whose connection closes is refused then; a closed
-  connection's session allowances and its own mode go with it.
+  client process's next requests of the same class (edit, or write) run
+  unasked until its last connection closes; Deny refuses it ("The person
+  denied ..."). A request nobody answers is refused after 60 s ("No answer
+  from the person within 60 s"), and one whose connection closes is refused
+  then; when a process's last connection closes, its session allowances and
+  its own mode go with it.
 - **Journal.** Each ask, answer, timeout and mode change is a line of the
   project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
   `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the

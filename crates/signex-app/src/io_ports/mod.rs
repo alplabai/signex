@@ -16,6 +16,7 @@ mod recycle_bin;
 pub(crate) mod worker;
 
 pub use clock::Clock;
+pub(crate) use clock::sleep;
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]
