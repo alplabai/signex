@@ -106,14 +106,23 @@ fn body<'a>(
 }
 
 /// The words left of the footer buttons: what Generate would write, that
-/// it is writing, or when it last wrote.
+/// it is writing (how far its STEP model is, or that it is stopping), or
+/// when it last wrote.
 fn footer_caption(
     state: &FabOutputsState,
     ticked: &FabOutputKinds,
     i18n: &I18n,
 ) -> Option<signex_i18n::Localized> {
     if state.writing.is_some() {
-        return Some(t!(i18n, ids::FAB_OUTPUTS_WRITING));
+        if state.stopping {
+            return Some(t!(i18n, ids::FAB_OUTPUTS_STOPPING));
+        }
+        return Some(match state.step_percent {
+            Some(percent) => {
+                t!(i18n, ids::FAB_OUTPUTS_WRITING_STEP, "percent" => usize::from(percent))
+            }
+            None => t!(i18n, ids::FAB_OUTPUTS_WRITING),
+        });
     }
     match &state.outcome {
         None => Some(t!(i18n, ids::FAB_OUTPUTS_SELECTED, "count" => ticked_count(ticked))),
@@ -125,8 +134,9 @@ fn footer_caption(
     }
 }
 
-/// `spec` with the footer: before a run, Cancel and Generate; after one (the
-/// footer rule of the output dialogs), Generate again and Close.
+/// `spec` with the footer: before a run, Cancel and Generate; while one
+/// runs, Stop (greyed once asked) and Generate greyed (#2498); after one
+/// (the footer rule of the output dialogs), Generate again and Close.
 fn with_footer<'a>(
     mut spec: ModalSpec<'a, Message>,
     state: &FabOutputsState,
@@ -137,7 +147,18 @@ fn with_footer<'a>(
     let generate = state
         .can_generate(ticked)
         .then(|| fo(FabOutputsMsg::GenerateRequested));
-    let actions = if state.has_run() {
+    let actions = if state.writing.is_some() {
+        let stop =
+            (state.stop.is_some() && !state.stopping).then(|| fo(FabOutputsMsg::StopRequested));
+        vec![
+            kit::footer_action(FooterKind::Cancel, t!(i18n, ids::FAB_OUTPUTS_STOP), stop),
+            kit::footer_action(
+                FooterKind::Primary,
+                t!(i18n, ids::FAB_OUTPUTS_GENERATE),
+                generate,
+            ),
+        ]
+    } else if state.has_run() {
         vec![
             kit::footer_action(
                 FooterKind::Secondary,
