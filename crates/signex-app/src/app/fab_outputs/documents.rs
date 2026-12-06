@@ -22,7 +22,8 @@ pub(crate) struct DocumentsJob {
     /// `None` makes none.
     pub pdf: Option<(BoardPrintOptions, BoardPrintText)>,
     pub svg: bool,
-    /// What the STEP model is made from; `None` makes none.
+    /// What the STEP model is made from, with whatever watches it
+    /// ([`StepContext::watched_by`]); `None` makes none.
     pub step: Option<StepContext>,
     /// The footprints the assembly drawings cross out (#3376), by uuid.
     pub not_fitted: HashSet<Uuid>,

@@ -66,6 +66,7 @@ fn problem_message(problem: &FabProblem) -> (MessageId, Option<String>) {
         FabProblem::PanelRefused(why) => (ids::FAB_OUTPUTS_PANEL_REFUSED, Some(why.clone())),
         FabProblem::AssemblyRefused(why) => (ids::FAB_OUTPUTS_ASSEMBLY_REFUSED, Some(why.clone())),
         FabProblem::StepRefused(why) => (ids::FAB_OUTPUTS_STEP_REFUSED, Some(why.clone())),
+        FabProblem::Stopped => (ids::FAB_OUTPUTS_STOPPED, None),
     };
     (id, why)
 }

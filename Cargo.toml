@@ -277,6 +277,10 @@ wgpu-core-deps-windows-linux-android = { git = "https://github.com/alplabai/wgpu
 wgpu-hal = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
 wgpu-naga-bridge = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
 wgpu-types = { git = "https://github.com/alplabai/wgpu.git", rev = "e738655e169b416fb53c31e3ceb9581d1a63035e" }
+# Signex fork of solidcore: 1.0.1 plus the planar-face index that speeds up the board body
+# build with many drilled holes (#2498), offered upstream. Pinned by rev, not branch:
+# a branch can move. Back to the crates.io release once upstream ships it.
+solidcore = { git = "https://github.com/alplabai/solidcore", rev = "ed9798b679d1a610d9b9a0d7f5f67731fc4e00e8" }
 
 # Local release builds keep cargo's parallel codegen defaults; shipped binaries
 # get lto = "thin" + codegen-units = 1 from env in .github/workflows/release.yml.
