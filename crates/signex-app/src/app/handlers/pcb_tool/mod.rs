@@ -33,6 +33,9 @@ mod area;
 mod bus_order;
 mod form;
 mod free;
+mod free_dimension_angular;
+mod free_dimension_circle;
+mod free_dimension_listed;
 mod free_form;
 mod graphic;
 mod graphic_copper;
@@ -76,6 +79,8 @@ mod end_cap_tests;
 mod form_tests;
 #[cfg(test)]
 mod frame_text_tests;
+#[cfg(test)]
+mod free_dimension_kinds_tests;
 #[cfg(test)]
 mod free_tests;
 #[cfg(test)]
@@ -261,8 +266,9 @@ impl Signex {
 
     /// Esc or a right-click: undo the edits of a pause and go on placing,
     /// else drop the shape being drawn (a route lands on the board as one
-    /// step, or stays drawn once when it no longer fits), or end the tool
-    /// when none is. Whether a tool took it.
+    /// step, or stays drawn once when it no longer fits; a baseline, datum
+    /// or leader dimension with enough clicks is placed, #2906), or end the
+    /// tool when none is. Whether a tool took it.
     pub(crate) fn step_back_board_tool(&mut self) -> bool {
         if self.revert_board_tool_pause() {
             return true;
@@ -272,7 +278,7 @@ impl Signex {
         };
         if session.points.is_empty() {
             self.end_board_tool();
-        } else {
+        } else if !self.finish_listed_dimension() {
             self.end_route_shape();
         }
         self.sync_route_ratsnest();

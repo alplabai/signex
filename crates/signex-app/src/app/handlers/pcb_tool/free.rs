@@ -5,7 +5,10 @@
 //!   (`cycle_arc_mode`); a copper arc takes the net under its start;
 //! - Dimension: two clicks for the points it measures, a third for where
 //!   its line stands, aligned, across or up by its kind; a radial one
-//!   (#2507) is one click on the arc or circle it measures.
+//!   (#2507), a diameter or a centre mark (#2906) is one click on the arc
+//!   or circle it measures (`free_dimension_circle`); angular, baseline,
+//!   datum and leader take their own clicks (`free_dimension_angular`,
+//!   `free_dimension_listed`).
 //!
 //! What each places follows the values set in Properties (#2393,
 //! `BoardToolDefaults`).
@@ -105,9 +108,10 @@ impl BoardToolDefaults {
     }
 
     /// The dimension of `kind` the Dimension tool places from `start` to
-    /// `end`, its line through `through` (#2507; `None` for a radial one,
-    /// see [`Self::radial_dimension`]): the PCB defaults of Preferences
-    /// (#2868), then the values set in the tool's form.
+    /// `end`, its line through `through` (#2507; `None` for a kind on a
+    /// circle, see [`Self::circle_dimension`], and an angular one): the PCB
+    /// defaults of Preferences (#2868), then the values set in the tool's
+    /// form.
     pub fn dimension(
         &self,
         kind: DimensionKind,
@@ -120,24 +124,26 @@ impl BoardToolDefaults {
         Some(self.styled_dimension(base, dimension))
     }
 
-    /// The radial dimension the Radial Dimension tool places on the arc or
-    /// circle of `board` nearest `at` (#2507), styled as
-    /// [`Self::dimension`] styles one; `None` with no arc or circle there.
-    pub fn radial_dimension(
+    /// The dimension of `kind` (radial, #2507; diameter or centre mark,
+    /// #2906) its tool places on the arc or circle of `board` nearest `at`,
+    /// styled as [`Self::dimension`] styles one; `None` for another kind or
+    /// with no arc or circle there.
+    pub fn circle_dimension(
         &self,
+        kind: DimensionKind,
         board: &PcbBoard,
         base: &DimensionDefaults,
         id: Uuid,
         at: Point,
         layer: PcbLayer,
     ) -> Option<LinearDimension> {
-        let dimension = draw::new_radial_dimension(board, id, at, layer)?;
+        let dimension = draw::new_circle_dimension(kind, board, id, at, layer)?;
         Some(self.styled_dimension(base, dimension))
     }
 
     /// `dimension` with the PCB defaults of `base`, then the values set in
     /// the tool's form.
-    fn styled_dimension(
+    pub(super) fn styled_dimension(
         &self,
         base: &DimensionDefaults,
         dimension: LinearDimension,
@@ -160,7 +166,7 @@ impl BoardToolDefaults {
 
 impl Signex {
     /// The layer the board in view has active.
-    fn active_board_layer(&self) -> Option<PcbLayer> {
+    pub(super) fn active_board_layer(&self) -> Option<PcbLayer> {
         let path = self.active_tab_path()?;
         Some(self.pcb_layer_view(&path).active())
     }
@@ -204,12 +210,24 @@ impl Signex {
     }
 
     /// A click of the Dimension tool of `kind` at `at`: a measured point, or
-    /// where the line stands, which places it; for a radial one (#2507),
-    /// the arc or circle it measures, which places it.
+    /// where the line stands, which places it; for a kind on a circle
+    /// (#2507, #2906), the arc or circle it measures, which places it; the
+    /// other #2906 kinds take their own clicks.
     pub(super) fn dimension_clicked(&mut self, kind: DimensionKind, at: Point) {
-        if kind == DimensionKind::Radial {
-            self.radial_dimension_clicked(at);
-            return;
+        match kind {
+            DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
+                self.circle_dimension_clicked(kind, at);
+                return;
+            }
+            DimensionKind::Angular => {
+                self.angular_dimension_clicked(at);
+                return;
+            }
+            DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
+                self.listed_dimension_clicked(at);
+                return;
+            }
+            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {}
         }
         let Some(clicks) = self.next_clicks(at, 3) else {
             return;
@@ -229,25 +247,8 @@ impl Signex {
         }
     }
 
-    /// A Radial Dimension click at `at`: a radial dimension on the arc or
-    /// circle there, or a note that there is none.
-    fn radial_dimension_clicked(&mut self, at: Point) {
-        let (Some(board), Some(layer)) = (self.active_pcb(), self.active_board_layer()) else {
-            return;
-        };
-        let base = self.tool_dimension_defaults();
-        let defaults = &self.interaction_state.pcb_tool_defaults;
-        match defaults.radial_dimension(board, &base, Uuid::now_v7(), at, layer) {
-            Some(dimension) => self.place_dimension(DimensionKind::Radial, dimension),
-            None => {
-                let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_RADIAL_DIMENSION);
-                crate::diagnostics::log_warning(note.into_string());
-            }
-        }
-    }
-
     /// Place `dimension` as one undo step named for its kind's tool.
-    fn place_dimension(&mut self, kind: DimensionKind, dimension: LinearDimension) {
+    pub(super) fn place_dimension(&mut self, kind: DimensionKind, dimension: LinearDimension) {
         let tool = BoardPlaceTool::Dimension(kind);
         let name = t!(self.ui_state.i18n, tool.name()).into_string();
         let command = draw::place_item(BoardItem::Dimension(dimension));
@@ -303,35 +304,44 @@ impl Signex {
                     None => {}
                 }
             }
-            // #2507: the radial dimension on the arc or circle under the
-            // pointer.
-            BoardPlaceTool::Dimension(DimensionKind::Radial) => {
-                let base = self.dimension_defaults_for(&session.path);
-                preview.free.dimensions.extend(defaults.radial_dimension(
-                    board,
-                    &base,
-                    Uuid::nil(),
-                    cursor,
-                    layer,
-                ));
-            }
             BoardPlaceTool::Dimension(kind) => {
-                // Before the second point the line lies on the measured one.
-                let through = clicks.get(2).copied().unwrap_or(clicks[0]);
-                let Some(&end) = clicks.get(1) else {
-                    return;
-                };
-                let points = (clicks[0], end, through);
                 let base = self.dimension_defaults_for(&session.path);
-                preview.free.dimensions.extend(defaults.dimension(
-                    kind,
-                    &base,
-                    Uuid::nil(),
-                    points,
-                    layer,
-                ));
+                let next = self.dimension_preview(kind, &base, board, &clicks, layer);
+                preview.free.dimensions.extend(next);
             }
             _ => {}
+        }
+    }
+
+    /// The dimension of `kind` the next click of its tool places, `clicks`
+    /// the points placed so far and the pointer last: on the arc or circle
+    /// under the pointer for a kind on a circle (#2507, #2906); the other
+    /// #2906 kinds as their own modules preview them; else, before the
+    /// second point, nothing, and before the third, the line lies on the
+    /// measured one.
+    fn dimension_preview(
+        &self,
+        kind: DimensionKind,
+        base: &DimensionDefaults,
+        board: &PcbBoard,
+        clicks: &[Point],
+        layer: PcbLayer,
+    ) -> Option<LinearDimension> {
+        let defaults = &self.interaction_state.pcb_tool_defaults;
+        let cursor = *clicks.last()?;
+        match kind {
+            DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
+                defaults.circle_dimension(kind, board, base, Uuid::nil(), cursor, layer)
+            }
+            DimensionKind::Angular => defaults.angular_preview(board, base, clicks, layer),
+            DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
+                defaults.listed_dimension(kind, base, Uuid::nil(), clicks, layer)
+            }
+            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
+                let through = clicks.get(2).copied().unwrap_or(clicks[0]);
+                let points = (clicks[0], *clicks.get(1)?, through);
+                defaults.dimension(kind, base, Uuid::nil(), points, layer)
+            }
         }
     }
 
@@ -404,8 +414,9 @@ impl Signex {
 
     /// The dimension the Dimension tool places next, for its form: a
     /// stand-in of the armed kind 10 mm long at the pointer with the tool's
-    /// values; for Radial (#2507) the one on the arc or circle under the
-    /// pointer when there is one.
+    /// values; for a kind on a circle (radial #2507, diameter and centre
+    /// mark #2906) the one on the arc or circle under the pointer when
+    /// there is one.
     pub(crate) fn next_board_dimension(&self) -> Option<LinearDimension> {
         let at = self.board_tool_cursor();
         let layer = self.active_board_layer()?;
@@ -415,10 +426,13 @@ impl Signex {
             .unwrap_or_default();
         let base = self.tool_dimension_defaults();
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        let on_circle = (kind == DimensionKind::Radial)
+        let on_circle = kind
+            .measures_circle()
             .then(|| self.active_pcb())
             .flatten()
-            .and_then(|board| defaults.radial_dimension(board, &base, Uuid::nil(), at, layer));
+            .and_then(|board| {
+                defaults.circle_dimension(kind, board, &base, Uuid::nil(), at, layer)
+            });
         if on_circle.is_some() {
             return on_circle;
         }
@@ -440,7 +454,7 @@ impl Signex {
 
     /// [`Self::dimension_defaults_for`] the board the Dimension tool is
     /// armed on, else the board in view.
-    fn tool_dimension_defaults(&self) -> DimensionDefaults {
+    pub(super) fn tool_dimension_defaults(&self) -> DimensionDefaults {
         let board = self
             .own_board_tool()
             .map(|session| session.path.clone())
