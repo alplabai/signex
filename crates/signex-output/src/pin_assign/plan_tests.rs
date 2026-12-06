@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use signex_types::schematic::symbol_geometry::pin_tips;
+use signex_types::schematic::pin_tips;
 use signex_types::schematic::{
     Label, LabelType, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, SchematicSheet,
     Symbol, Wire,

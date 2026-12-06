@@ -24,7 +24,7 @@
 use std::path::Path;
 
 use signex_net::{net_signatures_at, pt_key};
-use signex_types::schematic::symbol_geometry::pin_tips;
+use signex_types::schematic::pin_tips;
 use signex_types::schematic::{LibPin, Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
