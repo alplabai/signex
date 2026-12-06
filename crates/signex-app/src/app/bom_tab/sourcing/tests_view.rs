@@ -143,6 +143,14 @@ fn the_sourcing_pane_shows_the_line_its_rule_and_the_cells_texts() {
             t.iter().map(|t| &t.text).collect::<Vec<_>>()
         );
     }
+    // The line's 2 % sits in the overage box (a text field, so not a laid-out
+    // text); the box shows the line's own percentage.
+    let line = tab(&app, id)
+        .model()
+        .and_then(|model| model.lines.iter().find(|line| line.id == LINE_1))
+        .expect("line 1");
+    assert_eq!(crate::bom_overage::percent_text(line.overage), "2");
+    assert!(!line.overage_is_override, "the tag says project");
     // A part a distributor does not carry is a dash and "not carried".
     assert!(has(&t, "not carried"));
 }
