@@ -85,6 +85,7 @@ fn facts(half: bool) -> RoutePageFacts {
             style_name: "Thru 1:2".into(),
             depth_mm: 0.15,
             stack_mm: 1.6,
+            protection: Some(Default::default()),
         },
         modes: RouteMode::ALL
             .into_iter()
@@ -115,6 +116,42 @@ fn facts(half: bool) -> RoutePageFacts {
         }],
         folded: Vec::new(),
     }
+}
+
+/// #3618: the side view draws the via style's protection per face: a
+/// style tented on top closes the top mask over the via and opens the
+/// bottom one round the ring.
+#[test]
+fn the_side_view_draws_the_styles_tenting_per_face() {
+    use signex_types::pcb_via_protection::ViaProtection;
+    use signex_widgets::property_illustration::Primitive;
+    let ctx = context(ThemeId::GraphiteLight);
+    let mut f = facts(false);
+    f.section.protection = Some(ViaProtection {
+        tented_top: true,
+        ..ViaProtection::default()
+    });
+    let spec = super::preview::side_spec(&ctx, &f);
+    assert_eq!(spec.protection.map(|p| p.protection.tented_top), Some(true));
+    let g = crate::kit::section_geometry(&spec);
+    let (vx, first, last) = (g.via_x[0], g.rows_y[0], g.rows_y[1]);
+    let masks: Vec<(f32, f32, f32)> = crate::kit::route_drawing::via_section_illustration(&spec)
+        .visible_parts()
+        .filter_map(|p| match &p.primitive {
+            Primitive::Line { from, to } if from.y == to.y && (from.y < first || from.y > last) => {
+                Some((from.y, from.x, to.x))
+            }
+            _ => None,
+        })
+        .collect();
+    let crosses = |top: bool| {
+        masks
+            .iter()
+            .any(|&(y, a, b)| (y < first) == top && a < vx && b > vx)
+    };
+    assert!(crosses(true), "the top is tented: {masks:?}");
+    assert!(!crosses(false), "the bottom opens: {masks:?}");
+    assert!(masks.iter().any(|m| m.0 > last), "the bottom mask is drawn");
 }
 
 /// The header names the page, the net and the layer; the sections follow

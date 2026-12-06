@@ -29,6 +29,7 @@ fn spec(span: (usize, usize), diameter: f64, hole: f64) -> ViaSectionSpec {
         span,
         bare_rows: Vec::new(),
         bare_label: None,
+        protection: None,
         diameter_mm: diameter,
         hole_mm: hole,
         is_micro: false,

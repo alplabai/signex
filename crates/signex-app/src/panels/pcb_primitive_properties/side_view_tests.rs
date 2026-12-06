@@ -41,6 +41,7 @@ fn sizes() -> SideSizes {
         hole_mm: 0.3,
         is_pad: false,
         name: Some("Thru 1:4".into()),
+        protection: None,
     }
 }
 

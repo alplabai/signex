@@ -20,6 +20,10 @@ use super::metrics::{
 };
 use crate::styles::TypeScale;
 
+mod protection;
+
+pub use protection::{RULE_OPENING_MM, SectionProtection};
+
 /// The drawn width of the largest via ring, in view units.
 const VIA_DRAWN: f32 = 44.0;
 /// The first and last copper row of the side view, in view units.
@@ -57,6 +61,9 @@ pub struct ViaSectionSpec {
     pub bare_rows: Vec<usize>,
     /// The muted caption on each bare row, "ring removed" (mockup row 96b).
     pub bare_label: Option<Label<'static>>,
+    /// The mask, tent, fill, plug and caps on each face (`protection`);
+    /// `None` draws none, as for a selection whose vias differ.
+    pub protection: Option<SectionProtection>,
     pub diameter_mm: f64,
     pub hole_mm: f64,
     /// A laser via: a tapered, filled barrel.
@@ -191,6 +198,7 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
             ));
         }
     }
+    parts.extend(protection::parts(spec, &g));
     for &vx in &g.via_x {
         parts.extend(barrel(&g, vx, spec.is_micro, muted));
     }

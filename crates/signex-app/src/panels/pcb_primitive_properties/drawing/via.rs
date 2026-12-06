@@ -19,6 +19,7 @@ use signex_widgets::property_illustration::{
 use super::super::ViaFacts;
 use super::super::rows::Look;
 use super::{VIEW_H, VIEW_W, canvas, layer_paint as paint};
+use crate::kit::RULE_OPENING_MM;
 use crate::styles::board_palette::BoardPalette;
 
 /// The fields the callouts are linked to.
@@ -33,9 +34,6 @@ pub(in crate::panels::pcb_primitive_properties) const TENT: FieldId = FieldId::n
 /// The mask opening: drawn only while a side has one.
 const OPENING: FieldId = FieldId::new("via-mask-expansion");
 
-/// The expansion drawn while the rule decides, in mm: the drawing shows an
-/// opening, not the rule's value.
-const RULE_EXPANSION_MM: f64 = 0.05;
 /// Top view centre: the middle of the view box.
 const TOP_VIEW: (f32, f32) = (VIEW_W / 2.0, 64.0);
 /// The right edge the header and the fill note end at.
@@ -89,7 +87,8 @@ impl Shape {
             shown,
             diameters: (0..rows).map(row_size).collect(),
             hole: f.hole.unwrap_or(diameter / 2.0),
-            expansion: manual(side.expansion).unwrap_or(RULE_EXPANSION_MM).max(0.0),
+            // While the rule decides the drawing shows an opening, not a value.
+            expansion: manual(side.expansion).unwrap_or(RULE_OPENING_MM).max(0.0),
             hole_edge: f.from_hole_edge == Some(true),
             protection: f.protection.unwrap_or_default(),
         }

@@ -158,6 +158,9 @@ pub struct SectionFacts {
     pub depth_mm: f64,
     /// The whole stack's thickness, mm.
     pub stack_mm: f64,
+    /// The style's protection, drawn per face (#3618); `None` without a
+    /// style.
+    pub protection: Option<signex_types::pcb_via_protection::ViaProtection>,
 }
 
 /// The keys shown beside the controls, as the active profile spells them.

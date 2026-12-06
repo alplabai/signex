@@ -1,0 +1,168 @@
+//! A via's protection in its side view, face by face (mockup rows 96, 96b
+//! and 223; IPC-4761, #2576): the solder mask over each outer face the via
+//! reaches, closed over a tented face and opened round the ring (or the
+//! hole's edge) by the expansion over an open one; a face the via does not
+//! reach keeps a faint, closed mask. A filled hole is filled through (a
+//! conductive fill reads as copper), a plug sits on its side, and a
+//! filled, capped via has a copper cap over each face it reaches.
+
+use iced::Color;
+use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
+use signex_widgets::property_illustration::{Ink, Paint, Part, Stroke, Style, Tint, Weight};
+
+use super::{
+    PAD_HALF_H, SECTION_X, SectionGeometry, VIA_DRAWN, ViaSectionSpec, edge_filled, filled, line,
+    rect,
+};
+
+/// The mask opening drawn while the rule decides, mm: the drawing shows an
+/// opening, not the rule's value.
+pub const RULE_OPENING_MM: f64 = 0.05;
+/// How deep a plug from one side goes, and each of two, as a share of the
+/// hole's depth.
+const PLUG_ONE: f32 = 0.45;
+const PLUG_EACH: f32 = 0.32;
+/// A cap's drawn thickness, and the mask line's gap past it.
+const CAP_H: f32 = 3.0;
+const MASK_GAP: f32 = 1.0;
+
+/// What the side view draws on a via's faces.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SectionProtection {
+    pub protection: ViaProtection,
+    /// The mask opening's reach past the ring (or the hole's edge) on the
+    /// top and the bottom face, mm.
+    pub expansion_mm: (f64, f64),
+    /// The opening is measured from the hole's edge, not the ring.
+    pub from_hole_edge: bool,
+    /// The solder mask's colour.
+    pub mask: Color,
+}
+
+/// The protection's parts for `spec` laid out as `g`.
+pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
+    let Some(sp) = spec.protection else {
+        return Vec::new();
+    };
+    let p = sp.protection;
+    let rows = g.rows_y.len();
+    let top = spec.span.0.min(rows - 1);
+    let bottom = spec.span.1.clamp(top, rows - 1);
+    let colour_of = |row: usize| {
+        spec.copper
+            .get(row)
+            .map_or(Paint::Ink(Ink::Secondary), |c| Paint::Document(c.colour))
+    };
+    let mut parts = Vec::new();
+    for &vx in &g.via_x {
+        parts.extend(hole(g, vx, p, colour_of(top)));
+    }
+    let (first, last) = (g.rows_y[0], g.rows_y[rows - 1]);
+    let faces = [
+        (top == 0, first - PAD_HALF_H, -1.0, 0),
+        (bottom + 1 == rows, last + PAD_HALF_H, 1.0, rows - 1),
+    ];
+    for (is_top, (reaches, edge, out, row)) in [true, false].into_iter().zip(faces) {
+        let capped = reaches && p.capped && p.fill.is_filled();
+        if capped {
+            let y = if is_top { edge - CAP_H } else { edge };
+            for &vx in &g.via_x {
+                parts.push(Part::new(
+                    rect(vx - g.pad_half, y, 2.0 * g.pad_half, CAP_H),
+                    edge_filled(colour_of(row), Tint::Strong, spec.read_only),
+                ));
+            }
+        }
+        let y = edge + out * (CAP_H + MASK_GAP);
+        let tented = if is_top {
+            p.tented_top
+        } else {
+            p.tented_bottom
+        };
+        let expansion = if is_top {
+            sp.expansion_mm.0
+        } else {
+            sp.expansion_mm.1
+        };
+        let opening = (reaches && !tented).then(|| opening_half(spec, sp, expansion));
+        parts.extend(mask(g, y, reaches && !spec.read_only, sp.mask, opening));
+    }
+    parts
+}
+
+/// The fill through the hole at `vx`, or the plug on its side.
+fn hole(g: &SectionGeometry, vx: f32, p: ViaProtection, top_copper: Paint) -> Vec<Part> {
+    let (top, bottom) = g.barrel;
+    let depth = bottom - top;
+    let at = |y: f32, h: f32| rect(vx - g.hole_half, y, 2.0 * g.hole_half, h);
+    let mut parts = Vec::new();
+    if p.fill.is_filled() {
+        let paint = match p.fill {
+            ViaFill::Conductive => top_copper,
+            _ => Paint::Ink(Ink::Tertiary),
+        };
+        parts.push(Part::new(at(top, depth), filled(paint, Tint::Strong)));
+    }
+    if p.fill == ViaFill::Plugged {
+        let share = if p.plug_from == PlugSide::Both {
+            PLUG_EACH
+        } else {
+            PLUG_ONE
+        };
+        let plug = depth * share;
+        let style = filled(Paint::Ink(Ink::Tertiary), Tint::Strong);
+        if p.plug_from != PlugSide::Bottom {
+            parts.push(Part::new(at(top, plug), style));
+        }
+        if p.plug_from != PlugSide::Top {
+            parts.push(Part::new(at(bottom - plug, plug), style));
+        }
+    }
+    parts
+}
+
+/// Half the mask opening round a via, in view units.
+fn opening_half(spec: &ViaSectionSpec, sp: SectionProtection, expansion: f64) -> f32 {
+    let largest = spec.diameter_mm.max(spec.hole_mm).max(f64::EPSILON);
+    let scale = f64::from(VIA_DRAWN) / largest;
+    let edge = if sp.from_hole_edge {
+        spec.hole_mm
+    } else {
+        spec.diameter_mm
+    };
+    ((edge / 2.0 + expansion.max(0.0)) * scale) as f32
+}
+
+/// The mask line of one face at `y`: open by `opening` round each via, or
+/// closed; faint over a face no via reaches.
+fn mask(
+    g: &SectionGeometry,
+    y: f32,
+    reaches: bool,
+    colour: Color,
+    opening: Option<f32>,
+) -> Vec<Part> {
+    let style = Style {
+        stroke: Some(Stroke {
+            paint: if reaches {
+                Paint::Document(colour)
+            } else {
+                Paint::Ink(Ink::Faint)
+            },
+            weight: Weight::Heavy,
+            is_dashed: false,
+        }),
+        fill: None,
+    };
+    let Some(half) = opening else {
+        return vec![Part::new(line(SECTION_X.0, y, SECTION_X.1, y), style)];
+    };
+    let mut parts = Vec::new();
+    let mut x = SECTION_X.0;
+    for &vx in &g.via_x {
+        parts.push(Part::new(line(x, y, vx - half, y), style));
+        x = vx + half;
+    }
+    parts.push(Part::new(line(x, y, SECTION_X.1, y), style));
+    parts
+}

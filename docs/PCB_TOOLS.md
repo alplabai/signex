@@ -108,7 +108,17 @@ plated barrel running through, the row name kept and a muted "ring
 removed" caption. Only the effective rings count (`Via::effective_rings`,
 `Pad::effective_rings`): a stale token, for a layer the via does not span
 or the stack does not have, or an outer layer of a pad, draws no bare row.
-A blind or buried via draws the rows of its span only. Under the drawing
+A blind or buried via draws the rows of its span only. Each outer face
+carries the via's protection as the panel's earlier cross-section drew it
+(`kit::SectionProtection`): the solder mask, closed over a tented face and
+opened round the ring (or the hole's edge) by the face's expansion, or by a
+nominal opening while the rule decides; a faint closed mask on a face the
+via does not reach; the fill through the hole (a conductive fill in the
+copper colour), a plug on its side, and a copper cap on each reached face
+of a filled, capped via. A selection whose vias differ in protection
+draws none of it. A through-hole pad's mask opens on both faces by its own
+expansion. The routing page's side view draws the via style's protection
+the same way. Under the drawing
 a caption counts and names the removed rings ("1 ring removed (L2).
 Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not
 drill every row, names the rows outside its span ("L3 and L4 are outside

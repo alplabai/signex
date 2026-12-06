@@ -8,12 +8,15 @@ use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use signex_widgets::{Label, text};
 
 use super::{FieldFacts, RoutePageFacts, RoutePageMsg, SP, TS, msg};
 use crate::app::{RouteField, RouteSection};
-use crate::kit::{FieldExtras, PropertyRow, RouteTopSpec, Section, SectionCopper, ViaSectionSpec};
+use crate::kit::{
+    FieldExtras, PropertyRow, RULE_OPENING_MM, RouteTopSpec, Section, SectionCopper,
+    SectionProtection, ViaSectionSpec,
+};
 use crate::panels::pcb_primitive_properties::PLACEMENT_INPUT_ID;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style::layer_colour;
@@ -233,6 +236,16 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
         // A via style keeps every ring (#3499).
         bare_rows: Vec::new(),
         bare_label: None,
+        // The style's protection; the mask opening is the rule's (#3618).
+        protection: s.protection.map(|protection| SectionProtection {
+            protection,
+            expansion_mm: (RULE_OPENING_MM, RULE_OPENING_MM),
+            from_hole_edge: false,
+            mask: layer_colour(
+                PcbLayer::Technical(TechnicalLayer::SolderMaskTop),
+                &ctx.tokens,
+            ),
+        }),
         diameter_mm: f.via_diameter.value_mm,
         hole_mm: f.via_hole.value_mm,
         is_micro: s.is_micro,

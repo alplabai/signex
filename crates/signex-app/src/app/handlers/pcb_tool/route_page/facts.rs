@@ -305,6 +305,7 @@ pub(crate) fn section_facts(
         style_name,
         depth_mm: section.depth_mm,
         stack_mm: section.stack_mm,
+        protection: def.map(|d| d.protection),
     }
 }
 

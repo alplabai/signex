@@ -4,17 +4,21 @@
 //! took the ring off (#3499). It is drawn by the kit's `via_section`, the
 //! one side view the routing page draws too (#3480), and is read-only:
 //! Tools ▸ Restore Pad Shapes puts a ring back. Under it, a caption counts
-//! the removed rings, or names the rows a blind via does not drill.
+//! the removed rings, or names the rows a blind via does not drill. The
+//! faces carry the via's protection as the panel's cross-section did (mask,
+//! tent, fill, plug, caps; `kit::SectionProtection`).
 
 use iced::Element;
 use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
-use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_pad_mask::MaskValue;
+use signex_types::pcb_via_protection::ViaProtection;
 use signex_widgets::Label;
 
 use super::rows::Look;
 use super::stack_rows::caption;
-use super::{PadFacts, SideViewFacts, ViaFacts};
-use crate::kit::{SectionCopper, ViaSectionSpec};
+use super::{MaskSideFacts, PadFacts, SideViewFacts, ViaFacts};
+use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionProtection, ViaSectionSpec};
 use crate::panels::PanelMsg;
 use crate::pcb_canvas::layer_style::layer_colour;
 
@@ -27,17 +31,41 @@ pub(super) struct SideSizes {
     pub is_pad: bool,
     /// The via type's or the pad's name, for the caption under the drawing.
     pub name: Option<String>,
+    /// What the faces carry: mask, tent, fill, plug and caps (mockup row
+    /// 96); `None` while the selection's protection differs.
+    pub protection: Option<SideProtection>,
+}
+
+/// A via's or pad's protection as its fields give it; the mask colour is
+/// the theme's, added when drawn.
+pub(super) struct SideProtection {
+    pub protection: ViaProtection,
+    /// The mask opening's reach on the top and bottom face, mm.
+    pub expansion_mm: (f64, f64),
+    pub from_hole_edge: bool,
 }
 
 impl SideSizes {
     /// A via's sizes; the type's while the vias' own differ.
     pub(super) fn of_via(f: &ViaFacts) -> Self {
         let size = f.type_size;
+        // A face whose expansion the rule decides, or the vias differ on,
+        // draws an opening, not a value.
+        let reach = |side: MaskSideFacts| {
+            side.expansion
+                .and_then(|e| e.manual_mm())
+                .unwrap_or(RULE_OPENING_MM)
+        };
         Self {
             diameter_mm: f.diameter.or(size.map(|s| s.0)).unwrap_or(0.6),
             hole_mm: f.hole.or(size.map(|s| s.1)).unwrap_or(0.3),
             is_pad: false,
             name: f.via_type.as_ref().map(|t| t.name.clone()),
+            protection: f.protection.map(|protection| SideProtection {
+                protection,
+                expansion_mm: (reach(f.top), reach(f.bottom)),
+                from_hole_edge: f.from_hole_edge == Some(true),
+            }),
         }
     }
 
@@ -49,11 +77,22 @@ impl SideSizes {
             (None, Some(pad)) => Some(pad.clone()),
             _ => None,
         };
+        // A pad is never tented or filled: its mask opens on both faces by
+        // its own expansion, else the rule's.
+        let reach = match f.solder_mask.value {
+            Some(MaskValue::Length { mm }) => mm,
+            _ => RULE_OPENING_MM,
+        };
         Self {
             diameter_mm: diameter,
             hole_mm: f.hole.unwrap_or(diameter / 2.0),
             is_pad: true,
             name,
+            protection: Some(SideProtection {
+                protection: ViaProtection::default(),
+                expansion_mm: (reach, reach),
+                from_hole_edge: false,
+            }),
         }
     }
 }
@@ -113,6 +152,15 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
         span: side.span,
         bare_rows: side.bare_rows.clone(),
         bare_label: Some(t!(i18n, ids::PCB_PRIM_RING_REMOVED).into()),
+        protection: sizes.protection.as_ref().map(|p| SectionProtection {
+            protection: p.protection,
+            expansion_mm: p.expansion_mm,
+            from_hole_edge: p.from_hole_edge,
+            mask: layer_colour(
+                PcbLayer::Technical(TechnicalLayer::SolderMaskTop),
+                look.tokens(),
+            ),
+        }),
         diameter_mm: sizes.diameter_mm,
         hole_mm: sizes.hole_mm,
         is_micro: side.is_micro,
