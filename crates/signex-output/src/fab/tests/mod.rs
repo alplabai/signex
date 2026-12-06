@@ -14,6 +14,7 @@ mod layer_sizes;
 mod odb;
 mod odb_eda;
 mod origin;
+mod oval_barrel;
 mod panel;
 mod pockets;
 mod reference_sign;
