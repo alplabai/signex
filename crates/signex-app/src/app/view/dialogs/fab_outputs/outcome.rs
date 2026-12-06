@@ -12,8 +12,8 @@ use signex_widgets::{text, text_input};
 use super::{SP, TS, fo, kit};
 use crate::app::Message;
 use crate::app::fab_outputs::{
-    FabOutputsMsg, FabOutputsState, FabWritten, NoteSeverity, outcome_notes, problem_text,
-    written_lead,
+    FabOutputsMsg, FabOutputsState, FabProblem, FabWritten, NoteSeverity, outcome_notes,
+    problem_text, written_lead,
 };
 use crate::styles::{PillTone, Radii, chrome_px, ti, tokens};
 
@@ -109,8 +109,13 @@ pub(super) fn result<'a>(
 ) -> Option<Element<'a, Message>> {
     match state.outcome.as_ref()? {
         Ok(written) => Some(written_view(written, i18n, tokens)),
+        // A stopped run is no error (#2498).
         Err(problem) => Some(kit::banner(
-            PillTone::Err,
+            if *problem == FabProblem::Stopped {
+                PillTone::Info
+            } else {
+                PillTone::Err
+            },
             text(problem_text(problem, i18n)).size(TS.body).boxed(),
             None,
             tokens,

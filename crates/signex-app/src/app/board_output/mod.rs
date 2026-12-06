@@ -25,7 +25,7 @@ use signex_types::pcb_layer::BoardSide;
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
 pub use step::{BoardStepBuilt, StepExportRun};
-pub(crate) use step::{StepContext, make_step_of};
+pub(crate) use step::{StepContext, make_step_of, overall_percent};
 
 pub(crate) use assembly::{board_assembly_drawing, export_assembly_svg, side_operand};
 pub(crate) use operands::{

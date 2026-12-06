@@ -190,3 +190,25 @@ fn the_menu_check_counts_a_detached_panel_window_counts_as_open() {
 
     assert_eq!(view_row_checked(&context(&app), "Messages"), Some(true));
 }
+
+/// #3335 - the `open_annotations_panel` command opens the Annotations panel
+/// and brings it to the front, as View ▸ Annotations does.
+#[test]
+fn open_annotations_panel_opens_the_panel_in_front() {
+    let (mut app, _task) = Signex::new();
+    app.document_view.dock.close_panel(PanelKind::Annotations);
+    assert!(
+        !app.is_panel_open(PanelKind::Annotations),
+        "fixture: closed"
+    );
+
+    let command = AppCommandId::new("open_annotations_panel").unwrap();
+    let (outcome, _task) = app.dispatch_command_reporting(&command, CommandArgs::none(), None);
+
+    assert_eq!(outcome, CommandOutcome::Ran);
+    assert!(app.is_panel_open(PanelKind::Annotations), "open");
+    assert!(
+        app.document_view.dock.is_frontmost(PanelKind::Annotations),
+        "in front"
+    );
+}

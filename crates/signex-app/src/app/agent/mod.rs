@@ -106,6 +106,9 @@ pub enum AgentMsg {
     /// The request waiting on `ticket` for the person's approval waited
     /// `permission::APPROVAL_TIMEOUT` with no answer.
     ApprovalTimedOut { ticket: u64 },
+    /// The answer guard `guard` ran `permission::ANSWER_GUARD`: the waiting
+    /// request's answers take clicks again (#3320).
+    AnswerGuardEnded { guard: u64 },
     /// The task that appended a project's queued journal lines is done;
     /// `failures` is what could not be written, to be said in Messages.
     JournalDrained {

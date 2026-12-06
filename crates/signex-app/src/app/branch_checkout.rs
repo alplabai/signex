@@ -195,6 +195,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
         | M::Board3d(Board3dMsg::ScreenshotSaved { .. } | Board3dMsg::ModelsRead { .. })
         | M::FabOutputs(
             FabOutputsMsg::Written { .. }
+            | FabOutputsMsg::Progressed { .. }
             | FabOutputsMsg::CommandWritten { .. }
             | FabOutputsMsg::FolderOpenFailed { .. },
         )
@@ -515,6 +516,7 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::ConnectionOpened { .. }
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }
+        | AgentMsg::AnswerGuardEnded { .. }
         | AgentMsg::JournalDrained { .. } => DuringCheckout::Hold,
         // An approval runs the waiting request; the person answers again
         // once the checkout is done.

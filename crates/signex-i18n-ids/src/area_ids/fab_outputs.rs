@@ -44,6 +44,10 @@ define_ids! {
     FAB_OUTPUTS_CANCEL = "fab-outputs-cancel";
     FAB_OUTPUTS_CLOSE = "fab-outputs-close";
     FAB_OUTPUTS_WRITING = "fab-outputs-writing";
+    FAB_OUTPUTS_WRITING_STEP = "fab-outputs-writing-step";
+    FAB_OUTPUTS_STOP = "fab-outputs-stop";
+    FAB_OUTPUTS_STOPPING = "fab-outputs-stopping";
+    FAB_OUTPUTS_STOPPED = "fab-outputs-stopped";
     FAB_OUTPUTS_WRITTEN = "fab-outputs-written";
     FAB_OUTPUTS_WRITTEN_TO = "fab-outputs-written-to";
     FAB_OUTPUTS_NO_PCB = "fab-outputs-no-pcb";

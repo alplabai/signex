@@ -36,7 +36,14 @@ under ODB++ and greyed and deaf until ODB++ is ticked; unticking ODB++
 keeps its value for the next time. Under Destination are the file name, the
 output folder with Browse…, and an example of the names ("Files are named
 dcdc-…, for example dcdc-assembly.pdf."). Before a run the footer reads
-Cancel and Generate. After one it reads Generate again and Close, with the
+Cancel and Generate. While a run goes it reads Stop and Generate (greyed),
+with "Making the STEP model… N%" once the STEP model reports (#2498); Stop
+ends the run at the kernel's next hole or face and writes nothing, so the
+files an earlier run left in the folder stay as they were ("Generate was
+stopped…", in the info tone and as an info line in Messages). Stop asked
+for after the files are made and while they are written has no effect.
+Closing the dialog does not stop a run; its outcome then only reaches
+Messages. After one it reads Generate again and Close, with the
 time the outcome arrived ("Generated 14:36", read when the answer comes in,
 never while drawing), and the body shows a success banner ("14 files
 written to …") with an Open folder button, which shows the folder in the

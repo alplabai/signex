@@ -65,27 +65,27 @@ impl Signex {
     }
 
     /// The channel (1-based index) the sheet at `path` shows, `None` for
-    /// Editor.
+    /// Editor. A view counts only while the sheet still has that channel:
+    /// once its parent is closed or its Repeat is gone the strip hides,
+    /// and a view left behind would lock the sheet against edits with no
+    /// tab to switch back with (#2737).
     pub(crate) fn shown_channel(&self, path: &Path) -> Option<u32> {
-        self.ui_state
-            .compiled_design
-            .channel_tabs
-            .get(path)
-            .copied()
+        let index = self.document_state.compiled_design.shown_channel(path)?;
+        let channels = self.sheet_channels(path);
+        channels.iter().any(|c| c.index == index).then_some(index)
+    }
+
+    /// Show the sheet at `sheet` on channel `channel`, or on Editor for
+    /// `None`: the document-side list every edit gate reads (#2737),
+    /// written by the core (`DocumentState::show_channel`).
+    pub(crate) fn set_shown_channel(&mut self, sheet: PathBuf, channel: Option<u32>) {
+        self.document_state.show_channel(sheet, channel);
     }
 
     /// A tab of the channel strip was picked.
     pub(super) fn pick_channel(&mut self, sheet: PathBuf, channel: Option<u32>) {
-        let store = &mut self.ui_state.compiled_design;
-        store.refusal_noted = None;
-        match channel {
-            Some(index) => {
-                store.channel_tabs.insert(sheet, index);
-            }
-            None => {
-                store.channel_tabs.remove(&sheet);
-            }
-        }
+        self.ui_state.compiled_design.refusal_noted = None;
+        self.set_shown_channel(sheet, channel);
     }
 
     /// A tree row was clicked: select it and open its sheet; a channel row
@@ -110,12 +110,8 @@ impl Signex {
             .map(|c| c.index)
             .filter(|_| !on_editor);
         let placement = (sheet.channel.is_none()).then(|| sheet.path.clone());
-        let store = &mut self.ui_state.compiled_design;
-        store.selected = Some(row);
-        match channel {
-            Some(index) => store.channel_tabs.insert(path.clone(), index),
-            None => store.channel_tabs.remove(&path),
-        };
+        self.ui_state.compiled_design.selected = Some(row);
+        self.set_shown_channel(path.clone(), channel);
         let open = match placement {
             Some(placement) => SheetOpen::at(Some(placement)),
             None => SheetOpen::plain(),
@@ -144,12 +140,8 @@ impl Signex {
         let channel = row
             .and_then(|r| result.design.sheets[r].channel.as_ref())
             .map(|c| c.index);
-        let store = &mut self.ui_state.compiled_design;
-        store.selected = row;
-        match channel {
-            Some(index) => store.channel_tabs.insert(path.clone(), index),
-            None => store.channel_tabs.remove(&path),
-        };
+        self.ui_state.compiled_design.selected = row;
+        self.set_shown_channel(path.clone(), channel);
         let item = Some(SelectedItem::new(target.id, target.kind));
         let then = match target.at {
             Some(at) => AfterOpen::FocusAt {
@@ -168,6 +160,10 @@ impl Signex {
 
     /// `Some(reason)` when the sheet an edit acts on shows a channel tab:
     /// a compiled view is read-only. Said in Messages once per channel.
+    ///
+    /// Whether to refuse is decided from document state alone
+    /// (`CompiledDesigns::channel_views`, #2737); only the wording and the
+    /// once-per-channel note are the GUI's.
     pub(crate) fn refuse_if_channel_view(&mut self) -> Option<String> {
         let path = self.document_state.edit_path()?.to_path_buf();
         self.refuse_if_channel_view_at(&path)
@@ -177,12 +173,18 @@ impl Signex {
     /// not (the Parameter Manager's other listed sheets).
     pub(crate) fn refuse_if_channel_view_at(&mut self, path: &Path) -> Option<String> {
         let path = path.to_path_buf();
-        let index = self.shown_channel(&path)?;
-        let name = self
+        let listed = self.document_state.compiled_design.shown_channel(&path)?;
+        let Some(channel) = self
             .sheet_channels(&path)
             .into_iter()
-            .find(|c| c.index == index)
-            .map_or_else(|| index.to_string(), |c| c.name);
+            .find(|c| c.index == listed)
+        else {
+            // The sheet no longer has that channel: the view is gone, and
+            // the edit goes ahead.
+            self.document_state.show_channel(path, None);
+            return None;
+        };
+        let (index, name) = (channel.index, channel.name);
         let i18n: &signex_i18n::I18n = &self.ui_state.i18n;
         let line = signex_i18n::t!(
             i18n,
