@@ -198,7 +198,13 @@ fn run_headless(
 
     let (unsaved, unwritten) = session.finish()?;
     // Each was said at the end, in Messages and on standard error, as every
-    // worded warning is (#3579); here it only fails the run.
+    // worded warning is (#3579). A log level that hides warnings hid it, so
+    // it is printed here then: the reason before the exit 1, once.
+    if !shows_warnings(diagnostics::configured_level_label()) {
+        for line in &unwritten {
+            eprintln!("[signex-cli] {line}");
+        }
+    }
     report.unwritten_drafts = unwritten.len() as u64;
     let saves = options.capabilities.contains(&Capability::Save);
     let note = if unsaved.is_empty() {
@@ -217,6 +223,12 @@ fn run_headless(
         report.commands, report.not_ok
     ));
     Ok(report)
+}
+
+/// Whether the log level `label` (`configured_level_label`) prints a
+/// warning on standard error.
+fn shows_warnings(label: &str) -> bool {
+    !matches!(label, "off" | "error")
 }
 
 /// Read the commands (one, or a line each from `input`) and print one result
@@ -318,6 +330,16 @@ mod tests {
         assert!(report(0, 0).is_ok(), "exit 0");
         assert!(!report(0, 1).is_ok(), "exit 1: a draft left unwritten");
         assert!(!report(1, 0).is_ok(), "exit 1: a line not ok");
+    }
+
+    /// #3579: at a level that hides warnings the CLI prints the unwritten
+    /// drafts itself; where the worded warning shows, it does not again.
+    #[test]
+    fn the_unwritten_lines_are_printed_once_at_any_level() {
+        assert!(!shows_warnings("off") && !shows_warnings("error"));
+        for label in ["warn", "info", "debug", "trace"] {
+            assert!(shows_warnings(label), "{label}");
+        }
     }
 
     /// A runner that answers every command with `data`.
