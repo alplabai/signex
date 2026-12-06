@@ -2943,7 +2943,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -2972,7 +2972,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "bitflags 2.11.1",
  "bytes",
@@ -2991,7 +2991,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3022,7 +3022,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "futures",
  "iced_core",
@@ -3036,7 +3036,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "bitflags 2.11.1",
  "bytemuck",
@@ -3056,7 +3056,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3065,7 +3065,7 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_graphics",
  "iced_vello_cpu",
@@ -3077,7 +3077,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3088,7 +3088,7 @@ dependencies = [
 [[package]]
 name = "iced_selector"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_core",
 ]
@@ -3096,7 +3096,7 @@ dependencies = [
 [[package]]
 name = "iced_test"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_futures",
  "iced_program",
@@ -3112,7 +3112,7 @@ dependencies = [
 [[package]]
 name = "iced_vello_cpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "bytemuck",
  "iced_debug",
@@ -3127,7 +3127,7 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "bitflags 2.11.1",
  "bytemuck",
@@ -3148,7 +3148,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "iced_renderer",
  "iced_runtime",
@@ -3162,7 +3162,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
+source = "git+https://github.com/alplabai/iced?rev=acc852d46bcdc5e53ecd58583f4496843ee68665#acc852d46bcdc5e53ecd58583f4496843ee68665"
 dependencies = [
  "arboard",
  "block2",
