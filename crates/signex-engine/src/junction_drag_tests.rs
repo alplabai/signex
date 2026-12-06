@@ -434,3 +434,78 @@ fn a_pin_left_plain_in_a_mixed_round_never_joins_gnd_through_a_wire_end() {
     assert_eq!(net_shape(after), net_shape(&sheet), "{seen}");
     assert!(!engine.can_undo(), "an undo step\n{seen}");
 }
+
+/// The setup of #3617. R1 at (50, 50): pin 1 at (45, 50) on net A, pin 2 at
+/// (55, 50) on net B. A wire ends at (45, 65), where pin 1 lands after
+/// dy 15, and carries the label `landing`. Pin 1 starts plain and pin 2
+/// follows. Returns the sheet, R1 and the engine after the move.
+fn plain_pin_onto_a_wire_end(landing: &str) -> (SchematicSheet, uuid::Uuid, Engine) {
+    let mut sheet = test_sheet();
+    let r1 = add_resistor(&mut sheet, "R1", Point::new(50.0, 50.0));
+    add_wire(&mut sheet, (30.0, 50.0), (45.0, 50.0));
+    add_label(&mut sheet, "A", (30.0, 50.0));
+    add_wire(&mut sheet, (55.0, 50.0), (70.0, 50.0));
+    add_label(&mut sheet, "B", (70.0, 50.0));
+    add_wire(&mut sheet, (45.0, 65.0), (45.0, 80.0));
+    add_label(&mut sheet, landing, (45.0, 80.0));
+    let pin_1_old = pt_key(&Point::new(45.0, 50.0));
+    let mut engine = Engine::new(sheet.clone()).expect("engine");
+    {
+        let _plain = crate::exec::guarded::plain_from_start([pin_1_old]);
+        engine
+            .execute(Command::MoveSelection {
+                items: vec![symbol_item(r1)],
+                dx: 0.0,
+                dy: 15.0,
+                keep_wires: true,
+                wiring: DragWiringMode::Auto,
+            })
+            .expect("move");
+    }
+    let _ = crate::exec::guarded::take_record();
+    (sheet, r1, engine)
+}
+
+/// #3617: the wire end under a plain pin's new tip carries the name of the
+/// net the pin is already on (label A), so the plain move joins it to
+/// nothing new: the move goes through, pin 1 stays on A, no refusal.
+#[test]
+fn a_plain_pin_onto_a_wire_end_of_its_own_net_is_moved_not_refused() {
+    let (sheet, r1, mut engine) = plain_pin_onto_a_wire_end("A");
+    let notices = engine.take_notices();
+    let after = engine.document();
+    let seen = format!(
+        "notices {notices:?}\nAFTER {}",
+        crate::rubber_band_tests::describe(after)
+    );
+    assert!(
+        !(notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })),
+        "refused\n{seen}"
+    );
+    assert!(engine.can_undo(), "the move did not go through\n{seen}");
+    assert_eq!(net_of_pin(after, r1, "1").as_deref(), Some("A"), "{seen}");
+    assert_eq!(net_of_pin(after, r1, "2").as_deref(), Some("B"), "{seen}");
+    assert_ne!(net_shape(after), net_shape(&sheet), "{seen}");
+}
+
+/// The same move onto the end of a wire of another net (label C, a new label
+/// on the pin's net) is still refused, naming the pin and C, and changes
+/// nothing.
+#[test]
+fn a_plain_pin_onto_a_wire_end_of_another_net_is_still_refused() {
+    let (sheet, r1, mut engine) = plain_pin_onto_a_wire_end("C");
+    let notices = engine.take_notices();
+    let after = engine.document();
+    let seen = format!(
+        "notices {notices:?}\nAFTER {}",
+        crate::rubber_band_tests::describe(after)
+    );
+    let refused = crate::EngineNotice::MoveRefused {
+        pin: "R1 pin 1".to_string(),
+        net: Some("C".to_string()),
+    };
+    assert!(notices.contains(&refused), "{seen}");
+    assert_eq!(net_of_pin(after, r1, "1").as_deref(), Some("A"), "{seen}");
+    assert_eq!(net_shape(after), net_shape(&sheet), "{seen}");
+    assert!(!engine.can_undo(), "an undo step\n{seen}");
+}
