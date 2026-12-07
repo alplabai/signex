@@ -15,6 +15,7 @@ use signex_types::project::is_base_variant;
 
 use super::ExportIssues;
 use crate::app::Signex;
+use crate::app::images::export::ExportImageReads;
 
 /// One output of a run, ready to be written.
 pub(crate) enum JobWork {
@@ -30,6 +31,8 @@ pub(crate) enum JobWork {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PdfOptions>,
+        /// The placed images' files, read with the pages (#3650).
+        images: ExportImageReads,
     },
     /// The pages as PNG files, one a page, drawn off the UI thread.
     Png {
@@ -37,6 +40,7 @@ pub(crate) enum JobWork {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PreviewOptions>,
+        images: ExportImageReads,
     },
     /// A board output's files, made off the UI thread from a copy of the
     /// board (`app::output_job::board_work`).
@@ -87,11 +91,19 @@ impl JobWork {
                 file,
                 ctx,
                 options,
+                images,
             } => {
+                // A file that cannot be read is left out and said, as the
+                // Export dialog says it.
+                let (options, left_out) = images.into_options(*options);
                 let pdf = signex_output::job::pdf_file(&output, &file, &ctx, &options)?;
-                let warnings = super::uncovered_chars_warning(&pdf.uncovered_chars)
+                let warnings = left_out
                     .into_iter()
+                    .chain(super::uncovered_chars_warning(&pdf.uncovered_chars))
                     .chain(super::unfinished_notes_warning(pdf.unfinished_notes))
+                    .chain(crate::app::images::export::blank_images_warning(
+                        &pdf.blank_images,
+                    ))
                     .chain(crate::app::timing::export::broken_timing_warning(
                         &pdf.broken_timing_diagrams,
                     ))
@@ -111,8 +123,16 @@ impl JobWork {
                 file,
                 ctx,
                 options,
+                images,
             } => {
+                let PreviewOptions { pdf, dpi } = *options;
+                let (pdf, left_out) = images.into_options(pdf);
+                let options = PreviewOptions { pdf, dpi };
                 let png = signex_output::job::png_files(&output, &file, &ctx, &options)?;
+                let left_out: Vec<String> = left_out
+                    .into_iter()
+                    .map(|warning| format!("{output}: {warning}"))
+                    .collect();
                 let files = png
                     .files
                     .into_iter()
@@ -122,7 +142,7 @@ impl JobWork {
                         bytes: page.bytes,
                     })
                     .collect();
-                Ok((files, png.warnings))
+                Ok((files, left_out.into_iter().chain(png.warnings).collect()))
             }
             Self::Board { output, i18n, job } => {
                 crate::app::output_job::render_board(output, &i18n, *job)
@@ -157,16 +177,17 @@ impl Signex {
             let work = match output.kind {
                 kind if kind.is_board() => self.board_job_work(source, output, variant)?,
                 OutputKind::SchematicPdf => {
-                    let (ctx, options) = self.job_pages(source, &ctx, variant)?;
+                    let (ctx, options, images) = self.job_pages(source, &ctx, &issues, variant)?;
                     JobWork::Pdf {
                         output: output.name.clone(),
                         file: output.file.clone(),
                         ctx: Box::new(ctx),
                         options: Box::new(options),
+                        images,
                     }
                 }
                 OutputKind::SchematicPng => {
-                    let (ctx, pdf) = self.job_pages(source, &ctx, variant)?;
+                    let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, variant)?;
                     JobWork::Png {
                         output: output.name.clone(),
                         file: output.file.clone(),
@@ -175,6 +196,7 @@ impl Signex {
                             pdf,
                             dpi: f64::from(output.dpi),
                         }),
+                        images,
                     }
                 }
                 OutputKind::Bom => self.job_bom(source, &ctx, variant, output, &mut build)?,
@@ -210,7 +232,7 @@ impl Signex {
                 project.data.active_variant_name()
             })
             .to_string();
-        let (ctx, pdf) = self.job_pages(source, &ctx, &variant)?;
+        let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, &variant)?;
         let work = JobWork::Png {
             output: "PNG".to_string(),
             file: file.to_string(),
@@ -219,19 +241,29 @@ impl Signex {
                 pdf,
                 dpi: f64::from(dpi),
             }),
+            images,
         };
         Ok((work, variant))
     }
 
     /// The scope and print options of every page in `variant`: the first
-    /// page's paper, the default print palette, every page.
+    /// page's paper, the default print palette, every page, the port cross
+    /// references of the scope's sheet numbering, and the placed images'
+    /// files still to be read off the UI thread (#3650).
     fn job_pages(
         &self,
         source: &Path,
         ctx: &ExportContext,
+        issues: &ExportIssues,
         variant: &str,
-    ) -> Result<(ExportContext, PdfOptions), String> {
+    ) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
         let inputs = JobPageInputs {
+            port_cross_refs: issues
+                .sheet_numbering
+                .as_ref()
+                .map(|numbering| numbering.cross_refs().clone())
+                .unwrap_or_default(),
+            images: Default::default(),
             net_class_styles: super::class_styles::export_class_styles(
                 &self.document_state,
                 source,
@@ -242,7 +274,8 @@ impl Signex {
         };
         let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
         options.timing_last_good = self.ui_state.timing.renders.last_good();
-        Ok((ctx, options))
+        let images = self.export_image_reads(&ctx);
+        Ok((ctx, options, images))
     }
 
     /// The BOM of `ctx` in `variant`, as the BOM dialog writes it; its file's

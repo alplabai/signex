@@ -9,6 +9,8 @@ use signex_types::schematic::SchematicDefaults;
 use uuid::Uuid;
 
 use crate::context::apply_printed_variant;
+use crate::cross_ref::PortCrossRefs;
+use crate::svg::ExportImages;
 use crate::template::Template;
 use crate::{ExportContext, PageSize, PdfOptions};
 
@@ -17,12 +19,15 @@ pub const NO_PAGE_TO_PRINT: &str = "the project has no page to print";
 
 /// What each caller resolves from its own project state: the net class style
 /// per wire and junction, the schematic defaults and the frame template per
-/// sheet path.
+/// sheet path, the checked bytes of the placed images already read, and the
+/// off-sheet port cross references of the scope's sheet numbering (#3650).
 #[derive(Debug, Clone, Default)]
 pub struct JobPageInputs {
     pub net_class_styles: HashMap<Uuid, NetClassStyle>,
     pub schematic_defaults: SchematicDefaults,
     pub sheet_templates: HashMap<PathBuf, Template>,
+    pub images: ExportImages,
+    pub port_cross_refs: PortCrossRefs,
 }
 
 /// The scope and print options of every page of `ctx` in `variant`: the first
@@ -45,6 +50,8 @@ pub fn job_pdf_options(
         net_class_styles: inputs.net_class_styles,
         schematic_defaults: inputs.schematic_defaults,
         sheet_templates: inputs.sheet_templates,
+        images: inputs.images,
+        port_cross_refs: inputs.port_cross_refs,
         variant: Some(variant.to_string()),
         ..PdfOptions::default()
     };

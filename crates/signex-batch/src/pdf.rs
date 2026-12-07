@@ -39,7 +39,7 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
-use crate::images::read_placed_images;
+use crate::images::{read_job_images, read_placed_images};
 use crate::outcome::Outcome;
 use crate::project::Project;
 use crate::scope::{Scope, build_scope, channel_naming_refusal, refused, stitch_notes};
@@ -138,24 +138,35 @@ pub(crate) fn print_options(
     (options, image_notes)
 }
 
-/// [`print_options`] for an Export Job's PDF and PNG outputs: only what the
-/// app's job run fills in (`job_pages`): the first sheet's paper, the net
-/// class styles, the schematic defaults, the frame templates and the variant.
-/// The palette, the resolution and the port cross references stay
-/// `PdfOptions`' own (the print palette, 96 dpi, none), and no placed image is
-/// read, as in the app's job (#3650), not as in the Export dialog.
+/// [`print_options`] for an Export Job's PDF and PNG outputs: what the app's
+/// job run fills in (`job_pages`): the first sheet's paper, the net class
+/// styles, the schematic defaults, the frame templates, the variant, the port
+/// cross references of the sheet numbering and the placed images, read through
+/// the port; a file left out comes back as a warning in the app's words
+/// (#3650). The palette and the resolution stay `PdfOptions`' own (the print
+/// palette, 96 dpi).
 ///
 /// The build is `signex_output::job::job_pdf_options`, the one the app's job
 /// run calls; `Err` is its reason for a scope with no page.
 pub(crate) fn job_print_options(
+    files: &dyn ProjectFiles,
     ctx: &mut ExportContext,
     project: &Project,
+    issues: &signex_output::context::ContextIssues,
     frames: &FrameSet,
     variant: String,
-) -> Result<PdfOptions, String> {
-    let (printed, options) = job_pdf_options(ctx, page_inputs(ctx, project, frames), &variant)?;
+) -> Result<(PdfOptions, Vec<String>), String> {
+    let mut inputs = page_inputs(ctx, project, frames);
+    inputs.port_cross_refs = issues
+        .sheet_numbering
+        .as_ref()
+        .map(|numbering| numbering.cross_refs().clone())
+        .unwrap_or_default();
+    let (images, left_out) = read_job_images(files, &project.dir, &ctx.sheets);
+    inputs.images = images;
+    let (printed, options) = job_pdf_options(ctx, inputs, &variant)?;
     *ctx = printed;
-    Ok(options)
+    Ok((options, left_out))
 }
 
 /// What the batch resolves for a job's pages: the net class styles, the
@@ -174,6 +185,7 @@ fn page_inputs(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> Job
                 .iter()
                 .map(|sheet| (sheet.path.as_path(), &sheet.schematic)),
         ),
+        ..JobPageInputs::default()
     }
 }
 
