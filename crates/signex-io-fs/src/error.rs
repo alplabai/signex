@@ -24,6 +24,10 @@ pub enum FsError {
         #[source]
         source: io::Error,
     },
+    /// The library at `path` could not be read as a local library: it is not
+    /// one, it lives on a library server, or its tables cannot be listed.
+    #[error("{}: {reason}", .path.display())]
+    Library { path: PathBuf, reason: String },
 }
 
 impl FsError {

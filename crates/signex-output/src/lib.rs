@@ -21,6 +21,7 @@ mod expression;
 pub mod fab;
 pub mod field_value;
 pub mod font_file;
+pub mod job;
 mod markup_escape;
 pub mod netlist;
 pub mod parameter_csv;

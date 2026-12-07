@@ -21,9 +21,13 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::{ProjectRoot, SheetKey, StitchIssue};
 
+mod declared;
 mod walk;
+pub use declared::{DeclaredPageRefusal, DeclaredPageRefusalKind, resolve_declared_page};
 pub use walk::{AssembledSheets, RefusedChild, assemble_from_seeds, assemble_sheets, walk};
 
+#[cfg(test)]
+mod declared_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

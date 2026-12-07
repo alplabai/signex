@@ -5,13 +5,13 @@
 use std::sync::Arc;
 
 use iced::Task;
-use signex_types::output_job::{OnErrors, OnWarnings, RunTrigger};
+use signex_types::output_job::{
+    AT_STOP, AT_VALIDATE, RunTrigger, STOPPED_BY_REQUEST, ValidateDecision, policy_stop_reason,
+    question_stop_reason, validate_decision,
+};
 
 use super::{Built, NodeState, RunMsg, RunStage, Stopped, ValidateOutcome};
 use crate::app::{Message, Signex};
-
-/// Where a stopped Validate stops.
-pub(super) const AT_VALIDATE: &str = "validate";
 
 impl Signex {
     /// Run the checks of `run` off the UI thread.
@@ -67,35 +67,26 @@ impl Signex {
             };
             node.log = outcome.lines.clone();
         }
-        let errors = outcome.errors > 0;
-        let warnings = outcome.warnings > 0;
         let summary = outcome.summary();
-        let (stop, ask) = match (errors, warnings) {
-            (true, _) => match job.on_errors {
-                OnErrors::Stop => (true, false),
-                OnErrors::Ask => (!can_ask, can_ask),
-            },
-            (false, true) => match job.on_warnings {
-                OnWarnings::Continue => (false, false),
-                OnWarnings::Stop => (true, false),
-                OnWarnings::Ask => (!can_ask, can_ask),
-            },
-            (false, false) => (false, false),
-        };
-        job.report.checks = Some(super::super::write::CheckCounts {
-            errors: outcome.errors,
-            warnings: outcome.warnings,
-        });
+        let decision = validate_decision(
+            job.on_errors,
+            job.on_warnings,
+            outcome.errors,
+            outcome.warnings,
+            !can_ask,
+        );
+        job.report.checks = Some(outcome.counts());
         job.checks = Some(outcome);
-        if ask {
-            job.stage = RunStage::Asking;
-            return Task::none();
+        match decision {
+            ValidateDecision::Ask => {
+                job.stage = RunStage::Asking;
+                Task::none()
+            }
+            ValidateDecision::Stop => {
+                self.stop_job_run(run, AT_VALIDATE, policy_stop_reason(&summary))
+            }
+            ValidateDecision::Continue => self.generate_next_output(run),
         }
-        if stop {
-            let reason = format!("{summary}; this profile stops, so nothing was generated");
-            return self.stop_job_run(run, AT_VALIDATE, reason);
-        }
-        self.generate_next_output(run)
     }
 
     /// The person answered the question Validate raised.
@@ -114,11 +105,7 @@ impl Signex {
             .as_ref()
             .map(ValidateOutcome::summary)
             .unwrap_or_default();
-        self.stop_job_run(
-            run,
-            AT_VALIDATE,
-            format!("{summary}; stopped at the question"),
-        )
+        self.stop_job_run(run, AT_VALIDATE, question_stop_reason(&summary))
     }
 
     /// Make the next output that has not started off the UI thread, or
@@ -225,6 +212,6 @@ impl Signex {
             return Task::none();
         }
         let id = run.id;
-        self.stop_job_run(id, "stop", "stopped by request".to_string())
+        self.stop_job_run(id, AT_STOP, STOPPED_BY_REQUEST.to_string())
     }
 }

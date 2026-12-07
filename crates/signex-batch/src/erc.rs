@@ -4,11 +4,12 @@
 //! sheets `project::load_sheets` read; the report is the `signex-output`
 //! writer's. This file only joins them and decides the exit status.
 //!
-//! Known gaps against Run ERC: a missing image file is not reported (the
-//! check lives in the app), and a project that stores no rule set is checked
-//! with the built-in defaults, not this machine's preferences.
+//! A placed image whose file is missing is reported as Run ERC reports it
+//! (`images::missing_images_by_sheet`, over the same pure part, #3641). Known
+//! gap against Run ERC: a project that stores no rule set is checked with the
+//! built-in defaults, not this machine's preferences.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_erc::{ErcConfig, Severity};
@@ -42,79 +43,10 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         return Outcome::usage_with(notes);
     }
 
+    let report = project_report(files, &project, &set, &mut notes);
     let sheets = &set.assembled.sheets;
     let dir = project.dir.as_path();
-    let fold = project.fold;
-    let graph = project_graph(
-        sheets,
-        Some(dir),
-        Some(project.root.as_path()),
-        fold,
-        |_| {},
-    );
-    let root_key = sheet_key_with(&project.root, Some(dir), fold);
-    // No root that assembled, no project netlist (and so no net-name passes).
-    let roots: Vec<ProjectRoot> = if graph.sheets.contains_key(&root_key) {
-        project_roots(
-            root_key,
-            &set.assembled.pages_outside_the_hierarchy,
-            &graph,
-            Some(dir),
-            fold,
-        )
-    } else {
-        Vec::new()
-    };
-    let project_paths: HashSet<PathBuf> = sheets.keys().cloned().collect();
-
-    let dsl_rules = load_dsl_rules(files, dir, &mut notes);
-    let (overrides, config, rule_notes) = rule_settings(&project);
-    notes.extend(rule_notes);
     let data = &project.data;
-    let naming_unreadable = data.has_unreadable_schematic_design();
-    let naming = naming_for_design(
-        &data.schematic_design.channel_naming,
-        naming_unreadable,
-        &ProjectGraph {
-            sheets: &graph.sheets,
-            resolved: &graph.resolved,
-            roots: &roots,
-        },
-    );
-    if naming.is_none() {
-        notes.push(
-            "ERC: the project's saved channel naming cannot be read, so no finding names an exported net"
-                .to_string(),
-        );
-    }
-    let no_waivers = signex_erc::waivers::NetWaivers::new();
-    let net_waivers = data
-        .rules
-        .as_ref()
-        .map_or(&no_waivers, |r| &r.erc_net_waivers);
-    let violation_waivers = data.rules.as_ref().map_or(&[][..], |r| &r.erc_waivers[..]);
-    let missing_images = HashMap::<PathBuf, BTreeSet<(String, String)>>::new();
-    let report = signex_erc::run_project(signex_erc::ProjectErcInput {
-        sheets,
-        project_paths: &project_paths,
-        graph: &graph,
-        roots: &roots,
-        base_dir: Some(dir),
-        fold,
-        dsl_rules: &dsl_rules,
-        config: &config,
-        overrides: &overrides,
-        missing_images: &missing_images,
-        channel_naming: naming,
-        net_waivers,
-        violation_waivers,
-    });
-    for refusal in &report.refused_references {
-        push_refusal(&mut notes, refusal, "ERC");
-    }
-    for refusal in &set.refusals {
-        push_refusal(&mut notes, refusal, "ERC");
-    }
 
     let options = ErcReportOptions {
         format: match args.format {
@@ -143,6 +75,91 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         ExitStatus::Clean
     };
     deliver(args.out.as_deref(), bytes, status, notes, files)
+}
+
+/// The project ERC run over the sheets `set` holds, as Run ERC runs it: the
+/// stored rules, else the built-in defaults. What the run says on the way is
+/// added to `notes`. The caller has checked [`unusable_sheets`].
+pub(crate) fn project_report(
+    files: &dyn ProjectFiles,
+    project: &Project,
+    set: &SheetSet,
+    notes: &mut Vec<String>,
+) -> signex_erc::ProjectErcReport {
+    let sheets = &set.assembled.sheets;
+    let dir = project.dir.as_path();
+    let fold = project.fold;
+    let graph = project_graph(
+        sheets,
+        Some(dir),
+        Some(project.root.as_path()),
+        fold,
+        |_| {},
+    );
+    let root_key = sheet_key_with(&project.root, Some(dir), fold);
+    // No root that assembled, no project netlist (and so no net-name passes).
+    let roots: Vec<ProjectRoot> = if graph.sheets.contains_key(&root_key) {
+        project_roots(
+            root_key,
+            &set.assembled.pages_outside_the_hierarchy,
+            &graph,
+            Some(dir),
+            fold,
+        )
+    } else {
+        Vec::new()
+    };
+    let project_paths: HashSet<PathBuf> = sheets.keys().cloned().collect();
+
+    let dsl_rules = load_dsl_rules(files, dir, notes);
+    let (overrides, config, rule_notes) = rule_settings(project);
+    notes.extend(rule_notes);
+    let data = &project.data;
+    let naming_unreadable = data.has_unreadable_schematic_design();
+    let naming = naming_for_design(
+        &data.schematic_design.channel_naming,
+        naming_unreadable,
+        &ProjectGraph {
+            sheets: &graph.sheets,
+            resolved: &graph.resolved,
+            roots: &roots,
+        },
+    );
+    if naming.is_none() {
+        notes.push(
+            "ERC: the project's saved channel naming cannot be read, so no finding names an exported net"
+                .to_string(),
+        );
+    }
+    let no_waivers = signex_erc::waivers::NetWaivers::new();
+    let net_waivers = data
+        .rules
+        .as_ref()
+        .map_or(&no_waivers, |r| &r.erc_net_waivers);
+    let violation_waivers = data.rules.as_ref().map_or(&[][..], |r| &r.erc_waivers[..]);
+    let missing_images = crate::images::missing_images_by_sheet(files, dir, sheets);
+    let report = signex_erc::run_project(signex_erc::ProjectErcInput {
+        sheets,
+        project_paths: &project_paths,
+        graph: &graph,
+        roots: &roots,
+        base_dir: Some(dir),
+        fold,
+        dsl_rules: &dsl_rules,
+        config: &config,
+        overrides: &overrides,
+        missing_images: &missing_images,
+        channel_naming: naming,
+        net_waivers,
+        violation_waivers,
+    });
+    for refusal in &report.refused_references {
+        push_refusal(notes, refusal, "ERC");
+    }
+    for refusal in &set.refusals {
+        push_refusal(notes, refusal, "ERC");
+    }
+    report
 }
 
 /// The context the ERC report writer is handed: it formats the rows it is
@@ -199,6 +216,10 @@ pub(crate) fn sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     }
     for path in &set.assembled.absent {
         notes.push(format!("{label}: sheet {} was not found", path.display()));
+    }
+    // Not read, like an absent page: the run goes on without it (#3638).
+    for refusal in &set.refused_pages {
+        notes.push(format!("{label}: {refusal}; it was not read"));
     }
     for path in &set.bodies_pending {
         notes.push(format!(

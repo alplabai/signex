@@ -1,7 +1,8 @@
 //! The ERC report: the file Tools > Reports > ERC Report writes after Run ERC
 //! and the one `signex-batch erc` prints are the same: text byte for byte,
 //! JSON as the same value once the CLI's `rule_set.rule_source` is dropped,
-//! on the project with a waived finding and the one with an error.
+//! on the project with a waived finding, the one with an error and the one
+//! with a placed image whose file is missing (#3641).
 //! Both sides build rows, waivers and the rule-set header with
 //! `signex_output::erc::run_facts`.
 
@@ -24,11 +25,20 @@ fn from_gui(fixture: Fixture, extension: &str) -> Vec<u8> {
 
 /// `erc --format <format>`, which prints the report: its exit status and bytes.
 fn from_cli(fixture: Fixture, format: ErcFormat) -> (ExitStatus, Vec<u8>) {
+    from_cli_failing_on(fixture, format, FailOn::Error)
+}
+
+/// `erc --format <format> --fail-on <fail_on>`.
+fn from_cli_failing_on(
+    fixture: Fixture,
+    format: ErcFormat,
+    fail_on: FailOn,
+) -> (ExitStatus, Vec<u8>) {
     let command = Command::Erc(ErcArgs {
         project: fixture.project_path(),
         format,
         out: None,
-        fail_on: FailOn::Error,
+        fail_on,
     });
     let outcome = run(&command, &MemFiles::of(fixture));
     assert_ne!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
@@ -51,7 +61,7 @@ fn json_without_rule_source(bytes: &[u8]) -> serde_json::Value {
 #[test]
 fn the_erc_report_is_the_same_file_as_json_and_text() {
     let formats = [("json", ErcFormat::Json), ("txt", ErcFormat::Text)];
-    for fixture in [Fixture::ErcWaived, Fixture::ErcError] {
+    for fixture in [Fixture::ErcWaived, Fixture::ErcError, Fixture::ErcImage] {
         for (extension, format) in formats {
             let what = format!("{fixture:?} as {extension}");
             let gui = from_gui(fixture, extension);
@@ -74,6 +84,23 @@ fn the_erc_report_is_the_same_file_as_json_and_text() {
             );
         }
     }
+}
+
+/// #3641: a placed image whose file is not there is a finding in Run ERC and
+/// in `erc`, the same one (the report parity above), and the CLI's exit
+/// follows `--fail-on` for its Warning severity.
+#[test]
+fn a_missing_placed_image_is_the_same_finding_and_exit_follows_fail_on() {
+    let gui = String::from_utf8(from_gui(Fixture::ErcImage, "txt")).expect("a text report");
+    assert!(gui.contains("Image file missing"), "{gui}");
+    assert!(gui.contains("assets/images/logo.svg"), "{gui}");
+
+    let (on_error, _) = from_cli_failing_on(Fixture::ErcImage, ErcFormat::Text, FailOn::Error);
+    let (on_warning, report) =
+        from_cli_failing_on(Fixture::ErcImage, ErcFormat::Text, FailOn::Warning);
+    assert_eq!(on_error, ExitStatus::Clean);
+    assert_eq!(on_warning, ExitStatus::Failed);
+    assert_eq!(gui, String::from_utf8_lossy(&report));
 }
 
 #[test]

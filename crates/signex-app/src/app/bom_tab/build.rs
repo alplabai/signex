@@ -112,7 +112,7 @@ impl Signex {
         // On the agent channel only the project's own libraries name and
         // price it (#3571).
         let scope = self.project_library_ids(Some(project));
-        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
+        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
         let opts = BomOptions {
             grouping: BomGrouping::Grouped,
             // The DNP chip counts the parts a variant leaves out.

@@ -1,0 +1,234 @@
+//! Reading the Export Job and planning its run: what a headless Run of the
+//! app asks of it, with nobody to ask.
+//!
+//! The plan is `OutputJob::run_plan` with the request a command or an agent
+//! makes (the default profile, no single output), the stem and revision of the
+//! project, the profile's naming, and the variant by `printed_variant_name`,
+//! the functions the app's run calls. What this run does not write is refused
+//! here, before anything is read for an output or written.
+
+use std::path::{Path, PathBuf};
+
+use signex_output::context::{UnknownVariant, printed_variant_name};
+use signex_types::lexical_path::lexically_normalize;
+use signex_types::output_job::{
+    MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, RunPlan, RunRequest, expand_naming,
+    folder_below, is_plain_name, parse_output_job, project_revision, release_folder_name,
+};
+
+use crate::args::OutjobArgs;
+use crate::files::{FileError, ProjectFiles};
+use crate::outcome::Outcome;
+use crate::project::Project;
+
+/// The issue that tracks the kinds `outjob` does not write yet.
+const TRACKING: &str = "#3646";
+
+/// The Export Job and what one run of it does.
+pub(super) struct Job {
+    /// The job file, absolute and lexically normalised.
+    pub(super) path: PathBuf,
+    /// The folder of the job file.
+    pub(super) dir: PathBuf,
+    pub(super) run: RunPlan,
+    /// The variant the outputs show, as the project spells it.
+    pub(super) variant: String,
+    /// The release folder's name, when the profile writes one.
+    pub(super) release: Option<String>,
+    /// The folder the files go to before a release folder is added: the
+    /// job's own, or `--out`.
+    pub(super) target: PathBuf,
+}
+
+/// Read the job `args.job` names and plan its run over `project`. `date` is
+/// today as `YYYY-MM-DD` (the release folder's date).
+pub(super) fn load(
+    files: &dyn ProjectFiles,
+    project: &Project,
+    args: &OutjobArgs,
+    date: &str,
+) -> Result<Job, Outcome> {
+    let path = job_path(files, project, &args.job)?;
+    let data = read_job(files, &path)?;
+    let stem = project_stem(files, project, &args.project)?;
+    let rev = project_revision(&project.data.parameters);
+    let request = RunRequest::default();
+    let problem =
+        |why: &dyn std::fmt::Display| Outcome::usage(format!("{}: {why}", path.display()));
+    let first = data.run_plan(&stem, &request).map_err(|e| problem(&e))?;
+    let variant = printed_variant_name(Some(&project.data), first.variant.as_deref()).map_err(
+        |UnknownVariant { asked, known }| {
+            problem(&format!(
+                "the project has no variant named {asked:?}; its variants are: {}",
+                known.join(", ")
+            ))
+        },
+    )?;
+    // A profile's naming pattern renames the default files.
+    let named = match first.naming.as_deref() {
+        Some(pattern) => expand_naming(pattern, &stem, &rev, &variant),
+        None => stem.clone(),
+    };
+    let run = match named == stem {
+        true => first,
+        false => data.run_plan(&named, &request).map_err(|e| problem(&e))?,
+    };
+    let dir = path
+        .parent()
+        .map_or_else(|| project.dir.clone(), Path::to_path_buf);
+    let target = target_folder(files, &dir, &run, args.out.as_deref())?;
+    let release = match run.packaging.release_folder {
+        true => Some(release_name(&named, &rev, date)?),
+        false => None,
+    };
+    Ok(Job {
+        path,
+        dir,
+        run,
+        variant,
+        release,
+        target,
+    })
+}
+
+/// `job` as an Export Job file inside the project folder: `.snxout`, in the
+/// folder of the project (or below it), and not reached through a link out.
+fn job_path(files: &dyn ProjectFiles, project: &Project, job: &Path) -> Result<PathBuf, Outcome> {
+    let path = files
+        .absolute(job)
+        .map(|absolute| lexically_normalize(&absolute))
+        .map_err(|why| Outcome::usage(format!("cannot use {}: {why}", job.display())))?;
+    let is_job = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(OUTPUT_JOB_EXTENSION));
+    if !is_job {
+        return Err(Outcome::usage(format!(
+            "{} is not an Export Job (.{OUTPUT_JOB_EXTENSION}) file",
+            path.display()
+        )));
+    }
+    if !path.starts_with(&project.dir) || files.escapes_through_symlink(&project.dir, &path) {
+        return Err(Outcome::usage(format!(
+            "{} is not in the project's folder {}",
+            path.display(),
+            project.dir.display()
+        )));
+    }
+    Ok(path)
+}
+
+/// The job file's content: read through the port under the size an Export Job
+/// reads, and parsed. The file is never written.
+fn read_job(files: &dyn ProjectFiles, path: &Path) -> Result<OutputJob, Outcome> {
+    let bytes = files
+        .read_capped(path, MAX_OUTPUT_JOB_BYTES)
+        .map_err(|why| {
+            Outcome::usage(match why {
+                FileError::NotFound => format!("the Export Job {} was not found", path.display()),
+                FileError::TooLarge { .. } => format!(
+                    "{} is larger than the {MAX_OUTPUT_JOB_BYTES} bytes an Export Job reads",
+                    path.display()
+                ),
+                FileError::Other(detail) => {
+                    format!("the Export Job {} cannot be read: {detail}", path.display())
+                }
+            })
+        })?;
+    let text = String::from_utf8(bytes)
+        .map_err(|e| Outcome::usage(format!("{} is not UTF-8 text ({e})", path.display())))?;
+    parse_output_job(&text).map_err(|e| {
+        Outcome::usage(format!(
+            "cannot read the Export Job {}: {e}",
+            path.display()
+        ))
+    })
+}
+
+/// The project's file name without its extension, which names the default
+/// files (the app's `JobScope::stem`).
+fn project_stem(
+    files: &dyn ProjectFiles,
+    project: &Project,
+    file: &Path,
+) -> Result<String, Outcome> {
+    let absolute = files
+        .absolute(file)
+        .map_err(|why| Outcome::usage(format!("cannot use {}: {why}", file.display())))?;
+    Ok(lexically_normalize(&absolute).file_stem().map_or_else(
+        || project.data.name.clone(),
+        |stem| stem.to_string_lossy().into_owned(),
+    ))
+}
+
+/// The folder the run writes into before a release folder: `--out`, else the
+/// run's folder below the job file's.
+fn target_folder(
+    files: &dyn ProjectFiles,
+    job_dir: &Path,
+    run: &RunPlan,
+    out: Option<&Path>,
+) -> Result<PathBuf, Outcome> {
+    if let Some(out) = out {
+        let absolute = files
+            .absolute(out)
+            .map_err(|why| Outcome::usage(format!("cannot use --out {}: {why}", out.display())))?;
+        return Ok(lexically_normalize(&absolute));
+    }
+    let relative = folder_below(&run.folder).ok_or_else(|| {
+        Outcome::usage(format!(
+            "the folder {:?} must be a folder beside the job file, with no `..` and no drive",
+            run.folder
+        ))
+    })?;
+    Ok(job_dir.join(relative))
+}
+
+/// The release folder's name, one plain folder name: a revision or a naming
+/// pattern from the job file can hold `..` or a separator (#3247).
+fn release_name(stem: &str, rev: &str, date: &str) -> Result<String, Outcome> {
+    let name = release_folder_name(stem, rev, date);
+    match is_plain_name(&name) {
+        true => Ok(name),
+        false => Err(Outcome::usage(format!(
+            "the release folder name {name:?} is not one plain folder name; check the project's revision and the profile's naming"
+        ))),
+    }
+}
+
+/// The refusals before anything is made: `clear_folder` (exit 2: it needs the
+/// app's written-list, and this run deletes nothing) and every output of a
+/// kind this run does not write (exit 1), each named. A board output is also
+/// what makes Validate run DRC in the app, so a profile whose Validate needs
+/// DRC is refused with them.
+pub(super) fn refuse_unsupported(job: &Job) -> Result<(), Outcome> {
+    if job.run.packaging.clear_folder {
+        return Err(Outcome::usage(
+            "clear_folder needs the app's written-list; signex-batch deletes nothing".to_string(),
+        ));
+    }
+    let mut lines: Vec<String> = job
+        .run
+        .plan
+        .outputs
+        .iter()
+        .filter(|output| output.kind.is_board())
+        .map(|output| {
+            format!(
+                "signex-batch: output '{}' ({}) is not written by signex-batch yet ({TRACKING})",
+                output.name,
+                output.kind.id()
+            )
+        })
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    if job.run.validate {
+        lines.push(format!(
+            "signex-batch: Validate would run DRC for the board outputs, which signex-batch does not run yet ({TRACKING})"
+        ));
+    }
+    lines.push("signex-batch: nothing was written".to_string());
+    Err(Outcome::refused(lines))
+}

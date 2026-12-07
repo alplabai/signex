@@ -6593,6 +6593,7 @@ dependencies = [
  "signex-i18n",
  "signex-i18n-ids",
  "signex-io",
+ "signex-io-fs",
  "signex-library",
  "signex-net",
  "signex-notebook",
@@ -6638,11 +6639,13 @@ dependencies = [
 name = "signex-batch"
 version = "26.11.1"
 dependencies = [
+ "chrono",
  "serde_json",
  "signex-erc",
  "signex-erc-dsl",
  "signex-i18n",
  "signex-io-fs",
+ "signex-library",
  "signex-net",
  "signex-output",
  "signex-types",
@@ -6857,9 +6860,11 @@ dependencies = [
 name = "signex-io-fs"
 version = "26.11.1"
 dependencies = [
+ "signex-library",
  "signex-types",
  "tempfile",
  "thiserror 2.0.18",
+ "uuid",
 ]
 
 [[package]]
@@ -6883,6 +6888,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "signex-3d-model-importer",
+ "signex-bom",
  "signex-library",
  "signex-sketch",
  "signex-types",
@@ -6991,6 +6997,7 @@ dependencies = [
  "ttf-parser",
  "usvg 0.48.1",
  "uuid",
+ "zip",
 ]
 
 [[package]]

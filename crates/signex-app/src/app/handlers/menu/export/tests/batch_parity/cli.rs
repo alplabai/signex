@@ -2,25 +2,43 @@
 //! in memory, with the clock pinned.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
 
 use chrono::TimeZone;
 use signex_batch::{
-    BomArgs, BomFormat, Command, ExitStatus, FileError, NetlistArgs, NetlistFormat, PdfArgs,
-    ProjectFiles, run,
+    BomArgs, BomFormat, Command, ExitStatus, FileError, LibrarySource, NetlistArgs, NetlistFormat,
+    PdfArgs, ProjectFiles, run,
 };
+use signex_library::adapters::local_git::LocalGitAdapter;
+use signex_library::bom_books::LibraryRows;
+use uuid::Uuid;
 
 use super::{DAY, Fixture};
 
 /// The folder relative paths resolve against, as a shell's would.
 const CWD: &str = "/work";
 
+/// Noon UTC on [`DAY`], in Unix seconds: the instant the CLI side's clock is
+/// pinned to.
+pub(super) fn noon() -> i64 {
+    let (year, month, day) = DAY;
+    chrono::Utc
+        .with_ymd_and_hms(year, month, day, 12, 0, 0)
+        .single()
+        .expect("noon is one instant")
+        .timestamp()
+}
+
 /// A file system in memory: the fixture's files, what a run writes, and a
 /// clock.
 pub(super) struct MemFiles {
     files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
     now: i64,
+    /// The fixture's folder on disk, where its libraries are read from.
+    disk: PathBuf,
+    /// Folders that are there with nothing in them.
+    folders: RefCell<BTreeSet<PathBuf>>,
 }
 
 impl MemFiles {
@@ -33,19 +51,70 @@ impl MemFiles {
             .into_iter()
             .map(|(name, bytes)| (Path::new(Fixture::DIR).join(name), bytes.to_vec()))
             .collect();
-        let (year, month, day) = DAY;
-        let noon = chrono::Utc
-            .with_ymd_and_hms(year, month, day, 12, 0, 0)
-            .single()
-            .expect("noon is one instant");
         Self {
             files: RefCell::new(files),
-            now: noon.timestamp(),
+            now: noon(),
+            disk: fixture.disk_dir(),
+            folders: RefCell::new(BTreeSet::new()),
         }
     }
 
     fn get(&self, name: &str) -> Option<Vec<u8>> {
         self.files.borrow().get(&Path::new(CWD).join(name)).cloned()
+    }
+
+    /// Put a file there (a fixture, not a write of the run under test).
+    pub(super) fn put(&self, path: &str, bytes: &[u8]) {
+        self.files
+            .borrow_mut()
+            .insert(PathBuf::from(path), bytes.to_vec());
+    }
+
+    /// The bytes of the file at `path`, as a run wrote it.
+    pub(super) fn file(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.borrow().get(Path::new(path)).cloned()
+    }
+
+    /// Every file below `dir`, by its path below it with `/`.
+    pub(super) fn tree(&self, dir: &str) -> BTreeMap<String, Vec<u8>> {
+        self.files
+            .borrow()
+            .iter()
+            .filter_map(|(path, bytes)| {
+                let rest = path.strip_prefix(dir).ok()?;
+                let names: Vec<String> = rest
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                (!names.is_empty()).then(|| (names.join("/"), bytes.clone()))
+            })
+            .collect()
+    }
+
+    /// Whether any file or folder is strictly below `dir`.
+    fn has_below(&self, dir: &Path) -> bool {
+        let below = |path: &PathBuf| path != dir && path.starts_with(dir);
+        self.files.borrow().keys().any(below) || self.folders.borrow().iter().any(below)
+    }
+}
+
+/// The libraries are the fixture's own files on disk, found under
+/// [`Fixture::DIR`] as the project declares them, and read the way
+/// `signex_io_fs::read_library` reads them: the read-only local adapter, then
+/// `LibraryRows::read`.
+impl LibrarySource for MemFiles {
+    fn read_library(
+        &self,
+        path: &Path,
+        symbols: &[(Uuid, Uuid)],
+    ) -> Result<LibraryRows, FileError> {
+        let inside = path
+            .strip_prefix(Fixture::DIR)
+            .map_err(|_| FileError::NotFound)?;
+        let adapter = LocalGitAdapter::open_to_read(self.disk.join(inside))
+            .map_err(|e| FileError::Other(e.to_string()))?;
+        LibraryRows::read(&adapter, symbols.iter().copied())
+            .map_err(|e| FileError::Other(e.to_string()))
     }
 }
 
@@ -64,14 +133,21 @@ impl ProjectFiles for MemFiles {
     }
 
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
-        let found: Vec<PathBuf> = (self.files.borrow().keys())
-            .filter(|path| path.parent() == Some(dir))
-            .cloned()
-            .collect();
-        if found.is_empty() {
+        let mut found: BTreeSet<PathBuf> = BTreeSet::new();
+        let files = self.files.borrow();
+        let folders = self.folders.borrow();
+        for path in files.keys().chain(folders.iter()) {
+            let Ok(rest) = path.strip_prefix(dir) else {
+                continue;
+            };
+            if let Some(first) = rest.components().next() {
+                found.insert(dir.join(first.as_os_str()));
+            }
+        }
+        if found.is_empty() && !folders.contains(dir) {
             return Err(FileError::NotFound);
         }
-        Ok(found)
+        Ok(found.into_iter().collect())
     }
 
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
@@ -88,6 +164,28 @@ impl ProjectFiles for MemFiles {
     /// The fixtures hold no links, so nothing leaves the project.
     fn escapes_through_symlink(&self, _root: &Path, _path: &Path) -> bool {
         false
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        let plain = path
+            .components()
+            .all(|part| !matches!(part, Component::ParentDir | Component::CurDir));
+        plain.then(|| path.to_path_buf())
+    }
+
+    fn has_entry(&self, path: &Path) -> bool {
+        self.files.borrow().contains_key(path)
+            || self.folders.borrow().contains(path)
+            || self.has_below(path)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        self.folders.borrow().contains(path) || self.has_below(path)
+    }
+
+    fn create_folder(&self, path: &Path) -> Result<(), FileError> {
+        self.folders.borrow_mut().insert(path.to_path_buf());
+        Ok(())
     }
 }
 

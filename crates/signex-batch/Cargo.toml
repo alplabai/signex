@@ -17,23 +17,30 @@ path = "src/main.rs"
 # The domain crates the subcommand bodies call. signex-app, iced, wgpu and the
 # preferences never join.
 [dependencies]
+# The BOM's price and lifecycle ages are read against the run's clock
+# (`SOURCE_DATE_EPOCH` pins it).
+chrono.workspace = true
 signex-erc.workspace = true
 signex-erc-dsl.workspace = true
 # Renders the app's message keys in en-US (as signex-cli does), so the notes the
 # GUI words by key read the same here.
 signex-i18n.workspace = true
+# The BOM's library columns (`bom_books`) and the rows the library port hands
+# back. No feature: reading a library file is the port's, filled by
+# signex-io-fs.
+signex-library.workspace = true
 signex-net.workspace = true
 signex-output.workspace = true
 signex-types.workspace = true
+# Symbol and library ids of a placed part's `lib_id`.
+uuid.workspace = true
 # The file-system adapter (ADR-0006). Only src/main.rs names it (listed in
 # scripts/io-census/adapter-users.txt); the library reads files through its
 # `ProjectFiles` port.
 signex-io-fs.workspace = true
-
-[dev-dependencies]
-# Project files the tests build in code.
+# `outjob --format json` prints the shared `JobReport` (the tests also build
+# project files with it).
 serde_json.workspace = true
-uuid.workspace = true
 
 [lints]
 workspace = true

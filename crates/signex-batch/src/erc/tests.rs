@@ -9,7 +9,8 @@ use signex_erc::{ErcConfig, RuleKind, Severity};
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRuleSet, Exporter,
 };
-use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
+use signex_types::image_asset::content_hash;
+use signex_types::schematic::{ChildSheet, FillType, Point, SchDrawing, SchImage, SchematicSheet};
 use uuid::Uuid;
 
 use super::{no_context, run_erc};
@@ -17,8 +18,8 @@ use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 use crate::testing::{
-    MemoryFiles, one_part_project, only_part_without_value, project_file, reread, sheet_file,
-    shown, valueless_part,
+    MemoryFiles, one_part_project, only_part_without_value, project_file, project_file_rooted,
+    reread, sheet_file, shown, valueless_part,
 };
 
 fn args(format: ErcFormat, fail_on: FailOn, out: Option<&str>) -> ErcArgs {
@@ -284,6 +285,100 @@ fn a_child_reference_that_escapes_the_project_folder_is_said_on_standard_error()
     );
 }
 
+const IMAGE_FILE: &str = "assets/images/logo.svg";
+const IMAGE_SVG: &[u8] =
+    br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"#;
+
+/// `/work/p/p.snxprj` over one sheet that places `IMAGE_FILE` as the content
+/// `hash` names, and nothing else.
+fn image_project(hash: &str) -> MemoryFiles {
+    let image = SchImage::new(
+        Uuid::from_u128(0x3641_0001),
+        Point::new(25.4, 25.4),
+        (20.0, 10.0),
+        IMAGE_FILE.to_string(),
+        hash.to_string(),
+    );
+    let sheet = SchematicSheet {
+        drawings: vec![SchDrawing::Image(image)],
+        ..Default::default()
+    };
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with("/work/p/root.snxsch", sheet_file(&sheet))
+}
+
+fn image_findings(outcome: &Outcome) -> usize {
+    // A row reads `<sheet> [<severity>] <rule title>: <message>`.
+    stdout(outcome)
+        .lines()
+        .filter(|row| {
+            row.contains("[Warning]") && row.contains("Image file missing: assets/images/logo.svg")
+        })
+        .count()
+}
+
+/// #3641: Run ERC names a placed image whose file is gone; so does `erc`,
+/// and its exit status follows `--fail-on` for that Warning.
+#[test]
+fn a_missing_placed_image_is_reported_and_the_exit_follows_fail_on() {
+    let files = image_project(&content_hash(IMAGE_SVG));
+
+    let by_default = text(&files, FailOn::Error);
+    let tightened = text(&files, FailOn::Warning);
+
+    assert_eq!(
+        by_default.status,
+        ExitStatus::Clean,
+        "{:?}",
+        by_default.stderr
+    );
+    assert_eq!(image_findings(&by_default), 1, "{}", stdout(&by_default));
+    assert!(stdout(&by_default).contains("[Warning]"));
+    assert!(stdout(&by_default).contains(IMAGE_FILE));
+    assert_eq!(
+        tightened.status,
+        ExitStatus::Failed,
+        "{:?}",
+        tightened.stderr
+    );
+}
+
+#[test]
+fn a_placed_image_whose_file_is_there_is_not_reported() {
+    let files =
+        image_project(&content_hash(IMAGE_SVG)).with("/work/p/assets/images/logo.svg", IMAGE_SVG);
+
+    let outcome = text(&files, FailOn::Warning);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_eq!(image_findings(&outcome), 0, "{}", stdout(&outcome));
+}
+
+/// The file holds other content than the image placed: the same finding as
+/// a gone file (`SCHEMATIC_IMAGES.md`, "Missing files").
+#[test]
+fn a_placed_image_whose_file_changed_is_reported() {
+    let files = image_project("stale").with("/work/p/assets/images/logo.svg", IMAGE_SVG);
+
+    let outcome = text(&files, FailOn::Warning);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(image_findings(&outcome), 1, "{}", stdout(&outcome));
+}
+
+/// The GUI refuses an image reached through a link out of the project.
+#[test]
+fn a_placed_image_reached_through_a_link_out_of_the_project_is_reported() {
+    let files = image_project(&content_hash(IMAGE_SVG))
+        .with("/work/p/assets/images/logo.svg", IMAGE_SVG)
+        .escaping("/work/p/assets");
+
+    let outcome = text(&files, FailOn::Warning);
+
+    assert_eq!(image_findings(&outcome), 1, "{}", stdout(&outcome));
+}
+
 #[test]
 fn a_relative_out_path_and_the_project_path_are_both_resolved_through_the_port() {
     let files = clean_project();
@@ -294,4 +389,53 @@ fn a_relative_out_path_and_the_project_path_are_both_resolved_through_the_port()
 
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     assert!(files.get("/work/report.txt").is_some());
+}
+
+#[test]
+fn a_refused_root_exits_two_and_a_refused_page_is_a_note() {
+    let rooted_out = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file_rooted("../other/root.snxsch", &[], None),
+        )
+        .with(
+            "/work/other/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+    let outcome = text(&rooted_out, FailOn::Error);
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("../other/root.snxsch")),
+        "{:?}",
+        outcome.stderr
+    );
+
+    let page_out = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "../other/page.snxsch"], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/work/other/page.snxsch", sheet_file(&valueless_part()));
+    let outcome = text(&page_out, FailOn::Error);
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("../other/page.snxsch")),
+        "{:?}",
+        outcome.stderr
+    );
+    assert!(
+        !page_out
+            .asked_to_read()
+            .contains(&PathBuf::from("/work/other/page.snxsch"))
+    );
 }

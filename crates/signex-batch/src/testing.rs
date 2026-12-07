@@ -6,16 +6,17 @@
 //! depend on a test double.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_erc::{RuleKind, Severity};
+use signex_library::bom_books::LibraryRows;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use crate::files::{FileError, ProjectFiles};
+use crate::files::{FileError, LibrarySource, ProjectFiles};
 
 /// The working directory the in-memory files resolve relative paths against.
 pub(crate) const CWD: &str = "/work";
@@ -34,16 +35,48 @@ pub(crate) fn shown(path: &str) -> String {
 pub(crate) struct MemoryFiles {
     files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
     written: RefCell<Vec<PathBuf>>,
+    /// Every path a read was asked for, found or not.
+    asked: RefCell<Vec<PathBuf>>,
     clock: i64,
     read_only: bool,
+    /// Writes refused once this many have landed (a disk that fills up).
+    fail_writes_after: Option<usize>,
     /// Folders that are links out of any project: a path at or below one
     /// escapes.
     escaping: Vec<PathBuf>,
+    /// What the library port answers for a library file.
+    libraries: BTreeMap<PathBuf, Result<LibraryRows, FileError>>,
+    /// Every library file the run asked the port to read.
+    asked_libraries: RefCell<Vec<PathBuf>>,
+    /// Folders that are there with nothing in them (a folder with a file
+    /// below it is there without being listed).
+    folders: RefCell<BTreeSet<PathBuf>>,
+    /// The folders the run made through the port, in order.
+    made: RefCell<Vec<PathBuf>>,
+    /// Links: a path at or below the first is the same place below the second.
+    links: Vec<(PathBuf, PathBuf)>,
 }
 
 impl MemoryFiles {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// The library file at `path` reads as `rows`.
+    pub(crate) fn with_library(mut self, path: &str, rows: LibraryRows) -> Self {
+        self.libraries.insert(PathBuf::from(path), Ok(rows));
+        self
+    }
+
+    /// The library file at `path` cannot be read: the port answers `error`.
+    pub(crate) fn with_unreadable_library(mut self, path: &str, error: FileError) -> Self {
+        self.libraries.insert(PathBuf::from(path), Err(error));
+        self
+    }
+
+    /// The library files the run asked the port to read, in order.
+    pub(crate) fn asked_libraries(&self) -> Vec<PathBuf> {
+        self.asked_libraries.borrow().clone()
     }
 
     /// Every write is refused, as a read-only target is.
@@ -52,10 +85,57 @@ impl MemoryFiles {
         self
     }
 
+    /// The first `n` writes land and every one after them is refused, as on a
+    /// disk that fills up: the `n + 1`th `write_atomic` fails.
+    pub(crate) fn failing_write_after(mut self, n: usize) -> Self {
+        self.fail_writes_after = Some(n);
+        self
+    }
+
     /// `folder` is a link out of the project: a path at or below it escapes.
     pub(crate) fn escaping(mut self, folder: &str) -> Self {
         self.escaping.push(PathBuf::from(folder));
         self
+    }
+
+    /// An empty folder is there (a fixture, not a folder the run made).
+    pub(crate) fn with_folder(self, path: &str) -> Self {
+        self.folders.borrow_mut().insert(PathBuf::from(path));
+        self
+    }
+
+    /// `from` is a link to `to`: the folder or file `from` names is `to`.
+    pub(crate) fn linked(mut self, from: &str, to: &str) -> Self {
+        self.links.push((PathBuf::from(from), PathBuf::from(to)));
+        self
+    }
+
+    /// The folders the run made through the port, in order.
+    pub(crate) fn folders_made(&self) -> Vec<PathBuf> {
+        self.made.borrow().clone()
+    }
+
+    /// `path` with the links in it followed.
+    fn followed(&self, path: &Path) -> PathBuf {
+        let mut at = path.to_path_buf();
+        // A link may lead to another; a loop ends after a few steps.
+        for _ in 0..8 {
+            let Some((from, to)) = self.links.iter().find(|(from, _)| at.starts_with(from)) else {
+                break;
+            };
+            let rest = at
+                .strip_prefix(from)
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
+            at = to.join(rest);
+        }
+        at
+    }
+
+    /// Whether any file or folder is strictly below `dir`.
+    fn has_below(&self, dir: &Path) -> bool {
+        let below = |path: &PathBuf| path != dir && path.starts_with(dir);
+        self.files.borrow().keys().any(below) || self.folders.borrow().iter().any(below)
     }
 
     /// The clock reads `unix_seconds` (the default is the epoch).
@@ -80,6 +160,25 @@ impl MemoryFiles {
     pub(crate) fn written(&self) -> Vec<PathBuf> {
         self.written.borrow().clone()
     }
+
+    /// The paths the run asked the port to read, in order.
+    pub(crate) fn asked_to_read(&self) -> Vec<PathBuf> {
+        self.asked.borrow().clone()
+    }
+}
+
+impl LibrarySource for MemoryFiles {
+    fn read_library(
+        &self,
+        path: &Path,
+        _symbols: &[(Uuid, Uuid)],
+    ) -> Result<LibraryRows, FileError> {
+        self.asked_libraries.borrow_mut().push(path.to_path_buf());
+        self.libraries
+            .get(path)
+            .cloned()
+            .unwrap_or(Err(FileError::NotFound))
+    }
 }
 
 impl ProjectFiles for MemoryFiles {
@@ -88,6 +187,7 @@ impl ProjectFiles for MemoryFiles {
     }
 
     fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
+        self.asked.borrow_mut().push(path.to_path_buf());
         let files = self.files.borrow();
         let bytes = files.get(path).ok_or(FileError::NotFound)?;
         if bytes.len() as u64 > max_bytes {
@@ -96,20 +196,35 @@ impl ProjectFiles for MemoryFiles {
         Ok(bytes.clone())
     }
 
+    /// The files and folders directly in `dir`; a folder made empty is there
+    /// with nothing in it.
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
-        let found: Vec<PathBuf> = (self.files.borrow().keys())
-            .filter(|path| path.parent() == Some(dir))
-            .cloned()
-            .collect();
-        if found.is_empty() {
+        let mut found: BTreeSet<PathBuf> = BTreeSet::new();
+        let files = self.files.borrow();
+        let folders = self.folders.borrow();
+        for path in files.keys().chain(folders.iter()) {
+            let Ok(rest) = path.strip_prefix(dir) else {
+                continue;
+            };
+            if let Some(first) = rest.components().next() {
+                found.insert(dir.join(first.as_os_str()));
+            }
+        }
+        if found.is_empty() && !folders.contains(dir) {
             return Err(FileError::NotFound);
         }
-        Ok(found)
+        Ok(found.into_iter().collect())
     }
 
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
         if self.read_only {
             return Err(FileError::Other("the target is read-only".to_string()));
+        }
+        if self
+            .fail_writes_after
+            .is_some_and(|n| self.written.borrow().len() >= n)
+        {
+            return Err(FileError::Other("no space left on the device".to_string()));
         }
         self.files
             .borrow_mut()
@@ -120,6 +235,36 @@ impl ProjectFiles for MemoryFiles {
 
     fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
         self.escaping.iter().any(|folder| path.starts_with(folder))
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        let plain = path
+            .components()
+            .all(|part| !matches!(part, Component::ParentDir | Component::CurDir));
+        plain.then(|| self.followed(path))
+    }
+
+    fn has_entry(&self, path: &Path) -> bool {
+        let at = self.followed(path);
+        self.links.iter().any(|(from, _)| from == path)
+            || self.files.borrow().contains_key(&at)
+            || self.folders.borrow().contains(&at)
+            || self.has_below(&at)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        let at = self.followed(path);
+        self.folders.borrow().contains(&at) || self.has_below(&at)
+    }
+
+    fn create_folder(&self, path: &Path) -> Result<(), FileError> {
+        if self.read_only {
+            return Err(FileError::Other("the target is read-only".to_string()));
+        }
+        let at = self.followed(path);
+        self.folders.borrow_mut().insert(at);
+        self.made.borrow_mut().push(path.to_path_buf());
+        Ok(())
     }
 
     fn unix_seconds(&self) -> i64 {
@@ -161,6 +306,11 @@ pub(crate) fn reread(sheet: &SchematicSheet) -> SchematicSheet {
 /// A `.snxprj` whose root is `root.snxsch`, listing `sheets` as its pages,
 /// with `rules` as its `rules` section when given.
 pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
+    project_file_rooted("root.snxsch", sheets, rules)
+}
+
+/// [`project_file`] with `root` as the declared `schematic_root`.
+pub(crate) fn project_file_rooted(root: &str, sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
     let pages: Vec<Value> = sheets
         .iter()
         .map(|name| json!({ "name": name, "filename": name }))
@@ -168,7 +318,7 @@ pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
     let mut project = json!({
         "name": "p",
         "dir": "",
-        "schematic_root": "root.snxsch",
+        "schematic_root": root,
         "pcb_file": null,
         "sheets": pages,
     });

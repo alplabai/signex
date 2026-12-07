@@ -178,7 +178,7 @@ pub(crate) fn project_boms(
         netlist_sheets,
         current_sheet: None,
     };
-    crate::library::drift::apply_library_names(&mut ctx, &inputs.names);
+    signex_output::bom::apply_library_names(&mut ctx, &inputs.names);
     let left_out = board
         .map(|board| {
             board
