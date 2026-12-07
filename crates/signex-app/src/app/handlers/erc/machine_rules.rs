@@ -264,29 +264,51 @@ impl Signex {
             "rule_source".into(),
             machine.rule_source(project_stores_rules).into(),
         );
+        // A profile the run named (#3625) is the rule set's profile too.
+        if let Some(name) = machine.named_profile().filter(|_| !project_stores_rules) {
+            rule_set.insert("rule_profile".into(), name.into());
+            rule_set.insert("profile".into(), name.into());
+        }
         let note = self.rule_source_note(project_stores_rules)?;
         rule_set.insert("rule_source_note".into(), note.clone().into());
         matches!(machine.origin, MachineRulesOrigin::Unreadable(_)).then_some(note)
     }
 
-    /// Why a check that uses the machine's rules runs with the built-in
-    /// defaults, in en-US (the check report's language); `None` when it
-    /// does not.
-    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
-        if project_stores_rules {
-            return None;
+    /// What a check says of a project whose stored rule set this build cannot
+    /// read: which rules ran instead, naming the profile a run named with
+    /// `--rules` (#3625).
+    pub(crate) fn unreadable_rules_note(&self) -> String {
+        match self.document_state.machine_rules.named_profile() {
+            Some(name) => format!(
+                "This project's rule set cannot be read by this version of Signex; it is kept \
+                 unchanged, and the rule profile \"{name}\" that --rules names is used."
+            ),
+            None => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
         }
-        match &self.document_state.machine_rules.origin {
-            MachineRulesOrigin::UserDefault => None,
+    }
+
+    /// Why a check that uses the machine's rules runs with the built-in
+    /// defaults, or why a profile the run named did not run, in en-US (the
+    /// check report's language); `None` otherwise.
+    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
+        let origin = &self.document_state.machine_rules.origin;
+        if project_stores_rules {
+            let name = self.document_state.machine_rules.named_profile()?;
+            return Some(format!(
+                "the project stores its own rules, so the rule profile \"{name}\" was not used"
+            ));
+        }
+        match origin {
+            MachineRulesOrigin::UserDefault | MachineRulesOrigin::Named { .. } => None,
             MachineRulesOrigin::NotRead => Some(
                 "the User Default rule profile has not been read yet; built-in defaults used"
                     .into(),
             ),
-            // A hermetic headless run (#3625) reads a profile only when a
-            // check names one with `rules=`.
+            // A hermetic headless run (#3625) reads a profile only when the
+            // run names one with `--rules`.
             MachineRulesOrigin::Hermetic => Some(
-                "no rule profile was named (rules=user_default or rules=<name>), so none was \
-                 read; built-in defaults used"
+                "no rule profile was named (--rules user_default or --rules <name>), so none \
+                 was read; built-in defaults used"
                     .into(),
             ),
             MachineRulesOrigin::NoProfile => Some(

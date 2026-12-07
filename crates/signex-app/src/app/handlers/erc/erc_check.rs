@@ -6,15 +6,14 @@
 //! found comes back as a `signex_types::check` report. See `docs/CLI.md`,
 //! "Checks on demand".
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use serde_json::{Map, Value, json};
+use serde_json::json;
 use signex_erc::check::{finding, finding_waiver, net_waiver};
 use signex_types::check::{CheckReport, WaivedFinding};
 
 use super::erc_job::{ErcRunInputs, run_erc_check_job};
-use super::erc_run::{UNREADABLE_RULES_NOTE, unrecognised_rule_note};
-use super::named_rules::NamedRules;
+use super::erc_run::unrecognised_rule_note;
 use crate::app::Signex;
 use crate::app::project_sheets::{open_sheets_snapshot, project_pages, project_root_sheet_path};
 use crate::app::state::LoadedProject;
@@ -37,65 +36,21 @@ impl Signex {
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
-        let parts = self.erc_check_parts(sheet, project, true);
-        move || parts.run()
-    }
-
-    /// [`Self::erc_check_job`] with the rule profile `named` in place of the
-    /// machine's rules (#3625), read by the job; a project's stored rules
-    /// still win. The job fails when no profile has that name.
-    pub(crate) fn erc_check_job_named(
-        &self,
-        sheet: &Path,
-        project: Option<&LoadedProject>,
-        named: NamedRules,
-    ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
-        let mut parts = self.erc_check_parts(sheet, project, false);
-        move || {
-            let profile = named.read()?;
-            if stores_rules {
-                named.note_not_used(&mut parts.rule_set);
-            } else {
-                let ErcCheckParts {
-                    inputs,
-                    notes,
-                    rule_set,
-                    ..
-                } = &mut parts;
-                named.apply_to_erc(&profile, inputs, rule_set, notes);
-            }
-            Ok(parts.run())
-        }
-    }
-
-    /// What a check job captures from memory. `machine_source`: name the
-    /// machine's rules as the source when the project stores none.
-    fn erc_check_parts(
-        &self,
-        sheet: &Path,
-        project: Option<&LoadedProject>,
-        machine_source: bool,
-    ) -> ErcCheckParts {
         let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
         let confined = self.headless_answers().is_some() || self.agent.serving;
         let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
         let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
-        let mut rule_set = Map::new();
-        rule_set.insert(
-            "source".into(),
-            json!(if stores_rules { "project" } else { "machine" }),
-        );
-        rule_set.insert("profile".into(), json!(inputs.rule_set.profile_name));
-        rule_set.insert("sha256".into(), json!(inputs.rule_set.sha256));
-        if stores_rules || machine_source {
-            notes.extend(self.insert_rule_source(stores_rules, &mut rule_set));
+        let mut rule_set = json!({
+            "source": if stores_rules { "project" } else { "machine" },
+            "profile": inputs.rule_set.profile_name,
+            "sha256": inputs.rule_set.sha256,
+        });
+        if let Some(fields) = rule_set.as_object_mut() {
+            notes.extend(self.insert_rule_source(stores_rules, fields));
         }
-        ErcCheckParts {
-            inputs,
-            notes,
-            rule_set,
-            confine,
+        move || {
+            let report = erc_check_report(inputs, confine.as_deref(), notes);
+            report.with_rule_set(rule_set)
         }
     }
 
@@ -159,7 +114,7 @@ impl Signex {
             None => {
                 let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
                 let notes = unreadable
-                    .then(|| UNREADABLE_RULES_NOTE.to_string())
+                    .then(|| self.unreadable_rules_note())
                     .into_iter()
                     .collect();
                 (
@@ -169,25 +124,6 @@ impl Signex {
                 )
             }
         }
-    }
-}
-
-/// A check of ERC as captured, ready to run off the UI thread.
-struct ErcCheckParts {
-    inputs: ErcRunInputs,
-    /// Warnings about the rule set, first in the report's.
-    notes: Vec<String>,
-    /// The report's `rule_set`.
-    rule_set: Map<String, Value>,
-    /// The project folder reads are confined to, if any.
-    confine: Option<PathBuf>,
-}
-
-impl ErcCheckParts {
-    /// Run it. Blocking.
-    fn run(self) -> CheckReport {
-        erc_check_report(self.inputs, self.confine.as_deref(), self.notes)
-            .with_rule_set(Value::Object(self.rule_set))
     }
 }
 

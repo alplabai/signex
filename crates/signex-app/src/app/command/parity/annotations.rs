@@ -437,15 +437,12 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // or DRC rules (`document_state.machine_rules.drc`): configuration. `check_drc`
     // reads the parts' 3D bodies from its `libraries` operand's files, else
     // from the open libraries (core library state, `drc_library_roots`,
-    // #3032). With `rules=` (#3625) the named profile of the person's
-    // rule-profile library is read by the job: configuration too.
+    // #3032).
     (
         &["check_erc", "check_drc", "check_requirements"],
         Check,
         &[Settings],
     ),
-    // #3625: the person's rule-profile library, read off the UI thread.
-    (&["query_rule_profiles"], Query, &[Settings]),
     // The design report runs the same checks (#2945).
     (&["generate_design_notebook"], Operand, &[Settings]),
     // The answer names the view angle of the board's canvas.

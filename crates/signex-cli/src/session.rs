@@ -11,7 +11,7 @@ use signex_app::app::Signex;
 use signex_app::diagnostics;
 use signex_app::headless::{
     ChangeSnapshot as Snapshot, CommandArgs, CommandRequest, LibraryWriteTarget, RequestSurface,
-    changed_between, messages_since,
+    RunRuleProfile, changed_between, messages_since,
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
@@ -39,13 +39,23 @@ pub struct Session {
 
 impl Session {
     /// Boot the app with `project` open (a `.snxprj`, or a loose sheet),
-    /// checking a project that stores no rules with the built-in defaults
-    /// unless a check names a profile (#3625: hermetic, no profile of the
-    /// person's is read at start), and wait until it is loaded.
-    pub fn start(project: PathBuf, policy: Policy, run_id: String) -> Result<Self, String> {
+    /// checking a project that stores no rules with `rules`, the profile the
+    /// run named with `--rules`, else the built-in defaults (#3625: hermetic,
+    /// no other profile of the person's is read), and wait until it is
+    /// loaded.
+    pub fn start(
+        project: PathBuf,
+        policy: Policy,
+        run_id: String,
+        rules: Option<&RunRuleProfile>,
+    ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
-        let (mut app, boot) = Signex::boot_headless_hermetic(vec![project.clone()])
-            .map_err(|error| error.to_string())?;
+        let paths = vec![project.clone()];
+        let (mut app, boot) = match rules {
+            Some(rules) => Signex::boot_headless_with_rules(paths, rules),
+            None => Signex::boot_headless_hermetic(paths),
+        }
+        .map_err(|error| error.to_string())?;
         let mut driver = TaskDriver::new();
         driver
             .settle(&mut app, boot)

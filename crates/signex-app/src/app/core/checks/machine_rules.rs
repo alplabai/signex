@@ -34,19 +34,23 @@ pub struct MachineRules {
     pub origin: MachineRulesOrigin,
 }
 
-/// Where the machine's rule set came from. Anything but `UserDefault` means
-/// the run uses the built-in defaults.
+/// Where the machine's rule set came from. Anything but `UserDefault` and
+/// `Named` means the run uses the built-in defaults.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum MachineRulesOrigin {
     /// No profile was read yet: the built-in defaults until the boot read
     /// of `User Default` lands.
     #[default]
     NotRead,
-    /// A hermetic headless run (#3625): no profile is read unless a check
-    /// names one with `rules=`, so the built-in defaults.
+    /// A hermetic headless run (#3625): no profile is read unless the run
+    /// names one with `--rules`, so the built-in defaults.
     Hermetic,
     /// The `User Default` profile file.
     UserDefault,
+    /// The profile a headless run names with `--rules` (#3625), read once
+    /// at start: `User Default` when `is_user_default`, else another
+    /// profile of the person's.
+    Named { name: String, is_user_default: bool },
     /// There is no `User Default` profile file (a fresh machine, CI).
     NoProfile,
     /// The platform has no config folder, so there is no profile to read.
@@ -59,14 +63,28 @@ pub enum MachineRulesOrigin {
 impl MachineRules {
     /// Which rules a check of a project uses (#3600): `project` when the
     /// project stores its own, else `user_default` when the profile was read,
-    /// else `built_in_defaults`.
+    /// `named_profile` for another profile a run named (#3625), else
+    /// `built_in_defaults`.
     pub fn rule_source(&self, project_stores_rules: bool) -> &'static str {
         if project_stores_rules {
-            "project"
-        } else if self.origin == MachineRulesOrigin::UserDefault {
-            "user_default"
-        } else {
-            "built_in_defaults"
+            return "project";
+        }
+        match &self.origin {
+            MachineRulesOrigin::UserDefault
+            | MachineRulesOrigin::Named {
+                is_user_default: true,
+                ..
+            } => "user_default",
+            MachineRulesOrigin::Named { .. } => "named_profile",
+            _ => "built_in_defaults",
+        }
+    }
+
+    /// The name of the profile a run named with `--rules` (#3625), if any.
+    pub fn named_profile(&self) -> Option<&str> {
+        match &self.origin {
+            MachineRulesOrigin::Named { name, .. } => Some(name),
+            _ => None,
         }
     }
 

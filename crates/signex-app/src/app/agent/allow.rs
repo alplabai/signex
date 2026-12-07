@@ -436,8 +436,6 @@ mod tests {
                 // #3067: who made each applied undo step.
                 "query_provenance",
                 "query_rail_budget",
-                // #3625: the person's rule profiles, read-only.
-                "query_rule_profiles",
                 // #3522: a query, the named sheet's timing diagrams.
                 "query_timing_diagrams",
                 "read_document",
@@ -614,13 +612,6 @@ mod tests {
             assert!(why.contains("the person's own config"), "{name}: {why}");
         }
         assert!(refusal(&id("project_save_checklist_template")).is_some());
-    }
-
-    /// #3625: the person's rule profiles are listed on the channel, a read
-    /// of the names a check's `rules=` takes.
-    #[test]
-    fn the_rule_profiles_are_listed_on_the_channel() {
-        assert_eq!(refusal(&id("query_rule_profiles")), None);
     }
 
     /// #2495: no extension command is on the agent channel in version 1,

@@ -22,7 +22,6 @@ cmd-query-part-heights = Query part heights
 cmd-query-library = Query a library
 cmd-query-provenance = Query who made each undo step
 cmd-check-erc = Check electrical rules
-cmd-query-rule-profiles = Query the rule profiles
 cmd-check-requirements = Check project requirements
 cmd-query-rail-budget = Query the project's rail budget
 cmd-render-view = Render a view to an image

@@ -469,7 +469,6 @@ signex_standard	hint	-	-	reannotate_board
 signex_standard	hint	-	-	back_annotate_schematics
 signex_standard	hint	-	F8	run_erc
 signex_standard	hint	-	-	check_erc
-signex_standard	hint	-	-	query_rule_profiles
 signex_standard	hint	-	-	open_erc_dialog
 signex_standard	hint	-	-	toggle_live_erc
 signex_standard	hint	-	-	repair_pin_junctions
@@ -1243,7 +1242,6 @@ classic	hint	-	-	reannotate_board
 classic	hint	-	-	back_annotate_schematics
 classic	hint	-	F8	run_erc
 classic	hint	-	-	check_erc
-classic	hint	-	-	query_rule_profiles
 classic	hint	-	-	open_erc_dialog
 classic	hint	-	-	toggle_live_erc
 classic	hint	-	-	repair_pin_junctions

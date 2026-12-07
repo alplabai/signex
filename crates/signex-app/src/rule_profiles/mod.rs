@@ -42,8 +42,8 @@ pub fn profiles_dir() -> Option<PathBuf> {
 
 /// The profile library in the user's own config root, past a headless run's
 /// throwaway one (the carve-out of [`crate::config_root::user_config_root`]),
-/// read-only and only when a command asks for it: the profile a check's
-/// `rules=` names and `query_rule_profiles` (#3625).
+/// read-only and only when a run asks for it: the profile `signex-cli run
+/// --rules` names, read once before the run boots (#3625).
 pub fn user_profiles_dir() -> Option<PathBuf> {
     Some(crate::config_root::user_config_root()?.join(PROFILES_DIR_NAME))
 }
@@ -206,7 +206,7 @@ pub fn resolve_profile(
     }
 }
 
-/// The profile a person or a command names (#3625): the shipped one by its
+/// The profile a person or a run names (#3625): the shipped one by its
 /// name, else the library's profile of that name, as [`resolve_profile`]
 /// finds it. No such profile is an error, never the built-in defaults. A
 /// library file in the shipped name's place (in another case) is not
@@ -230,9 +230,7 @@ pub fn profile_named(dir: Option<&Path>, name: &str) -> Result<RuleProfile, Stri
     };
     match resolve_profile(dir, &reference)? {
         Some((profile, _)) => Ok(profile),
-        None => Err(format!(
-            "there is no rule profile named \"{name}\" (list them with `query_rule_profiles`)"
-        )),
+        None => Err(format!("there is no rule profile named \"{name}\"")),
     }
 }
 

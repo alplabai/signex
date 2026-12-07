@@ -474,6 +474,40 @@ fn the_built_in_defaults_note_tells_a_window_from_a_hermetic_run() {
     assert_eq!(app.rule_source_note(true), None);
 }
 
+/// #3625: a profile a run named with `--rules` is reported by its name; a
+/// project's own rules win and the note says the profile was not used; the
+/// unreadable-project-rules warning names it.
+#[test]
+fn a_profile_the_run_named_is_reported_by_its_name() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(app.rule_source_note(true), None, "a window says nothing");
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "Quiet".into(),
+            is_user_default: false,
+        });
+    let machine = &app.document_state.machine_rules;
+    assert_eq!(machine.rule_source(false), "named_profile");
+    assert_eq!(machine.rule_source(true), "project");
+    assert_eq!(app.rule_source_note(false), None);
+    let not_used = app.rule_source_note(true).expect("a note");
+    assert!(not_used.contains("\"Quiet\" was not used"), "{not_used}");
+    let unreadable = app.unreadable_rules_note();
+    assert!(unreadable.contains("\"Quiet\""), "{unreadable}");
+    assert!(!unreadable.contains("User Default"), "{unreadable}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "User Default".into(),
+            is_user_default: true,
+        });
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
 /// #3625: with no config folder there is no profile to read later, so the
 /// note says so, and the boot read's "no file" answer does not change it.
 #[test]

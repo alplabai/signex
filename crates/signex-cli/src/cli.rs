@@ -67,6 +67,10 @@ OPTIONS (run):
                             ${env:SIGNEX_NAME} or one in the file) is sent there
                             (repeatable, headless runs only); an origin named
                             only in a file is never trusted
+    --rules <profile>       check a project that stores no rules with your rule
+                            profile: user_default, or a profile's name (read
+                            only, headless runs only); without it the built-in
+                            defaults
     --max-line-bytes <n>   longest command line (default 65536)
     --max-commands <n>      most commands per run (default 10000)
     --max-file-bytes <n>    largest file a command may read (default 67108864)
@@ -142,6 +146,9 @@ pub struct RunOptions {
     /// The library-server origins this run trusts (`--trust-origin`), as the
     /// keychain account binds them. The only origins it ever trusts.
     pub trust_origins: Vec<String>,
+    /// The rule profile a headless run checks a project that stores no rules
+    /// with (`--rules`, #3625); without it, the built-in defaults.
+    pub rules: Option<String>,
     pub limits: Limits,
     /// The single command's answer is not ok unless its `status` is `ok`
     /// (`notebook generate --fail-on`).
@@ -198,6 +205,7 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
         capabilities: BTreeSet::new(),
         allow_paths: Vec::new(),
         trust_origins: Vec::new(),
+        rules: None,
         limits: Limits::default(),
         status_exit: false,
     };
@@ -224,6 +232,12 @@ fn parse_run(mut args: impl Iterator<Item = String>) -> Result<RunOptions, Strin
                 let origin = signex_app::headless::trusted_origin_of(&value("--trust-origin")?)?;
                 if !options.trust_origins.contains(&origin) {
                     options.trust_origins.push(origin);
+                }
+            }
+            "--rules" => {
+                let name = value("--rules")?;
+                if options.rules.replace(name).is_some() {
+                    return Err("--rules names one rule profile; give it once".into());
                 }
             }
             "--arg" => operands.push(value("--arg")?),
@@ -385,6 +399,18 @@ mod tests {
         assert_eq!(more.capabilities, want);
         assert!(more.keep_going && !more.dry_run);
         assert!(run(&["run", "p.snxprj", "--dry-run"]).dry_run);
+    }
+
+    /// #3625: `--rules` names one profile, kept as written.
+    #[test]
+    fn rules_names_one_profile_as_written() {
+        let options = run(&["run", "p.snxprj", "--rules", "Strict Rules"]);
+        assert_eq!(options.rules.as_deref(), Some("Strict Rules"));
+        assert_eq!(run(&["run", "p.snxprj"]).rules, None);
+        let twice = parse_args(&["run", "p.snxprj", "--rules", "a", "--rules", "b"]).unwrap_err();
+        assert!(twice.contains("--rules"), "{twice}");
+        let bare = parse_args(&["run", "p.snxprj", "--rules"]).unwrap_err();
+        assert!(bare.contains("--rules needs a value"), "{bare}");
     }
 
     #[test]

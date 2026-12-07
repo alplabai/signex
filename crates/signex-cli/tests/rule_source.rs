@@ -1,9 +1,9 @@
 //! Which rules `check_erc` and `check_drc` run, as `rule_set.rule_source`
-//! reports (#3600). #3625 (Hakan, 2026-12-06, ADR-0006 N11) reverts #3600's
-//! default: the CLI is hermetic, so a project that stores no rules is
-//! checked with the built-in defaults; `rules=user_default` and
-//! `rules=<name>` read a profile of the person's, only when named, and only
-//! read it. A temp home stands in for the user's: `dirs::config_dir` reads
+//! reports (#3600). #3625 (Hakan, 2026-12-06 and 2026-12-07, ADR-0006 N11)
+//! reverts #3600's default: the CLI is hermetic, so a project that stores no
+//! rules is checked with the built-in defaults; `signex-cli run --rules
+//! user_default` or `--rules <name>` reads a profile of the person's once
+//! before the run boots, and only reads it. A temp home stands in for the user's: `dirs::config_dir` reads
 //! `XDG_CONFIG_HOME` on Linux and `HOME` on macOS, and a binary built with
 //! the test redirect takes the same folder from `TEST_USER_CONFIG_ROOT_ENV`
 //! (as `keymap_commands.rs` does).
@@ -141,14 +141,14 @@ fn run_as_user(home: &Path, args: &[&str], commands: &[Value]) -> Output {
     run_cli_env(args, jsonl(commands), &env)
 }
 
-/// `check_erc` then `check_drc` with `rules=<rules>`.
+/// `check_erc` then `check_drc` in a run with `--rules <rules>`.
 fn check_both_with(project: &Path, home: &Path, rules: &str) -> Output {
     run_as_user(
         home,
-        &["run", project.to_str().unwrap()],
+        &["run", project.to_str().unwrap(), "--rules", rules],
         &[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": rules}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": rules}}),
+            json!({"id": "check_erc", "args": {"document": "main.snxsch"}}),
+            json!({"id": "check_drc", "args": {"document": "board.snxpcb"}}),
         ],
     )
 }
@@ -169,16 +169,19 @@ fn answers(out: &Output) -> (&Value, &Value) {
     (&out.lines[0]["data"], &out.lines[1]["data"])
 }
 
-// The four tests below were #3600's. Hakan's decision of 2026-12-06 on #3625
-// (ADR-0006 N11, a hermetic CLI) reverts its default: without `rules=` a
-// check never reads the person's profile and runs the built-in defaults;
-// `rules=user_default` reads `User Default`, only when named, and only reads.
+// The four tests below were #3600's. Hakan's decisions of 2026-12-06 and
+// 2026-12-07 on #3625 (ADR-0006 N11, a hermetic CLI) revert its default:
+// without `--rules` a run never reads the person's profile and runs the
+// built-in defaults; `--rules user_default` reads `User Default` once before
+// the run boots, and only reads it.
 
-/// The refusal reason of `line`, or a panic naming what came back.
-fn refusal(out: &Output, line: usize) -> &str {
-    let line = &out.lines[line];
-    assert_eq!(line["status"], "refused", "{}\n{}", out.stdout, out.stderr);
-    line["reason"].as_str().expect("reason")
+/// Why the whole run was refused before any command ran (#3625): a non-zero
+/// exit, no result line, the reason on stderr; or a panic naming what came
+/// back.
+fn run_refusal(out: &Output) -> &str {
+    assert_ne!(out.code, Some(0), "{}\n{}", out.stdout, out.stderr);
+    assert!(out.lines.is_empty(), "a command ran: {}", out.stdout);
+    &out.stderr
 }
 
 #[test]
@@ -238,19 +241,10 @@ fn with_no_user_default_profile_the_built_in_defaults_are_used_and_named() {
         let note = report["rule_set"]["rule_source_note"].as_str().unwrap();
         assert!(note.contains("no rule profile was named"), "{note}");
     }
-    // #3625: naming a profile that does not exist refuses the check.
-    let named = run_as_user(
-        &home,
-        &["run", project.to_str().unwrap(), "--keep-going"],
-        &[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "user_default"}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "user_default"}}),
-        ],
-    );
-    for line in 0..2 {
-        let reason = refusal(&named, line);
-        assert!(reason.contains("\"User Default\""), "{reason}");
-    }
+    // #3625: naming a profile that does not exist refuses the run.
+    let named = check_both_with(&project, &home, "user_default");
+    let reason = run_refusal(&named);
+    assert!(reason.contains("\"User Default\""), "{reason}");
     assert!(
         !user_root.join("rule-profiles").exists(),
         "no profile is created"
@@ -305,25 +299,16 @@ fn an_unreadable_user_default_profile_is_refused_only_when_named_and_left_as_it_
         assert!(!note.contains("could not be read"), "{note}");
     }
 
-    // Named, the check is refused with why.
-    let named = run_as_user(
-        &home,
-        &["run", project.to_str().unwrap(), "--keep-going"],
-        &[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "user_default"}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "user_default"}}),
-        ],
-    );
-    for line in 0..2 {
-        let reason = refusal(&named, line);
-        assert!(reason.contains("could not be read"), "{reason}");
-    }
+    // Named, the run is refused with why.
+    let named = check_both_with(&project, &home, "user_default");
+    let reason = run_refusal(&named);
+    assert!(reason.contains("could not be read"), "{reason}");
     assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }
 
-// #3625 (decision of 2026-12-06): `rules=<name>` checks with a profile of
+// #3625 (decision of 2026-12-07): `--rules <name>` checks with a profile of
 // the person's library, named by its name, after the project's own rules;
-// `query_rule_profiles` lists the names. Both only read.
+// it is read once before the run boots, and only read.
 
 #[test]
 fn a_named_profile_beats_the_users_default_profile() {
@@ -402,18 +387,6 @@ fn the_erc_sha256_is_the_named_profiles() {
     assert_eq!(loud, built_in, "the built-in rules, the built-in hash");
 }
 
-/// `rules=<text>` for `check_erc` and `check_drc`, run on after a refusal.
-fn check_both_keep_going(project: &Path, home: &Path, rules: &str) -> Output {
-    run_as_user(
-        home,
-        &["run", project.to_str().unwrap(), "--keep-going"],
-        &[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": rules}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": rules}}),
-        ],
-    )
-}
-
 /// #3625: `User Default` by its own name is the same as `user_default`.
 #[test]
 fn the_user_default_profile_can_be_named_by_its_name() {
@@ -461,7 +434,7 @@ fn a_name_that_is_not_a_listed_profile_name_is_refused() {
     let (_guard, root) = temp_root();
     let (_home_guard, home) = temp_root();
     let user_root = user_root(&home);
-    write_profile(&user_root, "Quiet", true);
+    let quiet = write_profile(&user_root, "Quiet", true);
     write_profile(&user_root, "signex default", true);
     let project = project(&root, false);
 
@@ -475,12 +448,12 @@ fn a_name_that_is_not_a_listed_profile_name_is_refused() {
         ),
     ];
     for (rules, why) in cases {
-        let out = check_both_keep_going(&project, &home, rules);
-        for line in 0..2 {
-            let reason = refusal(&out, line);
-            assert!(reason.contains(why), "rules={rules:?}: {reason}");
-        }
+        let out = check_both_with(&project, &home, rules);
+        let reason = run_refusal(&out);
+        assert!(reason.contains(why), "--rules {rules:?}: {reason}");
     }
+    let file = profiles_dir(&user_root).join("quiet.snxrules");
+    assert_eq!(std::fs::read(file).unwrap(), quiet, "only read");
 }
 
 #[test]
@@ -507,23 +480,22 @@ fn a_projects_own_rules_beat_a_named_profile() {
 fn an_unknown_profile_name_is_refused_never_a_silent_fallback() {
     let (_guard, root) = temp_root();
     let (_home_guard, home) = temp_root();
-    write_user_default(&user_root(&home));
+    let user_root = user_root(&home);
+    let user_default = write_user_default(&user_root);
+    write_profile(&user_root, "Quiet", true);
     let project = project(&root, false);
 
-    let out = run_as_user(
-        &home,
-        &["run", project.to_str().unwrap(), "--keep-going"],
-        &[
-            json!({"id": "check_erc", "args": {"document": "main.snxsch", "rules": "Nope"}}),
-            json!({"id": "check_drc", "args": {"document": "board.snxpcb", "rules": "Nope"}}),
-        ],
-    );
+    let out = check_both_with(&project, &home, "Nope");
 
-    for line in 0..2 {
-        let reason = refusal(&out, line);
-        assert!(reason.contains("\"Nope\""), "{reason}");
-        assert!(reason.contains("no rule profile"), "{reason}");
+    let reason = run_refusal(&out);
+    assert!(reason.contains("\"Nope\""), "{reason}");
+    assert!(reason.contains("no rule profile"), "{reason}");
+    // The refusal lists the names there are.
+    for name in ["user_default", "\"Quiet\"", "\"Signex Default\""] {
+        assert!(reason.contains(name), "{name}: {reason}");
     }
+    let after = std::fs::read(user_default_file(&user_root)).unwrap();
+    assert_eq!(after, user_default);
 }
 
 #[test]
@@ -537,71 +509,12 @@ fn a_profile_path_is_not_a_profile_name() {
 
     let out = check_both_with(&project, &home, file.to_str().unwrap());
 
-    assert!(
-        refusal(&out, 0).contains("no rule profile"),
-        "{}",
-        out.stdout
-    );
-}
-
-fn listed(answer: &Value) -> Vec<(String, String)> {
-    answer["profiles"]
-        .as_array()
-        .expect("profiles")
-        .iter()
-        .map(|p| {
-            let field = |key: &str| p[key].as_str().unwrap_or_default().to_string();
-            (field("name"), field("kind"))
-        })
-        .collect()
-}
-
-#[test]
-fn the_profiles_are_listed_as_the_window_lists_them_and_left_as_they_are() {
-    let (_guard, root) = temp_root();
-    let (_home_guard, home) = temp_root();
-    let user_root = user_root(&home);
-    let user_default = write_user_default(&user_root);
-    let quiet = write_profile(&user_root, "Quiet", true);
-    let project = project(&root, false);
-
-    let out = run_as_user(
-        &home,
-        &["run", project.to_str().unwrap()],
-        &[json!({"id": "query_rule_profiles"})],
-    );
-
-    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
-    let answer = &out.lines[0]["data"];
-    let listed = listed(answer);
-    assert_eq!(
-        listed,
-        [
-            ("Signex Default".to_string(), "built_in".to_string()),
-            ("User Default".to_string(), "user_default".to_string()),
-            ("Quiet".to_string(), "user".to_string()),
-        ]
-    );
-    // The window's own loader gives the same list.
-    let dir = profiles_dir(&user_root);
-    let library = signex_app::rule_profiles::list_library(Some(&dir));
-    let names: Vec<_> = library
-        .profiles
-        .iter()
-        .map(|l| l.profile.name.clone())
-        .collect();
-    let answered: Vec<_> = listed.into_iter().map(|(name, _)| name).collect();
-    assert_eq!(answered, names);
-    assert_eq!(answer["folder"], dir.display().to_string());
-    assert_eq!(
-        std::fs::read(user_default_file(&user_root)).unwrap(),
-        user_default
-    );
-    assert_eq!(std::fs::read(dir.join("quiet.snxrules")).unwrap(), quiet);
+    let reason = run_refusal(&out);
+    assert!(reason.contains("no rule profile"), "{reason}");
 }
 
 /// #3625: a project whose stored rule set this build cannot read is checked
-/// with the profile `rules=` names, and its warning names that profile, not
+/// with the profile `--rules` names, and its warning names that profile, not
 /// "the User Default profile".
 #[test]
 fn an_unreadable_project_rule_set_warns_with_the_profile_that_ran() {

@@ -16,7 +16,6 @@ use signex_types::check::CheckReport;
 use super::text_operand;
 use crate::app::agent::AgentMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::erc::NamedRules;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -127,12 +126,6 @@ impl Signex {
             }
         }
     }
-}
-
-/// The rule profile `rules` names, if it was given (#3625): a name, never a
-/// path.
-pub(super) fn named_rules(args: &CommandArgs) -> Option<NamedRules> {
-    text_operand(args, "rules").map(NamedRules::new)
 }
 
 /// The run `baseline` names, if it was given.

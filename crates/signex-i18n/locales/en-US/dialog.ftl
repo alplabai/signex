@@ -214,10 +214,6 @@ dialog-erc-profile-hash-only = Profile "{ $name }": rules already match; only th
 # Heading above the list of rule changes a profile update applies. $count is a whole number.
 dialog-erc-profile-update-heading = Update from profile "{ $name }" changes { $count } entries:
 
-## query_rule_profiles refusal (#3625)
-# $reason is why the library could not be read.
-dialog-erc-profile-cmd-not-listed = The rule profiles could not be listed: { $reason }
-
 ## Dialog buttons (#2225)
 dialog-annotate-reprefix = Re-prefix to standard
 dialog-annotate-reset-all = Reset All
