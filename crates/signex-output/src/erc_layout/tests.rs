@@ -205,19 +205,44 @@ fn a_built_in_template_gives_the_border_and_title_block_it_draws() {
     );
 }
 
-/// Maintainer decision (#3665): a sheet that names no template is not
-/// checked against a frame, though it draws the standard one.
+/// A sheet that names no template draws the standard frame, so it is checked
+/// against the standard frame's border and title block (#3665).
 #[test]
-fn a_sheet_that_names_no_template_has_no_border_or_title_block() {
+fn a_sheet_that_names_no_template_gets_the_standard_frame_it_draws() {
     let layout = drawn(&a4(None));
+
+    assert_eq!(
+        layout.inner_border,
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0))
+    );
+    assert_eq!(
+        layout.title_block,
+        Some(Aabb::new(177.0, 172.0, 287.0, 200.0))
+    );
+}
+
+/// No template to read the frame on (one a headless run cannot read): no
+/// border or title block, and the bodies and text boxes all the same.
+#[test]
+fn without_a_frame_template_only_the_frame_is_left_out() {
+    let (lib, mut sym) = boxed_part();
+    sym.ref_text = Some(field(Point::new(100.0, 70.0), false));
+    let mut sheet = a4(Some("a_library_frame"));
+    sheet.lib_symbols.insert(lib.id.clone(), lib);
+    sheet.symbols = vec![sym.clone()];
+
+    let layout = sheet_layout(&sheet, None);
 
     assert_eq!(layout.inner_border, None);
     assert_eq!(layout.title_block, None);
+    assert!(layout.symbol_bodies.contains_key(&sym.uuid));
+    let reference = (sym.uuid, LayoutText::Reference);
+    assert!(layout.text_boxes.contains_key(&reference));
 }
 
 #[test]
 fn the_sheets_frame_settings_turn_the_border_and_title_block_off() {
-    let mut no_border = a4(Some("iso_a4_landscape"));
+    let mut no_border = a4(None);
     no_border.frame = SheetFrameSettings {
         show_border: false,
         ..SheetFrameSettings::default()
@@ -257,5 +282,9 @@ fn a_user_template_sets_the_margin_for_every_sheet_by_path() {
         layouts[&PathBuf::from("/p/a.snxsch")].inner_border,
         Some(Aabb::new(40.0, 40.0, 257.0, 170.0))
     );
-    assert_eq!(layouts[&PathBuf::from("/p/b.snxsch")].inner_border, None);
+    assert_eq!(
+        layouts[&PathBuf::from("/p/b.snxsch")].inner_border,
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0)),
+        "no template: the standard frame"
+    );
 }

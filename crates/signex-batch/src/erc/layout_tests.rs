@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use signex_erc::LayoutText;
 use signex_output::template::{Template, TemplateId, emit_template};
-use signex_types::schematic::{Aabb, SchematicSheet};
+use signex_types::schematic::{Aabb, Label, LabelType, Point, SchematicSheet};
+use uuid::Uuid;
 
 use super::erc_layouts;
 use crate::testing::MemoryFiles;
@@ -45,11 +47,42 @@ fn the_frame_is_read_on_the_projects_templates() {
     );
     assert_eq!(
         layouts[&PathBuf::from("/work/p/plain.snxsch")].inner_border,
-        None
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0)),
+        "no template: the standard frame it draws"
     );
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert!(
         notes[0].starts_with("ERC: frame template") && notes[0].contains("acme_wide"),
         "{notes:?}"
     );
+}
+
+/// A template neither the project nor the built-ins hold (an open library's
+/// in the app) is not guessed: no border or title block, the rest measured.
+#[test]
+fn an_unresolved_template_leaves_only_the_frame_out() {
+    let mut sheet = a4(Some("a_library_frame"));
+    let label = Label::with_id(
+        Uuid::from_u128(0x3665_0200),
+        "SCL",
+        Point::new(60.0, 40.0),
+        LabelType::Net,
+    );
+    sheet.labels = vec![label.clone()];
+    let path = PathBuf::from("/work/p/lib.snxsch");
+    let sheets = HashMap::from([(path.clone(), sheet)]);
+    let mut notes = Vec::new();
+
+    let layouts = erc_layouts(&MemoryFiles::new(), Path::new("/work/p"), &sheets, &mut notes);
+
+    let layout = &layouts[&path];
+    assert_eq!(layout.inner_border, None);
+    assert_eq!(layout.title_block, None);
+    assert!(
+        layout
+            .text_boxes
+            .contains_key(&(label.uuid, LayoutText::Label)),
+        "the label is still measured"
+    );
+    assert!(notes.is_empty(), "{notes:?}");
 }

@@ -62,5 +62,31 @@ fn the_app_and_the_batch_run_measure_the_same_layout() {
     let wide = &app[&PathBuf::from("/p/wide.snxsch")];
     assert_eq!(wide.inner_border, Some(Aabb::new(40.0, 40.0, 257.0, 170.0)));
     assert_eq!(wide.text_boxes.len(), 1, "the label's box");
-    assert_eq!(app[&PathBuf::from("/p/plain.snxsch")].inner_border, None);
+    assert_eq!(
+        app[&PathBuf::from("/p/plain.snxsch")].inner_border,
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0)),
+        "no template: the standard frame it draws"
+    );
+}
+
+/// Run ERC checks the frame on screen: a template id nothing holds draws
+/// the standard frame, so that is its border and title block.
+#[test]
+fn an_unknown_template_is_checked_on_the_standard_frame_it_draws() {
+    let sheets = HashMap::from([(
+        PathBuf::from("/p/unknown.snxsch"),
+        sheet(Some("no_such_template")),
+    )]);
+
+    let app = erc_layouts(&sheets, &TemplateSet::default());
+
+    let layout = &app[&PathBuf::from("/p/unknown.snxsch")];
+    assert_eq!(
+        layout.inner_border,
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0))
+    );
+    assert_eq!(
+        layout.title_block,
+        Some(Aabb::new(177.0, 172.0, 287.0, 200.0))
+    );
 }
