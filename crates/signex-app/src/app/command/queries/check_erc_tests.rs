@@ -538,6 +538,12 @@ fn run_erc_says_an_unreadable_rule_set_as_before() {
         "rules": {"schema": 2, "erc": {}}
     }))
     .expect("unknown keys");
+    // A window that read its `User Default` profile says it as before; one
+    // without it names the built-in defaults (#3625, Hakan 2026-12-07:
+    // `rules_undo_routing_tests::run_erc_names_the_rules_used_for_an_unreadable_project_rule_set`).
+    app.document_state.set_machine_rules_origin(
+        crate::app::core::checks::machine_rules::MachineRulesOrigin::UserDefault,
+    );
     let line = "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's ERC rules (the User Default profile) are used.";
     let id = app.document_state.projects[0].id;
     let mark = crate::diagnostics::newest_entry_id();
@@ -546,8 +552,10 @@ fn run_erc_says_an_unreadable_rule_set_as_before() {
     assert!(app.document_state.erc_fallback_noted.contains(&id));
     // The text is the same in every test, so another test's run may add
     // lines to the shared log meanwhile: at least this run's one. That check
-    // alone can be met by a concurrent test (`erc_run/rules_tests.rs`).
-    let said = logged_lines(mark, "rule set cannot be read by this version");
+    // alone can be met by a concurrent test (`erc_run/rules_tests.rs`). The
+    // filter is this origin's own wording, since a concurrent run without
+    // `User Default` says the built-in defaults (#3625).
+    let said = logged_lines(mark, "(the User Default profile) are used");
     assert!(!said.is_empty(), "{said:?}");
     for (level, stored) in &said {
         assert_eq!(*level, DiagnosticLevel::Warning, "{stored}");

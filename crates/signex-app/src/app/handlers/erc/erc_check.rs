@@ -13,7 +13,7 @@ use signex_erc::check::{finding, finding_waiver, net_waiver};
 use signex_types::check::{CheckReport, WaivedFinding};
 
 use super::erc_job::{ErcRunInputs, run_erc_check_job};
-use super::erc_run::{UNREADABLE_RULES_NOTE, unrecognised_rule_note};
+use super::erc_run::unrecognised_rule_note;
 use crate::app::Signex;
 use crate::app::project_sheets::{open_sheets_snapshot, project_pages, project_root_sheet_path};
 use crate::app::state::LoadedProject;
@@ -114,7 +114,7 @@ impl Signex {
             None => {
                 let unreadable = project.is_some_and(|p| p.data.has_unreadable_rules());
                 let notes = unreadable
-                    .then(|| UNREADABLE_RULES_NOTE.to_string())
+                    .then(|| self.unreadable_rules_note())
                     .into_iter()
                     .collect();
                 (

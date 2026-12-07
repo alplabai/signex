@@ -264,26 +264,73 @@ impl Signex {
             "rule_source".into(),
             machine.rule_source(project_stores_rules).into(),
         );
+        // A profile the run named (#3625) is the rule set's profile too.
+        if let Some(name) = machine.named_profile().filter(|_| !project_stores_rules) {
+            rule_set.insert("rule_profile".into(), name.into());
+            rule_set.insert("profile".into(), name.into());
+        }
         let note = self.rule_source_note(project_stores_rules)?;
         rule_set.insert("rule_source_note".into(), note.clone().into());
         matches!(machine.origin, MachineRulesOrigin::Unreadable(_)).then_some(note)
     }
 
-    /// Why a check that uses the machine's rules runs with the built-in
-    /// defaults, in en-US (the check report's language); `None` when it
-    /// does not.
-    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
-        if project_stores_rules {
-            return None;
-        }
+    /// What a check says of a project whose stored rule set this build cannot
+    /// read: which rules ran instead, by where the machine's rules came from
+    /// (#3625): `User Default`, the profile a run named with `--rules`, or
+    /// the built-in defaults.
+    pub(crate) fn unreadable_rules_note(&self) -> String {
+        const KEPT: &str = "This project's rule set cannot be read by this version of Signex; \
+                            it is kept unchanged";
         match &self.document_state.machine_rules.origin {
-            MachineRulesOrigin::UserDefault => None,
-            MachineRulesOrigin::NotRead => {
-                Some("no User Default rule profile was read; built-in defaults used".into())
+            MachineRulesOrigin::UserDefault => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
+            MachineRulesOrigin::Named { name, .. } => {
+                format!("{KEPT}, and the rule profile \"{name}\" that --rules names is used.")
             }
+            MachineRulesOrigin::Hermetic => format!(
+                "{KEPT}, and the built-in defaults are used (no rule profile was named with \
+                 --rules)."
+            ),
+            MachineRulesOrigin::NotRead
+            | MachineRulesOrigin::NoProfile
+            | MachineRulesOrigin::NoConfigFolder
+            | MachineRulesOrigin::Unreadable(_) => {
+                format!("{KEPT}, and the built-in defaults are used.")
+            }
+        }
+    }
+
+    /// Why a check that uses the machine's rules runs with the built-in
+    /// defaults, or why a profile the run named did not run, in en-US (the
+    /// check report's language); `None` otherwise.
+    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
+        let origin = &self.document_state.machine_rules.origin;
+        if project_stores_rules {
+            let name = self.document_state.machine_rules.named_profile()?;
+            return Some(format!(
+                "the project stores its own rules, so the rule profile \"{name}\" was not used"
+            ));
+        }
+        match origin {
+            MachineRulesOrigin::UserDefault | MachineRulesOrigin::Named { .. } => None,
+            MachineRulesOrigin::NotRead => Some(
+                "the User Default rule profile has not been read yet; built-in defaults used"
+                    .into(),
+            ),
+            // A hermetic headless run (#3625) reads a profile only when the
+            // run names one with `--rules`.
+            MachineRulesOrigin::Hermetic => Some(
+                "no rule profile was named (--rules user_default or --rules <name>), so none \
+                 was read; built-in defaults used"
+                    .into(),
+            ),
             MachineRulesOrigin::NoProfile => Some(
                 "the User Default rule profile does not exist on this machine; built-in \
                  defaults used"
+                    .into(),
+            ),
+            MachineRulesOrigin::NoConfigFolder => Some(
+                "this machine has no config folder for rule profiles, so no User Default \
+                 rule profile is read; built-in defaults used"
                     .into(),
             ),
             MachineRulesOrigin::Unreadable(why) => Some(format!(
@@ -299,8 +346,8 @@ impl Signex {
         Self::load_user_default_task_from(rule_profiles::profiles_dir())
     }
 
-    /// [`Self::load_user_default_task`] from the profile library `dir`; a
-    /// headless run reads the user's own (`rule_profiles::user_profiles_dir`).
+    /// [`Self::load_user_default_task`] from the profile library `dir`. A
+    /// headless run reads none (#3625).
     pub(crate) fn load_user_default_task_from(dir: Option<std::path::PathBuf>) -> Task<Message> {
         let Some(dir) = dir else {
             return Task::done(Message::Erc(ErcMsg::UserDefaultLoaded(Arc::new(Ok(None)))));
@@ -327,18 +374,24 @@ impl Signex {
                 );
                 self.document_state
                     .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+                // The profile read: `User Default`, or the one a headless run
+                // named with `--rules` (#3625).
                 if !resolved.unrecognised.is_empty() {
                     crate::diagnostics::log_info(format!(
-                        "The User Default rule profile holds {} entries from a newer Signex; \
+                        "The {} rule profile holds {} entries from a newer Signex; \
                          they are kept in the file and ignored here.",
+                        profile.name,
                         resolved.unrecognised.len()
                     ));
                 }
             }
             Ok(None) => {
                 self.ui_state.machine_rules_problem = None;
-                self.document_state
-                    .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+                // With no config folder there was no file to look for.
+                if self.document_state.machine_rules.origin != MachineRulesOrigin::NoConfigFolder {
+                    self.document_state
+                        .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+                }
             }
             // The file stays as it is: a later edit refuses to replace an
             // unreadable profile, so the user's file is never overwritten.
