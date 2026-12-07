@@ -304,18 +304,15 @@ impl Signex {
                 file: file.to_string(),
                 ..copy.clone()
             };
-            let held = &mut self.document_state.save_as_landed_copies;
-            held.push((save.target.clone(), landed));
+            let target = save.target.clone();
+            self.document_state.keep_save_as_landed_copy(target, landed);
         }
     }
 
     /// The copies a Save As to `target` landed, taken off the list: its
     /// write finished, landed or not.
     pub(crate) fn take_save_as_landed(&mut self, target: &Path) -> Vec<PendingImageCopy> {
-        let held = std::mem::take(&mut self.document_state.save_as_landed_copies);
-        let (mine, others): (Vec<_>, Vec<_>) = held.into_iter().partition(|(t, _)| t == target);
-        self.document_state.save_as_landed_copies = others;
-        mine.into_iter().map(|(_, copy)| copy).collect()
+        self.document_state.take_save_as_landed_copies(target)
     }
 
     /// A Save As landed and its sheet's pictures belong to `root`: each of

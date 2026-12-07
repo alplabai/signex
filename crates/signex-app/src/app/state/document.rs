@@ -295,6 +295,27 @@ impl DocumentState {
         self.engines.get_mut(&path)
     }
 
+    /// Keep `copy`, which a Save As to `target` landed, until that save's
+    /// write lands (#3275).
+    pub(crate) fn keep_save_as_landed_copy(
+        &mut self,
+        target: PathBuf,
+        copy: signex_types::image_asset::PendingImageCopy,
+    ) {
+        self.save_as_landed_copies.push((target, copy));
+    }
+
+    /// The copies a Save As to `target` landed, taken off the list.
+    pub(crate) fn take_save_as_landed_copies(
+        &mut self,
+        target: &std::path::Path,
+    ) -> Vec<signex_types::image_asset::PendingImageCopy> {
+        let held = std::mem::take(&mut self.save_as_landed_copies);
+        let (mine, others): (Vec<_>, Vec<_>) = held.into_iter().partition(|(t, _)| t == target);
+        self.save_as_landed_copies = others;
+        mine.into_iter().map(|(_, copy)| copy).collect()
+    }
+
     /// Drop the engine for the active path. Used when closing the
     /// active tab — the tab's engine is gone, and `active_path` follows
     /// to whichever tab becomes active next.
