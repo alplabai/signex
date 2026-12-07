@@ -3,7 +3,8 @@
 //! key is cached is shown at once, a missing key is compiled in one task with
 //! the others missing, and a key being compiled is not asked for twice. A
 //! compile that fails keeps the note's last good drawing on the sheet, marked,
-//! and says the error once in Messages. The editor's typing is debounced
+//! and says the error once in Messages; a note refused for want of a compile
+//! slot is said once per key too (#3275). The editor's typing is debounced
 //! (`editor.rs`). Rules: `docs/architecture/snxsch-note-format.md`, "Drawing".
 
 use std::collections::HashSet;
@@ -12,7 +13,7 @@ use std::time::Instant;
 
 use iced::Task;
 use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
-use signex_types::schematic::{HAlign, SelectedItem, SelectedKind, TextNote, TextNoteFormat};
+use signex_types::schematic::{HAlign, Point, SelectedItem, SelectedKind, TextNote, TextNoteFormat};
 
 use super::{NoteOutcome, RichNoteMsg};
 use crate::app::{Message, Signex};
@@ -144,10 +145,16 @@ impl Signex {
         rich.pending.extend(jobs.iter().map(|job| job.key));
         rich.busy
             .retain(|key, _| seen.iter().any(|(_, shown)| shown == key));
+        let busy = &rich.busy;
+        rich.busy_reported.retain(|key| busy.contains_key(key));
         // What the open sheets show is never evicted (#3248).
         (rich.compiled).set_in_use(seen.iter().map(|(_, key)| *key).collect());
         let mut changed = false;
         for (note, key) in &seen {
+            let rich = &mut self.ui_state.rich_notes;
+            if rich.busy.contains_key(key) && rich.busy_reported.insert(*key) {
+                self.report_rich_note_busy(*note);
+            }
             let cached = self.ui_state.rich_notes.compiled.get(key).cloned();
             if let Some(outcome) = cached {
                 changed |= self.show_rich_note(*note, *key, &outcome);
@@ -190,13 +197,9 @@ impl Signex {
         changed
     }
 
-    /// Say a note's compile error in Messages, with Show on the note.
-    fn report_rich_note_error(&self, note: uuid::Uuid, outcome: &NoteOutcome) {
-        let Some(error) = outcome.first_error() else {
-            return;
-        };
-        let found = self
-            .document_state
+    /// The sheet `note` is on and where it sits.
+    fn rich_note_place(&self, note: uuid::Uuid) -> Option<(std::path::PathBuf, Point)> {
+        self.document_state
             .engines
             .iter()
             .find_map(|(path, engine)| {
@@ -206,8 +209,15 @@ impl Signex {
                     .iter()
                     .find(|n| n.uuid == note)?;
                 Some((path.clone(), at.position))
-            });
-        let Some((sheet, position)) = found else {
+            })
+    }
+
+    /// Say a note's compile error in Messages, with Show on the note.
+    fn report_rich_note_error(&self, note: uuid::Uuid, outcome: &NoteOutcome) {
+        let Some(error) = outcome.first_error() else {
+            return;
+        };
+        let Some((sheet, position)) = self.rich_note_place(note) else {
             return;
         };
         let line = self.ui_state.i18n.message_plain(
@@ -217,6 +227,26 @@ impl Signex {
                 ("y", signex_i18n::Arg::from(format!("{:.2}", position.y))),
                 ("line", signex_i18n::Arg::from(error.line)),
                 ("message", signex_i18n::Arg::from(error.message.clone())),
+            ],
+        );
+        crate::diagnostics::log_warning_at(
+            line,
+            sheet,
+            Some(SelectedItem::new(note, SelectedKind::TextNote)),
+        );
+    }
+
+    /// Say in Messages that `note` is not drawn because every compile slot
+    /// is held, with Show on the note (#3275).
+    fn report_rich_note_busy(&self, note: uuid::Uuid) {
+        let Some((sheet, position)) = self.rich_note_place(note) else {
+            return;
+        };
+        let line = self.ui_state.i18n.message_plain(
+            signex_i18n::ids::OVERLAY_RICH_NOTE_COMPILE_BUSY,
+            &[
+                ("x", signex_i18n::Arg::from(format!("{:.2}", position.x))),
+                ("y", signex_i18n::Arg::from(format!("{:.2}", position.y))),
             ],
         );
         crate::diagnostics::log_warning_at(

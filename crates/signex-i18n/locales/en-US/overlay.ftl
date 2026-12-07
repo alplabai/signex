@@ -142,6 +142,9 @@ overlay-rich-note-wrap-table = Table
 # A Messages line: a rich note whose source does not compile. The sheet keeps
 # its last good drawing with a red corner mark.
 overlay-rich-note-compile-error = The rich text note at { $x }, { $y } does not compile: line { $line }: { $message }
+# A Messages line, once per note text: a rich note is not drawn because notes
+# that did not finish compiling still hold every compile slot.
+overlay-rich-note-compile-busy = The rich text note at { $x }, { $y } is not drawn yet: notes that did not finish compiling hold every compile slot, and it compiles once one ends
 # A Messages line: a note's link did not open.
 overlay-rich-note-link-failed = The link { $target } did not open: { $why }
 # Why a note's link is not opened: a Messages line or a command's refusal.
@@ -165,6 +168,13 @@ overlay-rich-note-needs-source = `apply_rich_note_edit` needs the operand `sourc
 overlay-rich-note-export-unfinished = { $count ->
     [one] PDF export: a rich text note did not finish compiling and was printed as its source
    *[other] PDF export: { $count } rich text notes did not finish compiling and were printed as their source
+}
+# A Messages line, once per Print Preview layout: rich notes on the pages
+# drawn so far are shown as their Typst source because their compile was
+# stopped or not started. $count is how many.
+overlay-rich-note-preview-unfinished = { $count ->
+    [one] Print Preview: a rich text note is shown as its source because it did not finish compiling
+   *[other] Print Preview: { $count } rich text notes are shown as their source because they did not finish compiling
 }
 # The Undo of a shell toast (#3350, mockup row 208). It names no key: the
 # edit was made away from the history it steps.
