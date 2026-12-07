@@ -230,7 +230,7 @@ pub fn project_graph(
 }
 
 /// Why [`resolve_child_reference`] gave no path.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ChildReferenceRefusal {
     /// Blank after trimming.
     Empty,
