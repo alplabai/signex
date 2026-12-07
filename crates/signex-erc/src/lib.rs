@@ -42,6 +42,7 @@ mod project_names;
 pub mod project_rules;
 pub mod project_run;
 mod project_units;
+pub mod report_facts;
 pub mod rule;
 mod rules;
 mod timing;
