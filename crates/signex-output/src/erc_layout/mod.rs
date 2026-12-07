@@ -7,8 +7,10 @@
 //! places the text and measured with the bundled faces' own glyph widths
 //! (`svg::layout_text`), never an installed font, so every machine agrees.
 //! The frame is read where `template::lower_sheet_frame` draws it, on the
-//! template the caller says the sheet draws with: Run ERC the one on screen,
-//! `signex-batch erc` the one it can read (`FrameSet::known_for_sheet`).
+//! template the caller says the sheet draws with (the standard one for a
+//! sheet that names none): Run ERC the one on screen, `signex-batch erc` the
+//! one it can read (`FrameSet::known_for_sheet`). A border or title block
+//! the sheet does not draw, or a template the run cannot read, is `None`.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -71,11 +73,8 @@ pub fn sheet_layouts(
 }
 
 /// The border and title block `template` draws for `sheet`, as the sheet's
-/// own frame settings show them on its paper; none when it names no template.
+/// own frame settings show them on its paper.
 fn frame_of(sheet: &SchematicSheet, template: &Template) -> FrameAreas {
-    if sheet.page_template.is_none() {
-        return FrameAreas::default();
-    }
     let (frame, title_block) = template.sheet_frame(&sheet.frame);
     let (width_mm, height_mm) = sheet.paper_mm();
     frame_areas(width_mm, height_mm, &frame, title_block)

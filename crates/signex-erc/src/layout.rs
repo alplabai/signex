@@ -32,11 +32,11 @@ pub struct SheetLayout {
     pub symbol_bodies: BTreeMap<Uuid, Aabb>,
     /// Each visible text's box by its owner's uuid and which text it is.
     pub text_boxes: BTreeMap<(Uuid, LayoutText), Aabb>,
-    /// The frame's inner border; `None` when the sheet names no template or
-    /// draws no border.
+    /// The frame's inner border; `None` when the sheet draws no border or
+    /// the run cannot read its template.
     pub inner_border: Option<Aabb>,
-    /// The title block; `None` when the sheet names no template or shows no
-    /// title block.
+    /// The title block; `None` when the sheet shows no title block or the
+    /// run cannot read its template.
     pub title_block: Option<Aabb>,
 }
 
