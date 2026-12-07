@@ -68,10 +68,10 @@ impl Signex {
         let mut restamped = false;
         for (path, text_mm) in moved {
             let cache = &mut self.ui_state.timing.frames;
-            let Some(engine) = self.document_state.engines.get_mut(&path) else {
-                continue;
-            };
-            if let Some(stamp) = engine.refresh_timing_frames(|d| cache.frame(d, text_mm).1) {
+            let refreshed = self
+                .document_state
+                .refresh_timing_frames(&path, |d| cache.frame(d, text_mm).1);
+            if let Some(stamp) = refreshed {
                 let shown = self.document_state.active_path.as_deref() == Some(path.as_path());
                 self.restamp_slots_from_engine(&path, shown, stamp);
                 restamped = true;
