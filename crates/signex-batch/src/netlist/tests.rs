@@ -93,37 +93,32 @@ fn a_netlist_with_a_hole_is_refused_with_exit_one_and_nothing_is_written() {
 }
 
 #[test]
-fn an_unknown_variant_exits_two_and_writes_nothing() {
-    let files = flat_fixture();
-
-    let outcome = run_netlist(
-        &args(
-            "p/flat.snxprj",
-            NetlistFormat::Net,
-            Some("Lite"),
-            Some("flat.net"),
-        ),
-        &files,
-    );
-
-    assert_eq!(outcome.status, ExitStatus::Usage);
-    assert!(files.written().is_empty());
-    assert!(outcome.stderr.join("\n").contains("Base"));
-}
-
-#[test]
-fn the_variant_does_not_change_connectivity() {
+fn a_variant_is_refused_with_exit_two_and_nothing_is_written() {
     let files = crate::testing::variant_fixture();
-    let netlist = |variant: Option<&str>| {
+
+    for variant in ["Lite", "Base", "Unknown"] {
         let outcome = run_netlist(
-            &args("p/variant.snxprj", NetlistFormat::Net, variant, None),
+            &args(
+                "p/variant.snxprj",
+                NetlistFormat::Net,
+                Some(variant),
+                Some("v.net"),
+            ),
             &files,
         );
-        assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
-        outcome.stdout
-    };
 
-    assert_eq!(netlist(None), netlist(Some("Lite")));
+        assert_eq!(outcome.status, ExitStatus::Usage, "{variant}");
+        assert!(outcome.stdout.is_empty());
+        assert!(
+            outcome
+                .stderr
+                .join("\n")
+                .contains("netlist has no variants"),
+            "{:?}",
+            outcome.stderr
+        );
+    }
+    assert!(files.written().is_empty());
 }
 
 #[test]

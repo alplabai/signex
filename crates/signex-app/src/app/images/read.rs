@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use signex_output::svg::{placed_image_path, verify_placed_image};
 use signex_types::image_asset::{
     self, AssetChoice, IMAGE_ASSET_DIR, ImageFormat, ImageReadError, ImageRefusal, MAX_IMAGE_BYTES,
     PendingImageCopy, PickedImage,
@@ -120,19 +121,15 @@ pub(crate) fn read_placed_image(
     file: &str,
     hash: &str,
 ) -> Result<(ImageFormat, Arc<[u8]>), ImageReadError> {
-    let relative = image_asset::checked_asset_path(file).map_err(ImageReadError::Refused)?;
-    let path = root.join(relative);
+    let path = placed_image_path(root, file).map_err(ImageReadError::Refused)?;
     if escapes_through_symlink(root, &path) {
         return Err(ImageReadError::Refused(ImageRefusal::LeavesProject(
             file.to_string(),
         )));
     }
     let bytes = read_bounded(&path)?;
-    let facts = image_asset::check_image(&bytes).map_err(ImageReadError::Refused)?;
-    if facts.hash != hash {
-        return Err(ImageReadError::Changed);
-    }
-    Ok((facts.format, bytes.into()))
+    let format = verify_placed_image(&bytes, hash)?;
+    Ok((format, bytes.into()))
 }
 
 /// The files directly in `root`'s images folder, project-relative.

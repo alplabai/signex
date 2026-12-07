@@ -1,29 +1,21 @@
 //! `--variant`: which assembly variant an export prints.
 //!
-//! The rule is the GUI's `printed_variant` (the `export_schematic_pdf`
-//! operand): Base, or one the project defines; left out, the project's active
-//! variant, as the Export dialog opens.
+//! The rule is `signex_output::context::printed_variant_name`, the one the
+//! GUI's Export dialog and `export_schematic_pdf` read; only the refusal's
+//! words are this command's.
 
-use signex_types::project::{BASE_VARIANT, ProjectData, is_base_variant};
+use signex_output::context::{UnknownVariant, printed_variant_name};
+use signex_types::project::{ProjectData, is_base_variant};
 
-/// The variant `asked` names for `data`: [`BASE_VARIANT`] or a defined name.
-/// Otherwise the reason, naming the known variants.
+/// The variant `asked` names for `data`: Base or a defined name. Otherwise
+/// the reason, naming the known variants.
 pub(crate) fn resolve_variant(data: &ProjectData, asked: Option<&str>) -> Result<String, String> {
-    let Some(name) = asked.map(str::trim) else {
-        return Ok(data.active_variant_name().to_string());
-    };
-    if is_base_variant(name) {
-        return Ok(BASE_VARIANT.to_string());
-    }
-    if data.variant_definitions.iter().any(|known| known == name) {
-        return Ok(name.to_string());
-    }
-    let mut known = vec![BASE_VARIANT.to_string()];
-    known.extend(data.variant_definitions.iter().cloned());
-    Err(format!(
-        "`--variant` is `{name}`; the project's variants are: {}",
-        known.join(", ")
-    ))
+    printed_variant_name(Some(data), asked).map_err(|UnknownVariant { asked, known }| {
+        format!(
+            "`--variant` is `{asked}`; the project's variants are: {}",
+            known.join(", ")
+        )
+    })
 }
 
 /// `variant` as the BOM options take it: `None` is Base.

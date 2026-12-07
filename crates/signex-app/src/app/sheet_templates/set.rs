@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use signex_output::template::{Template, TemplateId, load_builtin};
+use signex_output::template::{Template, TemplateId, load_builtin, sheet_frame};
 use signex_types::schematic::SchematicSheet;
 
 use super::{ResolvedTemplate, UserTemplate};
@@ -42,11 +42,9 @@ impl TemplateSet {
     /// id nothing has (the sheet keeps the id). A user template is borrowed,
     /// not cloned.
     pub fn for_sheet(&self, sheet: &SchematicSheet) -> Cow<'_, Template> {
-        match sheet.page_template.as_deref().map(|id| self.resolve(id)) {
-            Some(ResolvedTemplate::User(template)) => Cow::Borrowed(template),
-            Some(ResolvedTemplate::Builtin(template)) => Cow::Owned(*template),
-            Some(ResolvedTemplate::Missing) | None => Cow::Owned(Template::standard()),
-        }
+        let id = sheet.page_template.as_deref();
+        let user = id.and_then(|id| self.0.iter().find(|user| user.template.id.0 == id));
+        sheet_frame(user.map(|user| &user.template), id)
     }
 }
 

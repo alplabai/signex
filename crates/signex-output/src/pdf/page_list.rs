@@ -4,6 +4,8 @@
 
 use std::collections::BTreeSet;
 
+use super::PageRange;
+
 /// The most pages one list can name, so a typed `1-999999999` is refused
 /// instead of being expanded on the UI thread.
 const MAX_LISTED_PAGES: usize = 10_000;
@@ -31,6 +33,16 @@ pub fn parse_page_list(text: &str) -> Option<Vec<usize>> {
     Some(pages)
 }
 
+/// The page range `text` names: `all`, `current`, or a page list as
+/// [`parse_page_list`] reads it. `Err` is the trimmed text that did not read.
+pub fn parse_page_range(text: &str) -> Result<PageRange, &str> {
+    match text.trim() {
+        "all" => Ok(PageRange::All),
+        "current" => Ok(PageRange::Current),
+        list => parse_page_list(list).map(PageRange::Specific).ok_or(list),
+    }
+}
+
 /// The first and last page of one list item, `4` or `1-2`.
 fn page_span(item: &str) -> Option<(usize, usize)> {
     match item.split_once('-') {
@@ -56,7 +68,27 @@ fn page_number(text: &str) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_LISTED_PAGES, parse_page_list};
+    use super::{MAX_LISTED_PAGES, PageRange, parse_page_list, parse_page_range};
+
+    #[test]
+    fn the_words_all_and_current_and_a_list_name_a_page_range() {
+        assert!(matches!(parse_page_range("all"), Ok(PageRange::All)));
+        assert!(matches!(
+            parse_page_range(" current "),
+            Ok(PageRange::Current)
+        ));
+        match parse_page_range(" 1-2, 4 ") {
+            Ok(PageRange::Specific(pages)) => assert_eq!(pages, vec![1, 2, 4]),
+            other => panic!("not a specific list: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn text_that_is_no_word_and_no_list_comes_back_trimmed() {
+        assert_eq!(parse_page_range(" 3-1 ").err(), Some("3-1"));
+        assert_eq!(parse_page_range("ALL").err(), Some("ALL"));
+        assert_eq!(parse_page_range("").err(), Some(""));
+    }
 
     #[test]
     fn a_list_takes_numbers_and_ranges_in_the_order_typed() {

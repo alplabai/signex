@@ -29,6 +29,7 @@ mod issues;
 mod metadata;
 mod numbering;
 mod pages;
+mod printed_variant;
 
 pub use cross_refs::{BuiltinTemplates, FrameTemplates, project_cross_refs, zone_of};
 pub use issues::{
@@ -38,6 +39,7 @@ pub use issues::{
 pub use metadata::{apply_printed_variant, export_metadata};
 pub use numbering::ScopeNumbering;
 pub use pages::{netlist_placements, stamp_channel_designators};
+pub use printed_variant::{UnknownVariant, printed_variant_name};
 
 #[cfg(test)]
 mod tests;

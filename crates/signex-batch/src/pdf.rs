@@ -23,9 +23,10 @@
 //! to standard output.
 
 use signex_output::context::apply_printed_variant;
+use signex_output::template::FrameSet;
 use signex_output::{
     ExportContext, Exporter, PageRange, PageSize, PdfExporter, PdfOptions, PdfOutput,
-    SchematicPalette, parse_page_list,
+    SchematicPalette, parse_page_range,
 };
 use signex_types::schematic::{SheetOrientation, SheetSize};
 use signex_types::theme::{ThemeId, canvas_colors};
@@ -35,7 +36,6 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
-use crate::frames::ProjectFrames;
 use crate::images::read_placed_images;
 use crate::outcome::Outcome;
 use crate::project::Project;
@@ -114,15 +114,11 @@ fn page_range(text: Option<&str>) -> Result<PageRange, String> {
     let Some(text) = text else {
         return Ok(PageRange::All);
     };
-    match text.trim() {
-        "all" => Ok(PageRange::All),
-        "current" => Ok(PageRange::Current),
-        list => parse_page_list(list).map(PageRange::Specific).ok_or_else(|| {
-            format!(
-                "`--pages` is all, current or sheet numbers and ranges such as `1-2, 4`, not `{list}`"
-            )
-        }),
-    }
+    parse_page_range(text).map_err(|list| {
+        format!(
+            "`--pages` is all, current or sheet numbers and ranges such as `1-2, 4`, not `{list}`"
+        )
+    })
 }
 
 /// The options Export PDF starts from, with what the export fills in from the
@@ -131,7 +127,7 @@ fn default_options(
     ctx: &ExportContext,
     project: &Project,
     issues: &signex_output::context::ContextIssues,
-    frames: &ProjectFrames,
+    frames: &FrameSet,
 ) -> PdfOptions {
     let (size, orientation) = ctx
         .sheets

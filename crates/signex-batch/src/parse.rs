@@ -118,8 +118,8 @@ fn netlist(rest: &[String]) -> Result<Command, UsageError> {
     let format = scanned.choice(
         FORMAT,
         &[
-            ("listing", NetlistFormat::Listing),
             ("net", NetlistFormat::Net),
+            ("listing", NetlistFormat::Listing),
         ],
     )?;
     Ok(Command::Netlist(NetlistArgs {
