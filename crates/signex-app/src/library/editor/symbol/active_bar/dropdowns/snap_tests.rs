@@ -56,11 +56,21 @@ fn rows(entries: &[DropdownEntry<LibraryMessage>]) -> Vec<&DropdownItem<LibraryM
         .collect()
 }
 
-/// The labels of the checked rows of `entries`.
+/// The labels of the checked rows of `entries`. Mockup row #226 draws the
+/// check in a leading column: every row reserves it, none draws the
+/// trailing check.
 fn checked(entries: &[DropdownEntry<LibraryMessage>]) -> Vec<String> {
-    rows(entries)
-        .into_iter()
-        .filter(|item| item.checked)
+    let rows = rows(entries);
+    for item in &rows {
+        assert!(
+            item.lead_check.is_some(),
+            "{} has the check column",
+            item.label
+        );
+        assert!(!item.checked, "{} draws no trailing check", item.label);
+    }
+    rows.into_iter()
+        .filter(|item| item.lead_check == Some(true))
         .map(|item| item.label.clone())
         .collect()
 }
@@ -178,7 +188,8 @@ fn a_new_editor_session_starts_with_all_four_targets_on() {
 }
 
 /// The Snap menu laid out in Light and Dark, at the width the overlay gives
-/// it: the header, the four rows each with its check, then the caption
+/// it: the header, the four rows each with its check in the leading
+/// column, then the caption
 /// under the last row; no two texts on one line overlap.
 #[test]
 fn the_snap_menu_lays_out_its_rows_over_the_caption_in_both_themes() {
@@ -204,6 +215,17 @@ fn the_snap_menu_lays_out_its_rows_over_the_caption_in_both_themes() {
             let marks = texts.iter().filter(|t| t.text == "\u{2713}").count();
             let expected_marks = if line_ends_on { 4 } else { 3 };
             assert_eq!(marks, expected_marks, "{tid:?}: one check per row on");
+            // Mockup row #226: the check leads its row, left of the labels.
+            let labels_x = LABELS
+                .iter()
+                .map(|label| crate::layout_probe::find(&texts, label).bounds.x)
+                .fold(f32::INFINITY, f32::min);
+            for mark in texts.iter().filter(|t| t.text == "\u{2713}") {
+                assert!(
+                    mark.bounds.x + mark.bounds.width <= labels_x,
+                    "{tid:?}: a check sits in the leading column"
+                );
+            }
 
             let header = crate::layout_probe::find(&texts, "SNAP TARGETS").bounds;
             let caption = crate::layout_probe::find(&texts, CAPTION).bounds;

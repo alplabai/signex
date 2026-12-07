@@ -180,9 +180,9 @@ fn filter_menu(f: SymbolSelectionFilter, path: PathBuf) -> FilterMenu<LibraryMes
     }
 }
 
-/// Snap menu (mockup row #226): one checked row per snap target, as the
-/// footprint editor's Snap menu, then the caption saying the choice lasts
-/// for this session only.
+/// Snap menu (mockup row #226): one row per snap target, its check in the
+/// leading column, then the caption saying the choice lasts for this
+/// session only.
 fn snap_entries(
     targets: SymbolSnapTargets,
     path: PathBuf,
@@ -196,7 +196,7 @@ fn snap_entries(
                 t!(i18n, kind.row_label()).into_string(),
                 sym(path.clone(), SymbolEditorMsg::SnapTargetToggled(kind)),
             )
-            .checked(targets.is_on(kind)),
+            .lead_check(targets.is_on(kind)),
         )
     }));
     entries.push(DropdownEntry::Separator);
