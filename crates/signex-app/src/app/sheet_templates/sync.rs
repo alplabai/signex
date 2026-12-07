@@ -91,9 +91,14 @@ impl Signex {
                 listing,
             } => {
                 let templates = &mut self.ui_state.sheet_templates;
+                let before = templates.set().clone();
                 let Some(new) = templates.take_listing(generation, &listing) else {
                     return Task::none();
                 };
+                // Another set moves the frames the layout rules read (#3665).
+                if *templates.set() != before {
+                    self.ui_state.live_erc.recheck_every_sheet();
+                }
                 for problem in &new {
                     let line = problem_line(&self.ui_state.i18n, problem);
                     // Whole: the error follows the full path.
