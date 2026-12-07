@@ -208,15 +208,16 @@ fn snap_entries(
 fn session_caption(tokens: &ThemeTokens, i18n: &I18n) -> iced::Element<'static, LibraryMessage> {
     const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
     const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+    use iced::Widget as _;
     let ink = crate::styles::tokens::resolve(tokens).ink4;
-    let caption: iced::widget::Text<'static, iced::Theme> =
+    iced::widget::container(
         signex_widgets::text(t!(i18n, ids::EDITORS_SYMBOL_SNAP_SESSION_NOTE))
             .size(TS.caption)
-            .color(ink);
-    iced::widget::container(caption)
-        .padding([SP.xs, SP.s])
-        .width(iced::Length::Fill)
-        .into()
+            .color(ink),
+    )
+    .padding([SP.xs, SP.s])
+    .width(iced::Length::Fill)
+    .boxed()
 }
 
 /// Move menu. A symbol has no separate move tool: dragging a pin or a
