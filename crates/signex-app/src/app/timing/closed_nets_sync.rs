@@ -185,56 +185,49 @@ fn has_bound_lane(diagram: &SchTimingDiagram) -> bool {
     diagram.bindings.iter().any(|b| !b.net.trim().is_empty())
 }
 
-/// Read `reads` on the blocking pool.
+/// Read `reads` on the blocking pool, one job per sheet, so a sheet whose
+/// loader panics fails its own job only.
 fn read_task(reads: Vec<(PathBuf, u64)>) -> Task<Message> {
-    let held = reads.clone();
-    let landed = move |result| read_landed(result, held);
-    Task::perform(run_job(move || read_closed_sheets(reads)), landed)
+    Task::batch(reads.into_iter().map(read_one_task))
 }
 
-/// What the read of `held` came back as. A worker that was cancelled (a
-/// loader's panic is caught per sheet) reports each sheet unreadable and
-/// unstated, so the next poll reads it again.
-fn read_landed(result: Result<Vec<LandedSheet>, String>, held: Vec<(PathBuf, u64)>) -> Message {
-    let reads = match result {
-        Ok(reads) => reads,
-        Err(_) => held.into_iter().map(failed_read).collect(),
-    };
+fn read_one_task(entry: (PathBuf, u64)) -> Task<Message> {
+    let held = entry.clone();
+    let landed = move |result| read_landed(result, held);
+    Task::perform(run_job(move || read_closed_sheet(entry, read_child)), landed)
+}
+
+/// What the read of `held` came back as. A job that failed (its loader
+/// panicked) lands the sheet unreadable and unstated, which the disk poll
+/// leaves out (`is_polled`), so it is not read again on every tick.
+fn read_landed(result: Result<LandedSheet, String>, held: (PathBuf, u64)) -> Message {
     Message::from(TimingMsg::ClosedNetsRead {
-        reads: Arc::new(reads),
+        reads: Arc::new(vec![landed_sheet(result, held)]),
     })
 }
 
-fn failed_read((path, token): (PathBuf, u64)) -> LandedSheet {
-    let read = ClosedSheetRead::Unreadable;
-    (path, token, ClosedSheetNets { stamp: None, read })
-}
-
-/// Each sheet of `reads` from disk. Blocking.
-fn read_closed_sheets(reads: Vec<(PathBuf, u64)>) -> Vec<LandedSheet> {
-    reads.into_iter().map(read_closed_sheet).collect()
+fn landed_sheet(result: Result<LandedSheet, String>, held: (PathBuf, u64)) -> LandedSheet {
+    result.unwrap_or_else(|_| {
+        let (path, token) = held;
+        let read = ClosedSheetRead::Unreadable;
+        (path, token, ClosedSheetNets { stamp: None, read })
+    })
 }
 
 /// How a closed sheet is read with its stamp: `sheet_sync::read_child`,
 /// or a test's reader.
 type ReadSheet = fn(&Path) -> Result<Arc<ChildRead>, String>;
 
-/// The sheet at `path`. Blocking.
-fn read_closed_sheet(entry: (PathBuf, u64)) -> LandedSheet {
-    read_closed_sheet_with(entry, read_child)
-}
-
 /// The sheet at `path` by `reader`, which stamps the file just before it
 /// reads it, so a write after it is seen by the next poll. The stat and
 /// the read are `read_child`'s, the one stamped sheet read (IO census,
-/// docs/architecture/io-census.md). A sheet that does not read, or whose
-/// reader panics, lands unstated and is not polled (`is_polled`).
-/// Blocking.
-fn read_closed_sheet_with((path, token): (PathBuf, u64), reader: ReadSheet) -> LandedSheet {
-    let (stamp, read) = match std::panic::catch_unwind(|| reader(&path)) {
-        Ok(Ok(child)) => (child.stamp, ClosedSheetRead::of(&child.sheet)),
-        Ok(Err(_)) if is_absent(&path) => (None, ClosedSheetRead::Absent),
-        Ok(Err(_)) | Err(_) => (None, ClosedSheetRead::Unreadable),
+/// docs/architecture/io-census.md). A sheet that does not read lands
+/// unstated and is not polled (`is_polled`). Blocking.
+fn read_closed_sheet((path, token): (PathBuf, u64), reader: ReadSheet) -> LandedSheet {
+    let (stamp, read) = match reader(&path) {
+        Ok(child) => (child.stamp, ClosedSheetRead::of(&child.sheet)),
+        Err(_) if is_absent(&path) => (None, ClosedSheetRead::Absent),
+        Err(_) => (None, ClosedSheetRead::Unreadable),
     };
     (path, token, ClosedSheetNets { stamp, read })
 }
@@ -269,25 +262,25 @@ fn changed_message(result: Result<Vec<ChangedSheet>, String>) -> Message {
 
 #[cfg(test)]
 mod tests {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-
     use super::*;
 
     fn panics(_: &Path) -> Result<Arc<ChildRead>, String> {
         panic!("the reader failed");
     }
 
-    /// A read whose reader panics lands unreadable and unstated, and the
-    /// disk poll leaves it out, so it is not read again on every tick.
-    #[test]
-    fn a_read_that_panics_is_left_out_of_the_poll() {
+    /// A read whose reader panics fails its own job and lands unreadable
+    /// and unstated, and the disk poll leaves it out, so it is not read
+    /// again on every tick.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_read_that_panics_is_left_out_of_the_poll() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("broken.snxsch");
         std::fs::write(&path, "not a sheet").expect("write");
-        let read_it = || read_closed_sheet_with((path.clone(), 1), panics);
-        let read = catch_unwind(AssertUnwindSafe(read_it));
-        assert!(read.is_ok(), "the read caught the reader's panic");
-        let (_, _, nets) = read.expect("checked above");
+        let entry = (path.clone(), 1);
+        let job = run_job(move || read_closed_sheet(entry, panics)).await;
+        assert!(job.is_err(), "the reader's panic failed the job");
+        let (_, token, nets) = landed_sheet(job, (path, 1));
+        assert_eq!(token, 1);
         assert_eq!(nets.read, ClosedSheetRead::Unreadable);
         assert_eq!(nets.stamp, None, "unstated");
         assert!(!is_polled(&nets), "the poll leaves it out");
@@ -299,7 +292,7 @@ mod tests {
     fn an_absent_sheet_is_polled_and_seen_to_appear() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("later.snxsch");
-        let (_, _, nets) = read_closed_sheet((path.clone(), 1));
+        let (_, _, nets) = read_closed_sheet((path.clone(), 1), read_child);
         assert_eq!(nets.read, ClosedSheetRead::Absent);
         assert!(is_polled(&nets));
         let held = vec![(path.clone(), nets.stamp)];
