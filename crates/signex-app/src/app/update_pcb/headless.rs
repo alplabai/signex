@@ -13,13 +13,26 @@ use signex_i18n::{Translatable, ids};
 
 use super::answer::{AnswerFor, UpdatePcbAnswer};
 use super::command::did_not_run;
-use super::state::{UpdatePcbJob, file_name};
+use super::state::{UpdatePcbCore, UpdatePcbJob, UpdatePcbRun, file_name};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
 use crate::app::{Message, Signex};
 
 fn refusal(reason: Translatable) -> CommandOutcome {
     CommandOutcome::Disabled { reason }
+}
+
+/// The core of the state in progress, to change: the run's, else the
+/// dialog's. It borrows the two slots only, so the caller still reads the
+/// rest of `ui_state` (the language) while it holds the core.
+pub(super) fn active_core_mut<'a>(
+    run: &'a mut Option<Box<UpdatePcbRun>>,
+    dialog: &'a mut Option<Box<super::UpdatePcbState>>,
+) -> Option<&'a mut UpdatePcbCore> {
+    match run.as_deref_mut() {
+        Some(run) => Some(&mut run.core),
+        None => dialog.as_deref_mut().map(|dialog| &mut dialog.core),
+    }
 }
 
 impl Signex {
@@ -64,25 +77,56 @@ impl Signex {
     }
 
     fn failed_update_pcb_run(&self) -> Option<(WaitingCommand, String)> {
-        let run = self.update_pcb_run()?;
-        let state = self.ui_state.update_pcb.as_ref()?;
-        Some((run.waiting, state.failure()?.to_string()))
+        let run = self.agent.update_pcb_run.as_deref()?;
+        Some((run.call.waiting.clone(), run.core.failure()?.to_string()))
     }
 
-    /// The run from operands the state in progress serves, if any: its job
-    /// is held with the agent's deferred work (#2987).
+    /// The call of the run from operands waiting, if any: it is held with
+    /// the agent's deferred work, apart from the dialog (#2987, #3032).
     fn update_pcb_run(&self) -> Option<UpdatePcbJob> {
-        self.ui_state.update_pcb.as_ref()?;
-        self.agent.update_pcb_job.clone()
+        self.agent
+            .update_pcb_run
+            .as_deref()
+            .map(|run| run.call.clone())
     }
 
-    /// Whether the state in progress serves a run from operands.
+    /// Whether a run from operands is waiting.
     pub(super) fn is_update_pcb_run(&self) -> bool {
-        self.ui_state.update_pcb.is_some() && self.agent.update_pcb_job.is_some()
+        self.agent.update_pcb_run.is_some()
     }
 
     fn drop_update_pcb_run(&mut self) {
-        if self.agent.update_pcb_job.take().is_some() {
+        self.agent.update_pcb_run = None;
+    }
+
+    /// The state in progress, whose list the next steps act on: the run's
+    /// core, else the dialog's. Never both: a run is refused while the
+    /// dialog is open and the dialog does not open over a run.
+    pub(super) fn update_pcb_core(&self) -> Option<&UpdatePcbCore> {
+        match self.agent.update_pcb_run.as_deref() {
+            Some(run) => Some(&run.core),
+            None => self
+                .ui_state
+                .update_pcb
+                .as_deref()
+                .map(|dialog| &dialog.core),
+        }
+    }
+
+    /// [`Self::update_pcb_core`], to change.
+    pub(super) fn update_pcb_core_mut(&mut self) -> Option<&mut UpdatePcbCore> {
+        active_core_mut(
+            &mut self.agent.update_pcb_run,
+            &mut self.ui_state.update_pcb,
+        )
+    }
+
+    /// Execute ends what it served: the run's state for a run from operands,
+    /// else the dialog's.
+    pub(super) fn end_update_pcb_for(&mut self, from_operands: bool) {
+        if from_operands {
+            self.drop_update_pcb_run();
+        } else {
             self.ui_state.update_pcb = None;
         }
     }
@@ -90,7 +134,7 @@ impl Signex {
     /// What the run acts on, for a turned-away journal line: the board, else
     /// the project file.
     fn update_pcb_run_target(&self) -> PathBuf {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+        let Some(state) = self.update_pcb_core() else {
             return PathBuf::new();
         };
         let project = self.document_state.project_by_id(state.project);
@@ -105,7 +149,7 @@ impl Signex {
     /// Execute runs it (one labelled undo step) and the list says what it
     /// did. The state goes either way.
     fn answer_update_pcb_list(&mut self, dry_run: bool) -> (CommandOutcome, Task<Message>) {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+        let Some(state) = self.update_pcb_core() else {
             return (refusal(ids::UPDATE_PCB_NOT_IN_PROJECT.into()), Task::none());
         };
         let project = self
@@ -137,7 +181,7 @@ impl Signex {
             let missed = super::classes_from_schematic::classes_in(&edit);
             net_classes.retain(|class| !missed.contains(class));
         }
-        let outcome = match self.ui_state.update_pcb.take() {
+        let outcome = match self.agent.update_pcb_run.take().map(|run| run.core) {
             None => self.update_pcb_answer(&list, (&project, &board), false, None, net_classes),
             Some(left) => match left.failure() {
                 Some(why) => refusal(did_not_run(why)),

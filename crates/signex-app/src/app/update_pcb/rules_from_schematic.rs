@@ -47,7 +47,7 @@ impl crate::app::Signex {
     /// project's rule text now; empty before the list is read.
     pub(crate) fn update_pcb_rule_rows(
         &self,
-        state: &super::UpdatePcbState,
+        state: &super::UpdatePcbCore,
     ) -> Vec<SchematicRuleRow> {
         let Some(snapshot) = state.snapshot.as_ref() else {
             return Vec::new();

@@ -1506,9 +1506,6 @@ pub(crate) struct RunCounts {
     /// Cases the differential check passed without checking (a moved power
     /// port, whose name-merges it does not restate).
     allowed_skipped: usize,
-    /// Refusals of a pin the plain move joins to nothing new: the known
-    /// over-refusal (#3617), let through, safe (no wrong netlist).
-    pub(crate) over_refused: usize,
 }
 
 impl RunCounts {
@@ -1524,7 +1521,6 @@ impl RunCounts {
         self.pin_joined += other.pin_joined;
         self.strict_pins += other.strict_pins;
         self.allowed_skipped += other.allowed_skipped;
-        self.over_refused += other.over_refused;
         for (key, n) in &other.fallbacks {
             *self.fallbacks.entry(*key).or_default() += n;
         }
@@ -1539,17 +1535,8 @@ fn random_rubber_band_moves_never_change_the_netlist() {
     let mut total = RunCounts::default();
     for seed in [0x5EED_0963, 0xC0FFEE, 0xBADC_AB1E, 0x1234_5678] {
         let run = property_run(seed, 2000);
-        // #3617: the known over-refusal, let through and counted.
-        eprintln!(
-            "seed {seed:#x}: {} refusals over-refused (#3617)",
-            run.over_refused
-        );
         total.add(&run);
     }
-    eprintln!(
-        "over-refused in all seeds: {} refusals (#3617)",
-        total.over_refused
-    );
     // Under `RUBBER_BAND_ALL` every failing case, one line each.
     let failures = COLLECTED.with(|all| std::mem::take(&mut *all.borrow_mut()));
     assert!(
@@ -1804,14 +1791,10 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     let after = engine.document();
     // A refused move changes nothing (Caner, 2026-11-27, #3198).
     if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
-        match crate::carry_guard_tests::check_refusals_known(
-            &sheet,
-            plain.document(),
-            &tips,
-            &notices,
-        ) {
-            Ok(over_refused) => counts.over_refused += over_refused,
-            Err(why) => panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}"),
+        if let Err(why) =
+            crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &notices)
+        {
+            panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}");
         }
         assert_eq!(
             describe(after),
