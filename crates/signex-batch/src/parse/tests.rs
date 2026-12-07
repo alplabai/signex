@@ -122,12 +122,74 @@ fn help_is_not_a_fault() {
 #[test]
 fn unknown_subcommand_is_refused() {
     assert_eq!(
-        refused("outjob board.snxprj"),
-        UsageError::UnknownCommand("outjob".into())
+        refused("serve board.snxprj"),
+        UsageError::UnknownCommand("serve".into())
     );
     assert_eq!(
         refused("--verbose"),
         UsageError::UnknownCommand("--verbose".into())
+    );
+}
+
+#[test]
+fn outjob_takes_a_project_and_a_job_and_defaults_to_text() {
+    let Command::Outjob(args) = parsed("outjob board.snxprj fab.snxout") else {
+        panic!("not outjob");
+    };
+    assert_eq!(args.project, PathBuf::from("board.snxprj"));
+    assert_eq!(args.job, PathBuf::from("fab.snxout"));
+    assert_eq!(args.out, None);
+    assert_eq!(args.format, OutjobFormat::Text);
+}
+
+#[test]
+fn outjob_reads_out_and_format_before_or_after_the_files() {
+    let Command::Outjob(args) =
+        parsed("outjob --out=release board.snxprj fab.snxout --format json")
+    else {
+        panic!("not outjob");
+    };
+    assert_eq!(args.project, PathBuf::from("board.snxprj"));
+    assert_eq!(args.job, PathBuf::from("fab.snxout"));
+    assert_eq!(args.out, Some(PathBuf::from("release")));
+    assert_eq!(args.format, OutjobFormat::Json);
+}
+
+#[test]
+fn outjob_needs_both_files_and_refuses_a_third() {
+    assert_eq!(
+        refused("outjob"),
+        UsageError::MissingProject { command: "outjob" }
+    );
+    assert_eq!(
+        refused("outjob board.snxprj"),
+        UsageError::MissingJob { command: "outjob" }
+    );
+    assert_eq!(
+        refused("outjob board.snxprj fab.snxout more.snxout"),
+        UsageError::UnexpectedArgument {
+            command: "outjob",
+            argument: "more.snxout".into()
+        }
+    );
+    // The other subcommands still take one project.
+    assert_eq!(
+        refused("erc board.snxprj fab.snxout"),
+        UsageError::UnexpectedArgument {
+            command: "erc",
+            argument: "fab.snxout".into()
+        }
+    );
+}
+
+#[test]
+fn outjob_has_no_variant_or_pages() {
+    assert_eq!(
+        refused("outjob board.snxprj fab.snxout --variant A"),
+        UsageError::UnknownOption {
+            command: "outjob",
+            option: "--variant".into()
+        }
     );
 }
 

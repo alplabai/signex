@@ -31,6 +31,9 @@ rust_xlsxwriter = { workspace = true }
 tiny-skia = { workspace = true }
 ttf-parser = { workspace = true }
 uuid = { workspace = true }
+# The zip of a job run's files (`job::zip_files`), built here so the app and
+# `signex-batch` write one archive. Same version and features as signex-app's.
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
 # #1116: placed images in an export. The GIF's first frame is decoded, an
 # image stream is deflated, and an SVG picture becomes vector paths (no text
 # shaping: a picture's text is not drawn).

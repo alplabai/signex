@@ -1,6 +1,7 @@
 //! `signex-batch`: the headless batch exports for CI (#1304).
 //!
-//! `erc`, `bom`, `pdf` and `netlist` run on a project folder with no window.
+//! `erc`, `bom`, `pdf` and `netlist` run on a project folder with no window,
+//! and `outjob` runs an Export Job's schematic outputs (#3636).
 //! The crate never links the GUI app (no iced, wgpu or preferences); the
 //! bodies call the domain crates directly. It is not the #1923 command
 //! runner: that is `signex-cli`, which drives the app.
@@ -25,6 +26,7 @@ mod library_columns;
 mod netlist;
 mod out_guard;
 mod outcome;
+mod outjob;
 mod parse;
 mod pdf;
 mod project;
@@ -35,7 +37,8 @@ mod variant;
 mod testing;
 
 pub use args::{
-    BomArgs, BomFormat, Command, ErcArgs, ErcFormat, FailOn, NetlistArgs, NetlistFormat, PdfArgs,
+    BomArgs, BomFormat, Command, ErcArgs, ErcFormat, FailOn, NetlistArgs, NetlistFormat,
+    OutjobArgs, OutjobFormat, PdfArgs,
 };
 pub use error::{USAGE, UsageError};
 pub use exit::ExitStatus;

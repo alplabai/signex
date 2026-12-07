@@ -43,6 +43,49 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         return Outcome::usage_with(notes);
     }
 
+    let report = project_report(files, &project, &set, &mut notes);
+    let sheets = &set.assembled.sheets;
+    let dir = project.dir.as_path();
+    let data = &project.data;
+
+    let options = ErcReportOptions {
+        format: match args.format {
+            ErcFormat::Text => ErcReportFormat::Text,
+            ErcFormat::Json => ErcReportFormat::Json,
+        },
+        violations: Some(erc_report::rows(&report, sheets, dir)),
+        rule_set: Some(erc_report::rule_set(data)),
+        waivers: erc_report::waivers(data, &report),
+        ..ErcReportOptions::default()
+    };
+    let bytes = match ErcReportExporter.export(&no_context(), &options) {
+        Ok(output) => output.bytes,
+        Err(error) => {
+            notes.push(format!("ERC report: {error}"));
+            return Outcome::usage_with(notes);
+        }
+    };
+    let threshold = match args.fail_on {
+        FailOn::Error => Severity::Error,
+        FailOn::Warning => Severity::Warning,
+    };
+    let status = if report.fails(threshold) {
+        ExitStatus::Failed
+    } else {
+        ExitStatus::Clean
+    };
+    deliver(args.out.as_deref(), bytes, status, notes, files)
+}
+
+/// The project ERC run over the sheets `set` holds, as Run ERC runs it: the
+/// stored rules, else the built-in defaults. What the run says on the way is
+/// added to `notes`. The caller has checked [`unusable_sheets`].
+pub(crate) fn project_report(
+    files: &dyn ProjectFiles,
+    project: &Project,
+    set: &SheetSet,
+    notes: &mut Vec<String>,
+) -> signex_erc::ProjectErcReport {
     let sheets = &set.assembled.sheets;
     let dir = project.dir.as_path();
     let fold = project.fold;
@@ -68,8 +111,8 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
     };
     let project_paths: HashSet<PathBuf> = sheets.keys().cloned().collect();
 
-    let dsl_rules = load_dsl_rules(files, dir, &mut notes);
-    let (overrides, config, rule_notes) = rule_settings(&project);
+    let dsl_rules = load_dsl_rules(files, dir, notes);
+    let (overrides, config, rule_notes) = rule_settings(project);
     notes.extend(rule_notes);
     let data = &project.data;
     let naming_unreadable = data.has_unreadable_schematic_design();
@@ -111,39 +154,12 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         violation_waivers,
     });
     for refusal in &report.refused_references {
-        push_refusal(&mut notes, refusal, "ERC");
+        push_refusal(notes, refusal, "ERC");
     }
     for refusal in &set.refusals {
-        push_refusal(&mut notes, refusal, "ERC");
+        push_refusal(notes, refusal, "ERC");
     }
-
-    let options = ErcReportOptions {
-        format: match args.format {
-            ErcFormat::Text => ErcReportFormat::Text,
-            ErcFormat::Json => ErcReportFormat::Json,
-        },
-        violations: Some(erc_report::rows(&report, sheets, dir)),
-        rule_set: Some(erc_report::rule_set(data)),
-        waivers: erc_report::waivers(data, &report),
-        ..ErcReportOptions::default()
-    };
-    let bytes = match ErcReportExporter.export(&no_context(), &options) {
-        Ok(output) => output.bytes,
-        Err(error) => {
-            notes.push(format!("ERC report: {error}"));
-            return Outcome::usage_with(notes);
-        }
-    };
-    let threshold = match args.fail_on {
-        FailOn::Error => Severity::Error,
-        FailOn::Warning => Severity::Warning,
-    };
-    let status = if report.fails(threshold) {
-        ExitStatus::Failed
-    } else {
-        ExitStatus::Clean
-    };
-    deliver(args.out.as_deref(), bytes, status, notes, files)
+    report
 }
 
 /// The context the ERC report writer is handed: it formats the rows it is

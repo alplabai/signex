@@ -11,6 +11,7 @@ USAGE:
     signex-batch bom <project.snxprj> [--format csv|html|xlsx] [--variant NAME] [--out FILE]
     signex-batch pdf <project.snxprj> --out FILE [--pages PAGES] [--variant NAME]
     signex-batch netlist <project.snxprj> [--format net|listing] [--out FILE]
+    signex-batch outjob <project.snxprj> <job.snxout> [--out DIR] [--format text|json]
     signex-batch --help
 
 --out is required for binary output (pdf, bom --format xlsx); text goes to
@@ -22,6 +23,21 @@ the project declares. Prices are the ones those library files already cache:
 nothing is fetched from a distributor and no library server is reached, so a
 library that lives on a library server is skipped with a note and its parts stay
 blank. The netlist has no variants, so netlist refuses --variant.
+
+outjob runs the Export Job <job.snxout>, which must be in the project's folder,
+as the app's Run does with nobody to ask: its default profile, its variant, its
+Validate (ERC and the BOM checks) and its Package. It writes the schematic
+outputs (schematic_pdf, schematic_png, bom, netlist) into an empty or new
+folder inside the project: the job's own folder, or DIR. The release folder, the
+group folders and the zip of the profile are made; the folder a release run
+writes is the first free `<name>`, `<name>-2`, ... `<name>-99`. Nothing is
+deleted, the job file is never written and its history is not kept. A job that
+asks for a kind it does not write (gerber, nc_drill, test_points, ipc2581, odb,
+pick_and_place, step, assembly_pdf, so also a profile whose Validate needs DRC)
+is refused by name with nothing written (exit 1; #3646). A profile with
+clear_folder is refused (exit 2): it needs the app's written-list. A Validate
+that asks (on_errors or on_warnings = ask) stops. --format json prints the same
+report the app answers `run_output_job` with.
 
 EXIT CODES:
     0   clean
@@ -47,6 +63,10 @@ pub enum UsageError {
     UnexpectedArgument {
         command: &'static str,
         argument: String,
+    },
+    /// `outjob` was given a project and no Export Job.
+    MissingJob {
+        command: &'static str,
     },
     MissingValue {
         option: &'static str,
@@ -77,6 +97,9 @@ impl fmt::Display for UsageError {
             }
             Self::UnexpectedArgument { command, argument } => {
                 write!(f, "`{command}` takes one project, not also `{argument}`")
+            }
+            Self::MissingJob { command } => {
+                write!(f, "`{command}` needs an Export Job file (<job.snxout>)")
             }
             Self::MissingValue { option } => write!(f, "`{option}` needs a value"),
             Self::BadValue {

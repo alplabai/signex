@@ -340,5 +340,11 @@ printf '%s\n' '{"id":"open_document","args":{"path":"dcdc-buck.snxsch"}}' \
 It runs `--headless`: the agent channel of a running Signex takes no file
 path, so a command that names the job by `path` runs without a window.
 
+`signex-batch outjob <project.snxprj> <job.snxout>` runs the job's schematic
+outputs with no app at all and prints the same report (`--format json`). It
+keeps no history record, writes only into an empty or new folder inside the
+project, and refuses the board outputs (and so a Validate that would run DRC)
+by name, and `clear_folder`; see [BATCH_CLI.md](BATCH_CLI.md), "outjob" (#3646).
+
 A page larger than 4096 pixels a side at the asked resolution is drawn at a
 lower one, and the run says so in its warnings.

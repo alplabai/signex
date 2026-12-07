@@ -47,6 +47,22 @@ impl ProjectFiles for DiskFiles {
         signex_io_fs::escapes_through_symlink(root, path)
     }
 
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        signex_io_fs::resolve(path)
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        signex_io_fs::exists(path)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        signex_io_fs::is_folder(path)
+    }
+
+    fn create_folder(&self, path: &Path) -> Result<(), FileError> {
+        signex_io_fs::create_folder(path).map_err(port_error)
+    }
+
     fn unix_seconds(&self) -> i64 {
         signex_io_fs::unix_seconds()
     }

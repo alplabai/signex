@@ -380,6 +380,17 @@ pub fn expand_naming(pattern: &str, project: &str, rev: &str, variant: &str) -> 
     }
 }
 
+/// The revision a project names in its parameters (`Revision` or `Rev`, any
+/// case), trimmed; empty when it has none. Shared by the app's run and the
+/// headless runner, so both name a release folder alike.
+pub fn project_revision(parameters: &std::collections::BTreeMap<String, String>) -> String {
+    parameters
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("revision") || key.eq_ignore_ascii_case("rev"))
+        .map(|(_, value)| value.trim().to_string())
+        .unwrap_or_default()
+}
+
 /// The release folder of a run on `date` (`YYYY-MM-DD`): `<stem>-rev<R>-<date>`,
 /// or `<stem>-<date>` with no revision.
 pub fn release_folder_name(stem: &str, rev: &str, date: &str) -> String {

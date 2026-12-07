@@ -20,6 +20,7 @@ mod cli;
 mod erc;
 mod gui;
 mod library;
+mod package;
 
 /// The day both clocks are pinned to.
 const DAY: (i32, u32, u32) = (2026, 11, 27);
