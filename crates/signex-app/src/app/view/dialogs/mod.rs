@@ -47,6 +47,8 @@ pub(crate) mod notebook_generate;
 mod notebook_pdf;
 // #1295: Import Parameters, the preview of a CSV import.
 mod parameter_import;
+// #1303: Import Pin Assignments, the preview of a pin file's import.
+mod pin_import;
 mod preview_frame;
 pub(crate) use preview_frame::preview_frame;
 mod project;

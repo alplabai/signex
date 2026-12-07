@@ -294,6 +294,9 @@ pub enum ModalId {
     /// Import Parameters (#1295): the changes a CSV file makes, to apply.
     /// Like the Parameter Manager it only ever opens as its own window.
     ParameterImport,
+    /// Import Pin Assignments (#1303): the pins a file names, to label.
+    /// Like Import Parameters it only ever opens as its own window.
+    PinImport,
     // Reserved for future draggable modals — wired in when each dialog's
     // header gets a drag hook.
     Preferences,

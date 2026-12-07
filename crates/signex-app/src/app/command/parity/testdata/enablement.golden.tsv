@@ -204,6 +204,7 @@ import_dxf_outline	Pcb	0cb63c9a2aad9cbf
 import_graphics	Schematic	8e09f593453af6e9
 import_library	-	f2929686b07ef725
 import_parameters	Schematic	f8bd7a5cb84e915b
+import_pin_assignments	Schematic	f8bd7a5cb84e915b
 keep_workspace_snapshot	-	f2929686b07ef725
 keepout_from_selection	PcbSelection	002f10a3036e32f8
 keymap_assign	-	f2929686b07ef725

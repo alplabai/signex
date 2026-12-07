@@ -60,6 +60,7 @@ pub(crate) fn modal_overlay_id(modal: crate::app::state::ModalId) -> Option<Over
         ModalId::MoveSelection
         | ModalId::NetColorPalette
         | ModalId::ParameterManager
-        | ModalId::ParameterImport => None,
+        | ModalId::ParameterImport
+        | ModalId::PinImport => None,
     }
 }

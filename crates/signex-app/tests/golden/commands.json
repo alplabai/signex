@@ -1025,6 +1025,11 @@
     "category": "design"
   },
   {
+    "id": "import_pin_assignments",
+    "group": "Schematic",
+    "category": "file"
+  },
+  {
     "id": "keep_workspace_snapshot",
     "group": "General",
     "category": "window"
