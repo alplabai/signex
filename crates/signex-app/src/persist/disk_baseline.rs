@@ -7,26 +7,9 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
-
-/// Fingerprint of the exact bytes of a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContentHash([u8; 32]);
-
-impl ContentHash {
-    pub fn of(bytes: &[u8]) -> Self {
-        Self(Sha256::digest(bytes).into())
-    }
-
-    /// The digest as a sheet read carries it across the crate boundary.
-    pub fn to_raw(self) -> [u8; 32] {
-        self.0
-    }
-
-    pub fn from_raw(raw: [u8; 32]) -> Self {
-        Self(raw)
-    }
-}
+/// The fingerprint lives in the IO contracts (ADR-0006, IO-1); this path
+/// stays for its callers.
+pub use signex_io::ContentHash;
 
 /// What one read of a document's file learned: its fingerprint, and the file
 /// it really is once symlinks are followed (#1827).
