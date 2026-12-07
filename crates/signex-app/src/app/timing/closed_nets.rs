@@ -65,8 +65,6 @@ pub(crate) struct ClosedLaneNets {
     next_token: u64,
     /// A stat of the read sheets is out (the disk poll).
     pub(super) polling: bool,
-    /// A branch checkout was seen: everything is read again after it.
-    pub(super) saw_checkout: bool,
     /// Moves with every read kept or dropped.
     revision: u64,
 }

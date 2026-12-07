@@ -77,6 +77,7 @@ pub use state::{
     SheetTimings, ShownTiming, TimingDiagrams, TimingKey, TimingOutcome, TimingRenders,
 };
 
+use crate::app::branch_checkout::DuringCheckout;
 use crate::app::{EditMsg, Message, Signex};
 
 /// What happened to the sheets' timing diagrams. Namespaced under
@@ -102,6 +103,20 @@ pub enum TimingMsg {
     ClosedNetsChanged {
         changed: Arc<Vec<closed_nets_sync::ChangedSheet>>,
     },
+}
+
+impl TimingMsg {
+    /// While a branch switch's checkout runs: a task's result and the
+    /// disk poll's tick are held, a person's action is refused (#3626).
+    pub(crate) fn during_checkout(&self) -> DuringCheckout {
+        match self {
+            TimingMsg::Drawn { .. }
+            | TimingMsg::ClosedNetsRead { .. }
+            | TimingMsg::ClosedNetsPollTicked
+            | TimingMsg::ClosedNetsChanged { .. } => DuringCheckout::Hold,
+            TimingMsg::ScaleDropped { .. } | TimingMsg::PlaceRequested => DuringCheckout::Refuse,
+        }
+    }
 }
 
 impl From<TimingMsg> for Message {

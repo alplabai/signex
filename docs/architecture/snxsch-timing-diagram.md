@@ -172,8 +172,12 @@ scope Properties, the cross-probe, `query_timing_diagrams` and
 read is dropped, and made again by the next update, when the sheet is
 saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
 read is kept) finds the file's stamp changed, when the sheet opens (its
-engine counts instead), when no scope reaches it, and after a branch
-checkout. A file that is not there gives no nets, as in ERC.
+engine counts instead), when no scope reaches it, and when a branch
+switch's checkout begins. During the checkout nothing is read and the poll
+does not tick; a read's or a stat's result that lands then is the app's
+own task, so it is held, not refused with "Not done", and a read started
+before the checkout is dropped when it lands (`TimingMsg::during_checkout`).
+A file that is not there gives no nets, as in ERC.
 
 While a closed sheet is not read yet, or does not read, the scope is not
 the whole design (#3575 S4): a lane bound to a net no sheet read names

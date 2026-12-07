@@ -34,15 +34,9 @@ impl Signex {
     /// reaches and no read holds; drop the reads no scope reaches. Run
     /// after every update; nothing is read here.
     pub(super) fn sync_closed_lane_nets(&mut self) -> Task<Message> {
-        // A checkout rewrites files and refuses the reads' results: hold
-        // off, then read everything again.
+        // A checkout rewrites files: nothing is read until it ends.
         if self.checkout_branch().is_some() {
-            self.ui_state.timing.closed_nets.saw_checkout = true;
             return Task::none();
-        }
-        let cache = &mut self.ui_state.timing.closed_nets;
-        if std::mem::take(&mut cache.saw_checkout) {
-            cache.clear();
         }
         let mut reached = self.closed_sheets_reached();
         let cache = &mut self.ui_state.timing.closed_nets;
@@ -105,6 +99,12 @@ impl Signex {
         }
     }
 
+    /// A branch checkout began: it rewrites files, so every read, kept or
+    /// in flight, is dropped; the sheets are read again after it.
+    pub(crate) fn forget_closed_lane_nets(&mut self) {
+        self.ui_state.timing.closed_nets.clear();
+    }
+
     /// The disk poll: stat the read sheets in a task, unless a stat is out.
     pub(super) fn closed_nets_poll_ticked(&mut self) -> Task<Message> {
         let cache = &mut self.ui_state.timing.closed_nets;
@@ -134,9 +134,11 @@ impl Signex {
         dropped
     }
 
-    /// The disk poll's timer: none while no closed sheet is read.
+    /// The disk poll's timer: none while no closed sheet is read or a
+    /// branch checkout runs.
     pub(crate) fn timing_closed_nets_subscription(&self) -> Subscription<Message> {
-        if self.ui_state.timing.closed_nets.read.is_empty() {
+        let idle = self.ui_state.timing.closed_nets.read.is_empty();
+        if idle || self.checkout_branch().is_some() {
             return Subscription::none();
         }
         let every = crate::library::external_poll::POLL_INTERVAL;
