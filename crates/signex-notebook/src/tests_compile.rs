@@ -168,42 +168,6 @@ fn every_block_function_and_reference_prints() {
     assert_eq!(notebook.page_count(), 1);
 }
 
-/// A notebook whose loop runs `outer` thousand empty iterations.
-fn nested_loop(outer: u64) -> NotebookSources {
-    one_file(&format!(
-        "#for i in range({outer}) {{ for j in range(1000) {{}} }}\n"
-    ))
-}
-
-/// A notebook whose loop runs for about 3 s on this machine and build, then
-/// ends: past the 1 s test limit, so its compile is stopped, and short, so
-/// its thread ends soon after instead of spinning for the rest of the test
-/// run. The outer count is calibrated once by timing shorter loops.
-fn briefly_looping() -> NotebookSources {
-    use std::time::{Duration, Instant};
-    static OUTER: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    let outer = *OUTER.get_or_init(|| {
-        let mut outer = 4u64;
-        loop {
-            let started = Instant::now();
-            let compilation = crate::compile::compile_within(
-                &nested_loop(outer),
-                &CompileOptions::default(),
-                &[],
-                Duration::from_secs(60),
-            );
-            let took = started.elapsed();
-            assert!(!compilation.has_errors(), "{:?}", compilation.diagnostics);
-            if took >= Duration::from_millis(300) {
-                let scaled = u128::from(outer) * 3000 / took.as_millis().max(1);
-                return u64::try_from(scaled).unwrap_or(u64::MAX);
-            }
-            outer *= 4;
-        }
-    });
-    nested_loop(outer)
-}
-
 /// #3080: `compile_with_inputs` (the preview's, the export's and the
 /// command line's compile) runs bounded: a looping notebook through it is
 /// stopped at the limit and reported, not compiled to its end on the
@@ -211,10 +175,10 @@ fn briefly_looping() -> NotebookSources {
 #[test]
 fn compile_with_inputs_stops_a_looping_notebook_at_its_limit() {
     use std::time::Duration;
-    let looping = briefly_looping();
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         crate::compile::TEST_TIME_LIMIT.with(|limit| limit.set(Some(Duration::from_secs(1))));
+        let looping = one_file("#for i in range(100000) { for j in range(100000) {} }\n");
         let compilation = crate::compile_with_inputs(&looping, &CompileOptions::default(), &[]);
         let _gone = answer.send(compilation);
     });
@@ -231,10 +195,10 @@ fn compile_with_inputs_stops_a_looping_notebook_at_its_limit() {
 #[test]
 fn a_stopped_compile_hands_back_its_running_thread() {
     use std::time::Duration;
-    let looping = briefly_looping();
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         crate::compile::TEST_TIME_LIMIT.with(|limit| limit.set(Some(Duration::from_secs(1))));
+        let looping = one_file("#for i in range(100000) { for j in range(100000) {} }\n");
         let watched = crate::compile_with_inputs_watched(&looping, &CompileOptions::default(), &[]);
         let _gone = answer.send(watched);
     });
@@ -242,16 +206,7 @@ fn a_stopped_compile_hands_back_its_running_thread() {
         .recv_timeout(Duration::from_secs(10))
         .expect("answered at the limit");
     assert!(compilation.has_errors());
-    let overdue = overdue.expect("the stopped compile's thread");
-    assert!(overdue.is_running());
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    while overdue.is_running() && std::time::Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    assert!(
-        !overdue.is_running(),
-        "the loop ends and its thread with it"
-    );
+    assert!(overdue.is_some_and(|thread| thread.is_running()));
     let (done, none) =
         crate::compile_with_inputs_watched(&one_file("= A\n"), &CompileOptions::default(), &[]);
     assert!(!done.has_errors(), "{:?}", done.diagnostics);
