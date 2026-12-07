@@ -802,8 +802,9 @@ pub(crate) fn deletable_items(selection: &pcb_geom::Selection) -> Vec<BoardItemI
         ItemRef::Graphic { graphic, .. } => Some(BoardItemId::Graphic(graphic)),
         // A designator or comment is hidden with its eye, never deleted.
         ItemRef::Pad { .. } | ItemRef::Footprint(_) | ItemRef::FootprintText { .. } => None,
-        // A room is not a board item; it has its own commands (#2457).
-        ItemRef::Room(_) => None,
+        // A room has its own commands (#2457); a footprint's copper drawing
+        // (#2912) goes with its footprint.
+        ItemRef::Room(_) | ItemRef::FootprintGraphic { .. } => None,
     }));
     items
 }

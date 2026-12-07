@@ -151,8 +151,9 @@ Job's Gerber output may choose inches, another number format, other zeros,
 some layers or macro apertures (`docs/OUTPUT_JOBS.md`, "Gerber settings").
 Header attributes: `.GenerationSoftware`, `.FileFunction` (`Copper,L1,Top`,
 `Soldermask,Bot`, `Profile,NP`, ...) and `.FilePolarity`. Each aperture
-carries `.AperFunction`; on copper each pad, track, via and zone fill carries
-`.N` (net), and each pad `.P` and `.C` (designator and pad number). The X2
+carries `.AperFunction`; on copper each pad, track, via, zone fill and
+netted footprint drawing (#2912) carries `.N` (net), and each pad `.P` and
+`.C` (designator and pad number). The X2
 pad functions (`SMDPad,CuDef`, `ComponentPad`, ...) are for copper images;
 a pad's flash on a mask or paste image is `Other,PadOpening`.
 
@@ -204,6 +205,14 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   two, or a value the geometry cannot hold) is left out whole and gets its
   own note naming its kind, id, layer and why, in the dialog and in
   Messages.
+- A footprint's own drawing or text drawing on a copper layer is conductor
+  (#2912; it was non-conductor), with `.N` the net of the first of its own
+  footprint's pads it touches, and no net when it touches none:
+  `pcb_geom::footprint_copper_drawings` decides, the derivation the design
+  rule check reads (`docs/architecture/pcb-drc.md`, "Footprint copper
+  drawings"). A drawing it refuses is left out whole and counted with the
+  skipped items. Its copper layer joins the copper stack. A footprint's
+  designator and comment stay non-conductor on copper.
 
 ## V-score lines and panels (#2410)
 

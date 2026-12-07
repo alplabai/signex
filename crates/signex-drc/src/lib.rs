@@ -204,6 +204,8 @@ mod explain_tests;
 #[cfg(test)]
 mod findings_tests;
 #[cfg(test)]
+mod footprint_copper_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod net_tie_tests;
