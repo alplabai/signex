@@ -97,6 +97,10 @@ Which rules run:
   folder, first found. A file that cannot be read or compiled is said on
   standard error and the run goes on without those rules.
 - The project's waivers, per finding and per net.
+- `image_file_missing` (a Warning by default): a placed image whose file is
+  not there, leaves the project folder, fails the image checks or holds other
+  content than was placed. The files are read from the project folder, and
+  which reads are made is the code Run ERC uses.
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error.
@@ -202,12 +206,10 @@ times.
   app, so every part stays in.
 - **ERC rules.** The project's stored rules, else the built-in defaults, never
   this machine's preferences (see `erc` above).
-- **Missing images.** A placed image whose file is missing is not reported as
-  an ERC finding; the check lives in the app (follow-up: #3641). The PDF names
-  an image it cannot embed on standard error.
 - **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
-  layers. Frame templates are the built-in ones and the project's
-  `templates/frames`; templates in open libraries are not read.
+  layers. An image it cannot embed is named on standard error. Frame
+  templates are the built-in ones and the project's `templates/frames`;
+  templates in open libraries are not read.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its
@@ -249,7 +251,8 @@ is given the command line's inputs, so the comparison covers the shared code:
   the comparison removes that one key from the command line's report.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
-placed images, net classes and frame templates outside the built-ins.
+placed images in the PDF, net classes and frame templates outside the
+built-ins. A placed image in ERC is covered (`erc_image`, #3641).
 
 ## Example: GitHub Actions
 

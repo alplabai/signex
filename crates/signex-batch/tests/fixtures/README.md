@@ -1,6 +1,6 @@
 # signex-batch parity fixtures (#1304, U7)
 
-Five small projects the batch CLI tests read. They check that the GUI export
+Six small projects the batch CLI tests read. They check that the GUI export
 path and the CLI path write byte-identical BOM, netlist and PDF files, and that
 `erc` exits with the right code.
 
@@ -39,6 +39,7 @@ no runtime file IO in test code.
 | `variant/` | `variant.snxprj` | `main.snxsch` | One assembly variant `Lite`: R2 does not fit, R1 changes value. |
 | `erc_error/` | `erc_error.snxprj` | `main.snxsch` | The smallest project with one unwaived ERC error. Exit code 1. |
 | `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
+| `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
 
 The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
 sheet is the same bytes in both (`e2c00000-...` uuids in both).
@@ -88,6 +89,7 @@ rule set and severities; the fixtures set none (`rules.erc` is absent).
 | `variant` | 0 / 0 / 0 | 0 / 0 / 0 | none |
 | `erc_error` | 1 / 0 / 0 | 0 / 0 / 0 | `builtin::pin_type_conflict`, Error, net `SIG`, U1 and U2 (one finding for the net, not one per pin). |
 | `erc_waived` | 0 / 0 / 0 | 1 / 0 / 0 | the same finding, hidden by the net waiver `(builtin::pin_type_conflict, SIG)` in `rules.erc_net_waivers`. |
+| `erc_image` | 0 / 1 / 0 | 0 / 0 / 0 | `builtin::image_file_missing`, Warning, "Image file missing: assets/images/logo.svg. The image keeps its place and draws a placeholder.", at the image's centre (35.4, 30.4) mm. The sheet has nothing else to find. |
 
 Exit codes the `erc` subcommand must give (plan U5): 0 clean, 1 unwaived finding
 at or above `--fail-on` (default `error`), 2 usage or unreadable project.
@@ -99,6 +101,7 @@ at or above `--fail-on` (default `error`), 2 usage or unreadable project.
 | `variant` | 0 | 0 |
 | `erc_error` | 1 | 1 |
 | `erc_waived` | 0 | 0 |
+| `erc_image` | 0 | 1 |
 
 Why a net waiver and not a per-finding waiver (`rules.erc_waivers`): that one
 needs a content fingerprint of the involved objects, which cannot be written by
@@ -231,3 +234,7 @@ from reading the code.
   The other bodies keep the sample project's hashed keys.
 - **No library.** If the CLI is meant to read ProjectLocal libraries for BOM
   columns, these fixtures give it nothing to read; add a `.snxlib` fixture then.
+- **`erc_image`.** Written by hand from `docs/SCHEMATIC_IMAGES.md`, "File
+  format"; its hash is a placeholder (the file is absent, so any hash reads as
+  missing). The sheet has no part, wire or label, so the one finding is the
+  image's; only a run confirms there is no other.
