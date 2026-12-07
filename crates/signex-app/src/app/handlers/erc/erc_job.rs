@@ -71,12 +71,14 @@ pub(super) fn open_tab_sheets(inputs: &ErcRunInputs) -> HashMap<PathBuf, Schemat
 }
 
 /// Each sheet's layout as drawn (#3665), by the helper `signex-batch erc`
-/// calls, its frame read on `templates`.
+/// calls, its frame read on the template it draws with on screen: a
+/// library's too, and the standard one for an id nothing holds.
 fn erc_layouts(
     sheets: &HashMap<PathBuf, SchematicSheet>,
     templates: &crate::app::sheet_templates::TemplateSet,
 ) -> HashMap<PathBuf, signex_erc::SheetLayout> {
-    signex_output::erc_layout::sheet_layouts(sheets, templates)
+    let drawn = |sheet: &SchematicSheet| Some(templates.for_sheet(sheet));
+    signex_output::erc_layout::sheet_layouts(sheets, &drawn)
 }
 
 /// `logged`: a refused child reference is said in Messages as it is met;

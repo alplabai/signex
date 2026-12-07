@@ -6,24 +6,28 @@
 //! Bodies are `body_bounds`; text boxes are placed as the exported page
 //! places the text and measured with the bundled faces' own glyph widths
 //! (`svg::layout_text`), never an installed font, so every machine agrees.
-//! The frame is read where `template::lower_sheet_frame` draws it. A sheet
-//! that names no template has no border or title block to check against.
+//! The frame is read where `template::lower_sheet_frame` draws it, on the
+//! template the caller says the sheet draws with: Run ERC the one on screen,
+//! `signex-batch erc` the one it can read (`FrameSet::known_for_sheet`).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use signex_erc::{LayoutText, SheetLayout};
 use signex_types::schematic::{SchematicSheet, body_bounds};
 
-use crate::context::FrameTemplates;
-use crate::template::{FrameAreas, frame_areas};
+use crate::template::{FrameAreas, Template, frame_areas};
 
 #[cfg(test)]
 mod tests;
 
-/// The layout of `sheet`, its frame read on the template `templates` gives
-/// it.
-pub fn sheet_layout(sheet: &SchematicSheet, templates: &dyn FrameTemplates) -> SheetLayout {
+/// The template a sheet's frame is checked on; `None` when the run cannot
+/// know it, which leaves the sheet without a border or title block.
+pub type FrameTemplateOf<'t> = &'t dyn Fn(&SchematicSheet) -> Option<Cow<'t, Template>>;
+
+/// The layout of `sheet`, its frame read on `template`.
+pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> SheetLayout {
     let mut layout = SheetLayout::default();
     for sym in &sheet.symbols {
         if let Some(lib) = sheet.resolve_lib_symbol(sym)
@@ -45,30 +49,33 @@ pub fn sheet_layout(sheet: &SchematicSheet, templates: &dyn FrameTemplates) -> S
         let text = crate::svg::label_box(sheet, label);
         layout.text_boxes.insert((label.uuid, LayoutText::Label), text);
     }
-    let frame = frame_of(sheet, templates);
+    let frame = template.map_or_else(FrameAreas::default, |t| frame_of(sheet, t));
     layout.inner_border = frame.inner_border;
     layout.title_block = frame.title_block;
     layout
 }
 
-/// [`sheet_layout`] of every sheet, by path.
+/// [`sheet_layout`] of every sheet, by path, each on the template
+/// `template_of` gives it.
 pub fn sheet_layouts(
     sheets: &HashMap<PathBuf, SchematicSheet>,
-    templates: &dyn FrameTemplates,
+    template_of: FrameTemplateOf<'_>,
 ) -> HashMap<PathBuf, SheetLayout> {
     sheets
         .iter()
-        .map(|(path, sheet)| (path.clone(), sheet_layout(sheet, templates)))
+        .map(|(path, sheet)| {
+            let template = template_of(sheet);
+            (path.clone(), sheet_layout(sheet, template.as_deref()))
+        })
         .collect()
 }
 
-/// The border and title block of `sheet`'s template, as its own frame
-/// settings show them on its paper; none when it names no template.
-fn frame_of(sheet: &SchematicSheet, templates: &dyn FrameTemplates) -> FrameAreas {
+/// The border and title block `template` draws for `sheet`, as the sheet's
+/// own frame settings show them on its paper; none when it names no template.
+fn frame_of(sheet: &SchematicSheet, template: &Template) -> FrameAreas {
     if sheet.page_template.is_none() {
         return FrameAreas::default();
     }
-    let template = templates.for_sheet(sheet);
     let (frame, title_block) = template.sheet_frame(&sheet.frame);
     let (width_mm, height_mm) = sheet.paper_mm();
     frame_areas(width_mm, height_mm, &frame, title_block)

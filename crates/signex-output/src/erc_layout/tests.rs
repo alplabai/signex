@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use signex_erc::LayoutText;
+use signex_erc::{LayoutText, SheetLayout};
 use signex_types::schematic::{
     Aabb, FillType, Graphic, HAlign, Label, LabelType, LibGraphic, LibSymbol, Point,
     SchematicSheet, SheetFrameSettings, Symbol, TextProp, VAlign, body_bounds,
@@ -11,8 +11,15 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::{sheet_layout, sheet_layouts};
-use crate::context::BuiltinTemplates;
+use crate::context::{BuiltinTemplates, FrameTemplates};
 use crate::template::{FrameSet, Template, TemplateId};
+
+/// `sheet`'s layout on the template it draws with, a built-in or the
+/// standard one.
+fn drawn(sheet: &SchematicSheet) -> SheetLayout {
+    let template = BuiltinTemplates.for_sheet(sheet);
+    sheet_layout(sheet, Some(&*template))
+}
 
 fn assert_box(got: &Aabb, want: &Aabb, what: &str) {
     let close = |a: f64, b: f64| (a - b).abs() < 1e-4;
@@ -97,7 +104,7 @@ fn a_symbol_body_is_its_library_body_where_it_is_placed() {
     sheet.lib_symbols.insert(lib.id.clone(), lib.clone());
     sheet.symbols = vec![sym.clone(), orphan.clone()];
 
-    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+    let layout = drawn(&sheet);
 
     let body = layout
         .symbol_bodies
@@ -133,7 +140,7 @@ fn a_label_box_takes_its_size_and_its_rotation() {
     let mut sheet = a4(None);
     sheet.labels = vec![flat.clone(), upright.clone()];
 
-    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+    let layout = drawn(&sheet);
 
     // A net label's text starts at its anchor, its line box ending 0.15 mm
     // above it.
@@ -165,7 +172,7 @@ fn a_parts_visible_fields_have_text_boxes() {
     sheet.lib_symbols.insert(lib.id.clone(), lib);
     sheet.symbols = vec![sym.clone()];
 
-    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+    let layout = drawn(&sheet);
 
     let reference = layout.text_boxes[&(sym.uuid, LayoutText::Reference)];
     let (w, h) = (iosevka_width(2, 1.27), iosevka_line(1.27));
@@ -184,7 +191,7 @@ fn a_parts_visible_fields_have_text_boxes() {
 
 #[test]
 fn a_built_in_template_gives_the_border_and_title_block_it_draws() {
-    let layout = sheet_layout(&a4(Some("iso_a4_landscape")), &BuiltinTemplates);
+    let layout = drawn(&a4(Some("iso_a4_landscape")));
 
     // A 10 mm margin, and the 110 x 28 mm standard block in the drawing
     // area's bottom-right corner.
@@ -202,7 +209,7 @@ fn a_built_in_template_gives_the_border_and_title_block_it_draws() {
 /// checked against a frame, though it draws the standard one.
 #[test]
 fn a_sheet_that_names_no_template_has_no_border_or_title_block() {
-    let layout = sheet_layout(&a4(None), &BuiltinTemplates);
+    let layout = drawn(&a4(None));
 
     assert_eq!(layout.inner_border, None);
     assert_eq!(layout.title_block, None);
@@ -221,8 +228,8 @@ fn the_sheets_frame_settings_turn_the_border_and_title_block_off() {
         ..SheetFrameSettings::default()
     };
 
-    let without_border = sheet_layout(&no_border, &BuiltinTemplates);
-    let without_block = sheet_layout(&no_block, &BuiltinTemplates);
+    let without_border = drawn(&no_border);
+    let without_block = drawn(&no_block);
 
     assert_eq!(without_border.inner_border, None);
     assert!(without_border.title_block.is_some());
@@ -242,7 +249,8 @@ fn a_user_template_sets_the_margin_for_every_sheet_by_path() {
         (PathBuf::from("/p/b.snxsch"), a4(None)),
     ]);
 
-    let layouts = sheet_layouts(&sheets, &frames);
+    let known = |sheet: &SchematicSheet| frames.known_for_sheet(sheet);
+    let layouts = sheet_layouts(&sheets, &known);
 
     assert_eq!(layouts.len(), 2);
     assert_eq!(

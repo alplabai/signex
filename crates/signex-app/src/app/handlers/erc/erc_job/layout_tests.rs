@@ -1,6 +1,7 @@
 //! #3665: Run ERC measures each sheet's layout with the helper
 //! `signex-batch erc` calls, and the app's frame templates give the same
-//! frame as the batch run's for the templates both can read.
+//! frame as the batch run's for the templates both can read: the project's
+//! and the built-ins.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -48,14 +49,14 @@ fn the_app_and_the_batch_run_measure_the_same_layout() {
         ("/p/plain.snxsch", None),
         ("/p/wide.snxsch", Some("acme_wide")),
         ("/p/a3.snxsch", Some("iso_a3_landscape")),
-        ("/p/unknown.snxsch", Some("no_such_template")),
     ]
     .into_iter()
     .map(|(path, template)| (PathBuf::from(path), sheet(template)))
     .collect();
 
     let app = erc_layouts(&sheets, &app_templates);
-    let batch = signex_output::erc_layout::sheet_layouts(&sheets, &batch_templates);
+    let known = |sheet: &SchematicSheet| batch_templates.known_for_sheet(sheet);
+    let batch = signex_output::erc_layout::sheet_layouts(&sheets, &known);
 
     assert_eq!(app, batch);
     let wide = &app[&PathBuf::from("/p/wide.snxsch")];
