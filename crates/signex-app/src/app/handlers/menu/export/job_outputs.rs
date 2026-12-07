@@ -294,7 +294,7 @@ impl Signex {
         build: &mut JobBuild,
     ) -> Result<JobWork, String> {
         let mut ctx = ctx.clone();
-        crate::library::drift::apply_library_names(&mut ctx, &self.library.drift.names);
+        signex_output::bom::apply_library_names(&mut ctx, &self.library.drift.names);
         if ctx.netlist_sheets.is_empty() {
             build.warnings.push(format!(
                 "{}: the project hierarchy could not be derived, so parts on child sheets are not listed",

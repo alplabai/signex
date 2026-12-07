@@ -121,7 +121,7 @@ impl Signex {
         // On the agent channel only the source project's own libraries name
         // and price it (#3571).
         let scope = self.project_library_ids(self.document_state.document_project(source));
-        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
+        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
         let opts = BomOptions {
             columns,
             grouping,

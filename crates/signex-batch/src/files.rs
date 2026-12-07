@@ -6,6 +6,9 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use signex_library::bom_books::LibraryRows;
+use uuid::Uuid;
+
 /// The largest file read: a project file or a sheet. The same 64 MiB bound
 /// the app puts on a sheet (`MAX_SHEET_BYTES`) and on a project file
 /// (`MAX_PROJECT_BYTES`); a real file is far smaller, so it only stops a
@@ -35,8 +38,23 @@ impl fmt::Display for FileError {
 
 impl std::error::Error for FileError {}
 
-/// The files a batch run touches.
-pub trait ProjectFiles {
+/// The libraries a batch run reads, read-only (#3639).
+///
+/// The BOM's price, lifecycle and library-name columns come from the libraries
+/// a project declares. A host fills this from its library reader
+/// (`signex_io_fs::read_library` in `main.rs`); the library holds no library IO
+/// and a test answers it from memory. Nothing here reaches a network: a library
+/// that lives on a library server is an error, and its parts stay blank.
+pub trait LibrarySource {
+    /// The rows, cached prices and symbol names of the library file at
+    /// `path`. `symbols` are the `(library uuid, symbol uuid)` pairs whose
+    /// names are wanted; pairs of other libraries are passed over.
+    fn read_library(&self, path: &Path, symbols: &[(Uuid, Uuid)])
+    -> Result<LibraryRows, FileError>;
+}
+
+/// The files a batch run touches, and the libraries it reads.
+pub trait ProjectFiles: LibrarySource {
     /// `path` against the working directory. The path need not exist.
     fn absolute(&self, path: &Path) -> Result<PathBuf, FileError>;
 

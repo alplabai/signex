@@ -17,20 +17,25 @@ use crate::app::handlers::menu::export::{build_export_scope_for_source, settle};
 use crate::app::state::{LoadedProject, PdfExportRequest};
 use crate::app::{Message, PrintPreviewMsg, Signex};
 use crate::io_ports::Clock;
+use crate::library::mount::prepare_mount_without_history;
 
 /// `fixture` loaded and active with every sheet open, its root in view.
 ///
 /// What the GUI keeps in preferences and state is set to what the CLI fixes,
 /// so the run compares the shared export code and not two settings: the clock
 /// (local noon on [`DAY`], read by every export handler), the default theme's
-/// palette, and "Cross out not-fitted parts" on (the writer's default). A
-/// fresh app has no libraries, so the price, lifecycle and library-name BOM
-/// columns are blank here, as in the CLI until #3639.
+/// palette, and "Cross out not-fitted parts" on (the writer's default). The
+/// libraries the project declares are mounted, as the project's open mounts
+/// them, with the library clock at the same noon the CLI's clock reads, and
+/// the library names come from the app's own drift pass (#3639). A project
+/// that declares none has none open, so its price, lifecycle and library-name
+/// BOM columns are blank, as in the CLI.
 pub(super) fn open(fixture: Fixture) -> Signex {
     let (mut app, _task) = Signex::new();
     let noon = fixture_noon(DAY);
     app.document_state.times.now = Some(noon);
     app.ui_state.io.clock = Clock::Fixed(noon);
+    app.library.clock = noon.with_timezone(&chrono::Utc);
     app.ui_state.theme_id = ThemeId::DEFAULT;
     app.ui_state.cross_out_not_fitted = true;
 
@@ -44,6 +49,9 @@ pub(super) fn open(fixture: Fixture) -> Signex {
         .expect("the fixture project parses");
     let dir = PathBuf::from(Fixture::DIR);
     let root = dir.join(data.schematic_root.as_deref().expect("a root sheet"));
+    let declared: Vec<PathBuf> = (data.libraries.iter())
+        .map(|entry| data.resolve_library_path(entry))
+        .collect();
     let id = app.document_state.mint_project_id();
     app.document_state.projects.push(LoadedProject {
         id,
@@ -63,7 +71,31 @@ pub(super) fn open(fixture: Fixture) -> Signex {
         open_with(&mut app.document_state, &dir.join(name), sheet);
     }
     app.document_state.active_path = Some(root);
+    mount_declared_libraries(&mut app, fixture, &declared);
     app
+}
+
+/// Mount each library the project declares, read-only and from the fixture's
+/// folder on disk, then run the drift pass the app runs after a mount: it
+/// names each placed library symbol `Library/Symbol` for the BOM's LibRef
+/// column.
+fn mount_declared_libraries(app: &mut Signex, fixture: Fixture, declared: &[PathBuf]) {
+    for path in declared {
+        let inside = path
+            .strip_prefix(Fixture::DIR)
+            .expect("a project-local library");
+        let prepared = prepare_mount_without_history(&fixture.disk_dir().join(inside))
+            .expect("the fixture library opens");
+        app.library
+            .mount_prepared(prepared)
+            .expect("the fixture library mounts");
+    }
+    if declared.is_empty() {
+        return;
+    }
+    app.library.drift.check_pending = true;
+    let job = app.take_drift_job().expect("a library is mounted");
+    let _ = app.handle_library_drift_checked(job.run());
 }
 
 /// The BOM the dialog writes to `bom.<extension>` with `variant` picked

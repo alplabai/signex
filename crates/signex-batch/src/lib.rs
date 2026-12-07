@@ -21,6 +21,7 @@ mod exit;
 mod files;
 mod frames;
 mod images;
+mod library_columns;
 mod netlist;
 mod out_guard;
 mod outcome;
@@ -38,6 +39,7 @@ pub use args::{
 };
 pub use error::{USAGE, UsageError};
 pub use exit::ExitStatus;
-pub use files::{FileError, MAX_FILE_BYTES, ProjectFiles};
+pub use files::{FileError, LibrarySource, MAX_FILE_BYTES, ProjectFiles};
+pub use library_columns::{LibraryColumns, library_columns};
 pub use outcome::{Outcome, run};
 pub use parse::{parse, parse_os};

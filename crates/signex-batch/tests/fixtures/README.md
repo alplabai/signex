@@ -1,6 +1,6 @@
 # signex-batch parity fixtures (#1304, U7)
 
-Six small projects the batch CLI tests read. They check that the GUI export
+Seven small projects the batch CLI tests read. They check that the GUI export
 path and the CLI path write byte-identical BOM, netlist and PDF files, and that
 `erc` exits with the right code.
 
@@ -8,10 +8,11 @@ The files are read-only inputs. A test that runs a command that writes beside
 its input copies the folder to a temp dir first; nothing here is ever rewritten.
 
 Each project is self-contained: the parts embed their library bodies in the
-sheet (`[extras.sheet.lib_symbols]`), and the `.snxprj` lists no libraries. The
-BOM reads the placed symbols (value, footprint, library id, fit state); the
-library state only adds price, lifecycle and alternates columns, which stay
-blank here. No `.snxlib`, no board file.
+sheet (`[extras.sheet.lib_symbols]`), and the `.snxprj` lists no libraries,
+except `bom_lib`, which declares the one library it holds. The BOM reads the
+placed symbols (value, footprint, library id, fit state); the library state
+only adds price, lifecycle and library-name columns, which are blank in every
+project but `bom_lib`. No board file.
 
 Parts are generic: `R1 10k`, `C1 100n`, a 1x02 header, and a one-pin driver for
 the ERC pair. Every UUID is fixed. Every pin tip and wire end is on the
@@ -40,6 +41,7 @@ no runtime file IO in test code.
 | `erc_error/` | `erc_error.snxprj` | `main.snxsch` | The smallest project with one unwaived ERC error. Exit code 1. |
 | `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
 | `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
+| `bom_lib/` | `bom_lib.snxprj` | `main.snxsch` | Parts placed from a library the project declares (`libs/Conformance/Conformance.snxlib`): the BOM's price, lifecycle and library-name columns (#3639). No wires. |
 
 The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
 sheet is the same bytes in both (`e2c00000-...` uuids in both).
@@ -75,6 +77,28 @@ itself selects nothing.
 `Device:Driver` parts, each with one `output` pin, joined by one wire named
 `SIG` (global label). Output against output is the error cell of the pin
 matrix.
+
+`bom_lib/main.snxsch` places four parts. `libs/Conformance/` is a copy of the
+format conformance library (`docs/fixtures/library-format/library/`), minus its
+footprints and STEP file: the `.snxlib` and `symbols/conformance-symbols.snxsym`.
+Its library id is `01940000-0000-7000-8000-000000000001`, its name `Conformance`.
+
+| Part | Placed as | Row (library table) | Row's state | Cached price |
+|---|---|---|---|---|
+| R1 `10k`, `R_0603` | symbol `...0011` (`Resistor`), `row_id ...0041` | `R-10K-0603` (`resistors`) | Released | `ExampleDistributor` `ED-123`, EUR, stock 5000, 0.1 at 1, 0.02 at 100, 0.0085 at 1000, fetched 2026-01-03 10:00 UTC |
+| R2 `1k`, `R_0805` | symbol `...0011`, `row_id ...0042` | `R-1K-0805` (`resistors`) | Draft | none |
+| U1 `NAND`, `SOIC-14` | symbol `...0012` (`Dual NAND`), `row_id ...0043` | `U-NAND-DUAL` (`logic`) | In review | none |
+| R3 `22k`, `R_0402` | `Device:R`, no library link, `mpn` `ex-r0603-10k` | none: matched by MPN to `R-10K-0603` | (Active, by the MPN) | (the same quote, by the MPN) |
+
+Expected cells (BOM columns Designator, LibRef, Unit Price, Currency, Lifecycle):
+R1: `Conformance/Resistor`, 0.1 (quantity 1), `EUR`, `Active`; R2:
+`Conformance/Resistor`, blank price and currency, `Draft`; U1:
+`Conformance/Dual NAND`, blank price and currency, `In review`; R3:
+`Device:R` (no library, so no name), 0.1, `EUR`, `Active`. The Price Age cell
+is the age of the 2026-01-03 10:00 UTC fetch at the run's clock (three days at
+2026-01-06 10:00 UTC). The default BOM (six columns) shows only the LibRef
+names; the other cells are checked through the writer with those columns on
+(`signex-batch` `library_columns::tests`, the app's `batch_parity/library.rs`).
 
 ## Expected ERC (per fixture)
 
@@ -232,8 +256,11 @@ from reading the code.
 - **`Device:Driver` has no body hash.** It is keyed by its library id and its
   symbols name no `body_ref`, which the loader reads as "draw by library id".
   The other bodies keep the sample project's hashed keys.
-- **No library.** If the CLI is meant to read ProjectLocal libraries for BOM
-  columns, these fixtures give it nothing to read; add a `.snxlib` fixture then.
+- **`bom_lib`.** Written by hand from the conformance library and the
+  `library_link` fixtures of `signex-types`; the body keys' 8-hex suffixes
+  (`#0a1b2c3d`, `#1b2c3d4e`) are placeholders. The sheet has no wire; only a
+  run confirms its other findings. The expected BOM cells above come from
+  reading the code, not from a run.
 - **`erc_image`.** Written by hand from `docs/SCHEMATIC_IMAGES.md`, "File
   format"; its hash is a placeholder (the file is absent, so any hash reads as
   missing). The sheet has no part, wire or label, so the one finding is the

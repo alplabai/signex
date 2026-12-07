@@ -510,7 +510,7 @@ impl Signex {
         opts: &BomOptions,
         scope: Option<&std::collections::HashSet<uuid::Uuid>>,
     ) -> (signex_output::BomTable, signex_output::BomValidationReport) {
-        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope));
+        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope));
         let opts = BomOptions {
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope),
             lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, scope),
@@ -586,7 +586,7 @@ impl Signex {
         // once, from this user action, exactly like the PDF/netlist
         // deliverables (ADR-0002 D8: degradation is reported, never silent).
         self.report_stitch_issues(&source, &ctx, &issues);
-        crate::library::drift::apply_library_names(&mut ctx, &self.library.drift.names);
+        signex_output::bom::apply_library_names(&mut ctx, &self.library.drift.names);
         // A project whose hierarchy could not be derived falls back to the
         // printed pages only, so child-sheet parts would be missing. Say so in
         // BOM terms; the netlist warning does not tell a BOM user that.

@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 
 use chrono::TimeZone;
 use signex_batch::{
-    BomArgs, BomFormat, Command, ExitStatus, FileError, NetlistArgs, NetlistFormat, PdfArgs,
-    ProjectFiles, run,
+    BomArgs, BomFormat, Command, ExitStatus, FileError, LibrarySource, NetlistArgs, NetlistFormat,
+    PdfArgs, ProjectFiles, run,
 };
+use signex_library::adapters::local_git::LocalGitAdapter;
+use signex_library::bom_books::LibraryRows;
+use uuid::Uuid;
 
 use super::{DAY, Fixture};
 
@@ -21,6 +24,8 @@ const CWD: &str = "/work";
 pub(super) struct MemFiles {
     files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
     now: i64,
+    /// The fixture's folder on disk, where its libraries are read from.
+    disk: PathBuf,
 }
 
 impl MemFiles {
@@ -41,11 +46,32 @@ impl MemFiles {
         Self {
             files: RefCell::new(files),
             now: noon.timestamp(),
+            disk: fixture.disk_dir(),
         }
     }
 
     fn get(&self, name: &str) -> Option<Vec<u8>> {
         self.files.borrow().get(&Path::new(CWD).join(name)).cloned()
+    }
+}
+
+/// The libraries are the fixture's own files on disk, found under
+/// [`Fixture::DIR`] as the project declares them, and read the way
+/// `signex_io_fs::read_library` reads them: the read-only local adapter, then
+/// `LibraryRows::read`.
+impl LibrarySource for MemFiles {
+    fn read_library(
+        &self,
+        path: &Path,
+        symbols: &[(Uuid, Uuid)],
+    ) -> Result<LibraryRows, FileError> {
+        let inside = path
+            .strip_prefix(Fixture::DIR)
+            .map_err(|_| FileError::NotFound)?;
+        let adapter = LocalGitAdapter::open_to_read(self.disk.join(inside))
+            .map_err(|e| FileError::Other(e.to_string()))?;
+        LibraryRows::read(&adapter, symbols.iter().copied())
+            .map_err(|e| FileError::Other(e.to_string()))
     }
 }
 

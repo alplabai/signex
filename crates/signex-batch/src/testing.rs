@@ -11,11 +11,12 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_erc::{RuleKind, Severity};
+use signex_library::bom_books::LibraryRows;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
-use crate::files::{FileError, ProjectFiles};
+use crate::files::{FileError, LibrarySource, ProjectFiles};
 
 /// The working directory the in-memory files resolve relative paths against.
 pub(crate) const CWD: &str = "/work";
@@ -33,11 +34,32 @@ pub(crate) struct MemoryFiles {
     /// Folders that are links out of any project: a path at or below one
     /// escapes.
     escaping: Vec<PathBuf>,
+    /// What the library port answers for a library file.
+    libraries: BTreeMap<PathBuf, Result<LibraryRows, FileError>>,
+    /// Every library file the run asked the port to read.
+    asked_libraries: RefCell<Vec<PathBuf>>,
 }
 
 impl MemoryFiles {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// The library file at `path` reads as `rows`.
+    pub(crate) fn with_library(mut self, path: &str, rows: LibraryRows) -> Self {
+        self.libraries.insert(PathBuf::from(path), Ok(rows));
+        self
+    }
+
+    /// The library file at `path` cannot be read: the port answers `error`.
+    pub(crate) fn with_unreadable_library(mut self, path: &str, error: FileError) -> Self {
+        self.libraries.insert(PathBuf::from(path), Err(error));
+        self
+    }
+
+    /// The library files the run asked the port to read, in order.
+    pub(crate) fn asked_libraries(&self) -> Vec<PathBuf> {
+        self.asked_libraries.borrow().clone()
     }
 
     /// Every write is refused, as a read-only target is.
@@ -78,6 +100,20 @@ impl MemoryFiles {
     /// The paths the run asked the port to read, in order.
     pub(crate) fn asked_to_read(&self) -> Vec<PathBuf> {
         self.asked.borrow().clone()
+    }
+}
+
+impl LibrarySource for MemoryFiles {
+    fn read_library(
+        &self,
+        path: &Path,
+        _symbols: &[(Uuid, Uuid)],
+    ) -> Result<LibraryRows, FileError> {
+        self.asked_libraries.borrow_mut().push(path.to_path_buf());
+        self.libraries
+            .get(path)
+            .cloned()
+            .unwrap_or(Err(FileError::NotFound))
     }
 }
 

@@ -198,9 +198,19 @@ times.
 ## Differences from the app
 
 - **BOM library columns.** Unit price, lifecycle and the library name of a part
-  come from the open libraries and cached distributor prices, which a headless
-  run does not have; those columns are blank until #3639. Alternates are
-  filled.
+  are filled from the libraries the project declares in its `libraries` list,
+  by the code the app fills them with (#3639). Prices are the ones the library
+  files already cache: the command never asks a distributor for a price and
+  never reaches a library server (no network), so a price is only as fresh as
+  the last refresh saved into the library, and its age is read against the
+  run's clock (`SOURCE_DATE_EPOCH` pins it). Three things differ from the app:
+  the app also reads libraries the user opened that the project does not
+  declare, the command reads only the declared ones; a library that lives on a
+  library server (mode = database) is skipped with a note on standard error and
+  its parts stay blank; and a project-local library that leaves the project
+  folder (by `..` or a link) is skipped with a note, as a page that does is
+  (#3638). The command reads no preference and no per-user cache. Alternates are
+  filled from the project's own alternates.
 - **BOM board exclusions.** A part the board leaves out of the BOM (for
   example a mechanical footprint) is known only while the board is open in the
   app, so every part stays in.
@@ -239,9 +249,16 @@ is given the command line's inputs, so the comparison covers the shared code:
 - **Clock.** The app prints local time and the command line UTC; both are
   pinned to noon on the same day, which prints the same date and `12:00` in
   every zone.
-- **BOM library columns.** Price, lifecycle and library name (and parts a
-  board leaves out) come from open libraries and the open board; the command
-  line leaves them blank until #3639, and a fresh app holds none.
+- **BOM library columns.** Price, lifecycle and library name come from the
+  libraries the project declares. The app side mounts the fixture project's
+  declared library (read-only, from the fixture's folder) and runs its own drift
+  pass for the names; the command line reads the same library through its
+  library port. The `bom_lib` fixture checks the BOM files, and the price and
+  lifecycle books and the names, are equal; a fixture that declares no library
+  has blank columns on both sides. The command line has no column choice, so
+  the price and lifecycle cells are compared by writing both sides' books
+  through the one writer with those columns shown. Parts a board leaves out
+  come from the open board, which the fixtures do not have.
 - **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
   Medium quality (300 dpi), as the Export button sets it.
 - **Netlist listing.** The app writes `.net` only, so the listing is compared

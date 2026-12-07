@@ -2,12 +2,14 @@
 //! `signex-batch` writes are the same bytes, for the BOM (csv, html, xlsx),
 //! the netlist (`.net` and listing) and the PDF, over the three parity
 //! fixtures in `crates/signex-batch/tests/fixtures` (flat; hierarchical with a
-//! sheet placed twice; one with the variant `Lite`). They sit under `export`
-//! so the private scope builder is in reach; signex-batch is a dev-dependency.
-//! Where the CLI differs on purpose (clock pinned to noon on [`DAY`], blank
-//! BOM library columns until #3639, PDF palette and 300 dpi, the listing on
-//! the handler's scope, xlsx `created`/`modified` stamps blanked), the GUI
-//! side takes the CLI's inputs: see `docs/BATCH_CLI.md`, "Parity tests".
+//! sheet placed twice; one with the variant `Lite`), and, for the BOM's
+//! library columns (#3639), over `bom_lib`, whose project declares a library
+//! the app mounts and the CLI reads. They sit under `export` so the private
+//! scope builder is in reach; signex-batch is a dev-dependency. Where the CLI
+//! differs on purpose (clock pinned to noon on [`DAY`], PDF palette and 300
+//! dpi, the listing on the handler's scope, xlsx `created`/`modified` stamps
+//! blanked), the GUI side takes the CLI's inputs: see `docs/BATCH_CLI.md`,
+//! "Parity tests".
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -17,6 +19,7 @@ use signex_batch::{BomFormat, NetlistFormat};
 mod cli;
 mod erc;
 mod gui;
+mod library;
 
 /// The day both clocks are pinned to.
 const DAY: (i32, u32, u32) = (2026, 11, 27);
@@ -43,6 +46,9 @@ pub(super) enum Fixture {
     ErcError,
     /// One placed image whose file is not there (the ERC parity tests only).
     ErcImage,
+    /// Parts placed from a library the project declares (the BOM's library
+    /// columns, `library.rs`).
+    BomLib,
 }
 
 impl Fixture {
@@ -59,7 +65,16 @@ impl Fixture {
             Self::ErcWaived => "erc_waived",
             Self::ErcError => "erc_error",
             Self::ErcImage => "erc_image",
+            Self::BomLib => "bom_lib",
         }
+    }
+
+    /// The fixture's folder on disk: what the GUI mounts its library from,
+    /// and what the CLI side's library port reads, under [`Self::DIR`].
+    pub(super) fn disk_dir(self) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../signex-batch/tests/fixtures")
+            .join(self.name())
     }
 
     pub(super) fn project_path(self) -> PathBuf {
@@ -103,6 +118,10 @@ impl Fixture {
                 ),
                 ("main.snxsch", fixture_file!("erc_image/main.snxsch")),
             ],
+            Self::BomLib => vec![
+                ("bom_lib.snxprj", fixture_file!("bom_lib/bom_lib.snxprj")),
+                ("main.snxsch", fixture_file!("bom_lib/main.snxsch")),
+            ],
         }
     }
 
@@ -110,9 +129,12 @@ impl Fixture {
     fn variants(self) -> Vec<Option<&'static str>> {
         match self {
             Self::Variant => vec![None, Some("Lite")],
-            Self::Flat | Self::Hier | Self::ErcWaived | Self::ErcError | Self::ErcImage => {
-                vec![None]
-            }
+            Self::Flat
+            | Self::Hier
+            | Self::ErcWaived
+            | Self::ErcError
+            | Self::ErcImage
+            | Self::BomLib => vec![None],
         }
     }
 }
