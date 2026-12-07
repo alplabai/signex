@@ -9,6 +9,8 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Task;
 use serde_json::{Value, json};
@@ -205,23 +207,46 @@ pub(crate) fn project_open_checklist_link(app: &mut Signex, args: &CommandArgs) 
 /// `task` with `project_open_checklist_link` answered once the read of
 /// `landed.document` in it has been handled. Every message is delivered as
 /// it arrives, unchanged; the read's own finish is followed by
-/// `ChecklistMsg::LinkOpenLanded`, which answers from the install.
+/// `ChecklistMsg::LinkOpenLanded`, which answers from the install. A task
+/// that ends without that finish (a read under another spelling) is
+/// followed by one too. The ticket is answered once: whichever comes first
+/// marks it answered for this task, and the other is not sent.
 pub(super) fn answered_when_read(
     task: Task<Message>,
     project_id: ProjectId,
     landed: LinkLanded,
 ) -> Task<Message> {
-    task.then(move |message| {
+    let sent = Arc::new(AtomicBool::new(false));
+    let ended = landed.clone();
+    let ended_sent = Arc::clone(&sent);
+    let watched = task.then(move |message| {
         let Some(failure) = read_finished(&message, &landed.document) else {
             return Task::done(message);
         };
+        if sent.swap(true, Ordering::SeqCst) {
+            return Task::done(message);
+        }
         let landed = LinkLanded {
             failure,
             ..landed.clone()
         };
         let landed = ChecklistMsg::LinkOpenLanded(Box::new(landed));
         Task::done(message).chain(Task::done(message_for(project_id, landed)))
-    })
+    });
+    let fallback = Task::done(()).then(move |()| {
+        if ended_sent.swap(true, Ordering::SeqCst) {
+            return Task::none();
+        }
+        let landed = ChecklistMsg::LinkOpenLanded(Box::new(ended.clone()));
+        Task::done(message_for(project_id, landed))
+    });
+    watched.chain(fallback)
+}
+
+/// The refusal of a link whose document at `path` did not open.
+fn not_opened(path: &Path) -> Translatable {
+    Translatable::new(ids::CHECKLIST_REFUSAL_LINK_NOT_OPENED)
+        .arg("path", path.display().to_string())
 }
 
 /// `Some` when `message` finishes the read of `document`: `Some(None)` when
@@ -419,16 +444,17 @@ impl Signex {
             answer,
             failure,
         } = landed;
-        let installed = failure.is_none() && self.has_tab_for(&document);
-        let outcome = if installed {
-            CommandOutcome::Answered(answer)
-        } else {
-            let why = failure.unwrap_or_else(|| {
-                format!("{} was read but not opened", document.display())
-            });
-            CommandOutcome::Disabled {
+        // A read under another spelling installs its tab at the held one.
+        let held = self.resolve_held_spelling(document.clone());
+        let shown = self.has_tab_for(&document) || self.has_tab_for(&held);
+        let outcome = match failure {
+            Some(why) => CommandOutcome::Disabled {
                 reason: because(why),
-            }
+            },
+            None if shown => CommandOutcome::Answered(answer),
+            None => CommandOutcome::Disabled {
+                reason: not_opened(&document),
+            },
         };
         self.finish_waiting_command(waiting, &project, move |_| outcome)
     }
@@ -461,9 +487,12 @@ impl Signex {
         let shown = self.has_tab_for(&held);
         let claimed = self.read_claimed(path);
         if refused || !(shown || claimed) {
-            let why = why.unwrap_or_else(|| format!("{} was not opened", path.display()));
+            let reason = match why {
+                Some(why) => because(why),
+                None => not_opened(path),
+            };
             return LinkOpening {
-                answer: Err(because(why)),
+                answer: Err(reason),
                 task,
                 reading: None,
             };

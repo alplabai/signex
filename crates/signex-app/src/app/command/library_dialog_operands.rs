@@ -201,9 +201,8 @@ pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs)
     // Not opened, or still open: Apply did not run and nothing was applied
     // (#3250). The dialog the command opened is closed.
     if app.library.document_options.take().is_some() || !opened {
-        let reason = Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
-            .arg("command", "set_library_document_options")
-            .arg("reason", "Document Options' Apply did not run");
+        let reason = Translatable::new(ids::LIBRARY_COMMAND_OPTIONS_NOT_APPLIED)
+            .arg("name", named_library.to_string());
         return (CommandOutcome::Disabled { reason }, Task::batch(tasks));
     }
     let answer = options_answer(app, &root);

@@ -939,6 +939,7 @@ library-range-filter-remove = ✕
 library-command-needs = `{ $command }` needs the operand `{ $operand }`
 library-command-library-unknown = No open library is { $library }; name an open library by its id or its .snxlib path
 library-command-options-open = The Document Options dialog is open on { $name }; close it first
+library-command-options-not-applied = Document Options' Apply did not run on { $name }, so nothing was applied
 library-command-sheet-color = `sheet_color` is one of black, white, dark_gray, light_gray, cream
 library-command-unit = `unit` is one of mm, mil, inch, um
 library-command-updates-none = No library updates wait for { $sheet }
