@@ -1,0 +1,225 @@
+# signex-batch parity fixtures (#1304, U7)
+
+Five small projects the batch CLI tests read. They check that the GUI export
+path and the CLI path write byte-identical BOM, netlist and PDF files, and that
+`erc` exits with the right code.
+
+The files are read-only inputs. A test that runs a command that writes beside
+its input copies the folder to a temp dir first; nothing here is ever rewritten.
+
+Each project is self-contained: the parts embed their library bodies in the
+sheet (`[extras.sheet.lib_symbols]`), and the `.snxprj` lists no libraries. The
+BOM reads the placed symbols (value, footprint, library id, fit state); the
+library state only adds price, lifecycle and alternates columns, which stay
+blank here. No `.snxlib`, no board file.
+
+Parts are generic: `R1 10k`, `C1 100n`, a 1x02 header, and a one-pin driver for
+the ERC pair. Every UUID is fixed. Every pin tip and wire end is on the
+1.27 mm connection grid.
+
+How they were made: written by hand from `docs` / the format code, with the
+library bodies and symbol tables copied from
+`crates/signex-app/assets/sample-project/linear-regulator.snxsch`, the `.snxprj`
+shape from `crates/signex-types/src/project.rs`, the `variant_settings` shape
+from `crates/signex-types/src/project/variant_settings_tests.rs` and the
+`rules.erc_net_waivers` shape from `crates/signex-types/src/project/rules/tests.rs`.
+They were not opened in the app and no test has run on them yet (see "Not
+verified" at the end).
+
+Tests that only need a file's text read it with `include_str!` /
+`include_bytes!` (the engine tests do this with the sample sheet), so there is
+no runtime file IO in test code.
+
+## The fixtures
+
+| Folder | Project file | Sheets | What it exercises |
+|---|---|---|---|
+| `flat/` | `flat.snxprj` | `main.snxsch` | The plain path. One deliberate unwaived ERC warning, no error. |
+| `hier/` | `hier.snxprj` | `top.snxsch`, `stage.snxsch` | One child file placed twice (`StageA`, `StageB`). Per-placement designators: BOM, netlist and page numbering must agree. |
+| `variant/` | `variant.snxprj` | `main.snxsch` | One assembly variant `Lite`: R2 does not fit, R1 changes value. |
+| `erc_error/` | `erc_error.snxprj` | `main.snxsch` | The smallest project with one unwaived ERC error. Exit code 1. |
+| `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
+
+The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
+sheet is the same bytes in both (`e2c00000-...` uuids in both).
+
+### What each sheet draws
+
+`flat/main.snxsch` (A4, one page):
+
+```
+J1.1 --VIN-- C1.1 --- R1.1      R1.2 ---OUT--- J2.1
+J1.2 --GND-- C1.2               J2.2  (left open on purpose)
+```
+
+`hier/top.snxsch` places `stage.snxsch` twice. Each placement has sheet pins
+`IN` (input), `OUT` (output), `GND` (bidirectional). J1.1 (VIN) wires to both
+`IN` pins; `GND` joins by a global label `GND` on J1.2 and on both `GND` pins;
+StageA.OUT goes to J2.1 and StageB.OUT to J2.2.
+`stage.snxsch` is `IN -- R1 -- node(OUT) -- C1 -- GND`, with hierarchical labels
+`IN`, `OUT`, `GND`. Its symbols carry one `instances` entry per placement
+(`/<StageA uuid>` and `/<StageB uuid>`), so StageA's parts are R1/C1 and StageB's
+are R2/C2. Without those entries the netlist export refuses ("a sheet file is
+placed more than once and its designators are shared").
+
+`variant/main.snxsch`: `J1.1 -- R1 -- node(OUT) -- {R2, C1} -- GND`.
+Nets: VIN = J1.1, R1.1; OUT = R1.2, R2.1, C1.1; GND = J1.2, R2.2, C1.2.
+`variant.snxprj` is `snxprj/1.1` and holds:
+`variant_definitions = ["Lite"]`, `active_variant = null`, no default variant.
+`Lite`: R2 `fitted = false`; R1 parameter `Value = 47k`. Base is the sheet as
+drawn. Tests must pass the variant by name (`Lite`) or none; the project
+itself selects nothing.
+
+`erc_error/main.snxsch` and `erc_waived/main.snxsch`: U1 and U2 are two
+`Device:Driver` parts, each with one `output` pin, joined by one wire named
+`SIG` (global label). Output against output is the error cell of the pin
+matrix.
+
+## Expected ERC (per fixture)
+
+Counts are the project run's `ErcSummary` (`signex_erc::run_project`): findings
+no waiver hid (`unwaived`) and findings a waiver hid (`waived`). Default
+rule set and severities; the fixtures set none (`rules.erc` is absent).
+
+| Fixture | unwaived error / warning / info | waived error / warning / info | Finding |
+|---|---|---|---|
+| `flat` | 0 / 1 / 0 | 0 / 0 / 0 | `builtin::unused_pin`, Warning, "Pin on J2 is not connected", J2 pin 2 at (106.68, 104.14) mm. Nothing waives it. |
+| `hier` | 0 / 0 / 0 | 0 / 0 / 0 | none |
+| `variant` | 0 / 0 / 0 | 0 / 0 / 0 | none |
+| `erc_error` | 1 / 0 / 0 | 0 / 0 / 0 | `builtin::pin_type_conflict`, Error, net `SIG`, U1 and U2 (one finding for the net, not one per pin). |
+| `erc_waived` | 0 / 0 / 0 | 1 / 0 / 0 | the same finding, hidden by the net waiver `(builtin::pin_type_conflict, SIG)` in `rules.erc_net_waivers`. |
+
+Exit codes the `erc` subcommand must give (plan U5): 0 clean, 1 unwaived finding
+at or above `--fail-on` (default `error`), 2 usage or unreadable project.
+
+| Fixture | default (`--fail-on error`) | `--fail-on warning` |
+|---|---|---|
+| `flat` | 0 | 1 |
+| `hier` | 0 | 0 |
+| `variant` | 0 | 0 |
+| `erc_error` | 1 | 1 |
+| `erc_waived` | 0 | 0 |
+
+Why a net waiver and not a per-finding waiver (`rules.erc_waivers`): that one
+needs a content fingerprint of the involved objects, which cannot be written by
+hand. The net waiver is keyed by rule id and net name only. A No-ERC directive
+on the pin tips would also silence the error, but a directive is not counted as
+waived (the engine drops the finding), so it cannot show a waived count.
+
+Which rules were read to get these numbers: `rules/mod.rs` (unused pin, dangling
+wire, orphan label, hier port, bad sheet pin, duplicate designator),
+`rules/pin_type_conflict.rs`, `rules/net_completeness.rs`, `rules/sheet_pins.rs`,
+`project_names.rs` and `project_run/mod.rs`. The hierarchical project uses the
+same text for the root's global label and the child's hierarchical label on
+each shared net (`VIN`, `GND`), so the project-wide "net has multiple names"
+rule (Info) has only one distinct name per net and stays quiet. The two `OUT`
+nets carry only the child's label.
+
+## Expected BOM
+
+Default export options: grouped, columns Name, Description, Designator,
+Footprint, LibRef, Qty; not-fitted and DNP parts left out. Name is the value
+because no `Name` field is set; Description is empty. Rows are in natural order
+of their first designator.
+
+`flat` (Base):
+
+| Designators | Value | Footprint | LibRef | Qty |
+|---|---|---|---|---|
+| C1 | 100n | C_0603 | Device:C | 1 |
+| J1, J2 | Header 1x02 | PinHeader_1x02_P2.54mm | Connector:Conn_01x02 | 2 |
+| R1 | 10k | R_0603 | Device:R | 1 |
+
+`hier` (Base; the child's parts are listed once per placement under the
+designator that placement resolves to):
+
+| Designators | Value | Footprint | LibRef | Qty |
+|---|---|---|---|---|
+| C1, C2 | 100n | C_0603 | Device:C | 2 |
+| J1, J2 | Header 1x02 | PinHeader_1x02_P2.54mm | Connector:Conn_01x02 | 2 |
+| R1, R2 | 10k | R_0603 | Device:R | 2 |
+
+`variant`, Base (no variant):
+
+| Designators | Value | Footprint | LibRef | Qty |
+|---|---|---|---|---|
+| C1 | 100n | C_0603 | Device:C | 1 |
+| J1 | Header 1x02 | PinHeader_1x02_P2.54mm | Connector:Conn_01x02 | 1 |
+| R1, R2 | 10k | R_0603 | Device:R | 2 |
+
+`variant`, `Lite` (R2 left out, R1 value replaced, so R1 no longer groups with R2):
+
+| Designators | Value | Footprint | LibRef | Qty |
+|---|---|---|---|---|
+| C1 | 100n | C_0603 | Device:C | 1 |
+| J1 | Header 1x02 | PinHeader_1x02_P2.54mm | Connector:Conn_01x02 | 1 |
+| R1 | 47k | R_0603 | Device:R | 1 |
+
+`variant`, `Lite` with not-fitted parts included: the table above plus
+`R2 | 10k | R_0603 | Device:R`, one part, not fitted (fitted 0, not fitted 1).
+
+`erc_error` and `erc_waived`: one row, `U1, U2 | driver | SOT-23 | Device:Driver | 2`.
+
+## Expected nets (netlist)
+
+Terminals are `designator-pin`. Names are the exported net names.
+
+`flat`:
+
+| Net | Terminals |
+|---|---|
+| VIN | C1-1, J1-1, R1-1 |
+| GND | C1-2, J1-2 |
+| OUT | J2-1, R1-2 |
+
+J2-2 is on no net (it is the open pin the ERC warning is about).
+
+`hier`:
+
+| Net | Terminals |
+|---|---|
+| VIN | J1-1, R1-1, R2-1 |
+| GND | J1-2, C1-2, C2-2 |
+| StageA's OUT net | J2-1, R1-2, C1-1 |
+| StageB's OUT net | J2-2, R2-2, C2-1 |
+
+`VIN` and `GND` win as Global names over the children's Hierarchical `IN` and
+`GND`. The two `OUT` nets are named by the child's Hierarchical `OUT`, prefixed
+by the sheet-symbol name (`StageA`, `StageB`); the exact exported text is not
+pinned here (see "Not verified").
+
+`variant` (the variant does not change connectivity):
+
+| Net | Terminals |
+|---|---|
+| VIN | J1-1, R1-1 |
+| OUT | C1-1, R1-2, R2-1 |
+| GND | C1-2, J1-2, R2-2 |
+
+`erc_error`, `erc_waived`: one net `SIG`: U1-1, U2-1.
+
+## Pages (PDF)
+
+`flat`, `variant`, `erc_error`, `erc_waived`: 1 page. `hier`: 3 pages in hierarchy
+order, `top`, then `stage` as StageA, then `stage` as StageB (a sheet reached N
+times prints N page copies, `docs/HIERARCHY.md`). Title blocks carry a fixed
+date (`2026-01-01`); the PDF's own creation timestamp still has to be fixed by
+the test before two files are compared.
+
+## Not verified
+
+Nothing here was built or run (no cargo in this unit). The expectations come
+from reading the code.
+
+- **Info counts.** The tables say 0 info findings everywhere. The rules that
+  could add one are `part_without_footprint`, `part_without_value`, `off_grid`,
+  `symbol_outside_sheet` and `net_multiple_names`; each fixture was built to
+  stay clear of them, but only a run confirms the zeros. Tests that gate on
+  info should wait for the first real run.
+- **`hier` OUT net names and page count.** Taken from the naming rule and the
+  page-copy rule, not observed.
+- **`Device:Driver` has no body hash.** It is keyed by its library id and its
+  symbols name no `body_ref`, which the loader reads as "draw by library id".
+  The other bodies keep the sample project's hashed keys.
+- **No library.** If the CLI is meant to read ProjectLocal libraries for BOM
+  columns, these fixtures give it nothing to read; add a `.snxlib` fixture then.
