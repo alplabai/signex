@@ -1,9 +1,9 @@
-//! #3575 item 4, review finding S4: the app reads the nets of the OPEN
-//! sheets only, so a binding counts as missing only while every sheet of
-//! the project is open. With a sheet closed the binding stays bound, a
-//! bind is accepted, and the query and Properties say the net was not
-//! checked. Two sheets on disk: `top` holds the diagram, its lane CS bound
-//! to SPI_CS, a net only `child` names. Rules:
+//! #3575 item 4, review finding S4: a binding counts as missing only while
+//! the nets of every sheet of the project are known. While a closed sheet
+//! is not read yet the binding stays bound, a bind is accepted, and the
+//! query and Properties say the net was not checked; once it is read
+//! (#3626) its nets count. Two sheets on disk: `top` holds the diagram,
+//! its lane CS bound to SPI_CS, a net only `child` names. Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
 
 use std::path::{Path, PathBuf};
@@ -28,11 +28,11 @@ const CS: &str = r#"{ signal: [
   { name: "SEL", wave: "1.0." }
 ], head: { text: "chip-select" } }"#;
 
-fn diagram_id() -> Uuid {
+pub(super) fn diagram_id() -> Uuid {
     Uuid::from_u128(0x3575_0004)
 }
 
-fn binding(lane: u32, lane_name: &str, net: &str) -> LaneBinding {
+pub(super) fn binding(lane: u32, lane_name: &str, net: &str) -> LaneBinding {
     LaneBinding {
         lane,
         lane_name: lane_name.into(),
@@ -41,21 +41,21 @@ fn binding(lane: u32, lane_name: &str, net: &str) -> LaneBinding {
     }
 }
 
-struct Scope {
-    app: Signex,
-    top: PathBuf,
-    child: PathBuf,
+pub(super) struct Scope {
+    pub(super) app: Signex,
+    pub(super) top: PathBuf,
+    pub(super) child: PathBuf,
     _dir: tempfile::TempDir,
 }
 
-fn write(dir: &Path, name: &str, sheet: SchematicSheet) -> PathBuf {
+pub(super) fn write(dir: &Path, name: &str, sheet: SchematicSheet) -> PathBuf {
     let path = dir.join(name);
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(&path, text).expect("write sheet");
     path
 }
 
-fn settle(app: &mut Signex, task: iced::Task<Message>) {
+pub(super) fn settle(app: &mut Signex, task: iced::Task<Message>) {
     TaskDriver::new()
         .settle(app, task)
         .expect("the tasks settle");
@@ -63,7 +63,7 @@ fn settle(app: &mut Signex, task: iced::Task<Message>) {
 
 /// The project open with both sheets, `top` in view; lane CS (0) bound to
 /// SPI_CS, plus `more` bindings.
-fn scope_with(more: Vec<LaneBinding>) -> Scope {
+pub(super) fn scope_with(more: Vec<LaneBinding>) -> Scope {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut diagram = SchTimingDiagram::new(
@@ -99,24 +99,39 @@ fn scope_with(more: Vec<LaneBinding>) -> Scope {
 }
 
 impl Scope {
-    /// Close `child`'s tab, as the person's close does.
-    fn close_child(&mut self) {
+    /// Close `child`'s tab, as the person's close does, and let the update
+    /// after it read the closed sheet's nets (#3626).
+    pub(super) fn close_child(&mut self) {
+        let task = self.close_child_unread();
+        settle(&mut self.app, task);
+        self.read_scope();
+    }
+
+    /// Close `child`'s tab and run nothing after it: no update ran, so its
+    /// nets are not read yet. The close's own task is returned unrun.
+    pub(super) fn close_child_unread(&mut self) -> iced::Task<Message> {
         let tabs = &self.app.document_state.tabs;
         let index = tabs.iter().position(|tab| tab.path == self.child);
         let task = (self.app).close_tab_parking_dirty(index.expect("child's tab"));
-        settle(&mut self.app, task);
         let engines = &self.app.document_state.engines;
         assert!(!engines.contains_key(&self.child), "child is closed");
         assert!(engines.contains_key(&self.top), "top stays open");
+        task
     }
 
-    fn query(&mut self) -> Value {
+    /// One update, and every task it starts run to the end.
+    pub(super) fn read_scope(&mut self) {
+        let task = self.app.update(Message::noop());
+        settle(&mut self.app, task);
+    }
+
+    pub(super) fn query(&mut self) -> Value {
         let document = format!("document={}", self.top.display());
         answered(run(&mut self.app, "query_timing_diagrams", &[&document]))
     }
 
     /// The query's lane named `name`.
-    fn lane(&mut self, name: &str) -> Value {
+    pub(super) fn lane(&mut self, name: &str) -> Value {
         let answer = self.query();
         let lanes = answer["diagrams"][0]["lanes"].as_array().expect("lanes");
         lanes
@@ -127,7 +142,7 @@ impl Scope {
     }
 
     /// Properties ▸ Lanes and nets: the row of lane `lane`.
-    fn row(&mut self, lane: u32) -> LaneRowView {
+    pub(super) fn row(&mut self, lane: u32) -> LaneRowView {
         let app = &mut self.app;
         app.interaction_state.active_canvas_mut().selected =
             vec![SelectedItem::new(diagram_id(), SelectedKind::Drawing)];
@@ -140,7 +155,7 @@ impl Scope {
     }
 
     /// The canvas cross-probe's link of lane `lane`.
-    fn probe(&self, lane: u32) -> signex_net::LaneLink {
+    pub(super) fn probe(&self, lane: u32) -> signex_net::LaneLink {
         let engine = self.app.document_state.engines.get(&self.top);
         let sheet = engine.expect("top").document();
         let diagram = sheet.timing_diagrams().next().expect("diagram");
@@ -148,14 +163,14 @@ impl Scope {
         links.into_iter().find(|l| l.lane == lane).expect("a link")
     }
 
-    fn bind(&mut self, lane: &str, net: &str) -> CommandOutcome {
+    pub(super) fn bind(&mut self, lane: &str, net: &str) -> CommandOutcome {
         let document = format!("document={}", self.top.display());
         let id = format!("id={}", diagram_id());
         let operands = [document.as_str(), id.as_str(), lane, net];
         run(&mut self.app, "bind_timing_lane", &operands)
     }
 
-    fn bindings(&self) -> Vec<(u32, String, String)> {
+    pub(super) fn bindings(&self) -> Vec<(u32, String, String)> {
         let engine = self.app.document_state.engines.get(&self.top);
         let sheet = engine.expect("top").document();
         let diagram = sheet.timing_diagrams().next().expect("diagram");
@@ -165,7 +180,7 @@ impl Scope {
     }
 }
 
-fn how_and_net(lane: &Value) -> (String, Value) {
+pub(super) fn how_and_net(lane: &Value) -> (String, Value) {
     (
         lane["how"].as_str().expect("how").to_string(),
         lane["net"].clone(),
@@ -173,8 +188,9 @@ fn how_and_net(lane: &Value) -> (String, Value) {
 }
 
 /// Closing a child sheet never flips a binding: CS stays bound to SPI_CS
-/// in the query, Properties and the cross-probe, and the query says the
-/// net was not checked, with one project sheet closed.
+/// in the query, Properties and the cross-probe. Until the closed sheet is
+/// read the query says the net was not checked, with one project sheet
+/// closed; once it is read (#3626) SPI_CS is checked against it.
 #[test]
 fn closing_a_child_sheet_never_flips_a_binding() {
     let mut s = scope_with(Vec::new());
@@ -183,7 +199,7 @@ fn closing_a_child_sheet_never_flips_a_binding() {
     assert!(cs["not_checked"].is_null(), "checked: every sheet is open");
     assert_eq!(s.row(0).link.how, LaneHow::Bound);
 
-    s.close_child();
+    let close = s.close_child_unread();
     let cs = s.lane("CS");
     assert_eq!(
         how_and_net(&cs),
@@ -205,10 +221,23 @@ fn closing_a_child_sheet_never_flips_a_binding() {
     let probe = s.probe(0);
     assert_eq!(probe.how, LaneHow::Bound, "the cross-probe keeps it bound");
     assert!(probe.is_on("SPI_CS"));
+
+    settle(&mut s.app, close);
+    s.read_scope();
+    let cs = s.lane("CS");
+    assert_eq!(how_and_net(&cs), ("bound".into(), json!("SPI_CS")));
+    assert!(cs["not_checked"].is_null(), "checked: {cs}");
+    assert_eq!(s.query()["closed_project_sheets"], 0);
+    let row = s.row(0);
+    assert_eq!(row.link.how, LaneHow::Bound, "Properties keeps it bound");
+    assert!(!row.link.unchecked, "and checked");
+    let probe = s.probe(0);
+    assert_eq!(probe.how, LaneHow::Bound, "the cross-probe keeps it bound");
+    assert!(probe.is_on("SPI_CS"));
 }
 
-/// `bind_timing_lane` to a net only a closed sheet names is accepted: the
-/// app cannot tell it is missing.
+/// `bind_timing_lane` to a net only a closed sheet names is accepted: it
+/// is a net of the design (#3626 reads the closed sheet).
 #[test]
 fn bind_timing_lane_accepts_a_net_only_a_closed_sheet_names() {
     let mut s = scope_with(Vec::new());
@@ -254,7 +283,8 @@ fn with_every_sheet_open_a_missing_net_is_unmatched_and_refused() {
 }
 
 /// Properties says why a bound net was not checked, with the count of
-/// closed project sheets, and says nothing while every sheet is open.
+/// closed project sheets not read yet, and says nothing while every sheet
+/// is open or once the closed one is read (#3626).
 #[test]
 fn properties_says_a_binding_was_not_checked_while_a_sheet_is_closed() {
     use signex_i18n::RenderTranslatable as _;
@@ -270,10 +300,14 @@ fn properties_says_a_binding_was_not_checked_while_a_sheet_is_closed() {
     };
     assert_eq!(said(&mut s), (0, None), "checked: every sheet is open");
 
-    s.close_child();
+    let close = s.close_child_unread();
     let (closed, line) = said(&mut s);
     assert_eq!(closed, 1);
     let line = line.expect("Properties says so");
     let line = line.replace(['\u{2068}', '\u{2069}'], "");
     assert_eq!(line, "Not checked: 1 project sheet is closed");
+
+    settle(&mut s.app, close);
+    s.read_scope();
+    assert_eq!(said(&mut s), (0, None), "checked on the read child");
 }

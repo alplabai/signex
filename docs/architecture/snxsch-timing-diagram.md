@@ -190,30 +190,57 @@ net the sheet's netlist names (auto `N$k` names left out), every label and
 power-port name, and every member of a bus label (`D[0..7]` gives `D0` to
 `D7`, as the netlist names them). The project scope is the same builder
 over the project's other sheets (`project_lane_nets`, together
-`lane_net_scope`): the ERC run reads every project sheet, the app every
-open one, kept per sheet by its revision so the panel and the probe build
-no netlist twice. A diagram is never a netlist input: `build_netlist`
-ignores it (`a_timing_diagram_adds_no_net`).
+`lane_net_scope`): the ERC run reads every project sheet, and so does the
+app, an open sheet from its engine, kept per sheet by its revision so the
+panel and the probe build no netlist twice, and a closed sheet from disk
+(#3626). A diagram is never a netlist input: `build_netlist` ignores it
+(`a_timing_diagram_adds_no_net`).
 
-Because the app reads open sheets only, its scope is the whole design only
-when every sheet of the project has an engine (#3575 S4). The app counts
-the closed ones without reading a file (`app/timing/lanes.rs`,
-`closed_sheets`): the pages the `.snxprj` lists and the children its open
-sheets name, by folded key, less the open ones. A closed sheet's own
-children are not known, so the count can be low, but it is zero only when
-every sheet is open. While it is above zero, closing a sheet never flips a
-binding: a lane bound to a net no open sheet names stays bound in
-Properties, the cross-probe and `query_timing_diagrams`, which say "Not
-checked: 1 project sheet is closed" (`timing-lanes-not-checked`; the query
-in each lane's `not_checked`, with `closed_project_sheets` on the answer),
-and `bind_timing_lane` binds such a net instead of refusing it. ERC reads
-every sheet, so it is unchanged (`tests_lanes_scope`).
+The app's closed sheets (`app/timing/closed_nets.rs`, #3626) are the pages
+the `.snxprj` lists, the children its open sheets name and the children of
+each closed sheet read, by folded key, less every sheet with an engine.
+After every update the sync (`closed_nets_sync.rs`) starts one task that
+reads, off the update thread, each closed sheet the scope of an open
+diagram with a bound lane reaches and no read holds: its `sheet_lane_nets`,
+its child references and the file's stamp taken just before the read. Only
+a bound net is checked against the closed sheets, so a project whose open
+diagrams bind no lane, or that has no closed sheet, reads nothing and the
+disk poll does not run (maintainer, #3626); a lane matched by its name
+alone sees the open sheets' nets only. `lane_net_names`, the one
+scope Properties, the cross-probe, `query_timing_diagrams` and
+`bind_timing_lane` all read, adds the nets of the closed sheets read. Each
+project's walk is kept under a key of its inputs (`scope_key`: the
+projects, the open sheets with their child references and revisions, the
+closed reads), so an update that changes none of them, a pointer move,
+walks nothing and starts nothing. A
+read is dropped, and made again by the next update, when the sheet is
+saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
+read is kept) finds the file's stamp changed, when the sheet opens (its
+engine counts instead), when no scope reaches it, and when a branch
+switch's checkout begins. During the checkout nothing is read and the poll
+does not tick; a read's or a stat's result that lands then is the app's
+own task, so it is held, not refused with "Not done", and a read started
+before the checkout is dropped when it lands (`TimingMsg::during_checkout`).
+A file that is not there gives no nets, as in ERC, and the poll sees it
+appear. The stat and the read go through the existing stamped reads, so
+the change adds no IO site to the IO census
+(`docs/architecture/io-census.md`): `sheet_sync::read_child` reads a sheet
+with its stamp, `library::closed_sheets::changed_since_read` stats the
+read ones. A sheet that does not read (or whose read panics) lands without
+a stamp and the poll leaves it out, since it would read as changed on every
+tick; a save, a reopen, a change of scope or a checkout reads it again.
 
-A `.snxprj` page or child reference that names no file, or a path reached
-through a symlink or joined another way, never matches an open sheet, so it
-counts as closed and the scope stays incomplete: bindings stay "Not checked"
-and a bind to an unknown net is not refused. ERC still reports the dangling
-reference. Reading the closed sheets' nets, as ERC does, is #3626.
+While a closed sheet is not read yet, or does not read, the scope is not
+the whole design (#3575 S4): a lane bound to a net no sheet read names
+stays bound in Properties, the cross-probe and `query_timing_diagrams`,
+which say "Not checked: 1 project sheet is closed"
+(`timing-lanes-not-checked`; the query in each lane's `not_checked`, with
+`closed_project_sheets` on the answer, the count of sheets not read), and
+`bind_timing_lane` binds such a net instead of refusing it. Closing a
+sheet therefore never flips a binding on a partial scope; once every
+closed sheet is read the scope is the design ERC reads, so a binding to a
+net no sheet names is unmatched and `bind_timing_lane` refuses it, whether
+its sheet is open or not (`tests_lanes_scope`, `tests_lanes_closed`).
 
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
