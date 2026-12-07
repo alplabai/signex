@@ -70,6 +70,83 @@ impl ContextIssues {
     pub fn shared_reference_refusal(&self, ctx: &ExportContext) -> Option<String> {
         shared_reference_refusal(&self.stitch, ctx)
     }
+
+    /// [`issue_messages`] over these issues.
+    pub fn messages(&self) -> Vec<String> {
+        issue_messages(&self.stitch, &self.unreadable, &self.missing_pages)
+    }
+}
+
+/// One user-facing line per problem of a scope, in a stable order: the
+/// stitcher's issues, then the sheets that exist but could not be read, then
+/// the declared pages with no file.
+pub fn issue_messages(
+    stitch: &[StitchIssue],
+    unreadable: &[(PathBuf, String)],
+    missing_pages: &[PathBuf],
+) -> Vec<String> {
+    let mut out: Vec<String> = stitch.iter().map(stitch_issue_message).collect();
+    // Reported separately from MissingChild on purpose: "could not be
+    // found" sends the user hunting for a file that is sitting right
+    // there, when the real problem is its contents. Listed first so it
+    // explains any page below that is uncovered *because* of it.
+    for (path, why) in unreadable {
+        out.push(format!("Netlist: sheet '{}' {why}", path.display()));
+    }
+    for path in missing_pages {
+        out.push(format!(
+            "Netlist: page '{}' is listed in the project but no file exists at that \
+             path — it is dropped from the netlist and from the exported pages",
+            path.display()
+        ));
+    }
+    out
+}
+
+/// The line for one issue the stitcher reported in-band. Every consumer of
+/// [`signex_net::build_project_netlist`] must surface its issues: the netlist
+/// is always produced, so a dropped `MissingChild` means an exported netlist
+/// that is quietly missing a whole subtree.
+pub fn stitch_issue_message(issue: &StitchIssue) -> String {
+    use StitchIssue as I;
+    match issue {
+        I::MissingChild {
+            parent_path,
+            sheet_name,
+            filename,
+        } => format!(
+            "Netlist: sheet '{sheet_name}' on '{parent_path}' references a child '{filename}' that could not be found"
+        ),
+        I::SheetCycle {
+            parent_path,
+            filename,
+        } => format!("Netlist: sheet cycle — '{parent_path}' re-enters '{filename}'"),
+        I::DuplicateSheetUuid {
+            filename_a,
+            filename_b,
+        } => format!(
+            "Netlist: sheets '{filename_a}' and '{filename_b}' share a UUID (copied as a template?)"
+        ),
+        I::SharedReferenceAcrossInstances {
+            filename,
+            reference,
+        } => format!(
+            "Netlist: reference '{reference}' in '{filename}' is shared across sheet instances"
+        ),
+        I::NameCollision { name } => {
+            format!(
+                "Netlist: two distinct nets are both named '{name}'; the later one was suffixed"
+            )
+        }
+        // Deliberately names the two FILES, not the derived key: the key is
+        // normalized (and case-folded on a case-insensitive host), so it is a
+        // string the user never typed and cannot search for. The paths are.
+        I::SheetKeyCollision { kept, dropped, .. } => format!(
+            "Netlist: '{dropped}' and '{kept}' are indistinguishable to this project \
+             (same path once normalized for this filesystem); only '{kept}' is in the \
+             netlist — rename one of them so both are included"
+        ),
+    }
 }
 
 /// Whether the derived netlist is missing connectivity rather than merely

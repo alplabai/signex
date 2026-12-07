@@ -2,9 +2,12 @@
 //! parsed command.
 
 use crate::args::Command;
+use crate::bom::run_bom;
 use crate::erc::run_erc;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::netlist::run_netlist;
+use crate::pdf::run_pdf;
 
 /// The end of a run: the exit status, what goes to standard output, and the
 /// lines for standard error. The library prints nothing; the binary does.
@@ -31,18 +34,24 @@ impl Outcome {
             stderr: notes,
         }
     }
+
+    /// An export the GUI refuses too (exit 1): nothing was written, and
+    /// `notes` end with the reason.
+    pub(crate) fn refused(notes: Vec<String>) -> Self {
+        Self {
+            status: ExitStatus::Failed,
+            stdout: Vec::new(),
+            stderr: notes,
+        }
+    }
 }
 
 /// Run `command`, reading and writing files through `files`.
 pub fn run(command: &Command, files: &dyn ProjectFiles) -> Outcome {
     match command {
         Command::Erc(args) => run_erc(args, files),
-        Command::Bom(_) => not_implemented("bom"),
-        Command::Pdf(_) => not_implemented("pdf"),
-        Command::Netlist(_) => not_implemented("netlist"),
+        Command::Bom(args) => run_bom(args, files),
+        Command::Pdf(args) => run_pdf(args, files),
+        Command::Netlist(args) => run_netlist(args, files),
     }
-}
-
-fn not_implemented(name: &str) -> Outcome {
-    Outcome::usage(format!("`{name}` is not implemented yet"))
 }

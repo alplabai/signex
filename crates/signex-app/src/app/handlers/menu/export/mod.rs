@@ -164,26 +164,7 @@ impl ExportIssues {
 
     /// One user-facing line per problem, in a stable order.
     pub(crate) fn messages(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .stitch
-            .iter()
-            .map(crate::app::project_sheets::stitch_issue_message)
-            .collect();
-        // Reported separately from MissingChild on purpose: "could not be
-        // found" sends the user hunting for a file that is sitting right
-        // there, when the real problem is its contents. Listed first so it
-        // explains any page below that is uncovered *because* of it.
-        for (path, why) in &self.unreadable {
-            out.push(format!("Netlist: sheet '{}' {why}", path.display()));
-        }
-        for path in &self.missing_pages {
-            out.push(format!(
-                "Netlist: page '{}' is listed in the project but no file exists at that \
-                 path — it is dropped from the netlist and from the exported pages",
-                path.display()
-            ));
-        }
-        out
+        signex_output::context::issue_messages(&self.stitch, &self.unreadable, &self.missing_pages)
     }
 }
 

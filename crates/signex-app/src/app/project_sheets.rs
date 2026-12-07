@@ -816,54 +816,10 @@ fn refusal_detail(refusal: &ChildReferenceRefusal) -> Option<String> {
 /// The one lexical normalizer, shared with the PDF exporter's table links.
 pub(crate) use signex_types::lexical_path::lexically_normalize;
 
-/// A one-line, user-facing message for a cross-sheet stitch issue (ADR-0002 D7,
-/// part 3) — shown in the Messages panel alongside other diagnostics.
-///
-/// Lives here rather than in one consumer because *every* caller of
-/// [`signex_net::build_project_netlist`] must surface its issues: the netlist
-/// is always produced, so a dropped `MissingChild` means an exported netlist
-/// that is quietly missing a whole subtree.
-pub(crate) fn stitch_issue_message(issue: &signex_net::StitchIssue) -> String {
-    use signex_net::StitchIssue as I;
-    match issue {
-        I::MissingChild {
-            parent_path,
-            sheet_name,
-            filename,
-        } => format!(
-            "Netlist: sheet '{sheet_name}' on '{parent_path}' references a child '{filename}' that could not be found"
-        ),
-        I::SheetCycle {
-            parent_path,
-            filename,
-        } => format!("Netlist: sheet cycle — '{parent_path}' re-enters '{filename}'"),
-        I::DuplicateSheetUuid {
-            filename_a,
-            filename_b,
-        } => format!(
-            "Netlist: sheets '{filename_a}' and '{filename_b}' share a UUID (copied as a template?)"
-        ),
-        I::SharedReferenceAcrossInstances {
-            filename,
-            reference,
-        } => format!(
-            "Netlist: reference '{reference}' in '{filename}' is shared across sheet instances"
-        ),
-        I::NameCollision { name } => {
-            format!(
-                "Netlist: two distinct nets are both named '{name}'; the later one was suffixed"
-            )
-        }
-        // Deliberately names the two FILES, not the derived key: the key is
-        // normalized (and case-folded on a case-insensitive host), so it is a
-        // string the user never typed and cannot search for. The paths are.
-        I::SheetKeyCollision { kept, dropped, .. } => format!(
-            "Netlist: '{dropped}' and '{kept}' are indistinguishable to this project \
-             (same path once normalized for this filesystem); only '{kept}' is in the \
-             netlist — rename one of them so both are included"
-        ),
-    }
-}
+/// The one-line message for a cross-sheet stitch issue (ADR-0002 D7, part 3),
+/// shown in the Messages panel; the text is `signex_output::context`'s, which
+/// the headless export reports too (#1304).
+pub(crate) use signex_output::context::stitch_issue_message;
 
 #[cfg(test)]
 mod tests {

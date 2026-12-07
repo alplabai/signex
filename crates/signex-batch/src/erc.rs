@@ -39,7 +39,7 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         Err(error) => return Outcome::usage(format!("cannot read the project: {error}")),
     };
     let set = load_sheets(files, &project);
-    let mut notes = sheet_notes(&set);
+    let mut notes = sheet_notes(&set, "ERC");
     if let Some(refusal) = unusable_sheets(&project, &set) {
         notes.push(refusal);
         return Outcome::usage_with(notes);
@@ -113,10 +113,10 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         violation_waivers,
     });
     for refusal in &report.refused_references {
-        push_refusal(&mut notes, refusal);
+        push_refusal(&mut notes, refusal, "ERC");
     }
     for refusal in &set.refusals {
-        push_refusal(&mut notes, refusal);
+        push_refusal(&mut notes, refusal, "ERC");
     }
 
     let options = ErcReportOptions {
@@ -162,7 +162,7 @@ fn no_context() -> ExportContext {
 }
 
 /// The report to `--out` through the port, or to standard output.
-fn deliver(
+pub(crate) fn deliver(
     out: Option<&Path>,
     bytes: Vec<u8>,
     status: ExitStatus,
@@ -193,18 +193,19 @@ fn deliver(
 }
 
 /// Lines for the sheets the walk could not use: unparseable, absent, and
-/// still waiting for their symbol bodies.
-fn sheet_notes(set: &SheetSet) -> Vec<String> {
+/// still waiting for their symbol bodies, each line led by `label` (`ERC`,
+/// `BOM`, ...).
+pub(crate) fn sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     let mut notes = Vec::new();
     for (path, why) in &set.assembled.failed {
-        notes.push(format!("ERC: sheet {} {why}", path.display()));
+        notes.push(format!("{label}: sheet {} {why}", path.display()));
     }
     for path in &set.assembled.absent {
-        notes.push(format!("ERC: sheet {} was not found", path.display()));
+        notes.push(format!("{label}: sheet {} was not found", path.display()));
     }
     for path in &set.bodies_pending {
         notes.push(format!(
-            "ERC: sheet {} waits for symbol bodies its project does not hold; its parts are checked as missing bodies",
+            "{label}: sheet {} waits for symbol bodies its project does not hold; its parts are read as missing bodies",
             path.display()
         ));
     }
@@ -215,7 +216,7 @@ fn sheet_notes(set: &SheetSet) -> Vec<String> {
 /// cannot: a sheet that is there and cannot be used (a pass on it would be
 /// false), or no root sheet. A page or child that is merely absent is a
 /// finding of the run, not a reason to stop.
-fn unusable_sheets(project: &Project, set: &SheetSet) -> Option<String> {
+pub(crate) fn unusable_sheets(project: &Project, set: &SheetSet) -> Option<String> {
     if !set.assembled.failed.is_empty() {
         return Some(format!(
             "{} sheet(s) could not be used, so the project was not checked",
@@ -296,8 +297,9 @@ fn rule_settings(
     (resolved.severity, config, notes)
 }
 
-/// One line per refused child reference, once each, to the notes.
-fn push_refusal(notes: &mut Vec<String>, refusal: &ChildReferenceRefusal) {
+/// One line per refused child reference, once each, to the notes, led by
+/// `label`.
+pub(crate) fn push_refusal(notes: &mut Vec<String>, refusal: &ChildReferenceRefusal, label: &str) {
     let ChildReferenceRefusal::Escapes {
         reference,
         resolved,
@@ -307,7 +309,7 @@ fn push_refusal(notes: &mut Vec<String>, refusal: &ChildReferenceRefusal) {
         return;
     };
     let line = format!(
-        "ERC: child sheet '{reference}' resolves to {} which escapes {}; it was not followed",
+        "{label}: child sheet '{reference}' resolves to {} which escapes {}; it was not followed",
         resolved.display(),
         root.display()
     );

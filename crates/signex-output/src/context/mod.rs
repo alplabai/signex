@@ -31,7 +31,10 @@ mod numbering;
 mod pages;
 
 pub use cross_refs::{BuiltinTemplates, FrameTemplates, project_cross_refs, zone_of};
-pub use issues::{ContextIssues, ScopeWalk, netlist_is_incomplete, shared_reference_refusal};
+pub use issues::{
+    ContextIssues, ScopeWalk, issue_messages, netlist_is_incomplete, shared_reference_refusal,
+    stitch_issue_message,
+};
 pub use metadata::{apply_printed_variant, export_metadata};
 pub use numbering::ScopeNumbering;
 pub use pages::{netlist_placements, stamp_channel_designators};

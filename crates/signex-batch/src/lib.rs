@@ -12,14 +12,22 @@
 //! file-system adapter (ADR-0006).
 
 mod args;
+mod bom;
+mod clock;
 mod erc;
 mod erc_report;
 mod error;
 mod exit;
 mod files;
+mod frames;
+mod images;
+mod netlist;
 mod outcome;
 mod parse;
+mod pdf;
 mod project;
+mod scope;
+mod variant;
 
 #[cfg(test)]
 mod testing;

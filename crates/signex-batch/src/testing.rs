@@ -26,11 +26,25 @@ pub(crate) const CWD: &str = "/work";
 pub(crate) struct MemoryFiles {
     files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
     written: RefCell<Vec<PathBuf>>,
+    clock: i64,
+    read_only: bool,
 }
 
 impl MemoryFiles {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// Every write is refused, as a read-only target is.
+    pub(crate) fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
+    /// The clock reads `unix_seconds` (the default is the epoch).
+    pub(crate) fn at(mut self, unix_seconds: i64) -> Self {
+        self.clock = unix_seconds;
+        self
     }
 
     /// Put a file there (a fixture, not a write of the run under test).
@@ -77,11 +91,18 @@ impl ProjectFiles for MemoryFiles {
     }
 
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        if self.read_only {
+            return Err(FileError::Other("the target is read-only".to_string()));
+        }
         self.files
             .borrow_mut()
             .insert(path.to_path_buf(), bytes.to_vec());
         self.written.borrow_mut().push(path.to_path_buf());
         Ok(())
+    }
+
+    fn unix_seconds(&self) -> i64 {
+        self.clock
     }
 }
 
@@ -152,4 +173,75 @@ pub(crate) fn one_part_project(rules: Option<Value>) -> MemoryFiles {
     MemoryFiles::new()
         .with("/work/p/p.snxprj", project_file(&["root.snxsch"], rules))
         .with("/work/p/root.snxsch", sheet_file(&valueless_part()))
+}
+
+/// `/work/p/p.snxprj` whose root sheet places a child file that is not on
+/// disk: a project whose netlist has a hole.
+pub(crate) fn missing_child_project() -> MemoryFiles {
+    use signex_types::schematic::{ChildSheet, FillType};
+    let child = ChildSheet {
+        uuid: Uuid::from_u128(0x1304_6010),
+        name: "gone".to_string(),
+        filename: "gone.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![child],
+        ..valueless_part()
+    };
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with("/work/p/root.snxsch", sheet_file(&root))
+}
+
+/// The `flat` fixture (`tests/fixtures/README.md`) at `/work/p/`.
+pub(crate) fn flat_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/flat.snxprj",
+            include_bytes!("../tests/fixtures/flat/flat.snxprj"),
+        )
+        .with(
+            "/work/p/main.snxsch",
+            include_bytes!("../tests/fixtures/flat/main.snxsch"),
+        )
+}
+
+/// The `hier` fixture: one child file placed twice, at `/work/p/`.
+pub(crate) fn hier_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/hier.snxprj",
+            include_bytes!("../tests/fixtures/hier/hier.snxprj"),
+        )
+        .with(
+            "/work/p/top.snxsch",
+            include_bytes!("../tests/fixtures/hier/top.snxsch"),
+        )
+        .with(
+            "/work/p/stage.snxsch",
+            include_bytes!("../tests/fixtures/hier/stage.snxsch"),
+        )
+}
+
+/// The `variant` fixture: variant `Lite` drops R2 and makes R1 47k.
+pub(crate) fn variant_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/variant.snxprj",
+            include_bytes!("../tests/fixtures/variant/variant.snxprj"),
+        )
+        .with(
+            "/work/p/main.snxsch",
+            include_bytes!("../tests/fixtures/variant/main.snxsch"),
+        )
 }
