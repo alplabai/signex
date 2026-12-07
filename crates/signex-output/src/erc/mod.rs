@@ -9,6 +9,7 @@ mod html;
 mod json;
 mod pdf;
 pub mod report;
+pub mod run_facts;
 mod text;
 
 #[cfg(test)]

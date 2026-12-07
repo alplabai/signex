@@ -4,6 +4,7 @@ pub mod ast;
 pub mod compiler;
 pub mod error;
 pub mod parser;
+pub mod project_file;
 pub mod validator;
 
 pub use ast::*;

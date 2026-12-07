@@ -75,6 +75,15 @@ impl ErcSeverityLite {
         }
     }
 
+    /// The severity this tile stands for, the inverse of [`Self::of_severity`].
+    pub(crate) fn as_severity(self) -> signex_erc::Severity {
+        match self {
+            Self::Error => signex_erc::Severity::Error,
+            Self::Warning => signex_erc::Severity::Warning,
+            Self::Info => signex_erc::Severity::Info,
+        }
+    }
+
     pub(super) fn letter(self) -> signex_i18n::MessageId {
         match self {
             Self::Error => ids::PANELS_ERC_SEVERITY_ERROR,

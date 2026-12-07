@@ -264,10 +264,8 @@ fn load_project_dsl_eval_fns(
     warnings: &mut Vec<String>,
 ) -> Option<Vec<signex_erc::engine::EvalFn>> {
     let project_root = project_root?;
-    let dsl_path = ["erc.dsl", "signex.erc.dsl"]
-        .iter()
-        .map(|name| project_root.join(name))
-        .find(|p| p.exists())?;
+    let (dsl_path, ()) =
+        signex_erc_dsl::project_file::locate(project_root, |p| p.exists().then_some(()))?;
     if let Err(why) = may_read(&dsl_path) {
         warnings.push(format!("ERC DSL: {why}"));
         return None;
@@ -276,14 +274,11 @@ fn load_project_dsl_eval_fns(
     let src = match std::fs::read_to_string(&dsl_path) {
         Ok(src) => src,
         Err(e) => {
-            warnings.push(format!(
-                "ERC DSL: failed to read {}: {e}",
-                dsl_path.display()
-            ));
+            warnings.push(signex_erc_dsl::project_file::read_failure(&dsl_path, e));
             return None;
         }
     };
-    match signex_erc_dsl::parse_validate_compile_to_eval_fns(&src) {
+    match signex_erc_dsl::project_file::compile(&src) {
         Ok(eval_fns) => {
             infos.push(format!(
                 "ERC DSL: loaded {} compiled rule(s) from {}",
@@ -294,7 +289,7 @@ fn load_project_dsl_eval_fns(
         }
         // Warning: the user's rules are not running.
         Err(errors) => {
-            warnings.extend(errors.into_iter().map(|e| format!("ERC DSL: {e}")));
+            warnings.extend(errors);
             None
         }
     }

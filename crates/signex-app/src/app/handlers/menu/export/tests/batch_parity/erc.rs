@@ -1,0 +1,70 @@
+//! The ERC report: the file Tools > Reports > ERC Report writes after Run ERC
+//! and the one `signex-batch erc` prints are the same bytes, as JSON and as
+//! text, on the project with a waived finding and the one with an error.
+//! Both sides build rows, waivers and the rule-set header with
+//! `signex_output::erc::run_facts`.
+
+use signex_batch::{Command, ErcArgs, ErcFormat, ExitStatus, FailOn, run};
+
+use super::cli::MemFiles;
+use super::{Fixture, gui};
+use crate::app::handlers::menu::export::settle;
+
+/// The report Run ERC then the export handler write to `erc-report.<extension>`.
+fn from_gui(fixture: Fixture, extension: &str) -> Vec<u8> {
+    let mut app = gui::open(fixture);
+    app.run_erc_blocking();
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let out = dir.path().join(format!("erc-report.{extension}"));
+    let task = app.handle_erc_report_path_chosen(Ok(out.clone()));
+    settle(&mut app, task);
+    std::fs::read(&out).expect("the ERC report was written")
+}
+
+/// `erc --format <format>`, which prints the report: its exit status and bytes.
+fn from_cli(fixture: Fixture, format: ErcFormat) -> (ExitStatus, Vec<u8>) {
+    let command = Command::Erc(ErcArgs {
+        project: fixture.project_path(),
+        format,
+        out: None,
+        fail_on: FailOn::Error,
+    });
+    let outcome = run(&command, &MemFiles::of(fixture));
+    assert_ne!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    (outcome.status, outcome.stdout)
+}
+
+#[test]
+fn the_erc_report_is_the_same_file_as_json_and_text() {
+    let formats = [("json", ErcFormat::Json), ("txt", ErcFormat::Text)];
+    for fixture in [Fixture::ErcWaived, Fixture::ErcError] {
+        for (extension, format) in formats {
+            let what = format!("{fixture:?} as {extension}");
+            let gui = from_gui(fixture, extension);
+            let (_, cli) = from_cli(fixture, format);
+            assert!(!gui.is_empty(), "{what}: the GUI wrote nothing");
+            assert_eq!(
+                String::from_utf8_lossy(&gui),
+                String::from_utf8_lossy(&cli),
+                "{what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_two_erc_fixtures_differ_on_both_sides() {
+    let (waived_status, waived) = from_cli(Fixture::ErcWaived, ErcFormat::Json);
+    let (error_status, error) = from_cli(Fixture::ErcError, ErcFormat::Json);
+    assert_eq!(waived_status, ExitStatus::Clean);
+    assert_eq!(error_status, ExitStatus::Failed);
+    assert_ne!(waived, error, "the parity above proves nothing otherwise");
+    assert!(
+        String::from_utf8_lossy(&waived).contains("net SIG"),
+        "the waived fixture's report lists its net waiver"
+    );
+    assert_ne!(
+        from_gui(Fixture::ErcWaived, "json"),
+        from_gui(Fixture::ErcError, "json")
+    );
+}
