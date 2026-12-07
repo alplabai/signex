@@ -89,9 +89,21 @@ fn a_looping_note_is_stopped_and_a_headless_session_ends() {
     wait_until_ended(&compiler);
 }
 
+/// How many Messages lines say a note of a sheet under `dir` is not drawn
+/// for want of a compile slot (#3275).
+fn busy_lines(dir: &std::path::Path) -> usize {
+    let _ = crate::diagnostics::logged_count("");
+    crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|entry| entry.document.as_deref().is_some_and(|d| d.starts_with(dir)))
+        .filter(|entry| entry.message.contains("is not drawn yet"))
+        .count()
+}
+
 /// Two looping notes hold every slot: a fine note is refused as busy, which
 /// is neither cached nor shown as a failure, and is not asked again until a
-/// slot frees; once the loops end it compiles and draws (#3248 review).
+/// slot frees; the refusal is said once in Messages (#3275); once the loops
+/// end it compiles and draws (#3248 review).
 #[test]
 fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -113,17 +125,24 @@ fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
         "not marked as failing"
     );
     assert_eq!(rich.compiles, 1);
+    assert_eq!(
+        busy_lines(dir.path()),
+        1,
+        "the busy refusal is said in Messages"
+    );
     send(&mut app, Message::noop());
     assert_eq!(
         app.ui_state.rich_notes.compiles, 1,
         "no new compile while no slot frees"
     );
+    assert_eq!(busy_lines(dir.path()), 1, "said once per note key");
     drop(releases);
     wait_until_ended(&compiler);
     send(&mut app, Message::noop());
     let shown = (app.ui_state.rich_notes.renders.get(note_id())).expect("shown");
     assert!(shown.drawing.is_some() && !shown.failed, "it draws");
     assert_eq!(app.ui_state.rich_notes.compiles, 2);
+    assert_eq!(busy_lines(dir.path()), 1, "nothing more once it draws");
 }
 
 /// The issue's case: while looping notes hold every slot, typing pause
