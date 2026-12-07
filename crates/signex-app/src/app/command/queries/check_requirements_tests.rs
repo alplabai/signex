@@ -10,11 +10,12 @@ use signex_i18n::RenderTranslatable;
 use serde_json::{Value, json};
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::schematic::Symbol;
+use signex_types::schematic::{SchematicSheet, Symbol};
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::command::project_name_tests::{child, project_app};
+use crate::app::command::project_name_tests::{child, parent, project_app};
+use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
 
@@ -313,10 +314,58 @@ fn project_set_requirement_sets_variant_and_fitted_parts_only() {
     assert!(reason.contains("no variant `Gone`"), "{reason}");
 }
 
+/// `sheet` moved `by` mm right and down; a multiple of the 1.27 mm grid
+/// keeps every point on it.
+fn moved(mut sheet: SchematicSheet, by: f64) -> SchematicSheet {
+    for w in &mut sheet.wires {
+        for p in [&mut w.start, &mut w.end] {
+            p.x += by;
+            p.y += by;
+        }
+    }
+    for l in &mut sheet.labels {
+        l.position.x += by;
+        l.position.y += by;
+    }
+    for s in &mut sheet.symbols {
+        s.position.x += by;
+        s.position.y += by;
+    }
+    for c in &mut sheet.child_sheets {
+        c.position.x += by;
+        c.position.y += by;
+        for pin in &mut c.pins {
+            pin.position.x += by;
+            pin.position.y += by;
+        }
+    }
+    sheet
+}
+
+/// [`project_app`]'s project moved 50.8 mm into the sheet, so its wires,
+/// labels and power port sit inside the A4 frame's border: at the origin
+/// they lie outside it and raise seven layout warnings (#3665) this count
+/// is not about.
+fn framed_project_app(dir: &tempfile::TempDir) -> Signex {
+    let _ = crate::diagnostics::init_logging();
+    for (name, sheet) in [
+        ("top.snxsch", moved(parent(), 50.8)),
+        ("child.snxsch", moved(child(), 50.8)),
+    ] {
+        let text = SnxSchematic::new(sheet).write_string().expect("encode");
+        std::fs::write(dir.path().join(name), text).expect("write sheet");
+    }
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    app.ui_state.snap_enabled = false;
+    app.open_or_focus_sheet_path(dir.path().join("top.snxsch"));
+    app.refresh_panel_ctx();
+    app
+}
+
 #[test]
 fn erc_clean_runs_the_projects_erc() {
     let dir = tempfile::tempdir().unwrap();
-    let mut app = project_app(&dir);
+    let mut app = framed_project_app(&dir);
     set_requirements(
         &mut app,
         json!([
