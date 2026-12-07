@@ -416,3 +416,51 @@ fn a_pad_sized_per_layer_draws_each_ring_at_its_rows_size() {
     assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
     assert!((l1 - l4).abs() < EPS, "L1 {l1} and L4 {l4} alike");
 }
+
+/// Top-Middle-Bottom rows of `top`, `middle` and `bottom` (the Middle row
+/// on the first inner layer, as the panel lists it).
+fn top_middle_bottom(top: f64, middle: f64, bottom: f64) -> Vec<LayerSizeRow> {
+    let [l1, l2, _, l4] = layers();
+    [(l1, top), (l2, middle), (l4, bottom)]
+        .into_iter()
+        .map(|(layer, x)| LayerSizeRow {
+            layer,
+            label: String::new(),
+            x: Some(x),
+            y: Some(x),
+        })
+        .collect()
+}
+
+/// Asserts every inner row of `d` is drawn at the Middle size, wider than
+/// the top and bottom rings.
+fn inner_rows_take_the_middle_size(d: &Drawn) {
+    let width = |row: usize| {
+        let rings = d.rings(row);
+        assert_eq!(rings.len(), 1, "row {row}: {rings:?}");
+        rings[0].width
+    };
+    let (l1, l2, l3, l4) = (width(0), width(1), width(2), width(3));
+    assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
+    assert!((l2 - l3).abs() < EPS, "L3 {l3} takes the Middle size as L2 {l2}");
+    assert!((l1 - l4).abs() < EPS, "L1 {l1} and L4 {l4} alike");
+}
+
+/// In Top-Middle-Bottom every inner row is drawn at the Middle size, not
+/// only the first inner layer the Middle row names.
+#[test]
+fn a_top_middle_bottom_via_draws_every_inner_ring_at_the_middle_size() {
+    let mut f = via(ViaProtection::default());
+    f.mode = Some(StackMode::TopMiddleBottom);
+    f.layer_sizes = top_middle_bottom(0.6, 0.9, 0.6);
+    inner_rows_take_the_middle_size(&Drawn::of_via(&f));
+}
+
+/// #3635: a through-hole pad in Top-Middle-Bottom draws as a via does.
+#[test]
+fn a_top_middle_bottom_pad_draws_every_inner_ring_at_the_middle_size() {
+    let mut f = th_pad();
+    f.mode = Some(StackMode::TopMiddleBottom);
+    f.layer_sizes = top_middle_bottom(1.7, 2.4, 1.7);
+    inner_rows_take_the_middle_size(&Drawn::of_pad(&f));
+}
