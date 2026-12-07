@@ -50,7 +50,7 @@ impl FabMessage {
     pub fn to_translatable(&self) -> Translatable {
         self.args
             .iter()
-            .fold(Translatable::new(self.id), |t, (n, a)| t.arg(*n, a.clone()))
+            .fold(Translatable::new(self.id), |t, (n, a)| t.arg(n, a.clone()))
     }
 }
 

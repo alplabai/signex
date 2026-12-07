@@ -60,8 +60,11 @@ fn a_blank_board_entry_is_no_board() {
 
 #[test]
 fn the_declared_board_is_read_and_parsed() {
-    let (files, project) =
-        files_with_board(Some(" board.snxpcb "), "/work/p/board.snxpcb", board_text());
+    let written = board();
+    let text = SnxPcb::new(written.clone())
+        .write_string()
+        .expect("a board encodes");
+    let (files, project) = files_with_board(Some(" board.snxpcb "), "/work/p/board.snxpcb", text);
 
     let loaded = load_board(&files, &project)
         .expect("no error")
@@ -69,7 +72,7 @@ fn the_declared_board_is_read_and_parsed() {
 
     assert_eq!(loaded.path, board_path());
     assert_eq!(loaded.board.generator, "board-load-test");
-    assert_eq!(loaded.board.uuid, board().uuid);
+    assert_eq!(loaded.board.uuid, written.uuid);
     assert_eq!(loaded.note, None);
 }
 

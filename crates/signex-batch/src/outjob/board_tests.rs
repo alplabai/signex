@@ -90,10 +90,29 @@ fn an_odb_output_as_a_folder_writes_its_tree_below_the_stem() {
 
     let written = files_of(&json(&outcome));
     assert!(!written.is_empty());
+    // Every fab build also writes its Gerber job file, beside the tree.
+    let (tree, beside): (Vec<_>, Vec<_>) = written
+        .iter()
+        .partition(|name| name.starts_with("fab-odb/"));
+    assert!(!tree.is_empty(), "{written:?}");
+    assert_eq!(beside, ["fab-job.gbrjob"], "{written:?}");
+}
+
+#[test]
+fn two_board_outputs_on_one_file_stem_are_refused_as_the_app_refuses_them() {
+    let first = "[[outputs]]\nname = \"One\"\nkind = \"gerber\"\nfile = \"fab\"\n";
+    let second = "[[outputs]]\nname = \"Two\"\nkind = \"nc_drill\"\nfile = \"fab\"\n";
+    let files = on_board(&job_text("", &[first, second], None), &fab_board());
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    let said = stderr(&outcome);
     assert!(
-        written.iter().all(|name| name.starts_with("fab-odb/")),
-        "{written:?}"
+        said.contains("two outputs write the file fab-job.gbrjob"),
+        "{said}"
     );
+    nothing_written(&files);
 }
 
 #[test]
