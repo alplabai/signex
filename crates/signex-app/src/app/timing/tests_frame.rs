@@ -16,7 +16,8 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::tests_place::{answered, run_id};
+use super::tests_lanes::run;
+use super::tests_place::answered;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::task_driver::TaskDriver;
@@ -156,7 +157,7 @@ fn the_query_answers_the_new_frame() {
     let mut p = project(GOOD, frame(10.0));
     set_text_size(&mut p.app, "20");
     let document = format!("document={}", p.top.display());
-    let answer = answered(run_id(&mut p.app, "query_timing_diagrams", &[&document]));
+    let answer = answered(run(&mut p.app, "query_timing_diagrams", &[&document]));
     let [w, h] = frame(20.0);
     assert_eq!(answer["diagrams"][0]["size_mm"], serde_json::json!([w, h]));
 }
