@@ -65,14 +65,20 @@ teardrops and gloss) and the Gerber read.
   of another net is checked as for any copper.
 - A finding names the drawing as `ItemRef::FootprintGraphic` (the
   footprint and the drawing's place in its `graphics`); its id is
-  `<footprint>/graphic/<n>` and its label `footprint drawing <id>`.
-  Selecting it selects its footprint. A waiver fingerprints the
-  footprint's placement, the drawing in its frame and the drawing's net.
+  `<footprint>/graphic/<n>` and its label `footprint drawing <id>`; the
+  id is the drawing's place, so reordering a footprint's drawings changes
+  it (stable ids are follow-up #3674). Selecting it selects its footprint.
+  A waiver fingerprints the footprint's placement, the drawing in its frame
+  and the drawing's net.
 - A drawing that does not convert (a kind this build does not know, missing
-  points, a value the geometry cannot hold) gives no copper and is left out
-  of the Gerber too.
+  points, a value the geometry cannot hold) gives no copper and is never
+  left out silently: the report lists it in `DrcReport::skipped_drawings`,
+  which keeps `is_clean()` false, and the check report and Messages warn
+  `DRC: copper drawing <n> of footprint <designator> (<footprint>/graphic/<n>)
+  was left out of the check: <why>`. The Gerber leaves it out too and its
+  export warnings name it the same way (`docs/FABRICATION_OUTPUTS.md`).
 - Keepouts do not test footprint copper drawings yet, as they do not test
-  board drawings on copper.
+  board drawings on copper (see "Keepouts").
 
 Existing libraries with copper art in their footprints may show new
 findings: the art was ignored before.
@@ -486,9 +492,15 @@ Messages say it (#2300). Each keepout is tested against every item,
 with a bounding-box test first; an index lookup is a follow-up if boards with
 many keepouts make it slow.
 
+Not tested against keepouts yet: copper drawings and strings, both a
+board's own (#2883) and a footprint's own (#2912). A `no_copper` keepout
+does not report a footprint's copper drawing or a copper logo inside it;
+a `no_components` keepout still reports the footprint by its body.
+
 ## Not checked yet
 
-Zone clearance (#2216), clearance between copper and holes
+Keepouts against copper drawings and strings, a board's and a footprint's
+(see "Keepouts" above). Zone clearance (#2216), clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

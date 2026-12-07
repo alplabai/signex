@@ -245,11 +245,11 @@ fn footprint_marks(
             continue;
         };
         let net = match layer {
-            FabLayer::Copper(_) if graphic.graphic_type != "text" => {
+            FabLayer::Copper(on) if graphic.graphic_type != "text" => {
                 match copper.iter().find(|drawing| drawing.index == at) {
                     Some(drawing) => net_name(board, drawing.net),
                     None => {
-                        tally.skipped += 1;
+                        tally.skip_footprint_copper((footprint, at), (on, &board.copper_order()));
                         continue;
                     }
                 }

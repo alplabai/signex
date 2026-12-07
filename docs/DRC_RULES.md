@@ -131,7 +131,7 @@ keepouts alone.
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
 | Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side |
-| Keepout | always | the board sketch's keepouts |
+| Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 

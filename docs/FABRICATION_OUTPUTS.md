@@ -210,8 +210,12 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
   footprint's pads it touches, and no net when it touches none:
   `pcb_geom::footprint_copper_drawings` decides, the derivation the design
   rule check reads (`docs/architecture/pcb-drc.md`, "Footprint copper
-  drawings"). A drawing it refuses is left out whole and counted with the
-  skipped items. Its copper layer joins the copper stack. A footprint's
+  drawings"). A drawing it refuses is left out whole and gets its own note
+  (`fab-outputs-note-footprint-copper`) naming the footprint's designator,
+  the drawing's place among its drawings and its `<footprint>/graphic/<n>`
+  id, its layer and why, in the dialog, in Messages and in an Export Job's
+  warnings; the design rule check names it too. Its copper layer joins the
+  copper stack. A footprint's
   designator and comment stay non-conductor on copper.
 
 ## V-score lines and panels (#2410)

@@ -67,6 +67,7 @@ pub fn run_with_bodies(
         violations,
         skipped,
         skipped_keepouts: keepouts.keepouts,
+        skipped_drawings: super::drawings::skipped_drawings(board),
     }
 }
 

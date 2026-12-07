@@ -10,7 +10,8 @@ use crate::fab::collect;
 use crate::fab::layers::{CopperStack, FabLayer};
 use crate::fab::marks::{Function, Mark};
 use crate::fab::notes::Tally;
-use crate::fab::{FabExtras, FabOptions, generate};
+use crate::fab::{DrawnCopperFault, FabExtras, FabNote, FabOptions, generate};
+use uuid::Uuid;
 
 fn drawing(kind: &str, layer: &str, a: Point, b: Point) -> FpGraphic {
     FpGraphic {
@@ -141,14 +142,37 @@ fn the_gerber_writes_the_feed_as_conductor_of_its_net() {
 }
 
 /// A copper drawing that gives no copper is left out of the Gerber whole,
-/// as the design rule check sees none of it.
+/// as the design rule check sees none of it, and the export names it by
+/// its footprint's designator and its place among the drawings.
 #[test]
-fn a_copper_drawing_that_does_not_convert_is_left_out() {
+fn a_copper_drawing_that_does_not_convert_is_left_out_and_named() {
     let mut bad = drawing("line", "TopCopper", p(1.0, 0.0), p(1.0, 3.0));
     bad.end = Some(p(f64::NAN, 3.0));
     let board = with_r1_drawings(vec![bad]);
     let top = FabLayer::Copper(CopperLayer::Top);
     let (after, tally) = marks(&board, top);
     assert_eq!(after, marks(&fixture_board(), top).0);
-    assert_eq!(tally.skipped, 1);
+    assert_eq!(tally.skipped, 0, "named, not counted");
+    let named = FabNote::FootprintCopperSkipped {
+        designator: "R1".into(),
+        footprint: Uuid::from_u128(10),
+        index: 0,
+        layer: CopperLayer::Top,
+        number: 1,
+        fault: DrawnCopperFault::Geometry(pcb_geom::GeomError::Unrepresentable("graphic.end")),
+    };
+    assert_eq!(tally.drawn_copper_skipped, vec![named.clone()]);
+    let options = FabOptions {
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: None,
+        ..FabOptions::all("fab")
+    };
+    let set = generate(&board, &FabExtras::default(), &options).expect("generates");
+    assert_eq!(set.notes, vec![named.clone()]);
+    // Every copper output names it, once.
+    let all = generate(&board, &FabExtras::default(), &FabOptions::all("fab")).expect("generates");
+    assert_eq!(all.notes.iter().filter(|n| **n == named).count(), 1);
 }

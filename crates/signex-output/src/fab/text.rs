@@ -129,10 +129,10 @@ fn footprint_text_drawings(
             continue;
         };
         let net = match layer {
-            FabLayer::Copper(_) => match copper.iter().find(|d| d.index == index) {
+            FabLayer::Copper(on) => match copper.iter().find(|d| d.index == index) {
                 Some(drawing) => net_name(board, drawing.net),
                 None => {
-                    tally.skipped += 1;
+                    tally.skip_footprint_copper((footprint, index), (on, &board.copper_order()));
                     continue;
                 }
             },
