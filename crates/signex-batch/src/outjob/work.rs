@@ -15,7 +15,7 @@ use super::plan::Job;
 use crate::files::ProjectFiles;
 use crate::library_columns::{LibraryColumns, read_library_columns};
 use crate::outcome::Outcome;
-use crate::pdf::{drawing_notes, print_options};
+use crate::pdf::{drawing_notes, job_print_options};
 use crate::scope::{Scope, refused};
 use crate::variant::named_variant;
 
@@ -118,11 +118,10 @@ fn pages(
         return Err(format!("{}: the project prints no sheet", output.name));
     }
     let mut ctx = scope.ctx.clone();
-    let (options, image_notes) = print_options(
+    let (options, image_notes) = job_print_options(
         files,
         &mut ctx,
         &scope.project,
-        &scope.issues,
         &scope.frames,
         job.variant.clone(),
     );

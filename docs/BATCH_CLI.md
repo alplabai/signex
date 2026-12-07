@@ -202,9 +202,12 @@ size an Export Job reads, and never written: the run keeps no history record.
   output of a kind this Signex does not know is skipped and listed in the
   report, as the app does.
 - **Outputs.** `schematic_pdf`, `schematic_png`, `bom` and `netlist`, made by
-  `signex_output::job` over the scope the other subcommands use, so a file is
-  the one `pdf`, `bom` or `netlist` writes (a BOM's format follows its file's
-  extension).
+  `signex_output::job` over the scope the other subcommands use, so a BOM or
+  netlist is the one `bom` or `netlist` writes (a BOM's format follows its
+  file's extension). A PDF or PNG is drawn with the options the app's job run
+  uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
+  cross references, where `pdf` takes the default theme's palette, 300 dpi and
+  the cross references the Export dialog sets. The job's `dpi` is the PNG's.
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
   the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
   `validate_decision` as a run that cannot ask: `ask` stops. A stopped run

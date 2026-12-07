@@ -120,8 +120,7 @@ fn page_range(text: Option<&str>) -> Result<PageRange, String> {
 /// The options a print of `ctx` in `variant` is written with: the dialog's
 /// defaults and what the export fills in, the printed variant applied to
 /// `ctx` (`apply_printed_variant`), and the placed images read through the
-/// port, with a note for each one left out. Shared by `pdf` and the PDF and
-/// PNG outputs of `outjob`.
+/// port, with a note for each one left out.
 pub(crate) fn print_options(
     files: &dyn ProjectFiles,
     ctx: &mut ExportContext,
@@ -130,7 +129,35 @@ pub(crate) fn print_options(
     frames: &FrameSet,
     variant: String,
 ) -> (PdfOptions, Vec<String>) {
-    let mut options = default_options(ctx, project, issues, frames);
+    let options = default_options(ctx, project, issues, frames);
+    finish_options(files, ctx, project, options, variant)
+}
+
+/// [`print_options`] for an Export Job's PDF and PNG outputs: only what the
+/// app's job run fills in (`job_pages`): the first sheet's paper, the net
+/// class styles, the schematic defaults and the frame templates. The palette,
+/// the resolution and the port cross references stay `PdfOptions`' own (the
+/// print palette, 96 dpi, none), as in the app's job, not the Export dialog's.
+pub(crate) fn job_print_options(
+    files: &dyn ProjectFiles,
+    ctx: &mut ExportContext,
+    project: &Project,
+    frames: &FrameSet,
+    variant: String,
+) -> (PdfOptions, Vec<String>) {
+    let options = job_defaults(ctx, project, frames);
+    finish_options(files, ctx, project, options, variant)
+}
+
+/// `options` for `variant`: the printed variant applied to `ctx`, and the
+/// placed images read through the port.
+fn finish_options(
+    files: &dyn ProjectFiles,
+    ctx: &mut ExportContext,
+    project: &Project,
+    mut options: PdfOptions,
+    variant: String,
+) -> (PdfOptions, Vec<String>) {
     options.variant = Some(variant);
     apply_printed_variant(&mut ctx.metadata, &mut options.variant);
     let (images, image_notes) = read_placed_images(files, &project.dir, &ctx.sheets);
@@ -138,14 +165,9 @@ pub(crate) fn print_options(
     (options, image_notes)
 }
 
-/// The options Export PDF starts from, with what the export fills in from the
-/// scope.
-fn default_options(
-    ctx: &ExportContext,
-    project: &Project,
-    issues: &signex_output::context::ContextIssues,
-    frames: &FrameSet,
-) -> PdfOptions {
+/// What the app's Export Job run fills a print with: the first sheet's paper,
+/// the net class styles, the schematic defaults and the frame templates.
+fn job_defaults(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> PdfOptions {
     let (size, orientation) = ctx
         .sheets
         .first()
@@ -156,26 +178,39 @@ fn default_options(
     PdfOptions {
         page_size,
         orientation,
-        palette: SchematicPalette::from(&canvas_colors(ThemeId::DEFAULT)),
         net_class_styles: ctx
             .netlist
             .as_ref()
             .map(|netlist| signex_net::element_class_styles(netlist, &data.net_classes))
             .unwrap_or_default(),
         schematic_defaults: data.schematic_defaults.resolve(),
-        port_cross_refs: issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default(),
         sheet_templates: frames.for_pages(
             ctx.sheets
                 .iter()
                 .map(|sheet| (sheet.path.as_path(), &sheet.schematic)),
         ),
-        // The dialog's default quality, Medium.
-        dpi: MEDIUM_QUALITY_DPI,
         ..PdfOptions::default()
+    }
+}
+
+/// The options Export PDF starts from, with what the export fills in from the
+/// scope: the job's, then the default theme's palette, the port cross
+/// references and the dialog's default quality, Medium.
+fn default_options(
+    ctx: &ExportContext,
+    project: &Project,
+    issues: &signex_output::context::ContextIssues,
+    frames: &FrameSet,
+) -> PdfOptions {
+    PdfOptions {
+        palette: SchematicPalette::from(&canvas_colors(ThemeId::DEFAULT)),
+        port_cross_refs: issues
+            .sheet_numbering
+            .as_ref()
+            .map(|numbering| numbering.cross_refs().clone())
+            .unwrap_or_default(),
+        dpi: MEDIUM_QUALITY_DPI,
+        ..job_defaults(ctx, project, frames)
     }
 }
 
