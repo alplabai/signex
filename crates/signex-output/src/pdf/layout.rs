@@ -459,4 +459,47 @@ mod tests {
         assert!((xform.px_y(50.0) - 10.0).abs() < 1e-4);
         assert!((xform.mm_to_unit - 1.0).abs() < 1e-9);
     }
+
+    /// #3623: a timing diagram's frame is laid out from its source at the
+    /// export's text size; the size the file stored is not read.
+    #[test]
+    fn a_timing_frame_is_laid_out_at_the_text_size_not_the_stored_size() {
+        use signex_types::schematic::{SchDrawing, SchTimingDiagram, SchematicDefaults};
+        const GOOD: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
+        let opts = PdfOptions {
+            schematic_defaults: SchematicDefaults {
+                text_size_pt: 20.0,
+                ..SchematicDefaults::BUILT_IN
+            },
+            ..PdfOptions::default()
+        };
+        let text_mm = opts.schematic_defaults.placed_text_mm();
+        let [w, h] = crate::timing::timing_size_mm(GOOD, text_mm).expect("it reads");
+        assert!(w > 20.0, "wider than the page's slack: {w}");
+        // At the stored size it ends on the paper's right edge; drawn, it
+        // reaches past it.
+        let at = Point::new(296.0, 100.0);
+        let placed = |stored: [f64; 2]| {
+            let mut sheet = sheet_with_wire("A4");
+            let diagram = SchTimingDiagram::new(
+                uuid::Uuid::from_u128(0x3623),
+                at,
+                GOOD.to_string(),
+                stored,
+            );
+            sheet
+                .schematic
+                .drawings
+                .push(SchDrawing::TimingDiagram(diagram));
+            PageTransform::new(&sheet, 297.0, 210.0, &opts, 1.0)
+        };
+        let stale = placed([1.0, 1.0]);
+        let right = f64::from(stale.x(at.x + w));
+        let bottom = f64::from(stale.px_y(at.y + h));
+        assert!(right <= 287.0 + 1e-3, "the frame ends at {right}, off the page");
+        assert!(bottom <= 200.0 + 1e-3, "the frame ends at {bottom}, off the page");
+        let fresh = placed([w, h]);
+        assert!((stale.mm_to_unit - fresh.mm_to_unit).abs() < 1e-12);
+        assert!((stale.translate_x - fresh.translate_x).abs() < 1e-9);
+    }
 }
