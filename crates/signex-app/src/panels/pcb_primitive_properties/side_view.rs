@@ -11,7 +11,8 @@
 
 use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
-use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb::Point;
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
@@ -20,10 +21,13 @@ use signex_widgets::Label;
 use super::drawing::{pad as pad_fields, via as via_fields};
 use super::rows::Look;
 use super::stack_rows::caption;
-use super::{MaskSideFacts, PadFacts, PcbPrimitiveMsg, PrimitiveCommon, SideViewFacts, ViaFacts};
+use super::{
+    LayerSizeRow, MaskSideFacts, PadFacts, PcbPrimitiveMsg, PrimitiveCommon, SideViewFacts,
+    ViaFacts,
+};
 use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionLinks, SectionProtection, ViaSectionSpec};
 use crate::panels::PanelMsg;
-use crate::pcb_canvas::layer_style::layer_colour;
+use crate::pcb_canvas::layer_style::{layer_colour, solder_mask_colours};
 
 /// What the side view sizes and names, from the panel's fields.
 pub(super) struct SideSizes {
@@ -91,7 +95,7 @@ impl SideSizes {
         };
         Some(Self {
             diameter_mm,
-            row_diameters_mm: row_diameters(f, diameter_mm),
+            row_diameters_mm: row_diameters(f.mode, &f.layer_sizes, f.side.as_ref(), diameter_mm),
             hole_mm,
             is_pad: false,
             name: f.via_type.as_ref().map(|t| t.name.clone()),
@@ -113,14 +117,16 @@ impl SideSizes {
             _ => None,
         };
         // A pad is never tented or filled: its mask opens on both faces by
-        // its own expansion, else the rule's.
-        let reach = match f.solder_mask.value {
-            Some(MaskValue::Length { mm }) => mm,
-            _ => RULE_OPENING_MM,
-        };
+        // the expansion it is made with, a length or its share of the pad
+        // across (#3635); the drawn opening while the pads differ.
+        let size = Point::new(diameter_mm, f.size_y.unwrap_or(diameter_mm));
+        let reach = f
+            .solder_mask
+            .value
+            .map_or(RULE_OPENING_MM, |value: MaskValue| value.grow(size).x);
         Some(Self {
             diameter_mm,
-            row_diameters_mm: None,
+            row_diameters_mm: row_diameters(f.mode, &f.layer_sizes, f.side.as_ref(), diameter_mm),
             hole_mm,
             is_pad: true,
             name,
@@ -133,24 +139,32 @@ impl SideSizes {
     }
 }
 
-/// Each side view row's ring for vias sized per layer (Top-Middle-Bottom or
-/// Full), as the panel's cross-section drew them: the size the row's layer
-/// sets, else `diameter`. `None` in Simple mode, or with no side view.
-fn row_diameters(f: &ViaFacts, diameter: f64) -> Option<Vec<f64>> {
-    if !matches!(f.mode, Some(StackMode::TopMiddleBottom | StackMode::Full)) {
-        return None;
-    }
-    let side = f.side.as_ref()?;
-    let size_of = |layer: CopperLayer| {
-        (f.layer_sizes.iter())
-            .find(|r| r.layer == layer)
-            .and_then(|r| r.x)
-            .unwrap_or(diameter)
-    };
+/// Each side view row's ring for vias or pads sized per layer
+/// (Top-Middle-Bottom or Full), as the panel's cross-section drew them: the
+/// size the row's layer sets, else, in Top-Middle-Bottom, the Middle size
+/// for every inner layer (#3635), else `diameter`. `None` in Simple mode,
+/// or with no side view.
+fn row_diameters(
+    mode: Option<StackMode>,
+    rows: &[LayerSizeRow],
+    side: Option<&SideViewFacts>,
+    diameter: f64,
+) -> Option<Vec<f64>> {
+    let mode = mode.filter(|m| matches!(m, StackMode::TopMiddleBottom | StackMode::Full))?;
+    let side = side?;
+    let is_inner = |layer: CopperLayer| matches!(layer, CopperLayer::Inner(_));
+    let size_of = |layer: CopperLayer| rows.iter().find(|r| r.layer == layer).and_then(|r| r.x);
+    // The Middle row names the first inner layer; it sizes them all.
+    let middle = (mode == StackMode::TopMiddleBottom)
+        .then(|| rows.iter().find(|r| is_inner(r.layer)).and_then(|r| r.x))
+        .flatten();
     Some(
         side.copper
             .iter()
-            .map(|&(layer, _)| size_of(layer))
+            .map(|&(layer, _)| {
+                let inner = middle.filter(|_| is_inner(layer));
+                size_of(layer).or(inner).unwrap_or(diameter)
+            })
             .collect(),
     )
 }
@@ -217,10 +231,7 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
             protection: p.protection,
             expansion_mm: p.expansion_mm,
             from_hole_edge: p.from_hole_edge,
-            mask: layer_colour(
-                PcbLayer::Technical(TechnicalLayer::SolderMaskTop),
-                look.tokens(),
-            ),
+            mask: solder_mask_colours(look.tokens()),
         }),
         diameter_mm: sizes.diameter_mm,
         row_diameters_mm: sizes.row_diameters_mm.clone(),

@@ -116,7 +116,12 @@ nominal opening while the rule decides; a faint closed mask on a face the
 via does not reach; the fill through the hole (a conductive fill in the
 copper colour), a plug on its side, and a copper cap on each reached face
 of a filled, capped via. A through-hole pad's mask opens on both faces by
-its own expansion. The routing page's side view draws the via style's protection
+the expansion it is made with: a length, or a percentage of the pad's size
+across (#3635); a via's expansion is a length or the rule. Each face's mask
+is drawn in its own layer's colour, Solder Mask Top or Solder Mask Bottom
+(#3635). A via or a through-hole pad sized per layer draws each copper row
+at that layer's size; in Top-Middle-Bottom every inner row takes the Middle
+size (#3635). The routing page's side view draws the via style's protection
 the same way. Under the drawing
 a caption counts and names the removed rings ("1 ring removed (L2).
 Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not

@@ -8,7 +8,7 @@ use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::PcbLayer;
 use signex_widgets::{Label, text};
 
 use super::{FieldFacts, RoutePageFacts, RoutePageMsg, SP, TS, msg};
@@ -19,7 +19,7 @@ use crate::kit::{
 };
 use crate::panels::pcb_primitive_properties::PLACEMENT_INPUT_ID;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::pcb_canvas::layer_style::layer_colour;
+use crate::pcb_canvas::layer_style::{layer_colour, solder_mask_colours};
 use crate::styles::tokens::resolve;
 
 /// A length as the page shows it, three decimals.
@@ -241,10 +241,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
             protection,
             expansion_mm: (RULE_OPENING_MM, RULE_OPENING_MM),
             from_hole_edge: false,
-            mask: layer_colour(
-                PcbLayer::Technical(TechnicalLayer::SolderMaskTop),
-                &ctx.tokens,
-            ),
+            mask: solder_mask_colours(&ctx.tokens),
         }),
         diameter_mm: f.via_diameter.value_mm,
         row_diameters_mm: None,
