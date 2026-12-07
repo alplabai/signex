@@ -122,15 +122,11 @@ impl Signex {
         &self,
         project: Option<&crate::app::state::LoadedProject>,
     ) -> signex_output::ErcReportRuleSet {
-        let identity = signex_erc::report_facts::rule_set_identity(
+        signex_output::erc::run_facts::rule_set(
             project.and_then(|p| p.data.rules.as_ref()),
             &self.document_state.machine_rules.severity,
             &self.document_state.machine_rules.pin_matrix,
-        );
-        signex_output::ErcReportRuleSet {
-            profile_name: identity.profile_name,
-            sha256: identity.sha256,
-        }
+        )
     }
 
     // ---- Save as profile -------------------------------------------------

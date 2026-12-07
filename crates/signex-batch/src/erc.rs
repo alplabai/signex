@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_erc::{ErcConfig, Severity};
+use signex_erc_dsl::project_file;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
 use signex_output::{
@@ -27,10 +28,6 @@ use crate::project::{Project, SheetSet, load_project, load_sheets};
 
 #[cfg(test)]
 mod tests;
-
-/// The names the project's own ERC rules may be saved under, first found
-/// wins (as Run ERC looks).
-const DSL_FILES: [&str; 2] = ["erc.dsl", "signex.erc.dsl"];
 
 /// Run `erc` over the project `args.project` names.
 pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
@@ -239,30 +236,34 @@ fn load_dsl_rules(
     dir: &Path,
     notes: &mut Vec<String>,
 ) -> Vec<signex_erc::engine::EvalFn> {
-    for name in DSL_FILES {
-        let path = dir.join(name);
-        let bytes = match files.read_capped(&path, MAX_FILE_BYTES) {
-            Ok(bytes) => bytes,
-            Err(FileError::NotFound) => continue,
-            Err(why) => {
-                notes.push(format!("ERC DSL: failed to read {}: {why}", path.display()));
-                return Vec::new();
-            }
-        };
-        let Ok(source) = String::from_utf8(bytes) else {
-            notes.push(format!("ERC DSL: {} is not UTF-8 text", path.display()));
+    // The first name that is there; a file that fails to read is a note, not
+    // a reason to try the next name.
+    let found = project_file::locate(dir, |path| match files.read_capped(path, MAX_FILE_BYTES) {
+        Err(FileError::NotFound) => None,
+        read => Some(read),
+    });
+    let Some((path, read)) = found else {
+        return Vec::new();
+    };
+    let bytes = match read {
+        Ok(bytes) => bytes,
+        Err(why) => {
+            notes.push(project_file::read_failure(&path, why));
             return Vec::new();
-        };
-        return match signex_erc_dsl::parse_validate_compile_to_eval_fns(&source) {
-            Ok(rules) => rules,
-            // The user's rules are not running: say so.
-            Err(errors) => {
-                notes.extend(errors.into_iter().map(|e| format!("ERC DSL: {e}")));
-                Vec::new()
-            }
-        };
+        }
+    };
+    let Ok(source) = String::from_utf8(bytes) else {
+        notes.push(format!("ERC DSL: {} is not UTF-8 text", path.display()));
+        return Vec::new();
+    };
+    match project_file::compile(&source) {
+        Ok(rules) => rules,
+        // The user's rules are not running: say so.
+        Err(lines) => {
+            notes.extend(lines);
+            Vec::new()
+        }
     }
-    Vec::new()
 }
 
 /// The severity overrides and pin matrix the project stores, and a note for
@@ -275,7 +276,6 @@ fn rule_settings(
     Vec<String>,
 ) {
     let data = &project.data;
-    let harness = data.schematic_design.harness_definitions.as_slice();
     let Some(rules) = data.rules.as_ref() else {
         let mut notes = Vec::new();
         if data.has_unreadable_rules() {
@@ -283,7 +283,7 @@ fn rule_settings(
                 "ERC: the project's rules cannot be read; the built-in rules are used".to_string(),
             );
         }
-        let config = ErcConfig::default().with_harness_definitions(harness);
+        let config = signex_erc::project_rules::config_for(Some(data), &HashMap::new());
         return (HashMap::new(), config, notes);
     };
     let resolved = signex_erc::project_rules::resolve(&rules.erc);
@@ -292,8 +292,7 @@ fn rule_settings(
             format!("ERC: the project's rules hold `{entry}`, which this build does not know")
         })
         .collect();
-    let config = ErcConfig::with_pin_matrix_overrides(&resolved.pin_matrix)
-        .with_harness_definitions(harness);
+    let config = signex_erc::project_rules::config_for(Some(data), &resolved.pin_matrix);
     (resolved.severity, config, notes)
 }
 

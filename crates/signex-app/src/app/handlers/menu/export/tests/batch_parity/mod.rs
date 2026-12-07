@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use signex_batch::{BomFormat, NetlistFormat};
 
 mod cli;
+mod erc;
 mod gui;
 
 /// The day both clocks are pinned to.
@@ -36,6 +37,10 @@ pub(super) enum Fixture {
     Flat,
     Hier,
     Variant,
+    /// One finding hidden by a net waiver (the ERC parity tests only).
+    ErcWaived,
+    /// One unwaived ERC error (the ERC parity tests only).
+    ErcError,
 }
 
 impl Fixture {
@@ -49,6 +54,8 @@ impl Fixture {
             Self::Flat => "flat",
             Self::Hier => "hier",
             Self::Variant => "variant",
+            Self::ErcWaived => "erc_waived",
+            Self::ErcError => "erc_error",
         }
     }
 
@@ -72,6 +79,20 @@ impl Fixture {
                 ("variant.snxprj", fixture_file!("variant/variant.snxprj")),
                 ("main.snxsch", fixture_file!("variant/main.snxsch")),
             ],
+            Self::ErcWaived => vec![
+                (
+                    "erc_waived.snxprj",
+                    fixture_file!("erc_waived/erc_waived.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("erc_waived/main.snxsch")),
+            ],
+            Self::ErcError => vec![
+                (
+                    "erc_error.snxprj",
+                    fixture_file!("erc_error/erc_error.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("erc_error/main.snxsch")),
+            ],
         }
     }
 
@@ -79,7 +100,7 @@ impl Fixture {
     fn variants(self) -> Vec<Option<&'static str>> {
         match self {
             Self::Variant => vec![None, Some("Lite")],
-            Self::Flat | Self::Hier => vec![None],
+            Self::Flat | Self::Hier | Self::ErcWaived | Self::ErcError => vec![None],
         }
     }
 }

@@ -179,12 +179,10 @@ impl Signex {
             project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
             overrides,
             rule_set,
-            config: signex_erc::ErcConfig::with_pin_matrix_overrides(&pin_matrix_overrides)
-                .with_harness_definitions(
-                    ds.active_document_project()
-                        .map(|p| p.data.schematic_design.harness_definitions.as_slice())
-                        .unwrap_or_default(),
-                ),
+            config: signex_erc::project_rules::config_for(
+                ds.active_document_project().map(|p| &p.data),
+                &pin_matrix_overrides,
+            ),
             net_waivers: ds
                 .active_document_project()
                 .and_then(|p| p.data.rules.as_ref())

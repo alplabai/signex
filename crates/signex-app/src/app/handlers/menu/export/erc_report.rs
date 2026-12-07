@@ -10,90 +10,33 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_output::erc_report::{ErcReportWaiver, ErcReportWaiverKind, ErcReportWaiverStatus};
+use signex_output::erc::run_facts;
 use signex_output::{
-    ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRow, ErcReportSeverity,
-    ExportContext, Exporter, ProjectMetadata,
+    ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRow, ExportContext, Exporter,
+    ProjectMetadata,
 };
 
 use super::super::super::super::*;
 use crate::app::contracts::ExportWriteOutcome;
-use crate::panels::{ErcDiagnosticEntry, ErcSeverityLite};
+use crate::panels::ErcDiagnosticEntry;
 
 #[cfg(test)]
 #[path = "erc_report_tests.rs"]
 mod tests;
 
-/// A per-finding waiver as the report lists it.
-fn report_waiver(w: &crate::panels::ErcViolationWaiverEntry) -> ErcReportWaiver {
-    use crate::panels::ErcWaiverStatus as S;
-    let (status, waived_count) = match w.status {
-        S::Waiving(n) => (ErcReportWaiverStatus::Active, n),
-        S::Lapsed => (ErcReportWaiverStatus::Lapsed, 0),
-        S::Unmatched => (ErcReportWaiverStatus::Unmatched, 0),
-        S::Incomplete => (ErcReportWaiverStatus::Incomplete, 0),
-    };
-    ErcReportWaiver {
-        kind: ErcReportWaiverKind::PerFinding,
-        rule_id: w.rule_id.clone(),
-        subject: w.message.clone(),
-        reason: w.reason.clone(),
-        author: w.author.clone(),
-        date: w.date.clone(),
-        status,
-        waived_count,
-        severity: w.severity.map(lite_severity),
-    }
-}
-
-fn lite_severity(s: ErcSeverityLite) -> ErcReportSeverity {
-    match s {
-        ErcSeverityLite::Error => ErcReportSeverity::Error,
-        ErcSeverityLite::Warning => ErcReportSeverity::Warning,
-        ErcSeverityLite::Info => ErcReportSeverity::Info,
-    }
-}
-
-/// A per-net waiver (#1581), which records no reason or author.
-fn report_net_waiver(w: &crate::panels::ErcWaiverEntry) -> ErcReportWaiver {
-    ErcReportWaiver {
-        kind: ErcReportWaiverKind::PerNet,
-        rule_id: w.rule_id.clone(),
-        subject: format!("net {}", w.net),
-        reason: String::new(),
-        author: String::new(),
-        date: String::new(),
-        status: if w.hidden > 0 {
-            ErcReportWaiverStatus::Active
-        } else {
-            ErcReportWaiverStatus::Unmatched
-        },
-        waived_count: w.hidden,
-        severity: None,
-    }
-}
-
-/// `path` relative to the project folder when it lies inside it, so a report
-/// does not carry the local folder layout; otherwise the path as is.
-fn report_sheet_path(path: &std::path::Path, project_dir: Option<&std::path::Path>) -> String {
-    project_dir
-        .and_then(|dir| path.strip_prefix(dir).ok())
-        .unwrap_or(path)
-        .display()
-        .to_string()
-}
-
+/// One Messages-panel row as a report row, by the mapping the headless
+/// `erc` report shares (`run_facts`). The Y is the one the panel shows: from
+/// the sheet's page origin (#2034).
 fn report_row(entry: &ErcDiagnosticEntry, project_dir: Option<&std::path::Path>) -> ErcReportRow {
-    ErcReportRow {
-        sheet_key: report_sheet_path(&entry.sheet_path, project_dir),
-        sheet_name: entry.sheet_name.clone(),
-        severity: lite_severity(entry.severity),
-        rule: entry.rule_label.to_string(),
-        message: entry.message.clone(),
-        x: entry.world_x,
-        // The Y the panel shows: from the sheet's page origin (#2034).
-        y: entry.shown_y,
-    }
+    run_facts::row(
+        &entry.sheet_path,
+        project_dir,
+        &entry.sheet_name,
+        entry.severity.as_severity(),
+        &entry.rule_label,
+        &entry.message,
+        (entry.world_x, entry.shown_y),
+    )
 }
 
 /// Format the report and write it, both off the UI thread: a PDF or a large
@@ -178,12 +121,14 @@ impl Signex {
             violations: self.erc_report_rows(),
             rule_set: self.document_state.erc.rule_set.clone(),
             results_stale: self.erc_results_stale(),
-            waivers: self
-                .erc_violation_waiver_entries()
-                .iter()
-                .map(report_waiver)
-                .chain(self.erc_waiver_entries().iter().map(report_net_waiver))
-                .collect(),
+            waivers: run_facts::waivers(
+                self.document_state
+                    .active_document_project()
+                    .and_then(|p| p.data.rules.as_ref()),
+                &self.document_state.erc.waived_findings,
+                &self.document_state.erc.lapsed_waivers,
+                &self.document_state.erc.waived_hidden,
+            ),
             ..ErcReportOptions::default()
         }
     }
