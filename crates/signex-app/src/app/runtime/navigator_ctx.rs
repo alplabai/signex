@@ -220,13 +220,7 @@ impl Signex {
         project: &crate::app::state::LoadedProject,
     ) -> Option<(PathBuf, Vec<PathBuf>, CaseFold, String)> {
         let root = project_root_sheet_path(project)?;
-        let dir = project.dir();
-        let pages = project
-            .data
-            .sheets
-            .iter()
-            .map(|s| dir.join(&s.filename))
-            .collect();
+        let pages = crate::app::project_sheets::project_pages(Some(project));
         Some((root, pages, project.case_fold, project.data.name.clone()))
     }
 

@@ -217,9 +217,12 @@ times.
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
 - **Outjobs.** Export jobs (outjobs) are not run by the batch command (#3636).
-- **Declared pages.** Confining the pages a project declares to the project
-  folder is follow-up work (#3638); a child sheet reference that escapes the
-  folder is already refused.
+- **Declared pages.** A declared page or `schematic_root` that is an absolute
+  path or leaves the project folder (`../x.snxsch`) is not read, as a child
+  sheet reference that escapes the folder is not (#3638). A refused root ends
+  the run with exit 2; a refused page is said on standard error, naming the
+  entry and the project, and the run goes on without it, as for a page that is
+  not there.
 
 ## Parity tests
 

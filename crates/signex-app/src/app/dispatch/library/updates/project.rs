@@ -110,7 +110,7 @@ impl Signex {
             .data
             .sheets
             .iter()
-            .map(|s| dir.join(&s.filename))
+            .filter_map(|s| crate::app::declared_pages::declared_page_path(dir, &s.filename))
             .collect();
         seeds.extend(project_root_sheet_path(project));
         for (path, engine) in &state.engines {
