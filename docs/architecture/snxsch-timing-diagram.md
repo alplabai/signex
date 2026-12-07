@@ -199,8 +199,8 @@ panel and the probe build no netlist twice, and a closed sheet from disk
 The app's closed sheets (`app/timing/closed_nets.rs`, #3626) are the pages
 the `.snxprj` lists, the children its open sheets name and the children of
 each closed sheet read, by folded key, less every sheet with an engine.
-After every update the sync (`closed_nets_sync.rs`) starts one task that
-reads, off the update thread, each closed sheet the scope of an open
+After every update the sync (`closed_nets_sync.rs`) reads, off the update
+thread and one job per sheet, each closed sheet the scope of an open
 diagram with a bound lane reaches and no read holds: its `sheet_lane_nets`,
 its child references and the file's stamp taken just before the read. Only
 a bound net is checked against the closed sheets, so a project whose open
@@ -226,8 +226,8 @@ appear. The stat and the read go through the existing stamped reads, so
 the change adds no IO site to the IO census
 (`docs/architecture/io-census.md`): `sheet_sync::read_child` reads a sheet
 with its stamp, `library::closed_sheets::changed_since_read` stats the
-read ones. A sheet that does not read (or whose read panics) lands without
-a stamp and the poll leaves it out, since it would read as changed on every
+read ones. A sheet that does not read (or whose read panics, failing its
+own job only) lands without a stamp and the poll leaves it out, since it would read as changed on every
 tick; a save, a reopen, a change of scope or a checkout reads it again.
 
 While a closed sheet is not read yet, or does not read, the scope is not
