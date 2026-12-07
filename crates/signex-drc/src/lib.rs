@@ -3,7 +3,7 @@
 //! the limits of written rules (#2307, #2435): track width, via size,
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
-//! copper (#3201).
+//! copper (#3201). Pour fills are copper of their net (#3616).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 

@@ -125,6 +125,42 @@ fn the_gap_a_fill_needs_is_the_pours_own_then_the_pour_clearance_then_the_cleara
     assert_eq!(required(&b), Some(400_000), "the pour's own");
 }
 
+/// A clearance that is no positive length (negative, 0, NaN) is unset at
+/// every step of the chain, so the next step or the 0.2 mm default holds.
+#[test]
+fn a_clearance_that_is_no_positive_length_falls_through_to_the_next() {
+    let mut b = pour_and_track(12.0);
+    // A fill 0.175 mm from the track.
+    let required = |b: &PcbBoard| {
+        let close = hand_fill(b, 0, vec![rect_piece((0.0, 0.0, 10.0, 11.7))]);
+        let found = check_fills(b, &[close]);
+        of_kind(&found, ViolationKind::Clearance)
+            .first()
+            .map(|v| v.required_nm)
+    };
+    b.zones[0].clearance = -1.0;
+    assert_eq!(required(&b), Some(200_000), "the default");
+    b.zones[0].clearance = f64::NAN;
+    b.setup = Some(
+        serde_json::from_value(json!({"clearance": 0.25, "pour_clearance": -0.3}))
+            .expect("a setup"),
+    );
+    assert_eq!(required(&b), Some(250_000), "the board clearance");
+}
+
+/// A pour whose clearance the geometry cannot hold (over 1 km) is not
+/// filled, so a run measures nothing for it; a fill handed in for it is
+/// not measured either.
+#[test]
+fn a_pour_whose_clearance_is_no_length_has_no_fill_to_measure() {
+    let mut b = pour_and_track(12.0);
+    b.zones[0].clearance = 2.0e6;
+    assert!(zone_fills(&b).of(0).is_none(), "no fill");
+    assert!(run(&b, &DrcRules::new(RULE)).is_clean());
+    let over = hand_fill(&b, 0, vec![rect_piece((0.0, 0.0, 10.0, 12.0))]);
+    assert!(check_fills(&b, &[over]).is_empty());
+}
+
 #[test]
 fn a_fill_touching_an_other_net_pad_is_a_short() {
     // A net-2 pad 1 mm square at (12, 5): from x = 11.5 mm.

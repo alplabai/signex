@@ -161,13 +161,13 @@ fn copper_pairs(
 
 /// One finding per pair of items, the worst of their parts' findings.
 #[derive(Default)]
-struct Findings {
-    found: Vec<Violation>,
+pub(crate) struct Findings {
+    pub(crate) found: Vec<Violation>,
     by_items: HashMap<Vec<ItemRef>, usize>,
 }
 
 impl Findings {
-    fn keep(&mut self, v: Option<Violation>) {
+    pub(crate) fn keep(&mut self, v: Option<Violation>) {
         let Some(v) = v else {
             return;
         };
