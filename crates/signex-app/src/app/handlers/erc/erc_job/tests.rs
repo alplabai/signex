@@ -111,6 +111,7 @@ fn colliding_job() -> (ErcRunInputs, PathBuf, PathBuf, PathBuf) {
         channel_naming: Default::default(),
         fold: CaseFold::FOLD,
         images: Default::default(),
+        templates: Default::default(),
     };
     (inputs, root_path, child_path, loose_path)
 }

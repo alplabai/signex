@@ -1,0 +1,65 @@
+//! #3665: Run ERC measures each sheet's layout with the helper
+//! `signex-batch erc` calls, and the app's frame templates give the same
+//! frame as the batch run's for the templates both can read.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use signex_output::template::{FrameSet, Template, TemplateId};
+use signex_types::schematic::{Aabb, Label, LabelType, Point, SchematicSheet};
+use uuid::Uuid;
+
+use super::erc_layouts;
+use crate::app::sheet_templates::{TemplateOrigin, TemplateSet, UserTemplate};
+
+/// A project template with a 40 mm margin.
+fn wide() -> Template {
+    let mut wide = Template::standard();
+    wide.id = TemplateId::from("acme_wide");
+    wide.frame.border_margin_mm = 40.0;
+    wide
+}
+
+/// An A4 sheet naming `template`, with one net label.
+fn sheet(template: Option<&str>) -> SchematicSheet {
+    SchematicSheet {
+        paper_size: "A4".into(),
+        page_template: template.map(str::to_string),
+        labels: vec![Label::with_id(
+            Uuid::from_u128(0x3665_0100),
+            "SDA",
+            Point::new(60.0, 40.0),
+            LabelType::Net,
+        )],
+        ..SchematicSheet::default()
+    }
+}
+
+#[test]
+fn the_app_and_the_batch_run_measure_the_same_layout() {
+    let app_templates = TemplateSet::new(vec![UserTemplate {
+        origin: TemplateOrigin::Project,
+        file: PathBuf::from("/p/templates/frames/acme_wide.snxsht"),
+        template: wide(),
+    }]);
+    let mut batch_templates = FrameSet::default();
+    batch_templates.add(wide()).expect("a new id");
+    let sheets: HashMap<PathBuf, SchematicSheet> = [
+        ("/p/plain.snxsch", None),
+        ("/p/wide.snxsch", Some("acme_wide")),
+        ("/p/a3.snxsch", Some("iso_a3_landscape")),
+        ("/p/unknown.snxsch", Some("no_such_template")),
+    ]
+    .into_iter()
+    .map(|(path, template)| (PathBuf::from(path), sheet(template)))
+    .collect();
+
+    let app = erc_layouts(&sheets, &app_templates);
+    let batch = signex_output::erc_layout::sheet_layouts(&sheets, &batch_templates);
+
+    assert_eq!(app, batch);
+    let wide = &app[&PathBuf::from("/p/wide.snxsch")];
+    assert_eq!(wide.inner_border, Some(Aabb::new(40.0, 40.0, 257.0, 170.0)));
+    assert_eq!(wide.text_boxes.len(), 1, "the label's box");
+    assert_eq!(app[&PathBuf::from("/p/plain.snxsch")].inner_border, None);
+}
