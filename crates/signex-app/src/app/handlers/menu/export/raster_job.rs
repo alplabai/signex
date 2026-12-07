@@ -473,6 +473,12 @@ mod tests {
     fn a_layout_printing_an_unfinished_note_warns_once() {
         let words = preview_line(&app_with_preview_at(0), 2);
         let words = words.as_str();
+        assert_eq!(
+            words,
+            "Print Preview: 2 rich text notes are shown as their source because they did not \
+             finish compiling",
+            "the en-US wording"
+        );
         let before = lines_saying(words);
         let quiet = lines_said_by_a_layout(0);
         assert_eq!(
