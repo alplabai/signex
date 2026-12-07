@@ -1,0 +1,236 @@
+//! #1304 U7: the files the GUI's export handlers write and the files
+//! `signex-batch` writes are the same bytes, for the BOM (csv, html, xlsx),
+//! the netlist (`.net` and listing) and the PDF, over the three parity
+//! fixtures in `crates/signex-batch/tests/fixtures` (flat; hierarchical with a
+//! sheet placed twice; one with the variant `Lite`).
+//!
+//! The tests live here, not in signex-batch, because the GUI side needs the
+//! app's `DocumentState` and its handlers, and signex-batch must never depend
+//! on signex-app. The batch library is a dev-dependency of signex-app, which
+//! `scripts/check_arch_guard.sh` allows (dev-dependencies are exempt). Nothing
+//! in the app was made `pub` for this: the tests sit under `export`, so the
+//! private scope builder is in reach.
+//!
+//! Where the CLI deliberately differs from the GUI, the GUI side is set to the
+//! CLI's inputs so the comparison is of the shared code:
+//! - the date and time: the GUI prints its local clock, the CLI UTC. Both are
+//!   pinned to noon on [`DAY`] (local noon on one side, noon UTC on the other),
+//!   which prints the same date and `12:00` in every zone;
+//! - the library columns of the BOM (price, lifecycle, library name) and the
+//!   parts a board leaves out come from open libraries and the open board; the
+//!   CLI leaves them blank until #3639, and a fresh app holds none;
+//! - the PDF palette is the default theme's, not the Preferences pick, and
+//!   "Cross out not-fitted parts" is on, the writer's default;
+//! - the PDF quality is Medium, 300 dpi, the dialog's default: the GUI side
+//!   sets it as the Export button does (the writer's own default is 96 dpi);
+//! - the GUI writes `.net` only: the listing is compared on the handler's
+//!   scope (see `gui::netlist_listing`);
+//! - the xlsx writer stamps the wall clock into `docProps/core.xml`, so the
+//!   workbooks are compared part by part with exactly the `created` and
+//!   `modified` stamps blanked. A PDF carries no date of its own, so it is
+//!   compared as it is.
+//!
+//! Not covered, because the fixtures use none: rich notes, timing diagrams,
+//! placed images, net classes, and frame templates outside the built-ins.
+
+use std::io::Read;
+use std::path::PathBuf;
+
+use signex_batch::{BomFormat, NetlistFormat};
+
+mod cli;
+mod gui;
+
+/// The day both clocks are pinned to.
+const DAY: (i32, u32, u32) = (2026, 11, 27);
+
+macro_rules! fixture_file {
+    ($relative:literal) => {
+        &include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../signex-batch/tests/fixtures/",
+            $relative
+        ))[..]
+    };
+}
+
+/// A parity fixture project.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Fixture {
+    Flat,
+    Hier,
+    Variant,
+}
+
+impl Fixture {
+    /// The folder both sides hold the project in.
+    pub(super) const DIR: &'static str = "/work/p";
+
+    const ALL: [Self; 3] = [Self::Flat, Self::Hier, Self::Variant];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Flat => "flat",
+            Self::Hier => "hier",
+            Self::Variant => "variant",
+        }
+    }
+
+    pub(super) fn project_path(self) -> PathBuf {
+        PathBuf::from(Self::DIR).join(format!("{}.snxprj", self.name()))
+    }
+
+    /// File name and bytes, the project file first.
+    pub(super) fn files(self) -> Vec<(&'static str, &'static [u8])> {
+        match self {
+            Self::Flat => vec![
+                ("flat.snxprj", fixture_file!("flat/flat.snxprj")),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+            ],
+            Self::Hier => vec![
+                ("hier.snxprj", fixture_file!("hier/hier.snxprj")),
+                ("top.snxsch", fixture_file!("hier/top.snxsch")),
+                ("stage.snxsch", fixture_file!("hier/stage.snxsch")),
+            ],
+            Self::Variant => vec![
+                ("variant.snxprj", fixture_file!("variant/variant.snxprj")),
+                ("main.snxsch", fixture_file!("variant/main.snxsch")),
+            ],
+        }
+    }
+
+    /// The variants the export is run with: Base, and the project's own.
+    fn variants(self) -> Vec<Option<&'static str>> {
+        match self {
+            Self::Variant => vec![None, Some("Lite")],
+            Self::Flat | Self::Hier => vec![None],
+        }
+    }
+}
+
+/// An xlsx workbook as its parts, name and text, in file order, with the
+/// `created` and `modified` stamps of `docProps/core.xml` blanked.
+fn workbook_parts(bytes: &[u8]) -> Vec<(String, String)> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a workbook zip");
+    let mut parts = Vec::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).expect("a workbook part");
+        let name = entry.name().to_string();
+        let mut raw = Vec::new();
+        entry.read_to_end(&mut raw).expect("the part reads");
+        let mut text = String::from_utf8_lossy(&raw).into_owned();
+        if name == "docProps/core.xml" {
+            for tag in ["dcterms:created", "dcterms:modified"] {
+                text = blank_element(&text, tag);
+            }
+        }
+        parts.push((name, text));
+    }
+    parts
+}
+
+/// `xml` with the text inside the first `<tag ..>..</tag>` removed.
+fn blank_element(xml: &str, tag: &str) -> String {
+    let close = format!("</{tag}>");
+    let found = xml.find(&format!("<{tag}")).and_then(|start| {
+        let body = start + xml[start..].find('>')? + 1;
+        let end = body + xml[body..].find(&close)?;
+        Some((body, end))
+    });
+    match found {
+        Some((body, end)) => format!("{}{}", &xml[..body], &xml[end..]),
+        None => xml.to_string(),
+    }
+}
+
+fn label(fixture: Fixture, variant: Option<&str>) -> String {
+    format!("{fixture:?} / {}", variant.unwrap_or("Base"))
+}
+
+#[test]
+fn the_bom_is_the_same_file_as_csv_html_and_xlsx() {
+    let formats = [
+        (BomFormat::Csv, "csv"),
+        (BomFormat::Html, "html"),
+        (BomFormat::Xlsx, "xlsx"),
+    ];
+    for fixture in Fixture::ALL {
+        for variant in fixture.variants() {
+            for (format, extension) in formats {
+                let what = format!("{} as {extension}", label(fixture, variant));
+                let mut app = gui::open(fixture);
+                let from_gui = gui::bom(&mut app, variant, extension);
+                let from_cli = cli::bom(fixture, variant, format, &format!("bom.{extension}"));
+                assert!(!from_gui.is_empty(), "{what}: the GUI wrote nothing");
+                if extension == "xlsx" {
+                    let parts = workbook_parts(&from_gui);
+                    assert!(
+                        parts
+                            .iter()
+                            .any(|(name, _)| name == "xl/worksheets/sheet1.xml"),
+                        "{what}: not a workbook"
+                    );
+                    assert_eq!(parts, workbook_parts(&from_cli), "{what}");
+                } else {
+                    assert_eq!(from_gui, from_cli, "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_variant_changes_the_bom_on_both_sides() {
+    let mut base = gui::open(Fixture::Variant);
+    let mut lite = gui::open(Fixture::Variant);
+    assert_ne!(
+        gui::bom(&mut base, None, "csv"),
+        gui::bom(&mut lite, Some("Lite"), "csv"),
+        "the variant fixture's two BOMs differ, or the parity above proves nothing"
+    );
+}
+
+#[test]
+fn the_netlist_is_the_same_file_as_net_and_listing() {
+    for fixture in Fixture::ALL {
+        let mut app = gui::open(fixture);
+        let net = gui::netlist_net(&mut app);
+        let listing = gui::netlist_listing(&mut app);
+        assert_ne!(net, listing, "{fixture:?}: the two formats differ");
+        assert_eq!(
+            net,
+            cli::netlist(fixture, NetlistFormat::Net, "out.net"),
+            "{fixture:?} as net"
+        );
+        assert_eq!(
+            listing,
+            cli::netlist(fixture, NetlistFormat::Listing, "out.txt"),
+            "{fixture:?} as listing"
+        );
+    }
+}
+
+#[test]
+fn the_pdf_is_the_same_file() {
+    for fixture in Fixture::ALL {
+        for variant in fixture.variants() {
+            let what = label(fixture, variant);
+            let mut app = gui::open(fixture);
+            let from_gui = gui::pdf(&mut app, variant);
+            let from_cli = cli::pdf(fixture, variant);
+            assert!(from_gui.starts_with(b"%PDF-"), "{what}: not a PDF");
+            assert_eq!(from_gui, from_cli, "{what}");
+        }
+    }
+}
+
+#[test]
+fn a_variant_changes_the_pdf_on_both_sides() {
+    let base = gui::pdf(&mut gui::open(Fixture::Variant), None);
+    let lite = gui::pdf(&mut gui::open(Fixture::Variant), Some("Lite"));
+    assert_ne!(base, lite, "the variant fixture's two PDFs differ");
+    assert_ne!(
+        cli::pdf(Fixture::Variant, None),
+        cli::pdf(Fixture::Variant, Some("Lite"))
+    );
+}

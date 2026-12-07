@@ -6578,6 +6578,7 @@ dependencies = [
  "sha2 0.10.9",
  "signex-app",
  "signex-bake",
+ "signex-batch",
  "signex-cell-runtime",
  "signex-commands",
  "signex-drc",

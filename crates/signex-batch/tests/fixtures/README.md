@@ -203,8 +203,16 @@ pinned here (see "Not verified").
 `flat`, `variant`, `erc_error`, `erc_waived`: 1 page. `hier`: 3 pages in hierarchy
 order, `top`, then `stage` as StageA, then `stage` as StageB (a sheet reached N
 times prints N page copies, `docs/HIERARCHY.md`). Title blocks carry a fixed
-date (`2026-01-01`); the PDF's own creation timestamp still has to be fixed by
-the test before two files are compared.
+date (`2026-01-01`). The PDF writer puts no date of its own in the file, so two
+runs with the same clock give the same bytes and need no normalising. The
+xlsx BOM does carry one (`created` and `modified` in `docProps/core.xml`);
+the parity tests blank exactly those two before they compare.
+
+## Where the tests are
+
+- Parity (GUI export handlers against the batch library, byte for byte):
+  `crates/signex-app/src/app/handlers/menu/export/tests/batch_parity/`.
+- Exit codes of the built binary: `crates/signex-batch/tests/exit_codes.rs`.
 
 ## Not verified
 
