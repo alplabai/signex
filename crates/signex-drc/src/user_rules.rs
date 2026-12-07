@@ -55,7 +55,8 @@ impl CopperObject {
     /// The kind of `item`; `None` for a footprint, a drawn area, a string,
     /// a drawing or a dimension, which no object rule names. A copper arc is
     /// measured as a track and a free pad as a pad (#2373); a string or
-    /// drawing on copper (#2883) by the rules that name no object kind.
+    /// drawing on copper (#2883) or a footprint's copper drawing (#2912) by
+    /// the rules that name no object kind.
     pub fn of(item: &ItemRef) -> Option<CopperObject> {
         match item {
             ItemRef::Track(_) | ItemRef::Arc(_) => Some(CopperObject::Track),
@@ -67,6 +68,7 @@ impl CopperObject {
             | ItemRef::Dimension(_)
             | ItemRef::Graphic { .. }
             | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. }
             | ItemRef::Room(_) => None,
         }
     }

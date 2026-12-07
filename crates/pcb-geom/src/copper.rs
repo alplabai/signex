@@ -12,6 +12,7 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use crate::drawn_copper::{board_graphic_copper, board_text_copper, drawn_copper};
 use crate::drill_slot::pad_hole_shape;
+use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape, via_shape};
 use crate::pick_filter::PickKind;
@@ -48,13 +49,16 @@ impl Nets {
     }
 }
 
-/// The copper of a numbered net: what the ratsnest connects.
+/// The copper of a numbered net: what the ratsnest connects. A footprint's
+/// copper drawing that touches one of its own pads is copper of that pad's
+/// net (#2912).
 pub fn collect_copper(board: &PcbBoard) -> Vec<CopperItem> {
     board_copper(board, Nets::Numbered)
 }
 
 /// The copper of no net (#2515): pads, free pads, tracks, copper arcs and
-/// vias of net 0, then every drawing and string on copper
+/// vias of net 0, the footprint copper drawings that touch no pad of a net
+/// (#2912), then every board drawing and string on copper
 /// ([`drawn_copper`]). Copper of no net never makes a connection, so the
 /// ratsnest does not read this list; the design rule check measures it
 /// against every net's copper and the board edge, and the router keeps
@@ -155,6 +159,13 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             push_pieces(&mut nodes, (item, net, layers), pieces, Some(center));
         }
     }
+    // A footprint's own drawings on copper (#2912), each of the net of the
+    // first of its pads it touches.
+    nodes.extend(
+        footprint_drawn_copper(board)
+            .into_iter()
+            .filter(|drawn| nets.takes(drawn.net)),
+    );
     for segment in &board.segments {
         let layers = layer_mask(std::iter::once(segment.layer.as_str()));
         if !nets.takes(segment.net) || layers == 0 {
@@ -436,8 +447,8 @@ pub fn copper_layers(mask: u32) -> Vec<CopperLayer> {
 /// The net of the netted copper under `at` on any copper layer in `layers`
 /// (a [`layer_bit`] mask): the net a new track or via there joins. `None`
 /// over bare board or copper of no net. Where copper of two nets overlaps,
-/// the first one listed by [`collect_copper`] wins: pads, then tracks, then
-/// vias.
+/// the first one listed by [`collect_copper`] wins: pads, then footprint
+/// copper drawings (#2912), then tracks, then vias.
 pub fn net_at(board: &PcbBoard, at: PointNm, layers: u32) -> Option<u32> {
     collect_copper(board)
         .into_iter()

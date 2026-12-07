@@ -277,7 +277,9 @@ fn rule_source(rules: &DrcRules, v: &Violation) -> Option<&'static str> {
 }
 
 /// An item's id: its uuid, or `<footprint>/<pad>` for a pad (a pad's own
-/// uuid repeats across placements of one footprint).
+/// uuid repeats across placements of one footprint), and
+/// `<footprint>/graphic/<n>` for a footprint's copper drawing (#2912), its
+/// n-th drawing counted from 0.
 pub fn item_id(item: &ItemRef) -> String {
     match item {
         ItemRef::Pad { footprint, pad } => format!("{footprint}/{pad}"),
@@ -292,6 +294,7 @@ pub fn item_id(item: &ItemRef) -> String {
         | ItemRef::Graphic { graphic: id, .. }
         | ItemRef::Room(id) => id.to_string(),
         ItemRef::FootprintText { footprint, field } => format!("{footprint}/{}", field.id()),
+        ItemRef::FootprintGraphic { footprint, index } => format!("{footprint}/graphic/{index}"),
     }
 }
 
@@ -308,6 +311,7 @@ pub(crate) fn item_label(item: &ItemRef) -> String {
         ItemRef::Graphic { .. } => "drawing",
         ItemRef::FootprintText { .. } => "text",
         ItemRef::Room(_) => "room",
+        ItemRef::FootprintGraphic { .. } => "footprint drawing",
     };
     format!("{kind} {}", item_id(item))
 }

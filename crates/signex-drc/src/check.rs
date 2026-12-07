@@ -80,23 +80,23 @@ fn net_tie_footprints(board: &PcbBoard) -> HashSet<Uuid> {
         .collect()
 }
 
-/// Whether `a` and `b` are two pads of one net tie: the copper bridge the
-/// tie is, an intended short, never a short or a clearance finding (#1277).
-/// A tie's pad against any other copper is checked as every pad is.
+/// Whether `a` and `b` are two pieces of one net tie's own copper, its pads
+/// and its copper drawings (#2912): the copper bridge the tie is, an
+/// intended short, never a short or a clearance finding (#1277). A tie's
+/// copper against any other copper is checked as every pad is.
 fn is_tie_bridge(a: ItemRef, b: ItemRef, ties: &HashSet<Uuid>) -> bool {
-    match (a, b) {
-        (ItemRef::Pad { footprint: fa, .. }, ItemRef::Pad { footprint: fb, .. }) => {
-            fa == fb && ties.contains(&fa)
-        }
+    match (a.owner_footprint(), b.owner_footprint()) {
+        (Some(fa), Some(fb)) => fa == fb && ties.contains(&fa),
         _ => false,
     }
 }
 
 /// Shorts and clearance violations between copper of different nets:
 /// between the netted `items`, and between each piece of `no_net` copper
-/// (pads, tracks, arcs and vias of net 0, drawings and strings on copper;
-/// #2883, #2515) and the netted items. Two pieces of no net are never a
-/// pair, and neither are two pads of one net tie in `ties`.
+/// (pads, tracks, arcs and vias of net 0, drawings and strings on copper,
+/// footprint copper drawings that touch no pad of a net; #2883, #2515,
+/// #2912) and the netted items. Two pieces of no net are never a pair, and
+/// neither are two pieces of one net tie's own copper in `ties`.
 fn copper_pairs(
     items: &[CopperItem],
     no_net: &[CopperItem],
