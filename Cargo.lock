@@ -6592,6 +6592,7 @@ dependencies = [
  "signex-history",
  "signex-i18n",
  "signex-i18n-ids",
+ "signex-io",
  "signex-io-fs",
  "signex-library",
  "signex-net",
@@ -6847,6 +6848,13 @@ dependencies = [
 [[package]]
 name = "signex-i18n-ids"
 version = "26.11.1"
+
+[[package]]
+name = "signex-io"
+version = "26.11.1"
+dependencies = [
+ "sha2 0.10.9",
+]
 
 [[package]]
 name = "signex-io-fs"

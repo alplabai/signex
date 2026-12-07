@@ -208,13 +208,15 @@ jobs:
 
       # The core a browser viewer needs must compile for wasm32 (#2431, draft
       # ADR-0007 D7). uuid takes its `js` feature on wasm32 only, through
-      # signex-types; `--locked` keeps Cargo.lock as it is.
+      # signex-types; `--locked` keeps Cargo.lock as it is. signex-io, the IO
+      # contract crate, must stay buildable there too (ADR-0006, IO-1).
       - name: Check the viewer core for wasm32
         if: runner.os == 'Linux'
         run: >-
           cargo check --locked --target wasm32-unknown-unknown
           -p signex-types -p signex-net -p pcb-geom -p signex-sketch
           -p signex-bom -p signex-output -p signex-gfx -p signex-renderer
+          -p signex-io
 
       # No `-W clippy::all`. `clippy::all` is already the default lint set, so
       # the flag bought nothing — but a *group-level* `-W` sets every lint in
@@ -1002,6 +1004,12 @@ jobs:
       - name: Architecture guard controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_arch_guard.sh
+
+      # ADR-0006 "Crates of the IO path": signex-io depends on serde and
+      # sha2 only; any other normal dependency fails.
+      - name: IO contract dependencies
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_io_contract_deps.sh
 
       # ADR-0006 (#2326): app/core/ names no crate:: path outside the core,
       # no iced, tokio, blocking helpers or std::fs/thread/process. Rules
