@@ -182,7 +182,7 @@ An item id is a number written as text, one above the highest in use.
 | `project_save_checklist_template` | `document`, `name` | `name`, `template` (`user:<name>`), `templates` (the saved ones) |
 | `project_export_checklist_csv` | `document`, `path`, `overwrite` | `path`, `rows`, once the file is written |
 | `project_checklist_link_choices` | `document` | `choices`: each `group` (`check`, `requirement`, `part`, `net`, `sheet`, `board`) and `link` (the text `project_set_checklist_item` takes) |
-| `project_open_checklist_link` | `document`, `item` | `item`, `link`, `opens` (`requirements`, `erc`, `drc`, `parameters`, `sheet`, `board`, `not_found`), and `document` and `object` for a sheet |
+| `project_open_checklist_link` | `document`, `item` | `item`, `link`, `opens` (`requirements`, `erc`, `drc`, `parameters`, `sheet`, `board`), and `document` and `object` for a sheet; a sheet or board not open yet is answered once its read lands. Refused when the link names nothing in the project's open documents, or when the open or its read fails (#3250) |
 
 `document` names the project or any of its documents. The edits take the same
 path as the tab and refuse with the reason (an unknown item, a blank title, a
