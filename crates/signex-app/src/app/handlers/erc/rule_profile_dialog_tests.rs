@@ -448,6 +448,167 @@ fn the_rule_source_turns_user_default_only_when_the_profile_write_lands() {
     );
 }
 
+/// #3625: before the boot read of `User Default` lands, a window's check
+/// says the profile is not read yet; a hermetic headless run says no profile
+/// was named. Both run the built-in defaults.
+#[test]
+fn the_built_in_defaults_note_tells_a_window_from_a_hermetic_run() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NotRead
+    );
+    let window = app.rule_source_note(false).expect("a note");
+    assert!(window.contains("has not been read yet"), "{window}");
+    assert!(!window.contains("no rule profile was named"), "{window}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Hermetic);
+    let hermetic = app.rule_source_note(false).expect("a note");
+    assert!(hermetic.contains("no rule profile was named"), "{hermetic}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+    assert_eq!(app.rule_source_note(true), None);
+}
+
+/// #3625: a profile a run named with `--rules` is reported by its name; a
+/// project's own rules win and the note says the profile was not used; the
+/// unreadable-project-rules warning names it.
+#[test]
+fn a_profile_the_run_named_is_reported_by_its_name() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    assert_eq!(app.rule_source_note(true), None, "a window says nothing");
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "Quiet".into(),
+            is_user_default: false,
+        });
+    let machine = &app.document_state.machine_rules;
+    assert_eq!(machine.rule_source(false), "named_profile");
+    assert_eq!(machine.rule_source(true), "project");
+    assert_eq!(app.rule_source_note(false), None);
+    let not_used = app.rule_source_note(true).expect("a note");
+    assert!(not_used.contains("\"Quiet\" was not used"), "{not_used}");
+    let unreadable = app.unreadable_rules_note();
+    assert!(unreadable.contains("\"Quiet\""), "{unreadable}");
+    assert!(!unreadable.contains("User Default"), "{unreadable}");
+
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Named {
+            name: "User Default".into(),
+            is_user_default: true,
+        });
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// #3625: the line about entries from a newer Signex names the profile that
+/// was read, `User Default` or the one a run named with `--rules`.
+#[test]
+fn the_newer_entries_line_names_the_profile_read() {
+    let _ = crate::diagnostics::init_logging();
+    let mut app = no_project();
+    let mut profile = signex_types::project::RuleProfile::new(
+        "Quiet",
+        "1",
+        signex_types::project::ErcRules::default(),
+    );
+    profile
+        .erc
+        .severity
+        .insert("rule_from_a_newer_build".into(), "off".into());
+    let since = crate::diagnostics::newest_entry_id();
+
+    let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
+
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| Some(e.id) > since && e.message.contains("entries from a newer Signex"))
+        .map(|e| e.message.clone())
+        .collect();
+    // Concurrent tests may log their own profile's line; this one's is there.
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("The Quiet rule profile holds 1 ")),
+        "{said:?}"
+    );
+}
+
+/// #3625: the warning about a project's unreadable rule set names the rules
+/// that ran instead, by where the machine's rules came from.
+#[test]
+fn the_unreadable_project_rules_note_names_the_rules_that_ran() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    let cases = [
+        (
+            MachineRulesOrigin::UserDefault,
+            "(the User Default profile)",
+        ),
+        (
+            MachineRulesOrigin::Named {
+                name: "Quiet".into(),
+                is_user_default: false,
+            },
+            "\"Quiet\" that --rules names",
+        ),
+        (
+            MachineRulesOrigin::Hermetic,
+            "built-in defaults are used (no rule profile was named",
+        ),
+        (MachineRulesOrigin::NotRead, "built-in defaults are used."),
+        (MachineRulesOrigin::NoProfile, "built-in defaults are used."),
+        (
+            MachineRulesOrigin::NoConfigFolder,
+            "built-in defaults are used.",
+        ),
+        (
+            MachineRulesOrigin::Unreadable("bad".into()),
+            "built-in defaults are used.",
+        ),
+    ];
+    for (origin, says) in cases {
+        app.document_state.set_machine_rules_origin(origin.clone());
+        let note = app.unreadable_rules_note();
+        assert!(note.contains("cannot be read by this version"), "{note}");
+        assert!(note.contains(says), "{origin:?}: {note}");
+        let user_default = matches!(origin, MachineRulesOrigin::UserDefault);
+        assert_eq!(
+            note.contains("User Default"),
+            user_default,
+            "{origin:?}: {note}"
+        );
+    }
+}
+
+/// #3625: with no config folder there is no profile to read later, so the
+/// note says so, and the boot read's "no file" answer does not change it.
+#[test]
+fn with_no_config_folder_the_note_promises_no_later_read() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoConfigFolder);
+    let _ = app.handle_user_default_loaded(&Ok(None));
+    assert_eq!(
+        app.document_state.machine_rules.origin,
+        MachineRulesOrigin::NoConfigFolder
+    );
+    let note = app.rule_source_note(false).expect("a note");
+    assert!(note.contains("no config folder"), "{note}");
+    assert!(!note.contains("not been read yet"), "{note}");
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+}
+
 #[test]
 fn the_migration_is_followed_by_loading_the_user_default() {
     let mut app = no_project();

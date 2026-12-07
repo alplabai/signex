@@ -250,3 +250,33 @@ fn store_is_refused_when_the_project_holds_an_unreadable_rule_set() {
     assert!(rules(&app).is_none(), "the newer set is not replaced");
     assert!(app.document_state.projects[0].data.has_unreadable_rules());
 }
+
+/// #3625: Run ERC's Messages warning about a project's unreadable rule set
+/// names the rules used instead, in the words `check_erc` uses: the built-in
+/// defaults for a window without a `User Default` profile.
+#[test]
+fn run_erc_names_the_rules_used_for_an_unreadable_project_rule_set() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _) = app_with_sheet();
+    let project = &mut app.document_state.projects[0].data;
+    project.rules = None;
+    project.unknown = serde_json::from_value(serde_json::json!({
+        "rules": {"schema": 99, "erc": {}}
+    }))
+    .expect("unknown keys");
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+    let since = crate::diagnostics::newest_entry_id();
+
+    app.run_erc_blocking();
+
+    // Concurrent tests may log their own origin's line; this run's is there.
+    let note = app.unreadable_rules_note();
+    let said = crate::diagnostics::recent_entries()
+        .iter()
+        .any(|e| Some(e.id) > since && e.message == note);
+    assert!(said, "Run ERC said: {note}");
+    assert!(note.contains("built-in defaults are used"), "{note}");
+    assert!(!note.contains("User Default"), "{note}");
+}

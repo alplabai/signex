@@ -149,6 +149,13 @@ pub fn run(
                         .into(),
                 );
             }
+            if options.rules.is_some() {
+                return Err(
+                    "--rules applies to a headless run; a running Signex checks with \
+                            its own rules"
+                        .into(),
+                );
+            }
             // The app writes the access and edit journals; `Attached` names
             // this program, its rights and the policy's mode to it so they
             // are recorded there.
@@ -187,8 +194,15 @@ fn run_headless(
     // Library servers are trusted only by `--trust-origin`: the throwaway
     // root holds those origins and none read from a file or the user's own.
     signex_app::headless::trust_library_origins(&options.trust_origins)?;
+    // #3625: the one profile `--rules` names, read once before the run boots;
+    // a name that does not read refuses the whole run.
+    let rules = options
+        .rules
+        .as_deref()
+        .map(signex_app::headless::read_run_rule_profile)
+        .transpose()?;
 
-    let mut session = Session::start(project, policy, run_id.clone())?;
+    let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref())?;
     if let Some(path) = user_shortcuts {
         session.edit_user_shortcuts_at(path);
     }
