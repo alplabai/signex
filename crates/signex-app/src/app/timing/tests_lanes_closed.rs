@@ -1,7 +1,7 @@
 //! #3626: the lane scope reads the nets of the project's closed sheets, as
 //! ERC does. The read runs in a task, never in `update`; while it is
-//! pending no binding flips; a save of a read sheet sends it back to be
-//! read. Fixture: `tests_lanes_scope` (`top` holds the diagram, lane CS
+//! pending no binding flips; a save of a read sheet, or a change on disk
+//! the poll sees, sends it back to be read. Fixture: `tests_lanes_scope` (`top` holds the diagram, lane CS
 //! bound to SPI_CS, a net only `child` names). Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
 
@@ -15,6 +15,7 @@ use signex_net::LaneHow;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::SchematicSheet;
 
+use super::TimingMsg;
 use super::tests_lanes_scope::{Scope, binding, how_and_net, scope_with, settle, write};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::tests::sheet_with_net;
@@ -166,6 +167,34 @@ fn a_save_sends_a_closed_sheet_back_to_be_read() {
     assert!(sel["not_checked"].is_string(), "not checked yet: {sel}");
 
     settle(&mut s.app, read);
+    assert_eq!(s.query()["closed_project_sheets"], 0);
+    let sel = s.lane("SEL");
+    assert_eq!(how_and_net(&sel), ("bound".into(), json!("SPI_MISO")));
+    assert!(sel["not_checked"].is_null(), "checked: {sel}");
+}
+
+/// A closed sheet written on disk after its read is read again once the
+/// disk poll sees its stamp change. The stat runs in the task the tick
+/// returns, never in `update`.
+#[test]
+fn a_closed_sheet_changed_on_disk_is_read_again() {
+    let mut s = scope_with(vec![binding(1, "SEL", "SPI_MISO")]);
+    s.close_child();
+    let sel = s.lane("SEL");
+    assert_eq!(how_and_net(&sel), ("none".into(), Value::Null), "{sel}");
+
+    let dir = s.child.parent().expect("dir").to_path_buf();
+    let child = sheet_with_net("R2", "SPI_MISO", &[]);
+    write(&dir, "child.snxsch", child);
+    let poll = s.app.update(TimingMsg::ClosedNetsPollTicked.into());
+    let sel = s.lane("SEL");
+    assert_eq!(
+        how_and_net(&sel),
+        ("none".into(), Value::Null),
+        "not statted in update: {sel}"
+    );
+
+    settle(&mut s.app, poll);
     assert_eq!(s.query()["closed_project_sheets"], 0);
     let sel = s.lane("SEL");
     assert_eq!(how_and_net(&sel), ("bound".into(), json!("SPI_MISO")));
