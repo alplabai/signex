@@ -7,7 +7,9 @@
 //! No IO: the caller reads the path this returns, or says why it did not.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+use signex_types::lexical_path::lexically_normalize;
 
 use super::{ChildReferenceRefusal, resolve_child_reference};
 
@@ -61,7 +63,8 @@ impl fmt::Display for DeclaredPageRefusal {
 ///
 /// Entries such as `sub/x.snxsch` and `sub/../x.snxsch` resolve; `../x.snxsch`
 /// and any absolute entry (`/x.snxsch`, `\x`, `C:\x`) are refused. An empty
-/// `project_dir` refuses everything, as for a child reference.
+/// `project_dir` (a project file with no folder part) is the working folder:
+/// a relative entry that does not climb resolves to itself.
 pub fn resolve_declared_page(
     project_dir: &Path,
     entry: &str,
@@ -74,6 +77,17 @@ pub fn resolve_declared_page(
     };
     if is_absolute_entry(trimmed) {
         return Err(refuse(DeclaredPageRefusalKind::Absolute));
+    }
+    if project_dir.as_os_str().is_empty() {
+        // A project file with no folder part sits in the working folder, so a
+        // page is confined by having nothing to climb out through.
+        let page = lexically_normalize(Path::new(trimmed));
+        let climbs = matches!(page.components().next(), Some(Component::ParentDir));
+        return match (trimmed.is_empty(), climbs || page.as_os_str().is_empty()) {
+            (true, _) => Err(refuse(DeclaredPageRefusalKind::Blank)),
+            (_, true) => Err(refuse(DeclaredPageRefusalKind::Escapes)),
+            _ => Ok(page),
+        };
     }
     resolve_child_reference(project_dir, trimmed).map_err(|refusal| match refusal {
         ChildReferenceRefusal::Empty => refuse(DeclaredPageRefusalKind::Blank),

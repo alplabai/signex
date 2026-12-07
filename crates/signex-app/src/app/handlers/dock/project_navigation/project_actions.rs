@@ -38,8 +38,11 @@ impl Signex {
             .get(self.document_state.active_tab)
             .map(|t| t.project_id == Some(project_id))
             .unwrap_or(false);
-        let open_task = if !active_belongs && let Some(root) = schematic_root {
-            let path = project_dir.join(&root);
+        // A root outside the project folder is not opened (#3638).
+        let open_task = if !active_belongs
+            && let Some(root) = schematic_root
+            && let Some(path) = crate::app::declared_pages::declared_page_path(&project_dir, &root)
+        {
             if path.exists() {
                 self.handle_document_file_opened(Some(path))
             } else {

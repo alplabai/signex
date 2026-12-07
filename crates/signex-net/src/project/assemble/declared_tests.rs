@@ -50,16 +50,30 @@ fn a_nested_page_resolves() {
 }
 
 #[test]
-fn a_blank_entry_and_an_empty_project_folder_are_refused() {
+fn a_blank_entry_is_refused() {
     assert_eq!(
         resolve_declared_page(Path::new("/p"), "  "),
         Err(refusal("", DeclaredPageRefusalKind::Blank))
     );
+}
+
+#[test]
+fn a_project_with_no_folder_part_confines_pages_to_the_working_folder() {
+    let none = Path::new("");
     assert_eq!(
-        resolve_declared_page(Path::new(""), "a.snxsch")
-            .unwrap_err()
-            .kind,
-        DeclaredPageRefusalKind::Escapes
+        resolve_declared_page(none, "a.snxsch"),
+        Ok(PathBuf::from("a.snxsch"))
+    );
+    assert_eq!(
+        resolve_declared_page(none, "sub/../a.snxsch"),
+        Ok(PathBuf::from("a.snxsch"))
+    );
+    for entry in ["../a.snxsch", "sub/../../a.snxsch", "/a.snxsch"] {
+        assert!(resolve_declared_page(none, entry).is_err(), "{entry}");
+    }
+    assert_eq!(
+        resolve_declared_page(none, " ").unwrap_err().kind,
+        DeclaredPageRefusalKind::Blank
     );
 }
 

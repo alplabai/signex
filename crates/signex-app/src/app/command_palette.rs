@@ -487,7 +487,7 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
 
     // 3. Files — every sheet, library, and PCB across loaded projects.
     for project in &app.document_state.projects {
-        let project_dir = std::path::Path::new(&project.data.dir);
+        let project_dir = project.dir();
         // A page outside the project folder is not offered (#3638).
         if let Some(root) = &project.data.schematic_root
             && let Some(abs) = declared_page_path(project_dir, root)
