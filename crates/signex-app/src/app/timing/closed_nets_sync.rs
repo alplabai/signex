@@ -154,8 +154,9 @@ fn read_task(reads: Vec<(PathBuf, u64)>) -> Task<Message> {
     Task::perform(run_job(move || read_closed_sheets(reads)), landed)
 }
 
-/// What the read of `held` came back as; a worker that failed reports each
-/// sheet unreadable and unstated, so the next poll reads it again.
+/// What the read of `held` came back as. A worker that was cancelled (a
+/// loader's panic is caught per sheet) reports each sheet unreadable and
+/// unstated, so the next poll reads it again.
 fn read_landed(result: Result<Vec<LandedSheet>, String>, held: Vec<(PathBuf, u64)>) -> Message {
     let reads = match result {
         Ok(reads) => reads,
@@ -188,10 +189,12 @@ fn read_closed_sheet(entry: (PathBuf, u64)) -> LandedSheet {
 /// a write after it is seen by the next poll. Blocking.
 fn read_closed_sheet_with((path, token): (PathBuf, u64), load: LoadSheet) -> LandedSheet {
     let stamp = FileStamp::of(&path);
-    let read = match load(&path) {
-        Ok(Some(sheet)) => ClosedSheetRead::of(&sheet),
-        Ok(None) => ClosedSheetRead::Absent,
-        Err(_) => ClosedSheetRead::Unreadable,
+    // A loader that panics leaves the sheet unreadable under the stamp it
+    // saw: the poll reads it again only once the file changes.
+    let read = match std::panic::catch_unwind(|| load(&path)) {
+        Ok(Ok(Some(sheet))) => ClosedSheetRead::of(&sheet),
+        Ok(Ok(None)) => ClosedSheetRead::Absent,
+        Ok(Err(_)) | Err(_) => ClosedSheetRead::Unreadable,
     };
     (path, token, ClosedSheetNets { stamp, read })
 }
