@@ -78,6 +78,34 @@ fn the_owed_compile_runs_when_the_stopped_compiles_thread_ends() {
     );
 }
 
+/// Waiting for a stopped compile's thread holds no runtime thread: the
+/// task driver (a headless run's runtime, as quitting drops the app's)
+/// drops at once while that thread still runs, here for good.
+#[test]
+fn waiting_for_a_stopped_compiles_thread_does_not_hold_the_runtime() {
+    use crate::task_driver::{DriverLimits, TaskDriver};
+    let (overdue, thread_end) = OverdueCompile::watch();
+    let (dropped, driver_gone) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+        let (_generation, landed) = land_stopped(&mut app, id, overdue);
+        let mut driver = TaskDriver::with_limits(DriverLimits {
+            max_duration: std::time::Duration::from_secs(1),
+            ..DriverLimits::default()
+        });
+        let _timed_out = driver.settle(&mut app, landed);
+        drop(driver);
+        let _gone = dropped.send(());
+    });
+    let gone = driver_gone.recv_timeout(std::time::Duration::from_secs(20));
+    drop(thread_end);
+    assert!(
+        gone.is_ok(),
+        "the runtime drops while the stopped compile's thread runs"
+    );
+}
+
 #[test]
 fn a_stopped_compile_whose_thread_ended_does_not_hold_the_next() {
     let dir = tempfile::tempdir().unwrap();
