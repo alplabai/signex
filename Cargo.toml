@@ -9,6 +9,7 @@ members = [
     "crates/signex-app",
     "crates/signex-cli",
     "crates/signex-batch",
+    "crates/signex-io-fs",
     "crates/signex-engine",
     "crates/signex-bom",
     "crates/signex-types",
@@ -156,6 +157,9 @@ signex-gerber = { path = "crates/signex-gerber" }
 signex-notebook = { path = "crates/signex-notebook" }
 signex-wavedrom = { path = "crates/signex-wavedrom" }
 signex-cell-runtime = { path = "crates/signex-cell-runtime" }
+# The file-system adapter (ADR-0006): only a configurator file listed in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-fs = { path = "crates/signex-io-fs" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature
