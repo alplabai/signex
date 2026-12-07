@@ -305,4 +305,21 @@ mod tests {
         assert_eq!(titles, vec!["=HYPERLINK(\"x\")", "@SUM(A1)", "'abc"]);
         assert_eq!(rows[0], vec!["+cmd", "\tx", "-5V"]);
     }
+
+    #[test]
+    fn quote_led_cells_survive_an_export_and_import_exactly() {
+        let mut t = SchTable::new_typed(uuid::Uuid::from_u128(1), Default::default());
+        t.columns[0].title = "'=x".into();
+        t.columns[1].title = "'@home".into();
+        t.columns[2].title = "'-".into();
+        for column in t.columns.iter_mut().skip(3) {
+            column.shown = false;
+        }
+        t.set_cell(0, 0, "'+1".into());
+        t.set_cell(0, 1, "'abc".into());
+        t.set_cell(0, 2, "''=x".into());
+        let (titles, rows) = imported_table(&write_csv(&t)).expect("rows");
+        assert_eq!(titles, vec!["'=x", "'@home", "'-"]);
+        assert_eq!(rows[0], vec!["'+1", "'abc", "''=x"]);
+    }
 }
