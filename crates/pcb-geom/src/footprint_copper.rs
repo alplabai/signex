@@ -52,15 +52,12 @@ pub struct FootprintCopperDrawing {
 
 /// Every drawing of `footprint` on a copper layer that converts to copper,
 /// in the order of its `graphics`. One that does not convert
-/// ([`footprint_graphic_copper`]) is left out whole.
+/// ([`footprint_graphic_copper`]) is left out whole and named by
+/// [`footprint_copper_faults`].
 pub fn footprint_copper_drawings(footprint: &Footprint) -> Vec<FootprintCopperDrawing> {
     let mut out = Vec::new();
-    for (index, graphic) in footprint.graphics.iter().enumerate() {
-        let layers = layer_mask(std::iter::once(graphic.layer.as_str()));
-        if layers == 0 {
-            continue;
-        }
-        let Ok(shapes) = footprint_graphic_copper(footprint, graphic) else {
+    for (index, layers, copper) in on_copper(footprint) {
+        let Ok(shapes) = copper else {
             continue;
         };
         out.push(FootprintCopperDrawing {
@@ -71,6 +68,30 @@ pub fn footprint_copper_drawings(footprint: &Footprint) -> Vec<FootprintCopperDr
         });
     }
     out
+}
+
+/// Every drawing of `footprint` on a copper layer that gives no copper, by
+/// its place in `graphics`, with why: copper the design rule check does not
+/// see and the Gerber leaves out, so both name it.
+pub fn footprint_copper_faults(footprint: &Footprint) -> Vec<(usize, DrawnCopperFault)> {
+    on_copper(footprint)
+        .filter_map(|(index, _, copper)| copper.err().map(|fault| (index, fault)))
+        .collect()
+}
+
+/// Each drawing of `footprint` on a copper layer: its place, its layer mask
+/// and its copper or why it has none.
+fn on_copper(
+    footprint: &Footprint,
+) -> impl Iterator<Item = (usize, u32, Result<Vec<Shape>, DrawnCopperFault>)> + '_ {
+    footprint
+        .graphics
+        .iter()
+        .enumerate()
+        .filter_map(move |(index, graphic)| {
+            let layers = layer_mask(std::iter::once(graphic.layer.as_str()));
+            (layers != 0).then(|| (index, layers, footprint_graphic_copper(footprint, graphic)))
+        })
 }
 
 /// Every footprint's copper drawings as copper items, one per piece, each

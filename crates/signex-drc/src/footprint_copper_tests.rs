@@ -178,3 +178,40 @@ fn a_finding_names_the_drawing_by_its_footprint_and_place() {
         format!("{}/graphic/2", Uuid::from_u128(7))
     );
 }
+
+/// A copper drawing that gives no copper is not checked, so the report
+/// names it by its footprint's designator and its place among the drawings
+/// and is not clean; the drawing that converts is checked as usual.
+#[test]
+fn a_drawing_that_gives_no_copper_is_named_and_the_run_is_not_clean() {
+    let unknown = FpGraphic {
+        graphic_type: "bezier".into(),
+        ..copper("line", (3.0, 3.0), (4.0, 3.0))
+    };
+    let fp = part(
+        1,
+        vec![pad(11, (0.0, 0.0), 1, PadType::Smd, "TopCopper")],
+        vec![copper("line", (0.0, 0.0), (2.0, 0.0)), unknown],
+    );
+    let b = board(vec![fp], vec![], vec![]);
+    let report = run(&b, &DrcRules::new(RULE));
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert!(!report.is_clean());
+    assert_eq!(
+        report.skipped_drawings,
+        [SkippedDrawing {
+            footprint: id(1001),
+            designator: "U1".into(),
+            index: 1,
+            fault: pcb_geom::DrawnCopperFault::UnknownKind,
+        }]
+    );
+    assert_eq!(
+        skipped_drawing_warning(&report.skipped_drawings[0]),
+        format!(
+            "DRC: copper drawing 1 of footprint U1 ({}/graphic/1) was left out of the check: \
+             its kind is not one this build draws",
+            id(1001)
+        )
+    );
+}

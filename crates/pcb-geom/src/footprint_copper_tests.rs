@@ -181,6 +181,10 @@ fn a_copper_text_is_its_glyphs_and_an_unknown_kind_none() {
     );
     let drawings = footprint_copper_drawings(&fp);
     assert_eq!(drawings.iter().map(|d| d.index).collect::<Vec<_>>(), [0]);
+    assert_eq!(
+        footprint_copper_faults(&fp),
+        [(1, crate::DrawnCopperFault::UnknownKind)]
+    );
 }
 
 /// A pour of another net keeps its clearance from a footprint's copper

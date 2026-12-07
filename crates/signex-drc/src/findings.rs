@@ -14,6 +14,7 @@ use signex_types::format::pcb_layer_token;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::PcbLayer;
 
+use crate::drawings::skipped_drawing_warning;
 use crate::waiver::{WaiverState, waiver_json, waiver_key, waiver_state};
 use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
 
@@ -67,6 +68,7 @@ pub fn check_report(
         .chain(rule_warnings(&report.rules))
         .chain(report.skipped_keepouts.iter().map(skipped_keepout_warning))
         .chain(report.skipped.iter().map(skipped_warning))
+        .chain(report.skipped_drawings.iter().map(skipped_drawing_warning))
         .collect();
     let mut rule_set = rule_set;
     rule_set.insert("clearance_nm".into(), json!(report.rules.clearance));

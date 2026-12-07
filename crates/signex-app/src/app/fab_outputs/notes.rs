@@ -102,6 +102,29 @@ pub(crate) fn note_text(note: FabNote, i18n: &I18n) -> Localized {
             number,
             fault,
         } => drawn_copper_text(item, (layer, number), fault, i18n),
+        FabNote::FootprintCopperSkipped {
+            designator,
+            footprint,
+            index,
+            layer,
+            number,
+            fault,
+        } => {
+            let (fault, field, why) = fault_args(fault);
+            let layer = crate::pcb_canvas::layer_style::numbered_copper_name(i18n, layer, number)
+                .into_string();
+            t!(
+                i18n,
+                ids::FAB_OUTPUTS_NOTE_FOOTPRINT_COPPER,
+                "index" => index.to_string(),
+                "designator" => designator,
+                "id" => format!("{footprint}/graphic/{index}"),
+                "layer" => layer,
+                "fault" => fault,
+                "field" => field,
+                "why" => why
+            )
+        }
         FabNote::PocketSkipped { id, fault } => {
             let fault = match fault {
                 PocketFault::NoDepth => "no-depth",
@@ -153,14 +176,7 @@ fn drawn_copper_text(
             id,
         ),
     };
-    let (fault, field, why) = match fault {
-        DrawnCopperFault::UnknownKind => ("unknown-kind", "", String::new()),
-        DrawnCopperFault::MissingPoints => ("missing-points", "", String::new()),
-        DrawnCopperFault::Geometry(GeomError::Unrepresentable(field)) => {
-            ("unrepresentable", field, String::new())
-        }
-        DrawnCopperFault::Geometry(other) => ("other", "", other.to_string()),
-    };
+    let (fault, field, why) = fault_args(fault);
     let layer =
         crate::pcb_canvas::layer_style::numbered_copper_name(i18n, layer, number).into_string();
     t!(
@@ -173,6 +189,18 @@ fn drawn_copper_text(
         "field" => field,
         "why" => why
     )
+}
+
+/// The `fault`, `field` and `why` arguments of a drawn copper note.
+fn fault_args(fault: DrawnCopperFault) -> (&'static str, &'static str, String) {
+    match fault {
+        DrawnCopperFault::UnknownKind => ("unknown-kind", "", String::new()),
+        DrawnCopperFault::MissingPoints => ("missing-points", "", String::new()),
+        DrawnCopperFault::Geometry(GeomError::Unrepresentable(field)) => {
+            ("unrepresentable", field, String::new())
+        }
+        DrawnCopperFault::Geometry(other) => ("other", "", other.to_string()),
+    }
 }
 
 /// What the written drawings or model leave out.
@@ -228,7 +256,7 @@ pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSever
     let mut notes: Vec<(NoteSeverity, Localized)> = written
         .notes
         .iter()
-        .map(|n| (NoteSeverity::Warning, note_text(*n, i18n)))
+        .map(|n| (NoteSeverity::Warning, note_text(n.clone(), i18n)))
         .collect();
     notes.extend(
         written
@@ -249,7 +277,7 @@ pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, boo
         written
             .notes
             .iter()
-            .map(|n| note_text(*n, i18n).into_string()),
+            .map(|n| note_text(n.clone(), i18n).into_string()),
     );
     parts.extend(
         written
