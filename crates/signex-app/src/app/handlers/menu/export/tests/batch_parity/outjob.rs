@@ -148,14 +148,17 @@ fn a_job_run_writes_the_same_files_and_the_same_report_in_the_app_and_the_batch(
             names(&from_app)
         );
     }
+    // Every file is compared before failing, so one run names each file that
+    // differs and its first differing byte (a zip differs whenever a file in
+    // it does).
+    let mut differing = Vec::new();
     for (name, bytes) in &from_app {
         assert!(!bytes.is_empty(), "{name} is empty");
-        assert_eq!(
-            first_difference(bytes, &from_batch[name]),
-            None,
-            "{name}: the first byte that differs"
-        );
+        if let Some(at) = first_difference(bytes, &from_batch[name]) {
+            differing.push(format!("{name} at byte {at}"));
+        }
     }
+    assert!(differing.is_empty(), "files that differ: {differing:?}");
 
     let report: Value = serde_json::from_slice(&outcome.stdout).expect("the report is JSON");
     assert_eq!(
