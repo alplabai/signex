@@ -40,7 +40,7 @@ impl PdfQuality {
     pub fn export_dpi(self) -> f32 {
         match self {
             PdfQuality::Draft72 => 72.0,
-            PdfQuality::Medium300 => 300.0,
+            PdfQuality::Medium300 => signex_output::pdf::MEDIUM_QUALITY_DPI,
             PdfQuality::High600 => 600.0,
         }
     }

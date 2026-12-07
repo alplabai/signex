@@ -28,8 +28,8 @@ impl TemplateSet {
     /// The template `id` names: a user template first (Project, then the
     /// libraries), then a built-in, else [`ResolvedTemplate::Missing`].
     pub fn resolve(&self, id: &str) -> ResolvedTemplate<'_> {
-        if let Some(user) = self.0.iter().find(|user| user.template.id.0 == id) {
-            return ResolvedTemplate::User(&user.template);
+        if let Some(user) = self.user_template(id) {
+            return ResolvedTemplate::User(user);
         }
         match load_builtin(&TemplateId::from(id)) {
             Some(template) => ResolvedTemplate::Builtin(Box::new(template)),
@@ -43,8 +43,15 @@ impl TemplateSet {
     /// not cloned.
     pub fn for_sheet(&self, sheet: &SchematicSheet) -> Cow<'_, Template> {
         let id = sheet.page_template.as_deref();
-        let user = id.and_then(|id| self.0.iter().find(|user| user.template.id.0 == id));
-        sheet_frame(user.map(|user| &user.template), id)
+        sheet_frame(id.and_then(|id| self.user_template(id)), id)
+    }
+
+    /// The user template with this id, the first in Project-then-libraries order.
+    fn user_template(&self, id: &str) -> Option<&Template> {
+        self.0
+            .iter()
+            .find(|user| user.template.id.0 == id)
+            .map(|user| &user.template)
     }
 }
 

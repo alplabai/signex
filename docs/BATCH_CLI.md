@@ -199,8 +199,8 @@ times.
 - **ERC rules.** The project's stored rules, else the built-in defaults, never
   this machine's preferences (see `erc` above).
 - **Missing images.** A placed image whose file is missing is not reported as
-  an ERC finding; the check lives in the app. The PDF names an image it cannot
-  embed on standard error.
+  an ERC finding; the check lives in the app (follow-up: #3641). The PDF names
+  an image it cannot embed on standard error.
 - **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
   layers. Frame templates are the built-in ones and the project's
   `templates/frames`; templates in open libraries are not read.
