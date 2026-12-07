@@ -69,12 +69,14 @@ pub fn lower_sheet_frame(
     resolve: impl Fn(&str) -> String,
 ) -> Vec<FramePrimitive> {
     let mut out = Vec::new();
-    let margin = frame.border_margin_mm.max(0.0);
-    let inner_w = width_mm - 2.0 * margin;
-    let inner_h = height_mm - 2.0 * margin;
-    if inner_w <= 0.0 || inner_h <= 0.0 {
+    let Some(DrawingArea {
+        margin,
+        inner_w,
+        inner_h,
+    }) = DrawingArea::of(width_mm, height_mm, frame)
+    else {
         return out;
-    }
+    };
 
     if frame.show_border {
         out.push(FramePrimitive::Rect {
@@ -96,6 +98,62 @@ pub fn lower_sheet_frame(
     out
 }
 
+/// The sheet inset by the frame's margin, in which the border and the title
+/// block are drawn.
+#[derive(Debug, Clone, Copy)]
+struct DrawingArea {
+    margin: f64,
+    inner_w: f64,
+    inner_h: f64,
+}
+
+impl DrawingArea {
+    /// `None` when the margins leave nothing of a `width_mm` × `height_mm`
+    /// sheet.
+    fn of(width_mm: f64, height_mm: f64, frame: &Frame) -> Option<Self> {
+        let margin = frame.border_margin_mm.max(0.0);
+        let inner_w = width_mm - 2.0 * margin;
+        let inner_h = height_mm - 2.0 * margin;
+        (inner_w > 0.0 && inner_h > 0.0).then_some(Self {
+            margin,
+            inner_w,
+            inner_h,
+        })
+    }
+}
+
+/// Where a title block sits: the drawing area's bottom-right corner, scaled
+/// down to fit a sheet too small for it, never clipped.
+#[derive(Debug, Clone, Copy)]
+struct TitlePlace {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    scale: f64,
+}
+
+impl TitlePlace {
+    /// `None` for a block with no extent.
+    fn of(margin: f64, inner_w: f64, inner_h: f64, block: &TitleBlock) -> Option<Self> {
+        if block.width_mm <= 0.0 || block.height_mm <= 0.0 {
+            return None;
+        }
+        let scale = (inner_w / block.width_mm)
+            .min(inner_h / block.height_mm)
+            .min(1.0);
+        let w = block.width_mm * scale;
+        let h = block.height_mm * scale;
+        Some(Self {
+            x: margin + inner_w - w,
+            y: margin + inner_h - h,
+            w,
+            h,
+            scale,
+        })
+    }
+}
+
 /// Where [`lower_sheet_frame`] draws the drawing border and the title block,
 /// in the same sheet mm: what a layout check reads (#3665).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -115,8 +173,24 @@ pub fn frame_areas(
     frame: &Frame,
     title_block: Option<&TitleBlock>,
 ) -> FrameAreas {
-    let _ = (width_mm, height_mm, frame, title_block);
-    FrameAreas::default()
+    let Some(area) = DrawingArea::of(width_mm, height_mm, frame) else {
+        return FrameAreas::default();
+    };
+    let DrawingArea {
+        margin,
+        inner_w,
+        inner_h,
+    } = area;
+    let inner_border = frame
+        .show_border
+        .then(|| Aabb::new(margin, margin, margin + inner_w, margin + inner_h));
+    let title_block = title_block
+        .and_then(|block| TitlePlace::of(margin, inner_w, inner_h, block))
+        .map(|p| Aabb::new(p.x, p.y, p.x + p.w, p.y + p.h));
+    FrameAreas {
+        inner_border,
+        title_block,
+    }
 }
 
 fn push_zones(
@@ -214,16 +288,10 @@ fn push_title_block(
     block: &TitleBlock,
     resolve: &impl Fn(&str) -> String,
 ) {
-    if block.width_mm <= 0.0 || block.height_mm <= 0.0 {
+    let Some(TitlePlace { x, y, w, h, scale }) = TitlePlace::of(margin, inner_w, inner_h, block)
+    else {
         return;
-    }
-    let scale = (inner_w / block.width_mm)
-        .min(inner_h / block.height_mm)
-        .min(1.0);
-    let w = block.width_mm * scale;
-    let h = block.height_mm * scale;
-    let x = margin + inner_w - w;
-    let y = margin + inner_h - h;
+    };
     out.push(FramePrimitive::Rect {
         x,
         y,

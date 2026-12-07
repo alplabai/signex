@@ -12,8 +12,7 @@ use super::drawings::push_placed_drawings;
 use super::family::{alias_for_family, export_face};
 use super::geometry::{circle_path, path_to_tiny_skia, rect_path};
 use super::labels::{
-    halign_to_svg, label_colour, label_size_pt, label_spin_style, schematic_text_offset_global,
-    schematic_text_offset_hier, schematic_text_offset_net, spin_text_style, valign_to_svg,
+    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
 use super::symbols::{
@@ -282,18 +281,8 @@ impl SvgRenderContext {
             let (font_alias, measure_family) =
                 export_face(label.font_family.as_deref(), document_family, "F3");
             let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-            let spin = label_spin_style(label.justify, label.rotation);
-            let (off_x, off_y) = match label.label_type {
-                LabelType::Net => schematic_text_offset_net(spin),
-                LabelType::Global => {
-                    schematic_text_offset_global(&label.shape, spin, label.font_size)
-                }
-                LabelType::Hierarchical => {
-                    schematic_text_offset_hier(&label.text, label.font_size, spin, measure_family)
-                }
-                LabelType::Power => (0.0, 0.0),
-            };
-            let (align, v_align, rot) = spin_text_style(spin);
+            let ((anchor_x, anchor_y), align, v_align, rot) =
+                label_text_place(label, &family_flag_width(measure_family));
             let label_layer = if label.label_type == LabelType::Power {
                 PdfLayer::PowerPorts
             } else {
@@ -301,8 +290,8 @@ impl SvgRenderContext {
             };
             layers.mark(label_layer, elements.len()..elements.len() + 1);
             elements.push(SvgElement::Text {
-                x: xform.x(label.position.x + off_x),
-                y: xform.px_y(label.position.y + off_y),
+                x: xform.x(anchor_x),
+                y: xform.px_y(anchor_y),
                 font_alias,
                 size_pt,
                 align,
