@@ -18,7 +18,7 @@ use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 use crate::testing::{
     MemoryFiles, one_part_project, only_part_without_value, project_file, reread, sheet_file,
-    valueless_part,
+    shown, valueless_part,
 };
 
 fn args(format: ErcFormat, fail_on: FailOn, out: Option<&str>) -> ErcArgs {
@@ -141,7 +141,7 @@ fn a_missing_project_exits_two_and_names_the_file() {
     assert_eq!(outcome.status, ExitStatus::Usage);
     assert!(outcome.stdout.is_empty());
     let message = outcome.stderr.join("\n");
-    assert!(message.contains("/work/p/p.snxprj"), "{message}");
+    assert!(message.contains(&shown("/work/p/p.snxprj")), "{message}");
     assert!(message.contains("not found"), "{message}");
 }
 
@@ -269,7 +269,10 @@ fn a_child_reference_that_escapes_the_project_folder_is_said_on_standard_error()
     assert_ne!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
     let notes = outcome.stderr.join("\n");
     assert!(notes.contains("'../outside.snxsch'"), "{notes}");
-    assert!(notes.contains("escapes /work/p"), "{notes}");
+    assert!(
+        notes.contains(&format!("escapes {}", shown("/work/p"))),
+        "{notes}"
+    );
     assert_eq!(
         outcome
             .stderr
