@@ -222,7 +222,8 @@ times.
   sheet reference that escapes the folder is not (#3638). A refused root ends
   the run with exit 2; a refused page is said on standard error, naming the
   entry and the project, and the run goes on without it, as for a page that is
-  not there.
+  not there. The app still opens such pages: it supports sheets outside the
+  project folder, so the command line can leave one out that the app reads.
 
 ## Parity tests
 
