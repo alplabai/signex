@@ -187,7 +187,8 @@ impl SymbolCanvas<'_> {
             }
             return None;
         }
-        let (wx, wy) = world_for(self, pos.x, pos.y, bounds);
+        // A drag or a drawing tool lands on a checked snap target in reach.
+        let (wx, wy) = self.snapped(state, pos.x, pos.y, bounds);
         let (ux, uy) = world_unsnapped(self, pos.x, pos.y, bounds);
         if let Some((idx, handle)) = state.dragging_handle {
             return Some(canvas::Action::publish(CanvasAction::MoveGraphicHandle {
@@ -345,6 +346,7 @@ impl SymbolCanvas<'_> {
         state.last_pan_pos = None;
         state.secondary_press_pos = None;
         state.pin_cursor = None;
+        state.snap_hit = None;
         Some(canvas::Action::publish(CanvasAction::CursorAt {
             x_mm: None,
             y_mm: None,
@@ -362,6 +364,10 @@ impl SymbolCanvas<'_> {
         state.dragging_handle = None;
         state.drag_anchor_offset = None;
         state.last_drag_world_pos = None;
+        // The ring marks a drag's landing point; the drag is over.
+        if was_dragging {
+            state.snap_hit = None;
+        }
 
         // AddPin: the pin lands where the button was released.
         if std::mem::take(&mut state.pin_armed)

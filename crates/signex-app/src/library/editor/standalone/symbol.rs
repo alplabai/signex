@@ -285,6 +285,7 @@ pub(crate) fn symbol_canvas<'a>(
     )
     .with_graphite(tokens)
     .with_selection_filter(editor.gui.selection_filter)
+    .with_snap_targets(editor.gui.snap_targets, &panel_ctx.i18n, tokens)
     .with_view_pending(editor.gui.pending_view.is_some())
     .with_tool_epoch(editor.gui.tool_epoch)
     .with_measured_size(editor.gui.viewport)

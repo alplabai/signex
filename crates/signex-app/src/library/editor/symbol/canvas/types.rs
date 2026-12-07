@@ -4,7 +4,7 @@
 //! external consumers (`standalone.rs`, `documents.rs`) keep importing
 //! them from `…::symbol::canvas`.
 
-use super::super::state::{GraphicHandle, SymbolContextTarget, SymbolSelection};
+use super::super::state::{GraphicHandle, SnapHit, SymbolContextTarget, SymbolSelection};
 
 /// The actions a [`SymbolCanvas`](super::SymbolCanvas) can emit upward.
 #[derive(Debug, Clone)]
@@ -361,6 +361,9 @@ pub struct CanvasState {
     /// `AddPin` press seen, release pending: the pin is placed where
     /// the button is released, so press-drag-release positions it.
     pub pin_armed: bool,
+    /// The snap target the dragged or drawn point last landed on (#3506);
+    /// the canvas rings and names it.
+    pub snap_hit: Option<SnapHit>,
     /// The `SymbolEditorView::tool_epoch` these gestures belong to.
     pub gesture_epoch: u64,
 }
@@ -388,5 +391,6 @@ impl CanvasState {
         self.ellipse = Default::default();
         self.pin_cursor = None;
         self.pin_armed = false;
+        self.snap_hit = None;
     }
 }

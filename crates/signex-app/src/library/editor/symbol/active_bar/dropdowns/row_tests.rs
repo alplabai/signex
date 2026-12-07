@@ -37,6 +37,7 @@ fn menu_rows(
         menu,
         MenuState {
             selection_filter: editor.gui.selection_filter,
+            snap_targets: editor.gui.snap_targets,
             active_tool: editor.gui.tool,
             pin_type: editor.gui.pin_type,
             facts: SelectionFacts::of(editor.primitive(), &editor.gui.selected, editor.view()),

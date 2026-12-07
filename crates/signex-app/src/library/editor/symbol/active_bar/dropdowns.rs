@@ -11,8 +11,7 @@
 //! tools) emit the real `SymbolEditorMsg`. The Move, Select, Align and Text
 //! rows (#3482) each run the command the schematic editor's row runs, or
 //! show greyed with the reason (`unavailable`, `gated`); none is a
-//! live-looking dead click. Only the Snap rows still emit `ActiveBarStub`,
-//! which logs a "coming soon" line.
+//! live-looking dead click. The Snap rows (#3506) switch the snap targets.
 
 use std::path::PathBuf;
 
@@ -27,19 +26,20 @@ use crate::icons as ic;
 use crate::library::editor::symbol::canvas::SymbolTool;
 use crate::library::editor::symbol::state::{
     PartView, SymActiveBarMenu, SymbolAlign, SymbolFilterKind, SymbolSelection,
-    SymbolSelectionFilter, selected_len,
+    SymbolSelectionFilter, SymbolSnapKind, SymbolSnapTargets, selected_len,
 };
 use crate::library::messages::{
     LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolRotatePivotMsg, SymbolSelectionMsg,
     SymbolToolMsg,
 };
 
-/// The editor state the dropdown rows show: the selection filter, the
-/// active tool, the pin type picked for the next pin, and what the
-/// selection allows.
+/// The editor state the dropdown rows show: the selection filter, the snap
+/// targets, the active tool, the pin type picked for the next pin, and what
+/// the selection allows.
 #[derive(Debug, Clone, Copy)]
 pub struct MenuState {
     pub selection_filter: SymbolSelectionFilter,
+    pub snap_targets: SymbolSnapTargets,
     pub active_tool: SymbolTool,
     pub pin_type: Option<PinDirection>,
     pub facts: SelectionFacts,
@@ -128,13 +128,14 @@ pub fn entries(
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     let MenuState {
         selection_filter,
+        snap_targets,
         active_tool,
         pin_type,
         facts,
     } = state;
     match menu {
         SymActiveBarMenu::Filter => filter_entries(selection_filter, path, tokens),
-        SymActiveBarMenu::Snap => snap_entries(path),
+        SymActiveBarMenu::Snap => snap_entries(snap_targets, path, tokens, i18n),
         SymActiveBarMenu::Place => place_entries(path, tid, facts, i18n),
         SymActiveBarMenu::Select => select_entries(path, tid, i18n),
         SymActiveBarMenu::Align => align_entries(path, tid, facts, i18n),
@@ -179,41 +180,43 @@ fn filter_menu(f: SymbolSelectionFilter, path: PathBuf) -> FilterMenu<LibraryMes
     }
 }
 
-fn snap_entries(path: PathBuf) -> Vec<DropdownEntry<LibraryMessage>> {
-    // SchLib snap surface is simpler than footprint — pin tips, line
-    // endpoints, arc centres, text origins. All stubs until the
-    // SchLib snap subsystem ships.
-    vec![
-        DropdownEntry::Header("Snap targets".into()),
-        DropdownEntry::Item(DropdownItem::new(
-            "Pin Tips",
-            LibraryMessage::PrimitiveEditorEvent {
-                path: path.clone(),
-                msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub("Snap → Pin Tips")),
-            },
-        )),
-        DropdownEntry::Item(DropdownItem::new(
-            "Line Endpoints",
-            LibraryMessage::PrimitiveEditorEvent {
-                path: path.clone(),
-                msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub("Snap → Line Endpoints")),
-            },
-        )),
-        DropdownEntry::Item(DropdownItem::new(
-            "Arc Centres",
-            LibraryMessage::PrimitiveEditorEvent {
-                path: path.clone(),
-                msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub("Snap → Arc Centres")),
-            },
-        )),
-        DropdownEntry::Item(DropdownItem::new(
-            "Text Origins",
-            LibraryMessage::PrimitiveEditorEvent {
-                path,
-                msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub("Snap → Text Origins")),
-            },
-        )),
-    ]
+/// Snap menu (mockup row #226): one row per snap target, its check in the
+/// leading column, then the caption saying the choice lasts for this
+/// session only.
+fn snap_entries(
+    targets: SymbolSnapTargets,
+    path: PathBuf,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Vec<DropdownEntry<LibraryMessage>> {
+    let mut entries = vec![section_header(i18n, ids::EDITORS_SYMBOL_SNAP_HEADER)];
+    entries.extend(SymbolSnapKind::ALL.into_iter().map(|kind| {
+        DropdownEntry::Item(
+            DropdownItem::new(
+                t!(i18n, kind.row_label()).into_string(),
+                sym(path.clone(), SymbolEditorMsg::SnapTargetToggled(kind)),
+            )
+            .lead_check(targets.is_on(kind)),
+        )
+    }));
+    entries.push(DropdownEntry::Separator);
+    entries.push(DropdownEntry::Custom(session_caption(tokens, i18n)));
+    entries
+}
+
+/// The muted caption under the Snap rows.
+fn session_caption(tokens: &ThemeTokens, i18n: &I18n) -> iced::Element<'static, LibraryMessage> {
+    const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
+    const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+    let ink = crate::styles::tokens::resolve(tokens).ink4;
+    iced::widget::container(
+        signex_widgets::text(t!(i18n, ids::EDITORS_SYMBOL_SNAP_SESSION_NOTE))
+            .size(TS.caption)
+            .color(ink),
+    )
+    .padding([SP.xs, SP.s])
+    .width(iced::Length::Fill)
+    .into()
 }
 
 /// Move menu. A symbol has no separate move tool: dragging a pin or a
@@ -567,6 +570,9 @@ fn shapes_entries(
 mod row_tests;
 
 #[cfg(test)]
+mod snap_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::SymbolDocument;
@@ -599,9 +605,9 @@ mod tests {
         }
     }
 
-    /// #426 — the Place dropdown's "Move" row used to be a dead
-    /// `ActiveBarStub("Move")`. It now arms the Select tool, same
-    /// decision recorded on `place_entries`'s doc comment.
+    /// #426 — the Place dropdown's "Move" row used to be a dead "coming
+    /// soon" row. It now arms the Select tool, same decision recorded on
+    /// `place_entries`'s doc comment.
     #[test]
     fn place_move_row_arms_select_tool() {
         let entries = place_entries(
@@ -617,7 +623,7 @@ mod tests {
     }
 
     /// #426 — the Align dropdown's "Align To Grid" row used to be a
-    /// dead `ActiveBarStub`. It now dispatches the real
+    /// dead "coming soon" row. It now dispatches the real
     /// `AlignSelectedToGrid` snap.
     #[test]
     fn align_to_grid_row_snaps_selection() {
@@ -635,45 +641,6 @@ mod tests {
             item_msg(&entries, "Align To Grid"),
             SymbolEditorMsg::AlignSelectedToGrid
         ));
-    }
-
-    /// #596 — Snap rows used to hardcode an empty path, so the
-    /// dispatcher never found the tab and the stubs stayed inert.
-    /// Contract: header + four stub rows, fixed order/labels/payloads,
-    /// each row routes the real tab path.
-    #[test]
-    fn snap_entries_route_tab_path_and_preserve_stub_contract() {
-        let tab = PathBuf::from("t.snxsym");
-        let entries = snap_entries(tab.clone());
-        assert_eq!(entries.len(), 5, "header + four snap rows");
-
-        match &entries[0] {
-            DropdownEntry::Header(h) => assert_eq!(h, "Snap targets"),
-            _ => panic!("expected Header at index 0"),
-        }
-
-        let expected = [
-            ("Pin Tips", "Snap → Pin Tips"),
-            ("Line Endpoints", "Snap → Line Endpoints"),
-            ("Arc Centres", "Snap → Arc Centres"),
-            ("Text Origins", "Snap → Text Origins"),
-        ];
-        for (i, (label, stub)) in expected.iter().enumerate() {
-            let DropdownEntry::Item(item) = &entries[i + 1] else {
-                panic!("expected Item at index {}", i + 1);
-            };
-            assert_eq!(item.label, *label);
-            match item.on_press.as_ref() {
-                Some(LibraryMessage::PrimitiveEditorEvent {
-                    path,
-                    msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub(payload)),
-                }) => {
-                    assert_eq!(path, &tab, "row {label:?} must route the tab path");
-                    assert_eq!(payload, stub);
-                }
-                other => panic!("row {label:?}: expected routed ActiveBarStub, got {other:?}"),
-            }
-        }
     }
 
     const WINDOW: iced::Size = iced::Size::new(1200.0, 800.0);
