@@ -1110,8 +1110,9 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
 - `set_library_document_options` is Document Options' Apply (row 132). A
   setting left out keeps its value. The settings live in memory for the
   session, as the dialog's do; it needs the `read` capability. The answer
-  is the library's settings after it. While a library rename or delete runs,
-  it is refused and nothing is applied (#3250).
+  is the library's settings after it. While a branch switch or a library
+  rename or delete runs, it is refused in that operation's words and nothing
+  is applied (#3250).
 - `apply_library_updates` is Library Updates' Update Selected Components
   (row 135) for the updates waiting for the sheet. `designators` ticks the
   parts named (a part ticks the parts that share its embedded symbol, as
