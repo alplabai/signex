@@ -130,8 +130,8 @@ pub use panel::{
 pub use preview_frame::preview_frame;
 pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
 pub use route_drawing::{
-    RULE_OPENING_MM, RouteTopSpec, SectionCopper, SectionProtection, ViaSectionSpec, drawing_text,
-    route_top_view, section_geometry, top_geometry, via_section,
+    RULE_OPENING_MM, RouteTopSpec, SectionCopper, SectionLinks, SectionProtection, ViaSectionSpec,
+    drawing_text, route_top_view, section_geometry, top_geometry, via_section, via_section_linked,
 };
 pub use rule_card::{RuleCard, rule_card};
 pub use search_field::{SearchLook, search_field, search_field_enabled, search_field_in};

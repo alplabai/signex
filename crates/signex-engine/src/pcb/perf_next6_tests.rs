@@ -2,7 +2,8 @@
 //! live ring restore and the dimension refit every edit runs, and the
 //! Remove Unused Pad Shapes preview one dialog option click recomputes;
 //! for #3611, the circle pick one Radial or Diameter hover runs and the
-//! refit of dimensions on a moved part's pads. Measurements only: each
+//! refit of dimensions on a moved part's pads, with many pad dimensions and
+//! dangling ones on the board. Measurements only: each
 //! prints min, median and max in ms and a verdict against its budget (the
 //! 16 ms frame; 2 ms for a hover pick), and asserts nothing about time. Run
 //! with `cargo test --release -p signex-engine perf_ -- --ignored
@@ -16,7 +17,7 @@ use signex_types::corner::CornerRule;
 use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
 use signex_types::pcb_dimension::BoardDimension;
-use signex_types::pcb_dimension_kind::DimensionKind;
+use signex_types::pcb_dimension_kind::{DimensionKind, MeasuredCircle};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
 
@@ -544,5 +545,63 @@ fn perf_dimension_refit_part_move_large_board() {
             }]
         },
         |board| format!("dimension starts {before:?} -> {:?}", starts(board)),
+    );
+}
+
+/// The dimensions (f) adds on pads: a diameter on the rim and a radial on
+/// the drill of the GND pad of J0..J49.
+const PAD_DIMENSION: u128 = DIMENSION + 0x1000;
+/// The radials (f) adds on circles no longer on the board.
+const DANGLING: u128 = DIMENSION + 0x2000;
+
+/// (f) The part J0 moved on a board where 100 dimensions measure pads (the
+/// rim and the drill of 50 parts' GND pads) and 50 more name circles a swap
+/// or an ECO took off the board: the refit resolves them all from one id
+/// lookup, not a scan of every pad per dimension.
+#[test]
+#[ignore = "timing: run in release"]
+fn perf_dimension_refit_many_pad_dimensions_part_move_large_board() {
+    let mut engine = large_engine();
+    let mut placed = Vec::new();
+    for i in 0..50u128 {
+        let pad = p(8.0 * (i % 25) as f64, 130.0 + 6.0 * (i / 25) as f64);
+        let clicks = [(DimensionKind::Diameter, 0.9), (DimensionKind::Radial, 0.45)];
+        for (k, (kind, off)) in (0u128..).zip(clicks) {
+            let at = p(pad.x + off, pad.y);
+            let n = PAD_DIMENSION + 2 * i + k;
+            let d = new_circle_dimension(kind, engine.board(), id(n), at, overlay())
+                .expect("a circle under the click");
+            placed.push(place_item(BoardItem::Dimension(d)));
+        }
+    }
+    for i in 0..50u128 {
+        let gone = MeasuredCircle {
+            uuid: id(0xdead_0000 + i),
+            centre: p(-10.0 - 3.0 * i as f64, -40.0),
+            radius: 0.5,
+        };
+        let at = p(gone.centre.x + 1.0, gone.centre.y);
+        let mut d = BoardDimension::on_circle(DimensionKind::Radial, id(DANGLING + i), &gone, at);
+        d.layer = signex_types::format::pcb_layer_token(overlay());
+        placed.push(place_item(BoardItem::Dimension(d)));
+    }
+    engine.execute_batch(placed).expect("placed");
+    let on_j0 = |board: &PcbBoard| -> Vec<Point> {
+        (board.free.dimensions.iter())
+            .filter(|d| d.uuid == id(PAD_DIMENSION) || d.uuid == id(PAD_DIMENSION + 1))
+            .map(|d| d.start)
+            .collect()
+    };
+    let before = on_j0(engine.board());
+    time_edit(
+        &mut engine,
+        "(f) part move with 100 pad dimensions and 50 dangling ones on the board",
+        |_| {
+            vec![BoardCommand::MoveFootprint {
+                footprint: id(PART),
+                to: p(1.0, 131.0),
+            }]
+        },
+        |board| format!("J0's dimension starts {before:?} -> {:?}", on_j0(board)),
     );
 }

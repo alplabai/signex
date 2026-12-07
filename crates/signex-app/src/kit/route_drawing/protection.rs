@@ -11,7 +11,8 @@ use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_widgets::property_illustration::{Ink, Paint, Part, Stroke, Style, Tint, Weight};
 
 use super::{
-    CAP_H, PAD_HALF_H, SectionGeometry, VIA_DRAWN, ViaSectionSpec, edge_filled, filled, line, rect,
+    CAP_H, PAD_HALF_H, SectionGeometry, ViaSectionSpec, drawn_scale, edge_filled, filled, line,
+    rect, row_diameter,
 };
 
 /// The mask opening drawn while the rule decides, mm: the drawing shows an
@@ -49,9 +50,12 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
             .get(row)
             .map_or(Paint::Ink(Ink::Secondary), |c| Paint::Document(c.colour))
     };
+    let links = &spec.links;
+    let protecting = |part: Part| part.linked_all(links.protection.iter().cloned());
+    let masking = |part: Part| part.linked_all(links.mask.iter().cloned());
     let mut parts = Vec::new();
     for &vx in &g.via_x {
-        parts.extend(hole(g, vx, p, colour_of(top)));
+        parts.extend(hole(g, vx, p, colour_of(top)).into_iter().map(protecting));
     }
     let (first, last) = (g.rows_y[0], g.rows_y[rows - 1]);
     let faces = [
@@ -62,11 +66,12 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
         let capped = reaches && p.capped && p.fill.is_filled();
         if capped {
             let y = if is_top { edge - CAP_H } else { edge };
+            let half = g.ring_half.get(row).copied().unwrap_or(g.pad_half);
             for &vx in &g.via_x {
-                parts.push(Part::new(
-                    rect(vx - g.pad_half, y, 2.0 * g.pad_half, CAP_H),
+                parts.push(protecting(Part::new(
+                    rect(vx - half, y, 2.0 * half, CAP_H),
                     edge_filled(colour_of(row), Tint::Strong, spec.read_only),
-                ));
+                )));
             }
         }
         let tented = if is_top {
@@ -79,8 +84,9 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
         } else {
             sp.expansion_mm.1
         };
-        let opening = (reaches && !tented).then(|| opening_half(spec, sp, expansion));
-        parts.extend(mask(g, y, reaches && !spec.read_only, sp.mask, opening));
+        let opening = (reaches && !tented).then(|| opening_half(spec, sp, expansion, row));
+        let lines = mask(g, y, reaches && !spec.read_only, sp.mask, opening);
+        parts.extend(lines.into_iter().map(masking));
     }
     parts
 }
@@ -116,16 +122,15 @@ fn hole(g: &SectionGeometry, vx: f32, p: ViaProtection, top_copper: Paint) -> Ve
     parts
 }
 
-/// Half the mask opening round a via, in view units.
-fn opening_half(spec: &ViaSectionSpec, sp: SectionProtection, expansion: f64) -> f32 {
-    let largest = spec.diameter_mm.max(spec.hole_mm).max(f64::EPSILON);
-    let scale = f64::from(VIA_DRAWN) / largest;
+/// Half the mask opening round a via on the face of copper row `row`, in
+/// view units: round that row's ring, or the hole.
+fn opening_half(spec: &ViaSectionSpec, sp: SectionProtection, expansion: f64, row: usize) -> f32 {
     let edge = if sp.from_hole_edge {
         spec.hole_mm
     } else {
-        spec.diameter_mm
+        row_diameter(spec, row)
     };
-    ((edge / 2.0 + expansion.max(0.0)) * scale) as f32
+    ((edge / 2.0 + expansion.max(0.0)) * drawn_scale(spec)) as f32
 }
 
 /// The mask line of one face at `y`: open by `opening` round each via, or

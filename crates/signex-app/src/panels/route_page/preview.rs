@@ -247,6 +247,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
             ),
         }),
         diameter_mm: f.via_diameter.value_mm,
+        row_diameters_mm: None,
         hole_mm: f.via_hole.value_mm,
         is_micro: s.is_micro,
         is_pair: f.is_pair_tool,
@@ -259,5 +260,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
         hole_label: word(i18n, ids::ROUTE_PAGE_CALLOUT_HOLE, f.via_hole.value_mm),
         depth_label: UserText::new(depth).into(),
         caption: caption.into(),
+        // The routing page has no field rows for the side view to light.
+        links: Default::default(),
     }
 }

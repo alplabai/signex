@@ -6,25 +6,31 @@
 //! Tools ▸ Restore Pad Shapes puts a ring back. Under it, a caption counts
 //! the removed rings, or names the rows a blind via does not drill. The
 //! faces carry the via's protection as the panel's cross-section did (mask,
-//! tent, fill, plug, caps; `kit::SectionProtection`).
+//! tent, fill, plug, caps; `kit::SectionProtection`), and its parts are
+//! linked to the fields they show, so hovering a field lights them.
 
-use iced::Element;
+use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::MaskValue;
+use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
 use signex_widgets::Label;
 
+use super::drawing::{pad as pad_fields, via as via_fields};
 use super::rows::Look;
 use super::stack_rows::caption;
-use super::{MaskSideFacts, PadFacts, SideViewFacts, ViaFacts};
-use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionProtection, ViaSectionSpec};
+use super::{MaskSideFacts, PadFacts, PcbPrimitiveMsg, PrimitiveCommon, SideViewFacts, ViaFacts};
+use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionLinks, SectionProtection, ViaSectionSpec};
 use crate::panels::PanelMsg;
 use crate::pcb_canvas::layer_style::layer_colour;
 
 /// What the side view sizes and names, from the panel's fields.
 pub(super) struct SideSizes {
     pub diameter_mm: f64,
+    /// Each copper row's ring, top first, for a via sized per layer (the
+    /// kit's `row_diameters_mm`); `None` draws every ring at `diameter_mm`.
+    pub row_diameters_mm: Option<Vec<f64>>,
     pub hole_mm: f64,
     /// A pad's copper is labelled Pad and its hole Hole; a via's Diameter
     /// and Drill.
@@ -45,10 +51,37 @@ pub(super) struct SideProtection {
     pub from_hole_edge: bool,
 }
 
+impl ViaFacts {
+    /// The diameter and drill the vias' side view draws: their own when
+    /// they share it, else the type's when every via follows the type in
+    /// it. `None` when the selection shares no size, and then it shows no
+    /// side view (#3618: a size is never made up).
+    pub(crate) fn side_sizes(&self) -> Option<(f64, f64)> {
+        // `overridden_sizes` is set with `type_size`, when the vias share a
+        // type: a size none of them overrides is the type's.
+        let follows = self.overridden_sizes.map(|o| (!o.diameter, !o.drill));
+        let (diameter_typed, drill_typed) = follows.unwrap_or((false, false));
+        let typed = |follows: bool| self.type_size.filter(|_| follows);
+        let diameter = self.diameter.or(typed(diameter_typed).map(|s| s.0))?;
+        let hole = self.hole.or(typed(drill_typed).map(|s| s.1))?;
+        Some((diameter, hole))
+    }
+}
+
+impl PadFacts {
+    /// The copper across (the X-Size) and the hole the pads' side view
+    /// draws, when every pad shares them; `None` otherwise, and then it
+    /// shows no side view (#3618).
+    pub(crate) fn side_sizes(&self) -> Option<(f64, f64)> {
+        Some((self.size_x?, self.hole?))
+    }
+}
+
 impl SideSizes {
-    /// A via's sizes; the type's while the vias' own differ.
-    pub(super) fn of_via(f: &ViaFacts) -> Self {
-        let size = f.type_size;
+    /// A via's sizes ([`ViaFacts::side_sizes`]); `None` when the vias share
+    /// none.
+    pub(super) fn of_via(f: &ViaFacts) -> Option<Self> {
+        let (diameter_mm, hole_mm) = f.side_sizes()?;
         // A face whose expansion the rule decides, or the vias differ on,
         // draws an opening, not a value.
         let reach = |side: MaskSideFacts| {
@@ -56,9 +89,10 @@ impl SideSizes {
                 .and_then(|e| e.manual_mm())
                 .unwrap_or(RULE_OPENING_MM)
         };
-        Self {
-            diameter_mm: f.diameter.or(size.map(|s| s.0)).unwrap_or(0.6),
-            hole_mm: f.hole.or(size.map(|s| s.1)).unwrap_or(0.3),
+        Some(Self {
+            diameter_mm,
+            row_diameters_mm: row_diameters(f, diameter_mm),
+            hole_mm,
             is_pad: false,
             name: f.via_type.as_ref().map(|t| t.name.clone()),
             protection: f.protection.map(|protection| SideProtection {
@@ -66,12 +100,13 @@ impl SideSizes {
                 expansion_mm: (reach(f.top), reach(f.bottom)),
                 from_hole_edge: f.from_hole_edge == Some(true),
             }),
-        }
+        })
     }
 
-    /// A through-hole pad's sizes: its X-Size and its hole.
-    pub(super) fn of_pad(f: &PadFacts) -> Self {
-        let diameter = f.size_x.or(f.size_y).unwrap_or(1.0);
+    /// A through-hole pad's sizes ([`PadFacts::side_sizes`]); `None` when
+    /// the pads share none.
+    pub(super) fn of_pad(f: &PadFacts) -> Option<Self> {
+        let (diameter_mm, hole_mm) = f.side_sizes()?;
         let name = match (&f.component_designator, &f.designator) {
             (Some(component), Some(pad)) => Some(format!("{component}-{pad}")),
             (None, Some(pad)) => Some(pad.clone()),
@@ -83,9 +118,10 @@ impl SideSizes {
             Some(MaskValue::Length { mm }) => mm,
             _ => RULE_OPENING_MM,
         };
-        Self {
-            diameter_mm: diameter,
-            hole_mm: f.hole.unwrap_or(diameter / 2.0),
+        Some(Self {
+            diameter_mm,
+            row_diameters_mm: None,
+            hole_mm,
             is_pad: true,
             name,
             protection: Some(SideProtection {
@@ -93,20 +129,40 @@ impl SideSizes {
                 expansion_mm: (reach, reach),
                 from_hole_edge: false,
             }),
-        }
+        })
     }
 }
 
-/// The side view and the caption under it, as Via Stack and Pad Stack rows.
+/// Each side view row's ring for vias sized per layer (Top-Middle-Bottom or
+/// Full), as the panel's cross-section drew them: the size the row's layer
+/// sets, else `diameter`. `None` in Simple mode, or with no side view.
+fn row_diameters(f: &ViaFacts, diameter: f64) -> Option<Vec<f64>> {
+    if !matches!(f.mode, Some(StackMode::TopMiddleBottom | StackMode::Full)) {
+        return None;
+    }
+    let side = f.side.as_ref()?;
+    let size_of = |layer: CopperLayer| {
+        (f.layer_sizes.iter())
+            .find(|r| r.layer == layer)
+            .and_then(|r| r.x)
+            .unwrap_or(diameter)
+    };
+    Some(side.copper.iter().map(|&(layer, _)| size_of(layer)).collect())
+}
+
+/// The side view and the caption under it, as Via Stack and Pad Stack rows;
+/// the drawing lights the parts of the field `common.hover` points at.
 pub(super) fn rows<'a>(
     look: Look<'a>,
+    common: &PrimitiveCommon,
     side: &SideViewFacts,
     sizes: &SideSizes,
 ) -> Vec<Element<'a, PanelMsg>> {
-    let mut rows = vec![crate::kit::via_section(
-        look.tokens(),
-        &spec(look, side, sizes),
-    )];
+    let section = spec(look, side, sizes);
+    let drawn = crate::kit::via_section_linked(look.tokens(), &section, &common.hover)
+        .map(|m| PanelMsg::PcbPrimitive(PcbPrimitiveMsg::IllustrationHovered(m)))
+        .boxed();
+    let mut rows = vec![drawn];
     rows.extend(
         notes(&look.ctx.i18n, side)
             .into_iter()
@@ -162,6 +218,7 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
             ),
         }),
         diameter_mm: sizes.diameter_mm,
+        row_diameters_mm: sizes.row_diameters_mm.clone(),
         hole_mm: sizes.hole_mm,
         is_micro: side.is_micro,
         is_pair: false,
@@ -170,6 +227,32 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
         hole_label: value(hole_id, sizes.hole_mm),
         depth_label: value(ids::PCB_PRIM_SIDE_DEPTH, side.depth_mm),
         caption: caption.into(),
+        links: links(sizes.is_pad),
+    }
+}
+
+/// The fields the side view's parts show, as the panels' own cross-sections
+/// linked them: a via's rings its Diameter, the barrel its Drill and Span,
+/// the depth its Span, the mask its tenting, the fill and caps its
+/// protection; a pad's copper its X-Size and layer, the barrel its hole,
+/// the mask its solder mask.
+fn links(is_pad: bool) -> SectionLinks {
+    if is_pad {
+        SectionLinks {
+            ring: vec![pad_fields::SIZE_X, pad_fields::LAYER],
+            barrel: vec![pad_fields::HOLE],
+            depth: Vec::new(),
+            mask: vec![pad_fields::MASK],
+            protection: Vec::new(),
+        }
+    } else {
+        SectionLinks {
+            ring: vec![via_fields::DIAMETER],
+            barrel: vec![via_fields::DRILL, via_fields::SPAN],
+            depth: vec![via_fields::SPAN],
+            mask: vec![via_fields::TENT],
+            protection: vec![via_fields::PROTECTION],
+        }
     }
 }
 
@@ -225,3 +308,7 @@ mod tests;
 #[cfg(test)]
 #[path = "side_view_protection_tests.rs"]
 mod protection_tests;
+
+#[cfg(test)]
+#[path = "side_view_links_tests.rs"]
+mod links_tests;

@@ -152,8 +152,8 @@ fn pad_stack<'a>(look: Look<'a>, f: &'a PadFacts) -> Option<Element<'a, PanelMsg
         );
     }
     s.push_row(illustration(look, common, drawing::illustration(look, f)));
-    if let Some(side) = &f.side {
-        for row in side_view::rows(look, side, &SideSizes::of_pad(f)) {
+    if let (Some(side), Some(sizes)) = (&f.side, SideSizes::of_pad(f)) {
+        for row in side_view::rows(look, common, side, &sizes) {
             s.push_row(row);
         }
     }

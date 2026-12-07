@@ -668,6 +668,33 @@ fn vias_that_differ_in_protection_show_no_side_view() {
     assert_eq!(side_view(&f.app), None, "the bottom openings differ");
 }
 
+/// #3618 (a mixed selection shows no side view; a size is never made up):
+/// through vias of one span and protection whose diameters or drills
+/// differ show no side view, typed or not.
+#[test]
+fn vias_that_differ_in_size_show_no_side_view() {
+    // V1 0.6 and V4 0.8 across, V4 overriding the through type.
+    let mut f = open_board();
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 48.0);
+    assert_eq!(side_view(&f.app), None, "0.6 and 0.8 across");
+
+    let mut b = board();
+    b.vias[0].diameter = 0.5;
+    b.vias[1].diameter = 0.8;
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "0.5 and 0.8 across");
+
+    let mut b = board();
+    b.vias[1].drill = 0.4;
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "drills 0.3 and 0.4");
+}
+
 /// #3618: two through-hole pads whose solder mask expansion differs show no
 /// side view; with the same, they show one.
 #[test]
@@ -693,6 +720,32 @@ fn through_hole_pads_that_differ_in_mask_expansion_show_no_side_view() {
         "one pad opens wider"
     );
     assert!(pair(None).is_some(), "both follow the rule");
+}
+
+/// #3618: two through-hole pads of different sizes, or different holes,
+/// show no side view; with the same, they show one.
+#[test]
+fn through_hole_pads_that_differ_in_size_show_no_side_view() {
+    let pair = |size: f64, hole: f64| {
+        let mut b = board();
+        let mut th = pad(Uuid::from_u128(0x304), "3", 2.0, false);
+        th.size = Point::new(size, size);
+        if let Some(drill) = th.drill.as_mut() {
+            drill.diameter = hole;
+        }
+        b.footprints[0].pads.push(th);
+        let mut f = open(b);
+        click(&mut f.app, 60.0, 10.0);
+        add_to_selection(&mut f.app, 62.0);
+        let PcbPrimitiveFacts::Pad(pad) = facts(&f.app) else {
+            panic!("the pad panel shows");
+        };
+        assert_eq!(pad.common.target.items.len(), 2, "both pads");
+        pad.side
+    };
+    assert_eq!(pair(1.6, 0.5), None, "1.2 and 1.6 across");
+    assert_eq!(pair(1.2, 0.8), None, "holes 0.5 and 0.8");
+    assert!(pair(1.2, 0.5).is_some(), "the same size and hole");
 }
 
 /// #3618 (mockup row 96b, Caner 2026-12-06): a through-hole pad with an
