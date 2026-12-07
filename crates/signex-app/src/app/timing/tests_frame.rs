@@ -178,6 +178,55 @@ fn a_stale_stored_size_is_laid_out_again_on_open() {
     assert_eq!(diagram_on(&p.app, &p.top).size_mm, frame(10.0));
 }
 
+/// The new frame is a cache, not an edit (#3623 review): no undo step, no
+/// dirty mark, and the engine revision a save or an agent's edit list
+/// checks does not move.
+#[test]
+fn a_text_size_change_is_not_an_edit_of_the_sheet() {
+    let mut p = project(GOOD, frame(10.0));
+    let revision = p.app.document_state.engines[&p.top].revision();
+    set_text_size(&mut p.app, "20");
+    assert_eq!(diagram_on(&p.app, &p.top).size_mm, frame(20.0));
+    let engine = &p.app.document_state.engines[&p.top];
+    assert!(!engine.can_undo(), "no undo step");
+    assert!(!p.app.document_state.is_document_dirty(&p.top), "not dirty");
+    assert_eq!(engine.revision(), revision, "the revision did not move");
+}
+
+/// A save in flight lands clean when the text size changes meanwhile.
+#[test]
+fn a_save_in_flight_lands_clean_across_a_text_size_change() {
+    use crate::app::handlers::document_files::save_async_tests::begin_save;
+    let mut p = project(GOOD, frame(10.0));
+    p.app.document_state.mark_document_dirty(&p.top);
+    let landed = begin_save(&mut p.app);
+    assert!(!landed.is_empty(), "the write ran");
+    set_text_size(&mut p.app, "20");
+    assert_eq!(diagram_on(&p.app, &p.top).size_mm, frame(20.0));
+    for message in landed {
+        let _ = p.app.update(message);
+    }
+    assert!(!p.app.document_state.is_document_dirty(&p.top), "saved clean");
+}
+
+/// The canvas's cached hit index takes the new frame: a pointer inside it,
+/// past the old one, finds the diagram after a hover there before.
+#[test]
+fn the_cached_canvas_hit_takes_the_new_frame() {
+    use crate::schematic_runtime::WireWidths;
+    let mut p = project(GOOD, frame(10.0));
+    let ([old_w, old_h], [w, h]) = (frame(10.0), frame(20.0));
+    let at = Point::new(AT.x + (old_w + w) / 2.0, AT.y + (old_h + h) / 2.0);
+    let hit = |app: &Signex| {
+        let slot = app.interaction_state.active_canvas();
+        slot.hit_item_at(at.x, at.y, WireWidths::default(), 0)
+    };
+    assert_eq!(hit(&p.app), None, "outside the old frame");
+    set_text_size(&mut p.app, "20");
+    let picked = SelectedItem::new(diagram_id(), SelectedKind::Drawing);
+    assert_eq!(hit(&p.app), Some(picked));
+}
+
 /// A source that does not read has no frame to lay out: it keeps the stored
 /// size, the size of its last good drawing, through a text size change.
 #[test]
