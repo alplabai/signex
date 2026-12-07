@@ -22,7 +22,7 @@ role.
 | Role | Meaning |
 |---|---|
 | `domain` | Domain logic, UI-free (ADR-0001 D5). UI-free, not IO-free: the IO census ratchets the IO that is left (`docs/architecture/io-census.md`). |
-| `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings and atomic writes for the headless batch CLI. |
+| `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings, atomic writes and the read-only reader of a project's local libraries for the headless batch CLI. |
 | `app` | A host: the GUI, the CLI, a dev sandbox, a worker process. |
 | `mixed` | Code that has not moved to its hexagonal place yet (#2326). It keeps only the rules it had before roles existed. |
 

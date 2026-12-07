@@ -1,0 +1,195 @@
+format = "snxsch/1.1"
+schematic_id = "b0310000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid                                  ref  library                                                                    pos_x     pos_y      rotation  value   mpn
+b0310000-0000-4000-8000-000000000001  R1   01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011  50800000  50800000   0         10k     ""
+b0310000-0000-4000-8000-000000000002  R2   01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011  76200000  50800000   0         1k      ""
+b0310000-0000-4000-8000-000000000003  U1   01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012  101600000 50800000   0         NAND    ""
+b0310000-0000-4000-8000-000000000004  R3   Device:R                                                                   127000000 50800000   0         22k     ex-r0603-10k
+"""
+
+[sheets.wires]
+content = """
+uuid  start_x  start_y  end_x  end_y  stroke_width
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid  text  pos_x  pos_y  rotation  kind  shape  font_size  justify  justify_v
+"""
+
+[extras.symbols.b0310000-0000-4000-8000-000000000001]
+footprint = "R_0603"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d"
+library_id = "01940000-0000-7000-8000-000000000001"
+library_version = "1.0.0"
+row_id = "01940000-0000-7000-8000-000000000041"
+
+[extras.symbols.b0310000-0000-4000-8000-000000000002]
+footprint = "R_0805"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d"
+library_id = "01940000-0000-7000-8000-000000000001"
+library_version = "0.0.1"
+row_id = "01940000-0000-7000-8000-000000000042"
+
+[extras.symbols.b0310000-0000-4000-8000-000000000003]
+footprint = "SOIC-14"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+body_ref = "01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e"
+library_id = "01940000-0000-7000-8000-000000000001"
+library_version = "1.0.0"
+row_id = "01940000-0000-7000-8000-000000000043"
+
+[extras.symbols.b0310000-0000-4000-8000-000000000004]
+footprint = "R_0402"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "Library-backed BOM parity fixture"
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d"]
+id = "01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011"
+reference = "R"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Resistor"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d".graphics.graphic.start]
+x = -1.016
+y = -2.54
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000011#0a1b2c3d".graphics.graphic.end]
+x = 1.016
+y = 2.54
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e"]
+id = "01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012"
+reference = "U"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Dual NAND"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e".graphics.graphic.start]
+x = -2.54
+y = -5.08
+
+[extras.sheet.lib_symbols."01940000-0000-7000-8000-000000000001:01940000-0000-7000-8000-000000000012#1b2c3d4e".graphics.graphic.end]
+x = 2.54
+y = 5.08

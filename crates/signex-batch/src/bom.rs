@@ -6,10 +6,14 @@
 //! the six default columns, not-fitted parts left out. `--variant` is the
 //! dialog's variant pick.
 //!
+//! The library columns (unit price, lifecycle, the library name of a part)
+//! are filled from the libraries the project declares, by the code the GUI
+//! fills them with (`library_columns`, #3639): the prices are the ones the
+//! library files already cache, with no network and no distributor call.
+//!
 //! Known gaps against the GUI BOM, which reads state only the app holds:
-//! - the library columns (unit price, lifecycle, the library name of a part)
-//!   come from the open libraries' rows and cached distributor prices, so
-//!   they stay blank here;
+//! - the GUI also reads libraries the user opened that the project does not
+//!   declare; this reads the declared ones only;
 //! - parts the board leaves out of the BOM (footprint types such as
 //!   Mechanical) are read from the board only while it is open in the app, so
 //!   every part stays in;
@@ -23,6 +27,7 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::library_columns::read_library_columns;
 use crate::outcome::Outcome;
 use crate::scope::{Scope, build_scope, channel_naming_refusal, refused, stitch_notes};
 use crate::variant::{named_variant, resolve_variant};
@@ -60,7 +65,9 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("BOM export refused: {reason}"));
     }
-    let Scope { project, ctx, .. } = scope;
+    let Scope {
+        project, mut ctx, ..
+    } = scope;
     // A project whose hierarchy could not be derived falls back to the
     // printed pages, so child-sheet parts would be missing.
     if ctx.netlist_sheets.is_empty() {
@@ -69,7 +76,12 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
                 .to_string(),
         );
     }
+    let libraries = read_library_columns(files, &project, &ctx);
+    notes.extend(libraries.notes);
+    signex_output::bom::apply_library_names(&mut ctx, &libraries.names);
     let options = BomOptions {
+        price_book: libraries.price_book,
+        lifecycle_book: libraries.lifecycle_book,
         format: match args.format {
             BomFormat::Csv => OutputFormat::Csv,
             BomFormat::Html => OutputFormat::Html,

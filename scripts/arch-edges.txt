@@ -41,6 +41,7 @@ signex-batch -> signex-erc
 signex-batch -> signex-erc-dsl
 signex-batch -> signex-i18n
 signex-batch -> signex-io-fs
+signex-batch -> signex-library  # the BOM's library columns from the project's libraries (#3639)
 signex-batch -> signex-net
 signex-batch -> signex-output
 signex-batch -> signex-types
@@ -75,8 +76,10 @@ signex-gerber -> signex-types
 signex-gfx -> signex-sketch  # known debt (#664): rendering should not depend on the sketch solver
 signex-gfx -> signex-types  # per-font cap-height table (signex_types::font, #1229)
 signex-i18n -> signex-i18n-ids
+signex-io-fs -> signex-library  # the read-only local library reader of the batch CLI (#3639)
 signex-io-fs -> signex-types
 signex-library -> signex-3d-model-importer
+signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
 signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library

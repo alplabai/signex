@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::json;
+use signex_erc::missing_images::{ImageKey, MissingImages, placed_images};
 use signex_types::image_asset::IMAGE_ASSET_DIR;
-use signex_types::image_asset_report::{AssetReport, ImageUse, ScannedAsset, asset_report};
+use signex_types::image_asset_report::{AssetReport, ScannedAsset, asset_report, image_uses};
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
@@ -62,26 +63,6 @@ impl ProjectSheetsRead {
     pub(crate) fn assemble(&self) -> ProjectSheetSet {
         assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
     }
-}
-
-/// Every placed image of `sheets`.
-pub(crate) fn image_uses<'a>(
-    sheets: impl IntoIterator<Item = (&'a PathBuf, &'a SchematicSheet)>,
-) -> Vec<ImageUse> {
-    let mut uses = Vec::new();
-    for (path, sheet) in sheets {
-        for drawing in &sheet.drawings {
-            if let SchDrawing::Image(image) = drawing {
-                uses.push(ImageUse {
-                    sheet: path.clone(),
-                    image: image.uuid,
-                    file: image.file.clone(),
-                    hash: image.hash.clone(),
-                });
-            }
-        }
-    }
-    uses
 }
 
 /// What one scan reads, owned, for a blocking thread.
@@ -156,38 +137,28 @@ pub(crate) fn missing_images_by_sheet(
     project_sheets: &HashSet<PathBuf>,
     sheets: &HashMap<PathBuf, SchematicSheet>,
     images: &ErcImages,
-) -> HashMap<PathBuf, BTreeSet<(String, String)>> {
-    let mut read: HashMap<(PathBuf, String, String), bool> = HashMap::new();
-    let mut missing: HashMap<PathBuf, BTreeSet<(String, String)>> = HashMap::new();
-    for used in image_uses(sheets.iter()) {
-        let root = match (images.roots.get(&used.sheet), project_dir) {
-            (Some(root), _) => root.clone(),
-            (None, Some(dir)) if project_sheets.contains(&used.sheet) => dir.to_path_buf(),
-            (None, _) => used
-                .sheet
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default(),
-        };
-        let waiting = images
-            .pending
-            .iter()
-            .any(|(at, file, hash)| *at == root && *file == used.file && *hash == used.hash);
-        if waiting {
-            continue;
-        }
-        let key = (root, used.file.clone(), used.hash.clone());
-        let gone = *read.entry(key).or_insert_with_key(|(root, file, hash)| {
-            super::read::read_placed_image(root, file, hash).is_err()
-        });
-        if gone {
-            missing
-                .entry(used.sheet)
-                .or_default()
-                .insert((used.file, used.hash));
-        }
+) -> MissingImages {
+    // Which reads, and what a read's answer means for each sheet, are
+    // `signex_erc::missing_images`'s (the batch `erc` shares them, #3641).
+    let placed = placed_images(
+        project_dir,
+        project_sheets,
+        &image_uses(sheets.iter()),
+        &images.roots,
+        &images.pending,
+    );
+    let mut read: HashMap<ImageKey, bool> = HashMap::new();
+    for key in placed.to_read() {
+        read.entry(key.clone())
+            .or_insert_with_key(|(root, file, hash)| {
+                super::read::read_placed_image(root, file, hash).is_err()
+            });
     }
-    missing
+    let gone: HashSet<ImageKey> = read
+        .into_iter()
+        .filter_map(|(key, is_gone)| is_gone.then_some(key))
+        .collect();
+    placed.missing_by_sheet(&gone)
 }
 
 impl Signex {

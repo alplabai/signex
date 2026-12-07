@@ -63,6 +63,8 @@ pub(crate) use gerber_commands::{
 };
 pub(crate) use operands::{export_sheet_png, run_output_job};
 pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};
+#[cfg(test)]
+pub(crate) use pipeline::{Layout, package_for_parity};
 pub use run::RunAsk;
 pub use tab::{JobTabMsg, NamingMode, OutputJobUi, PackagingSwitch, TabPage, TriggerEdit};
 pub use write::{CheckCounts, JobReport, WrittenOutput};

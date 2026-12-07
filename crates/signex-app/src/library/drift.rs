@@ -773,32 +773,6 @@ pub(crate) fn library_of(lib_id: &str) -> Option<Uuid> {
     split_lib_id(lib_id).map(|(library, _)| library)
 }
 
-/// Stamp the readable `Library/Symbol` name as the `LibRef` field of every
-/// placed symbol that has no explicit `LibRef` / `Part Number`, so the BOM's
-/// LibRef column shows names instead of raw `uuid:uuid` ids (#912). Symbols
-/// whose library is not mounted keep the raw id.
-pub fn apply_library_names(
-    ctx: &mut signex_output::ExportContext,
-    names: &HashMap<String, String>,
-) {
-    let sheets = ctx
-        .sheets
-        .iter_mut()
-        .map(|s| &mut s.schematic)
-        .chain(ctx.netlist_sheets.iter_mut());
-    for sheet in sheets {
-        for sym in &mut sheet.symbols {
-            let Some(name) = names.get(&sym.lib_id) else {
-                continue;
-            };
-            let has = |k: &str| sym.fields.get(k).is_some_and(|v| !v.trim().is_empty());
-            if !has("LibRef") && !has("Part Number") {
-                sym.fields.insert("LibRef".into(), name.clone());
-            }
-        }
-    }
-}
-
 /// Latest drift results, kept on [`super::state::LibraryState`].
 #[derive(Debug, Default)]
 pub struct DriftState {
@@ -882,37 +856,6 @@ mod tests {
         assert!(!is_newer_version(&a, &b));
         b.description = "b".into();
         assert!(is_newer_version(&a, &b));
-    }
-
-    #[test]
-    fn bom_libref_gets_names_only_for_mounted_libraries() {
-        let mut sheet = signex_types::schematic::SchematicSheet::default();
-        for lib_id in ["L:S", "X:Y"] {
-            sheet.symbols.push(signex_types::schematic::Symbol {
-                lib_id: lib_id.into(),
-                ..Default::default()
-            });
-        }
-        let mut explicit = signex_types::schematic::Symbol {
-            lib_id: "L:S".into(),
-            ..Default::default()
-        };
-        explicit.fields.insert("LibRef".into(), "Mine".into());
-        sheet.symbols.push(explicit);
-        let mut ctx = signex_output::ExportContext {
-            sheets: Vec::new(),
-            metadata: Default::default(),
-            netlist: None,
-            netlist_placements: Vec::new(),
-            netlist_sheets: vec![sheet],
-            current_sheet: None,
-        };
-        let names = HashMap::from([("L:S".to_string(), "Passives/R".to_string())]);
-        apply_library_names(&mut ctx, &names);
-        let syms = &ctx.netlist_sheets[0].symbols;
-        assert_eq!(syms[0].fields["LibRef"], "Passives/R");
-        assert!(!syms[1].fields.contains_key("LibRef"));
-        assert_eq!(syms[2].fields["LibRef"], "Mine");
     }
 
     #[test]

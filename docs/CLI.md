@@ -62,7 +62,8 @@ Signex".
 out of a project in a build pipeline (the ERC report, the BOM, the schematic
 PDF, the netlist), use the separate `signex-batch` program instead: it takes no
 command ids, reads no machine preferences and has the exit codes 0 (clean),
-1 (findings or a refused export) and 2 (usage or an unreadable project). See
+1 (findings or a refused export) and 2 (usage or an unreadable project). It
+also runs the schematic outputs of an Export Job (`signex-batch outjob`). See
 [BATCH_CLI.md](BATCH_CLI.md).
 
 ## Library tools

@@ -6,7 +6,9 @@ use signex_types::schematic::SchematicSheet;
 
 use super::{LoadError, load_project, load_sheets};
 use crate::files::FileError;
-use crate::testing::{MemoryFiles, project_file, sheet_file, shown, valueless_part};
+use crate::testing::{
+    MemoryFiles, project_file, project_file_rooted, sheet_file, shown, valueless_part,
+};
 
 fn two_page_project() -> MemoryFiles {
     MemoryFiles::new()
@@ -135,4 +137,93 @@ fn a_project_with_no_root_and_no_pages_names_nothing_to_check() {
         .expect("nothing to check");
 
     assert!(matches!(error, LoadError::NoRoot(_)), "{error}");
+}
+
+#[test]
+fn a_page_outside_the_project_folder_is_refused_and_never_read() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(
+                &[
+                    "root.snxsch",
+                    "../other/sheet.snxsch",
+                    "/etc/abs.snxsch",
+                    "sub/nested.snxsch",
+                ],
+                None,
+            ),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with(
+            "/work/other/sheet.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/etc/abs.snxsch", sheet_file(&SchematicSheet::default()))
+        .with(
+            "/work/p/sub/nested.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+    let project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
+
+    let set = load_sheets(&files, &project);
+
+    let refused: Vec<&str> = project
+        .refused_pages
+        .iter()
+        .map(|r| r.entry.as_str())
+        .collect();
+    assert_eq!(refused, ["../other/sheet.snxsch", "/etc/abs.snxsch"]);
+    // The nested page is still a page of the project.
+    assert!(
+        set.assembled
+            .sheets
+            .contains_key(Path::new("/work/p/sub/nested.snxsch"))
+    );
+    let asked = files.asked_to_read();
+    assert!(
+        !asked.contains(&PathBuf::from("/work/other/sheet.snxsch")),
+        "{asked:?}"
+    );
+    assert!(
+        !asked.contains(&PathBuf::from("/etc/abs.snxsch")),
+        "{asked:?}"
+    );
+    let notes = crate::erc::sheet_notes(&set, "ERC");
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("../other/sheet.snxsch") && n.contains(&shown("/work/p"))),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn a_root_outside_the_project_folder_is_refused() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file_rooted("../other/root.snxsch", &["page.snxsch"], None),
+        )
+        .with(
+            "/work/other/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+
+    let error = load_project(&files, Path::new("p/p.snxprj"))
+        .err()
+        .expect("refused");
+
+    assert!(matches!(error, LoadError::RootRefused(_)), "{error}");
+    let message = error.to_string();
+    assert!(message.contains("../other/root.snxsch"), "{message}");
+    assert!(message.contains(&shown("/work/p")), "{message}");
+    assert!(
+        !files
+            .asked_to_read()
+            .contains(&PathBuf::from("/work/other/root.snxsch"))
+    );
 }

@@ -9,7 +9,8 @@ below).
 
 It is not `signex-cli`. `signex-cli` runs catalog commands against a project by
 id, for agents and scripts ([CLI.md](CLI.md)). `signex-batch` is a fixed set of
-four reports and exports for a build pipeline.
+four reports and exports for a build pipeline, and `outjob`, which runs the
+schematic outputs of an Export Job.
 
 ```
 cargo build --release -p signex-batch      # target/release/signex-batch
@@ -22,12 +23,13 @@ signex-batch erc <project.snxprj> [--format text|json] [--out FILE] [--fail-on e
 signex-batch bom <project.snxprj> [--format csv|html|xlsx] [--variant NAME] [--out FILE]
 signex-batch pdf <project.snxprj> --out FILE [--pages PAGES] [--variant NAME]
 signex-batch netlist <project.snxprj> [--format net|listing] [--out FILE]
+signex-batch outjob <project.snxprj> <job.snxout> [--out DIR] [--format text|json]
 signex-batch --help
 ```
 
 An option may come before or after the project, and may be written
 `--option=value`. A repeated option, an unknown option, a missing value or a
-second project is a usage error (exit 2).
+second project (a third file for `outjob`) is a usage error (exit 2).
 
 Text goes to standard output unless `--out FILE` is given. `--out` writes
 exactly that one file, all at once (a reader sees the old file or the new
@@ -59,8 +61,8 @@ with a variant, and the app's netlist export has none.
 | Code | Meaning |
 |---|---|
 | 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
-| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written. |
-| 2 | A usage error, a project that cannot be read, or a file that cannot be written. |
+| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
+| 2 | A usage error, a project that cannot be read, or a file that cannot be written (for `outjob`: a job that cannot be read, `clear_folder`, or a target folder the run will not write to). |
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -93,10 +95,19 @@ Which rules run:
   so the CLI and the app can differ when a machine's local preferences differ
   from the project's. A stored entry this build does not know is named on
   standard error.
+- To check with one of your own rule profiles instead, use
+  `signex-cli check_erc rules=<name>` (or `rules=user_default`); see
+  [CLI.md](CLI.md), "Rule profiles". `signex-batch` has no `--rules` yet: it
+  would need a profile-store port (#3629) and would take the same names and
+  refusals.
 - The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
   folder, first found. A file that cannot be read or compiled is said on
   standard error and the run goes on without those rules.
 - The project's waivers, per finding and per net.
+- `image_file_missing` (a Warning by default): a placed image whose file is
+  not there, leaves the project folder, fails the image checks or holds other
+  content than was placed. The files are read from the project folder, and
+  which reads are made is the code Run ERC uses.
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error.
@@ -183,6 +194,79 @@ Writes the project netlist as the app's netlist export does. `net` (the
 default) is the net file; `listing` is the human-readable list of nets with
 their terminals.
 
+## `outjob`
+
+Runs the Export Job `<job.snxout>` the way the app's Run does with nobody to
+ask (a command or an agent's run; [OUTPUT_JOBS.md](OUTPUT_JOBS.md)). The job
+file must be in the project's folder. It is read through the port under the
+size an Export Job reads, and never written: the run keeps no history record.
+
+- **Plan.** The job's default profile (or, with none, every enabled output),
+  its variant, and the profile's naming, folder, Validate policy and
+  packaging, from `OutputJob::run_plan`, the function the app's run calls. An
+  output of a kind this Signex does not know is skipped and listed in the
+  report, as the app does.
+- **Outputs.** `schematic_pdf`, `schematic_png`, `bom` and `netlist`, made by
+  `signex_output::job` over the scope the other subcommands use, so a BOM or
+  netlist is the one `bom` or `netlist` writes (a BOM's format follows its
+  file's extension). A PDF or PNG is drawn with the options the app's job run
+  uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
+  cross references, where `pdf` takes the default theme's palette, 300 dpi and
+  the cross references the Export dialog sets. The job's `dpi` is the PNG's.
+  No placed image is drawn and no image file is read, as in the app's job
+  (#3650). Both build the page options in one function,
+  `signex_output::job::job_pdf_options`, so a scope with no sheet is refused
+  with one message, `the project has no page to print`.
+  A BOM has the options of the app job's BOM: the variant, no alternates, and
+  the parts the board leaves out are not applied yet (#3646).
+- **Validate.** ERC (the project's stored rules, else the built-in defaults;
+  the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
+  `validate_decision` as a run that cannot ask: `ask` stops. A stopped run
+  prints `stopped at validate: ...` on standard error, exits 1 and writes
+  nothing. DRC never runs: the app runs it only for a board output, which this
+  run refuses.
+- **Package.** The files go into the job's folder (the profile's `folder`
+  when it has one), or `--out DIR`, below the project folder; into a release
+  folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
+  and a subfolder per group when the profile says so, and a zip of the run
+  when it says so (beside the release folder, or inside the folder when that is
+  not below the job's). The date is UTC. Every name and folder is checked, and
+  the zip built, before the first file is written; a write that then fails
+  (a full disk, a folder made read-only) stops the run with exit 2, and what
+  was already written stays: the run deletes nothing. See "A write that stops
+  part way" below.
+
+What it refuses, with nothing written:
+
+| Refused | Exit | Why |
+|---|---|---|
+| An enabled output of kind `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`, `step` or `assembly_pdf`, and so a profile whose Validate would run DRC | 1 | `output 'Gerbers' (gerber) is not written by signex-batch yet (#3646)`: these need the board. |
+| A profile with `clear_folder` | 2 | `clear_folder needs the app's written-list`: the run deletes nothing. |
+| A target folder that already holds files | 2 | It writes only into an empty or new folder, and never replaces a file or a zip. |
+| A target outside the project folder, through a link or not; the project file or a sheet as `--out`; a folder of the project's own content (a dot folder, `assets`, `notebook`, `library`, `libraries`, `reuse-blocks`, below one too) | 2 | The rules of the app's Package (#3247). |
+| A file name the app keeps (a dot name, a `.snx*` document) or two files on one name | 2 | The same. |
+| A release name with every suffix to `-99` taken | 2 | A run never writes into an earlier run's folder. |
+| A Validate that finds what the profile stops on (`ask` too), an output that cannot be made, a netlist with a hole | 1 | As in the app. |
+
+`--format json` prints the `JobReport` the app answers `run_output_job` with
+(job, folder, variant, outputs with their files, skipped, warnings, profile,
+checks, zip); `text` prints the same as lines. Notes go to standard error.
+
+### A write that stops part way
+
+When a write fails after at least one file was written, the run exits 2 (as
+any write that fails does) and the folder is left partly written. Standard
+error says so: the reason (`cannot write <file>: <why>`), the files written
+before it stopped, and `the folder <folder> is left partly written`. With
+`--format json`, standard output carries the `JobReport` of what was written
+(`outputs` lists exactly those files, `zip` is absent as the zip is written
+last) plus a `stopped` object, `{"at": "package", "reason": "..."}`: the same
+words as the app's `stopped at package: ...`. The app answers a stopped run
+with text only; the `stopped` object is the one addition to `JobReport` here.
+`text` prints nothing on standard output. A failure before the first file is
+written (a name refused, a folder that cannot be made) is the refusal above, with no
+report.
+
 ## Dates and times
 
 `${CurrentDate}` and `${CurrentTime}` in a title block, a frame or a BOM print
@@ -194,30 +278,46 @@ times.
 ## Differences from the app
 
 - **BOM library columns.** Unit price, lifecycle and the library name of a part
-  come from the open libraries and cached distributor prices, which a headless
-  run does not have; those columns are blank until #3639. Alternates are
-  filled.
+  are filled from the libraries the project declares in its `libraries` list,
+  by the code the app fills them with (#3639). Prices are the ones the library
+  files already cache: the command never asks a distributor for a price and
+  never reaches a library server (no network), so a price is only as fresh as
+  the last refresh saved into the library, and its age is read against the
+  run's clock (`SOURCE_DATE_EPOCH` pins it). Three things differ from the app:
+  the app also reads libraries the user opened that the project does not
+  declare, the command reads only the declared ones; a library that lives on a
+  library server (mode = database) is skipped with a note on standard error and
+  its parts stay blank; and a project-local library that leaves the project
+  folder (by `..` or a link) is skipped with a note, as a page that does is
+  (#3638). The command reads no preference and no per-user cache. The `bom`
+  subcommand fills alternates from the project's own alternates; `outjob`'s BOM
+  has none, as the app's job BOM has none.
 - **BOM board exclusions.** A part the board leaves out of the BOM (for
   example a mechanical footprint) is known only while the board is open in the
   app, so every part stays in.
 - **ERC rules.** The project's stored rules, else the built-in defaults, never
   this machine's preferences (see `erc` above).
-- **Missing images.** A placed image whose file is missing is not reported as
-  an ERC finding; the check lives in the app (follow-up: #3641). The PDF names
-  an image it cannot embed on standard error.
 - **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
-  layers. Frame templates are the built-in ones and the project's
-  `templates/frames`; templates in open libraries are not read.
+  layers. An image it cannot embed is named on standard error. Frame
+  templates are the built-in ones and the project's `templates/frames`;
+  templates in open libraries are not read.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its
   parts read as missing bodies.
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
-- **Outjobs.** Export jobs (outjobs) are not run by the batch command (#3636).
-- **Declared pages.** Confining the pages a project declares to the project
-  folder is follow-up work (#3638); a child sheet reference that escapes the
-  folder is already refused.
+- **Outjobs.** `outjob` runs the schematic outputs of an Export Job; the
+  board outputs and a Validate that runs DRC are refused (#3646), and
+  `clear_folder` is refused. It writes only into an empty or new folder, and
+  its release folder date is UTC (see `outjob` above).
+- **Declared pages.** A declared page or `schematic_root` that is an absolute
+  path or leaves the project folder (`../x.snxsch`) is not read, as a child
+  sheet reference that escapes the folder is not (#3638). A refused root ends
+  the run with exit 2; a refused page is said on standard error, naming the
+  entry and the project, and the run goes on without it, as for a page that is
+  not there. The app still opens such pages: it supports sheets outside the
+  project folder, so the command line can leave one out that the app reads.
 
 ## Parity tests
 
@@ -233,9 +333,16 @@ is given the command line's inputs, so the comparison covers the shared code:
 - **Clock.** The app prints local time and the command line UTC; both are
   pinned to noon on the same day, which prints the same date and `12:00` in
   every zone.
-- **BOM library columns.** Price, lifecycle and library name (and parts a
-  board leaves out) come from open libraries and the open board; the command
-  line leaves them blank until #3639, and a fresh app holds none.
+- **BOM library columns.** Price, lifecycle and library name come from the
+  libraries the project declares. The app side mounts the fixture project's
+  declared library (read-only, from the fixture's folder) and runs its own drift
+  pass for the names; the command line reads the same library through its
+  library port. The `bom_lib` fixture checks the BOM files, and the price and
+  lifecycle books and the names, are equal; a fixture that declares no library
+  has blank columns on both sides. The command line has no column choice, so
+  the price and lifecycle cells are compared by writing both sides' books
+  through the one writer with those columns shown. Parts a board leaves out
+  come from the open board, which the fixtures do not have.
 - **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
   Medium quality (300 dpi), as the Export button sets it.
 - **Netlist listing.** The app writes `.net` only, so the listing is compared
@@ -248,8 +355,28 @@ is given the command line's inputs, so the comparison covers the shared code:
   app reports no rule source until it records its rules' origin (#3633), so
   the comparison removes that one key from the command line's report.
 
+The folders and names an Export Job may write are covered by a table in
+`batch_parity/package.rs`: each case (`.git`, the project-owned folders in any
+case, dot names, `.snx*` file names, a folder outside the project, a link out of
+it or into an owned folder, release suffixes `-2` to `-99` and all taken) runs
+through the app's Package and through `outjob`, and both must accept or both
+refuse. The name rules are shared code; the probes that read the disk are
+written twice, which is what the table pins.
+
+`batch_parity/outjob.rs` runs a whole job (`fixtures/outjob/release.snxout`:
+PDF, PNG, BOM and netlist, Validate on, group folders, a release folder, a
+zip) through the app's `run_output_job` over a temporary copy of the flat
+project and through `outjob` over the same files in memory, both clocks at
+noon on the same day. The files must be the same set and byte-identical, the
+zip included, and the JSON summaries equal with `job` and `folder` cut down to
+their path below the project folder (the two sides hold the project in
+different folders). A second case runs a job over `erc_error` that Validate
+stops: the app answers `stopped at validate` and the command exits 1 with the
+same words, and neither writes anything.
+
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
-placed images, net classes and frame templates outside the built-ins.
+placed images in the PDF, net classes and frame templates outside the
+built-ins. A placed image in ERC is covered (`erc_image`, #3641).
 
 ## Example: GitHub Actions
 

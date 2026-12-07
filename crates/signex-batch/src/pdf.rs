@@ -24,6 +24,7 @@
 
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_output::context::apply_printed_variant;
+use signex_output::job::{JobPageInputs, job_pdf_options};
 use signex_output::pdf::MEDIUM_QUALITY_DPI;
 use signex_output::template::FrameSet;
 use signex_output::{
@@ -92,12 +93,9 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles) -> Outcome {
             "Cannot export PDF: the project prints no sheet.".into(),
         );
     }
-    let mut options = default_options(&ctx, &project, &issues, &frames);
+    let (mut options, image_notes) =
+        print_options(files, &mut ctx, &project, &issues, &frames, variant);
     options.page_range = range;
-    options.variant = Some(variant);
-    apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-    let (images, image_notes) = read_placed_images(files, &project.dir, &ctx.sheets);
-    options.images = images;
     notes.extend(image_notes);
     let output = match PdfExporter.export(&ctx, &options) {
         Ok(output) => output,
@@ -120,81 +118,156 @@ fn page_range(text: Option<&str>) -> Result<PageRange, String> {
     })
 }
 
-/// The options Export PDF starts from, with what the export fills in from the
-/// scope.
-fn default_options(
-    ctx: &ExportContext,
+/// The options a print of `ctx` in `variant` is written with: the dialog's
+/// defaults and what the export fills in, the printed variant applied to
+/// `ctx` (`apply_printed_variant`), and the placed images read through the
+/// port, with a note for each one left out.
+pub(crate) fn print_options(
+    files: &dyn ProjectFiles,
+    ctx: &mut ExportContext,
     project: &Project,
     issues: &signex_output::context::ContextIssues,
     frames: &FrameSet,
-) -> PdfOptions {
-    let (size, orientation) = ctx
-        .sheets
-        .first()
-        .map(|sheet| sheet.schematic.sheet_size())
-        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
-    let (page_size, orientation) = PageSize::from_sheet_size(&size, orientation);
+    variant: String,
+) -> (PdfOptions, Vec<String>) {
+    let mut options = default_options(ctx, project, issues, frames);
+    options.variant = Some(variant);
+    apply_printed_variant(&mut ctx.metadata, &mut options.variant);
+    let (images, image_notes) = read_placed_images(files, &project.dir, &ctx.sheets);
+    options.images = images;
+    (options, image_notes)
+}
+
+/// [`print_options`] for an Export Job's PDF and PNG outputs: only what the
+/// app's job run fills in (`job_pages`): the first sheet's paper, the net
+/// class styles, the schematic defaults, the frame templates and the variant.
+/// The palette, the resolution and the port cross references stay
+/// `PdfOptions`' own (the print palette, 96 dpi, none), and no placed image is
+/// read, as in the app's job (#3650), not as in the Export dialog.
+///
+/// The build is `signex_output::job::job_pdf_options`, the one the app's job
+/// run calls; `Err` is its reason for a scope with no page.
+pub(crate) fn job_print_options(
+    ctx: &mut ExportContext,
+    project: &Project,
+    frames: &FrameSet,
+    variant: String,
+) -> Result<PdfOptions, String> {
+    let (printed, options) = job_pdf_options(ctx, page_inputs(ctx, project, frames), &variant)?;
+    *ctx = printed;
+    Ok(options)
+}
+
+/// What the batch resolves for a job's pages: the net class styles, the
+/// schematic defaults and the frame templates.
+fn page_inputs(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> JobPageInputs {
     let data = &project.data;
-    PdfOptions {
-        page_size,
-        orientation,
-        palette: SchematicPalette::from(&canvas_colors(ThemeId::DEFAULT)),
+    JobPageInputs {
         net_class_styles: ctx
             .netlist
             .as_ref()
             .map(|netlist| signex_net::element_class_styles(netlist, &data.net_classes))
             .unwrap_or_default(),
         schematic_defaults: data.schematic_defaults.resolve(),
-        port_cross_refs: issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default(),
         sheet_templates: frames.for_pages(
             ctx.sheets
                 .iter()
                 .map(|sheet| (sheet.path.as_path(), &sheet.schematic)),
         ),
-        // The dialog's default quality, Medium.
-        dpi: MEDIUM_QUALITY_DPI,
+    }
+}
+
+/// What the Export dialog's print starts from: the first sheet's paper and
+/// [`page_inputs`].
+fn job_defaults(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> PdfOptions {
+    let (size, orientation) = ctx
+        .sheets
+        .first()
+        .map(|sheet| sheet.schematic.sheet_size())
+        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
+    let (page_size, orientation) = PageSize::from_sheet_size(&size, orientation);
+    let inputs = page_inputs(ctx, project, frames);
+    PdfOptions {
+        page_size,
+        orientation,
+        net_class_styles: inputs.net_class_styles,
+        schematic_defaults: inputs.schematic_defaults,
+        sheet_templates: inputs.sheet_templates,
         ..PdfOptions::default()
+    }
+}
+
+/// The options Export PDF starts from, with what the export fills in from the
+/// scope: the job's, then the default theme's palette, the port cross
+/// references and the dialog's default quality, Medium.
+fn default_options(
+    ctx: &ExportContext,
+    project: &Project,
+    issues: &signex_output::context::ContextIssues,
+    frames: &FrameSet,
+) -> PdfOptions {
+    PdfOptions {
+        palette: SchematicPalette::from(&canvas_colors(ThemeId::DEFAULT)),
+        port_cross_refs: issues
+            .sheet_numbering
+            .as_ref()
+            .map(|numbering| numbering.cross_refs().clone())
+            .unwrap_or_default(),
+        dpi: MEDIUM_QUALITY_DPI,
+        ..job_defaults(ctx, project, frames)
     }
 }
 
 /// What the writer says it could not draw, as the GUI warns after a write.
 fn output_notes(output: &PdfOutput) -> Vec<String> {
+    drawing_notes(
+        &output.uncovered_chars,
+        output.unfinished_notes,
+        &output.blank_images,
+        output.broken_timing_diagrams.len(),
+    )
+}
+
+/// The warnings for what a PDF could not draw: glyphs no font covers, rich
+/// notes left unfinished, placed images that read blank, and timing diagrams
+/// that did not draw (their count). Shared with the PDF output of `outjob`.
+pub(crate) fn drawing_notes(
+    uncovered_chars: &[char],
+    unfinished_notes: usize,
+    blank_images: &[String],
+    broken_timing: usize,
+) -> Vec<String> {
     let mut notes = Vec::new();
-    if !output.uncovered_chars.is_empty() {
-        let listed: String = output.uncovered_chars.iter().take(SHOWN_CHARS).collect();
-        let more = if output.uncovered_chars.len() > SHOWN_CHARS {
+    if !uncovered_chars.is_empty() {
+        let listed: String = uncovered_chars.iter().take(SHOWN_CHARS).collect();
+        let more = if uncovered_chars.len() > SHOWN_CHARS {
             "..."
         } else {
             ""
         };
         notes.push(format!(
             "PDF export: {} character(s) have no glyph in the bundled fonts and were drawn as empty boxes: {listed}{more}",
-            output.uncovered_chars.len()
+            uncovered_chars.len()
         ));
     }
-    if output.unfinished_notes > 0 {
+    if unfinished_notes > 0 {
         notes.push(
             Translatable::new(ids::OVERLAY_RICH_NOTE_EXPORT_UNFINISHED)
-                .arg("count", output.unfinished_notes)
+                .arg("count", unfinished_notes)
                 .render_en_us(),
         );
     }
-    if !output.blank_images.is_empty() {
+    if !blank_images.is_empty() {
         notes.push(
             Translatable::new(ids::IMAGES_PDF_BLANK)
-                .arg("count", output.blank_images.len())
-                .arg("files", output.blank_images.join(", "))
+                .arg("count", blank_images.len())
+                .arg("files", blank_images.join(", "))
                 .render_en_us(),
         );
     }
-    if !output.broken_timing_diagrams.is_empty() {
+    if broken_timing > 0 {
         notes.push(format!(
-            "PDF export: {} timing diagram(s) did not draw and print greyed",
-            output.broken_timing_diagrams.len()
+            "PDF export: {broken_timing} timing diagram(s) did not draw and print greyed"
         ));
     }
     notes

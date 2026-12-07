@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use super::run_bom;
 use crate::args::{BomArgs, BomFormat};
 use crate::exit::ExitStatus;
+use crate::files::FileError;
+use crate::library_columns::fixture::{LIBRARY_FILE, bom_lib_files, conformance};
 use crate::outcome::Outcome;
 use crate::testing::{MemoryFiles, flat_fixture, missing_child_project, variant_fixture};
 
@@ -173,4 +175,67 @@ fn a_missing_child_is_said_but_the_bom_is_still_written() {
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     let said = outcome.stderr.join("\n");
     assert!(said.contains("could not be found"), "{said}");
+}
+
+/// #3639: the LibRef column names a library part by its library and symbol,
+/// not by the raw `uuid:uuid` it is placed by.
+#[test]
+fn the_libref_column_names_a_library_part() {
+    let files = bom_lib_files().with_library(LIBRARY_FILE, conformance());
+
+    let outcome = run_bom(
+        &args("p/bom_lib.snxprj", BomFormat::Csv, None, None),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        !outcome.stderr.join("\n").contains("skipped"),
+        "{:?}",
+        outcome.stderr
+    );
+    let csv = text(&outcome.stdout);
+    assert!(csv.contains("Conformance/Resistor"), "{csv}");
+    assert!(csv.contains("Conformance/Dual NAND"), "{csv}");
+    assert!(
+        !csv.contains("01940000-0000-7000-8000-000000000001:"),
+        "{csv}"
+    );
+}
+
+/// #3639: a library that cannot be read is said, and the BOM is still
+/// written with the library's parts left as placed.
+#[test]
+fn a_library_that_cannot_be_read_is_said_and_the_bom_is_still_written() {
+    let files = bom_lib_files().with_unreadable_library(
+        LIBRARY_FILE,
+        FileError::Other("belongs to a library server (mode = database)".into()),
+    );
+
+    let outcome = run_bom(
+        &args("p/bom_lib.snxprj", BomFormat::Csv, None, None),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let said = outcome.stderr.join("\n");
+    assert!(said.contains("skipped"), "{said}");
+    assert!(said.contains("belongs to a library server"), "{said}");
+    let csv = text(&outcome.stdout);
+    assert!(!csv.contains("Conformance/Resistor"), "{csv}");
+    assert!(
+        csv.contains("01940000-0000-7000-8000-000000000001:"),
+        "{csv}"
+    );
+}
+
+/// #3639: a project that declares no library reads none.
+#[test]
+fn a_project_with_no_library_asks_the_port_for_none() {
+    let files = flat_fixture();
+
+    let outcome = run_bom(&args("p/flat.snxprj", BomFormat::Csv, None, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(files.asked_libraries().is_empty());
 }

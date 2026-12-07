@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::{RunRecord, RunResult, RunTrigger};
+use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
 use super::package::{Packaged, write_package};
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
@@ -130,7 +130,7 @@ impl Signex {
             Err(reason) => {
                 job.package = NodeState::Failed;
                 job.stopped = Some(Stopped {
-                    at: "package".to_string(),
+                    at: AT_PACKAGE.to_string(),
                     reason,
                 });
             }
@@ -153,7 +153,7 @@ impl Signex {
         let written: Vec<String> = job.report.outputs.iter().map(|o| o.name.clone()).collect();
         let result: Result<JobReport, String> = match &job.stopped {
             None => Ok(job.report.clone()),
-            Some(stopped) => Err(format!("stopped at {}: {}", stopped.at, stopped.reason)),
+            Some(stopped) => Err(stopped_text(&stopped.at, &stopped.reason)),
         };
         self.end_project_write(&job_path);
         self.note_job_outputs_written(&job_path, &written);
