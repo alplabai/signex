@@ -164,9 +164,13 @@ The app's closed sheets (`app/timing/closed_nets.rs`, #3626) are the pages
 the `.snxprj` lists, the children its open sheets name and the children of
 each closed sheet read, by folded key, less every sheet with an engine.
 After every update the sync (`closed_nets_sync.rs`) starts one task that
-reads, off the update thread, each closed sheet an open diagram's scope
-reaches and no read holds: its `sheet_lane_nets`, its child references and
-the file's stamp taken just before the read. `lane_net_names`, the one
+reads, off the update thread, each closed sheet the scope of an open
+diagram with a bound lane reaches and no read holds: its `sheet_lane_nets`,
+its child references and the file's stamp taken just before the read. Only
+a bound net is checked against the closed sheets, so a project whose open
+diagrams bind no lane, or that has no closed sheet, reads nothing and the
+disk poll does not run (maintainer, #3626); a lane matched by its name
+alone sees the open sheets' nets only. `lane_net_names`, the one
 scope Properties, the cross-probe, `query_timing_diagrams` and
 `bind_timing_lane` all read, adds the nets of the closed sheets read. Each
 project's walk is kept under a key of its inputs (`scope_key`: the

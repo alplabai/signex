@@ -1,6 +1,7 @@
 //! Reading the closed sheets of the lane scope (#3626), the MVU way: after
 //! every update the sync starts a task for each closed sheet the scope of
-//! an open diagram reaches and no read holds; the task reads it off the
+//! an open diagram with a bound lane reaches and no read holds (no bound
+//! lane, or no closed sheet: no read and no poll); the task reads it off the
 //! update thread and its result lands in `ClosedNetsRead`. A read is
 //! dropped when the sheet is saved (`forget_saved_closed_sheet`) or when
 //! the disk poll finds its file changed; the next update reads it again.
@@ -12,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::{Subscription, Task};
-use signex_types::schematic::SchematicSheet;
+use signex_types::schematic::{SchTimingDiagram, SchematicSheet};
 
 use super::TimingMsg;
 use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, ProjectWalk, scope_key, walk_project};
@@ -60,12 +61,14 @@ impl Signex {
     }
 
     /// Walk each project an open sheet holding a timing diagram belongs
-    /// to, keep the walks under `key`, and answer the closed sheets they
-    /// reach.
+    /// to and keep the walks under `key`. Answers the closed sheets to
+    /// read: those of the projects where an open diagram has a bound lane,
+    /// as only a bound net is checked against them (maintainer, #3626).
     fn walk_projects(&mut self, key: u64) -> HashSet<PathBuf> {
         let docs = &self.document_state;
         let cache = &self.ui_state.timing.closed_nets;
         let mut walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)> = HashMap::new();
+        let mut bound: HashSet<ProjectId> = HashSet::new();
         for (path, engine) in &docs.engines {
             if engine.document().timing_diagrams().next().is_none() {
                 continue;
@@ -73,11 +76,15 @@ impl Signex {
             let Some(project) = docs.document_project(path) else {
                 continue;
             };
+            if engine.document().timing_diagrams().any(has_bound_lane) {
+                bound.insert(project.id);
+            }
             let walk = || (key, Arc::new(walk_project(docs, project, cache)));
             walks.entry(project.id).or_insert_with(walk);
         }
-        let reached = (walks.values())
-            .flat_map(|(_, walk)| walk.closed.reached.iter().cloned())
+        let reached = (walks.iter())
+            .filter(|(id, _)| bound.contains(*id))
+            .flat_map(|(_, (_, walk))| walk.closed.reached.iter().cloned())
             .collect();
         self.ui_state.timing.closed_nets.walks = walks;
         reached
@@ -165,6 +172,11 @@ impl Signex {
         let every = crate::library::external_poll::POLL_INTERVAL;
         iced::time::every(every).map(|_| Message::from(TimingMsg::ClosedNetsPollTicked))
     }
+}
+
+/// Whether a lane of `diagram` is bound to a net.
+fn has_bound_lane(diagram: &SchTimingDiagram) -> bool {
+    diagram.bindings.iter().any(|b| !b.net.trim().is_empty())
 }
 
 /// Read `reads` on the blocking pool.
