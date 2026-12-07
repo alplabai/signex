@@ -254,14 +254,3 @@ pub(crate) fn write_image_copy(copy: &PendingImageCopy) -> Result<CopyLanded, Co
     let landed = CopyLanded::Renamed(choice.file.clone());
     land_copy(copy, &target, &choice.file, landed)
 }
-
-/// Write `copy` at its own path or not at all, and return that file: for a
-/// copy into a new project folder (Save Project As, #3275), whose sheets
-/// name this path. A file already holding the content counts as written.
-pub(crate) fn write_image_copy_at_its_path(
-    copy: &PendingImageCopy,
-) -> Result<std::path::PathBuf, CopyFailure> {
-    let target = confined_target(&copy.root, &copy.file)?;
-    land_copy(copy, &target, &copy.file, CopyLanded::Written)?;
-    Ok(target)
-}

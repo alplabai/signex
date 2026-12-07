@@ -82,16 +82,31 @@ copy reported.
   to a temporary file and linked to its name only when that name is free. It
   then takes a free name beside it, as a pick does, and the open sheets'
   images that named the old path point at the new one as one undo step. The
-  changed sheets are unsaved, so the next save writes the new path. A file
-  that already holds the same content counts as the copy. On a file system
-  with no hard links (FAT) the name is created exclusively and the bytes are
-  written into it, so nothing is replaced there either; a crash mid-write can
-  leave a short file at that name, which the next save treats as another
-  file's and avoids.
+  sheet the save writes already names the new path: its bytes are encoded
+  before the copies run, so when one is renamed the sheet is encoded again
+  with its images following before the write (#3275), and a crash before the
+  next save leaves no reference to another file's picture. The open sheets
+  that followed stay unsaved, since the follow is an edit after the save's
+  snapshot. A file that already holds the same content counts as the copy.
+  On a file system with no hard links (FAT) the name is created exclusively
+  and the bytes are written into it, so nothing is replaced there either; a
+  crash mid-write can leave a short file at that name, which the next save
+  treats as another file's and avoids.
 - A Save As into another folder relinks the sheet being saved too: while the
   copies land its tab still has the old path, and it counts as a sheet of the
   folder it is saved into. If that Save As then fails, the sheet keeps the new
   name and the copy waits for it under the old folder as well.
+- A Save As of a sheet the project lists, to a new name in the same folder,
+  is listed by the project only once the write landed (the project's entry
+  is patched after it), yet its pictures belong to the project folder: the
+  copies go there, not beside the sheet, and the new sheet stays unsaved
+  while one is owed there (#3275). A Save As the project does not follow (to
+  another folder, or with the project file held) copies beside the new
+  sheet, as above.
+- File ▸ Save Project As takes the pictures too: see `docs/PROJECT_SETUP.md`,
+  "Save Project As". A picture still waiting for its copy is written into the
+  new project's folder from memory, at the path its sheets name; the original
+  keeps it waiting (#3275).
 - A copy that fails (a disk error, a refused path) is said in Messages and
   keeps its bytes. A sheet that shows a picture whose copy is still owed is
   never marked saved and its engine stays open after its tab closes, so the
