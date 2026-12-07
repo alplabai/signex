@@ -153,6 +153,9 @@ pub struct RichNotes {
     /// The key whose errors were said in Messages, by note: each failing
     /// text is reported once.
     pub(crate) reported: HashMap<uuid::Uuid, NoteKey>,
+    /// Busy keys whose refusal was said in Messages: once per key until it
+    /// compiles or leaves the open sheets (#3275).
+    pub(crate) busy_reported: HashSet<NoteKey>,
     /// The editor, while open.
     pub editor: Option<RichNoteEditor>,
     /// A search hit on a note of a sheet still opening: the editor opens on
@@ -173,6 +176,7 @@ impl RichNotes {
             return;
         }
         self.busy.remove(&key);
+        self.busy_reported.remove(&key);
         self.compiled.insert(key, outcome);
     }
 
