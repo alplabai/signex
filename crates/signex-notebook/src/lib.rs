@@ -180,7 +180,7 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
-pub use overdue::{CompileThreadEnd, OverdueCompile};
+pub use overdue::{CompileThreadEnd, OverdueCompile, ThreadEnded};
 pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
