@@ -50,6 +50,7 @@ mod net_class_conflict;
 pub(crate) use net_class_conflict::{conflict_finding, conflict_net, net_class_conflict};
 mod diff_pair_partner;
 pub(crate) use diff_pair_partner::diff_pair_partner_missing;
+mod layout_objects;
 mod object_outside_border;
 mod part_overlap;
 mod text_overlap;
