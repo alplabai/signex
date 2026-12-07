@@ -65,6 +65,11 @@ pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnost
     crate::timing::timing_lanes(ctx, &config.project_net_names, &mut out);
     rules::net_class_conflict(ctx, &mut out);
     rules::diff_pair_partner_missing(ctx, &mut out);
+    rules::part_overlap(ctx, &mut out);
+    rules::text_overlap(ctx, &mut out);
+    rules::object_outside_border(ctx, &mut out);
+    rules::title_block_collision(ctx, &mut out);
+    rules::unnamed_label(ctx, &mut out);
     drop_suppressed(ctx, &mut out);
     out
 }

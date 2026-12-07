@@ -60,6 +60,11 @@ impl RuleId {
             RuleKind::ImageFileMissing => "builtin::image_file_missing",
             RuleKind::TimingLaneUnmatched => "builtin::timing_lane_unmatched",
             RuleKind::TimingLaneBindingStale => "builtin::timing_lane_binding_stale",
+            RuleKind::PartOverlap => "builtin::part_overlap",
+            RuleKind::TextOverlap => "builtin::text_overlap",
+            RuleKind::ObjectOutsideBorder => "builtin::object_outside_border",
+            RuleKind::TitleBlockCollision => "builtin::title_block_collision",
+            RuleKind::UnnamedLabel => "builtin::unnamed_label",
         };
         RuleId(id.to_string())
     }
@@ -177,7 +182,7 @@ mod tests {
 
     /// Every built-in id string is persisted in saved profiles and project
     /// rule sets, so it must never follow a label rewording.
-    const PINNED_IDS: [(RuleKind, &str); 42] = [
+    const PINNED_IDS: [(RuleKind, &str); 47] = [
         (RuleKind::UnusedPin, "builtin::unused_pin"),
         (
             RuleKind::DuplicateRefDesignator,
@@ -289,6 +294,17 @@ mod tests {
             RuleKind::TimingLaneBindingStale,
             "builtin::timing_lane_binding_stale",
         ),
+        (RuleKind::PartOverlap, "builtin::part_overlap"),
+        (RuleKind::TextOverlap, "builtin::text_overlap"),
+        (
+            RuleKind::ObjectOutsideBorder,
+            "builtin::object_outside_border",
+        ),
+        (
+            RuleKind::TitleBlockCollision,
+            "builtin::title_block_collision",
+        ),
+        (RuleKind::UnnamedLabel, "builtin::unnamed_label"),
     ];
 
     #[test]

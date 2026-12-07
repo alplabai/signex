@@ -7,7 +7,10 @@
 //! A placed image whose file is missing is reported as Run ERC reports it
 //! (`images::missing_images_by_sheet`, over the same pure part, #3641). Known
 //! gap against Run ERC: a project that stores no rule set is checked with the
-//! built-in defaults, not this machine's preferences.
+//! built-in defaults, not this machine's preferences. Each sheet's layout is
+//! measured by `signex_output::erc_layout`, as Run ERC measures it; its frame
+//! templates are the project's and the built-ins, not an open library's, and
+//! a sheet naming a template neither holds gets no border or title block.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -16,6 +19,7 @@ use signex_erc::{ErcConfig, Severity};
 use signex_erc_dsl::project_file;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
+use signex_types::schematic::SchematicSheet;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
@@ -27,6 +31,8 @@ use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
 use crate::outcome::Outcome;
 use crate::project::{Project, SheetSet, load_project, load_sheets};
 
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod tests;
 
@@ -138,6 +144,7 @@ pub(crate) fn project_report(
         .map_or(&no_waivers, |r| &r.erc_net_waivers);
     let violation_waivers = data.rules.as_ref().map_or(&[][..], |r| &r.erc_waivers[..]);
     let missing_images = crate::images::missing_images_by_sheet(files, dir, sheets);
+    let layouts = erc_layouts(files, dir, sheets, notes);
     let report = signex_erc::run_project(signex_erc::ProjectErcInput {
         sheets,
         project_paths: &project_paths,
@@ -149,6 +156,7 @@ pub(crate) fn project_report(
         config: &config,
         overrides: &overrides,
         missing_images: &missing_images,
+        layouts: &layouts,
         channel_naming: naming,
         net_waivers,
         violation_waivers,
@@ -160,6 +168,21 @@ pub(crate) fn project_report(
         push_refusal(notes, refusal, "ERC");
     }
     report
+}
+
+/// Each sheet's layout as drawn (#3665), by the helper Run ERC calls, its
+/// frame read on the project's frame templates (`frames.rs`), else the
+/// built-ins. A template neither holds (an open library's in the app) is
+/// not guessed: that sheet has no border or title block to check.
+fn erc_layouts(
+    files: &dyn ProjectFiles,
+    dir: &Path,
+    sheets: &HashMap<PathBuf, SchematicSheet>,
+    notes: &mut Vec<String>,
+) -> HashMap<PathBuf, signex_erc::SheetLayout> {
+    let frames = crate::frames::read_project_frames(files, dir, sheets, "ERC", notes);
+    let known = |sheet: &SchematicSheet| frames.known_for_sheet(sheet);
+    signex_output::erc_layout::sheet_layouts(sheets, &known)
 }
 
 /// The context the ERC report writer is handed: it formats the rows it is

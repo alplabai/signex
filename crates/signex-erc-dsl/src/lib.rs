@@ -116,6 +116,7 @@ mod tests {
             timing: Default::default(),
             class_conflicts: vec![],
             lone_pairs: vec![],
+            layout: Default::default(),
         }
     }
 

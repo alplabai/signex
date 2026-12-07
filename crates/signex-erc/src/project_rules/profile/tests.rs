@@ -23,13 +23,15 @@ fn builtin_profile_lists_every_rule_and_hashes_stably() {
 /// missing image file rule (#1116), profile 1.6, moved it again, from
 /// `50fb2ad61832bde7de3a7045fb1af85ae6e59483c60fce54ee833a96c09812ab`. The
 /// two timing lane rules (#3522), profile 1.7, moved it again, from
-/// `ef2afb4f0c977a5c7d2c88e4714fb527b7d2632a4cf1fbeaa1e034549dc61983`.
+/// `ef2afb4f0c977a5c7d2c88e4714fb527b7d2632a4cf1fbeaa1e034549dc61983`. The
+/// five layout rules (#3665), profile 1.8, moved it again, from
+/// `cb7b06bb452f32152f629872f92d69177f0158b882cb2bb1b30cbef13c8942f8`.
 #[test]
 fn builtin_profile_hash_and_bytes_are_unchanged_by_the_drc_section() {
     let p = builtin_profile();
     assert_eq!(
         p.content_sha256(),
-        "cb7b06bb452f32152f629872f92d69177f0158b882cb2bb1b30cbef13c8942f8"
+        "39579fe8b2bb6a4e542d15bc31c5a84206d7d7f7350fe8dfa23b54645ff77784"
     );
     assert!(
         !String::from_utf8(p.to_json_bytes())

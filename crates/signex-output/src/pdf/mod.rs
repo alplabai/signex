@@ -592,6 +592,7 @@ impl Exporter for PdfExporter {
 }
 
 mod content;
+pub(crate) use content::drawn_text_width_pt;
 #[cfg(test)]
 mod cross_ref_tests;
 #[cfg(test)]

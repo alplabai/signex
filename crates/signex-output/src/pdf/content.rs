@@ -195,16 +195,8 @@ fn draw_element(
             surface.set_fill_color(sr, sg, sb);
 
             let runs = pdf_markup_runs(text);
-            let plain_text: String = runs.iter().map(|r| r.text.as_str()).collect();
-            let preferred_text = normalize_pdf_text(&plain_text);
-            let chosen_alias = best_alias_for_text(font_alias, &preferred_text);
-            let text_w: f32 = runs
-                .iter()
-                .map(|run| {
-                    let t = normalize_pdf_text(&run.text);
-                    text_advance_pt(chosen_alias, &t, *size_pt * run.scale)
-                })
-                .sum();
+            let chosen_alias = runs_face(font_alias, &runs);
+            let text_w = runs_width_pt(chosen_alias, &runs, *size_pt);
             let asc = size_pt * 0.8;
             let desc = -size_pt * 0.2;
             // Alignment and run advances are offsets in the text's own
@@ -313,6 +305,28 @@ impl PdfTextRun {
             url: None,
         }
     }
+}
+
+/// The bundled face a text's `runs` are drawn in: `font_alias`, unless
+/// another bundled face covers more of their glyphs.
+fn runs_face(font_alias: &str, runs: &[PdfTextRun]) -> &'static str {
+    let plain_text: String = runs.iter().map(|r| r.text.as_str()).collect();
+    best_alias_for_text(font_alias, &normalize_pdf_text(&plain_text))
+}
+
+/// Advance of `runs` in `alias` at `size_pt`, each run at its own scale.
+fn runs_width_pt(alias: &str, runs: &[PdfTextRun], size_pt: f32) -> f32 {
+    runs.iter()
+        .map(|run| text_advance_pt(alias, &normalize_pdf_text(&run.text), size_pt * run.scale))
+        .sum()
+}
+
+/// Width in points of `text` as a page draws it in `font_alias` at
+/// `size_pt`: its markup runs, in the face it falls back to. ERC's text
+/// boxes (`crate::erc_layout`) measure with it.
+pub(crate) fn drawn_text_width_pt(font_alias: &str, text: &str, size_pt: f32) -> f32 {
+    let runs = pdf_markup_runs(text);
+    runs_width_pt(runs_face(font_alias, &runs), &runs, size_pt)
 }
 
 fn pdf_markup_runs(input: &str) -> Vec<PdfTextRun> {

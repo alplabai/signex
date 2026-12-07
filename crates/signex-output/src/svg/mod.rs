@@ -27,6 +27,7 @@ mod images;
 #[cfg(test)]
 mod images_tests;
 mod labels;
+mod layout_text;
 mod markers;
 mod not_fitted;
 mod placed_image;
@@ -41,6 +42,7 @@ mod timing_tests;
 mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
+pub(crate) use layout_text::{label_box, reference_box, value_box};
 pub use images::{ExportImages, SvgPicture};
 pub use placed_image::{placed_image_path, verify_placed_image};
 #[cfg(test)]

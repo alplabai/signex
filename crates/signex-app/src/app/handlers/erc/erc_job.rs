@@ -38,6 +38,9 @@ pub(super) struct ErcRunInputs {
     /// Each open sheet's image root and the picks a save will copy (#1116,
     /// #3249): a waiting pick is not missing in its own root.
     pub images: crate::app::images::ErcImages,
+    /// The frame templates the sheets draw with (#3510), for the layout
+    /// checks' border and title block (#3665).
+    pub templates: crate::app::sheet_templates::TemplateSet,
 }
 
 pub use signex_erc::project_run::NetWaived;
@@ -65,6 +68,17 @@ pub(super) fn open_tab_sheets(inputs: &ErcRunInputs) -> HashMap<PathBuf, Schemat
         .iter()
         .filter_map(|p| inputs.open.get(p).map(|s| (p.clone(), s.clone())))
         .collect()
+}
+
+/// Each sheet's layout as drawn (#3665), by the helper `signex-batch erc`
+/// calls, its frame read on the template it draws with on screen: a
+/// library's too, and the standard one for an id nothing holds.
+fn erc_layouts(
+    sheets: &HashMap<PathBuf, SchematicSheet>,
+    templates: &crate::app::sheet_templates::TemplateSet,
+) -> HashMap<PathBuf, signex_erc::SheetLayout> {
+    let drawn = |sheet: &SchematicSheet| Some(templates.for_sheet(sheet));
+    signex_output::erc_layout::sheet_layouts(sheets, &drawn)
 }
 
 /// `logged`: a refused child reference is said in Messages as it is met;
@@ -183,6 +197,7 @@ fn run_job(
     if let Err(refused) = naming {
         warnings.push(format!("ERC: {refused}"));
     }
+    let layouts = erc_layouts(&snapshots, &inputs.templates);
     let report = signex_erc::run_project(signex_erc::ProjectErcInput {
         sheets: &snapshots,
         project_paths: &project_paths,
@@ -194,6 +209,7 @@ fn run_job(
         config: &inputs.config,
         overrides: &inputs.overrides,
         missing_images: &missing_images,
+        layouts: &layouts,
         channel_naming: naming.ok(),
         net_waivers: &inputs.net_waivers,
         violation_waivers: &inputs.violation_waivers,
@@ -297,5 +313,7 @@ fn load_project_dsl_eval_fns(
     }
 }
 
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod tests;

@@ -33,6 +33,9 @@ mod group;
 mod harness_snapshot;
 mod hierarchy;
 mod images;
+pub mod layout;
+#[cfg(test)]
+mod layout_fixtures;
 pub mod live;
 pub mod missing_images;
 mod net_finding;
@@ -56,6 +59,7 @@ pub use diagnostic::{Diagnostic, LocationSpace};
 pub use group::RuleGroup;
 pub use hierarchy::HierarchyMemo;
 pub use images::ErcImage;
+pub use layout::{LayoutText, SheetLayout};
 pub use net_finding::{NetFinding, NetFindingPin};
 pub use overrides::apply_overrides;
 pub use pin_matrix::{ErcConfig, PinAxis, PinMatrix};
@@ -188,6 +192,20 @@ pub enum RuleKind {
     /// A timing lane's binding was made when the lane had another name; it
     /// is kept, not moved (#3522).
     TimingLaneBindingStale,
+    /// Two symbol bodies overlap as drawn (#3665).
+    PartOverlap,
+    /// A label's or a part field's text overlaps a symbol body or another
+    /// label's or part field's text, as drawn (#3665).
+    TextOverlap,
+    /// A symbol body, a wire or a label lies outside the frame's inner
+    /// border, even partly (#3665).
+    ObjectOutsideBorder,
+    /// A symbol body, a wire, a label or a part field's text overlaps the
+    /// title block (#3665).
+    TitleBlockCollision,
+    /// A label whose text is empty or only whitespace, so it names no net
+    /// (#3665).
+    UnnamedLabel,
 }
 
 impl RuleKind {
@@ -236,6 +254,11 @@ impl RuleKind {
             RuleKind::ImageFileMissing => "Image file missing",
             RuleKind::TimingLaneUnmatched => "Timing lane matches no net",
             RuleKind::TimingLaneBindingStale => "Timing lane binding is stale",
+            RuleKind::PartOverlap => "Parts overlap",
+            RuleKind::TextOverlap => "Text overlaps",
+            RuleKind::ObjectOutsideBorder => "Object outside the sheet border",
+            RuleKind::TitleBlockCollision => "Object over the title block",
+            RuleKind::UnnamedLabel => "Label without a name",
         }
     }
 
@@ -259,7 +282,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 42] = [
+    pub const ALL: [RuleKind; 47] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -302,6 +325,11 @@ impl RuleKind {
         RuleKind::ImageFileMissing,
         RuleKind::TimingLaneUnmatched,
         RuleKind::TimingLaneBindingStale,
+        RuleKind::PartOverlap,
+        RuleKind::TextOverlap,
+        RuleKind::ObjectOutsideBorder,
+        RuleKind::TitleBlockCollision,
+        RuleKind::UnnamedLabel,
     ];
 
     /// The one source of truth for a rule's severity: [`Diagnostic::new`]
@@ -346,7 +374,14 @@ impl RuleKind {
             | RuleKind::HarnessTypeConflict
             | RuleKind::NetClassConflict
             | RuleKind::DiffPairPartnerMissing
-            | RuleKind::ImageFileMissing => Severity::Warning,
+            | RuleKind::ImageFileMissing
+            // The layout rules (#3665) warn, so no existing project starts
+            // failing a CI gate on `--fail-on error`.
+            | RuleKind::PartOverlap
+            | RuleKind::TextOverlap
+            | RuleKind::ObjectOutsideBorder
+            | RuleKind::TitleBlockCollision
+            | RuleKind::UnnamedLabel => Severity::Warning,
             RuleKind::NetMultipleNames => Severity::Info,
             RuleKind::TimingLaneUnmatched | RuleKind::TimingLaneBindingStale => Severity::Info,
             RuleKind::MissingPowerFlag | RuleKind::SymbolOutsideSheet => Severity::Info,
