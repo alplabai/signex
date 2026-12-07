@@ -388,7 +388,10 @@ pub(crate) fn referenced_files(project: &LoadedProject) -> Vec<(PathBuf, Documen
         .chain(data.sheets.iter().map(|sheet| &sheet.filename));
     let mut files: Vec<(PathBuf, DocumentKind)> = Vec::new();
     for name in sheets {
-        let path = dir.join(name);
+        // A page outside the project folder is not read (#3638).
+        let Some(path) = crate::app::declared_pages::declared_page_path(dir, name) else {
+            continue;
+        };
         if !files.iter().any(|(held, _)| *held == path) {
             files.push((path, DocumentKind::Schematic));
         }
