@@ -1,0 +1,169 @@
+//! What Validate found and the JSON a run answers with.
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::check::Finding;
+
+fn finding(severity: Severity, message: &str, key: &str) -> Finding {
+    Finding {
+        rule: "builtin::rule".to_string(),
+        severity,
+        message: message.to_string(),
+        evidence: json!({}),
+        items: Vec::new(),
+        sheet: "main".to_string(),
+        key: key.to_string(),
+    }
+}
+
+fn report(check: &str, findings: Vec<Finding>) -> CheckReport {
+    CheckReport::new(check, findings, Vec::new(), Vec::new(), Vec::new())
+}
+
+#[test]
+fn a_report_adds_a_line_a_finding_and_leaves_info_out() {
+    let mut outcome = ValidateOutcome::default();
+    outcome.add(
+        "erc",
+        "ERC",
+        report(
+            "erc",
+            vec![
+                finding(Severity::Error, "pin open", "a"),
+                finding(Severity::Warning, "label alone", "b"),
+                finding(Severity::Info, "note", "c"),
+            ],
+        ),
+    );
+    assert_eq!(outcome.errors, 1);
+    assert_eq!(outcome.warnings, 1);
+    assert_eq!(outcome.failing, vec!["erc"]);
+    assert_eq!(outcome.lines.len(), 2);
+    assert!(outcome.lines.iter().all(|line| line.starts_with("ERC: ")));
+}
+
+#[test]
+fn a_report_with_only_warnings_is_not_failing() {
+    let mut outcome = ValidateOutcome::default();
+    outcome.add(
+        "drc",
+        "DRC",
+        report("drc", vec![finding(Severity::Warning, "close", "a")]),
+    );
+    assert_eq!((outcome.errors, outcome.warnings), (0, 1));
+    assert!(outcome.failing.is_empty());
+}
+
+#[test]
+fn a_check_that_could_not_run_is_one_error() {
+    let mut outcome = ValidateOutcome::default();
+    outcome.add_drc_failure("no board");
+    assert_eq!(outcome.errors, 1);
+    assert_eq!(outcome.failing, vec!["drc"]);
+    assert_eq!(
+        outcome.lines,
+        vec!["DRC: the check could not run: no board"]
+    );
+}
+
+#[test]
+fn the_bom_counts_add_one_line_only_when_there_are_any() {
+    let mut none = ValidateOutcome::default();
+    none.add_bom(0, 0);
+    assert_eq!(none, ValidateOutcome::default());
+
+    let mut warned = ValidateOutcome::default();
+    warned.add_bom(0, 2);
+    assert_eq!((warned.errors, warned.warnings), (0, 2));
+    assert!(warned.failing.is_empty());
+    assert_eq!(warned.lines, vec!["BOM checks: 0 error(s), 2 warning(s)"]);
+
+    let mut failed = ValidateOutcome::default();
+    failed.add_bom(3, 1);
+    assert_eq!(failed.failing, vec!["bom"]);
+    assert_eq!((failed.errors, failed.warnings), (3, 1));
+}
+
+#[test]
+fn the_log_keeps_at_most_fifty_lines() {
+    let mut outcome = ValidateOutcome {
+        lines: (0..80).map(|n| n.to_string()).collect(),
+        ..ValidateOutcome::default()
+    };
+    outcome.finish();
+    assert_eq!(outcome.lines.len(), MAX_VALIDATE_LINES);
+    assert_eq!(outcome.lines[0], "0");
+}
+
+#[test]
+fn the_summary_names_the_failing_checks() {
+    let mut outcome = ValidateOutcome::default();
+    assert_eq!(
+        outcome.summary(),
+        "Validate found 0 error(s) and 0 warning(s)"
+    );
+    outcome.errors = 3;
+    outcome.warnings = 2;
+    outcome.failing = vec!["erc", "bom"];
+    assert_eq!(
+        outcome.summary(),
+        "ERC, BOM found 3 error(s) and 2 warning(s)"
+    );
+    assert_eq!(
+        outcome.counts(),
+        CheckCounts {
+            errors: 3,
+            warnings: 2
+        }
+    );
+}
+
+/// The shape the JSON answer of `run_output_job` has: field order and the
+/// fields left out when empty.
+#[test]
+fn a_full_report_serializes_to_its_shape() {
+    let report = JobReport {
+        job: "fab.snxout".to_string(),
+        folder: "out/R1".to_string(),
+        variant: "Default".to_string(),
+        outputs: vec![WrittenOutput {
+            name: "Docs".to_string(),
+            files: vec!["Reports/a.pdf".to_string(), "Reports/b.pdf".to_string()],
+        }],
+        skipped: vec!["Odd".to_string()],
+        warnings: vec!["careful".to_string()],
+        profile: Some("Release".to_string()),
+        checks: Some(CheckCounts {
+            errors: 0,
+            warnings: 2,
+        }),
+        zip: Some("R1.zip".to_string()),
+        removed: vec!["old.pdf".to_string()],
+    };
+    let text = serde_json::to_string(&report).unwrap();
+    assert_eq!(
+        text,
+        concat!(
+            r#"{"job":"fab.snxout","folder":"out/R1","variant":"Default","#,
+            r#""outputs":[{"name":"Docs","files":["Reports/a.pdf","Reports/b.pdf"]}],"#,
+            r#""skipped":["Odd"],"warnings":["careful"],"profile":"Release","#,
+            r#""checks":{"errors":0,"warnings":2},"zip":"R1.zip","removed":["old.pdf"]}"#
+        )
+    );
+    assert_eq!(report.file_count(), 2);
+}
+
+#[test]
+fn an_empty_report_leaves_the_optional_fields_out() {
+    let text = serde_json::to_string(&JobReport::default()).unwrap();
+    assert_eq!(
+        text,
+        r#"{"job":"","folder":"","variant":"","outputs":[],"skipped":[],"warnings":[]}"#
+    );
+    let value: Value = serde_json::from_str(&text).unwrap();
+    for key in ["profile", "checks", "zip", "removed"] {
+        assert!(value.get(key).is_none(), "{key}");
+    }
+    assert_eq!(JobReport::default().file_count(), 0);
+}

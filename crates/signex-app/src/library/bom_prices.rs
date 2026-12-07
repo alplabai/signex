@@ -2,22 +2,34 @@
 //!
 //! Every open library already holds its rows and their cached distributor
 //! prices in memory (`OpenLibrary::tables` / `pricing`, refreshed with the
-//! library), so building the BOM's [`PriceBook`] reads no file. A placed
-//! symbol links to its row by `(library_id, row_id)`; a part placed without
-//! that link is matched by MPN instead.
+//! library), so building the BOM's [`PriceBook`] reads no file. The books
+//! themselves are built by `signex_library::bom_books`, the code
+//! `signex-batch` runs on a project's declared libraries (#3639); this file
+//! hands it the open libraries.
 
-use signex_library::{ComponentRow, age_label, current_pricing};
-use signex_output::bom::{LifecycleBook, PriceBook, PriceQuote, library_row_key, mpn_key};
+use signex_library::ComponentRow;
+use signex_library::bom_books::{self, BomLibrary};
+use signex_output::bom::{LifecycleBook, PriceBook, PriceQuote, library_row_key};
 
 use super::state::{LibraryState, OpenLibrary};
 
-/// The cached quotes of every row of every open library, each row's quotes
-/// in its listing order (the first is the one the BOM uses, as the library
-/// browser shows it). A price whose SKU no longer matches the row's listing
-/// is left out, as everywhere else. For an MPN listed by more than one row,
-/// the first row in a fixed order wins: libraries in the order they were
-/// opened (so only as stable as that order), tables by name, rows in table
-/// order.
+/// The open libraries as the book builders take them, in the order opened.
+fn bom_libraries(library: &LibraryState) -> Vec<BomLibrary<'_>> {
+    library
+        .open_libraries
+        .iter()
+        .map(|open| BomLibrary {
+            library_id: open.library_id,
+            tables: &open.tables,
+            pricing: &open.pricing,
+        })
+        .collect()
+}
+
+/// The cached quotes of every row of every open library: see
+/// [`bom_books::price_book`] for the order and which prices count. The
+/// libraries are in the order they were opened (so a shared MPN is only as
+/// stable as that order).
 pub fn price_book(library: &LibraryState) -> PriceBook {
     price_book_in(library, None)
 }
@@ -28,59 +40,18 @@ pub fn price_book_in(
     library: &LibraryState,
     allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
 ) -> PriceBook {
-    let mut book = PriceBook::default();
-    for open in &library.open_libraries {
-        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
-            continue;
-        }
-        let mut tables: Vec<_> = open.tables.iter().collect();
-        tables.sort_by(|a, b| a.0.cmp(b.0));
-        for row in tables.into_iter().flat_map(|(_, rows)| rows) {
-            let quotes = row_quotes(library, open, row);
-            if quotes.is_empty() {
-                continue;
-            }
-            let mpn = mpn_key(&row.primary_mpn.mpn);
-            if !mpn.is_empty() {
-                book.by_mpn.entry(mpn).or_insert_with(|| quotes.clone());
-            }
-            book.by_row.insert(
-                library_row_key(&open.library_id.to_string(), &row.row_id.to_string()),
-                quotes,
-            );
-        }
-    }
-    book
+    bom_books::price_book(&bom_libraries(library), allowed, library.clock)
 }
 
-/// The lifecycle word of every row of every open library (#1297), found the
-/// way the prices are: by `(library_id, row_id)`, and by MPN for a part
-/// placed without the link (the first row wins, in the order of
-/// [`price_book_in`]). `allowed` limits the libraries as there.
+/// The lifecycle word of every row of every open library (#1297), found
+/// the way the prices are: by `(library_id, row_id)`, and by MPN for a part
+/// placed without the link. `allowed` limits the libraries as in
+/// [`price_book_in`].
 pub fn lifecycle_book_in(
     library: &LibraryState,
     allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
 ) -> LifecycleBook {
-    let mut book = LifecycleBook::default();
-    for open in &library.open_libraries {
-        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
-            continue;
-        }
-        let mut tables: Vec<_> = open.tables.iter().collect();
-        tables.sort_by(|a, b| a.0.cmp(b.0));
-        for row in tables.into_iter().flat_map(|(_, rows)| rows) {
-            let word = row.state.bom_word().to_string();
-            let mpn = mpn_key(&row.primary_mpn.mpn);
-            if !mpn.is_empty() {
-                book.by_mpn.entry(mpn).or_insert_with(|| word.clone());
-            }
-            book.by_row.insert(
-                library_row_key(&open.library_id.to_string(), &row.row_id.to_string()),
-                word,
-            );
-        }
-    }
-    book
+    bom_books::lifecycle_book(&bom_libraries(library), allowed)
 }
 
 /// The MPN, manufacturer and lifecycle word of every row of every open
@@ -119,19 +90,7 @@ pub fn row_quotes(
     open: &OpenLibrary,
     row: &ComponentRow,
 ) -> Vec<PriceQuote> {
-    let Some(cached) = open.pricing.get(&row.row_id) else {
-        return Vec::new();
-    };
-    current_pricing(row, cached)
-        .into_iter()
-        .map(|(distributor, price)| PriceQuote {
-            distributor: distributor.to_string(),
-            currency: price.currency.clone(),
-            stock: price.stock,
-            breaks: price.breaks.iter().map(|b| (b.qty, b.unit_price)).collect(),
-            age: age_label(price.age(library.clock)),
-        })
-        .collect()
+    bom_books::row_quotes(row, &open.pricing, library.clock)
 }
 
 #[cfg(test)]
@@ -141,7 +100,7 @@ mod tests {
 
     use chrono::{Duration, Utc};
     use signex_library::distributor::PriceBreak;
-    use signex_library::{CachedPricing, ComponentRow, DistributorListing, RowPricing};
+    use signex_library::{CachedPricing, ComponentRow, DistributorListing, RowPricing, age_label};
     use uuid::Uuid;
 
     use super::*;

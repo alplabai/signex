@@ -34,6 +34,7 @@ mod harness_snapshot;
 mod hierarchy;
 mod images;
 pub mod live;
+pub mod missing_images;
 mod net_finding;
 mod overrides;
 pub mod pin_matrix;

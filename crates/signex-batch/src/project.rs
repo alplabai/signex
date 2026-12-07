@@ -10,7 +10,10 @@ use std::collections::HashSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use signex_net::assemble::{AssembledSheets, ChildReferenceRefusal, assemble_sheets};
+use signex_net::assemble::{
+    AssembledSheets, ChildReferenceRefusal, DeclaredPageRefusal, assemble_sheets,
+    resolve_declared_page,
+};
 use signex_types::format::SnxSchematic;
 use signex_types::lexical_path::lexically_normalize;
 use signex_types::path_key::CaseFold;
@@ -32,6 +35,8 @@ pub(crate) struct Project {
     pub(crate) root: PathBuf,
     /// The declared pages, as paths.
     pub(crate) pages: Vec<PathBuf>,
+    /// Declared pages that name a file outside the project folder: never read.
+    pub(crate) refused_pages: Vec<DeclaredPageRefusal>,
     /// The key rules of the project's volume. A headless run does not probe
     /// the volume, so this is the host default, as the app uses before its
     /// probe answers.
@@ -49,6 +54,9 @@ pub(crate) enum LoadError {
     NoFolder(PathBuf),
     /// The project names no root sheet and lists no page.
     NoRoot(PathBuf),
+    /// The root sheet (or, with none declared, the only page) is outside the
+    /// project folder, so there is nothing of the project to check.
+    RootRefused(DeclaredPageRefusal),
 }
 
 impl fmt::Display for LoadError {
@@ -57,6 +65,7 @@ impl fmt::Display for LoadError {
             Self::Unreadable { path, why } => write!(f, "{} cannot be read: {why}", path.display()),
             Self::Invalid(error) => write!(f, "{error}"),
             Self::NoFolder(path) => write!(f, "{} has no folder", path.display()),
+            Self::RootRefused(refusal) => write!(f, "the root sheet was refused: {refusal}"),
             Self::NoRoot(path) => write!(
                 f,
                 "{} names no root sheet and lists no sheet to check",
@@ -102,17 +111,27 @@ pub(crate) fn load_project(files: &dyn ProjectFiles, path: &Path) -> Result<Proj
         .collect();
     let data = parse_project_bytes(&path, &bytes, |name| beside.contains(name))
         .map_err(LoadError::Invalid)?;
-    let pages: Vec<PathBuf> = data.sheets.iter().map(|s| dir.join(&s.filename)).collect();
-    let root = match (&data.schematic_root, pages.first()) {
-        (Some(root), _) => dir.join(root),
-        (None, Some(first)) => first.clone(),
-        (None, None) => return Err(LoadError::NoRoot(path)),
+    // A page or root that leaves the project folder is not read (#3638).
+    let mut pages: Vec<PathBuf> = Vec::new();
+    let mut refused_pages: Vec<DeclaredPageRefusal> = Vec::new();
+    for sheet in &data.sheets {
+        match resolve_declared_page(&dir, &sheet.filename) {
+            Ok(page) => pages.push(page),
+            Err(refusal) => refused_pages.push(refusal),
+        }
+    }
+    let root = match (&data.schematic_root, pages.first(), refused_pages.first()) {
+        (Some(root), _, _) => resolve_declared_page(&dir, root).map_err(LoadError::RootRefused)?,
+        (None, Some(first), _) => first.clone(),
+        (None, None, Some(refusal)) => return Err(LoadError::RootRefused(refusal.clone())),
+        (None, None, None) => return Err(LoadError::NoRoot(path)),
     };
     Ok(Project {
         dir,
         data,
         root,
         pages,
+        refused_pages,
         fold: CaseFold::host_default(),
     })
 }
@@ -126,6 +145,8 @@ pub(crate) struct SheetSet {
     pub(crate) refusals: Vec<ChildReferenceRefusal>,
     /// Sheets that still wait for their symbol bodies.
     pub(crate) bodies_pending: Vec<PathBuf>,
+    /// Declared pages that were not read because they leave the project folder.
+    pub(crate) refused_pages: Vec<DeclaredPageRefusal>,
 }
 
 /// Every sheet `project` consists of, read through `files`.
@@ -143,6 +164,7 @@ pub(crate) fn load_sheets(files: &dyn ProjectFiles, project: &Project) -> SheetS
         assembled,
         refusals,
         bodies_pending,
+        refused_pages: project.refused_pages.clone(),
     }
 }
 

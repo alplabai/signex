@@ -1,9 +1,11 @@
 //! The operations: read a file under a cap, list a folder, write atomically,
-//! make a path absolute, and tell whether a path leaves a folder by a link.
+//! make a path absolute, tell whether a path leaves a folder by a link, and
+//! the probes an output job's Package needs (resolve links, exists, is a
+//! folder, make a folder).
 
 use std::fs::File;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::FsError;
 
@@ -82,4 +84,38 @@ pub fn absolute(path: &Path) -> Result<PathBuf, FsError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// `path` with every link followed: the nearest part on disk resolved, the
+/// parts not made yet after it. `None` when that part does not resolve (a link
+/// to nothing) or a part after it is not a plain name. The same rule as the
+/// app's Package (`output_job::write::resolved`).
+pub fn resolve(path: &Path) -> Option<PathBuf> {
+    let nearest = path
+        .ancestors()
+        .find(|ancestor| std::fs::symlink_metadata(ancestor).is_ok())?;
+    let mut at = std::fs::canonicalize(nearest).ok()?;
+    for part in path.strip_prefix(nearest).ok()?.components() {
+        match part {
+            Component::Normal(name) => at.push(name),
+            _ => return None,
+        }
+    }
+    Some(at)
+}
+
+/// Whether anything is at `path`, a link itself included (a link to nothing
+/// is there).
+pub fn exists(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok()
+}
+
+/// Whether `path` is a folder, or a link to one.
+pub fn is_folder(path: &Path) -> bool {
+    path.is_dir()
+}
+
+/// Make the folder `path` and the folders above it that are missing.
+pub fn create_folder(path: &Path) -> Result<(), FsError> {
+    std::fs::create_dir_all(path).map_err(|e| FsError::from_io(path, e))
 }

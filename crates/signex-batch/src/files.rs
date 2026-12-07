@@ -6,6 +6,9 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use signex_library::bom_books::LibraryRows;
+use uuid::Uuid;
+
 /// The largest file read: a project file or a sheet. The same 64 MiB bound
 /// the app puts on a sheet (`MAX_SHEET_BYTES`) and on a project file
 /// (`MAX_PROJECT_BYTES`); a real file is far smaller, so it only stops a
@@ -35,8 +38,23 @@ impl fmt::Display for FileError {
 
 impl std::error::Error for FileError {}
 
-/// The files a batch run touches.
-pub trait ProjectFiles {
+/// The libraries a batch run reads, read-only (#3639).
+///
+/// The BOM's price, lifecycle and library-name columns come from the libraries
+/// a project declares. A host fills this from its library reader
+/// (`signex_io_fs::read_library` in `main.rs`); the library holds no library IO
+/// and a test answers it from memory. Nothing here reaches a network: a library
+/// that lives on a library server is an error, and its parts stay blank.
+pub trait LibrarySource {
+    /// The rows, cached prices and symbol names of the library file at
+    /// `path`. `symbols` are the `(library uuid, symbol uuid)` pairs whose
+    /// names are wanted; pairs of other libraries are passed over.
+    fn read_library(&self, path: &Path, symbols: &[(Uuid, Uuid)])
+    -> Result<LibraryRows, FileError>;
+}
+
+/// The files a batch run touches, and the libraries it reads.
+pub trait ProjectFiles: LibrarySource {
     /// `path` against the working directory. The path need not exist.
     fn absolute(&self, path: &Path) -> Result<PathBuf, FileError>;
 
@@ -56,6 +74,23 @@ pub trait ProjectFiles {
     /// not inside `root`, links resolved. The GUI's check before it reads a
     /// project file.
     fn escapes_through_symlink(&self, root: &Path, path: &Path) -> bool;
+
+    /// `path` with every link followed: its nearest part that is there
+    /// resolved, the parts not made yet after it. `None` when that part does
+    /// not resolve (a link to nothing) or a part after it is not a plain
+    /// name. The probe of the Export Job's Package (`outjob`).
+    fn resolve(&self, path: &Path) -> Option<PathBuf>;
+
+    /// Whether anything is at `path`; a link counts, even one to nothing.
+    /// (Not named `exists`: the IO census counts any `.exists()` call as a
+    /// raw path probe, and this is the port, not the probe.)
+    fn has_entry(&self, path: &Path) -> bool;
+
+    /// Whether `path` is a folder, or a link to one.
+    fn is_folder(&self, path: &Path) -> bool;
+
+    /// Make the folder `path` and any above it that are missing.
+    fn create_folder(&self, path: &Path) -> Result<(), FileError>;
 
     /// Seconds since 1970-01-01 00:00:00 UTC: the date and time an export
     /// prints for `${CurrentDate}` and `${CurrentTime}`. A run pinned by

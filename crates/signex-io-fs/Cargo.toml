@@ -13,7 +13,11 @@ path = "src/lib.rs"
 [dependencies]
 # The atomic write is signex_types::atomic_io; this crate adds no second copy.
 signex-types.workspace = true
+# `read_library`: the read-only local adapter, so only this adapter crate holds
+# the library file IO of the batch CLI (#3639).
+signex-library = { workspace = true, features = ["local-git"] }
 thiserror.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

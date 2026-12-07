@@ -8,11 +8,23 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use signex_batch::{
-    ExitStatus, FileError, Outcome, ProjectFiles, USAGE, UsageError, parse_os, run,
+    ExitStatus, FileError, LibrarySource, Outcome, ProjectFiles, USAGE, UsageError, parse_os, run,
 };
+use signex_library::bom_books::LibraryRows;
+use uuid::Uuid;
 
 /// The port, filled from the file-system adapter.
 struct DiskFiles;
+
+impl LibrarySource for DiskFiles {
+    fn read_library(
+        &self,
+        path: &Path,
+        symbols: &[(Uuid, Uuid)],
+    ) -> Result<LibraryRows, FileError> {
+        signex_io_fs::read_library(path, symbols).map_err(port_error)
+    }
+}
 
 impl ProjectFiles for DiskFiles {
     fn absolute(&self, path: &Path) -> Result<PathBuf, FileError> {
@@ -33,6 +45,22 @@ impl ProjectFiles for DiskFiles {
 
     fn escapes_through_symlink(&self, root: &Path, path: &Path) -> bool {
         signex_io_fs::escapes_through_symlink(root, path)
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        signex_io_fs::resolve(path)
+    }
+
+    fn has_entry(&self, path: &Path) -> bool {
+        signex_io_fs::exists(path)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        signex_io_fs::is_folder(path)
+    }
+
+    fn create_folder(&self, path: &Path) -> Result<(), FileError> {
+        signex_io_fs::create_folder(path).map_err(port_error)
     }
 
     fn unix_seconds(&self) -> i64 {

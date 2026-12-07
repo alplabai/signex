@@ -31,6 +31,9 @@ pub(crate) mod csv;
 #[cfg(test)]
 mod expression_tests;
 mod html;
+mod library_names;
+#[cfg(test)]
+mod library_names_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 #[cfg(test)]
@@ -44,6 +47,7 @@ mod xlsx;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
+pub use library_names::apply_library_names;
 pub use signex_bom::lifecycle;
 pub use signex_bom::studio;
 pub use signex_bom::{

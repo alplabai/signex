@@ -14,6 +14,7 @@ pub mod alternate_supply;
 pub mod alternate_symbol;
 pub mod alternate_symbol_edit;
 pub(crate) mod board_footprint;
+pub mod bom_books;
 pub mod cascade;
 #[cfg(feature = "local-git")]
 pub mod check;

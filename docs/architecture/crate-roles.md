@@ -22,7 +22,7 @@ role.
 | Role | Meaning |
 |---|---|
 | `domain` | Domain logic, UI-free (ADR-0001 D5). UI-free, not IO-free: the IO census ratchets the IO that is left (`docs/architecture/io-census.md`). |
-| `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings and atomic writes for the headless batch CLI. |
+| `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings, atomic writes and the read-only reader of a project's local libraries for the headless batch CLI. |
 | `app` | A host: the GUI, the CLI, a dev sandbox, a worker process. |
 | `mixed` | Code that has not moved to its hexagonal place yet (#2326). It keeps only the rules it had before roles existed. |
 
@@ -84,11 +84,11 @@ maintainer review.
 
 The controls are in `scripts/test_check_arch_guard.sh`.
 
-## The crates (2026-12-05)
+## The crates (2026-12-07)
 
 | Role | Crates |
 |---|---|
-| `domain` | pcb-geom, signex-3d-model-importer, signex-bake, signex-bom, signex-commands, signex-drc, signex-drc-dsl, signex-engine, signex-erc, signex-erc-dsl, signex-expr, signex-gerber, signex-history, signex-i18n-ids, signex-library, signex-mcad, signex-net, signex-notebook, signex-output, signex-req, signex-sketch, signex-types, signex-wavedrom |
+| `domain` | pcb-geom, signex-3d-model-importer, signex-bake, signex-bom, signex-commands, signex-drc, signex-drc-dsl, signex-engine, signex-erc, signex-erc-dsl, signex-expr, signex-gerber, signex-history, signex-i18n-ids, signex-io, signex-library, signex-mcad, signex-net, signex-notebook, signex-output, signex-req, signex-sketch, signex-types, signex-wavedrom |
 | `adapter` | signex-io-fs |
 | `app` | signex-app, signex-batch, signex-cli, chrome-catalog; signex-cell-worker (outside the root workspace, so no gate reads it) |
 | `mixed` | signex-cell-runtime, signex-gfx, signex-i18n, signex-library-server, signex-renderer, signex-widgets |

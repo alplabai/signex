@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use crate::{FsError, absolute, escapes_through_symlink, list_dir, read_capped, write_atomic};
+use crate::{
+    FsError, absolute, create_folder, escapes_through_symlink, exists, is_folder, list_dir,
+    read_capped, resolve, write_atomic,
+};
 
 fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
     let path = dir.join(name);
@@ -179,4 +182,72 @@ fn a_link_that_stays_inside_the_folder_does_not_escape() {
         project.path(),
         &project.path().join("alias/a.png")
     ));
+}
+
+#[test]
+fn a_path_not_made_yet_resolves_below_its_nearest_folder_on_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let real = std::fs::canonicalize(dir.path()).expect("canonical");
+
+    assert_eq!(
+        resolve(&dir.path().join("a").join("b")),
+        Some(real.join("a").join("b"))
+    );
+    // `a/..` where `a` is not made: Unix asks the disk for `a` and finds
+    // nothing, so `..` is the first part after the nearest real folder and
+    // the path does not resolve. Windows folds `a\..` before asking the disk,
+    // so the nearest part on disk is the folder itself and `b` follows it.
+    // The app's `output_job::write::resolved` is the same code and does the
+    // same on each platform; callers resolve lexically normalised paths.
+    let through_missing = resolve(&dir.path().join("a").join("..").join("b"));
+    #[cfg(unix)]
+    assert_eq!(through_missing, None);
+    #[cfg(windows)]
+    assert_eq!(through_missing, Some(real.join("b")));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_followed_when_a_path_resolves() {
+    let project = tempfile::tempdir().expect("project");
+    let outside = tempfile::tempdir().expect("outside");
+    std::os::unix::fs::symlink(outside.path(), project.path().join("out")).expect("link");
+    let real = std::fs::canonicalize(outside.path()).expect("canonical");
+
+    assert_eq!(
+        resolve(&project.path().join("out").join("new")),
+        Some(real.join("new"))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_nothing_does_not_resolve_but_is_there() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let link = dir.path().join("dangling");
+    std::os::unix::fs::symlink(dir.path().join("gone"), &link).expect("link");
+
+    assert_eq!(resolve(&link), None);
+    assert!(exists(&link));
+}
+
+#[test]
+fn exists_and_is_folder_tell_a_file_from_a_folder_from_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = put(dir.path(), "a.txt", b"x");
+
+    assert!(exists(&file) && !is_folder(&file));
+    assert!(exists(dir.path()) && is_folder(dir.path()));
+    assert!(!exists(&dir.path().join("gone")) && !is_folder(&dir.path().join("gone")));
+}
+
+#[test]
+fn a_folder_is_made_with_the_folders_above_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let deep = dir.path().join("a").join("b");
+
+    create_folder(&deep).expect("made");
+    create_folder(&deep).expect("made again is no error");
+
+    assert!(is_folder(&deep));
 }

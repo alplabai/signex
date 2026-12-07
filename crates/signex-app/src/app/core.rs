@@ -23,6 +23,7 @@ pub(crate) mod mutation_outcome;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pending_library;
+pub(crate) mod ports;
 pub(crate) mod power_tree_read;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;

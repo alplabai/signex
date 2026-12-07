@@ -11,6 +11,7 @@
 //! `--variant` is refused (exit 2): the GUI's netlist export has no variant
 //! (connectivity does not change with one).
 
+use signex_output::job::{NetlistGaps, NetlistRefusal, netlist_refusal};
 use signex_output::{Exporter, NetlistExporter, NetlistFormat as OutputFormat, NetlistOptions};
 
 use crate::args::{NetlistArgs, NetlistFormat};
@@ -39,18 +40,24 @@ pub(crate) fn run_netlist(args: &NetlistArgs, files: &dyn ProjectFiles) -> Outco
         return refused(notes, format!("Netlist export refused: {reason}"));
     }
     notes.extend(stitch_notes(&scope));
-    // Not a hole the user can accept: the file would be wrong, not partial.
-    if let Some(reason) = scope.issues.shared_reference_refusal(&scope.ctx) {
-        return refused(notes, reason);
-    }
-    // Machine-consumed: a hole becomes missing components on the board.
-    if scope.issues.netlist_is_incomplete() {
-        return refused(
-            notes,
-            "Netlist export refused: the netlist is incomplete (see the lines above); \
-             nothing was written"
-                .to_string(),
-        );
+    let gaps = NetlistGaps {
+        stitch: &scope.issues.stitch,
+        missing_pages: &scope.issues.missing_pages,
+        unreadable: &scope.issues.unreadable,
+    };
+    match netlist_refusal(&scope.ctx, &gaps) {
+        // Not a hole the user can accept: the file would be wrong, not partial.
+        Some(NetlistRefusal::SharedReference(reason)) => return refused(notes, reason),
+        // Machine-consumed: a hole becomes missing components on the board.
+        Some(NetlistRefusal::Incomplete) => {
+            return refused(
+                notes,
+                "Netlist export refused: the netlist is incomplete (see the lines above); \
+                 nothing was written"
+                    .to_string(),
+            );
+        }
+        None => {}
     }
     let options = NetlistOptions {
         format: match args.format {

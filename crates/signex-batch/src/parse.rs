@@ -5,7 +5,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::args::{
-    BomArgs, BomFormat, Command, ErcArgs, ErcFormat, FailOn, NetlistArgs, NetlistFormat, PdfArgs,
+    BomArgs, BomFormat, Command, ErcArgs, ErcFormat, FailOn, NetlistArgs, NetlistFormat,
+    OutjobArgs, OutjobFormat, PdfArgs,
 };
 use crate::error::UsageError;
 
@@ -18,6 +19,8 @@ const PAGES: &str = "--pages";
 /// The project and the option values of one subcommand, before they are typed.
 struct Scanned {
     project: PathBuf,
+    /// The second file, for the subcommand that takes one (`outjob`).
+    job: Option<PathBuf>,
     values: BTreeMap<&'static str, String>,
 }
 
@@ -77,6 +80,7 @@ pub fn parse(args: &[String]) -> Result<Command, UsageError> {
         "bom" => bom(rest),
         "pdf" => pdf(rest),
         "netlist" => netlist(rest),
+        "outjob" => outjob(rest),
         other => Err(UsageError::UnknownCommand(other.to_string())),
     }
 }
@@ -144,6 +148,24 @@ fn netlist(rest: &[String]) -> Result<Command, UsageError> {
     }))
 }
 
+fn outjob(rest: &[String]) -> Result<Command, UsageError> {
+    let mut scanned = scan_files("outjob", &[FORMAT, OUT], rest, true)?;
+    let format = scanned.choice(
+        FORMAT,
+        &[("text", OutjobFormat::Text), ("json", OutjobFormat::Json)],
+    )?;
+    let job = scanned
+        .job
+        .take()
+        .ok_or(UsageError::MissingJob { command: "outjob" })?;
+    Ok(Command::Outjob(OutjobArgs {
+        format,
+        job,
+        out: scanned.path(OUT),
+        project: scanned.project,
+    }))
+}
+
 /// Split one subcommand's arguments into its project and its option values.
 /// An option takes `--name value` or `--name=value`, at most once.
 fn scan(
@@ -151,7 +173,19 @@ fn scan(
     allowed: &[&'static str],
     rest: &[String],
 ) -> Result<Scanned, UsageError> {
+    scan_files(command, allowed, rest, false)
+}
+
+/// [`scan`], for a subcommand that also takes a second file when `takes_job`:
+/// the first plain argument is the project, the second the job.
+fn scan_files(
+    command: &'static str,
+    allowed: &[&'static str],
+    rest: &[String],
+    takes_job: bool,
+) -> Result<Scanned, UsageError> {
     let mut project: Option<PathBuf> = None;
+    let mut job: Option<PathBuf> = None;
     let mut values = BTreeMap::new();
     let mut items = rest.iter();
     while let Some(item) = items.next() {
@@ -159,6 +193,10 @@ fn scan(
             return Err(UsageError::HelpRequested);
         }
         if !item.starts_with('-') || item == "-" {
+            if project.is_some() && takes_job && job.is_none() {
+                job = Some(PathBuf::from(item));
+                continue;
+            }
             if project.is_some() {
                 return Err(UsageError::UnexpectedArgument {
                     command,
@@ -193,7 +231,11 @@ fn scan(
         }
     }
     let project = project.ok_or(UsageError::MissingProject { command })?;
-    Ok(Scanned { project, values })
+    Ok(Scanned {
+        project,
+        job,
+        values,
+    })
 }
 
 #[cfg(test)]

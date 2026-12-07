@@ -355,6 +355,28 @@ fn a_run_with_the_project_open_in_a_running_app_runs_there_and_prints_the_headle
     assert_eq!(w.entry().unwrap()["kind"], "gui");
 }
 
+/// #3625: `--rules` names the profile a headless run boots with; a running
+/// Signex checks with its own rules, so an attached run refuses it before
+/// anything is sent, as `--trust-origin`.
+#[test]
+fn rules_is_refused_when_the_run_attaches() {
+    let w = world();
+    let app = w.app(&[]);
+
+    let commands = jsonl(&[json!({"id": "list_documents"})]);
+    let out = w.cli(&["run", w.project(), "--rules", "user_default"], &commands);
+    let sent = app.finish();
+
+    assert_ne!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.lines.is_empty(), "{}", out.stdout);
+    assert!(
+        out.stderr.contains("--rules applies to a headless run"),
+        "{}",
+        out.stderr
+    );
+    assert!(sent.is_empty(), "a request reached the app: {sent:?}");
+}
+
 #[test]
 fn the_runs_policy_applies_before_anything_is_sent_and_the_apps_refusals_come_back() {
     let w = world();

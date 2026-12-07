@@ -208,13 +208,15 @@ jobs:
 
       # The core a browser viewer needs must compile for wasm32 (#2431, draft
       # ADR-0007 D7). uuid takes its `js` feature on wasm32 only, through
-      # signex-types; `--locked` keeps Cargo.lock as it is.
+      # signex-types; `--locked` keeps Cargo.lock as it is. signex-io, the IO
+      # contract crate, must stay buildable there too (ADR-0006, IO-1).
       - name: Check the viewer core for wasm32
         if: runner.os == 'Linux'
         run: >-
           cargo check --locked --target wasm32-unknown-unknown
           -p signex-types -p signex-net -p pcb-geom -p signex-sketch
           -p signex-bom -p signex-output -p signex-gfx -p signex-renderer
+          -p signex-io
 
       # No `-W clippy::all`. `clippy::all` is already the default lint set, so
       # the flag bought nothing — but a *group-level* `-W` sets every lint in
@@ -615,6 +617,30 @@ jobs:
           "$batch" netlist "$project" --out "$out/netlist.net"
           ls -l "$out"
 
+      # `outjob` (#3636) writes only inside the project's folder, so the fixture
+      # project and its Export Job are copied to a temp folder first. Two runs
+      # (the second into --out) must write the same files; the files and the
+      # JSON summary go to the artifact below.
+      - name: Run signex-batch outjob
+        env:
+          SOURCE_DATE_EPOCH: "1767225600"
+        run: |
+          fixtures=crates/signex-batch/tests/fixtures
+          work="$RUNNER_TEMP/outjob-project"
+          out="$RUNNER_TEMP/batch-out"
+          rm -rf "$work"
+          mkdir -p "$work" "$out"
+          cp "$fixtures"/flat/flat.snxprj "$fixtures"/flat/main.snxsch "$work/"
+          cp "$fixtures"/outjob/release.snxout "$work/"
+          batch=target/debug/signex-batch
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --format json > "$out/outjob.json"
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --out "$work/again" --format json > /dev/null
+          diff -r "$work/out" "$work/again"
+          cp -R "$work/out" "$out/outjob"
+          find "$out/outjob" -type f
+
       - name: Upload the batch outputs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -978,6 +1004,12 @@ jobs:
       - name: Architecture guard controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_arch_guard.sh
+
+      # ADR-0006 "Crates of the IO path": signex-io depends on serde and
+      # sha2 only; any other normal dependency fails.
+      - name: IO contract dependencies
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_io_contract_deps.sh
 
       # ADR-0006 (#2326): app/core/ names no crate:: path outside the core,
       # no iced, tokio, blocking helpers or std::fs/thread/process. Rules

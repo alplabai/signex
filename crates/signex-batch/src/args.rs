@@ -9,6 +9,27 @@ pub enum Command {
     Bom(BomArgs),
     Pdf(PdfArgs),
     Netlist(NetlistArgs),
+    Outjob(OutjobArgs),
+}
+
+/// How the run's summary is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutjobFormat {
+    #[default]
+    Text,
+    Json,
+}
+
+/// `outjob <project.snxprj> <job.snxout> [--out DIR] [--format text|json]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutjobArgs {
+    pub project: PathBuf,
+    /// The Export Job file, which must be in the project's folder.
+    pub job: PathBuf,
+    /// The folder the files go to instead of the job's own; it must be inside
+    /// the project folder.
+    pub out: Option<PathBuf>,
+    pub format: OutjobFormat,
 }
 
 /// How the ERC report is written.
