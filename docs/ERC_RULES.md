@@ -183,8 +183,12 @@ until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
   its primary or peer object, its point or its net's name is in that scope;
   on a sheet the edit did not change, only findings on a net whose name
   changed elsewhere are. A change the scope cannot place (the sheet's library
-  symbols, harness objects or sheet variables) re-checks the whole sheet, and
-  so does a sheet first seen in the update that edited it.
+  symbols, harness objects or sheet variables, or its frame template, frame
+  settings, paper or font, which move what the layout rules read) re-checks
+  the whole sheet, and so does a sheet first seen in the update that edited
+  it. A frame template listing that lands with a different set of templates
+  (a template file edited, added or removed) re-checks every open sheet
+  whole.
 - **Quiet.** Every other finding stays as the last check left it: a live
   check never brings up findings on parts of the design nobody touched, and
   it writes no line in Messages (only a failed worker is said). It does not
@@ -333,8 +337,11 @@ symbol's body box, each visible label, reference and value text box, and the
 frame's inner border and title block. One helper measures it,
 `signex_output::erc_layout::sheet_layout`, with the bundled fonts' own glyph
 widths, so Run ERC, `check_erc` and `signex-batch erc` see the same boxes on
-every machine. Live ERC measures no layout, so the four box rules come only
-from those runs; `unnamed_label` needs none and runs everywhere.
+every machine. Live ERC runs the same check, layout measured, and takes the
+findings on what an edit touched (see "Live ERC"): a change of a sheet's
+template, frame settings, paper or font re-checks that whole sheet, and a
+template file edit re-checks every open sheet when its listing lands.
+`unnamed_label` needs no layout.
 
 Shared rules:
 
