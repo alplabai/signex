@@ -20,7 +20,7 @@ use super::TimingMsg;
 use super::tests_lanes_scope::{Scope, binding, how_and_net, scope_with, settle, write};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::tests::sheet_with_net;
-use crate::app::{FileMsg, Message};
+use crate::app::{FileMsg, Message, Signex};
 
 fn read_sheet(path: &Path) -> SchematicSheet {
     let text = std::fs::read_to_string(path).expect("read sheet");
@@ -240,4 +240,21 @@ fn closed_sheet_reads_during_a_branch_switch_are_held_and_say_nothing() {
     settle(&mut s.app, held);
     s.read_scope();
     assert_eq!(s.query()["closed_project_sheets"], 0, "read again");
+}
+
+/// An update that changes none of the walk's inputs, as a pointer move
+/// does, keeps the walk the last sync made; a save of the closed sheet,
+/// which drops its read, makes it again.
+#[test]
+fn an_update_that_changes_no_input_keeps_the_walk() {
+    let mut s = scope_with(Vec::new());
+    s.close_child();
+    let walk_of = |app: &Signex| app.project_walk(&app.document_state.projects[0]);
+    let walk = walk_of(&s.app);
+    s.read_scope();
+    assert!(Arc::ptr_eq(&walk, &walk_of(&s.app)), "kept");
+
+    let task = s.app.update(saved(&s.child));
+    assert!(!Arc::ptr_eq(&walk, &walk_of(&s.app)), "made again");
+    settle(&mut s.app, task);
 }

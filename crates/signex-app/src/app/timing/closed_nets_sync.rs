@@ -7,7 +7,7 @@
 //! While a read is pending the sheet counts as not read, so no binding
 //! flips on a partial scope.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,11 +15,11 @@ use iced::{Subscription, Task};
 use signex_types::schematic::SchematicSheet;
 
 use super::TimingMsg;
-use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, closed_scope};
-use super::lanes::owned_open_sheets;
+use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, ProjectWalk, scope_key, walk_project};
 use crate::app::project_sheets::load_sheet_file;
 use crate::app::sheet_hierarchy::normalised_key;
 use crate::app::state::project_case::fold_of;
+use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::run_job;
 use crate::library::closed_sheets::FileStamp;
@@ -39,8 +39,13 @@ impl Signex {
         if self.checkout_branch().is_some() {
             return Task::none();
         }
-        let mut reached = self.closed_sheets_reached();
+        let key = scope_key(&self.document_state, &self.ui_state.timing.closed_nets);
+        if self.ui_state.timing.closed_nets.synced == Some(key) {
+            return Task::none();
+        }
+        let mut reached = self.walk_projects(key);
         let cache = &mut self.ui_state.timing.closed_nets;
+        cache.synced = Some(key);
         cache.keep_only(&reached);
         reached.retain(|path| !cache.holds(path));
         if reached.is_empty() {
@@ -54,13 +59,13 @@ impl Signex {
         read_task(reads)
     }
 
-    /// The closed sheets the scope of each open sheet holding a timing
-    /// diagram reaches.
-    fn closed_sheets_reached(&self) -> HashSet<PathBuf> {
+    /// Walk each project an open sheet holding a timing diagram belongs
+    /// to, keep the walks under `key`, and answer the closed sheets they
+    /// reach.
+    fn walk_projects(&mut self, key: u64) -> HashSet<PathBuf> {
         let docs = &self.document_state;
         let cache = &self.ui_state.timing.closed_nets;
-        let mut reached = HashSet::new();
-        let mut projects = HashSet::new();
+        let mut walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)> = HashMap::new();
         for (path, engine) in &docs.engines {
             if engine.document().timing_diagrams().next().is_none() {
                 continue;
@@ -68,12 +73,27 @@ impl Signex {
             let Some(project) = docs.document_project(path) else {
                 continue;
             };
-            if projects.insert(project.id) {
-                let open = owned_open_sheets(docs, project.id);
-                reached.extend(closed_scope(docs, project, &open, cache).reached);
-            }
+            let walk = || (key, Arc::new(walk_project(docs, project, cache)));
+            walks.entry(project.id).or_insert_with(walk);
         }
+        let reached = (walks.values())
+            .flat_map(|(_, walk)| walk.closed.reached.iter().cloned())
+            .collect();
+        self.ui_state.timing.closed_nets.walks = walks;
         reached
+    }
+
+    /// The walk of `project`: the one the last sync kept while its inputs
+    /// are unchanged, else made now. The scope `lane_net_names` and the
+    /// lanes view read.
+    pub(crate) fn project_walk(&self, project: &LoadedProject) -> Arc<ProjectWalk> {
+        let docs = &self.document_state;
+        let cache = &self.ui_state.timing.closed_nets;
+        let key = scope_key(docs, cache);
+        match cache.walks.get(&project.id) {
+            Some((held, walk)) if *held == key => Arc::clone(walk),
+            _ => Arc::new(walk_project(docs, project, cache)),
+        }
     }
 
     /// Reads landed: keep each that is still the newest of its sheet.

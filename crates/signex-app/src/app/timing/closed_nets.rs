@@ -4,10 +4,13 @@
 //! The walk below is pure: it finds the closed sheets of a project from
 //! its `.snxprj` pages, its open sheets' children and the children of the
 //! closed sheets read, and answers which nets are known and how many
-//! sheets are not read yet. Rules: `docs/architecture/snxsch-timing-diagram.md`,
-//! "Lanes and nets".
+//! sheets are not read yet. Each project's walk is kept with the key of
+//! its inputs (`scope_key`), so an update that changes none of them, a
+//! pointer move, walks nothing. Rules:
+//! `docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -15,10 +18,12 @@ use signex_net::sheet_lane_nets;
 use signex_types::lexical_path::lexically_normalize;
 use signex_types::schematic::SchematicSheet;
 
+use super::lanes::owned_open_sheets;
 use crate::app::project_sheets::{project_pages, resolve_child_reference_quiet};
 use crate::app::sheet_hierarchy::normalised_key;
+use crate::app::state::ownership_index::ownership_stamp;
 use crate::app::state::project_case::fold_of;
-use crate::app::state::{DocumentState, LoadedProject};
+use crate::app::state::{DocumentState, LoadedProject, ProjectId};
 use crate::library::closed_sheets::FileStamp;
 
 /// What one read of a closed sheet found.
@@ -65,6 +70,11 @@ pub(crate) struct ClosedLaneNets {
     next_token: u64,
     /// A stat of the read sheets is out (the disk poll).
     pub(super) polling: bool,
+    /// Each project's walk, with the `scope_key` it was made under.
+    pub(super) walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)>,
+    /// The `scope_key` of the last sync: an update that leaves it starts
+    /// nothing and walks nothing.
+    pub(super) synced: Option<u64>,
     /// Moves with every read kept or dropped.
     revision: u64,
 }
@@ -112,7 +122,9 @@ impl ClosedLaneNets {
         }
         self.read.clear();
         self.reading.clear();
+        self.walks.clear();
         self.polling = false;
+        self.synced = None;
     }
 
     /// Keep only the reads of `reached`.
@@ -156,7 +168,7 @@ fn child_paths<'a>(parent: &Path, refs: impl Iterator<Item = &'a str>) -> Vec<Pa
 /// sheets (`open`), then the children of each closed sheet read. A sheet
 /// with an engine is not walked: its nets come from the engine. Matched by
 /// folded key, so a spelling of an open sheet is not read from disk.
-pub(crate) fn closed_scope(
+fn closed_scope(
     docs: &DocumentState,
     project: &LoadedProject,
     open: &[&Path],
@@ -193,4 +205,40 @@ pub(crate) fn closed_scope(
     }
     scope.sheets.sort_by(|a, b| a.0.cmp(&b.0));
     scope
+}
+
+/// One project's sheets as the lane scope sees them: the open ones it
+/// owns, and its closed ones.
+#[derive(Debug, Default)]
+pub(crate) struct ProjectWalk {
+    pub(crate) open: Vec<PathBuf>,
+    pub(crate) closed: ClosedScope,
+}
+
+/// The walk of `project` now.
+pub(super) fn walk_project(
+    docs: &DocumentState,
+    project: &LoadedProject,
+    cache: &ClosedLaneNets,
+) -> ProjectWalk {
+    let open = owned_open_sheets(docs, project.id);
+    let closed = closed_scope(docs, project, &open, cache);
+    let open = open.into_iter().map(Path::to_path_buf).collect();
+    ProjectWalk { open, closed }
+}
+
+/// What every walk depends on: the projects and the open sheets (paths,
+/// child references, revisions), and the closed sheets read.
+pub(super) fn scope_key(docs: &DocumentState, cache: &ClosedLaneNets) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    ownership_stamp(&docs.projects, &docs.engines).hash(&mut hasher);
+    let mut revisions = 0u64;
+    for (path, engine) in &docs.engines {
+        let mut one = DefaultHasher::new();
+        (path, engine.revision()).hash(&mut one);
+        revisions = revisions.wrapping_add(one.finish());
+    }
+    revisions.hash(&mut hasher);
+    cache.revision.hash(&mut hasher);
+    hasher.finish()
 }

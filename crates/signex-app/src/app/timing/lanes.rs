@@ -15,7 +15,6 @@ use signex_net::{LaneLink, NetNames, link_lanes, sheet_lane_nets};
 use signex_output::timing::TimingDrawing;
 use signex_types::schematic::SchTimingDiagram;
 
-use super::closed_nets::closed_scope;
 use crate::app::Signex;
 use crate::app::state::{DocumentState, ProjectId};
 
@@ -100,14 +99,15 @@ impl Signex {
             return NetNames::new(sheet.iter().cloned(), Vec::new());
         };
         let mut project_names: Vec<String> = Vec::new();
-        let open = owned_open_sheets(docs, project.id);
-        for &other in open.iter().filter(|&&other| other != path) {
-            let engine = &docs.engines[other];
-            project_names.extend(names_of(other, engine).iter().cloned());
+        let walk = self.project_walk(project);
+        for other in walk.open.iter().filter(|other| other.as_path() != path) {
+            let Some(engine) = docs.engines.get(other) else {
+                continue;
+            };
+            project_names.extend(names_of(other.as_path(), engine).iter().cloned());
         }
-        let closed = closed_scope(docs, project, &open, &self.ui_state.timing.closed_nets);
-        project_names.extend(closed.names().cloned());
-        let unread = closed.unread;
+        project_names.extend(walk.closed.names().cloned());
+        let unread = walk.closed.unread;
         NetNames::new(sheet.iter().cloned(), project_names).with_closed_sheets(unread)
     }
 

@@ -168,7 +168,11 @@ reads, off the update thread, each closed sheet an open diagram's scope
 reaches and no read holds: its `sheet_lane_nets`, its child references and
 the file's stamp taken just before the read. `lane_net_names`, the one
 scope Properties, the cross-probe, `query_timing_diagrams` and
-`bind_timing_lane` all read, adds the nets of the closed sheets read. A
+`bind_timing_lane` all read, adds the nets of the closed sheets read. Each
+project's walk is kept under a key of its inputs (`scope_key`: the
+projects, the open sheets with their child references and revisions, the
+closed reads), so an update that changes none of them, a pointer move,
+walks nothing and starts nothing. A
 read is dropped, and made again by the next update, when the sheet is
 saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
 read is kept) finds the file's stamp changed, when the sheet opens (its

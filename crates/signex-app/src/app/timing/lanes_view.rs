@@ -11,8 +11,7 @@ use std::sync::Arc;
 use signex_net::{LaneHow, NetNames, is_auto_name, link_lanes, sheet_lane_nets, sheet_net_names};
 use signex_types::schematic::{SchematicSheet, parse_bus_name};
 
-use super::closed_nets::closed_scope;
-use super::lanes::{lanes_of, links_of, owned_open_sheets};
+use super::lanes::{lanes_of, links_of};
 use crate::app::Signex;
 use crate::panels::{LaneRowView, TimingLanesView};
 
@@ -103,9 +102,8 @@ impl Signex {
             }
         }
         if let Some(project) = docs.document_project(path) {
-            let open = owned_open_sheets(docs, project.id);
-            let closed = closed_scope(docs, project, &open, &self.ui_state.timing.closed_nets);
-            for (p, nets) in &closed.sheets {
+            let walk = self.project_walk(project);
+            for (p, nets) in &walk.closed.sheets {
                 let stem = stem_of(p);
                 for net in nets.iter() {
                     out.entry(net.clone()).or_insert_with(|| stem.clone());
