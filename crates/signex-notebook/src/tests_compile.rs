@@ -168,6 +168,61 @@ fn every_block_function_and_reference_prints() {
     assert_eq!(notebook.page_count(), 1);
 }
 
+/// #3080: `compile_with_inputs` (the preview's, the export's and the
+/// command line's compile) runs bounded: a looping notebook through it is
+/// stopped at the limit and reported, not compiled to its end on the
+/// caller's thread. The test shortens the limit on its own thread.
+#[test]
+fn compile_with_inputs_stops_a_looping_notebook_at_its_limit() {
+    use std::time::Duration;
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        crate::compile::TEST_TIME_LIMIT.with(|limit| limit.set(Some(Duration::from_secs(1))));
+        let looping = one_file("#for i in range(100000) { for j in range(100000) {} }\n");
+        let compilation = crate::compile_with_inputs(&looping, &CompileOptions::default(), &[]);
+        let _gone = answer.send(compilation);
+    });
+    let compilation = answered
+        .recv_timeout(Duration::from_secs(10))
+        .expect("answered at the limit, not after the loop");
+    assert!(compilation.notebook.is_none());
+    let said = &compilation.diagnostics[0].message;
+    assert!(said.contains("did not finish compiling"), "{said}");
+}
+
+/// #3080: a compile stopped at its limit hands back its thread, still
+/// running; a compile that finished hands back none.
+#[test]
+fn a_stopped_compile_hands_back_its_running_thread() {
+    use std::time::Duration;
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        crate::compile::TEST_TIME_LIMIT.with(|limit| limit.set(Some(Duration::from_secs(1))));
+        let looping = one_file("#for i in range(100000) { for j in range(100000) {} }\n");
+        let watched = crate::compile_with_inputs_watched(&looping, &CompileOptions::default(), &[]);
+        let _gone = answer.send(watched);
+    });
+    let (compilation, overdue) = answered
+        .recv_timeout(Duration::from_secs(10))
+        .expect("answered at the limit");
+    assert!(compilation.has_errors());
+    assert!(overdue.is_some_and(|thread| thread.is_running()));
+    let (done, none) =
+        crate::compile_with_inputs_watched(&one_file("= A\n"), &CompileOptions::default(), &[]);
+    assert!(!done.has_errors(), "{:?}", done.diagnostics);
+    assert!(none.is_none());
+}
+
+/// #3080: with no test limit set, `compile_with_inputs` runs with
+/// [`crate::compile::COMPILE_TIME_LIMIT`].
+#[test]
+fn compile_with_inputs_runs_with_the_compile_time_limit() {
+    assert_eq!(
+        crate::compile::compile_time_limit(),
+        crate::compile::COMPILE_TIME_LIMIT
+    );
+}
+
 #[test]
 fn a_diagnostic_is_a_json_object() {
     let compilation = compile(&one_file("#nope\n"), &CompileOptions::default());
