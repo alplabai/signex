@@ -161,18 +161,18 @@ fn unfinished_notes_on(pages: &[(usize, signex_output::PreviewPage)]) -> usize {
 /// (#3275). The count is what the drawn pages hold so far.
 fn warn_unfinished_notes(
     preview: &mut crate::app::state::PreviewState,
+    i18n: &signex_i18n::I18n,
     generation: u64,
     count: usize,
 ) {
-    use signex_i18n::RenderTranslatable as _;
     if count == 0 || preview.unfinished_notes_said == Some(generation) {
         return;
     }
     preview.unfinished_notes_said = Some(generation);
-    let warning =
-        signex_i18n::Translatable::new(signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED)
-            .arg("count", count)
-            .render_en_us();
+    let warning = i18n.message_plain(
+        signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED,
+        &[("count", signex_i18n::Arg::from(count))],
+    );
     crate::diagnostics::log_warning(warning);
 }
 
@@ -260,7 +260,7 @@ impl Signex {
             for warning in image_warnings {
                 crate::diagnostics::log_warning(warning);
             }
-            warn_unfinished_notes(preview, generation, unfinished);
+            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is
@@ -286,7 +286,7 @@ impl Signex {
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
         let unfinished = unfinished_notes_on(&pages);
         if preview.apply_pages(generation, pages) {
-            warn_unfinished_notes(preview, generation, unfinished);
+            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
         } else {
             log::debug!("Print preview: dropped a superseded page render");
         }
@@ -445,8 +445,11 @@ mod tests {
     }
 
     /// How many Messages lines hold `words`, Fluent's isolation marks taken
-    /// out. Each test below uses its own count, so its words are its own.
+    /// out and whitespace folded as Messages folds it. Each test below uses
+    /// its own count, so its words are its own.
     fn lines_saying(words: &str) -> usize {
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        let words = words.as_str();
         let _ = crate::diagnostics::logged_count("");
         crate::diagnostics::recent_entries()
             .iter()
@@ -455,11 +458,21 @@ mod tests {
             .count()
     }
 
+    /// The Print Preview line for `count` unfinished notes, in `app`'s
+    /// language, as Messages shows it.
+    fn preview_line(app: &crate::app::Signex, count: usize) -> String {
+        app.ui_state.i18n.message_plain(
+            signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED,
+            &[("count", signex_i18n::Arg::from(count))],
+        )
+    }
+
     /// #3275: a preview page that prints a stopped or busy rich note as its
     /// source says so once in Messages, in the preview's own words.
     #[test]
     fn a_layout_printing_an_unfinished_note_warns_once() {
-        let words = "Print Preview: 2 rich text notes are shown as their source";
+        let words = preview_line(&app_with_preview_at(0), 2);
+        let words = words.as_str();
         let before = lines_saying(words);
         let quiet = lines_said_by_a_layout(0);
         assert_eq!(
@@ -535,9 +548,10 @@ mod tests {
     /// it is said; a new layout says it again.
     #[test]
     fn two_drawn_pages_with_unfinished_notes_warn_once_per_layout() {
-        let words = "Print Preview: a rich text note is shown as its source";
-        let before = lines_saying(words);
         let mut app = app_with_preview_at(1);
+        let words = preview_line(&app, 1);
+        let words = words.as_str();
+        let before = lines_saying(words);
         let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
         assert_eq!(
             lines_said_by_two_pages(&mut app, 2, 1, 1),
@@ -556,9 +570,10 @@ mod tests {
     /// note: the page path says it, once.
     #[test]
     fn a_page_drawn_later_warns_when_the_layout_did_not() {
-        let words = "Print Preview: 3 rich text notes are shown as their source";
-        let before = lines_saying(words);
         let mut app = app_with_preview_at(1);
+        let words = preview_line(&app, 3);
+        let words = words.as_str();
+        let before = lines_saying(words);
         let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
         assert_eq!(
             lines_said_by_two_pages(&mut app, 2, 0, 3),

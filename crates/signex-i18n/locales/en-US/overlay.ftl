@@ -142,7 +142,7 @@ overlay-rich-note-wrap-table = Table
 # A Messages line: a rich note whose source does not compile. The sheet keeps
 # its last good drawing with a red corner mark.
 overlay-rich-note-compile-error = The rich text note at { $x }, { $y } does not compile: line { $line }: { $message }
-# A Messages line, once per note text: a rich note is not drawn because notes
+# A Messages line, once per note: a rich note is not drawn because notes
 # that did not finish compiling still hold every compile slot.
 overlay-rich-note-compile-busy = The rich text note at { $x }, { $y } is not drawn yet: notes that did not finish compiling hold every compile slot, and it compiles once one ends
 # A Messages line: a note's link did not open.

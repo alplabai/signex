@@ -4,7 +4,7 @@
 //! the others missing, and a key being compiled is not asked for twice. A
 //! compile that fails keeps the note's last good drawing on the sheet, marked,
 //! and says the error once in Messages; a note refused for want of a compile
-//! slot is said once per key too (#3275). The editor's typing is debounced
+//! slot is said once per note too (#3275). The editor's typing is debounced
 //! (`editor.rs`). Rules: `docs/architecture/snxsch-note-format.md`, "Drawing".
 
 use std::collections::HashSet;
@@ -146,13 +146,14 @@ impl Signex {
         rich.busy
             .retain(|key, _| seen.iter().any(|(_, shown)| shown == key));
         let busy = &rich.busy;
-        rich.busy_reported.retain(|key| busy.contains_key(key));
+        (rich.busy_reported)
+            .retain(|said| busy.contains_key(&said.1) && seen.contains(said));
         // What the open sheets show is never evicted (#3248).
         (rich.compiled).set_in_use(seen.iter().map(|(_, key)| *key).collect());
         let mut changed = false;
         for (note, key) in &seen {
             let rich = &mut self.ui_state.rich_notes;
-            if rich.busy.contains_key(key) && rich.busy_reported.insert(*key) {
+            if rich.busy.contains_key(key) && rich.busy_reported.insert((*note, *key)) {
                 self.report_rich_note_busy(*note);
             }
             let cached = self.ui_state.rich_notes.compiled.get(key).cloned();
