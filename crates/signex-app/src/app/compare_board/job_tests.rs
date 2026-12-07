@@ -654,8 +654,8 @@ fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {
         Some(rig.board.clone()),
         false,
     );
-    state.job = 1;
-    state.phase = crate::app::update_pcb::Phase::Computing;
+    state.core.job = 1;
+    state.core.phase = crate::app::update_pcb::Phase::Computing;
     rig.app.ui_state.update_pcb = Some(Box::new(state));
 
     let _task = rig.app.update(Message::from(

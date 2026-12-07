@@ -1073,9 +1073,11 @@ rule.
   so the window title, the macOS app menu, dialog titles such as Quit and
   Exit, About and the catalog messages that name the app show it
   (`every_en_us_value_names_the_app_through_the_brand_term` holds the
-  catalog to it), except a few that spell "Signex" pending a product call:
-  the file family's name ("a Signex document"), the built-in title block's
-  name and the `~/Signex/Libraries` folder the code makes.
+  catalog to it). The file family's name ("a { -brand-name } document") and
+  the built-in title block's name ("{ -brand-name } default") take the
+  product name too. Only the `~/Signex/Libraries` folder the code makes
+  stays spelled out, because the code makes that folder under that fixed
+  name; it is the one entry in `UNBRANDED` (DECISIONS, 2026-12-05, #3513).
   English-only lines written in Rust (some Messages reasons, the agent
   client's errors, file metadata) are not catalog messages and still say
   Signex. It also names the

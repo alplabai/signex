@@ -132,6 +132,20 @@ impl Signex {
         self.follow_stored_timing_source();
     }
 
+    /// A message starts or ends: its refusals are said afresh (#3579).
+    pub(crate) fn reset_timing_refusals_said(&mut self) {
+        self.ui_state.timing.refusals_said.clear();
+    }
+
+    /// The drafts a headless end says itself (`say_unwritten_timing_drafts`):
+    /// the commits before it do not say them again (#3579).
+    pub(crate) fn hush_timing_refusals(&mut self) {
+        let keys: Vec<_> = (self.timing_drafts())
+            .map(|draft| (draft.sheet.clone(), draft.diagram))
+            .collect();
+        self.ui_state.timing.refusals_said.extend(keys);
+    }
+
     /// The timing drafts of a Properties that goes away (a window closed or
     /// reattached): owed to their sheets in the main slot, which the next
     /// settle writes. The field is taken only when typed in.
@@ -153,7 +167,11 @@ impl Signex {
         match self.write_timing_draft(&draft) {
             Landed::Written => {}
             Landed::Refused(reason) => {
-                if retry || !draft.refused {
+                draft.refusal = Some(reason.clone());
+                // Said once per message however many commits it runs (#3579).
+                let first = (self.ui_state.timing.refusals_said)
+                    .insert((draft.sheet.clone(), draft.diagram));
+                if (retry || !draft.refused) && first {
                     crate::diagnostics::log_warning(
                         t!(self.ui_state.i18n, ids::TIMING_DRAFT_REFUSED,
                             "name" => label, "reason" => reason)
@@ -206,7 +224,7 @@ impl Signex {
     }
 
     /// What Messages calls the draft's diagram.
-    fn timing_draft_label(&self, draft: &TimingSource) -> String {
+    pub(super) fn timing_draft_label(&self, draft: &TimingSource) -> String {
         let engine = self.document_state.engines.get(&draft.sheet);
         let sheet = engine.map(signex_engine::Engine::document);
         let found = sheet.and_then(|sheet| {
@@ -237,24 +255,57 @@ impl Signex {
         Some((sheet, diagram.uuid))
     }
 
-    /// The sheets a typed timing draft waits on, in every Properties.
-    pub(crate) fn timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+    /// Every typed timing draft, in every Properties.
+    pub(super) fn timing_drafts(&self) -> impl Iterator<Item = &TimingSource> {
         let docs = &self.document_view;
         std::iter::once(&docs.panel_ctx)
             .chain(docs.window_panel_ctx.values())
             .flat_map(|ctx| ctx.annotation.timing.drafts())
+    }
+
+    /// The sheets a typed timing draft waits on, in every Properties.
+    pub(crate) fn timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+        (self.timing_drafts())
+            .map(|draft| draft.sheet.clone())
+            .collect()
+    }
+
+    /// [`Self::timing_draft_sheets`] without the refused drafts: what a
+    /// Save All can write (#3579).
+    pub(crate) fn writable_timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+        (self.timing_drafts())
+            .filter(|draft| !draft.refused)
             .map(|draft| draft.sheet.clone())
             .collect()
     }
 
     /// Drop the timing drafts of the sheets `matches` picks, unwritten: a
-    /// discard throws them away with the sheet's other edits.
+    /// discard throws them away with the sheet's other edits. Each dropped
+    /// draft is said in Messages (#3578).
     pub(crate) fn drop_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
+        self.drop_timing_drafts_matching(&|draft: &TimingSource| matches(&draft.sheet));
+    }
+
+    /// Drop the timing drafts `picks` chooses, each said in Messages; a
+    /// field it picks goes even when it holds no draft.
+    pub(super) fn drop_timing_drafts_matching(&mut self, picks: &dyn Fn(&TimingSource) -> bool) {
+        let mut dropped = Vec::new();
         for (_, panel) in self.timing_panels_mut() {
-            panel.owed.retain(|draft| !matches(&draft.sheet));
-            if panel.source.as_ref().is_some_and(|s| matches(&s.sheet)) {
-                panel.source = None;
+            dropped.extend(panel.owed.extract_if(.., |draft| picks(draft)));
+            if let Some(source) = panel.source.take_if(|s| picks(s))
+                && source.is_draft()
+            {
+                dropped.push(source);
             }
+        }
+        for draft in &dropped {
+            let label = self.timing_draft_label(draft);
+            // Whole: the full path would push the point past the record cut.
+            crate::diagnostics::log_worded_warning(
+                t!(self.ui_state.i18n, ids::TIMING_DRAFT_DISCARDED,
+                    "name" => label, "sheet" => draft.sheet.display().to_string())
+                .into_string(),
+            );
         }
     }
 

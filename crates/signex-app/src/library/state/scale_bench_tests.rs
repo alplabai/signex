@@ -9,7 +9,7 @@
 //! `SIGNEX_BENCH_ROWS` sets the part count (default 25 000). One `BENCH`
 //! line per measurement. The library is written by `LibraryWriter` and
 //! mounted through the adapter and `LibraryState`, the calls the app makes;
-//! the search is the panel's own `sync_view_caches` (`PanelQuery` over the
+//! the search is the panel's own `sync_view_caches` (`SearchQuery` over the
 //! cached `SearchKeys`).
 
 use std::path::Path;

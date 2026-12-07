@@ -197,12 +197,24 @@ pub fn frameless_input(
     value: Color,
     accent: Color,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
+    // The text-input selection highlight, the kept copper (#3245).
+    let selection = Color { a: 0.4, ..accent };
+    frameless_input_with_selection(placeholder, value, selection)
+}
+
+/// [`frameless_input`] with the `selection` colour as given, for a field
+/// whose selection is a theme tint of its own.
+pub fn frameless_input_with_selection(
+    placeholder: Color,
+    value: Color,
+    selection: Color,
+) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     move |_: &Theme, _: text_input::Status| text_input::Style {
         background: Background::Color(Color::TRANSPARENT),
         border: Border::default(),
         placeholder,
         value,
-        selection: Color { a: 0.4, ..accent },
+        selection,
     }
 }
 
@@ -319,6 +331,26 @@ mod footprint_properties_tests {
         assert_eq!(s.background, Background::Color(Color::TRANSPARENT));
         assert_eq!(s.border, Border::default());
         assert_eq!(s.selection.a, 0.4);
+    }
+
+    /// The frameless input with a given selection paints nothing of its own
+    /// and keeps each colour where it is given.
+    #[test]
+    fn the_frameless_input_keeps_a_given_selection() {
+        let (a, b, c) = (
+            Color::from_rgb(1.0, 0.0, 0.0),
+            Color::from_rgb(0.0, 1.0, 0.0),
+            Color::from_rgba(0.0, 0.0, 1.0, 0.7),
+        );
+        let s = frameless_input_with_selection(a, b, c)(&Theme::Dark, text_input::Status::Active);
+        assert_eq!(s.background, Background::Color(Color::TRANSPARENT));
+        assert_eq!(s.border, Border::default());
+        assert_eq!((s.placeholder, s.value, s.selection), (a, b, c));
+        let accent = frameless_input(a, b, c)(
+            &Theme::Dark,
+            text_input::Status::Focused { is_hovered: false },
+        );
+        assert_eq!(accent.selection, Color::from_rgba(0.0, 0.0, 1.0, 0.4));
     }
 
     /// The danger ink differs from the plain text ink.

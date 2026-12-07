@@ -282,6 +282,12 @@ pub enum OverlayMsg {
     /// "Save As…" on the same card: write the document to a new file and
     /// leave the changed one as it is (mockup row 11).
     DiskConflictSaveAsChosen,
+    /// "Keep open" on the card of a close holding a refused timing draft
+    /// (#3579): those sheets stay open, the other tabs close.
+    TimingDraftKeepOpenChosen,
+    /// "Discard draft" on that card, or on a quit's: the drafts are dropped
+    /// and the close or quit goes on.
+    TimingDraftDiscardChosen,
     /// "Copy" on the error card: its heading, sentence and system part go to
     /// the clipboard.
     ErrorNoticeCopyPressed,

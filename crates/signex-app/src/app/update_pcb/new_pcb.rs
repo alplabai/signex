@@ -238,8 +238,8 @@ impl Signex {
             && matches!(state.phase, Phase::NoBoard | Phase::Failed(_))
             && state.board.as_ref().is_none_or(|board| *board == path)
         {
-            state.board = Some(path);
-            state.phase = Phase::Opening;
+            state.core.board = Some(path);
+            state.core.phase = Phase::Opening;
         }
         opened
     }

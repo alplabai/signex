@@ -75,6 +75,15 @@ impl Signex {
                     "the person is editing this sheet's title block or page settings".to_string(),
                 );
             }
+            // So is a typed timing source, pending or refused (#3578).
+            if let Some(path) = entry.path.as_ref()
+                && self.timing_draft_sheets().contains(path)
+            {
+                return Err(format!(
+                    "{} holds the person's pending timing source draft; it stays open until they commit or drop it",
+                    entry.name
+                ));
+            }
         }
         Ok(())
     }

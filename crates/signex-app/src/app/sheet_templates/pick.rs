@@ -81,6 +81,24 @@ impl Signex {
         Task::none()
     }
 
+    /// Esc closes the open Template ▾ menu of Page Options while Properties
+    /// shows it, before Esc reaches the canvas (#3575 item 8).
+    pub(crate) fn page_template_escape(&self) -> Option<Message> {
+        let docs = &self.document_view;
+        let ctx = &docs.panel_ctx;
+        let shows = ctx.document_options.template_menu_open
+            && docs.dock.is_frontmost(crate::panels::PanelKind::Properties)
+            && ctx.has_schematic
+            && ctx.selection_count == 0
+            && ctx.properties_tab == 0
+            && ctx.page_format_mode == PageFormatMode::Template;
+        shows.then(|| {
+            Message::Dock(crate::dock::DockMessage::Panel(
+                crate::panels::PanelMsg::PageTemplate(PageTemplateMsg::MenuClosed),
+            ))
+        })
+    }
+
     /// Apply the pick of `id` to the active sheet through the engine, one
     /// undo step. A missing id changes nothing.
     fn apply_page_template(&mut self, id: Option<String>) {

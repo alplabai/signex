@@ -78,12 +78,15 @@ impl Signex {
                 // is where it used to live: the card is not export-only
                 // (#532), so neither is clearing it.
                 self.decline_origin_trust();
+                self.held_drafts_card_dismissed();
                 self.document_view.error_notice = None;
                 Task::none()
             }
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
+            OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
                 Some(notice) => {
                     iced::clipboard::write(notice.copy_text(&self.ui_state.i18n)).discard()

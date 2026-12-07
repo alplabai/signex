@@ -15,8 +15,8 @@ fn app_with_state(apply: bool, job: u64) -> Signex {
         Some(PathBuf::from("/w/p.snxpcb")),
         apply,
     );
-    state.job = job;
-    state.phase = Phase::Computing;
+    state.core.job = job;
+    state.core.phase = Phase::Computing;
     app.ui_state.update_pcb = Some(Box::new(state));
     app
 }
@@ -163,6 +163,7 @@ fn the_headless_form_refuses_apply_false() {
         "{outcome:?}"
     );
     assert!(app.ui_state.update_pcb.is_none());
+    assert!(app.agent.update_pcb_run.is_none(), "no run is left waiting");
 }
 
 /// `apply=true` reads the design, executes the default ticks and leaves no
@@ -183,6 +184,7 @@ fn the_headless_form_executes_without_a_dialog() {
         "the active project's board: {answer}"
     );
     assert!(app.ui_state.update_pcb.is_none(), "no dialog is left open");
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
 }
 
 #[test]

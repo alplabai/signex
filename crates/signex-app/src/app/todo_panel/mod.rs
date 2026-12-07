@@ -302,16 +302,22 @@ impl Signex {
         self.document_view.panel_ctx.todo = Arc::new(view);
     }
 
-    /// Drop an open edit once the panel or the edit's project is closed: no
-    /// box shows it any more, so it would only take a later Esc (#3551). A
-    /// panel behind another dock tab keeps it, as another project in view
-    /// does; Esc passes it by (`cancel_todo_edit`).
+    /// Drop an open edit once the panel or the edit's project is closed, or
+    /// its task is gone (an undo of its add, #3575): no box shows it any
+    /// more, so it would only take a later Esc (#3551), and a task added
+    /// later under the same id would open with its text. A panel behind
+    /// another dock tab keeps it, as another project in view does; Esc
+    /// passes it by (`cancel_todo_edit`).
     fn drop_orphan_todo_edit(&mut self) {
         let Some(edit) = self.ui_state.todo.editing.as_ref() else {
             return;
         };
-        let project_open = self.document_state.project_by_id(edit.project).is_some();
-        if !project_open || !self.is_panel_open(PanelKind::Todo) {
+        let project = self.document_state.project_by_id(edit.project);
+        // An unreadable list says nothing of the task, so it keeps the edit.
+        let task_gone = project
+            .and_then(|p| p.data.project_tasks().ok())
+            .is_some_and(|tasks| tasks.iter().all(|task| task.id != edit.id));
+        if project.is_none() || task_gone || !self.is_panel_open(PanelKind::Todo) {
             self.ui_state.todo.editing = None;
         }
     }

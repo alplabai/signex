@@ -83,6 +83,7 @@ pub mod requires;
 pub mod resolve;
 pub mod row_documents;
 pub mod row_summaries;
+pub(crate) mod search_words;
 pub mod server_gate;
 #[cfg(test)]
 pub(crate) mod server_gate_tests;

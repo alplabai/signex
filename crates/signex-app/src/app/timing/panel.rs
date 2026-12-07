@@ -92,6 +92,24 @@ impl Signex {
         &mut self.document_view.panel_ctx.annotation.timing
     }
 
+    /// Esc closes the open Template ▾ list while Properties shows it, before
+    /// Esc reaches the canvas (#3575 item 8).
+    pub(crate) fn timing_template_escape(&self) -> Option<Message> {
+        use crate::panels::{AnnotationPanelMsg, PanelKind, PanelMsg};
+        let docs = &self.document_view;
+        let timing = &docs.panel_ctx.annotation.timing;
+        let shows = timing.template_open
+            && timing.read_only.is_none()
+            && docs.dock.is_frontmost(PanelKind::Properties)
+            && self.selected_timing_diagram().is_some();
+        shows.then(|| {
+            let closed = AnnotationPanelMsg::Timing(TimingPanelMsg::TemplateClosed);
+            Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::Annotation(
+                closed,
+            )))
+        })
+    }
+
     /// An action in the Source field; an edit makes it a draft the canvas
     /// draws. A read-only diagram's field takes no edit.
     fn timing_source_acted(&mut self, action: text_editor::Action) {

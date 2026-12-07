@@ -12,7 +12,7 @@ use super::state::{AddMode, Suggestion};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 use crate::library::part_search::{PartSearch, ValueFilter, search_parts};
-use crate::panels::components_panel::query::{PanelQuery, ValueWord};
+use crate::library::search_words::{SearchQuery, ValueWord};
 
 /// The most equivalents one search lists.
 const LIMIT: usize = 20;
@@ -58,7 +58,7 @@ pub(super) fn searches_for(
     mode: AddMode,
     query: &str,
 ) -> Vec<PartSearch> {
-    let base = |query: PanelQuery| PartSearch {
+    let base = |query: SearchQuery| PartSearch {
         query,
         value: None,
         package: None,
@@ -73,10 +73,10 @@ pub(super) fn searches_for(
         if query.is_empty() {
             return Vec::new();
         }
-        return vec![base(PanelQuery::parse(i18n, query))];
+        return vec![base(SearchQuery::parse(i18n, query))];
     }
     let value = line.value.trim();
-    let mut shared = base(PanelQuery::parse(i18n, ""));
+    let mut shared = base(SearchQuery::parse(i18n, ""));
     if !value.is_empty() {
         shared.value = Some(match ValueWord::parse(value) {
             Some(word) => ValueFilter::Value(word),

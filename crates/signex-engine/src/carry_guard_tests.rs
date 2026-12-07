@@ -139,24 +139,12 @@ fn joined_on_plain(
     })
 }
 
-/// What [`refusal_warranted`] found for a refusal it does not call wrong.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Warrant {
-    /// The plain move joins the pin to something it was not on before.
-    Needed,
-    /// The plain tip is on a wire end, but that end's net is one the pin was
-    /// already on: the plain move joins it to nothing new, so the refusal was
-    /// not needed. An over-refusal, the safe direction (no wrong netlist),
-    /// known as #3617.
-    OverRefused,
-}
-
 /// Whether a `MoveRefused { pin, net }` was needed, by the sheets alone: the
 /// plain move puts the pin's tip on the end of a wire and so joins it to
 /// something it was not on before (a terminal, label or sheet pin, by
 /// identity, that was on another net). A tip on a wire end of a net the pin
-/// was already on is [`Warrant::OverRefused`]; a tip on no wire end, or a
-/// pin that is not moved, is an error.
+/// was already on, a tip on no wire end, or a pin that is not moved, is an
+/// error.
 ///
 /// The notice's `net` must be a name of the net the plain move puts the pin
 /// on (its label texts, or the name `signex_net` gave it). A net with no
@@ -173,7 +161,7 @@ pub(crate) fn refusal_warranted(
     tips: &[PinTip],
     pin: &str,
     net: Option<&str>,
-) -> Result<Warrant, String> {
+) -> Result<(), String> {
     let tip = (tips.iter())
         .find(|tip| tip.label() == pin)
         .ok_or_else(|| format!("{pin}: refused, but it is not a moved pin"))?;
@@ -200,11 +188,12 @@ pub(crate) fn refusal_warranted(
             joined.names
         ));
     }
-    Ok(if joined.other {
-        Warrant::Needed
-    } else {
-        Warrant::OverRefused
-    })
+    if !joined.other {
+        return Err(format!(
+            "{pin}: refused, but the plain move joins it to nothing new (#3617)"
+        ));
+    }
+    Ok(())
 }
 
 /// `name` without the `_<n>` suffix the netlist adds to the second and later
@@ -220,40 +209,19 @@ fn undeduped(name: &str) -> &str {
     }
 }
 
-/// [`refusal_warranted`] for every `MoveRefused` among `notices`, strict: an
-/// over-refusal (#3617) is an error too.
+/// [`refusal_warranted`] for every `MoveRefused` among `notices`.
 pub(crate) fn check_refusals(
     before: &SchematicSheet,
     plain: &SchematicSheet,
     tips: &[PinTip],
     notices: &[crate::EngineNotice],
 ) -> Result<(), String> {
-    match check_refusals_known(before, plain, tips, notices)? {
-        0 => Ok(()),
-        n => Err(format!(
-            "{n} refusal(s) of a pin the plain move joins to nothing new (#3617)"
-        )),
-    }
-}
-
-/// [`refusal_warranted`] for every `MoveRefused` among `notices`, with the
-/// known over-refusal (#3617) let through and counted: the property runs use
-/// it, so a wrong refusal still fails them while #3617 is open.
-pub(crate) fn check_refusals_known(
-    before: &SchematicSheet,
-    plain: &SchematicSheet,
-    tips: &[PinTip],
-    notices: &[crate::EngineNotice],
-) -> Result<usize, String> {
-    let mut over_refused = 0;
     for notice in notices {
-        if let crate::EngineNotice::MoveRefused { pin, net } = notice
-            && refusal_warranted(before, plain, tips, pin, net.as_deref())? == Warrant::OverRefused
-        {
-            over_refused += 1;
+        if let crate::EngineNotice::MoveRefused { pin, net } = notice {
+            refusal_warranted(before, plain, tips, pin, net.as_deref())?;
         }
     }
-    Ok(over_refused)
+    Ok(())
 }
 
 /// Whether leaving each of `left_bare` bare was warranted, by the sheets
@@ -545,18 +513,15 @@ fn the_collected_property_cases_hold() {
 }
 
 /// Seed 0x5EED0963 case 723, rebuilt as the property run draws it: the engine
-/// refuses R6 pin 1 though the plain move joins it to nothing new, an
-/// over-refusal (safe: no wrong netlist). The property runs let that class
-/// through and count it (`check_refusals_known`); this case holds the engine
-/// to no over-refusal at all, until #3617 is fixed.
+/// once refused R6 pin 1 though the plain move joins it to nothing new (a
+/// wire end of a net the pin was already on, #3617). The property run's
+/// strict refusal check now holds it: the move commits.
 #[test]
-#[ignore = "#3617: joined_through_wire_end refuses when the wire end under the tip is on a net the pin is already on"]
-fn the_over_refused_case_is_pinned() {
+fn the_once_over_refused_case_commits() {
     let (seed, index) = (0x5EED_0963, 723);
     let case = case_at(seed, index).expect("the generator still draws this case");
     let mut counts = RunCounts::default();
     property_case(seed, index, case, &mut counts);
-    assert_eq!(counts.over_refused, 0, "#3617: an over-refusal");
 }
 
 /// What a sheet holds that a move can change, ids of fresh dots aside.
@@ -587,8 +552,6 @@ fn every_contact_plain_commits_the_plain_move() {
     let mut checked = 0;
     for seed in [0x5EED_0963, 0xC0FFEE, 0xBADC_AB1E, 0x1234_5678] {
         let mut rng = Lcg(seed);
-        // #3617: the known over-refusal, let through and counted.
-        let mut over_refused = 0;
         for index in 0..500 {
             let Some(case) = random_case(&mut rng) else {
                 continue;
@@ -618,9 +581,10 @@ fn every_contact_plain_commits_the_plain_move() {
                 let moved: Vec<SelectedItem> =
                     case.moves.iter().map(|(item, _, _)| *item).collect();
                 let moved_tips = crate::moved_pin_tips(&case.sheet, &moved);
-                match check_refusals_known(&case.sheet, plain.document(), &moved_tips, &notices) {
-                    Ok(n) => over_refused += n,
-                    Err(why) => panic!("seed {seed:#x} case {index}: {why}"),
+                if let Err(why) =
+                    check_refusals(&case.sheet, plain.document(), &moved_tips, &notices)
+                {
+                    panic!("seed {seed:#x} case {index}: {why}");
                 }
                 assert_eq!(
                     shape(kept.document()),
@@ -669,7 +633,6 @@ fn every_contact_plain_commits_the_plain_move() {
             }
             checked += 1;
         }
-        eprintln!("seed {seed:#x}: {over_refused} refusals over-refused (#3617)");
     }
     assert!(checked > 1000, "only {checked} cases");
 }

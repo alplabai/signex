@@ -14,7 +14,9 @@
 //!    when it has none), then [`Signex::run_command_request`] with
 //!    [`RequestSurface::Headless`] (or [`Signex::dispatch_command_headless`],
 //!    the runner behind it), driving each task;
-//! 5. [`Signex::end_headless_session`] to flush and exit.
+//! 5. [`Signex::end_headless_session`] to flush and exit, then
+//!    [`Signex::unwritten_timing_draft_lines`]: a run that ends with any
+//!    fails (#3579).
 
 use std::path::PathBuf;
 
