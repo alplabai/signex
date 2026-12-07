@@ -185,7 +185,10 @@ impl Drawn {
 
     /// Whether `part` is a ring on a row of the span.
     fn is_ring(&self, part: &Part) -> bool {
-        self.g.pads.iter().any(|&row| self.ring_on(row, part).is_some())
+        self.g
+            .pads
+            .iter()
+            .any(|&row| self.ring_on(row, part).is_some())
     }
 
     /// Whether `part` is a wall of the barrel.

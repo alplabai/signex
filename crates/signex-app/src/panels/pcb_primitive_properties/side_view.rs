@@ -147,7 +147,12 @@ fn row_diameters(f: &ViaFacts, diameter: f64) -> Option<Vec<f64>> {
             .and_then(|r| r.x)
             .unwrap_or(diameter)
     };
-    Some(side.copper.iter().map(|&(layer, _)| size_of(layer)).collect())
+    Some(
+        side.copper
+            .iter()
+            .map(|&(layer, _)| size_of(layer))
+            .collect(),
+    )
 }
 
 /// The side view and the caption under it, as Via Stack and Pad Stack rows;

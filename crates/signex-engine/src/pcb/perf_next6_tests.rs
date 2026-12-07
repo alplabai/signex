@@ -565,7 +565,10 @@ fn perf_dimension_refit_many_pad_dimensions_part_move_large_board() {
     let mut placed = Vec::new();
     for i in 0..50u128 {
         let pad = p(8.0 * (i % 25) as f64, 130.0 + 6.0 * (i / 25) as f64);
-        let clicks = [(DimensionKind::Diameter, 0.9), (DimensionKind::Radial, 0.45)];
+        let clicks = [
+            (DimensionKind::Diameter, 0.9),
+            (DimensionKind::Radial, 0.45),
+        ];
         for (k, (kind, off)) in (0u128..).zip(clicks) {
             let at = p(pad.x + off, pad.y);
             let n = PAD_DIMENSION + 2 * i + k;

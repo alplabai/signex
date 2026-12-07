@@ -306,7 +306,7 @@ pub fn refit_dimensions(board: &PcbBoard, marks: &[FollowMark]) -> Vec<BoardDime
         .dimensions
         .iter()
         .filter_map(|dimension| {
-            refit_by(dimension, &circle, &line).or_else(|| {
+            refit_by(dimension, circle, line).or_else(|| {
                 let mark = marks.iter().find(|m| m.dimension == dimension.uuid)?;
                 follow_object(dimension, mark, board)
             })

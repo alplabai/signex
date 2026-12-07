@@ -345,7 +345,11 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
     let links = &spec.links;
     for &vx in &g.via_x {
         let walls = barrel(&g, vx, spec.is_micro, muted);
-        parts.extend(walls.into_iter().map(|w| w.linked_all(links.barrel.iter().cloned())));
+        parts.extend(
+            walls
+                .into_iter()
+                .map(|w| w.linked_all(links.barrel.iter().cloned())),
+        );
     }
     let vx = g.via_x[0];
     let (diameter_label, diameter_line) = g.diameter_y;
