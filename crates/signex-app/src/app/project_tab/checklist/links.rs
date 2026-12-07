@@ -151,7 +151,7 @@ impl LinkOpening {
 
 /// `project_open_checklist_link {document, item}`: show what item `item`'s
 /// link names; answers with where it led once a document it opens is read,
-/// and is refused when nothing opens (#3250).
+/// and is refused when that open or its read fails (#3250).
 pub(crate) fn project_open_checklist_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     let id = match named_project(app, args) {
         Ok(id) => id,
@@ -317,7 +317,7 @@ impl Signex {
     }
 
     /// Show what item `item`'s link names and say where it led; refused
-    /// when the item has no link, or when nothing opens.
+    /// when the item has no link, or when the open of its document is.
     pub(crate) fn open_checklist_link(
         &mut self,
         project_id: ProjectId,
@@ -382,10 +382,8 @@ impl Signex {
                 };
             }
             Destination::NotFound(what) => {
-                let reason = Translatable::new(ids::CHECKLIST_NOTICE_LINK_NOT_FOUND)
-                    .arg("what", what.as_str());
                 self.checklist_tab(project_id).notice = Some(ChecklistNotice::LinkNotFound(what));
-                return LinkOpening::refused(reason);
+                Task::none()
             }
         };
         LinkOpening {

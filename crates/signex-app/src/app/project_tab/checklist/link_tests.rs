@@ -156,14 +156,8 @@ fn a_design_object_link_cross_probes_to_its_sheet() {
         link: "object:part:U99".into(),
     };
     let _ = send(&mut app, id, missing);
-    // Nothing opens, so the command is refused, not answered (#3250); the
-    // tab still says why.
-    let outcome = run(&mut app, "project_open_checklist_link", &["item=4"]);
-    let reason = refused_with(&outcome);
-    assert!(
-        reason.contains("part:U99 is not in the project's open documents"),
-        "answered though nothing opened: {outcome:?}"
-    );
+    let value = answer(&mut app, "project_open_checklist_link", &["item=4"]);
+    assert_eq!(value["opens"], "not_found");
     assert_eq!(
         tab(&app, id).notice,
         Some(ChecklistNotice::LinkNotFound("part:U99".into()))
