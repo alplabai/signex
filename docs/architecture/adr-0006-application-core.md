@@ -9,6 +9,7 @@
 - **Amended 2026-12-02** (Hakan, 2026-12-01/02 design thread and the decisions of 2026-12-02): the module map (`project/` and `document/` as separate contexts; `registry.rs`, `DocumentKind` and a registry open at construction; the contexts `notebook/`, `output/`, `requirements/` and `vcs/`), "One IO path", the crates and the port table, the effect contract (N10), admission and confine (N12), origins, `PersonalStore` (N11), fonts (N4), "Native IO", wake-ups, compatibility, S3, the slice gates and a new section "Open decisions". Each changed place carries an "amended 2026-12-02" note. Two items are conditions from the refutation of the port design, not decisions: the path-operation walkthroughs before `SaveBarrier` goes, and the separate git commit policy.
 - **Amended 2026-12-02 (ADR-0007):** [ADR-0007](adr-0007-cloud-boundary.md) D5 and #2431 are accepted, with Hakan's decision and [Caner's ack](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); the rest of ADR-0007 stays proposed. The domain-crate IO lint runs in CI. CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. The browser viewer is a system that hosts no core. The places it amends carry a pointer.
 - **Amended 2026-12-06** (Hakan): "Where the tiers live" in "Testing through the ports": one test binary with a module per tier until the lift, the core tier in its own test crate at slice 9 (choice 8, #3601).
+- **Amended 2026-12-07** (Hakan): slice 4a is closed; the 5a port questions are decided (the `signex-io` dependency set, the installed ports, the host facts, the order key, IO-1's scope, deadlines as values, one home for case comparison, the `StoreKey` principle, and what waits for later slices). Port design decision 1 stays open. The `Origin` location under "Admission and confine" is corrected. Each changed place carries a "decided 2026-12-07" or "amended 2026-12-07" note.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
@@ -468,6 +469,8 @@ flowchart LR
 
 `signex-core` never depends on `signex-shell-io` or on any adapter crate.
 
+**Dependencies of `signex-io`** (*decided 2026-12-07*, Hakan, port design decision 2). `signex-io` depends only on `serde` and `sha2`, plus `unicode-normalization` if a key fold lives in it. Any other normal or feature dependency needs a maintainer's approval and must not open a file, thread, clock or runtime. IO-1 adds `-p signex-io` to the wasm32 step, and a `cargo metadata` check fails a dependency not on this list. Dev-dependencies are exempt.
+
 **The port table** (*amended 2026-12-02*). Storage traits live in `signex-io`; every other trait lives in the domain crate that owns its vocabulary (ADR-0001 A3.2), which depends on `signex-io` for `Reply`. All ports are completion-style; implementations exist only in `signex-io-*` crates. An effect for an optional port the shell did not install completes as a typed `Unsupported`.
 
 | Port | Purpose | Trait in | Required | First needed |
@@ -490,6 +493,8 @@ flowchart LR
 
 The "Trait in" column applies the vocabulary rule; the slice that introduces each port confirms it in its PR. A port whose crate does not exist yet (`signex-vcs`) waits for it or for its slice. Extension ports are installed per extension (see "One IO path") and are not listed here.
 
+**The installed ports** (*decided 2026-12-07*, Hakan, port design decision 4). The installed ports are a struct defined in `ports/effect/`. The configurator builds it, and the runner passes it to each `perform` call. It is never a field of `AppCore`. Every optional port (5c, 5e, the A3.2 tool ports, extension ports) is an optional member, and an effect for an absent one completes as `Unsupported`. A tool port is one service: mounted libraries and sessions stay inside the adapter, addressed by `StoreKey`, library id or the tool's own key (MPN, URL). The shape lands in IO-1; the members are added by their slices.
+
 ### Compatibility
 
 *Amended 2026-12-02. Lands before S-A and before 5a adds the first port trait.*
@@ -508,6 +513,7 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 - A `Reply` dropped unsent posts `Lost` for its effect. The drop ticket travels with the work: in the GUI it is dropped inside the blocking closure, never only in the future that awaits it. A lost write keeps its unconfirmed hash among the core's own-write hashes.
 - **Deadlines, cancel and progress.** The core may set a deadline. An adapter that can stop its work enforces it and replies `Failed { TimedOut }`; otherwise the runner posts an `Overdue` notice, the slot stays open, and boundary commands report it instead of hanging. Methods that can be cancelled take an advisory cancel token. An adapter may post progress zero or more times before the single completion. The #827 poll timeout and library import's cancel and progress are pinned in the safety net before their slices.
 - Every effect still gets exactly one `complete` (ADR-0003 D5); `Overdue` and progress are notices, not completions.
+- **What lands when** (*decided 2026-12-07*, Hakan). IO-1 ships `Reply<T>`, its drop ticket, `Lost` and `Unsupported` (see "Slice gates"). `TimedOut` lands with the deadline slice. `NotFound`, `PermissionNeeded` and the refused-reference outcome land with the first storage method. Cancel and progress land at their slices. `capabilities()` lands with the first port trait in 5a.
 - Why not each environment implementing `perform`: it repeats the effect-to-port mapping in every environment (native, memory, browser, hosted), so adapters grow thick. Synchronous ports with async methods added later would design the async seam twice.
 
 ### Admission and confine (N12)
@@ -515,8 +521,9 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 *Amended 2026-12-02 (maintainer decision, Hakan). Before 5a.*
 
 - Admission lives in the core. Its verdict comes from catalog row flags (capability, agent-access class, person-only, writes-in-project, writes-user-config, adapter-view), from `Grants` and from the origin. The hand-written lists of `agent/allow.rs` become catalog metadata; the CLI's `policy.rs` keeps only argument parsing. The agent allowlist stays policy, applied by the core.
-- Admission stamps an `EffectScope { origin, capability, confine }`, and `perform` passes it to every port call. `EffectScope` is defined in `signex-io`, so a port trait can name it. Its `origin` is a projection `signex-io` owns: an `OriginClass` (`Person`, `Agent`, `Extension { id }`) plus the acting-user id. The `Origin` of `signex-commands` maps into it.
-- **Crate edges run one way:** `signex-commands` → `signex-io`; `signex-core` → both; a domain crate holding a port trait → `signex-io`; never the reverse. `signex-io` stays a leaf; its exact dependency set is open (see "Open decisions").
+- Admission stamps an `EffectScope { origin, capability, confine }`, and `perform` passes it to every port call. `EffectScope` is defined in `signex-io`, so a port trait can name it. Its `origin` is a projection `signex-io` owns: an `OriginClass` (`Person`, `Agent`, `Extension { id }`) plus the acting-user id. The app's `Origin` maps into it. *Amended 2026-12-07:* on trunk `Origin` is `crates/signex-app/src/app/core/origin.rs`, not a `signex-commands` type; the crate table above places it in `signex-commands` as the target.
+- *Decided 2026-12-07 (Hakan), later, not now:* the acting-user id waits for 5c, and `EffectScope` is marked `#[non_exhaustive]` so it can be added. The extension id type waits for `OriginClass`; its validator then moves into `signex-io`, so one extension cannot pass another's id. `EffectScope`, `OriginClass` and `StoreKey` land with admission, not in IO-1.
+- **Crate edges run one way:** `signex-commands` → `signex-io`; `signex-core` → both; a domain crate holding a port trait → `signex-io`; never the reverse. `signex-io` stays a leaf; its dependency set is decided under "Crates of the IO path" (*amended 2026-12-07*).
 - Confine roots are configurator input: the whole store for a desktop person, the project root plus `--allow-path` roots for agent and headless runs, the tenant root on a hosted shell. "Unconfined" is never derived from an origin.
 - Adapters enforce the confine on disk, with links resolved. A reference that leaves the confine gets a typed refused-reference outcome, and a missing platform grant a `PermissionNeeded` outcome, both distinct from `NotFound`.
 - `Grants` writes are person-only; other kinds follow the admission verdict for their kind (an extension may write its own ext.<name> kinds).
@@ -556,6 +563,9 @@ N4 supersedes, for saved extents, the #3358 installed-wins rule confirmed for #3
 *Amended 2026-12-02 (maintainer decision, Hakan).*
 
 - **Addressing.** `StoreKey` is a lossless path (S3). Every platform addresses natively as a root plus a relative path, so no handle or location layer is added. The file picker returns a path, as today.
+  - *Decided 2026-12-07 (Hakan):* `StoreKey` is a lossless key (a root plus a relative path) that can carry names that are not UTF-8 and WTF-16 names. Its exact byte and serde encoding is fixed in the PR that first ships it, with admission. Recovery keys stay findable: a golden test per host family lands before `all_keys` moves.
+- **Host facts** (*decided 2026-12-07*, Hakan, port design decision 8). The configurator supplies the host traits as data: the separator rule, the normalisation rule, and the default for an undecided probe per use (identity, key, recovery). The adapter reports the case rule per probed directory, `Undecided` included. The ratchet covers `app/core/`, the modules 5a moves, `signex-io` and the `CaseFold` code: no `cfg!`/`#[cfg]` on host, and no `host_default`/`from_probe`/`Default` host reads. `Path`↔`StoreKey` conversion lives in `signex-io-*`.
+- **Case comparison has one home** (*decided 2026-12-07*, Hakan). Every path fold (identity, order key, recovery key) is defined in one place, next to `StoreKey`. Trunk's two folds disagree today, `fold_char` in `signex-types` `path_key.rs` and the `to_lowercase` of `ledger_key` in `persist/document_save.rs`; they converge there.
 - **No sandboxed distribution.** Grant persistence (bookmarks, portals) is not built. If a sandboxed channel opens, the grant unit is the project folder, because a single-file grant does not cover new siblings.
 - **Saves** write a temp file, fsync it, rename it over the target and fsync the folder. `ReplaceFileW` is rejected: without a backup name, Microsoft documents that a failed call can leave the replaced file gone ([ReplaceFileW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-replacefilew)). A bounded rename retry on a Windows sharing violation is #3448.
 - **External changes.** A hash poll plus If-Match (compare and swap) is the source of truth. A pass stats first, then hashes what changed; the stamp is an opaque store token. The adapter makes the swap atomic with the store's own version token where it has one. The trigger is the shell's: a timer honouring the core's wake-up natively, a change feed on a hosted shell. A file watcher may be added only as a wake-up hint, and only if the poll cost is measured as a problem.
@@ -570,6 +580,7 @@ N4 supersedes, for saved extents, the #3358 installed-wins rule confirmed for #3
 
 - Effects returned together may run concurrently, except that two writes to one path never run out of order. An effect that must follow another (a git commit after its write) is returned only by the `complete` of the one it follows.
 - Owed and in-flight work is core state (ADR-0003 D1). That includes the writes in flight and their per-path order: the #997 ledger, under which an older write never lands after a newer one.
+- **Order key** (*decided 2026-12-07*, Hakan, port design decision 9). Order key: the canonical caseless form of the whole `StoreKey`, `\` read as `/`, proven to merge every pair any `CaseFold` identifies. It replaces `ledger_key` with a DECISIONS row. A store not covered must make its keys canonical (conformance suite). The same-file answer stays `Same | Different | Unknown`, and `Unknown` never allows a write over another spelling's record. How the ledger asks is decision 1. This is a behaviour change: on trunk two spellings of one file (final sigma, long s, NFC and NFD) get different ledger keys (#3651). It lands with a red test first.
 - *Decided 2026-12-02 (Hakan), [acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); both are behaviour changes that land with their `docs/DECISIONS.md` rows (before 5a):*
   - **P1.** At most one write is in flight per key; a later request queues as its follower.
   - **P2.** Exclude from project with save saves first and excludes once the write lands.
@@ -702,6 +713,7 @@ The rules follow Cockburn's Ports and Adapters (HaT Technical Report 2005.02) an
   - A document is named by an opaque key the adapter supplies; the core never resolves that key against a file system.
     - *Amended 2026-12-02:* the key is a `StoreKey`, a lossless path. The first component is whatever the platform addresses its root by. The core applies only lexical operations to a key (join, parent, comparison under the store's case rule) and still never resolves it against a file system.
   - Time and ids arrive as arguments. (*Amended 2026-12-02:* the time is an instant plus the person's UTC offset, so the core never reads the host's time zone.)
+    - *Decided 2026-12-07 (Hakan):* the core and `signex-io` never call `Instant::now` or `SystemTime::now`. Both compile for wasm32, where those calls panic at run time. A deadline is a value the caller passes.
 - **S4 Locale-neutral output.** The core returns typed results and message ids.
 
 ### Classification test
@@ -893,11 +905,12 @@ Every slice has the same stop rule: stop and come back to the maintainers if its
 
 **The contract grows with the slices** (Hakan, 2026-11-17). `CoreEvent`, `Effect`, `EffectResult` and `CoreContext` are not designed ahead of the code they describe: each variant is added by the slice that moves that behaviour, derived from the trunk type it replaces (for example `DocumentChanged` from `signex_engine::DocumentPatch`, the write effect from `DocumentSaveJob`), and the PR names that trunk type. Three drafts that froze the whole vocabulary in slice C each lost a trunk guarantee (the disk-changed check of #1826, the case-folded write order of #1112, the restore claim). What keeps a move pure is the safety net: the same test-adapter tests pass before and after it.
 
-**Status (2026-12-02).** Slices 0, 1, 1b, C, 2 and 3 have artefacts on trunk; 4a is in progress. The current extension surface is #3452 (XPa, extension points #3064-#3077, #3085, #3086); Extension API v2 is measured against it.
+**Status (2026-12-07).** Slices 0, 1, 1b, C, 2, 3 and 4a have artefacts on trunk; 4a is closed (2026-12-07). The current extension surface is #3452 (XPa, extension points #3064-#3077, #3085, #3086); Extension API v2 is measured against it.
 
 **Slice gates** (*amended 2026-12-02*). A slice does not start until its gate holds:
-- 4a can close; it needs nothing new.
+- 4a is closed (*amended 2026-12-07*).
 - 5a needs admission and confine (N12), the port table and the compatibility rules, and the census (IO-0). Its first PR is IO-1, the contract crate `signex-io` with `Reply`, and `perform` in completion style, so no adapter is ever written synchronous first.
+  - *IO-1 scope, decided 2026-12-07 (Hakan):* IO-1 ships `Reply<T>`, its drop ticket, `Lost`, `Unsupported`, `ContentHash` (moved from persist and re-exported there), and a `perform` skeleton with a test-only effect. Its tests show that a reply dropped unsent, a closure that never ran, or a panic each post `Lost` exactly once. The new types join `core-closure-roots.txt`. `EffectScope`, `OriginClass` and `StoreKey` land with admission (N12). No storage method and no `WriteOutcome` before decision 1.
 - 6 needs the registry open at construction and the completed `DocumentKind` contract.
 - S-A needs the wire protocol version and its capabilities exchange.
 - 9 needs Extension API v2 (no `Task` in either half), measured against the current surface #3452 (XPa, extension points #3064-#3077, #3085, #3086) and checked against the extensions outside this repository (*decided 2026-12-02*).
@@ -1013,10 +1026,9 @@ Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*
 ## Open decisions
 
 *Added 2026-12-02.* Each is settled before the slice named.
-The other items listed here on 2026-12-02 were decided the same day and moved into their sections; Extension API v2 and the cells snapshot became slice preconditions (see "Slice gates").
-- **Port design decisions 1-9** (5a). Decided in the body: 2 (`signex-io` holds the storage contracts), 3 (the core owns the effect envelope), 5 (a separate native adapter crate), 6 (the terms), 7 (`StoreKey`). Still open: 1 (the design as a whole for the write ledger and the removal of `SaveBarrier`, behind the walkthrough condition), 2's dependency set (`serde` and `sha2` only), 4 (a core-owned `Tools` struct holding the tool ports), 8 (`StoreTraits` from the configurator, and `cfg!(windows)` banned in core code), 9 (the order key stays the over-folded `ledger_key`; `FileIdentity` is never an order key).
+The other items listed here on 2026-12-02 were decided the same day and moved into their sections; Extension API v2 and the cells snapshot became slice preconditions (see "Slice gates"). *Amended 2026-12-07:* port design decisions 2, 4, 8 and 9 were decided and moved into their sections; "Run ERC's active sheet" (decided 2026-12-06) is recorded under "Safety net before the high-risk slices".
+- **Port design decision 1** (5a): the design as a whole for the write ledger and the removal of `SaveBarrier`, behind the walkthrough condition. The other port design decisions are decided in the body: 2 (`signex-io` holds the storage contracts; its dependency set, decided 2026-12-07, under "Crates of the IO path"), 3 (the core owns the effect envelope), 4 (the installed ports, decided 2026-12-07, under the port table), 5 (a separate native adapter crate), 6 (the terms), 7 (`StoreKey`), 8 (host facts, decided 2026-12-07, under "Native IO") and 9 (the order key, decided 2026-12-07, under "Effect ordering and completion").
 - **Stack frames** (9): run Clippy `large_stack_frames` on the core (see "Enforcement").
-- **Run ERC's active sheet**: decided 2026-12-06 (Hakan, #2448), Run ERC and live ERC read the engine document, not the canvas render cache.
 
 ## Consequences
 
