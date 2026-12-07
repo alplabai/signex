@@ -57,10 +57,10 @@ pub struct FrameSet {
 
 impl FrameSet {
     /// Keep `template`. A template whose id is already held is handed back
-    /// in `Err` and not kept.
-    pub fn add(&mut self, template: Template) -> Result<(), Template> {
+    /// in `Err` (boxed: a template is large) and not kept.
+    pub fn add(&mut self, template: Template) -> Result<(), Box<Template>> {
         if self.user.iter().any(|held| held.id == template.id) {
-            return Err(template);
+            return Err(Box::new(template));
         }
         self.user.push(template);
         Ok(())
