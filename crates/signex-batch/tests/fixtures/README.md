@@ -42,6 +42,7 @@ no runtime file IO in test code.
 | `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
 | `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
 | `bom_lib/` | `bom_lib.snxprj` | `main.snxsch` | Parts placed from a library the project declares (`libs/Conformance/Conformance.snxlib`): the BOM's price, lifecycle and library-name columns (#3639). No wires. |
+| `outjob/` | none (job files only) | none | Export Jobs for `outjob` (#3636), run over the `flat` project (`release.snxout`: PDF, PNG, BOM and netlist, Validate on, group folders, a release folder and a zip) and over `erc_error` (`stop.snxout`: Validate stops the run). The `outjob` parity test and the CI step read them. |
 
 The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
 sheet is the same bytes in both (`e2c00000-...` uuids in both).

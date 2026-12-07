@@ -1,0 +1,20 @@
+format = "snxout/1"
+folder = "out"
+default_profile = "Release"
+
+[[outputs]]
+name = "Netlist"
+kind = "netlist"
+
+[[outputs]]
+name = "BOM"
+kind = "bom"
+
+[[profiles]]
+name = "Release"
+outputs = ["Netlist", "BOM"]
+validate = true
+on_errors = "stop"
+group_folders = true
+release_folder = true
+zip = true

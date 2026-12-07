@@ -1,0 +1,188 @@
+//! #3636: an Export Job run by the app's own command (`run_output_job`, the
+//! headless path a CLI or an agent takes) and by `signex-batch outjob` writes
+//! the same files, byte for byte (the PDF, the PNG pages, the BOM, the
+//! netlist and the zip), and gives the same summary. A job that Validate stops
+//! writes nothing on both sides.
+//!
+//! The app side runs over a real temporary copy of the project, because a run
+//! writes to disk; the batch side runs over the same files in memory. Both
+//! clocks read noon on [`DAY`]. The summary is compared as JSON, with `job`
+//! and `folder` cut down to their path below the project folder (the two
+//! sides hold the project in different folders); nothing else is changed.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use signex_batch::{Command, ExitStatus, Outcome, OutjobArgs, OutjobFormat, ProjectFiles, run};
+use signex_i18n::RenderTranslatable;
+
+use super::cli::MemFiles;
+use super::{Fixture, gui};
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::settle;
+use crate::keymap::AppCommandId;
+
+/// The Export Job over the flat fixture: PDF, PNG, BOM and netlist, Validate
+/// on, group folders, a release folder and a zip.
+const RELEASE_JOB: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../signex-batch/tests/fixtures/outjob/release.snxout"
+));
+
+/// The Export Job over the `erc_error` fixture: Validate stops on errors.
+const STOP_JOB: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../signex-batch/tests/fixtures/outjob/stop.snxout"
+));
+
+/// The job's file name on both sides.
+const JOB_FILE: &str = "job.snxout";
+
+/// The app's `run_output_job` over a real copy of `fixture` in `root` with
+/// `job` beside the project, as a headless command: its outcome.
+fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutcome {
+    for (name, bytes) in fixture.files() {
+        std::fs::write(root.join(name), bytes).expect("a project file");
+    }
+    let job_path = root.join(JOB_FILE);
+    std::fs::write(&job_path, job).expect("the job file");
+    let mut app = gui::open_at(fixture, root);
+    let command = AppCommandId::new("run_output_job").expect("a command id");
+    let operand = format!("path={}", job_path.display());
+    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands parse");
+    let (outcome, task) = app.run_headless_command_in_test(&command, args);
+    settle(&mut app, task);
+    outcome
+}
+
+/// `signex_batch::run` of `outjob` over `fixture` and `job` in memory.
+fn batch_runs(fixture: Fixture, job: &[u8]) -> (Outcome, MemFiles) {
+    let files = MemFiles::of(fixture);
+    let job_path = PathBuf::from(Fixture::DIR).join(JOB_FILE);
+    files.put(&job_path.to_string_lossy(), job);
+    let command = Command::Outjob(OutjobArgs {
+        project: fixture.project_path(),
+        job: job_path,
+        out: None,
+        format: OutjobFormat::Json,
+    });
+    let outcome = run(&command, &files);
+    (outcome, files)
+}
+
+/// Every file under `folder`, by its path below it with `/`.
+fn tree_on_disk(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut found = BTreeMap::new();
+    let mut folders = vec![(folder.to_path_buf(), Vec::<String>::new())];
+    while let Some((dir, names)) = folders.pop() {
+        for entry in std::fs::read_dir(&dir).expect("the folder reads") {
+            let entry = entry.expect("an entry");
+            let mut below = names.clone();
+            below.push(entry.file_name().to_string_lossy().into_owned());
+            match entry.path().is_dir() {
+                true => folders.push((entry.path(), below)),
+                false => {
+                    let bytes = std::fs::read(entry.path()).expect("a file reads");
+                    found.insert(below.join("/"), bytes);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// `shown`, a path of the report, as its path below `project` with `/`.
+fn below(project: &Path, shown: &Value) -> Value {
+    let path = Path::new(shown.as_str().expect("a path is text"));
+    let canonical = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+    let rest = path
+        .strip_prefix(project)
+        .or_else(|_| path.strip_prefix(&canonical))
+        .unwrap_or_else(|_| panic!("{} is not below {}", path.display(), project.display()));
+    let names: Vec<String> = rest
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    Value::String(names.join("/"))
+}
+
+/// The report with `job` and `folder` cut down to their path below `project`.
+fn normalised(mut report: Value, project: &Path) -> Value {
+    for key in ["job", "folder"] {
+        let cut = below(project, &report[key]);
+        report[key] = cut;
+    }
+    report
+}
+
+/// The offset of the first byte two files differ at; a file that is a prefix
+/// of the other differs where it ends.
+fn first_difference(left: &[u8], right: &[u8]) -> Option<usize> {
+    left.iter()
+        .zip(right)
+        .position(|(a, b)| a != b)
+        .or((left.len() != right.len()).then_some(left.len().min(right.len())))
+}
+
+#[test]
+fn a_job_run_writes_the_same_files_and_the_same_report_in_the_app_and_the_batch() {
+    let project = tempfile::tempdir().expect("a project folder");
+    let root = project.path();
+
+    let answered = match app_runs(Fixture::Flat, RELEASE_JOB, root) {
+        CommandOutcome::Answered(report) => report,
+        other => panic!("the app did not answer with a report: {other:?}"),
+    };
+    let from_app = tree_on_disk(&root.join("out"));
+    let (outcome, files) = batch_runs(Fixture::Flat, RELEASE_JOB);
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let from_batch = files.tree(&format!("{}/out", Fixture::DIR));
+
+    let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(names(&from_app), names(&from_batch), "the same files");
+    for kind in [".pdf", ".png", ".csv", ".NET", ".zip"] {
+        assert!(
+            from_app.keys().any(|name| name.ends_with(kind)),
+            "no {kind} file in {:?}",
+            names(&from_app)
+        );
+    }
+    for (name, bytes) in &from_app {
+        assert!(!bytes.is_empty(), "{name} is empty");
+        assert_eq!(
+            first_difference(bytes, &from_batch[name]),
+            None,
+            "{name}: the first byte that differs"
+        );
+    }
+
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("the report is JSON");
+    assert_eq!(
+        normalised(answered, root),
+        normalised(report, Path::new(Fixture::DIR)),
+        "the same summary"
+    );
+}
+
+#[test]
+fn a_validate_stop_writes_nothing_in_the_app_and_the_batch() {
+    let project = tempfile::tempdir().expect("a project folder");
+    let root = project.path();
+
+    let from_app = match app_runs(Fixture::ErcError, STOP_JOB, root) {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("the app did not stop the run: {other:?}"),
+    };
+    let (outcome, files) = batch_runs(Fixture::ErcError, STOP_JOB);
+
+    assert!(from_app.contains("stopped at validate"), "{from_app}");
+    assert!(!root.join("out").exists(), "the app wrote a folder");
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let said = outcome.stderr.join("\n");
+    assert!(said.contains("stopped at validate"), "{said}");
+    assert!(outcome.stdout.is_empty(), "no report for a stopped run");
+    let out = PathBuf::from(Fixture::DIR).join("out");
+    assert!(!files.exists(&out), "the batch made a folder");
+    assert!(files.tree(&out.to_string_lossy()).is_empty());
+}

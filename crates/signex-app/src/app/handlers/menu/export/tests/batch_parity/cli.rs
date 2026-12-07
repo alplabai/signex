@@ -83,6 +83,22 @@ impl MemFiles {
         self.files.borrow().get(Path::new(path)).cloned()
     }
 
+    /// Every file below `dir`, by its path below it with `/`.
+    pub(super) fn tree(&self, dir: &str) -> BTreeMap<String, Vec<u8>> {
+        self.files
+            .borrow()
+            .iter()
+            .filter_map(|(path, bytes)| {
+                let rest = path.strip_prefix(dir).ok()?;
+                let names: Vec<String> = rest
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                    .collect();
+                (!names.is_empty()).then(|| (names.join("/"), bytes.clone()))
+            })
+            .collect()
+    }
+
     /// `path` with the links in it followed.
     fn followed(&self, path: &Path) -> PathBuf {
         let mut at = path.to_path_buf();

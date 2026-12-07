@@ -3,7 +3,7 @@
 //! menus finish in.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use signex_output::{Exporter, NetlistExporter, NetlistFormat, NetlistOptions};
 use signex_types::format::SnxSchematic;
@@ -31,6 +31,12 @@ use crate::library::mount::prepare_mount_without_history;
 /// that declares none has none open, so its price, lifecycle and library-name
 /// BOM columns are blank, as in the CLI.
 pub(super) fn open(fixture: Fixture) -> Signex {
+    open_at(fixture, Path::new(Fixture::DIR))
+}
+
+/// [`open`] with the project held in `dir`, which is a real folder when the
+/// test runs a job (the run writes there).
+pub(super) fn open_at(fixture: Fixture, dir: &Path) -> Signex {
     let (mut app, _task) = Signex::new();
     let noon = fixture_noon(DAY);
     app.document_state.times.now = Some(noon);
@@ -40,14 +46,14 @@ pub(super) fn open(fixture: Fixture) -> Signex {
     app.ui_state.cross_out_not_fitted = true;
 
     let files = fixture.files();
-    let path = fixture.project_path();
+    let path = dir.join(format!("{}.snxprj", fixture.name()));
     let (_, bytes) = files
         .iter()
         .find(|(name, _)| name.ends_with(".snxprj"))
         .expect("the fixture has a project file");
     let data = parse_project_bytes(&path, bytes, |name| files.iter().any(|(f, _)| *f == name))
         .expect("the fixture project parses");
-    let dir = PathBuf::from(Fixture::DIR);
+    let dir = dir.to_path_buf();
     let root = dir.join(data.schematic_root.as_deref().expect("a root sheet"));
     let declared: Vec<PathBuf> = (data.libraries.iter())
         .map(|entry| data.resolve_library_path(entry))
@@ -71,7 +77,7 @@ pub(super) fn open(fixture: Fixture) -> Signex {
         open_with(&mut app.document_state, &dir.join(name), sheet);
     }
     app.document_state.active_path = Some(root);
-    mount_declared_libraries(&mut app, fixture, &declared);
+    mount_declared_libraries(&mut app, fixture, &dir, &declared);
     app
 }
 
@@ -79,11 +85,9 @@ pub(super) fn open(fixture: Fixture) -> Signex {
 /// folder on disk, then run the drift pass the app runs after a mount: it
 /// names each placed library symbol `Library/Symbol` for the BOM's LibRef
 /// column.
-fn mount_declared_libraries(app: &mut Signex, fixture: Fixture, declared: &[PathBuf]) {
+fn mount_declared_libraries(app: &mut Signex, fixture: Fixture, dir: &Path, declared: &[PathBuf]) {
     for path in declared {
-        let inside = path
-            .strip_prefix(Fixture::DIR)
-            .expect("a project-local library");
+        let inside = path.strip_prefix(dir).expect("a project-local library");
         let prepared = prepare_mount_without_history(&fixture.disk_dir().join(inside))
             .expect("the fixture library opens");
         app.library
