@@ -181,6 +181,134 @@ fn save_as_into_a_folder_whose_path_is_taken_relinks_the_new_sheet() {
     assert!(!is_dirty(&app, &target));
 }
 
+/// #3275: the sheet bytes a save writes name the free name its copy took,
+/// not the taken path; a crash before the next save leaves no reference to
+/// another file's picture.
+#[test]
+fn the_sheet_a_save_writes_names_the_free_name_its_copy_took() {
+    let project = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        file,
+        ..
+    } = picked_into(project.path());
+    write(&project.path().join(&file), &png(1, 1));
+
+    save(&mut app, &sheet, None);
+
+    let [image]: [SchImage; 1] = images(&app).try_into().expect("one image");
+    assert_ne!(image.file, file);
+    let on_disk = std::fs::read_to_string(&sheet).unwrap();
+    assert!(
+        on_disk.contains(&image.file),
+        "the written sheet names where the picture landed"
+    );
+    assert!(!on_disk.contains(&file), "not the taken path");
+}
+
+/// #3275: the same for a Save As into a folder whose path is taken: the new
+/// file names the free name from its first write.
+#[test]
+fn a_save_as_whose_copy_took_a_free_name_writes_the_new_sheet_naming_it() {
+    let project = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let Picked {
+        mut app,
+        sheet,
+        file,
+        ..
+    } = picked_into(project.path());
+    write(&elsewhere.path().join(&file), &png(1, 1));
+    let target = elsewhere.path().join("main.snxsch");
+
+    save(&mut app, &target, Some(sheet));
+
+    let [image]: [SchImage; 1] = images(&app).try_into().expect("one image");
+    assert_ne!(image.file, file);
+    let on_disk = std::fs::read_to_string(&target).unwrap();
+    assert!(
+        on_disk.contains(&image.file),
+        "the new sheet names where the picture landed"
+    );
+    assert!(!on_disk.contains(&file), "not the taken path");
+}
+
+/// A project in `dir` listing `sheets/main.snxsch`, open, with a picture
+/// picked from outside placed on it: its copy belongs to the project folder.
+fn picked_on_a_listed_sheet_in_a_subfolder(dir: &Path) -> Picked {
+    let outside = tempfile::tempdir().unwrap();
+    let bytes = png(30, 20);
+    let path = write(&outside.path().join("logo.png"), &bytes);
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &dir.to_string_lossy(),
+        &["sheets/main.snxsch"],
+    );
+    app.ui_state.snap_enabled = true;
+    app.ui_state.grid_size_mm = 2.54;
+    let sheet = dir.join("sheets/main.snxsch");
+    add_sheet_with(&mut app, &sheet, empty_sheet());
+    let answer = answered(place(&mut app, &path, &[]));
+    let file = answer["file"].as_str().expect("a file").to_string();
+    Picked {
+        app,
+        sheet,
+        bytes,
+        file,
+        _outside: outside,
+    }
+}
+
+/// #3275 point 2: a Save As of a listed sheet beside itself in a subfolder
+/// is listed by the project only after its write, yet its pictures belong to
+/// the project folder, where the sheet reads them once listed.
+#[test]
+fn save_as_of_a_listed_sheet_in_a_subfolder_copies_into_the_project_folder() {
+    let project = tempfile::tempdir().unwrap();
+    let dir = project.path();
+    let Picked {
+        mut app,
+        sheet,
+        bytes,
+        file,
+        ..
+    } = picked_on_a_listed_sheet_in_a_subfolder(dir);
+    let target = dir.join("sheets/main2.snxsch");
+
+    save(&mut app, &target, Some(sheet));
+
+    assert_eq!(
+        std::fs::read(dir.join(&file)).ok(),
+        Some(bytes),
+        "the picture is in the project's assets"
+    );
+    assert!(
+        !dir.join("sheets").join(&file).exists(),
+        "nothing beside the sheet"
+    );
+    assert!(app.document_state.engines.contains_key(&target), "re-keyed");
+}
+
+/// #3275 point 2: when that copy fails, the new sheet stays unsaved, so the
+/// quit and close prompts still ask.
+#[test]
+fn a_failed_copy_of_a_save_as_beside_a_listed_sheet_keeps_the_new_sheet_unsaved() {
+    let project = tempfile::tempdir().unwrap();
+    let dir = project.path();
+    let Picked { mut app, sheet, .. } = picked_on_a_listed_sheet_in_a_subfolder(dir);
+    // A file where the project's images folder belongs.
+    write(&dir.join("assets/images"), b"not a folder");
+    let target = dir.join("sheets/main2.snxsch");
+
+    save(&mut app, &target, Some(sheet));
+
+    assert!(
+        is_dirty(&app, &target),
+        "the picture still owes its copy into the project"
+    );
+    assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
+}
+
 /// A Save As whose sheet write fails after its copy took a free name: the
 /// sheet stays in its own folder naming that name, and the copy waits for
 /// it there, so its next save writes the picture beside it.

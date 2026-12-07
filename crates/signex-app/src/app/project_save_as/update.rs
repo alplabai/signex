@@ -231,12 +231,15 @@ impl Signex {
         };
         let name = name.to_string();
         let planned = match self.document_state.project_by_id(state.project) {
-            Some(project) => {
-                self.unsaved_copies(&project.data, project.dir())
-                    .and_then(|unsaved| {
-                        plan_copy(&project.data, &project.path, &name, &location, unsaved)
-                    })
-            }
+            Some(project) => self
+                .unsaved_copies(&project.data, project.dir())
+                .and_then(|unsaved| {
+                    plan_copy(&project.data, &project.path, &name, &location, unsaved)
+                })
+                .map(|mut plan| {
+                    plan.pictures = self.pictures_in_copy(&project.data, project.dir());
+                    plan
+                }),
             None => Err(format!("'{}' is no longer open", state.project_name)),
         };
         let mut plan = match planned {

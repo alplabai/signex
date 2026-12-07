@@ -9,10 +9,12 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::atomic_io::atomic_write;
+use signex_types::image_asset::PendingImageCopy;
 
 use super::dropped_keys::dropped_from_file;
 use super::plan::{CopyPlan, Listed};
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
+use crate::app::images::read::{CopyFailure, write_image_copy_at_its_path};
 
 /// One file of the copy: where it is read, and its path in the new folder.
 type CopyFile = (PathBuf, PathBuf);
@@ -94,10 +96,31 @@ fn write_all(
         write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
         written.push(to);
     }
+    // The pictures still waiting for their copy, each at the path its
+    // sheets name (#3275); never a free name, which they would not name.
+    for picture in &plan.pictures {
+        let copy = PendingImageCopy {
+            root: folder.to_path_buf(),
+            ..picture.clone()
+        };
+        let to = write_image_copy_at_its_path(&copy)
+            .map_err(|failure| picture_not_copied(&copy.file, &failure))?;
+        written.push(to);
+    }
     atomic_write(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;
     written.push(project_path.to_path_buf());
     Ok(())
+}
+
+/// Why the picture `file` could not be written into the copy.
+fn picture_not_copied(file: &str, failure: &CopyFailure) -> String {
+    let why = match failure {
+        CopyFailure::Exists(taken) => format!("another file is at {taken}"),
+        CopyFailure::Refused(refusal) => refusal.to_string(),
+        CopyFailure::Io(error) => error.clone(),
+    };
+    format!("could not write the picture {file} into the copy: {why}")
 }
 
 /// Every file `listed` stands for, each once: a sheet or board as it is, a

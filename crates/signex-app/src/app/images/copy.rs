@@ -23,6 +23,7 @@ use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded, write_image_copy};
+use super::reencode::{Reencoded, SheetSnapshot};
 use crate::app::sheet_write::SheetWrite;
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -83,6 +84,19 @@ fn follow_commands(sheet: &SchematicSheet, from: &str, hash: &str, to: &str) -> 
 }
 
 impl Signex {
+    /// The folder the pictures of a save of `source` to `target` belong to:
+    /// that of the project listing `target` once the save landed. A Save As
+    /// of a listed sheet beside itself is listed only after its write, so
+    /// its project's folder is taken before it lists the new file (#3275).
+    pub(crate) fn save_image_root(&self, source: &Path, target: &Path) -> PathBuf {
+        if source != target
+            && let Some(dir) = self.project_dir_after_save_as(source, target)
+        {
+            return dir;
+        }
+        self.image_root(target)
+    }
+
     /// The copies a save of the sheet at `source` to `target` makes: every
     /// waiting pick whose path and content an image of the sheet names,
     /// written under `target`'s project (its folder for a loose sheet). The
@@ -96,7 +110,7 @@ impl Signex {
             return Vec::new();
         };
         let named = named_images(engine.document());
-        let root = self.image_root(target);
+        let root = self.save_image_root(source, target);
         let mut out: Vec<PendingImageCopy> = Vec::new();
         for copy in &self.document_state.image_copies {
             if !named.contains(&(copy.file.as_str(), copy.hash.as_str())) {
@@ -113,12 +127,18 @@ impl Signex {
         out
     }
 
-    /// Start the copies a save of `source` to `target` makes, off the UI
+    /// Start `copies`, those of a save of `source` to `target`, off the UI
     /// thread. The caller runs it before the sheet's write, so the results
     /// are in before the write's completion decides whether the sheet is
-    /// clean, and the write's slot holds the quit until they landed.
-    pub(crate) fn begin_image_copies(&self, source: &Path, target: &Path) -> Task<Message> {
-        let copies = self.image_copies_for_save(source, target);
+    /// clean, and the write's slot holds the quit until they landed. When
+    /// one is renamed, `sheet` is encoded again for the write (#3275): the
+    /// results are mapped before the chained write starts.
+    pub(crate) fn begin_image_copies(
+        source: &Path,
+        target: &Path,
+        copies: Vec<PendingImageCopy>,
+        sheet: Option<(SheetSnapshot, Reencoded)>,
+    ) -> Task<Message> {
         if copies.is_empty() {
             return Task::none();
         }
@@ -139,6 +159,9 @@ impl Signex {
                     })
             },
             move |results| {
+                if let Some((snapshot, reencoded)) = sheet {
+                    snapshot.reencode_after(&results, &reencoded);
+                }
                 ImagesMsg::CopiesWritten {
                     save: save.clone(),
                     results,
@@ -165,6 +188,11 @@ impl Signex {
     /// Whether the open sheet at `path` shows a picture whose copy into its
     /// project has not landed: until it has, the sheet is unsaved work.
     pub(crate) fn sheet_owes_image_copy(&self, path: &Path) -> bool {
+        self.sheet_owes_image_copy_into(path, &self.image_root(path))
+    }
+
+    /// [`Self::sheet_owes_image_copy`] for pictures that belong to `root`.
+    fn sheet_owes_image_copy_into(&self, path: &Path, root: &Path) -> bool {
         let docs = &self.document_state;
         if docs.image_copies.is_empty() {
             return false;
@@ -173,7 +201,6 @@ impl Signex {
             return false;
         };
         let named = named_images(engine.document());
-        let root = self.image_root(path);
         docs.image_copies.iter().any(|copy| {
             copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str()))
         })
@@ -183,9 +210,35 @@ impl Signex {
     /// still owes its copy, the sheet stays unsaved, so the close and quit
     /// gates keep it and ask (#3249).
     pub(crate) fn keep_unsaved_while_copy_owed(&mut self, path: &Path) {
-        if self.sheet_owes_image_copy(path) {
+        let root = self.image_root(path);
+        self.keep_unsaved_while_copy_owed_into(path, &root);
+    }
+
+    /// [`Self::keep_unsaved_while_copy_owed`] for pictures that belong to
+    /// `root`: a Save As whose project lists the new file only later passes
+    /// that project's folder ([`Self::save_image_root`]).
+    pub(crate) fn keep_unsaved_while_copy_owed_into(&mut self, path: &Path, root: &Path) {
+        if self.sheet_owes_image_copy_into(path, root) {
             self.document_state.mark_document_dirty_display_only(path);
         }
+    }
+
+    /// Every waiting copy an open sheet of `sheets` names, once, as it
+    /// waits: what a copy of the project writes into its own folder.
+    pub(crate) fn image_copies_named_by(&self, sheets: &[PathBuf]) -> Vec<PendingImageCopy> {
+        let docs = &self.document_state;
+        let mut taken: HashSet<(&str, &str)> = HashSet::new();
+        let mut out: Vec<PendingImageCopy> = Vec::new();
+        for engine in sheets.iter().filter_map(|path| docs.engines.get(path)) {
+            let named = named_images(engine.document());
+            for copy in &docs.image_copies {
+                let key = (copy.file.as_str(), copy.hash.as_str());
+                if named.contains(&key) && taken.insert(key) {
+                    out.push(copy.clone());
+                }
+            }
+        }
+        out
     }
 
     /// The copies landed: say each in the Messages panel, take a landed one
@@ -250,7 +303,7 @@ impl Signex {
     /// `save` lands: the sheet being saved belongs to its target's.
     fn copy_root_of(&self, path: &Path, save: &CopiesFor) -> PathBuf {
         if path == save.source {
-            self.image_root(&save.target)
+            self.save_image_root(&save.source, &save.target)
         } else {
             self.image_root(path)
         }

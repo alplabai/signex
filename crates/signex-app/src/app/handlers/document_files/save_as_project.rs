@@ -27,7 +27,7 @@
 //!   project. The same goes for a target outside the project folder.
 //! - The old file is never touched.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 
@@ -38,7 +38,18 @@ use crate::app::parent_reference_disk::{Renamed, patch_parents};
 use crate::app::project_entry_disk::{EntryPatch, repoint_entries, retarget_sheet_entry};
 use crate::app::state::ProjectId;
 use crate::app::state::library_entry::{entry_resolves_to, library_entry_location};
-use crate::app::state::scope::path_key_with;
+use crate::app::state::scope::{CaseFold, path_key_with};
+
+/// Whether `to` lies inside the project folder `dir` in the folder `from` is
+/// in: only such a Save As re-points the project's entry.
+fn beside_in_project(dir: &Path, fold: CaseFold, from: &Path, to: &Path) -> bool {
+    let (_, location) = library_entry_location(dir, to, fold);
+    let same_folder = from
+        .parent()
+        .zip(to.parent())
+        .is_some_and(|(a, b)| path_key_with(a, fold) == path_key_with(b, fold));
+    location == signex_types::project::LibraryEntryKind::ProjectLocal && same_folder
+}
 
 impl Signex {
     /// The schematic `from` was saved as `to`. `owner` is the project that
@@ -67,12 +78,7 @@ impl Signex {
             project.case_fold,
             project.path.clone(),
         );
-        let (_, location) = library_entry_location(&dir, to, fold);
-        let same_folder = from
-            .parent()
-            .zip(to.parent())
-            .is_some_and(|(a, b)| path_key_with(a, fold) == path_key_with(b, fold));
-        if location != signex_types::project::LibraryEntryKind::ProjectLocal || !same_folder {
+        if !beside_in_project(&dir, fold, from, to) {
             crate::diagnostics::log_warning(format!(
                 "[save-as] {} is not in the folder of {}, so the project was not re-pointed: \
                  it is a copy that is not part of the project, which still lists {}",
@@ -113,6 +119,30 @@ impl Signex {
         let mut plan = self.plan_reference_rewrites(idx, from, &leaf);
         self.drop_held_parents(&mut plan);
         self.begin_project_entry_patch(project_id, project_file, from, to, plan)
+    }
+
+    /// The folder of the project that lists `to` once a Save As of `from`
+    /// to `to` landed, while it still lists only `from` (#3275): `from`'s
+    /// project when it lists `from`, `to` is beside it inside the project
+    /// and its file is not held, as [`Self::follow_save_as_in_project`]
+    /// decides. `None` when the Save As does not re-point the project.
+    pub(crate) fn project_dir_after_save_as(&self, from: &Path, to: &Path) -> Option<PathBuf> {
+        let project = self.document_state.document_project(from)?;
+        let (dir, fold) = (project.dir(), project.case_fold);
+        if !beside_in_project(dir, fold, from, to) {
+            return None;
+        }
+        let listed = |target: &Path| {
+            (project.data.sheets.iter()).any(|s| entry_resolves_to(dir, &s.filename, target, fold))
+        };
+        if !listed(from) || listed(to) {
+            return None;
+        }
+        let edit = crate::extension::EditKind::Edit;
+        if self.lease_refusal_line(&project.path, edit).is_some() {
+            return None;
+        }
+        Some(dir.to_path_buf())
     }
 
     /// Re-point the open parents' references and say what was left behind.

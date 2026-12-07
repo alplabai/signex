@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::plan::{Listed, listed};
 use crate::app::Signex;
+use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::ProjectData;
 
 /// One edited document as the copy writes it: its path below the project
@@ -60,6 +61,28 @@ impl Signex {
         out.sort();
         out.dedup();
         out
+    }
+
+    /// The pictures still waiting for their copy into the project (#3275)
+    /// that an open sheet of the copy names: the copy writes them into its
+    /// own folder, so it holds every picture its sheets show. The waiting
+    /// list is not changed; the original still owes them.
+    pub(crate) fn pictures_in_copy(
+        &self,
+        data: &ProjectData,
+        dir: &Path,
+    ) -> Vec<PendingImageCopy> {
+        let Ok(items) = listed(data) else {
+            return Vec::new();
+        };
+        let in_copy = |path: &&PathBuf| {
+            let rel = path.strip_prefix(dir);
+            rel.is_ok_and(|rel| items.contains(&Listed::File(rel.to_path_buf())))
+        };
+        let engines = &self.document_state.engines;
+        let mut sheets: Vec<PathBuf> = engines.keys().filter(in_copy).cloned().collect();
+        sheets.sort();
+        self.image_copies_named_by(&sheets)
     }
 
     /// The bytes of each document [`Self::unsaved_in_copy`] lists, encoded as

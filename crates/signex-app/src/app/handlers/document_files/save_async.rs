@@ -8,11 +8,11 @@
 //! never touches the flag and reaches the Messages panel.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use iced::Task;
 
+use crate::app::images::reencode::{Reencoded, ReencodedWrite};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -110,6 +110,20 @@ impl Signex {
         let bytes = encoded
             .with_context(|| format!("encode schematic {}", source.display()))?
             .into_bytes();
+        // Picked images the sheet places are copied into the target's
+        // project before the write (#1116). A copy renamed to a free name
+        // has the sheet encoded again, so the write names it (#3275).
+        let copies = self.image_copies_for_save(&source, &target);
+        let reencode = if copies.is_empty() {
+            None
+        } else {
+            self.sheet_snapshot(engine, new_document, &bytes, refs_only.as_ref())
+                .map(|snapshot| (snapshot, Reencoded::default()))
+        };
+        let reencoded = reencode
+            .as_ref()
+            .map(|(_, reencoded)| reencoded.clone())
+            .unwrap_or_default();
         // A plain save, or a Save As onto the sheet's own file, is compared
         // with what the file held when the sheet was loaded or last saved; a
         // Save As to another file was confirmed by the dialog.
@@ -131,12 +145,12 @@ impl Signex {
             }
         }
         let hold = self.document_state.autosave.hold_for_save();
-        // Picked images the sheet places are copied into the target's
-        // project before the write (#1116): the write's slot holds the quit
-        // until both landed, and its completion keeps the sheet unsaved
-        // while a copy is still owed (#3249).
-        let image_copies = self.begin_image_copies(&source, &target);
-        let write = Self::spawn_document_write(job, target, revision, save_as_from, hold);
+        // The write's slot holds the quit until the copies and the write
+        // landed, and its completion keeps the sheet unsaved while a copy is
+        // still owed (#3249).
+        let image_copies = Self::begin_image_copies(&source, &target, copies, reencode);
+        let write =
+            Self::spawn_document_write(job, target, revision, save_as_from, hold, reencoded);
         Ok(image_copies.chain(write))
     }
 
@@ -205,33 +219,40 @@ impl Signex {
             .begin(path.clone(), bytes)
             .expecting(expected);
         let hold = self.document_state.autosave.hold_for_save();
+        // A board has no pictures to copy, so nothing is re-encoded.
+        let reencoded = Reencoded::default();
         Ok(Some(Self::spawn_document_write(
-            job, path, revision, None, hold,
+            job, path, revision, None, hold, reencoded,
         )))
     }
 
+    /// Run `job` off the UI thread. It writes the bytes `reencoded` holds
+    /// when the save's copies put some there (#3275), else its own.
     fn spawn_document_write(
         job: crate::persist::DocumentSaveJob,
         target: PathBuf,
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
+        reencoded: Reencoded,
     ) -> Task<Message> {
-        let bytes = job.bytes();
         let sequence = job.sequence();
+        let handed = job.bytes();
+        let job = ReencodedWrite::new(job, reencoded);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || job.run())
                     .await
-                    .map_err(|join_error| format!("the save task failed: {join_error}"))
-                    .and_then(|result| result)
+                    .unwrap_or_else(|join_error| {
+                        (Err(format!("the save task failed: {join_error}")), handed)
+                    })
             },
-            move |result| {
+            move |(result, bytes)| {
                 Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
                     path: target.clone(),
                     revision,
                     save_as_from: save_as_from.clone(),
-                    bytes: Arc::clone(&bytes),
+                    bytes,
                     sequence,
                     result,
                     recovery_hold: Some(hold.clone()),
@@ -299,6 +320,10 @@ impl Signex {
         // The real file is now at least as new as any recovery copy of
         // the document it was saved from (or over).
         let recovery_keys = [Some(path.clone()), save_as_from.clone()];
+        // Where the sheet's pictures belong, judged before a Save As moves
+        // its project's entry (#3275).
+        let source = save_as_from.as_deref().unwrap_or(path.as_path());
+        let picture_root = self.save_image_root(source, &path);
         let mut project_write = Task::none();
         match save_as_from {
             None if is_pcb_path(&path) => self.mark_pcb_saved(&path, revision, saved),
@@ -323,7 +348,7 @@ impl Signex {
             }
         }
         // A picture the sheet shows whose copy failed (a Save As included).
-        self.keep_unsaved_while_copy_owed(&path);
+        self.keep_unsaved_while_copy_owed_into(&path, &picture_root);
         self.warn_unwritten_spellings(&outcome_path);
         self.refresh_panel_ctx();
         let mut tasks: Vec<Task<Message>> = recovery_keys
