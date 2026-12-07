@@ -7,6 +7,8 @@
 
 mod draw;
 pub(crate) mod export;
+// #3623: the stored frame follows the source and the text size.
+mod frames;
 mod palette;
 mod scale;
 mod state;
@@ -49,6 +51,8 @@ mod tests_draft_requeue;
 mod tests_draft_review;
 #[cfg(test)]
 mod tests_draft_wait;
+#[cfg(test)]
+mod tests_frame;
 #[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]

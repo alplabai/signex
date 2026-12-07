@@ -8,7 +8,7 @@
 use signex_notebook::note::{
     NoteDrawing, NotePaint, NotePathOp, NoteShape, NoteShapeKind, SvgDrawError, svg_drawing,
 };
-use signex_types::schematic::SCHEMATIC_TEXT_MM;
+use signex_types::schematic::{SCHEMATIC_TEXT_MM, SchTimingDiagram};
 use signex_wavedrom::{Font, RenderOptions};
 
 use super::theme::{TimingPalette, timing_theme};
@@ -130,13 +130,33 @@ pub fn draw_timing(
 /// The size [`draw_timing`] draws `source` at, 100 % and upright, mm: what
 /// a sheet stores as the diagram's `size_mm`, so the hit test and the
 /// selection box match the drawing (#3522 R6). It lays the diagram out
-/// without lowering it; the size does not depend on the palette.
+/// without drawing or lowering it (`signex_wavedrom::rendered_size`, #3623);
+/// the size does not depend on the palette.
 pub fn timing_size_mm(source: &str, text_mm: f64) -> Result<[f64; 2], signex_wavedrom::Error> {
     let document = signex_wavedrom::parse(source)?;
     let theme = timing_theme(&SIZE_PALETTE, false);
-    let rendered = signex_wavedrom::render_document(&document, &theme, &RenderOptions::default());
-    let (w, h) = frame_size(rendered.width, rendered.height, text_mm);
+    let (width, height) = signex_wavedrom::rendered_size(&document, &theme);
+    let (w, h) = frame_size(width, height, text_mm);
     Ok([w, h])
+}
+
+/// The frame of `diagram` at 100 % and upright with the text em `text_mm`,
+/// mm (#3623): `laid_out` when its source read ([`timing_size_mm`]), so a
+/// text size change moves it; the stored `size_mm`, its last good frame,
+/// only while the source does not read.
+#[must_use]
+pub fn timing_frame_or_stored(
+    diagram: &SchTimingDiagram,
+    laid_out: Option<[f64; 2]>,
+) -> [f64; 2] {
+    laid_out.unwrap_or(diagram.size_mm)
+}
+
+/// [`timing_frame_or_stored`] with the source laid out now. The one answer
+/// the app's stored size, the export layout and the query take.
+#[must_use]
+pub fn timing_frame_mm(diagram: &SchTimingDiagram, text_mm: f64) -> [f64; 2] {
+    timing_frame_or_stored(diagram, timing_size_mm(&diagram.source, text_mm).ok())
 }
 
 /// Any palette will do for [`timing_size_mm`]: the layout reads the font

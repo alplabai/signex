@@ -11,8 +11,9 @@ use signex_types::schematic::{SchDrawing, arc_polyline, lower_placed_symbol, pri
 /// junctions, notes, child sheets) in mm.
 ///
 /// Returns `(x_min, y_min, x_max, y_max)`. Falls back to `(0, 0, 100, 100)`
-/// when the sheet is empty.
-pub fn schematic_bbox(sheet: &SheetSnapshot) -> (f64, f64, f64, f64) {
+/// when the sheet is empty. A timing diagram is drawn with the text em
+/// `text_mm`.
+pub fn schematic_bbox(sheet: &SheetSnapshot, text_mm: f64) -> (f64, f64, f64, f64) {
     let mut x_min = f64::INFINITY;
     let mut y_min = f64::INFINITY;
     let mut x_max = f64::NEG_INFINITY;
@@ -136,11 +137,17 @@ pub fn schematic_bbox(sheet: &SheetSnapshot) -> (f64, f64, f64, f64) {
             | SchDrawing::Dimension(_)
             | SchDrawing::Table(_)
             | SchDrawing::Image(_)
-            | SchDrawing::Curve(_)
-            | SchDrawing::TimingDiagram(_) => {
+            | SchDrawing::Curve(_) => {
                 for p in crate::svg::annotation_extent(drawing) {
                     extend(p.x, p.y);
                 }
+            }
+            // Laid out at the export's text size, not the stored size (#3623).
+            SchDrawing::TimingDiagram(t) => {
+                let [w, h] = crate::timing::timing_frame_mm(t, text_mm);
+                let (lo, hi) = crate::timing::TimingPlacement::of(t, (w, h)).bounds();
+                extend(lo[0], lo[1]);
+                extend(hi[0], hi[1]);
             }
         }
     }
@@ -230,7 +237,7 @@ impl PageTransform {
         opts: &PdfOptions,
         units_per_mm: f64,
     ) -> Self {
-        let content = schematic_bbox(sheet);
+        let content = schematic_bbox(sheet, opts.schematic_defaults.placed_text_mm());
         let bbox = if opts.include_title_block {
             let (w, h) = sheet_paper_mm(sheet);
             if sheet_is_empty(sheet) {
@@ -346,7 +353,7 @@ mod tests {
             end: Point::new(230.0, 120.0),
             ..Default::default()
         });
-        assert_eq!(schematic_bbox(&sheet), (10.0, 5.0, 230.0, 120.0));
+        assert_eq!(schematic_bbox(&sheet, 1.27), (10.0, 5.0, 230.0, 120.0));
     }
 
     #[test]
@@ -383,7 +390,7 @@ mod tests {
             stroke_color: None,
             locked: false,
         });
-        let (x1, y1, x2, y2) = schematic_bbox(&sheet);
+        let (x1, y1, x2, y2) = schematic_bbox(&sheet, 1.27);
         assert!(x1 <= 10.0 && y1 <= 10.0 && x2 >= 452.0 && y2 >= 300.0);
         // The symbol body reaches 2 mm right of its origin, past the drawing.
         let opts = PdfOptions {
@@ -458,5 +465,48 @@ mod tests {
         assert!((xform.x(100.0) - 10.0).abs() < 1e-4);
         assert!((xform.px_y(50.0) - 10.0).abs() < 1e-4);
         assert!((xform.mm_to_unit - 1.0).abs() < 1e-9);
+    }
+
+    /// #3623: a timing diagram's frame is laid out from its source at the
+    /// export's text size; the size the file stored is not read.
+    #[test]
+    fn a_timing_frame_is_laid_out_at_the_text_size_not_the_stored_size() {
+        use signex_types::schematic::{SchDrawing, SchTimingDiagram, SchematicDefaults};
+        const GOOD: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
+        let opts = PdfOptions {
+            schematic_defaults: SchematicDefaults {
+                text_size_pt: 20.0,
+                ..SchematicDefaults::BUILT_IN
+            },
+            ..PdfOptions::default()
+        };
+        let text_mm = opts.schematic_defaults.placed_text_mm();
+        let [w, h] = crate::timing::timing_size_mm(GOOD, text_mm).expect("it reads");
+        assert!(w > 20.0, "wider than the page's slack: {w}");
+        // At the stored size it ends on the paper's right edge; drawn, it
+        // reaches past it.
+        let at = Point::new(296.0, 100.0);
+        let placed = |stored: [f64; 2]| {
+            let mut sheet = sheet_with_wire("A4");
+            let diagram = SchTimingDiagram::new(
+                uuid::Uuid::from_u128(0x3623),
+                at,
+                GOOD.to_string(),
+                stored,
+            );
+            sheet
+                .schematic
+                .drawings
+                .push(SchDrawing::TimingDiagram(diagram));
+            PageTransform::new(&sheet, 297.0, 210.0, &opts, 1.0)
+        };
+        let stale = placed([1.0, 1.0]);
+        let right = f64::from(stale.x(at.x + w));
+        let bottom = f64::from(stale.px_y(at.y + h));
+        assert!(right <= 287.0 + 1e-3, "the frame ends at {right}, off the page");
+        assert!(bottom <= 200.0 + 1e-3, "the frame ends at {bottom}, off the page");
+        let fresh = placed([w, h]);
+        assert!((stale.mm_to_unit - fresh.mm_to_unit).abs() < 1e-12);
+        assert!((stale.translate_x - fresh.translate_x).abs() < 1e-9);
     }
 }
