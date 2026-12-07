@@ -13,7 +13,7 @@
 //! skipped with a note and the parts placed from it stay blank.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use signex_library::PrimitiveRef;
@@ -84,16 +84,9 @@ pub(crate) fn read_library_columns(
         .collect();
     let mut columns = LibraryColumns::default();
     let mut read: Vec<LibraryRows> = Vec::new();
-    for entry in &project.data.libraries {
-        let path = lexically_normalize(&project.data.resolve_library_path(entry));
-        if entry.kind == LibraryEntryKind::ProjectLocal
-            && (!path.starts_with(&project.dir)
-                || files.escapes_through_symlink(&project.dir, &path))
-        {
-            columns.notes.push(skipped(
-                &path,
-                "a project-local library must stay in the project folder",
-            ));
+    for (path, refused) in declared_libraries(files, project) {
+        if let Some(why) = refused {
+            columns.notes.push(skipped(&path, why));
             continue;
         }
         match files.read_library(&path, &wanted) {
@@ -122,6 +115,30 @@ pub(crate) fn read_library_columns(
         }
     }
     columns
+}
+
+/// The library files `project` declares, in its order, each with why it is
+/// not read, if it is not: a project-local library must stay in the project
+/// folder, links followed. The BOM's columns and Validate's DRC part bodies
+/// (#3663) read the same list.
+pub(crate) fn declared_libraries(
+    files: &dyn ProjectFiles,
+    project: &Project,
+) -> Vec<(PathBuf, Option<&'static str>)> {
+    project
+        .data
+        .libraries
+        .iter()
+        .map(|entry| {
+            let path = lexically_normalize(&project.data.resolve_library_path(entry));
+            let outside = entry.kind == LibraryEntryKind::ProjectLocal
+                && (!path.starts_with(&project.dir)
+                    || files.escapes_through_symlink(&project.dir, &path));
+            let refused =
+                outside.then_some("a project-local library must stay in the project folder");
+            (path, refused)
+        })
+        .collect()
 }
 
 fn skipped(path: &Path, why: &str) -> String {

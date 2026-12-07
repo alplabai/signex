@@ -24,16 +24,17 @@ chrono.workspace = true
 # (`findings::check_report`) the app's Validate reads.
 signex-drc.workspace = true
 # The DRC run the app and the batch share (`hermetic`): rule layers, compiled
-# rules, the run and the body rules a run without 3D models refuses.
+# rules, and the run that reads part bodies only for a body rule.
 signex-drc-dsl.workspace = true
 signex-erc.workspace = true
 signex-erc-dsl.workspace = true
 # Renders the app's message keys in en-US (as signex-cli does), so the notes the
 # GUI words by key read the same here.
 signex-i18n.workspace = true
-# The BOM's library columns (`bom_books`) and the rows the library port hands
-# back. No feature: reading a library file is the port's, filled by
-# signex-io-fs.
+# The BOM's library columns (`bom_books`), the rows and the 3D models the
+# library port hands back, and the DRC bodies built from those models
+# (`footprint_model::board_body_models`, #3663). No feature: reading a library
+# file is the port's, filled by signex-io-fs.
 signex-library.workspace = true
 signex-net.workspace = true
 signex-output.workspace = true

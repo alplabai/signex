@@ -271,14 +271,21 @@ size an Export Job reads, and never written: the run keeps no history record.
   as a run that cannot ask: `ask` stops. A stopped run prints `stopped at
   validate: ...` on standard error, exits 1 and writes nothing. The DRC is the
   hermetic run of `signex_drc_dsl::hermetic`: the project's stored rules, else
-  the built-in defaults (never this machine's), the project's net classes, the
-  board's own waivers, no part bodies. A DRC rule that measures part bodies (a
-  component height or a body clearance) cannot be run without the 3D models,
-  so it refuses the run, exit 1, nothing written, naming each rule: `DRC rule
-  '<name>' measures part bodies; signex-batch does not read 3D models yet, and
-  a follow-up will add it`. With Validate off, DRC does not run, so body rules
-  are not checked and the outputs are written. A DRC that cannot start is the
-  app's `DRC: the check could not run: ...` error.
+  the built-in defaults (never this machine's), the project's net classes and
+  the board's own waivers. A DRC rule that measures part bodies (a component
+  height or a body clearance) measures the 3D models of the footprints the
+  parts came from, read from the libraries the project declares (read-only,
+  through the library port; a library that lives on a library server is not
+  read) and built into bodies by the code the app uses
+  (`signex_library::footprint_model::board_body_models`, #3663), so the app
+  with those libraries open and the command line measure the same bodies. A
+  model that cannot be read is the app's own note, on standard error and in
+  the DRC report's warnings: `DRC: the 3D model of <source> could not be read
+  (<why>); its stored height is used`, and that part is measured by its
+  stored height. A project-local library outside the project folder is not
+  read, and standard error says so. The models are read only when a body rule
+  is active. With Validate off, DRC does not run and no model is read. A DRC
+  that cannot start is the app's `DRC: the check could not run: ...` error.
 - **Package.** The files go into the job's folder (the profile's `folder`
   when it has one), or `--out DIR`, below the project folder; into a release
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
@@ -295,7 +302,6 @@ What it refuses, with nothing written:
 | Refused | Exit | Why |
 |---|---|---|
 | An enabled output of kind `step` or `assembly_pdf` | 1 | `output 'Model' (step) is not written by signex-batch yet: it needs the app's 3D and print code`. |
-| A DRC rule that measures part bodies, in a run whose Validate runs DRC | 1 | `DRC rule 'tall' measures part bodies; signex-batch does not read 3D models yet, and a follow-up will add it`. |
 | A board output of a project with no board, or a part-listing board output for a variant other than the base one | 1 | The app's refusals, naming the output. |
 | A board the project declares and cannot hand over | 2 | `cannot read the board: ...`. |
 | A profile with `clear_folder` | 2 | `clear_folder needs the app's written-list`: the run deletes nothing. |
@@ -369,8 +375,10 @@ times.
   host's default applies, as the app does until its probe answers.
 - **Outjobs.** `outjob` runs the schematic and board outputs of an Export Job
   from the saved board file, where the app uses the board as it is in memory;
-  the STEP model and the assembly PDF are refused, a DRC rule that measures
-  part bodies is refused, and `clear_folder` is refused. It writes only into
+  the STEP model and the assembly PDF are refused, and `clear_folder` is
+  refused. A DRC rule that measures part bodies reads the 3D models from the
+  libraries the project declares, where the app reads its open libraries. It
+  writes only into
   an empty or new folder, and its release folder date is UTC (see `outjob`
   above).
 - **Declared pages.** A declared page or `schematic_root` that is an absolute

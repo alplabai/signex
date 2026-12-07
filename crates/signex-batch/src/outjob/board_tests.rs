@@ -2,9 +2,10 @@
 //! project's saved board, the STEP model and the assembly PDF stay refused, a
 //! variant is refused where parts are listed, Validate runs DRC for a run
 //! that makes a board output, and a DRC rule that measures part bodies
-//! refuses the run.
+//! measures the 3D models of the project's libraries (#3663).
 
 use serde_json::json;
+use signex_library::footprint_model::{BodyExtrusion, FootprintModel};
 use signex_types::pcb::{PcbBoard, SymbolLink};
 use signex_types::pcb_component::ComponentType;
 use signex_types::schematic::InstancePath;
@@ -12,7 +13,8 @@ use uuid::Uuid;
 
 use super::*;
 use crate::outjob::board_fixture::{
-    bare_board, board_file, crowded_board, fab_board, project_declaring, project_with_board,
+    BODY_LIBRARY, bare_board, board_file, body_source, crowded_board, fab_board, part_board,
+    project_declaring, project_with_board, project_with_library,
 };
 
 /// The `[[outputs]]` table of a board output named `Fab` whose files start
@@ -328,44 +330,124 @@ fn validate_does_not_run_drc_for_a_run_with_no_board_output() {
     assert!(!stderr(&outcome).contains("DRC"), "{}", stderr(&outcome));
 }
 
+/// The rule the body tests run: a part taller than 5 mm is an error.
+const TALL: &str = "rule tall on component require height <= 5mm then error";
+
+/// A 3D Body `height_mm` tall, as the library port reads one.
+fn body(height_mm: f64) -> Result<FootprintModel, String> {
+    Ok(FootprintModel::Body(BodyExtrusion {
+        outline: None,
+        height_mm,
+        offset_z_mm: 0.0,
+        colors: None,
+    }))
+}
+
+/// A Gerber run with Validate set by `validate`, over [`part_board`] (R1
+/// storing `stored_mm`) in a project that declares the body library, whose
+/// R1 footprint reads as `model`, with [`TALL`] the only rule.
+fn body_run(validate: bool, stored_mm: f64, model: Result<FootprintModel, String>) -> MemoryFiles {
+    let profile = format!("validate = {validate}\n");
+    let text = job_text("", &[&fab("gerber")], Some(("\"Fab\"", profile.as_str())));
+    let board = board_file(&part_board(stored_mm));
+    project_with_library(&board, Some(only_drc(Some(TALL))))
+        .with_model(BODY_LIBRARY, body_source(), model)
+        .with(JOB, text)
+}
+
+// #3663 lifts the refusal: this replaces
+// `a_drc_rule_that_measures_part_bodies_refuses_the_run_naming_the_rule`.
 #[test]
-fn a_drc_rule_that_measures_part_bodies_refuses_the_run_naming_the_rule() {
-    let rule = "rule tall on component require height <= 5mm then error";
-    let text = job_text(
-        "",
-        &[&fab("gerber")],
-        Some(("\"Fab\"", "validate = true\n")),
-    );
-    let files =
-        project_with_board(&board_file(&fab_board()), Some(only_drc(Some(rule)))).with(JOB, text);
+fn a_body_rule_measures_the_model_the_projects_library_holds_and_stops_on_its_error() {
+    let files = body_run(true, 0.0, body(6.0));
 
     let outcome = run_p(&files);
 
     assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
     let said = stderr(&outcome);
     assert!(
-        said.contains(
-            "DRC rule 'tall' measures part bodies; signex-batch does not read 3D models yet"
-        ),
+        said.contains("DRC: R1 is 6 mm tall, needs at most 5 mm"),
         "{said}"
     );
-    assert!(said.contains("nothing was written"), "{said}");
-    assert!(outcome.stdout.is_empty());
+    assert!(said.contains("DRC found 1 error(s)"), "{said}");
+    assert!(said.contains("stopped at validate"), "{said}");
+    assert!(!said.contains("could not be read"), "{said}");
+    assert_eq!(files.asked_models(), [vec![PathBuf::from(BODY_LIBRARY)]]);
     nothing_written(&files);
 }
 
+/// The model, not the stored height, is what a body rule measures: a short
+/// model passes though the part stores a height over the limit.
 #[test]
-fn a_body_rule_does_not_refuse_a_run_whose_validate_is_off() {
-    let rule = "rule tall on component require height <= 5mm then error";
-    let text = job_text(
-        "",
-        &[&fab("gerber")],
-        Some(("\"Fab\"", "validate = false\n")),
-    );
-    let files =
-        project_with_board(&board_file(&fab_board()), Some(only_drc(Some(rule)))).with(JOB, text);
+fn a_body_rule_finds_nothing_when_the_model_is_within_the_limit() {
+    let files = body_run(true, 7.0, body(1.0));
 
     let outcome = run_p(&files);
 
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let report = json(&outcome);
+    assert_eq!(report["checks"]["errors"], 0, "{report}");
+    assert!(!files_of(&report).is_empty());
+}
+
+/// A model that cannot be read is the app's note, worded once for both
+/// (`footprint_model::unread_model_note`), and the part's stored height is
+/// measured instead.
+#[test]
+fn a_model_that_cannot_be_read_is_noted_and_the_stored_height_is_measured() {
+    let files = body_run(true, 7.0, Err("the file is not there".to_string()));
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let said = stderr(&outcome);
+    let note = signex_library::footprint_model::unread_model_note(
+        &body_source().to_string(),
+        "the file is not there",
+    );
+    assert_eq!(
+        note,
+        format!(
+            "DRC: the 3D model of {} could not be read (the file is not there); its stored height is used",
+            body_source()
+        )
+    );
+    assert!(said.contains(&note), "{said}");
+    assert!(
+        said.contains("DRC: R1 is 7 mm tall, needs at most 5 mm"),
+        "{said}"
+    );
+    nothing_written(&files);
+}
+
+/// Without a body rule the models are never asked for.
+#[test]
+fn a_run_with_no_body_rule_reads_no_model() {
+    let text = job_text(
+        "",
+        &[&fab("gerber")],
+        Some(("\"Fab\"", "validate = true\n")),
+    );
+    let board = board_file(&part_board(7.0));
+    let files = project_with_library(&board, Some(only_drc(None)))
+        .with_model(BODY_LIBRARY, body_source(), body(6.0))
+        .with(JOB, text);
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(files.asked_models().is_empty());
+}
+
+// #3663 lifts the refusal: this replaces
+// `a_body_rule_does_not_refuse_a_run_whose_validate_is_off`.
+#[test]
+fn a_body_rule_with_validate_off_reads_no_model_and_still_writes() {
+    let files = body_run(false, 0.0, body(6.0));
+
+    let outcome = run_p(&files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     assert!(!files_of(&json(&outcome)).is_empty());
+    assert!(files.asked_models().is_empty());
 }

@@ -1,0 +1,14 @@
+format = "snxout/1"
+folder = "out"
+default_profile = "Release"
+
+[[outputs]]
+name = "Gerber"
+kind = "gerber"
+
+[[profiles]]
+name = "Release"
+outputs = ["Gerber"]
+validate = true
+on_errors = "stop"
+on_warnings = "continue"

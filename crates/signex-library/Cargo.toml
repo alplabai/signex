@@ -32,6 +32,10 @@ signex-bom = { workspace = true }
 # Reads a footprint's attached 3D model (STEP, VRML) for `footprint_model`.
 signex-3d-model-importer = { workspace = true }
 
+# The DRC body models a footprint's 3D model fills (`footprint_model::
+# body_models`), built here once for the app and signex-batch (#3663).
+signex-drc = { workspace = true }
+
 # Optional 2D parametric sketch field on Footprint (v0.13+).
 signex-sketch = { workspace = true }
 

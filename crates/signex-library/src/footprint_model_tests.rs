@@ -163,3 +163,73 @@ fn an_attached_model_is_placed_by_its_offset_with_y_down_the_board() {
     };
     assert_eq!(model.point_on_footprint([1.0, 2.0, 3.0]), [1.5, -2.5, 4.0]);
 }
+
+/// An attached model is measured where the 3D view draws it: its offset
+/// applied and its y turned to point down the board. (Moved here from the
+/// app's `pcb_drc_bodies` with `body_model`, #3663.)
+#[test]
+fn a_model_is_measured_where_the_3d_view_draws_it() {
+    let model = FootprintModel::Model(AttachedModel {
+        meshes: vec![ModelMesh {
+            positions: vec![[1.0, 2.0, 3.0]],
+            triangles: Vec::new(),
+            color: [1.0; 4],
+        }],
+        offset_mm: [0.5, 0.5, 1.0],
+        rotation_deg: [0.0; 3],
+    });
+    assert_eq!(
+        body_model(&model),
+        BodyModel::Points(vec![[1.5, -2.5, 4.0]])
+    );
+    let body = FootprintModel::Body(BodyExtrusion {
+        outline: None,
+        height_mm: 2.0,
+        offset_z_mm: 0.25,
+        colors: None,
+    });
+    assert_eq!(
+        body_model(&body),
+        BodyModel::Extrusion {
+            outline: None,
+            offset_z_mm: 0.25,
+            height_mm: 2.0,
+        }
+    );
+}
+
+/// A model read is a body; one that could not be read is the run's note,
+/// worded once for the app and `signex-batch` (#3663).
+#[test]
+fn body_models_keys_each_model_by_its_source_and_notes_each_failure() {
+    let source = FootprintSourceRef {
+        library: Uuid::from_u128(1),
+        footprint: Uuid::from_u128(2),
+        version: "1.0.0".into(),
+    };
+    let body = BodyExtrusion {
+        outline: None,
+        height_mm: 3.0,
+        offset_z_mm: 0.0,
+        colors: None,
+    };
+    let read = ModelsRead {
+        models: vec![(source.clone(), FootprintModel::Body(body))],
+        failures: vec![("lib:U1".into(), "bad file".into())],
+    };
+
+    let (models, unread) = body_models(&read);
+
+    assert_eq!(
+        models.get(&source),
+        Some(&BodyModel::Extrusion {
+            outline: None,
+            offset_z_mm: 0.0,
+            height_mm: 3.0,
+        })
+    );
+    assert_eq!(
+        unread,
+        ["DRC: the 3D model of lib:U1 could not be read (bad file); its stored height is used"]
+    );
+}
