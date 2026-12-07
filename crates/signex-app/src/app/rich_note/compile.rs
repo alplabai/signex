@@ -13,9 +13,7 @@ use std::time::Instant;
 
 use iced::Task;
 use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
-use signex_types::schematic::{
-    HAlign, Point, SelectedItem, SelectedKind, TextNote, TextNoteFormat,
-};
+use signex_types::schematic::{HAlign, Point, SelectedItem, SelectedKind, TextNote, TextNoteFormat};
 
 use super::{NoteOutcome, RichNoteMsg};
 use crate::app::{Message, Signex};
