@@ -52,6 +52,8 @@ mod tests_draft_wait;
 #[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]
+mod tests_lanes_closed;
+#[cfg(test)]
 mod tests_lanes_scope;
 #[cfg(test)]
 mod tests_place;
