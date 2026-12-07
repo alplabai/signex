@@ -269,3 +269,13 @@ dialog-save-project-as-not-kept =
 # The primary button once the dialog names the settings the copy cannot keep:
 # it writes the copy without them.
 dialog-save-project-as-save-without = Save copy without them
+
+# A Messages line: a picture a sheet of the copy places was not copied with
+# it (#3660); the copy was written without it. $file is its path in the
+# project; $why is the reason, worded by the image checks.
+dialog-save-project-as-picture-left-out = Save Project As: the picture { $file } is not in the copy: { $why }
+
+# A Messages line: a sheet of the copy could not be read, so the pictures it
+# places are not in the copy (#3660); the sheet itself is copied as it is.
+# $sheet is its path in the project.
+dialog-save-project-as-sheet-not-read = Save Project As: { $sheet } could not be read, so the pictures it places are not in the copy

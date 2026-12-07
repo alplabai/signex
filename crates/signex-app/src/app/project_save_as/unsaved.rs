@@ -5,10 +5,11 @@
 
 use std::path::{Path, PathBuf};
 
-use super::plan::{Listed, listed};
+use super::plan::{Listed, OpenSheetPictures, listed};
 use crate::app::Signex;
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::ProjectData;
+use signex_types::schematic::SchDrawing;
 
 /// One edited document as the copy writes it: its path below the project
 /// folder and its bytes.
@@ -72,6 +73,36 @@ impl Signex {
         data: &ProjectData,
         dir: &Path,
     ) -> Vec<PendingImageCopy> {
+        self.image_copies_named_by(&self.open_sheets_in_copy(data, dir))
+    }
+
+    /// The pictures each open sheet of the copy places, from its engine
+    /// (#3660): the writer takes them in place of reading the sheet, whose
+    /// file may be one this build does not read (a newer minor).
+    pub(crate) fn open_sheet_pictures(
+        &self,
+        data: &ProjectData,
+        dir: &Path,
+    ) -> Vec<OpenSheetPictures> {
+        let engines = &self.document_state.engines;
+        let open = self.open_sheets_in_copy(data, dir);
+        let with_engine = open.iter().filter_map(|path| Some((path, engines.get(path)?)));
+        with_engine
+            .filter_map(|(path, engine)| {
+                let rel = path.strip_prefix(dir).ok()?.to_path_buf();
+                let placed = (engine.document().drawings.iter())
+                    .filter_map(|drawing| match drawing {
+                        SchDrawing::Image(image) => Some((image.file.clone(), image.hash.clone())),
+                        _ => None,
+                    })
+                    .collect();
+                Some((rel, placed))
+            })
+            .collect()
+    }
+
+    /// The open sheets the copy takes, by their paths, sorted.
+    fn open_sheets_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PathBuf> {
         let Ok(items) = listed(data) else {
             return Vec::new();
         };
@@ -82,7 +113,7 @@ impl Signex {
         let engines = &self.document_state.engines;
         let mut sheets: Vec<PathBuf> = engines.keys().filter(in_copy).cloned().collect();
         sheets.sort();
-        self.image_copies_named_by(&sheets)
+        sheets
     }
 
     /// The bytes of each document [`Self::unsaved_in_copy`] lists, encoded as

@@ -6,7 +6,7 @@
 //! `.snxprj` goes last. A failure takes back what this call wrote. Nothing in
 //! the original folder is ever written.
 
-use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use signex_types::atomic_io::atomic_write;
@@ -14,11 +14,14 @@ use signex_types::atomic_io::atomic_write;
 use super::dropped_keys::dropped_from_file;
 use super::pictures::PlacedPictures;
 use super::plan::{CopyPlan, Listed};
-use super::unsaved::UnsavedCopy;
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
 
 /// One file of the copy: where it is read, and its path in the new folder.
 pub(super) type CopyFile = (PathBuf, PathBuf);
+
+/// One write of the copy: where it is read, its path in the new folder, and
+/// its bytes when the writer already holds them (a picture).
+type QueuedFile<'a> = (&'a Path, PathBuf, Option<Vec<u8>>);
 
 /// What a Save of the copy came to when nothing failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +76,7 @@ fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
 /// its `.snxprj`. A document with unsaved edits takes its bytes from memory
 /// (`plan.unsaved`), every other one is read from the original folder. The
 /// pictures (`pictures`, #3660) are found in the sheets as they are written
-/// and go through the same writes on a second pass, from memory.
+/// and join the queue once the files are done, with their bytes.
 fn write_all(
     plan: &CopyPlan,
     files: &[CopyFile],
@@ -81,43 +84,44 @@ fn write_all(
     project_path: &Path,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    let mut placed = Some(PlacedPictures::of(&plan.listed));
-    let mut pass: Cow<'_, [CopyFile]> = Cow::Borrowed(files);
-    let mut in_memory: Cow<'_, [UnsavedCopy]> = Cow::Borrowed(&plan.unsaved);
-    loop {
-        for (from, rel) in pass.iter() {
-            let to = folder.join(rel);
-            let edited = in_memory
-                .iter()
-                .find(|(unsaved, _)| unsaved == rel)
-                .map(|(_, bytes)| bytes);
-            if let (Some(bytes), Some(placed)) = (edited, placed.as_mut()) {
-                placed.note(rel, bytes);
-            }
-            let write = match edited {
-                Some(bytes) => atomic_write(&to, bytes),
-                None => {
-                    let bytes = std::fs::read(from)
-                        .map_err(|e| format!("could not read {}: {e}", from.display()))?;
-                    if let Some(placed) = placed.as_mut() {
-                        placed.note(rel, &bytes);
-                    }
-                    atomic_write(&to, &bytes)
-                }
-            };
-            write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
-            written.push(to);
+    let mut placed = Some(PlacedPictures::of(
+        &plan.listed,
+        &plan.open_sheet_pictures,
+        plan.i18n.clone(),
+    ));
+    let mut queue: VecDeque<QueuedFile<'_>> = (files.iter())
+        .map(|(from, rel)| (from.as_path(), rel.clone(), None))
+        .collect();
+    while let Some((from, rel, held)) = queue.pop_front() {
+        let to = folder.join(&rel);
+        let edited = held.as_ref().or_else(|| {
+            (plan.unsaved.iter())
+                .find(|(unsaved, _)| *unsaved == rel)
+                .map(|(_, bytes)| bytes)
+        });
+        if let (Some(bytes), Some(placed)) = (edited, placed.as_mut()) {
+            placed.note(&rel, bytes);
         }
-        let Some(sheets) = placed.take() else {
-            break;
+        let write = match edited {
+            Some(bytes) => atomic_write(&to, bytes),
+            None => {
+                let bytes = std::fs::read(from)
+                    .map_err(|e| format!("could not read {}: {e}", from.display()))?;
+                if let Some(placed) = placed.as_mut() {
+                    placed.note(&rel, &bytes);
+                }
+                atomic_write(&to, &bytes)
+            }
         };
-        let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
-        pass = Cow::Owned(
-            (pictures.iter())
-                .map(|(rel, _)| (plan.source_dir.join(rel), rel.clone()))
-                .collect(),
-        );
-        in_memory = Cow::Owned(pictures);
+        write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
+        written.push(to);
+        if queue.is_empty()
+            && let Some(sheets) = placed.take()
+        {
+            let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
+            let source = plan.source_dir.as_path();
+            queue.extend(pictures.into_iter().map(|(rel, bytes)| (source, rel, Some(bytes))));
+        }
     }
     atomic_write(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;

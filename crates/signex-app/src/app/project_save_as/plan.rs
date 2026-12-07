@@ -2,7 +2,9 @@
 //! without touching the disk.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
+use signex_i18n::I18n;
 use signex_types::document_id::DocumentId;
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::{LibraryEntryKind, ProjectData, encode_project};
@@ -24,6 +26,10 @@ impl Listed {
     }
 }
 
+/// An open sheet of the copy, below the project folder, and the
+/// `(file, hash)` of each picture it places.
+pub(crate) type OpenSheetPictures = (PathBuf, Vec<(String, String)>);
+
 /// The copy of one project: what is read from `source_dir`, and the new
 /// `.snxprj` written as `<location>/<name>/<name>.snxprj`.
 #[derive(Debug, Clone)]
@@ -41,6 +47,12 @@ pub(crate) struct CopyPlan {
     /// The pictures its sheets name that still wait for their copy into the
     /// project (#3275): written into the copy's folder, each at its path.
     pub pictures: Vec<PendingImageCopy>,
+    /// The `(file, hash)` of each picture an open sheet of the copy places,
+    /// from its engine, by the sheet's path below the project folder: taken
+    /// in place of reading the sheet's bytes (#3660).
+    pub open_sheet_pictures: Vec<OpenSheetPictures>,
+    /// The language the writer's Messages lines are worded in.
+    pub i18n: Arc<I18n>,
     /// Set for a project read from a newer minor: its `.snxprj` is checked
     /// for the keys this build would not keep before anything is written
     /// (`dropped_keys`).
@@ -150,6 +162,8 @@ pub(crate) fn plan_copy(
         project_bytes: copy_bytes(data, name, &folder)?,
         unsaved,
         pictures: Vec::new(),
+        open_sheet_pictures: Vec::new(),
+        i18n: I18n::en_us(),
         keys_check,
     })
 }

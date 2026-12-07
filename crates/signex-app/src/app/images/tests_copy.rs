@@ -309,6 +309,43 @@ fn a_failed_copy_of_a_save_as_beside_a_listed_sheet_keeps_the_new_sheet_unsaved(
     assert_eq!(app.document_state.image_copies.len(), 1, "the bytes stay");
 }
 
+/// #3275 review: the project file is held by the time the Save As lands, so
+/// the project does not list the new sheet and its pictures belong to its
+/// own folder, not the project folder the copies went to. The picture is
+/// owed there again and the sheet stays unsaved.
+#[test]
+fn a_save_as_whose_project_is_held_when_it_lands_owes_the_picture_to_the_sheets_folder() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+
+    let project = tempfile::tempdir().unwrap();
+    let dir = project.path();
+    let Picked { app, sheet, .. } = picked_on_a_listed_sheet_in_a_subfolder(dir);
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let target = dir.join("sheets").join("main2.snxsch");
+    let task = app.begin_schematic_save(target.clone(), Some(sheet)).unwrap();
+    let mut driver = TaskDriver::new();
+    let messages = driver.outputs(task).expect("the save runs");
+    // Held after the copies went to the project folder, before the write's
+    // completion re-points the project.
+    let project_file = app.document_state.projects[0].path.clone();
+    hold(&book, &project_file);
+
+    for message in messages {
+        driver.send(&mut app, message).expect("lands");
+    }
+
+    assert!(
+        is_dirty(&app, &target),
+        "the picture is missing beside the new sheet, so it stays unsaved"
+    );
+    let sheets = dir.join("sheets");
+    assert!(
+        (app.document_state.image_copies.iter()).any(|copy| copy.root == sheets),
+        "the picture is owed to the new sheet's own folder"
+    );
+}
+
 /// A Save As whose sheet write fails after its copy took a free name: the
 /// sheet stays in its own folder naming that name, and the copy waits for
 /// it there, so its next save writes the picture beside it.

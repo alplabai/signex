@@ -145,7 +145,8 @@ fn a_picture_that_cannot_be_written_takes_back_the_copy() {
     put(&images(&dir).join("logo.png"), &picture);
     let sheet = images(&dir).join("logo.png").join("x.snxsch");
     let rel = sheet.strip_prefix(&dir).expect("below").to_path_buf();
-    list_sheet(&mut data, &rel.to_string_lossy());
+    // Stored with `/`, as the project file stores it.
+    list_sheet(&mut data, "assets/images/logo.png/x.snxsch");
     let placed = [("assets/images/logo.png", content_hash(&picture))];
     let unsaved = vec![(rel, sheet_placing(&placed))];
     let out = tmp.path().join("out");
@@ -159,5 +160,53 @@ fn a_picture_that_cannot_be_written_takes_back_the_copy() {
         fs::read_dir(&out).expect("out").count(),
         0,
         "the copy's folder and everything in it are gone"
+    );
+}
+
+/// A listed sheet whose bytes do not read as a sheet (a newer minor, a bad
+/// escape) places pictures the copy cannot see: Messages names it.
+#[test]
+fn a_listed_sheet_that_does_not_read_is_named_in_messages() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    put(&dir.join("broken-3660.snxsch"), b"not a sheet");
+    list_sheet(&mut data, "broken-3660.snxsch");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let before = crate::diagnostics::logged_count("broken-3660.snxsch");
+
+    write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert!(
+        crate::diagnostics::logged_count("broken-3660.snxsch") > before,
+        "Messages names the sheet whose pictures could not be found"
+    );
+}
+
+/// An open sheet gives its pictures from its engine, so a file on disk that
+/// does not read (opened read-only from a newer minor) still takes them.
+#[test]
+fn an_open_sheet_gives_its_pictures_even_when_its_file_does_not_read() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let picture = png(30, 20);
+    put(&images(&dir).join("logo.png"), &picture);
+    put(&dir.join("open-3660.snxsch"), b"written by a newer build");
+    list_sheet(&mut data, "open-3660.snxsch");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let mut plan =
+        plan_copy(&data, &dir.join("P.snxprj"), "Copy", &out, Vec::new()).expect("plan");
+    let placed = vec![("assets/images/logo.png".to_string(), content_hash(&picture))];
+    plan.open_sheet_pictures = vec![(PathBuf::from("open-3660.snxsch"), placed)];
+
+    let CopyOutcome::Written(_) = write_copy(&plan).expect("the copy") else {
+        panic!("a current project is not checked");
+    };
+
+    assert_eq!(
+        fs::read(images(&out.join("Copy")).join("logo.png")).ok(),
+        Some(picture),
+        "the open sheet's picture is in the copy"
     );
 }
