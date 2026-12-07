@@ -13,8 +13,7 @@ use std::path::{Path, PathBuf};
 
 use signex_erc::{ErcConfig, Severity};
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
-use signex_net::{ProjectGraph, ProjectRoot};
-use signex_output::context::naming_for_design;
+use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
