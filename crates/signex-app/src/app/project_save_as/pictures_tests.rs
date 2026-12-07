@@ -1,0 +1,163 @@
+//! #3660: a copy takes the picture files its sheets place, each at the path
+//! the sheet names, read only from inside the project; a picture that cannot
+//! be written takes back the whole copy.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use signex_types::image_asset::content_hash;
+use signex_types::project::ProjectData;
+use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
+
+use super::plan::plan_copy;
+use super::tests::put;
+use super::unsaved::UnsavedCopy;
+use super::write::{CopyOutcome, write_copy};
+use super::write_tests::current_project;
+
+/// A PNG header of `w` × `h` pixels: enough for the image checks.
+fn png(w: u32, h: u32) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend_from_slice(&w.to_be_bytes());
+    bytes.extend_from_slice(&h.to_be_bytes());
+    bytes.extend_from_slice(&[8, 6, 0, 0, 0]);
+    bytes
+}
+
+/// The `.snxsch` bytes of a sheet placing each `(file, hash)`.
+fn sheet_placing(pictures: &[(&str, String)]) -> Vec<u8> {
+    let mut sheet = SchematicSheet::default();
+    for (n, (file, hash)) in pictures.iter().enumerate() {
+        sheet.drawings.push(SchDrawing::Image(SchImage::new(
+            uuid::Uuid::from_u128(n as u128 + 1),
+            Point::new(10.16, 10.16),
+            (25.4, 12.7),
+            (*file).to_string(),
+            hash.clone(),
+        )));
+    }
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    engine
+        .serialize_with_extents(|_| None)
+        .expect("encode")
+        .into_bytes()
+}
+
+/// List `rel` as a sheet of `data`.
+fn list_sheet(data: &mut ProjectData, rel: &str) {
+    let mut entry = data.sheets[0].clone();
+    entry.filename = rel.to_string();
+    data.sheets.push(entry);
+}
+
+/// The project's images folder under `dir`.
+fn images(dir: &Path) -> PathBuf {
+    dir.join("assets").join("images")
+}
+
+/// Plan the copy of `dir` as `Copy` in `out` and write it.
+fn write_the_copy(
+    dir: &Path,
+    data: &ProjectData,
+    out: &Path,
+    unsaved: Vec<UnsavedCopy>,
+) -> PathBuf {
+    let plan = plan_copy(data, &dir.join("P.snxprj"), "Copy", out, unsaved).expect("plan");
+    let CopyOutcome::Written(_) = write_copy(&plan).expect("the copy") else {
+        panic!("a current project is not checked");
+    };
+    out.join("Copy")
+}
+
+#[test]
+fn the_copy_carries_each_picture_its_sheets_place_at_the_same_path() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let picture = png(30, 20);
+    put(&images(&dir).join("logo.png"), &picture);
+    put(&images(&dir).join("unused.png"), &png(2, 2));
+    let placed = [
+        ("assets/images/logo.png", content_hash(&picture)),
+        // Missing in the original too: the copy goes on without it.
+        ("assets/images/gone.png", content_hash(&png(4, 4))),
+    ];
+    put(&dir.join("pics.snxsch"), &sheet_placing(&placed));
+    list_sheet(&mut data, "pics.snxsch");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let copy = write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert_eq!(
+        fs::read(images(&copy).join("logo.png")).ok(),
+        Some(picture),
+        "the placed picture is in the copy, byte for byte"
+    );
+    assert!(
+        !images(&copy).join("unused.png").exists(),
+        "a picture no copied sheet places stays behind"
+    );
+    assert!(!images(&copy).join("gone.png").exists());
+}
+
+/// A placed path that is a link out of the project is never read into the
+/// copy; the picture inside the project still is.
+#[cfg(unix)]
+#[test]
+fn a_picture_reached_through_a_link_out_of_the_project_is_not_copied() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let outside = tempfile::tempdir().expect("outside");
+    let (dir, mut data) = current_project(tmp.path());
+    let (picture, secret) = (png(30, 20), png(3, 3));
+    put(&images(&dir).join("logo.png"), &picture);
+    let target = outside.path().join("secret.png");
+    put(&target, &secret);
+    std::os::unix::fs::symlink(&target, images(&dir).join("out.png")).expect("link");
+    let placed = [
+        ("assets/images/logo.png", content_hash(&picture)),
+        ("assets/images/out.png", content_hash(&secret)),
+    ];
+    put(&dir.join("pics.snxsch"), &sheet_placing(&placed));
+    list_sheet(&mut data, "pics.snxsch");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let copy = write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert_eq!(
+        fs::read(images(&copy).join("logo.png")).ok(),
+        Some(picture),
+        "the picture inside the project is copied"
+    );
+    assert!(
+        !images(&copy).join("out.png").exists(),
+        "the file the link leads to is not"
+    );
+}
+
+/// The picture's path in the copy is already a folder (an edited sheet below
+/// it made it), so its write fails: everything the copy wrote is taken back.
+#[test]
+fn a_picture_that_cannot_be_written_takes_back_the_copy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let picture = png(30, 20);
+    put(&images(&dir).join("logo.png"), &picture);
+    let sheet = images(&dir).join("logo.png").join("x.snxsch");
+    let rel = sheet.strip_prefix(&dir).expect("below").to_path_buf();
+    list_sheet(&mut data, &rel.to_string_lossy());
+    let placed = [("assets/images/logo.png", content_hash(&picture))];
+    let unsaved = vec![(rel, sheet_placing(&placed))];
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let plan = plan_copy(&data, &dir.join("P.snxprj"), "Copy", &out, unsaved).expect("plan");
+    let result = write_copy(&plan);
+
+    assert!(result.is_err(), "the picture cannot be written: {result:?}");
+    assert_eq!(
+        fs::read_dir(&out).expect("out").count(),
+        0,
+        "the copy's folder and everything in it are gone"
+    );
+}
