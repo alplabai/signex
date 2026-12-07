@@ -22,6 +22,8 @@ mod multi_edit;
 mod net_class_table;
 pub mod part_swap;
 mod paste_edit;
+mod pin_label;
+pub use pin_label::pin_label;
 mod placed_edit;
 mod placement;
 mod placement_repeat;

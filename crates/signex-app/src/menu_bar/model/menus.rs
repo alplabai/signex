@@ -60,6 +60,9 @@ pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
                 // #3117: a library made in another tool, through the
                 // Import Library dialog.
                 cmd_item(ctx, cmd("import_library", "")),
+                // #1303: MCU/FPGA pin assignments as net labels; greyed
+                // without a schematic in view.
+                cmd_item_gated(ctx, cmd("import_pin_assignments", "")),
                 // #2410: a DXF drawing onto the board in view; greyed
                 // without one.
                 cmd_item_gated(ctx, cmd("import_dxf", "")),

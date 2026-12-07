@@ -241,6 +241,9 @@ impl Signex {
             ModalId::ParameterImport => {
                 Some(crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into())
             }
+            ModalId::PinImport => {
+                Some(crate::app::pin_import::PinImportMsg::PreviewCancelled.into())
+            }
             ModalId::Preferences => Some(Message::Preferences(PreferencesMsg::Close)),
             ModalId::PrintPreview => Some(Message::PrintPreview(PrintPreviewMsg::Close)),
             ModalId::BomPreview => Some(Message::BomPreview(BomPreviewMsg::Close)),
@@ -493,6 +496,10 @@ pub(crate) fn modal_size(modal: ModalId) -> iced::Size {
             crate::styles::chrome_px(620.0),
             crate::styles::chrome_px(460.0),
         ),
+        ModalId::PinImport => iced::Size::new(
+            crate::styles::chrome_px(720.0),
+            crate::styles::chrome_px(560.0),
+        ),
         ModalId::Preferences => iced::Size::new(900.0, 620.0),
         // One size for the window and the fallback card (mockup row 21).
         ModalId::NewProject => {
@@ -577,6 +584,7 @@ pub(crate) fn modal_is_fixed(modal: ModalId) -> bool {
         | ModalId::NetColorPalette
         | ModalId::ParameterManager
         | ModalId::ParameterImport
+        | ModalId::PinImport
         | ModalId::Preferences
         | ModalId::FindReplace
         | ModalId::PrintPreview
