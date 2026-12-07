@@ -293,3 +293,22 @@ fn a_named_variant_is_printed_and_set_on_the_scope() {
         Some("Lite")
     );
 }
+
+/// #3650: the job prints the placed images and the port cross references
+/// its caller resolved, as the Export dialog does.
+#[test]
+fn the_job_pages_carry_the_read_images_and_the_port_cross_references() {
+    let mut inputs = JobPageInputs::default();
+    inputs
+        .images
+        .insert("assets/images/a.svg", "h", std::sync::Arc::from(&b"x"[..]));
+    inputs.port_cross_refs.push(
+        std::path::Path::new("a.snxsch"),
+        &Default::default(),
+        Uuid::nil(),
+        Vec::new(),
+    );
+    let (_, options) = job_pdf_options(&pages(1), inputs, "Base").expect("pages");
+    assert_eq!(options.images.len(), 1);
+    assert_eq!(options.port_cross_refs.pages().len(), 1);
+}

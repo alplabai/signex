@@ -21,6 +21,7 @@ mod disk;
 mod erc;
 mod gui;
 mod job_image;
+mod job_ports;
 mod library;
 mod outjob;
 mod package;
@@ -54,8 +55,15 @@ pub(super) enum Fixture {
     /// columns, `library.rs`).
     BomLib,
     /// The flat project with one placed image whose file is there (the job
-    /// parity test: a job's PDF and PNG draw no placed image, #3650).
+    /// parity test: a job's PDF and PNG draw it, #3650).
     JobImage,
+    /// The flat project with one placed image whose file is not there (the
+    /// job parity test: both sides say so and still write, #3650).
+    JobImageMissing,
+    /// The hierarchical project whose sheet placed twice holds a Global
+    /// label the top sheet has too (the job parity test: the pages print
+    /// the cross references, #3650).
+    JobPorts,
 }
 
 impl Fixture {
@@ -66,8 +74,8 @@ impl Fixture {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Flat | Self::JobImage => "flat",
-            Self::Hier => "hier",
+            Self::Flat | Self::JobImage | Self::JobImageMissing => "flat",
+            Self::Hier | Self::JobPorts => "hier",
             Self::Variant => "variant",
             Self::ErcWaived => "erc_waived",
             Self::ErcError => "erc_error",
@@ -134,6 +142,15 @@ impl Fixture {
                 ("main.snxsch", job_image::sheet()),
                 (job_image::LOGO_FILE, job_image::LOGO),
             ],
+            Self::JobImageMissing => vec![
+                ("flat.snxprj", fixture_file!("flat/flat.snxprj")),
+                ("main.snxsch", job_image::sheet()),
+            ],
+            Self::JobPorts => vec![
+                ("hier.snxprj", fixture_file!("hier/hier.snxprj")),
+                ("top.snxsch", fixture_file!("hier/top.snxsch")),
+                ("stage.snxsch", job_ports::stage()),
+            ],
         }
     }
 
@@ -147,7 +164,9 @@ impl Fixture {
             | Self::ErcError
             | Self::ErcImage
             | Self::BomLib
-            | Self::JobImage => vec![None],
+            | Self::JobImage
+            | Self::JobImageMissing
+            | Self::JobPorts => vec![None],
         }
     }
 }

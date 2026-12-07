@@ -210,11 +210,16 @@ size an Export Job reads, and never written: the run keeps no history record.
   `signex_output::job` over the scope the other subcommands use, so a BOM or
   netlist is the one `bom` or `netlist` writes (a BOM's format follows its
   file's extension). A PDF or PNG is drawn with the options the app's job run
-  uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
-  cross references, where `pdf` takes the default theme's palette, 300 dpi and
-  the cross references the Export dialog sets. The job's `dpi` is the PNG's.
-  No placed image is drawn and no image file is read, as in the app's job
-  (#3650). Both build the page options in one function,
+  uses, not the `pdf` subcommand's: the print palette and 96 dpi, where `pdf`
+  takes the default theme's palette and 300 dpi. The job's `dpi` is the PNG's.
+  As in the Export dialog, the pages draw the placed images (read from the
+  project folder through the port, by the checks `pdf` uses) and print the
+  port cross references of the sheet numbering. An image whose file is not
+  there, leaves the project folder, fails the image checks or holds other
+  content is left out, prints as an empty box and is a warning of the run, in
+  the app's words, `<output>: PDF export: <file> was not embedded (<reason>);
+  its image prints as an empty box.`; the files are still written (#3650).
+  Both build the page options in one function,
   `signex_output::job::job_pdf_options`, so a scope with no sheet is refused
   with one message, `the project has no page to print`.
   A BOM has the options of the app job's BOM: the variant, no alternates, and
@@ -375,8 +380,10 @@ stops: the app answers `stopped at validate` and the command exits 1 with the
 same words, and neither writes anything.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
-placed images in the PDF, net classes and frame templates outside the
-built-ins. A placed image in ERC is covered (`erc_image`, #3641).
+net classes and frame templates outside the built-ins. A placed image in ERC
+is covered (`erc_image`, #3641); a placed image in a job's PDF and PNG, a
+missing one and the port cross references are covered over `JobImage`,
+`JobImageMissing` and `JobPorts` (#3650).
 
 ## Example: GitHub Actions
 
