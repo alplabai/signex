@@ -26,9 +26,9 @@ mod tests_stop;
 
 use std::path::PathBuf;
 
-use signex_output::fab::{BuildProblem, FabError, FabNote};
 #[cfg(test)]
 pub(crate) use signex_output::fab::fab_options;
+use signex_output::fab::{BuildProblem, FabError, FabNote};
 pub use signex_types::project::FabOutputKinds;
 
 pub use command::FabCommandRun;
