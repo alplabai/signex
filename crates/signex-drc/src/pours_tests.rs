@@ -4,7 +4,7 @@
 //! check fills made by hand, as a fill fault would leave them.
 
 use pcb_geom::{
-    PickKind, Polygon, PointNm, ZoneFill, collect_copper, layer_mask, no_net_copper, zone_fills,
+    PickKind, PointNm, Polygon, ZoneFill, collect_copper, layer_mask, no_net_copper, zone_fills,
 };
 use serde_json::json;
 use signex_types::pcb::{BoardText, PadType, PcbBoard, Point, Zone};
@@ -115,8 +115,7 @@ fn the_gap_a_fill_needs_is_the_pours_own_then_the_pour_clearance_then_the_cleara
     };
     b.zones[0].clearance = 0.0;
     b.setup = Some(
-        serde_json::from_value(json!({"clearance": 0.1, "pour_clearance": 0.3}))
-            .expect("a setup"),
+        serde_json::from_value(json!({"clearance": 0.1, "pour_clearance": 0.3})).expect("a setup"),
     );
     assert_eq!(required(&b), Some(300_000), "the pour clearance");
     b.setup = Some(serde_json::from_value(json!({"clearance": 0.25})).expect("a setup"));

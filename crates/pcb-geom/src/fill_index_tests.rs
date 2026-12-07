@@ -44,8 +44,16 @@ fn a_shape_in_a_hole_is_measured_to_the_holes_edge() {
     let gap = gaps[0].separation.expect("a gap");
     assert_eq!(gap.distance_nm(), MM / 2);
     // Another layer, or a fill the caller does not want, is not looked at.
-    assert!(index.near_shape(&disc(5 * MM, 5 * MM, MM / 2), 2, MM, |_| true).is_empty());
-    assert!(index.near_shape(&disc(5 * MM, 5 * MM, MM / 2), 1, MM, |_| false).is_empty());
+    assert!(
+        index
+            .near_shape(&disc(5 * MM, 5 * MM, MM / 2), 2, MM, |_| true)
+            .is_empty()
+    );
+    assert!(
+        index
+            .near_shape(&disc(5 * MM, 5 * MM, MM / 2), 1, MM, |_| false)
+            .is_empty()
+    );
 }
 
 #[test]
@@ -73,7 +81,8 @@ fn pairs_of_fills_report_overlap_containment_and_gaps() {
         (2, other_layer.as_slice()),
     ]);
     let pairs = index.near_pairs(2 * MM, |first, _| first == 0);
-    let found: Vec<(usize, usize, bool)> = pairs.iter().map(|(a, g)| (*a, g.fill, g.touches)).collect();
+    let found: Vec<(usize, usize, bool)> =
+        pairs.iter().map(|(a, g)| (*a, g.fill, g.touches)).collect();
     assert_eq!(found, [(0, 1, true), (0, 2, true), (0, 3, false)]);
     let crossed = pairs[0].1.at;
     assert_eq!(crossed.x, 10 * MM, "on the edge they cross at");

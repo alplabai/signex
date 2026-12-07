@@ -43,7 +43,11 @@ pub(crate) fn pour_violations<'a>(
     if pours.is_empty() {
         return Vec::new();
     }
-    let index = FillIndex::new(pours.iter().map(|p| (p.fill.layers, p.fill.pieces.as_slice())));
+    let index = FillIndex::new(
+        pours
+            .iter()
+            .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
+    );
     let reach = pours.iter().map(|p| p.clearance).max().unwrap_or(0);
     let mut found = Findings::default();
     for copper in items.iter().chain(no_net) {

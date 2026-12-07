@@ -166,7 +166,10 @@ fn the_query_answers_the_new_frame() {
 fn a_closed_sheet_takes_the_new_frame_when_it_opens() {
     let mut p = project(GOOD, frame(10.0));
     set_text_size(&mut p.app, "20");
-    assert!(p.app.open_or_focus_sheet_path(p.other.clone()), "open other");
+    assert!(
+        p.app.open_or_focus_sheet_path(p.other.clone()),
+        "open other"
+    );
     send(&mut p.app, Message::noop());
     assert_eq!(diagram_on(&p.app, &p.other).size_mm, frame(20.0));
 }
@@ -206,7 +209,10 @@ fn a_save_in_flight_lands_clean_across_a_text_size_change() {
     for message in landed {
         let _ = p.app.update(message);
     }
-    assert!(!p.app.document_state.is_document_dirty(&p.top), "saved clean");
+    assert!(
+        !p.app.document_state.is_document_dirty(&p.top),
+        "saved clean"
+    );
 }
 
 /// The canvas's cached hit index takes the new frame: a pointer inside it,
@@ -234,7 +240,10 @@ fn a_source_that_does_not_read_keeps_the_stored_size() {
     let mut p = project(BROKEN, [40.0, 10.0]);
     set_text_size(&mut p.app, "20");
     assert_eq!(diagram_on(&p.app, &p.top).size_mm, [40.0, 10.0]);
-    assert!(p.app.open_or_focus_sheet_path(p.other.clone()), "open other");
+    assert!(
+        p.app.open_or_focus_sheet_path(p.other.clone()),
+        "open other"
+    );
     send(&mut p.app, Message::noop());
     assert_eq!(diagram_on(&p.app, &p.other).size_mm, [40.0, 10.0]);
 }

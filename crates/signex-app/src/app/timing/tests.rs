@@ -257,7 +257,11 @@ fn the_scale_grip_drop_reads_the_size_again() {
     send(&mut app, Message::noop());
     let text_mm = app.timing_text_mm(&active_sheet(&app));
     let size = signex_output::timing::timing_size_mm(GOOD, text_mm).expect("GOOD draws");
-    assert_eq!(diagram(&app).size_mm, size, "laid out again on open (#3623)");
+    assert_eq!(
+        diagram(&app).size_mm,
+        size,
+        "laid out again on open (#3623)"
+    );
     send(
         &mut app,
         Message::from(TimingMsg::ScaleDropped {

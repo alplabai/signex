@@ -18,7 +18,9 @@ use signex_types::schematic::SchematicSheet;
 
 use super::TimingMsg;
 use super::tests_lanes::run;
-use super::tests_lanes_scope::{Scope, binding, diagram_id, how_and_net, scope_with, settle, write};
+use super::tests_lanes_scope::{
+    Scope, binding, diagram_id, how_and_net, scope_with, settle, write,
+};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::tests::sheet_with_net;
 use crate::app::{FileMsg, Message, Signex};

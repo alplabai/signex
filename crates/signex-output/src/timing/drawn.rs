@@ -145,10 +145,7 @@ pub fn timing_size_mm(source: &str, text_mm: f64) -> Result<[f64; 2], signex_wav
 /// text size change moves it; the stored `size_mm`, its last good frame,
 /// only while the source does not read.
 #[must_use]
-pub fn timing_frame_or_stored(
-    diagram: &SchTimingDiagram,
-    laid_out: Option<[f64; 2]>,
-) -> [f64; 2] {
+pub fn timing_frame_or_stored(diagram: &SchTimingDiagram, laid_out: Option<[f64; 2]>) -> [f64; 2] {
     laid_out.unwrap_or(diagram.size_mm)
 }
 

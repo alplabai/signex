@@ -143,7 +143,12 @@ impl FillIndex {
         let mut nearest: BTreeMap<usize, (Separation, &Edge)> = BTreeMap::new();
         for edge in self.edges.locate_in_envelope_intersecting(&query) {
             if takes(edge.of.fill) {
-                keep_nearest(&mut nearest, edge.of.fill, shape.separation(&edge.shape()), edge);
+                keep_nearest(
+                    &mut nearest,
+                    edge.of.fill,
+                    shape.separation(&edge.shape()),
+                    edge,
+                );
             }
         }
         let p = point_on(shape);
@@ -180,8 +185,13 @@ impl FillIndex {
     /// b)` with `a < b`) and that come within `reach` of each other or
     /// share a point: `(a, gap)`, the gap naming `b` and its nearest edges,
     /// in pair order.
-    pub fn near_pairs(&self, reach: i64, want: impl Fn(usize, usize) -> bool) -> Vec<(usize, FillGap)> {
-        let takes = |a: usize, b: usize| a < b && self.layers[a] & self.layers[b] != 0 && want(a, b);
+    pub fn near_pairs(
+        &self,
+        reach: i64,
+        want: impl Fn(usize, usize) -> bool,
+    ) -> Vec<(usize, FillGap)> {
+        let takes =
+            |a: usize, b: usize| a < b && self.layers[a] & self.layers[b] != 0 && want(a, b);
         let count = self.layers.len();
         let paired: Vec<bool> = (0..count)
             .map(|a| (0..count).any(|b| takes(a.min(b), a.max(b))))

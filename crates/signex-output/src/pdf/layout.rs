@@ -488,12 +488,8 @@ mod tests {
         let at = Point::new(296.0, 100.0);
         let placed = |stored: [f64; 2]| {
             let mut sheet = sheet_with_wire("A4");
-            let diagram = SchTimingDiagram::new(
-                uuid::Uuid::from_u128(0x3623),
-                at,
-                GOOD.to_string(),
-                stored,
-            );
+            let diagram =
+                SchTimingDiagram::new(uuid::Uuid::from_u128(0x3623), at, GOOD.to_string(), stored);
             sheet
                 .schematic
                 .drawings
@@ -503,8 +499,14 @@ mod tests {
         let stale = placed([1.0, 1.0]);
         let right = f64::from(stale.x(at.x + w));
         let bottom = f64::from(stale.px_y(at.y + h));
-        assert!(right <= 287.0 + 1e-3, "the frame ends at {right}, off the page");
-        assert!(bottom <= 200.0 + 1e-3, "the frame ends at {bottom}, off the page");
+        assert!(
+            right <= 287.0 + 1e-3,
+            "the frame ends at {right}, off the page"
+        );
+        assert!(
+            bottom <= 200.0 + 1e-3,
+            "the frame ends at {bottom}, off the page"
+        );
         let fresh = placed([w, h]);
         assert!((stale.mm_to_unit - fresh.mm_to_unit).abs() < 1e-12);
         assert!((stale.translate_x - fresh.translate_x).abs() < 1e-9);

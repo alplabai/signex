@@ -100,7 +100,11 @@ fn add_copper(board: &mut PcbBoard) {
             net,
             ..via.clone()
         });
-        let outer = LAYERS[if (k / COLUMNS).is_multiple_of(2) { 0 } else { 3 }];
+        let outer = LAYERS[if (k / COLUMNS).is_multiple_of(2) {
+            0
+        } else {
+            3
+        }];
         let side = p(at.x + 1.5, at.y);
         board.segments.push(track(OUTER + k, at, side, outer, net));
         if k % 3 >= 1 {
@@ -116,7 +120,8 @@ fn add_copper(board: &mut PcbBoard) {
 /// Inner 2.
 fn add_pours(board: &mut PcbBoard) {
     let pour = |n: u128, net: u32, layer: &str, (x0, y0, x1, y1): (f64, f64, f64, f64)| {
-        let outline = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| json!({"x": x, "y": y}));
+        let outline =
+            [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| json!({"x": x, "y": y}));
         serde_json::from_value::<Zone>(json!({
             "uuid": id(POUR + n), "net": net, "layer": layer, "fill_type": "pour",
             "clearance": 0.3, "outline": outline,
@@ -193,14 +198,24 @@ fn perf_drc_on_a_large_poured_board() {
         poured.segments.len(),
         poured.zones.len()
     );
-    time("drc without pours", BUDGET_MS, || run(&bare, &rules), findings);
+    time(
+        "drc without pours",
+        BUDGET_MS,
+        || run(&bare, &rules),
+        findings,
+    );
     time(
         "zone fills alone",
         BUDGET_MS,
         || pcb_geom::zone_fills(&poured),
         |f| format!("{} fills", f.iter().count()),
     );
-    time("drc with pours", BUDGET_MS, || run(&poured, &rules), findings);
+    time(
+        "drc with pours",
+        BUDGET_MS,
+        || run(&poured, &rules),
+        findings,
+    );
     time(
         "drc_fix-style target without pours",
         FIX_BUDGET_MS,
