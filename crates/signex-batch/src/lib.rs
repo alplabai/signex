@@ -13,6 +13,9 @@
 //! file-system adapter (ADR-0006).
 
 mod args;
+// Read by the Export Job's board outputs once they are wired in.
+#[allow(dead_code)]
+mod board;
 mod bom;
 mod clock;
 mod erc;
