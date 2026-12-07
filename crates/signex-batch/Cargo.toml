@@ -14,9 +14,23 @@ path = "src/lib.rs"
 name = "signex-batch"
 path = "src/main.rs"
 
-# No dependencies yet: the argument model needs none. The domain crates
-# (signex-types, signex-net, signex-erc, signex-output) join with the
-# subcommand bodies; signex-app, iced, wgpu and the preferences never do.
+# The domain crates the subcommand bodies call. signex-app, iced, wgpu and the
+# preferences never join.
+[dependencies]
+signex-erc.workspace = true
+signex-erc-dsl.workspace = true
+signex-net.workspace = true
+signex-output.workspace = true
+signex-types.workspace = true
+# The file-system adapter (ADR-0006). Only src/main.rs names it (listed in
+# scripts/io-census/adapter-users.txt); the library reads files through its
+# `ProjectFiles` port.
+signex-io-fs.workspace = true
+
+[dev-dependencies]
+# Project files the tests build in code.
+serde_json.workspace = true
+uuid.workspace = true
 
 [lints]
 workspace = true

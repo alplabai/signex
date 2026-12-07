@@ -1,0 +1,53 @@
+//! The file port: every file this crate reads or writes goes through
+//! [`ProjectFiles`] (ADR-0006), so the library holds no file IO and a test
+//! answers it from memory. `main.rs` is the only file that fills the port
+//! from a real adapter.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// The largest file read: a project file or a sheet. The same 64 MiB bound
+/// the app puts on a sheet (`MAX_SHEET_BYTES`) and on a project file
+/// (`MAX_PROJECT_BYTES`); a real file is far smaller, so it only stops a
+/// hostile or corrupt one.
+pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Why a port operation failed. The caller names the path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileError {
+    /// Nothing is there.
+    NotFound,
+    /// The file holds more than the cap given.
+    TooLarge { max_bytes: u64 },
+    /// Any other refusal, as the adapter words it.
+    Other(String),
+}
+
+impl fmt::Display for FileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound => write!(f, "not found"),
+            Self::TooLarge { max_bytes } => write!(f, "larger than {max_bytes} bytes"),
+            Self::Other(detail) => write!(f, "{detail}"),
+        }
+    }
+}
+
+impl std::error::Error for FileError {}
+
+/// The files a batch run touches.
+pub trait ProjectFiles {
+    /// `path` against the working directory. The path need not exist.
+    fn absolute(&self, path: &Path) -> Result<PathBuf, FileError>;
+
+    /// The bytes of the regular file at `path`; a file over `max_bytes` is
+    /// [`FileError::TooLarge`], never a prefix.
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError>;
+
+    /// The entries of the folder `dir` as full paths, sorted.
+    fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError>;
+
+    /// Replace the file at `path` all at once: a reader sees the old file or
+    /// the new one.
+    fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError>;
+}

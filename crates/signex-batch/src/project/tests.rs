@@ -1,0 +1,135 @@
+//! Loading a project through the in-memory port.
+
+use std::path::{Path, PathBuf};
+
+use signex_types::schematic::SchematicSheet;
+
+use super::{LoadError, load_project, load_sheets};
+use crate::files::FileError;
+use crate::testing::{MemoryFiles, project_file, sheet_file, valueless_part};
+
+fn two_page_project() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "page2.snxsch"], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/work/p/page2.snxsch", sheet_file(&valueless_part()))
+}
+
+#[test]
+fn a_relative_project_path_is_made_absolute_through_the_port() {
+    let files = two_page_project();
+
+    let project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
+
+    assert_eq!(project.dir, Path::new("/work/p"));
+    assert_eq!(project.root, Path::new("/work/p/root.snxsch"));
+    assert_eq!(
+        project.pages,
+        [
+            PathBuf::from("/work/p/root.snxsch"),
+            PathBuf::from("/work/p/page2.snxsch")
+        ]
+    );
+}
+
+#[test]
+fn every_declared_page_is_read_not_only_the_root() {
+    let files = two_page_project();
+    let project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
+
+    let set = load_sheets(&files, &project);
+
+    let mut loaded: Vec<_> = set.assembled.sheets.keys().cloned().collect();
+    loaded.sort();
+    assert_eq!(
+        loaded,
+        [
+            PathBuf::from("/work/p/page2.snxsch"),
+            PathBuf::from("/work/p/root.snxsch")
+        ]
+    );
+    assert!(set.assembled.failed.is_empty());
+    assert!(set.assembled.absent.is_empty());
+}
+
+#[test]
+fn a_missing_project_file_is_unreadable() {
+    let files = MemoryFiles::new();
+
+    let error = load_project(&files, Path::new("gone.snxprj"))
+        .err()
+        .expect("missing");
+
+    assert!(
+        matches!(
+            error,
+            LoadError::Unreadable {
+                why: FileError::NotFound,
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert!(error.to_string().contains("/work/gone.snxprj"), "{error}");
+}
+
+#[test]
+fn a_file_that_is_not_a_project_is_refused() {
+    let files = MemoryFiles::new()
+        .with("/work/p/p.snxsch", b"".to_vec())
+        .with("/work/p/p.snxprj", b"{ not json".to_vec());
+
+    let wrong_kind = load_project(&files, Path::new("p/p.snxsch"))
+        .err()
+        .expect("a sheet is not a project");
+    let corrupt = load_project(&files, Path::new("p/p.snxprj"))
+        .err()
+        .expect("corrupt JSON");
+
+    assert!(matches!(wrong_kind, LoadError::Invalid(_)), "{wrong_kind}");
+    assert!(matches!(corrupt, LoadError::Invalid(_)), "{corrupt}");
+}
+
+#[test]
+fn an_unparseable_sheet_is_failed_and_a_missing_one_is_absent() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "bad.snxsch", "gone.snxsch"], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/work/p/bad.snxsch", b"not a sheet at all".to_vec());
+    let project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
+
+    let set = load_sheets(&files, &project);
+
+    assert_eq!(set.assembled.failed.len(), 1);
+    assert_eq!(set.assembled.failed[0].0, Path::new("/work/p/bad.snxsch"));
+    assert_eq!(set.assembled.absent, [PathBuf::from("/work/p/gone.snxsch")]);
+    assert!(
+        set.assembled
+            .sheets
+            .contains_key(Path::new("/work/p/root.snxsch"))
+    );
+}
+
+#[test]
+fn a_project_with_no_root_and_no_pages_names_nothing_to_check() {
+    let json = br#"{"name":"p","dir":"","schematic_root":null,"pcb_file":null}"#;
+    let files = MemoryFiles::new().with("/work/p/p.snxprj", json.to_vec());
+
+    let error = load_project(&files, Path::new("p/p.snxprj"))
+        .err()
+        .expect("nothing to check");
+
+    assert!(matches!(error, LoadError::NoRoot(_)), "{error}");
+}
