@@ -229,7 +229,7 @@ impl ProjectFiles for MemoryFiles {
         plain.then(|| self.followed(path))
     }
 
-    fn exists(&self, path: &Path) -> bool {
+    fn has_entry(&self, path: &Path) -> bool {
         let at = self.followed(path);
         self.links.iter().any(|(from, _)| from == path)
             || self.files.borrow().contains_key(&at)

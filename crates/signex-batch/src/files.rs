@@ -82,7 +82,9 @@ pub trait ProjectFiles: LibrarySource {
     fn resolve(&self, path: &Path) -> Option<PathBuf>;
 
     /// Whether anything is at `path`; a link counts, even one to nothing.
-    fn exists(&self, path: &Path) -> bool;
+    /// (Not named `exists`: the IO census counts any `.exists()` call as a
+    /// raw path probe, and this is the port, not the probe.)
+    fn has_entry(&self, path: &Path) -> bool;
 
     /// Whether `path` is a folder, or a link to one.
     fn is_folder(&self, path: &Path) -> bool;

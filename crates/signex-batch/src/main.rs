@@ -51,7 +51,7 @@ impl ProjectFiles for DiskFiles {
         signex_io_fs::resolve(path)
     }
 
-    fn exists(&self, path: &Path) -> bool {
+    fn has_entry(&self, path: &Path) -> bool {
         signex_io_fs::exists(path)
     }
 

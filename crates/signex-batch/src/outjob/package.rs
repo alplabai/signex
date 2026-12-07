@@ -193,7 +193,7 @@ fn writable(files: &dyn ProjectFiles, folder: &Path, project: &Path) -> Result<(
 /// [`is_kept`] keeps: the volume resolves an alias the name check cannot see,
 /// such as a link to the project file. Nothing there: `Ok`.
 fn real_name_writable(files: &dyn ProjectFiles, path: &Path, shown: &str) -> Result<(), String> {
-    if !files.exists(path) {
+    if !files.has_entry(path) {
         return Ok(());
     }
     let real = files
@@ -220,7 +220,7 @@ fn release_folder(files: &dyn ProjectFiles, base: &Path, name: &str) -> Result<P
             "the release folder name {name:?} is not one plain name"
         ));
     }
-    free_release_name(name, |candidate| files.exists(&base.join(candidate)))
+    free_release_name(name, |candidate| files.has_entry(&base.join(candidate)))
         .map(|free| base.join(free))
         .ok_or_else(|| {
             format!(
@@ -269,7 +269,7 @@ fn place(
 /// `Err` unless `folder` is new or empty: this run writes into nothing that
 /// already holds files, so it never replaces one.
 fn empty_or_new(files: &dyn ProjectFiles, folder: &Path) -> Result<(), String> {
-    if !files.exists(folder) {
+    if !files.has_entry(folder) {
         return Ok(());
     }
     if !files.is_folder(folder) {
@@ -329,7 +329,7 @@ fn build_zip(
         return Err(format!("{} is a folder, not a file", path.display()));
     }
     real_name_writable(files, &path, &name)?;
-    if files.exists(&path) {
+    if files.has_entry(&path) {
         return Err(format!(
             "the zip {} is already there; signex-batch replaces no file",
             path.display()

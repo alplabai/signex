@@ -204,6 +204,6 @@ fn a_validate_stop_writes_nothing_in_the_app_and_the_batch() {
     assert!(said.contains("stopped at validate"), "{said}");
     assert!(outcome.stdout.is_empty(), "no report for a stopped run");
     let out = PathBuf::from(Fixture::DIR).join("out");
-    assert!(!files.exists(&out), "the batch made a folder");
+    assert!(!files.has_entry(&out), "the batch made a folder");
     assert!(files.tree(&out.to_string_lossy()).is_empty());
 }
