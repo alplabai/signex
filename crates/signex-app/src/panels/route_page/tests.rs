@@ -154,6 +154,41 @@ fn the_side_view_draws_the_styles_tenting_per_face() {
     assert!(masks.iter().any(|m| m.0 > last), "the bottom mask is drawn");
 }
 
+/// #3635: the routing page's side view draws the bottom face's mask in
+/// Solder Mask Bottom's colour and the top's in Solder Mask Top's.
+#[test]
+fn the_side_view_masks_each_face_in_its_layers_colour() {
+    use crate::pcb_canvas::layer_style::layer_colour;
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    use signex_types::pcb_via_protection::ViaProtection;
+    use signex_widgets::property_illustration::{Paint, Primitive};
+    let ctx = context(ThemeId::GraphiteLight);
+    let mut f = facts(false);
+    f.section.protection = Some(ViaProtection::default());
+    let spec = super::preview::side_spec(&ctx, &f);
+    let g = crate::kit::section_geometry(&spec);
+    let (first, last) = (g.rows_y[0], *g.rows_y.last().expect("rows"));
+    let face_paints = |top: bool| -> Vec<Paint> {
+        crate::kit::route_drawing::via_section_illustration(&spec)
+            .visible_parts()
+            .filter_map(|p| match &p.primitive {
+                Primitive::Line { from, to } if from.y == to.y => {
+                    let beyond = if top { from.y < first } else { from.y > last };
+                    beyond.then_some(p.style.stroke?.paint)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let colour = |t| Paint::Document(layer_colour(PcbLayer::Technical(t), &ctx.tokens));
+    let (top, bottom) = (face_paints(true), face_paints(false));
+    assert!(!top.is_empty() && !bottom.is_empty(), "{top:?} {bottom:?}");
+    let top_colour = colour(TechnicalLayer::SolderMaskTop);
+    let bottom_colour = colour(TechnicalLayer::SolderMaskBottom);
+    assert!(top.iter().all(|p| *p == top_colour), "{top:?}");
+    assert!(bottom.iter().all(|p| *p == bottom_colour), "{bottom:?}");
+}
+
 /// The header names the page, the net and the layer; the sections follow
 /// in the mockup's order; each key shows beside its control.
 #[test]

@@ -367,6 +367,27 @@ fn the_mask_opening_follows_the_expansion_and_the_hole_edge() {
     assert!(from_hole > 2.0 * d.g.hole_half, "{from_hole}");
 }
 
+/// #3635: each face's mask is drawn in its own layer's colour: the top in
+/// Solder Mask Top's, the bottom in Solder Mask Bottom's.
+#[test]
+fn each_face_is_masked_in_its_own_layers_colour() {
+    use crate::pcb_canvas::layer_style::layer_colour;
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    let ctx = context();
+    let colour = |t| Paint::Document(layer_colour(PcbLayer::Technical(t), &ctx.tokens));
+    let (top, bottom) = (
+        colour(TechnicalLayer::SolderMaskTop),
+        colour(TechnicalLayer::SolderMaskBottom),
+    );
+    assert_ne!(top, bottom, "the theme tells the faces apart");
+    let d = Drawn::of(&via((0, 3), Some(ViaProtection::default())));
+    let paints = |on_top: bool| -> Vec<Paint> { d.mask(on_top).iter().map(|l| l.2).collect() };
+    let (on_top, on_bottom) = (paints(true), paints(false));
+    assert!(!on_top.is_empty() && !on_bottom.is_empty());
+    assert!(on_top.iter().all(|p| *p == top), "{on_top:?}");
+    assert!(on_bottom.iter().all(|p| *p == bottom), "{on_bottom:?}");
+}
+
 /// An open via (no tent, fill, plug or cap) draws none of them, only the
 /// mask opened on both faces.
 #[test]
