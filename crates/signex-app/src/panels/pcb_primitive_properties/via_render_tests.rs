@@ -1,5 +1,6 @@
-//! Review renders of the Via Stack section (#3618): three through vias on
-//! a four-layer board, tented, plugged and capped, drawn headless (the
+//! Review renders of the Via Stack section (#3618): four through vias on
+//! a four-layer board, tented, plugged, capped, and sized Top-Middle-Bottom
+//! (#3635), drawn headless (the
 //! software renderer of `layout_probe`) to
 //! `$REVIEW_PNG_OUT/<name>-<tag>.png`, the tag from `$REVIEW_PNG_TAG`
 //! (`new` when unset). The file builds on the tree before #3618 too, so the
@@ -12,6 +13,7 @@
 use pcb_geom::ItemRef;
 use serde_json::json;
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_stack::LayerSizes;
 use signex_types::pcb_via_protection::{PlugSide, ViaFill};
 use uuid::Uuid;
 
@@ -22,8 +24,9 @@ use crate::panels::pcb_primitive_properties::rows::Look;
 
 const WINDOW: iced::Size = iced::Size::new(320.0, 900.0);
 
-/// Four copper layers and three through vias 0.6 / 0.3: 1 tented on both
-/// faces, 2 plugged from the top, 3 resin filled and capped.
+/// Four copper layers and four through vias 0.6 / 0.3: 1 tented on both
+/// faces, 2 plugged from the top, 3 resin filled and capped, 4 open and
+/// sized Top-Middle-Bottom with a 0.9 Middle.
 fn board() -> PcbBoard {
     let layer = |id: u8, name: &str| json!({"id": id, "name": name, "layer_type": "signal"});
     let via = |n: u128, x: f64| {
@@ -38,9 +41,14 @@ fn board() -> PcbBoard {
             layer(2, "Inner2Copper"), layer(31, "BottomCopper")
         ],
         "nets": [{"number": 1, "name": "GND"}],
-        "vias": [via(1, 0.0), via(2, 5.0), via(3, 10.0)]
+        "vias": [via(1, 0.0), via(2, 5.0), via(3, 10.0), via(4, 15.0)]
     }))
     .expect("the board");
+    board.vias[3].layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: 0.6,
+        middle: 0.9,
+        bottom: 0.6,
+    });
     let tented = &mut board.vias[0].attributes;
     tented.top.tented = true;
     tented.bottom.tented = true;
@@ -66,7 +74,13 @@ fn render_the_via_stack_of_a_tented_a_plugged_and_a_capped_via() {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let path = dir.path().join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board());
-    for (n, name) in [(1, "via-tented"), (2, "via-plugged"), (3, "via-capped")] {
+    let vias = [
+        (1, "via-tented"),
+        (2, "via-plugged"),
+        (3, "via-capped"),
+        (4, "via-top-middle-bottom"),
+    ];
+    for (n, name) in vias {
         app.select_pcb_items(&[ItemRef::Via(Uuid::from_u128(n))]);
         let board = app.document_state.pcb_board(&path).expect("board").clone();
         let Some(PcbPrimitiveFacts::Via(facts)) = app.pcb_primitive_facts(&path, &board) else {

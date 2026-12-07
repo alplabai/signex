@@ -3,8 +3,9 @@
 //! the parts that show it (a via's Diameter its rings, Drill and Span the
 //! barrel, Span the depth, Tented the mask, Protection the fill and caps; a
 //! pad's X-Size and Layer its copper, Mask the mask, Hole the barrel). In
-//! Full stack mode each ring is drawn at its own row's size. The drawing is
-//! read back from the kit's primitives.
+//! Full stack mode each ring is drawn at its own row's size, a pad's too
+//! (#3635), and a pad's percentage mask opens by its share of the pad. The
+//! drawing is read back from the kit's primitives.
 
 use iced::Rectangle;
 use pcb_geom::ItemRef;
@@ -346,4 +347,131 @@ fn a_bare_row_stays_bare_in_a_full_stack() {
     let d = Drawn::of_via(&f);
     assert!(d.rings(1).is_empty(), "{:?}", d.rings(1));
     assert_eq!(d.rings(0).len(), 1);
+}
+
+impl Drawn {
+    /// The gap the top face's mask leaves round the via; `None` when the
+    /// mask is closed or missing.
+    fn top_opening(&self) -> Option<f32> {
+        let vx = self.vx();
+        let ends: Vec<(f32, f32)> = (self.parts.iter())
+            .filter(|p| self.is_top_mask(p))
+            .filter_map(|p| match p.primitive {
+                Primitive::Line { from, to } => Some((from.x.min(to.x), from.x.max(to.x))),
+                _ => None,
+            })
+            .collect();
+        let left = ends
+            .iter()
+            .map(|e| e.1)
+            .filter(|&x| x <= vx)
+            .reduce(f32::max)?;
+        let right = ends
+            .iter()
+            .map(|e| e.0)
+            .filter(|&x| x >= vx)
+            .reduce(f32::min)?;
+        Some(right - left)
+    }
+}
+
+/// A through-hole pad whose solder mask expansion is `value`.
+fn pad_masked(value: MaskValue) -> PadFacts {
+    let mut f = th_pad();
+    f.solder_mask = PadMaskFacts {
+        manual: Some(true),
+        value: Some(value),
+        editable: true,
+    };
+    f
+}
+
+/// #3635: a percentage expansion opens the mask by that share of the pad,
+/// not by the rule's nominal opening: +20 % of a 1.7 pad moves each edge
+/// out 0.17, the same opening a 0.17 length draws, and wider than the rule.
+#[test]
+fn a_percentage_mask_opens_by_its_share_of_the_pad() {
+    let percent = Drawn::of_pad(&pad_masked(MaskValue::Percent { pct: 20.0 }));
+    let length = Drawn::of_pad(&pad_masked(MaskValue::Length { mm: 0.17 }));
+    let rule = Drawn::of_pad(&th_pad());
+    let at = |d: &Drawn| d.top_opening().expect("the top face opens");
+    let (p, l, r) = (at(&percent), at(&length), at(&rule));
+    assert!((p - l).abs() < EPS, "20 % {p} opens as 0.17 mm {l}");
+    assert!(p > r + 1.0, "20 % {p} wider than the rule {r}");
+}
+
+/// #3635: a through-hole pad sized per layer (Full stack) draws each copper
+/// row at that layer's X-Size, as a via does: a larger L2 is wider.
+#[test]
+fn a_pad_sized_per_layer_draws_each_ring_at_its_rows_size() {
+    let mut f = th_pad();
+    f.mode = Some(StackMode::Full);
+    f.layer_sizes = (layers().into_iter().zip([1.7, 2.4, 1.7, 1.7]))
+        .map(|(layer, x)| LayerSizeRow {
+            layer,
+            label: String::new(),
+            x: Some(x),
+            y: Some(x),
+        })
+        .collect();
+    let d = Drawn::of_pad(&f);
+    let width = |row: usize| {
+        let rings = d.rings(row);
+        assert_eq!(rings.len(), 1, "row {row}: {rings:?}");
+        rings[0].width
+    };
+    let (l1, l2, l4) = (width(0), width(1), width(3));
+    assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
+    assert!((l1 - l4).abs() < EPS, "L1 {l1} and L4 {l4} alike");
+}
+
+/// Top-Middle-Bottom rows of `top`, `middle` and `bottom` (the Middle row
+/// on the first inner layer, as the panel lists it).
+fn top_middle_bottom(top: f64, middle: f64, bottom: f64) -> Vec<LayerSizeRow> {
+    let [l1, l2, _, l4] = layers();
+    [(l1, top), (l2, middle), (l4, bottom)]
+        .into_iter()
+        .map(|(layer, x)| LayerSizeRow {
+            layer,
+            label: String::new(),
+            x: Some(x),
+            y: Some(x),
+        })
+        .collect()
+}
+
+/// Asserts every inner row of `d` is drawn at the Middle size, wider than
+/// the top and bottom rings.
+fn inner_rows_take_the_middle_size(d: &Drawn) {
+    let width = |row: usize| {
+        let rings = d.rings(row);
+        assert_eq!(rings.len(), 1, "row {row}: {rings:?}");
+        rings[0].width
+    };
+    let (l1, l2, l3, l4) = (width(0), width(1), width(2), width(3));
+    assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
+    assert!(
+        (l2 - l3).abs() < EPS,
+        "L3 {l3} takes the Middle size as L2 {l2}"
+    );
+    assert!((l1 - l4).abs() < EPS, "L1 {l1} and L4 {l4} alike");
+}
+
+/// In Top-Middle-Bottom every inner row is drawn at the Middle size, not
+/// only the first inner layer the Middle row names.
+#[test]
+fn a_top_middle_bottom_via_draws_every_inner_ring_at_the_middle_size() {
+    let mut f = via(ViaProtection::default());
+    f.mode = Some(StackMode::TopMiddleBottom);
+    f.layer_sizes = top_middle_bottom(0.6, 0.9, 0.6);
+    inner_rows_take_the_middle_size(&Drawn::of_via(&f));
+}
+
+/// #3635: a through-hole pad in Top-Middle-Bottom draws as a via does.
+#[test]
+fn a_top_middle_bottom_pad_draws_every_inner_ring_at_the_middle_size() {
+    let mut f = th_pad();
+    f.mode = Some(StackMode::TopMiddleBottom);
+    f.layer_sizes = top_middle_bottom(1.7, 2.4, 1.7);
+    inner_rows_take_the_middle_size(&Drawn::of_pad(&f));
 }
