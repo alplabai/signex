@@ -12,9 +12,12 @@
 //! file-system adapter (ADR-0006).
 
 mod args;
+mod erc;
+mod erc_report;
 mod error;
 mod exit;
 mod files;
+mod outcome;
 mod parse;
 mod project;
 
@@ -27,4 +30,5 @@ pub use args::{
 pub use error::{USAGE, UsageError};
 pub use exit::ExitStatus;
 pub use files::{FileError, MAX_FILE_BYTES, ProjectFiles};
+pub use outcome::{Outcome, run};
 pub use parse::parse;
