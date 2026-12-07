@@ -615,6 +615,30 @@ jobs:
           "$batch" netlist "$project" --out "$out/netlist.net"
           ls -l "$out"
 
+      # `outjob` (#3636) writes only inside the project's folder, so the fixture
+      # project and its Export Job are copied to a temp folder first. Two runs
+      # (the second into --out) must write the same files; the files and the
+      # JSON summary go to the artifact below.
+      - name: Run signex-batch outjob
+        env:
+          SOURCE_DATE_EPOCH: "1767225600"
+        run: |
+          fixtures=crates/signex-batch/tests/fixtures
+          work="$RUNNER_TEMP/outjob-project"
+          out="$RUNNER_TEMP/batch-out"
+          rm -rf "$work"
+          mkdir -p "$work" "$out"
+          cp "$fixtures"/flat/flat.snxprj "$fixtures"/flat/main.snxsch "$work/"
+          cp "$fixtures"/outjob/release.snxout "$work/"
+          batch=target/debug/signex-batch
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --format json > "$out/outjob.json"
+          "$batch" outjob "$work/flat.snxprj" "$work/release.snxout" \
+            --out "$work/again" --format json > /dev/null
+          diff -r "$work/out" "$work/again"
+          cp -R "$work/out" "$out/outjob"
+          find "$out/outjob" -type f
+
       - name: Upload the batch outputs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

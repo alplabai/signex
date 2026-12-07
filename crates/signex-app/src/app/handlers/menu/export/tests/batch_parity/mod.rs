@@ -20,6 +20,7 @@ mod cli;
 mod erc;
 mod gui;
 mod library;
+mod outjob;
 mod package;
 
 /// The day both clocks are pinned to.

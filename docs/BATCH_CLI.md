@@ -61,8 +61,8 @@ with a variant, and the app's netlist export has none.
 | Code | Meaning |
 |---|---|
 | 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
-| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written. |
-| 2 | A usage error, a project that cannot be read, or a file that cannot be written. |
+| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written (for `outjob`: a kind it does not write, Validate stopping, an output that cannot be made). |
+| 2 | A usage error, a project that cannot be read, or a file that cannot be written (for `outjob`: a job that cannot be read, `clear_folder`, or a target folder the run will not write to). |
 
 CI scripts can test these numbers; they are part of the contract.
 
@@ -273,7 +273,10 @@ times.
   parts read as missing bodies.
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
-- **Outjobs.** Export jobs (outjobs) are not run by the batch command (#3636).
+- **Outjobs.** `outjob` runs the schematic outputs of an Export Job; the
+  board outputs and a Validate that runs DRC are refused (#3646), and
+  `clear_folder` is refused. It writes only into an empty or new folder, and
+  its release folder date is UTC (see `outjob` above).
 - **Declared pages.** A declared page or `schematic_root` that is an absolute
   path or leaves the project folder (`../x.snxsch`) is not read, as a child
   sheet reference that escapes the folder is not (#3638). A refused root ends
@@ -325,6 +328,17 @@ it or into an owned folder, release suffixes `-2` to `-99` and all taken) runs
 through the app's Package and through `outjob`, and both must accept or both
 refuse. The name rules are shared code; the probes that read the disk are
 written twice, which is what the table pins.
+
+`batch_parity/outjob.rs` runs a whole job (`fixtures/outjob/release.snxout`:
+PDF, PNG, BOM and netlist, Validate on, group folders, a release folder, a
+zip) through the app's `run_output_job` over a temporary copy of the flat
+project and through `outjob` over the same files in memory, both clocks at
+noon on the same day. The files must be the same set and byte-identical, the
+zip included, and the JSON summaries equal with `job` and `folder` cut down to
+their path below the project folder (the two sides hold the project in
+different folders). A second case runs a job over `erc_error` that Validate
+stops: the app answers `stopped at validate` and the command exits 1 with the
+same words, and neither writes anything.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
 placed images in the PDF, net classes and frame templates outside the

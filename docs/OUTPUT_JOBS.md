@@ -278,6 +278,41 @@ A job file a save cannot read (a newer format, a value this Signex does not
 know) runs no profile, and Messages says why, once until the reason changes
 (#3247).
 
+## Automation / command line
+
+`signex-batch outjob <project.snxprj> <job.snxout> [--out DIR] [--format
+text|json]` runs a job with no app and no window, for a build pipeline
+([BATCH_CLI.md](BATCH_CLI.md), "outjob"). It is the app's headless Run
+(`run_output_job`): the same plan, the same output code, the same Validate
+decision and the same Package name rules, so a run writes the files the app
+writes for the same project and job.
+
+- **Kinds it writes**: `schematic_pdf`, `schematic_png`, `bom` and `netlist`.
+  Validate is ERC and the BOM checks.
+- **Kinds it refuses, by name, before anything is written**: every board kind
+  (`gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`,
+  `step`, `assembly_pdf`), and so a Validate that would run DRC. They need the
+  board, which the command line does not open yet (#3646).
+- **`clear_folder` is refused** (exit 2): Clear needs the app's list of files
+  earlier runs wrote, which a command line run has no copy of, so it deletes
+  nothing.
+- **Empty or new folder only**: it writes into a folder that does not exist
+  or holds nothing, inside the project folder, and never replaces a file or a
+  zip. The app's Package may fill a folder that has files; this run does not.
+- **No history, no job write**: the job file is only read, and no run record
+  is kept, as for any run the CLI or an agent starts.
+- **Summary**: `--format json` prints the `JobReport` the app answers
+  `run_output_job` with (job, folder, variant, outputs, skipped, warnings,
+  profile, checks, zip). Exit 0 written; 1 a refusal that wrote nothing
+  (a kind it does not write, Validate stopping, an output that cannot be
+  made); 2 a job, project or target that cannot be used.
+- **Dates**: the release folder's date and the zip are as in the app, except
+  that the date is UTC (the app reads the host clock); `SOURCE_DATE_EPOCH`
+  pins it.
+
+The app's tests run each case through both and compare the files byte for byte
+(`batch_parity/outjob.rs`, `batch_parity/package.rs`).
+
 ## View in Gerber Viewer
 
 Mockup row 193b: the summary's View in Gerber Viewer (and `view_output_job_run`)
@@ -340,11 +375,8 @@ printf '%s\n' '{"id":"open_document","args":{"path":"dcdc-buck.snxsch"}}' \
 It runs `--headless`: the agent channel of a running Signex takes no file
 path, so a command that names the job by `path` runs without a window.
 
-`signex-batch outjob <project.snxprj> <job.snxout>` runs the job's schematic
-outputs with no app at all and prints the same report (`--format json`). It
-keeps no history record, writes only into an empty or new folder inside the
-project, and refuses the board outputs (and so a Validate that would run DRC)
-by name, and `clear_folder`; see [BATCH_CLI.md](BATCH_CLI.md), "outjob" (#3646).
+`signex-batch outjob` runs the job's schematic outputs with no app at all and
+prints the same report; see "Automation / command line" above.
 
 A page larger than 4096 pixels a side at the asked resolution is drawn at a
 lower one, and the run says so in its warnings.
