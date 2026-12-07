@@ -145,6 +145,46 @@ fn a_note_refused_while_loops_hold_every_slot_draws_once_they_end() {
     assert_eq!(busy_lines(dir.path()), 1, "nothing more once it draws");
 }
 
+/// #3275 review: two notes with the same text on two sheets compile as one
+/// key, but each is a note that does not draw, so each gets its own busy
+/// line, on its own sheet; the next update says neither again.
+#[test]
+fn notes_with_the_same_text_on_two_sheets_each_say_they_are_busy() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _boot) = Signex::new();
+    let sheets = [("a.snxsch", 0xa), ("b.snxsch", 0xb)];
+    for (name, id) in sheets {
+        let note = TextNote {
+            uuid: Uuid::from_u128(id),
+            ..rich_note("*same*")
+        };
+        let sheet = SchematicSheet {
+            paper_size: "A4".into(),
+            text_notes: vec![note],
+            ..Default::default()
+        };
+        add_sheet_with(&mut app, &dir.path().join(name), sheet);
+    }
+    let compiler = NoteCompiler::new(Duration::from_secs(60), 2);
+    app.ui_state.rich_notes.compiler = compiler.clone();
+    let releases = hold_every_slot(&compiler);
+    send(&mut app, Message::noop());
+    assert_eq!(busy_lines(dir.path()), 2, "one line per note");
+    for (name, _) in sheets {
+        let sheet = dir.path().join(name);
+        let on_sheet = crate::diagnostics::recent_entries()
+            .iter()
+            .filter(|entry| entry.document.as_deref() == Some(sheet.as_path()))
+            .filter(|entry| entry.message.contains("is not drawn yet"))
+            .count();
+        assert_eq!(on_sheet, 1, "{name} says its own note");
+    }
+    send(&mut app, Message::noop());
+    assert_eq!(busy_lines(dir.path()), 2, "said once per note");
+    drop(releases);
+    wait_until_ended(&compiler);
+}
+
 /// The issue's case: while looping notes hold every slot, typing pause
 /// after typing pause starts no thread past the cap, and the preview says
 /// busy; once they end the next pause compiles.
