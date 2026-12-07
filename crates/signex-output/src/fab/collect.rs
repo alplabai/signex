@@ -86,6 +86,13 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
                 .flat_map(|p| p.layers.iter().map(String::as_str))
         }))
         .chain(board.graphics.iter().map(|g| g.layer.as_str()))
+        // A footprint's copper drawings (#2912) are copper too.
+        .chain(
+            board
+                .footprints
+                .iter()
+                .flat_map(|f| f.graphics.iter().map(|g| g.layer.as_str())),
+        )
         .chain(board.free.arcs.iter().map(|a| a.layer.as_str()))
         .chain(
             board
@@ -110,7 +117,7 @@ pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
     images.entry(layer).or_default().push(mark);
 }
 
-fn net_name(board: &PcbBoard, net: u32) -> Option<String> {
+pub(super) fn net_name(board: &PcbBoard, net: u32) -> Option<String> {
     if net == 0 {
         return None;
     }
@@ -229,17 +236,50 @@ fn footprint_marks(
     let to_fab = |p: Point| -> Result<PointNm, GeomError> {
         Ok(frame.point(placement.to_world(PointNm::from_mm(p, "graphic")?)))
     };
-    for graphic in &footprint.graphics {
+    // A drawing on copper is conductor of the net of the own pad it touches
+    // (#2912), as the design rule check reads it; one that gives no copper
+    // is left out whole. `fab::text` writes the texts.
+    let copper = pcb_geom::footprint_copper_drawings(footprint);
+    for (at, graphic) in footprint.graphics.iter().enumerate() {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
             continue;
+        };
+        let net = match layer {
+            FabLayer::Copper(_) if graphic.graphic_type != "text" => {
+                match copper.iter().find(|drawing| drawing.index == at) {
+                    Some(drawing) => net_name(board, drawing.net),
+                    None => {
+                        tally.skipped += 1;
+                        continue;
+                    }
+                }
+            }
+            _ => None,
         };
         let pen = Pen {
             to_fab: &to_fab,
             arc_ccw_without_mid: placement.side == Side::Bottom,
-            function: graphic_function(layer),
+            function: board_drawing_function(layer),
             width_override: (layer == FabLayer::Profile).then_some(PROFILE_WIDTH_NM),
         };
-        place_drawing(images, layer, draw(&Drawing::from(graphic), &pen), tally);
+        let drawn = draw(&Drawing::from(graphic), &pen).map(|drawn| on_net(drawn, net));
+        place_drawing(images, layer, drawn, tally);
+    }
+}
+
+/// `drawn` with every mark on the net `net` (#2912).
+fn on_net(drawn: Drawn, net: Option<String>) -> Drawn {
+    match drawn {
+        Drawn::Marks(mut marks) => {
+            for mark in &mut marks {
+                let (Mark::Flash { attributes, .. }
+                | Mark::Stroke { attributes, .. }
+                | Mark::Region { attributes, .. }) = mark;
+                attributes.net.clone_from(&net);
+            }
+            Drawn::Marks(marks)
+        }
+        other => other,
     }
 }
 
@@ -265,8 +305,9 @@ pub(super) fn graphic_function(layer: FabLayer) -> Function {
     }
 }
 
-/// What a board drawing or string marks on `layer`: conductor of no net on
-/// copper (#2883), as the design rule check reads it; else a drawing.
+/// What a board drawing or string (#2883), or a footprint's own drawing
+/// (#2912), marks on `layer`: conductor on copper, as the design rule check
+/// reads it; else a drawing.
 pub(super) fn board_drawing_function(layer: FabLayer) -> Function {
     match layer {
         FabLayer::Copper(_) => Function::Conductor,
