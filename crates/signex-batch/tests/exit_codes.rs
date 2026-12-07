@@ -7,6 +7,11 @@
 //! `signex-cli`'s tests already do. The fixtures are only read: `erc` without
 //! `--out` writes nothing, and the usage cases stop before any file is read.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the tests run the signex-batch binary as a child process"
+)]
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

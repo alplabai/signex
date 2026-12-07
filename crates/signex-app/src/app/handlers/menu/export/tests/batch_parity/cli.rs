@@ -84,6 +84,11 @@ impl ProjectFiles for MemFiles {
     fn unix_seconds(&self) -> i64 {
         self.now
     }
+
+    /// The fixtures hold no links, so nothing leaves the project.
+    fn escapes_through_symlink(&self, _root: &Path, _path: &Path) -> bool {
+        false
+    }
 }
 
 /// Run `command` over a fresh copy of `fixture`, which must exit clean, and
