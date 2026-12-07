@@ -125,7 +125,6 @@ struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
-struct crates/signex-app/src/app/core/checks/erc.rs WaivedFinding
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
 struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc

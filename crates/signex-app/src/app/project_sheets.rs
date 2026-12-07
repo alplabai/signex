@@ -780,7 +780,7 @@ pub(crate) fn resolve_child_reference(parent_dir: &Path, child_filename: &str) -
 
 const REFUSED_REFERENCE: &str = "Rejected child-sheet reference outside its resolution root";
 
-fn log_refusal(refusal: &ChildReferenceRefusal) {
+pub(crate) fn log_refusal(refusal: &ChildReferenceRefusal) {
     if let Some(detail) = refusal_detail(refusal) {
         crate::diagnostics::log_error(REFUSED_REFERENCE, &anyhow::anyhow!("{detail}"));
     }
