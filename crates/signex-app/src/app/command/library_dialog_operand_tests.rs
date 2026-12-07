@@ -145,6 +145,40 @@ fn document_options_by_library_id_keep_what_is_left_out() {
     assert_eq!(answered["library"], root.display().to_string());
 }
 
+/// #3250: an Apply that a running library rename refuses is not answered
+/// as applied: the command is refused, the library keeps its settings and
+/// the dialog the command opened is closed.
+#[test]
+fn document_options_a_running_rename_refuses_are_refused_not_answered() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _boot) = Signex::new();
+    let root = mounted_library(&mut app, dir.path(), "lib");
+    let before = display(&app, &root);
+    app.document_state.pending_path_ops.begin(
+        crate::app::path_ops::PathOpKind::RenameLibrary,
+        vec![dir.path().join("old.snxlib"), dir.path().join("new.snxlib")],
+        crate::app::state::scope::CaseFold::PRESERVE,
+    );
+    let outcome = headless(
+        &mut app,
+        "set_library_document_options",
+        &[&arg("library", &root), "unit=mil"],
+    );
+    let reason = match &outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        _ => String::new(),
+    };
+    assert!(
+        reason.contains("rename or delete is still running"),
+        "answered as applied: {outcome:?}"
+    );
+    assert_eq!(display(&app, &root), before, "nothing applied");
+    assert!(
+        app.library.document_options.is_none(),
+        "the dialog the command opened is closed"
+    );
+}
+
 #[test]
 fn document_options_that_cannot_apply_are_refused_with_nothing_changed() {
     let dir = tempfile::tempdir().expect("tempdir");

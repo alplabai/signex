@@ -124,7 +124,8 @@ fn options_answer(app: &Signex, root: &Path) -> Value {
 /// `set_library_document_options library=<id or .snxlib> [sheet_color=..]
 /// [grid=..] [grid_spacing=<mm>] [unit=..]`: Document Options' Apply with
 /// the settings given; one left out keeps its value. The settings live in
-/// memory for the session, as the dialog's do.
+/// memory for the session, as the dialog's do. Answered with the settings
+/// Apply set, or refused when Apply did not run.
 pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(named_library) = text(args, "library") else {
         return needs("set_library_document_options", "library");
@@ -191,6 +192,13 @@ pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs)
         tasks.push(send(app, LibraryMessage::DocumentOptionsUnitPicked(unit)));
     }
     tasks.push(send(app, LibraryMessage::DocumentOptionsApply));
+    // Still open: Apply did not run, as a library rename or delete refuses
+    // it, and nothing was applied (#3250). The dialog the command opened
+    // is closed.
+    if app.library.document_options.take().is_some() {
+        let reason = Translatable::new(ids::NOTICE_LIBRARY_WRITE_WHILE_RENAMING);
+        return (CommandOutcome::Disabled { reason }, Task::batch(tasks));
+    }
     let answer = options_answer(app, &root);
     (CommandOutcome::Answered(answer), Task::batch(tasks))
 }
