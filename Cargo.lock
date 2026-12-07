@@ -6988,6 +6988,7 @@ dependencies = [
  "ttf-parser",
  "usvg 0.48.1",
  "uuid",
+ "zip",
 ]
 
 [[package]]

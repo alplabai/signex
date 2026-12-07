@@ -35,7 +35,8 @@ pub use history::{
 pub use kind::{OutputGroup, OutputKind};
 pub use profile::{
     BeforeClose, DEFAULT_SAVE_WAIT_SECONDS, JobProfile, JobTriggers, MAX_SAVE_WAIT_SECONDS,
-    OnErrors, OnWarnings, Packaging, RunPlan, RunRequest, expand_naming, release_folder_name,
+    OnErrors, OnWarnings, Packaging, RunPlan, RunRequest, expand_naming, project_revision,
+    release_folder_name,
 };
 
 use std::collections::BTreeSet;

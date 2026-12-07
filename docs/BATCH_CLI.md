@@ -9,7 +9,8 @@ below).
 
 It is not `signex-cli`. `signex-cli` runs catalog commands against a project by
 id, for agents and scripts ([CLI.md](CLI.md)). `signex-batch` is a fixed set of
-four reports and exports for a build pipeline.
+four reports and exports for a build pipeline, and `outjob`, which runs the
+schematic outputs of an Export Job.
 
 ```
 cargo build --release -p signex-batch      # target/release/signex-batch
@@ -22,12 +23,13 @@ signex-batch erc <project.snxprj> [--format text|json] [--out FILE] [--fail-on e
 signex-batch bom <project.snxprj> [--format csv|html|xlsx] [--variant NAME] [--out FILE]
 signex-batch pdf <project.snxprj> --out FILE [--pages PAGES] [--variant NAME]
 signex-batch netlist <project.snxprj> [--format net|listing] [--out FILE]
+signex-batch outjob <project.snxprj> <job.snxout> [--out DIR] [--format text|json]
 signex-batch --help
 ```
 
 An option may come before or after the project, and may be written
 `--option=value`. A repeated option, an unknown option, a missing value or a
-second project is a usage error (exit 2).
+second project (a third file for `outjob`) is a usage error (exit 2).
 
 Text goes to standard output unless `--out FILE` is given. `--out` writes
 exactly that one file, all at once (a reader sees the old file or the new
@@ -187,6 +189,51 @@ Writes the project netlist as the app's netlist export does. `net` (the
 default) is the net file; `listing` is the human-readable list of nets with
 their terminals.
 
+## `outjob`
+
+Runs the Export Job `<job.snxout>` the way the app's Run does with nobody to
+ask (a command or an agent's run; [OUTPUT_JOBS.md](OUTPUT_JOBS.md)). The job
+file must be in the project's folder. It is read through the port under the
+size an Export Job reads, and never written: the run keeps no history record.
+
+- **Plan.** The job's default profile (or, with none, every enabled output),
+  its variant, and the profile's naming, folder, Validate policy and
+  packaging, from `OutputJob::run_plan`, the function the app's run calls. An
+  output of a kind this Signex does not know is skipped and listed in the
+  report, as the app does.
+- **Outputs.** `schematic_pdf`, `schematic_png`, `bom` and `netlist`, made by
+  `signex_output::job` over the scope the other subcommands use, so a file is
+  the one `pdf`, `bom` or `netlist` writes (a BOM's format follows its file's
+  extension).
+- **Validate.** ERC (the project's stored rules, else the built-in defaults;
+  the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
+  `validate_decision` as a run that cannot ask: `ask` stops. A stopped run
+  prints `stopped at validate: ...` on standard error, exits 1 and writes
+  nothing. DRC never runs: the app runs it only for a board output, which this
+  run refuses.
+- **Package.** The files go into the job's folder (the profile's `folder`
+  when it has one), or `--out DIR`, below the project folder; into a release
+  folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
+  and a subfolder per group when the profile says so, and a zip of the run
+  when it says so (beside the release folder, or inside the folder when that is
+  not below the job's). The date is UTC.
+
+What it refuses, with nothing written:
+
+| Refused | Exit | Why |
+|---|---|---|
+| An enabled output of kind `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`, `step` or `assembly_pdf`, and so a profile whose Validate would run DRC | 1 | `output 'Gerbers' (gerber) is not written by signex-batch yet (#3646)`: these need the board. |
+| A profile with `clear_folder` | 2 | `clear_folder needs the app's written-list`: the run deletes nothing. |
+| A target folder that already holds files | 2 | It writes only into an empty or new folder, and never replaces a file or a zip. |
+| A target outside the project folder, through a link or not; the project file or a sheet as `--out`; a folder of the project's own content (a dot folder, `assets`, `notebook`, `library`, `libraries`, `reuse-blocks`, below one too) | 2 | The rules of the app's Package (#3247). |
+| A file name the app keeps (a dot name, a `.snx*` document) or two files on one name | 2 | The same. |
+| A release name with every suffix to `-99` taken | 2 | A run never writes into an earlier run's folder. |
+| A Validate that finds what the profile stops on (`ask` too), an output that cannot be made, a netlist with a hole | 1 | As in the app. |
+
+`--format json` prints the `JobReport` the app answers `run_output_job` with
+(job, folder, variant, outputs with their files, skipped, warnings, profile,
+checks, zip); `text` prints the same as lines. Notes go to standard error.
+
 ## Dates and times
 
 `${CurrentDate}` and `${CurrentTime}` in a title block, a frame or a BOM print
@@ -270,6 +317,14 @@ is given the command line's inputs, so the comparison covers the shared code:
 - **ERC rule source.** The command line's JSON has `rule_set.rule_source`; the
   app reports no rule source until it records its rules' origin (#3633), so
   the comparison removes that one key from the command line's report.
+
+The folders and names an Export Job may write are covered by a table in
+`batch_parity/package.rs`: each case (`.git`, the project-owned folders in any
+case, dot names, `.snx*` file names, a folder outside the project, a link out of
+it or into an owned folder, release suffixes `-2` to `-99` and all taken) runs
+through the app's Package and through `outjob`, and both must accept or both
+refuse. The name rules are shared code; the probes that read the disk are
+written twice, which is what the table pins.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
 placed images in the PDF, net classes and frame templates outside the

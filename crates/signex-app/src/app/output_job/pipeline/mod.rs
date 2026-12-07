@@ -20,6 +20,16 @@ use std::time::Instant;
 use iced::Task;
 use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, RunTrigger};
 
+/// Package as the app runs it, for the test that runs the same refusal cases
+/// through `signex-batch` (`handlers/menu/export/tests/batch_parity/package.rs`).
+#[cfg(test)]
+pub(crate) fn package_for_parity(
+    layout: &Layout,
+    files: Vec<crate::app::handlers::menu::export::job_outputs::JobFile>,
+) -> Result<Packaged, signex_i18n::Translatable> {
+    package::write_package(layout, files)
+}
+
 pub use package::Packaged;
 pub use signex_types::output_job::ValidateOutcome;
 pub use start::StartRun;

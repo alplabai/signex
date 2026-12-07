@@ -11,7 +11,6 @@
 //! "Package".
 
 use std::collections::BTreeSet;
-use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{MessageId, Translatable, ids};
@@ -412,16 +411,11 @@ fn build_zip(folder: &Path, layout: &Layout, placed: &[Placed]) -> Result<BuiltZ
     real_name_writable(&path, &name)?;
     let failed =
         |e: &dyn std::fmt::Display| io_failed(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED, &path, e);
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options =
-        zip::write::SimpleFileOptions::default().last_modified_time(zip::DateTime::default());
-    for item in placed {
-        writer
-            .start_file(item.shown.as_str(), options)
-            .map_err(|e| failed(&e))?;
-        writer.write_all(&item.file.bytes).map_err(|e| failed(&e))?;
-    }
-    let bytes = writer.finish().map_err(|e| failed(&e))?.into_inner();
+    // The archive's bytes are shared code (`signex_output::job::zip_files`).
+    let entries = placed
+        .iter()
+        .map(|item| (item.shown.as_str(), item.file.bytes.as_slice()));
+    let bytes = signex_output::job::zip_files(entries).map_err(|e| failed(&e))?;
     Ok(BuiltZip { path, name, bytes })
 }
 

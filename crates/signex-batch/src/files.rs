@@ -75,6 +75,21 @@ pub trait ProjectFiles: LibrarySource {
     /// project file.
     fn escapes_through_symlink(&self, root: &Path, path: &Path) -> bool;
 
+    /// `path` with every link followed: its nearest part that is there
+    /// resolved, the parts not made yet after it. `None` when that part does
+    /// not resolve (a link to nothing) or a part after it is not a plain
+    /// name. The probe of the Export Job's Package (`outjob`).
+    fn resolve(&self, path: &Path) -> Option<PathBuf>;
+
+    /// Whether anything is at `path`; a link counts, even one to nothing.
+    fn exists(&self, path: &Path) -> bool;
+
+    /// Whether `path` is a folder, or a link to one.
+    fn is_folder(&self, path: &Path) -> bool;
+
+    /// Make the folder `path` and any above it that are missing.
+    fn create_folder(&self, path: &Path) -> Result<(), FileError>;
+
     /// Seconds since 1970-01-01 00:00:00 UTC: the date and time an export
     /// prints for `${CurrentDate}` and `${CurrentTime}`. A run pinned by
     /// `SOURCE_DATE_EPOCH` answers that value, so its files repeat.

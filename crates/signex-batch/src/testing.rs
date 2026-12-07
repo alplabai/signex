@@ -6,8 +6,8 @@
 //! depend on a test double.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_erc::{RuleKind, Severity};
@@ -46,6 +46,13 @@ pub(crate) struct MemoryFiles {
     libraries: BTreeMap<PathBuf, Result<LibraryRows, FileError>>,
     /// Every library file the run asked the port to read.
     asked_libraries: RefCell<Vec<PathBuf>>,
+    /// Folders that are there with nothing in them (a folder with a file
+    /// below it is there without being listed).
+    folders: RefCell<BTreeSet<PathBuf>>,
+    /// The folders the run made through the port, in order.
+    made: RefCell<Vec<PathBuf>>,
+    /// Links: a path at or below the first is the same place below the second.
+    links: Vec<(PathBuf, PathBuf)>,
 }
 
 impl MemoryFiles {
@@ -80,6 +87,46 @@ impl MemoryFiles {
     pub(crate) fn escaping(mut self, folder: &str) -> Self {
         self.escaping.push(PathBuf::from(folder));
         self
+    }
+
+    /// An empty folder is there (a fixture, not a folder the run made).
+    pub(crate) fn with_folder(self, path: &str) -> Self {
+        self.folders.borrow_mut().insert(PathBuf::from(path));
+        self
+    }
+
+    /// `from` is a link to `to`: the folder or file `from` names is `to`.
+    pub(crate) fn linked(mut self, from: &str, to: &str) -> Self {
+        self.links.push((PathBuf::from(from), PathBuf::from(to)));
+        self
+    }
+
+    /// The folders the run made through the port, in order.
+    pub(crate) fn folders_made(&self) -> Vec<PathBuf> {
+        self.made.borrow().clone()
+    }
+
+    /// `path` with the links in it followed.
+    fn followed(&self, path: &Path) -> PathBuf {
+        let mut at = path.to_path_buf();
+        // A link may lead to another; a loop ends after a few steps.
+        for _ in 0..8 {
+            let Some((from, to)) = self.links.iter().find(|(from, _)| at.starts_with(from)) else {
+                break;
+            };
+            let rest = at
+                .strip_prefix(from)
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
+            at = to.join(rest);
+        }
+        at
+    }
+
+    /// Whether any file or folder is strictly below `dir`.
+    fn has_below(&self, dir: &Path) -> bool {
+        let below = |path: &PathBuf| path != dir && path.starts_with(dir);
+        self.files.borrow().keys().any(below) || self.folders.borrow().iter().any(below)
     }
 
     /// The clock reads `unix_seconds` (the default is the epoch).
@@ -140,15 +187,24 @@ impl ProjectFiles for MemoryFiles {
         Ok(bytes.clone())
     }
 
+    /// The files and folders directly in `dir`; a folder made empty is there
+    /// with nothing in it.
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
-        let found: Vec<PathBuf> = (self.files.borrow().keys())
-            .filter(|path| path.parent() == Some(dir))
-            .cloned()
-            .collect();
-        if found.is_empty() {
+        let mut found: BTreeSet<PathBuf> = BTreeSet::new();
+        let files = self.files.borrow();
+        let folders = self.folders.borrow();
+        for path in files.keys().chain(folders.iter()) {
+            let Ok(rest) = path.strip_prefix(dir) else {
+                continue;
+            };
+            if let Some(first) = rest.components().next() {
+                found.insert(dir.join(first.as_os_str()));
+            }
+        }
+        if found.is_empty() && !folders.contains(dir) {
             return Err(FileError::NotFound);
         }
-        Ok(found)
+        Ok(found.into_iter().collect())
     }
 
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
@@ -164,6 +220,36 @@ impl ProjectFiles for MemoryFiles {
 
     fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
         self.escaping.iter().any(|folder| path.starts_with(folder))
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        let plain = path
+            .components()
+            .all(|part| !matches!(part, Component::ParentDir | Component::CurDir));
+        plain.then(|| self.followed(path))
+    }
+
+    fn exists(&self, path: &Path) -> bool {
+        let at = self.followed(path);
+        self.links.iter().any(|(from, _)| from == path)
+            || self.files.borrow().contains_key(&at)
+            || self.folders.borrow().contains(&at)
+            || self.has_below(&at)
+    }
+
+    fn is_folder(&self, path: &Path) -> bool {
+        let at = self.followed(path);
+        self.folders.borrow().contains(&at) || self.has_below(&at)
+    }
+
+    fn create_folder(&self, path: &Path) -> Result<(), FileError> {
+        if self.read_only {
+            return Err(FileError::Other("the target is read-only".to_string()));
+        }
+        let at = self.followed(path);
+        self.folders.borrow_mut().insert(at);
+        self.made.borrow_mut().push(path.to_path_buf());
+        Ok(())
     }
 
     fn unix_seconds(&self) -> i64 {

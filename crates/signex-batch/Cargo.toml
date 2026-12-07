@@ -38,9 +38,8 @@ uuid.workspace = true
 # scripts/io-census/adapter-users.txt); the library reads files through its
 # `ProjectFiles` port.
 signex-io-fs.workspace = true
-
-[dev-dependencies]
-# Project files the tests build in code.
+# `outjob --format json` prints the shared `JobReport` (the tests also build
+# project files with it).
 serde_json.workspace = true
 
 [lints]
