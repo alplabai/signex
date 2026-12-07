@@ -196,7 +196,7 @@ fn a_page_outside_the_project_folder_is_refused_and_never_read() {
     assert!(
         notes
             .iter()
-            .any(|n| n.contains("../other/sheet.snxsch") && n.contains("/work/p")),
+            .any(|n| n.contains("../other/sheet.snxsch") && n.contains(&shown("/work/p"))),
         "{notes:?}"
     );
 }
@@ -220,7 +220,7 @@ fn a_root_outside_the_project_folder_is_refused() {
     assert!(matches!(error, LoadError::RootRefused(_)), "{error}");
     let message = error.to_string();
     assert!(message.contains("../other/root.snxsch"), "{message}");
-    assert!(message.contains("/work/p"), "{message}");
+    assert!(message.contains(&shown("/work/p")), "{message}");
     assert!(
         !files
             .asked_to_read()
