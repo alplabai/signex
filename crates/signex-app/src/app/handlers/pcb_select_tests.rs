@@ -550,7 +550,8 @@ fn string_and_graphics_tools_place_what_the_board_canvas_draws() {
         drawn.texts
     }
     // The tool, its clicks, what it adds to and whether by exactly one.
-    let cases: [(&str, &[(f64, f64)], Count, bool); 6] = [
+    type Case = (&'static str, &'static [(f64, f64)], Count, bool);
+    let cases: [Case; 6] = [
         ("place_board_string", &[(30.0, 22.0)], texts, true),
         (
             "place_board_line",
