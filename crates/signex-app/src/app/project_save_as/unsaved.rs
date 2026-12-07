@@ -76,13 +76,16 @@ impl Signex {
         self.image_copies_named_by(&self.open_sheets_in_copy(data, dir))
     }
 
-    /// The pictures each open sheet of the copy places, from its engine
-    /// (#3660): the writer takes them in place of reading the sheet, whose
-    /// file may be one this build does not read (a newer minor).
+    /// The pictures each open sheet the copy encodes from memory (`unsaved`)
+    /// places, from its engine (#3660): the writer takes them in place of
+    /// reading those bytes. A clean open sheet is copied as its file is on
+    /// disk, which may have changed since it was loaded, so its pictures are
+    /// read from the bytes written, as a closed sheet's are.
     pub(crate) fn open_sheet_pictures(
         &self,
         data: &ProjectData,
         dir: &Path,
+        unsaved: &[UnsavedCopy],
     ) -> Vec<OpenSheetPictures> {
         let engines = &self.document_state.engines;
         let open = self.open_sheets_in_copy(data, dir);
@@ -90,6 +93,9 @@ impl Signex {
         with_engine
             .filter_map(|(path, engine)| {
                 let rel = path.strip_prefix(dir).ok()?.to_path_buf();
+                if !unsaved.iter().any(|(encoded, _)| *encoded == rel) {
+                    return None;
+                }
                 let placed = (engine.document().drawings.iter())
                     .filter_map(|drawing| match drawing {
                         SchDrawing::Image(image) => Some((image.file.clone(), image.hash.clone())),

@@ -5,8 +5,10 @@
 //! sheet again with its images following and writes those bytes. The open
 //! sheet follows in `update` as before (`copy::images_follow_copy`).
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use signex_i18n::{ids, t};
 use signex_types::format::BodyStorage;
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::ProjectLibSymbols;
@@ -73,23 +75,39 @@ impl Reencoded {
     }
 }
 
+/// What a save with copies hands its write: the copies it renamed, and the
+/// sheet to encode again, or the worded reason the write is refused should
+/// one be renamed while there is no sheet to encode (#3275).
+pub(crate) struct Reencode {
+    sheet: Result<SheetSnapshot, String>,
+    renamed: Reencoded,
+}
+
+impl Reencode {
+    /// Where the copies note the ones they renamed.
+    pub(crate) fn renamed(&self) -> Reencoded {
+        self.renamed.clone()
+    }
+}
+
 /// A sheet write that encodes its sheet again when its save's copies
 /// renamed one.
 pub(crate) struct ReencodedWrite {
     job: DocumentSaveJob,
-    reencode: Option<(SheetSnapshot, Reencoded)>,
+    reencode: Option<Reencode>,
 }
 
 impl ReencodedWrite {
-    pub(crate) fn new(job: DocumentSaveJob, reencode: Option<(SheetSnapshot, Reencoded)>) -> Self {
+    pub(crate) fn new(job: DocumentSaveJob, reencode: Option<Reencode>) -> Self {
         Self { job, reencode }
     }
 
     /// Write, blocking: run it off the UI thread, after the copies. Returns
-    /// the outcome and the bytes written. A failed second encode writes
-    /// nothing, so the file never names the taken path.
+    /// the outcome and the bytes written. When a copy was renamed and the
+    /// sheet cannot be encoded again, nothing is written, so the file never
+    /// names the taken path; the sheet stays unsaved.
     pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
-        let Some((snapshot, renamed)) = self.reencode else {
+        let Some(Reencode { sheet, renamed }) = self.reencode else {
             let bytes = self.job.bytes();
             return (self.job.run(), bytes);
         };
@@ -98,7 +116,7 @@ impl ReencodedWrite {
             let bytes = self.job.bytes();
             return (self.job.run(), bytes);
         }
-        match snapshot.encode_following(&renamed) {
+        match sheet.and_then(|snapshot| snapshot.encode_following(&renamed)) {
             Ok(encoded) => {
                 let job = self.job.with_bytes(encoded);
                 let bytes = job.bytes();
@@ -154,12 +172,40 @@ fn follow_in_place(sheet: &mut SchematicSheet, from: &str, hash: &str, to: &str)
 }
 
 impl Signex {
+    /// What the write of a save of `engine` to `target` that has copies
+    /// needs to name a renamed one ([`Self::sheet_snapshot`]); when the
+    /// sheet cannot be prepared, the worded reason its write is refused
+    /// should a copy be renamed.
+    pub(crate) fn reencode_for(
+        &self,
+        engine: &signex_engine::Engine,
+        new_document: bool,
+        encoded: &[u8],
+        refs_only: Option<&RefsOnlySave>,
+        target: &Path,
+    ) -> Reencode {
+        let sheet = self
+            .sheet_snapshot(engine, new_document, encoded, refs_only)
+            .ok_or_else(|| {
+                let name = target.file_name().map_or_else(
+                    || target.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                let i18n = &self.ui_state.i18n;
+                t!(i18n, ids::IMAGES_SHEET_NOT_REENCODED, "sheet" => name).into_string()
+            });
+        Reencode {
+            sheet,
+            renamed: Reencoded::default(),
+        }
+    }
+
     /// The sheet `engine` holds as a save that wrote `encoded` encodes it:
     /// a Save As to a new document (`new_document`) under the id `encoded`
     /// carries, a plain save with its bodies stored as
     /// `encode_sheet_for_save` stores them under `refs_only`. `None` when
     /// the new document's id cannot be read back.
-    pub(crate) fn sheet_snapshot(
+    fn sheet_snapshot(
         &self,
         engine: &signex_engine::Engine,
         new_document: bool,

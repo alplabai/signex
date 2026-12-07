@@ -92,7 +92,18 @@ fn write_all(
     let mut queue: VecDeque<QueuedFile<'_>> = (files.iter())
         .map(|(from, rel)| (from.as_path(), rel.clone(), None))
         .collect();
-    while let Some((from, rel, held)) = queue.pop_front() {
+    loop {
+        let Some((from, rel, held)) = queue.pop_front() else {
+            // The files are written: the pictures their sheets place follow,
+            // once, even when there were no files.
+            let Some(sheets) = placed.take() else {
+                break;
+            };
+            let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
+            let source = plan.source_dir.as_path();
+            queue.extend(pictures.into_iter().map(|(rel, bytes)| (source, rel, Some(bytes))));
+            continue;
+        };
         let to = folder.join(&rel);
         let edited = held.as_ref().or_else(|| {
             (plan.unsaved.iter())
@@ -115,13 +126,6 @@ fn write_all(
         };
         write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
         written.push(to);
-        if queue.is_empty()
-            && let Some(sheets) = placed.take()
-        {
-            let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
-            let source = plan.source_dir.as_path();
-            queue.extend(pictures.into_iter().map(|(rel, bytes)| (source, rel, Some(bytes))));
-        }
     }
     atomic_write(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;
