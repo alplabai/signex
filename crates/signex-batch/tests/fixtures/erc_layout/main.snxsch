@@ -1,0 +1,172 @@
+format = "snxsch/1.1"
+schematic_id = "1a700000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid                                  ref  library   pos_x      pos_y      rotation  value  mpn
+1a700000-0000-4000-8000-000000000001  U1   Test:Box  60960000   60960000   0         box    ""
+1a700000-0000-4000-8000-000000000002  U2   Test:Box  66040000   63500000   0         box    ""
+1a700000-0000-4000-8000-000000000003  U3   Test:Box  104140000  60960000   0         box    ""
+1a700000-0000-4000-8000-000000000004  U4   Test:Box  20320000   101600000  0         box    ""
+1a700000-0000-4000-8000-000000000005  U5   Test:Box  165100000  165100000  0         box    ""
+"""
+
+[sheets.wires]
+content = """
+uuid  start_x  start_y  end_x  end_y  stroke_width
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid                                  text  pos_x      pos_y      rotation  kind   shape  font_size  justify  justify_v
+1a700000-0000-4000-8000-000000000030  SDA   101600000  60960000   0         local  ""     1.27       left     bottom
+1a700000-0000-4000-8000-000000000031  ""    127000000  127000000  0         local  ""     1.27       left     bottom
+"""
+
+[extras.symbols.1a700000-0000-4000-8000-000000000001]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.1a700000-0000-4000-8000-000000000002]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.1a700000-0000-4000-8000-000000000003]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.1a700000-0000-4000-8000-000000000004]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.1a700000-0000-4000-8000-000000000005]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.page]
+template = "acme_a4"
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "ERC layout fixture, project template"
+
+[extras.sheet.lib_symbols."Test:Box"]
+id = "Test:Box"
+reference = "U"
+value = ""
+footprint = ""
+datasheet = ""
+description = "A pinless box"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Test:Box".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic.start]
+x = -5.08
+y = -2.54
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic.end]
+x = 5.08
+y = 2.54

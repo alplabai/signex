@@ -1,8 +1,9 @@
 //! The ERC report: the file Tools > Reports > ERC Report writes after Run ERC
 //! and the one `signex-batch erc` prints are the same: text byte for byte,
 //! JSON as the same value once the CLI's `rule_set.rule_source` is dropped,
-//! on the project with a waived finding, the one with an error and the one
-//! with a placed image whose file is missing (#3641).
+//! on the project with a waived finding, the one with an error, the one
+//! with a placed image whose file is missing (#3641) and the one with a
+//! finding of each layout rule on a project and a built-in frame (#3665).
 //! Both sides build rows, waivers and the rule-set header with
 //! `signex_output::erc::run_facts`.
 
@@ -61,7 +62,13 @@ fn json_without_rule_source(bytes: &[u8]) -> serde_json::Value {
 #[test]
 fn the_erc_report_is_the_same_file_as_json_and_text() {
     let formats = [("json", ErcFormat::Json), ("txt", ErcFormat::Text)];
-    for fixture in [Fixture::ErcWaived, Fixture::ErcError, Fixture::ErcImage] {
+    let fixtures = [
+        Fixture::ErcWaived,
+        Fixture::ErcError,
+        Fixture::ErcImage,
+        Fixture::ErcLayout,
+    ];
+    for fixture in fixtures {
         for (extension, format) in formats {
             let what = format!("{fixture:?} as {extension}");
             let gui = from_gui(fixture, extension);
@@ -98,6 +105,34 @@ fn a_missing_placed_image_is_the_same_finding_and_exit_follows_fail_on() {
     let (on_error, _) = from_cli_failing_on(Fixture::ErcImage, ErcFormat::Text, FailOn::Error);
     let (on_warning, report) =
         from_cli_failing_on(Fixture::ErcImage, ErcFormat::Text, FailOn::Warning);
+    assert_eq!(on_error, ExitStatus::Clean);
+    assert_eq!(on_warning, ExitStatus::Failed);
+    assert_eq!(gui, String::from_utf8_lossy(&report));
+}
+
+/// #3665: the layout findings are the same in Run ERC and in `erc`, on the
+/// sheet drawn with the project's frame template and on the one drawn with a
+/// built-in, so both read the same border and title block; they warn, so the
+/// CLI exits clean until `--fail-on warning`.
+#[test]
+fn the_layout_findings_are_the_same_on_a_project_and_a_built_in_frame() {
+    let gui = String::from_utf8(from_gui(Fixture::ErcLayout, "txt")).expect("a text report");
+    let wanted = [
+        "Parts 'U1' and 'U2' overlap",
+        "Label 'SDA' overlaps the body of 'U3'",
+        "Part 'U4' extends outside the sheet border",
+        "Part 'U5' overlaps the title block",
+        "Net label at (127.000, 127.000) mm has no text, so it names no net",
+        "Wire from (5.080, 50.800) to (30.480, 50.800) mm extends outside the sheet border",
+        "Wire from (200.660, 165.100) to (200.660, 180.340) mm overlaps the title block",
+    ];
+    for message in wanted {
+        assert!(gui.contains(message), "{message}: {gui}");
+    }
+
+    let (on_error, _) = from_cli_failing_on(Fixture::ErcLayout, ErcFormat::Text, FailOn::Error);
+    let (on_warning, report) =
+        from_cli_failing_on(Fixture::ErcLayout, ErcFormat::Text, FailOn::Warning);
     assert_eq!(on_error, ExitStatus::Clean);
     assert_eq!(on_warning, ExitStatus::Failed);
     assert_eq!(gui, String::from_utf8_lossy(&report));
