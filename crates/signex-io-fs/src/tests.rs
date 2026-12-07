@@ -193,7 +193,17 @@ fn a_path_not_made_yet_resolves_below_its_nearest_folder_on_disk() {
         resolve(&dir.path().join("a").join("b")),
         Some(real.join("a").join("b"))
     );
-    assert_eq!(resolve(&dir.path().join("a").join("..").join("b")), None);
+    // `a/..` where `a` is not made: Unix asks the disk for `a` and finds
+    // nothing, so `..` is the first part after the nearest real folder and
+    // the path does not resolve. Windows folds `a\..` before asking the disk,
+    // so the nearest part on disk is the folder itself and `b` follows it.
+    // The app's `output_job::write::resolved` is the same code and does the
+    // same on each platform; callers resolve lexically normalised paths.
+    let through_missing = resolve(&dir.path().join("a").join("..").join("b"));
+    #[cfg(unix)]
+    assert_eq!(through_missing, None);
+    #[cfg(windows)]
+    assert_eq!(through_missing, Some(real.join("b")));
 }
 
 #[cfg(unix)]

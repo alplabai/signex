@@ -95,6 +95,11 @@ Which rules run:
   so the CLI and the app can differ when a machine's local preferences differ
   from the project's. A stored entry this build does not know is named on
   standard error.
+- To check with one of your own rule profiles instead, use
+  `signex-cli check_erc rules=<name>` (or `rules=user_default`); see
+  [CLI.md](CLI.md), "Rule profiles". `signex-batch` has no `--rules` yet: it
+  would need a profile-store port (#3629) and would take the same names and
+  refusals.
 - The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
   folder, first found. A file that cannot be read or compiled is said on
   standard error and the run goes on without those rules.
