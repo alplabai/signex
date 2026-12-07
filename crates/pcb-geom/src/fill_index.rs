@@ -55,3 +55,7 @@ impl FillIndex {
         Vec::new()
     }
 }
+
+#[cfg(test)]
+#[path = "fill_index_tests.rs"]
+mod tests;
