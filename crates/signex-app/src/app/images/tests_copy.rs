@@ -236,7 +236,10 @@ fn a_save_as_whose_copy_took_a_free_name_writes_the_new_sheet_naming_it() {
 
 /// A project in `dir` listing `sheets/main.snxsch`, open, with a picture
 /// picked from outside placed on it: its copy belongs to the project folder.
+/// The sheet's folder is on disk, as a listed sheet's is: a sheet write never
+/// makes a missing folder (#1828), so a Save As beside it needs it.
 fn picked_on_a_listed_sheet_in_a_subfolder(dir: &Path) -> Picked {
+    std::fs::create_dir_all(dir.join("sheets")).unwrap();
     let outside = tempfile::tempdir().unwrap();
     let bytes = png(30, 20);
     let path = write(&outside.path().join("logo.png"), &bytes);
