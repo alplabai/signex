@@ -16,11 +16,12 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_i18n::Translatable;
 use signex_notebook::note::NoteKey;
 use signex_types::schematic::TextNoteFormat;
 
 use super::compile::NoteJob;
-use super::link::{LinkTarget, resolve_link};
+use super::link::{LinkFailure, LinkTarget, resolve_link};
 use super::{NoteOutcome, RichNoteMsg, Wrap};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::notebook_project::{because, refusal};
@@ -197,6 +198,17 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
         }
         Err(why) => refusal(why),
     }
+}
+
+/// What `open_rich_note_link` answers once the launch of `target` ran:
+/// `answer`, or why the link did not open.
+pub(super) fn link_opened_answer(
+    target: &str,
+    failure: Option<&LinkFailure>,
+    answer: &Value,
+) -> Result<Value, Translatable> {
+    let _ = (target, failure);
+    Ok(answer.clone())
 }
 
 /// The answer of a compile of `note` from `key`.

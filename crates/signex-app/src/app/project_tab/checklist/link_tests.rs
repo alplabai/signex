@@ -7,7 +7,9 @@
 //! headless path through the catalog.
 
 use serde_json::json;
-use signex_types::project::{ChecklistTemplate, RequirementEntry};
+use signex_i18n::RenderTranslatable;
+use signex_types::format::SnxSchematic;
+use signex_types::project::{ChecklistTemplate, RequirementEntry, SheetEntry};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 
 use super::library_tests::{app_as_jberg, click, shows};
@@ -154,8 +156,14 @@ fn a_design_object_link_cross_probes_to_its_sheet() {
         link: "object:part:U99".into(),
     };
     let _ = send(&mut app, id, missing);
-    let value = answer(&mut app, "project_open_checklist_link", &["item=4"]);
-    assert_eq!(value["opens"], "not_found");
+    // Nothing opens, so the command is refused, not answered (#3250); the
+    // tab still says why.
+    let outcome = run(&mut app, "project_open_checklist_link", &["item=4"]);
+    let reason = refused_with(&outcome);
+    assert!(
+        reason.contains("part:U99 is not in the project's open documents"),
+        "answered though nothing opened: {outcome:?}"
+    );
     assert_eq!(
         tab(&app, id).notice,
         Some(ChecklistNotice::LinkNotFound("part:U99".into()))
@@ -165,6 +173,63 @@ fn a_design_object_link_cross_probes_to_its_sheet() {
         id,
         "part:U99 is not in the project's open documents."
     ));
+}
+
+/// The reason of a refused command, empty when it was answered.
+fn refused_with(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        _ => String::new(),
+    }
+}
+
+/// #3250: a link to a sheet that is not open is answered once the sheet's
+/// read lands: with the sheet when it opened, refused with why when its
+/// file is gone.
+#[test]
+fn a_link_to_a_sheet_not_open_is_answered_once_its_read_lands() {
+    let (mut app, id, _path, _dir) = linked_app();
+    let shown = app.document_state.projects[0].dir().join("b.snxsch");
+    let sheet = SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        paper_size: "A4".to_string(),
+        ..Default::default()
+    };
+    let text = SnxSchematic::new(sheet)
+        .write_string()
+        .expect("a sheet");
+    std::fs::write(&shown, text).expect("written");
+    for file in ["b.snxsch", "gone.snxsch"] {
+        app.document_state.projects[0].data.sheets.push(SheetEntry {
+            name: file.into(),
+            filename: file.into(),
+            symbols_count: 0,
+            wires_count: 0,
+            labels_count: 0,
+            unknown: Default::default(),
+        });
+    }
+    let link = |app: &mut Signex, file: &str| {
+        let picked = ChecklistMsg::LinkPicked {
+            item: "4".into(),
+            link: format!("object:sheet:{file}"),
+        };
+        let _ = send(app, id, picked);
+    };
+
+    link(&mut app, "b.snxsch");
+    let value = answer(&mut app, "project_open_checklist_link", &["item=4"]);
+    assert_eq!(value["opens"], "sheet");
+    assert_eq!(value["document"], shown.display().to_string());
+    assert!(app.has_tab_for(&shown), "the sheet opened");
+
+    link(&mut app, "gone.snxsch");
+    let outcome = run(&mut app, "project_open_checklist_link", &["item=4"]);
+    let reason = refused_with(&outcome);
+    assert!(
+        reason.contains("not found"),
+        "answered before the read landed: {outcome:?}"
+    );
 }
 
 #[test]
