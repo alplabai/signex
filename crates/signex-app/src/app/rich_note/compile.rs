@@ -4,7 +4,7 @@
 //! the others missing, and a key being compiled is not asked for twice. A
 //! compile that fails keeps the note's last good drawing on the sheet, marked,
 //! and says the error once in Messages; a note refused for want of a compile
-//! slot is said once per key too (#3275). The editor's typing is debounced
+//! slot is said once per note too (#3275). The editor's typing is debounced
 //! (`editor.rs`). Rules: `docs/architecture/snxsch-note-format.md`, "Drawing".
 
 use std::collections::HashSet;
