@@ -361,8 +361,16 @@ impl Drawn {
                 _ => None,
             })
             .collect();
-        let left = ends.iter().map(|e| e.1).filter(|&x| x <= vx).reduce(f32::max)?;
-        let right = ends.iter().map(|e| e.0).filter(|&x| x >= vx).reduce(f32::min)?;
+        let left = ends
+            .iter()
+            .map(|e| e.1)
+            .filter(|&x| x <= vx)
+            .reduce(f32::max)?;
+        let right = ends
+            .iter()
+            .map(|e| e.0)
+            .filter(|&x| x >= vx)
+            .reduce(f32::min)?;
         Some(right - left)
     }
 }
@@ -442,7 +450,10 @@ fn inner_rows_take_the_middle_size(d: &Drawn) {
     };
     let (l1, l2, l3, l4) = (width(0), width(1), width(2), width(3));
     assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
-    assert!((l2 - l3).abs() < EPS, "L3 {l3} takes the Middle size as L2 {l2}");
+    assert!(
+        (l2 - l3).abs() < EPS,
+        "L3 {l3} takes the Middle size as L2 {l2}"
+    );
     assert!((l1 - l4).abs() < EPS, "L1 {l1} and L4 {l4} alike");
 }
 
