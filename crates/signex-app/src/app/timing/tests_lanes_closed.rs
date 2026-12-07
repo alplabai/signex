@@ -1,8 +1,9 @@
 //! #3626: the lane scope reads the nets of the project's closed sheets, as
 //! ERC does. The read runs in a task, never in `update`; while it is
 //! pending no binding flips; a save of a read sheet, or a change on disk
-//! the poll sees, sends it back to be read. Fixture: `tests_lanes_scope` (`top` holds the diagram, lane CS
-//! bound to SPI_CS, a net only `child` names). Rules:
+//! the poll sees, sends it back to be read; a branch switch neither
+//! refuses nor reports them. Fixture: `tests_lanes_scope` (`top` holds the
+//! diagram, lane CS bound to SPI_CS, a net only `child` names). Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
 
 use std::path::Path;
@@ -199,4 +200,44 @@ fn a_closed_sheet_changed_on_disk_is_read_again() {
     let sel = s.lane("SEL");
     assert_eq!(how_and_net(&sel), ("bound".into(), json!("SPI_MISO")));
     assert!(sel["not_checked"].is_null(), "checked: {sel}");
+}
+
+/// A read, a stat or a tick of the closed sheets that lands while a
+/// branch switch's checkout runs is the app's own task, not the person's
+/// action: it is held, not refused, and Messages says nothing. The poll
+/// does not tick during the checkout, and what was read before it is
+/// dropped, as the checkout rewrites files. Once it ends the closed sheet
+/// is read again.
+#[test]
+fn closed_sheet_reads_during_a_branch_switch_are_held_and_say_nothing() {
+    use crate::app::branch_checkout::{DuringCheckout, during_checkout};
+    let mut s = scope_with(Vec::new());
+    s.close_child();
+    s.app.begin_checkout("other".to_string());
+    assert_eq!(s.app.timing_closed_nets_subscription().units(), 0);
+    let answer = s.query();
+    assert_eq!(answer["closed_project_sheets"], 1, "dropped: {answer}");
+
+    let landed = [
+        Message::from(TimingMsg::ClosedNetsRead {
+            reads: Arc::new(Vec::new()),
+        }),
+        Message::from(TimingMsg::ClosedNetsChanged {
+            changed: Arc::new(Vec::new()),
+        }),
+        Message::from(TimingMsg::ClosedNetsPollTicked),
+    ];
+    let before = crate::diagnostics::said_on_this_thread();
+    for message in landed {
+        assert_eq!(during_checkout(&message), DuringCheckout::Hold);
+        let task = s.app.update(message);
+        settle(&mut s.app, task);
+    }
+    let said = crate::diagnostics::said_on_this_thread() - before;
+    assert_eq!(said, 0, "no \"Not done: a branch switch was running\"");
+
+    let held = s.app.end_checkout();
+    settle(&mut s.app, held);
+    s.read_scope();
+    assert_eq!(s.query()["closed_project_sheets"], 0, "read again");
 }
