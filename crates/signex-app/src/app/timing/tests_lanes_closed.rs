@@ -17,7 +17,8 @@ use signex_types::format::SnxSchematic;
 use signex_types::schematic::SchematicSheet;
 
 use super::TimingMsg;
-use super::tests_lanes_scope::{Scope, binding, how_and_net, scope_with, settle, write};
+use super::tests_lanes::run;
+use super::tests_lanes_scope::{Scope, binding, diagram_id, how_and_net, scope_with, settle, write};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::tests::sheet_with_net;
 use crate::app::{FileMsg, Message, Signex};
@@ -257,4 +258,41 @@ fn an_update_that_changes_no_input_keeps_the_walk() {
     let task = s.app.update(saved(&s.child));
     assert!(!Arc::ptr_eq(&walk, &walk_of(&s.app)), "made again");
     settle(&mut s.app, task);
+}
+
+/// Whether no closed sheet is read or being read.
+fn reads_nothing(s: &Scope) -> bool {
+    let cache = &s.app.ui_state.timing.closed_nets;
+    cache.read.is_empty() && cache.reading.is_empty()
+}
+
+/// A diagram with no bound lane reads no closed sheet and does not poll,
+/// even with a sheet of its project closed: only a bound net is checked
+/// against the closed sheets (maintainer, #3626).
+#[test]
+fn a_diagram_with_no_bound_lane_reads_and_polls_nothing() {
+    let mut s = scope_with(Vec::new());
+    let document = format!("document={}", s.top.display());
+    let id = format!("id={}", diagram_id());
+    let unbound = run(&mut s.app, "bind_timing_lane", &[&document, &id, "lane=0"]);
+    assert!(
+        matches!(unbound, CommandOutcome::Answered(_)),
+        "unbound: {unbound:?}"
+    );
+    assert!(s.bindings().is_empty(), "no lane is bound");
+
+    s.close_child();
+    assert!(reads_nothing(&s), "no closed sheet is read");
+    assert_eq!(s.query()["closed_project_sheets"], 1, "unread");
+    assert_eq!(s.app.timing_closed_nets_subscription().units(), 0);
+}
+
+/// With every sheet of the project open there is no closed sheet to read:
+/// no read and no poll, a bound lane or not.
+#[test]
+fn a_project_with_every_sheet_open_reads_and_polls_nothing() {
+    let mut s = scope_with(Vec::new());
+    s.read_scope();
+    assert!(reads_nothing(&s), "no closed sheet is read");
+    assert_eq!(s.app.timing_closed_nets_subscription().units(), 0);
 }
