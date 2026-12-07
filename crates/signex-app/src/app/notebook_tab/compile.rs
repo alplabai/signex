@@ -391,7 +391,7 @@ impl Signex {
             self.open_failing_measurements_in_tab(id)
         };
         match overdue {
-            Some(thread) => Task::batch([overdue_compile_ended(id, thread), next]),
+            Some(thread) => Task::batch([overdue_compile_ended(id, &thread), next]),
             None => next,
         }
     }
@@ -496,13 +496,13 @@ pub(super) async fn run_compile(
     }
 }
 
-/// Wait off the UI thread for `thread`, a compile stopped at its limit, to
-/// end, then say so (#3080).
-fn overdue_compile_ended(id: ProjectId, thread: OverdueCompile) -> Task<Message> {
-    Task::perform(
-        async move { tokio::task::spawn_blocking(move || thread.wait()).await },
-        move |_ended| Message::from(NotebookMsg::OverdueCompileEnded { project_id: id }),
-    )
+/// Say when `thread`, a compile stopped at its limit, ends (#3080). Awaited
+/// as a future, not on a blocking thread, so quitting while it still runs
+/// does not wait for it.
+fn overdue_compile_ended(id: ProjectId, thread: &OverdueCompile) -> Task<Message> {
+    Task::perform(thread.ended(), move |()| {
+        Message::from(NotebookMsg::OverdueCompileEnded { project_id: id })
+    })
 }
 
 /// Keep `outcome` on `tab`: always as the newest compile, and as the last
