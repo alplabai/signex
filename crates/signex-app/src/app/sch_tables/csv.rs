@@ -22,9 +22,16 @@ pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
 }
 
 /// A field, quoted as RFC 4180 asks, a spreadsheet formula lead
-/// neutralised (`signex_types::csv_cell`).
+/// neutralised (`signex_types::csv_cell`). A cell typed as `'` before a
+/// formula lead (`'=x`, `''=x`) gets one more `'` and is quoted, so
+/// [`imported_table`] takes exactly one off again.
 fn csv_field(text: &str) -> String {
-    signex_types::csv_cell::encode(text)
+    use signex_types::csv_cell::{encode, is_formula_lead};
+    if text.starts_with('\'') && is_formula_lead(text.trim_start_matches('\'')) {
+        format!("\"'{}\"", text.replace('"', "\"\""))
+    } else {
+        encode(text)
+    }
 }
 
 /// `table` as CSV: the titles of its shown columns, then its rows.
