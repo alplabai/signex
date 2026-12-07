@@ -81,6 +81,7 @@ pub fn rasterize_page(
         .extend(crate::pdf::variant_tag::variant_tag_elements(
             &opts.pdf, px_per_mm,
         ));
+    let unfinished_notes = svg_ctx.unfinished_notes;
     let rgba =
         svg_ctx.rasterize_rgba_with_colour_mode(page_w_px, page_h_px, opts.pdf.colour_mode)?;
     Some(PreviewPage {
@@ -89,7 +90,7 @@ pub fn rasterize_page(
         width_px: page_w_px,
         height_px: page_h_px,
         rgba,
-        unfinished_notes: 0,
+        unfinished_notes,
     })
 }
 

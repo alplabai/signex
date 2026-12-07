@@ -150,6 +150,19 @@ impl PreviewRasterJob {
     }
 }
 
+/// The rich notes `pages` print as their source (#3275).
+fn unfinished_notes_on(pages: &[(usize, signex_output::PreviewPage)]) -> usize {
+    pages.iter().map(|(_, page)| page.unfinished_notes).sum()
+}
+
+/// Say in Messages that `count` rich notes on the pages just drawn print as
+/// their source, as the PDF export says it (#3275).
+fn warn_unfinished_notes(count: usize) {
+    if let Some(warning) = super::unfinished_notes_warning(count) {
+        crate::diagnostics::log_warning(warning);
+    }
+}
+
 fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPreviewMsg {
     if error.is_cancelled() {
         return PrintPreviewMsg::Rasterized {
@@ -223,6 +236,7 @@ impl Signex {
             source.options.pdf.images = Arc::unwrap_or_clone(images);
         }
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
+        let unfinished = unfinished_notes_on(&pages);
         let outcome = preview.apply_raster(generation, outline, pages);
         if outcome == crate::app::state::RasterOutcome::Applied {
             log::info!(
@@ -233,6 +247,7 @@ impl Signex {
             for warning in image_warnings {
                 crate::diagnostics::log_warning(warning);
             }
+            warn_unfinished_notes(unfinished);
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is
@@ -256,7 +271,10 @@ impl Signex {
             return;
         };
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-        if !preview.apply_pages(generation, pages) {
+        let unfinished = unfinished_notes_on(&pages);
+        if preview.apply_pages(generation, pages) {
+            warn_unfinished_notes(unfinished);
+        } else {
             log::debug!("Print preview: dropped a superseded page render");
         }
     }
