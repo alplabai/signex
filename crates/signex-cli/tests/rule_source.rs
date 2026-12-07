@@ -523,12 +523,7 @@ fn an_unreadable_project_rule_set_warns_with_the_profile_that_ran() {
     let user_root = user_root(&home);
     write_user_default(&user_root);
     write_profile(&user_root, "Quiet", true);
-    let project = project(&root, false);
-    let mut data = signex_types::project::parse_project(&project).expect("project");
-    // A rule set a newer build wrote: kept for re-save, never applied (#1180).
-    data.unknown =
-        serde_json::from_value(json!({"rules": {"schema": 99, "erc": {}}})).expect("unknown keys");
-    signex_types::project::write_project(&project, &data).expect("project");
+    let project = unreadable_rules_project(&root);
 
     let cases = [
         ("Quiet", "named_profile", "\"Quiet\""),
@@ -538,19 +533,52 @@ fn an_unreadable_project_rule_set_warns_with_the_profile_that_ran() {
         let out = check_both_with(&project, &home, rules);
         let (erc, _) = answers(&out);
         assert_eq!(erc["rule_set"]["rule_source"], source, "{}", out.stdout);
-        let warnings: Vec<&str> = erc["warnings"]
-            .as_array()
-            .expect("warnings")
-            .iter()
-            .filter_map(Value::as_str)
-            .filter(|w| w.contains("cannot be read by this version"))
-            .collect();
-        assert_eq!(warnings.len(), 1, "{}", out.stdout);
-        assert!(warnings[0].contains(named), "{}", warnings[0]);
-        assert!(
-            !warnings[0].contains("machine's ERC rules"),
-            "{}",
-            warnings[0]
-        );
+        let warning = unreadable_rules_warning(&out);
+        assert!(warning.contains(named), "{warning}");
+        assert!(!warning.contains("machine's ERC rules"), "{warning}");
     }
+}
+
+/// #3625: without `--rules` a run reads no profile, so the warning about a
+/// project's unreadable rule set says the built-in defaults ran, not "the
+/// User Default profile", even with one on the machine.
+#[test]
+fn an_unreadable_project_rule_set_in_a_hermetic_run_warns_with_the_built_in_defaults() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    write_user_default(&user_root(&home));
+    let project = unreadable_rules_project(&root);
+
+    let out = check_both(&project, &home);
+    let (erc, _) = answers(&out);
+
+    assert_eq!(erc["rule_set"]["rule_source"], "built_in_defaults");
+    let warning = unreadable_rules_warning(&out);
+    assert!(warning.contains("built-in defaults"), "{warning}");
+    assert!(!warning.contains("User Default"), "{warning}");
+}
+
+/// The pins fixture whose stored rule set a newer build wrote: kept for
+/// re-save, never applied (#1180).
+fn unreadable_rules_project(root: &Path) -> PathBuf {
+    let project = project(root, false);
+    let mut data = signex_types::project::parse_project(&project).expect("project");
+    data.unknown =
+        serde_json::from_value(json!({"rules": {"schema": 99, "erc": {}}})).expect("unknown keys");
+    signex_types::project::write_project(&project, &data).expect("project");
+    project
+}
+
+/// The ERC report's one warning about the project's unreadable rule set.
+fn unreadable_rules_warning(out: &Output) -> String {
+    let (erc, _) = answers(out);
+    let warnings: Vec<&str> = erc["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|w| w.contains("cannot be read by this version"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{}", out.stdout);
+    warnings[0].to_string()
 }

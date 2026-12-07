@@ -1583,9 +1583,9 @@ too):
 - `warnings`: what Run ERC would say as a warning or error in Messages, in
   its words, said nowhere else: an unreadable sheet, an `erc.dsl` that does
   not compile, a broken hierarchy, a child sheet reference that leaves its
-  folder (each once), a stored rule set this build cannot read (this
-  machine's rules are used, or the profile the run names with `--rules`, and
-  the warning says which) and a rule entry it does not recognise. Run ERC's
+  folder (each once), a stored rule set this build cannot read (the rules
+  used instead, and the warning says which: the profile the run names with
+  `--rules`, else the built-in defaults; in a window its `User Default`) and a rule entry it does not recognise. Run ERC's
   info lines (the totals, "no saved rule set") are not repeated; `rule_set`
   says which rules ran. Run ERC's rule-profile drift check ("Cannot check
   this project's rule profile for changes: ...") is not part of `check_erc`.

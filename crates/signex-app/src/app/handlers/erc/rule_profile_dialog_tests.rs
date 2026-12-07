@@ -508,6 +508,53 @@ fn a_profile_the_run_named_is_reported_by_its_name() {
     );
 }
 
+/// #3625: the warning about a project's unreadable rule set names the rules
+/// that ran instead, by where the machine's rules came from.
+#[test]
+fn the_unreadable_project_rules_note_names_the_rules_that_ran() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    let cases = [
+        (
+            MachineRulesOrigin::UserDefault,
+            "(the User Default profile)",
+        ),
+        (
+            MachineRulesOrigin::Named {
+                name: "Quiet".into(),
+                is_user_default: false,
+            },
+            "\"Quiet\" that --rules names",
+        ),
+        (
+            MachineRulesOrigin::Hermetic,
+            "built-in defaults are used (no rule profile was named",
+        ),
+        (MachineRulesOrigin::NotRead, "built-in defaults are used."),
+        (MachineRulesOrigin::NoProfile, "built-in defaults are used."),
+        (
+            MachineRulesOrigin::NoConfigFolder,
+            "built-in defaults are used.",
+        ),
+        (
+            MachineRulesOrigin::Unreadable("bad".into()),
+            "built-in defaults are used.",
+        ),
+    ];
+    for (origin, says) in cases {
+        app.document_state.set_machine_rules_origin(origin.clone());
+        let note = app.unreadable_rules_note();
+        assert!(note.contains("cannot be read by this version"), "{note}");
+        assert!(note.contains(says), "{origin:?}: {note}");
+        let user_default = matches!(origin, MachineRulesOrigin::UserDefault);
+        assert_eq!(
+            note.contains("User Default"),
+            user_default,
+            "{origin:?}: {note}"
+        );
+    }
+}
+
 /// #3625: with no config folder there is no profile to read later, so the
 /// note says so, and the boot read's "no file" answer does not change it.
 #[test]

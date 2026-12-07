@@ -275,15 +275,26 @@ impl Signex {
     }
 
     /// What a check says of a project whose stored rule set this build cannot
-    /// read: which rules ran instead, naming the profile a run named with
-    /// `--rules` (#3625).
+    /// read: which rules ran instead, by where the machine's rules came from
+    /// (#3625): `User Default`, the profile a run named with `--rules`, or
+    /// the built-in defaults.
     pub(crate) fn unreadable_rules_note(&self) -> String {
-        match self.document_state.machine_rules.named_profile() {
-            Some(name) => format!(
-                "This project's rule set cannot be read by this version of Signex; it is kept \
-                 unchanged, and the rule profile \"{name}\" that --rules names is used."
+        const KEPT: &str = "This project's rule set cannot be read by this version of Signex; it is kept unchanged";
+        match &self.document_state.machine_rules.origin {
+            MachineRulesOrigin::UserDefault => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
+            MachineRulesOrigin::Named { name, .. } => {
+                format!("{KEPT}, and the rule profile \"{name}\" that --rules names is used.")
+            }
+            MachineRulesOrigin::Hermetic => format!(
+                "{KEPT}, and the built-in defaults are used (no rule profile was named with \
+                 --rules)."
             ),
-            None => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
+            MachineRulesOrigin::NotRead
+            | MachineRulesOrigin::NoProfile
+            | MachineRulesOrigin::NoConfigFolder
+            | MachineRulesOrigin::Unreadable(_) => {
+                format!("{KEPT}, and the built-in defaults are used.")
+            }
         }
     }
 
