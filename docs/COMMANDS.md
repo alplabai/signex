@@ -462,6 +462,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `highlight_net_under_cursor` | Highlight net under cursor | select | — | ``` |
 | `highlight_related_net_objects` | Highlight/select related net objects across sheets | select | `Alt+Click` | — |
 | `import_parameters` | Import parameters from a CSV file, with a preview to apply | design | — | — |
+| `import_pin_assignments` | Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply | file | — | — |
 | `lasso_select` | Lasso select | select | — | — |
 | `leave_sheet` | Leave sheet / go to parent sheet | navigation | — | `Alt+Backspace` |
 | `list_diff_pairs` | List the differential pairs of a project's schematic | design | — | — |

@@ -356,6 +356,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // #1295: the Parameter Manager footer's Export… and Import….
         "export_parameters" => crate::app::parameter_io::ParameterIoMsg::ExportRequested.into(),
         "import_parameters" => crate::app::parameter_io::ParameterIoMsg::ImportRequested.into(),
+        // #1303: File > Import > Pin Assignments….
+        "import_pin_assignments" => crate::app::pin_import::PinImportMsg::ImportRequested.into(),
         "redo" => Message::Edit(EditMsg::Redo),
         // #2896: the Gerber Viewer tab, as it holds; a path is the operand
         // handler's.
@@ -1618,6 +1620,20 @@ mod tests {
             resolve(&import, &CommandArgs::none()),
             Some(Message::ParameterManager(ParameterManagerMsg::Io(
                 ParameterIoMsg::ImportRequested
+            )))
+        ));
+    }
+
+    /// #1303 - the command opens the pin import flow.
+    #[test]
+    fn import_pin_assignments_resolves_to_the_pin_import_request() {
+        use crate::app::pin_import::PinImportMsg;
+        let import = AppCommandId::new("import_pin_assignments").unwrap();
+        assert!(is_dispatchable(&import));
+        assert!(matches!(
+            resolve(&import, &CommandArgs::none()),
+            Some(Message::ParameterManager(ParameterManagerMsg::PinImport(
+                PinImportMsg::ImportRequested
             )))
         ));
     }

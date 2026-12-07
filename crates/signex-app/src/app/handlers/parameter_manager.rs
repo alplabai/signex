@@ -130,6 +130,7 @@ impl Signex {
             }
             ParameterManagerMsg::TableScrolled { pane, x, y } => follow_table_scroll(pane, x, y),
             ParameterManagerMsg::Io(msg) => self.dispatch_parameter_io(msg),
+            ParameterManagerMsg::PinImport(msg) => self.dispatch_pin_import(msg),
         }
     }
 
@@ -149,21 +150,30 @@ impl Signex {
         if self.ui_state.parameter_table.scope == ParameterScope::ActiveSheet {
             return vec![active];
         }
-        let project_of = |path: &Path| docs.document_project(path).map(|p| p.id);
-        let owner = project_of(&active);
-        let mut others: Vec<PathBuf> = docs
-            .engines
-            .keys()
-            .filter(|path| **path != active && project_of(path) == owner)
-            .cloned()
-            .collect();
-        others.sort();
         let closed: Vec<PathBuf> = (self.listed_closed_sheets().into_iter())
             .map(|(path, _)| path.to_path_buf())
             .collect();
-        std::iter::once(active)
+        let mut sheets = self.open_project_sheets(&active);
+        sheets.extend(closed);
+        sheets
+    }
+
+    /// `anchor` first, then every other open sheet of its project (for a
+    /// sheet outside any project, every other open sheet outside one), by
+    /// path.
+    pub(crate) fn open_project_sheets(&self, anchor: &Path) -> Vec<PathBuf> {
+        let docs = &self.document_state;
+        let project_of = |path: &Path| docs.document_project(path).map(|p| p.id);
+        let owner = project_of(anchor);
+        let mut others: Vec<PathBuf> = docs
+            .engines
+            .keys()
+            .filter(|path| path.as_path() != anchor && project_of(path) == owner)
+            .cloned()
+            .collect();
+        others.sort();
+        std::iter::once(anchor.to_path_buf())
             .chain(others)
-            .chain(closed)
             .collect()
     }
 
@@ -398,7 +408,18 @@ impl Signex {
     /// CSV import (`parameter_io`).
     pub(crate) fn apply_parameter_commands(
         &mut self,
+        by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+    ) -> bool {
+        self.apply_sheet_commands(by_sheet, "Parameter Manager", UndoGroupKind::Parameters)
+    }
+
+    /// [`Self::apply_parameter_commands`] for a run that names its own undo
+    /// group: `label` and `kind` are what the group is called (Pin import).
+    pub(crate) fn apply_sheet_commands(
+        &mut self,
         mut by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+        label: &'static str,
+        kind: UndoGroupKind,
     ) -> bool {
         by_sheet.retain(|_, commands| !commands.is_empty());
         // A closed sheet is opened before it is edited: change nothing and
@@ -427,9 +448,9 @@ impl Signex {
         self.end_parameter_edit_runs();
         let loaded = HashMap::new();
         let write = SheetWrite {
-            label: "Parameter Manager",
+            label,
             outcome: "edited",
-            kind: UndoGroupKind::Parameters,
+            kind,
             loaded: &loaded,
         };
         match self.write_sheets_as_group(&write, by_sheet, |_, commands| commands.clone()) {

@@ -51,6 +51,13 @@ impl Signex {
                 .is_some()
                 .then(|| crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into());
         }
+        if modal == crate::app::state::ModalId::PinImport {
+            return self
+                .ui_state
+                .pin_import
+                .is_some()
+                .then(|| crate::app::pin_import::PinImportMsg::PreviewCancelled.into());
+        }
         let id = modal_overlay_id(modal)?;
         self.open_overlays(Some(modal)).rung(id)
     }

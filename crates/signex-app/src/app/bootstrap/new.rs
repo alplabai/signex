@@ -607,6 +607,7 @@ impl Signex {
                 parameter_manager_open: false,
                 parameter_table: Box::default(),
                 parameter_import: None,
+                pin_import: None,
                 reorder_picker: None,
                 move_pick: None,
                 erc_rule_list: Default::default(),

@@ -376,6 +376,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("save_project_as", "SaveProjectAs"),
     // #3117: File ▸ Import ▸ Library…, fixture name only.
     ("import_library", "ImportLibrary"),
+    // #1303: File ▸ Import ▸ Pin Assignments…, fixture name only.
+    ("import_pin_assignments", "ImportPinAssignments"),
     ("print", "Print"),
     ("undo", "Undo"),
     ("redo", "Redo"),
