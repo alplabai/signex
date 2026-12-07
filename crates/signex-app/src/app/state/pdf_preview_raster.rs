@@ -372,6 +372,7 @@ mod tests {
             width_px: 1,
             height_px: 1,
             rgba: vec![0, 0, 0, 255],
+            unfinished_notes: 0,
         }
     }
 

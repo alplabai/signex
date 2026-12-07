@@ -89,6 +89,7 @@ pub fn rasterize_page(
         width_px: page_w_px,
         height_px: page_h_px,
         rgba,
+        unfinished_notes: 0,
     })
 }
 

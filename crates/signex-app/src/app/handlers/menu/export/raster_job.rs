@@ -388,4 +388,47 @@ mod tests {
             "nothing reaches Messages"
         );
     }
+
+    /// How many lines applying a one-page layout whose page prints
+    /// `unfinished` notes as their source says on this thread.
+    fn lines_said_by_a_layout(unfinished: usize) -> u64 {
+        let mut app = app_with_preview_at(3);
+        let outline = [signex_output::PreviewPageInfo {
+            page_number: 1,
+            sheet_count: 1,
+            width_px: 1,
+            height_px: 1,
+        }];
+        let page = signex_output::PreviewPage {
+            page_number: 1,
+            sheet_count: 1,
+            width_px: 1,
+            height_px: 1,
+            rgba: vec![0, 0, 0, 255],
+            unfinished_notes: unfinished,
+        };
+        let before = crate::diagnostics::said_on_this_thread();
+        let _task =
+            app.handle_print_preview_rasterized(3, &outline, Arc::new(vec![(0, page)]), None, &[]);
+        crate::diagnostics::said_on_this_thread() - before
+    }
+
+    /// #3275: a preview page that prints a stopped or busy rich note as its
+    /// source says so once in Messages, as the PDF export does.
+    #[test]
+    fn a_layout_printing_an_unfinished_note_warns_once() {
+        let quiet = lines_said_by_a_layout(0);
+        assert_eq!(
+            lines_said_by_a_layout(2),
+            quiet + 1,
+            "one warning for the unfinished notes"
+        );
+        let warning = super::super::unfinished_notes_warning(2).expect("a warning");
+        assert!(
+            crate::diagnostics::recent_entries()
+                .iter()
+                .any(|entry| entry.message.contains(&warning)),
+            "the warning reaches Messages: {warning}"
+        );
+    }
 }
