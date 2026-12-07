@@ -264,4 +264,22 @@ mod tests {
         assert_eq!(rows[0], vec!["0x05", "say \"x\""]);
         assert_eq!(rows.len(), 3, "every row, empty ones included");
     }
+
+    #[test]
+    fn export_neutralises_spreadsheet_formulas_but_keeps_signed_values() {
+        let mut t = SchTable::new_typed(uuid::Uuid::from_u128(1), Default::default());
+        t.columns[0].title = "=HYPERLINK(\"x\")".into();
+        t.columns[1].title = "-5V".into();
+        t.columns[2].title = "+3.3V".into();
+        for column in t.columns.iter_mut().skip(3) {
+            column.shown = false;
+        }
+        t.set_cell(0, 0, "@SUM(A1)".into());
+        t.set_cell(0, 1, "+cmd".into());
+        t.set_cell(0, 2, "\tx".into());
+        let text = write_csv(&t);
+        let lines: Vec<&str> = text.split("\r\n").collect();
+        assert_eq!(lines[0], "\"'=HYPERLINK(\"\"x\"\")\",-5V,+3.3V");
+        assert_eq!(lines[1], "\"'@SUM(A1)\",\"'+cmd\",\"'\tx\"");
+    }
 }
