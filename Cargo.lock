@@ -6726,6 +6726,7 @@ dependencies = [
  "pcb-geom",
  "serde_json",
  "signex-drc",
+ "signex-erc",
  "signex-net",
  "signex-types",
  "uuid",
