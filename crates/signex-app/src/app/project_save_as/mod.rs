@@ -8,6 +8,7 @@
 //! "Save Project As".
 
 mod dropped_keys;
+mod pictures;
 mod plan;
 mod unsaved;
 mod update;

@@ -168,7 +168,7 @@ fn save_as_into_a_folder_whose_path_is_taken_relinks_the_new_sheet() {
     assert_eq!(std::fs::read(&taken).unwrap(), png(1, 1), "not replaced");
     assert!(
         is_dirty(&app, &target),
-        "the file on disk still names the taken path"
+        "the images followed the copy after the save's snapshot, so the tab stays unsaved"
     );
 
     save(&mut app, &target, None);

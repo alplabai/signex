@@ -6,18 +6,19 @@
 //! `.snxprj` goes last. A failure takes back what this call wrote. Nothing in
 //! the original folder is ever written.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use signex_types::atomic_io::atomic_write;
-use signex_types::image_asset::PendingImageCopy;
 
 use super::dropped_keys::dropped_from_file;
+use super::pictures::PlacedPictures;
 use super::plan::{CopyPlan, Listed};
+use super::unsaved::UnsavedCopy;
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
-use crate::app::images::read::{CopyFailure, write_image_copy_at_its_path};
 
 /// One file of the copy: where it is read, and its path in the new folder.
-type CopyFile = (PathBuf, PathBuf);
+pub(super) type CopyFile = (PathBuf, PathBuf);
 
 /// What a Save of the copy came to when nothing failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,9 +69,11 @@ fn write_files(plan: &CopyPlan) -> Result<PathBuf, String> {
     Ok(target.project_path)
 }
 
-/// Write every file of the copy, then its `.snxprj`. A document with unsaved
-/// edits takes its bytes from memory (`plan.unsaved`), every other one is
-/// read from the original folder.
+/// Write every file of the copy, then the pictures its sheets place, then
+/// its `.snxprj`. A document with unsaved edits takes its bytes from memory
+/// (`plan.unsaved`), every other one is read from the original folder. The
+/// pictures (`pictures`, #3660) are found in the sheets as they are written
+/// and go through the same writes on a second pass, from memory.
 fn write_all(
     plan: &CopyPlan,
     files: &[CopyFile],
@@ -78,49 +81,48 @@ fn write_all(
     project_path: &Path,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    for (from, rel) in files {
-        let to = folder.join(rel);
-        let edited = plan
-            .unsaved
-            .iter()
-            .find(|(unsaved, _)| unsaved == rel)
-            .map(|(_, bytes)| bytes);
-        let write = match edited {
-            Some(bytes) => atomic_write(&to, bytes),
-            None => {
-                let bytes = std::fs::read(from)
-                    .map_err(|e| format!("could not read {}: {e}", from.display()))?;
-                atomic_write(&to, &bytes)
+    let mut placed = Some(PlacedPictures::of(&plan.listed));
+    let mut pass: Cow<'_, [CopyFile]> = Cow::Borrowed(files);
+    let mut in_memory: Cow<'_, [UnsavedCopy]> = Cow::Borrowed(&plan.unsaved);
+    loop {
+        for (from, rel) in pass.iter() {
+            let to = folder.join(rel);
+            let edited = in_memory
+                .iter()
+                .find(|(unsaved, _)| unsaved == rel)
+                .map(|(_, bytes)| bytes);
+            if let (Some(bytes), Some(placed)) = (edited, placed.as_mut()) {
+                placed.note(rel, bytes);
             }
+            let write = match edited {
+                Some(bytes) => atomic_write(&to, bytes),
+                None => {
+                    let bytes = std::fs::read(from)
+                        .map_err(|e| format!("could not read {}: {e}", from.display()))?;
+                    if let Some(placed) = placed.as_mut() {
+                        placed.note(rel, &bytes);
+                    }
+                    atomic_write(&to, &bytes)
+                }
+            };
+            write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
+            written.push(to);
+        }
+        let Some(sheets) = placed.take() else {
+            break;
         };
-        write.map_err(|e| format!("could not write {}: {e}", to.display()))?;
-        written.push(to);
-    }
-    // The pictures still waiting for their copy, each at the path its
-    // sheets name (#3275); never a free name, which they would not name.
-    for picture in &plan.pictures {
-        let copy = PendingImageCopy {
-            root: folder.to_path_buf(),
-            ..picture.clone()
-        };
-        let to = write_image_copy_at_its_path(&copy)
-            .map_err(|failure| picture_not_copied(&copy.file, &failure))?;
-        written.push(to);
+        let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
+        pass = Cow::Owned(
+            (pictures.iter())
+                .map(|(rel, _)| (plan.source_dir.join(rel), rel.clone()))
+                .collect(),
+        );
+        in_memory = Cow::Owned(pictures);
     }
     atomic_write(project_path, &plan.project_bytes)
         .map_err(|e| format!("could not write {}: {e}", project_path.display()))?;
     written.push(project_path.to_path_buf());
     Ok(())
-}
-
-/// Why the picture `file` could not be written into the copy.
-fn picture_not_copied(file: &str, failure: &CopyFailure) -> String {
-    let why = match failure {
-        CopyFailure::Exists(taken) => format!("another file is at {taken}"),
-        CopyFailure::Refused(refusal) => refusal.to_string(),
-        CopyFailure::Io(error) => error.clone(),
-    };
-    format!("could not write the picture {file} into the copy: {why}")
 }
 
 /// Every file `listed` stands for, each once: a sheet or board as it is, a
