@@ -57,6 +57,8 @@ mod tests_landing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
+mod tests_overdue;
+#[cfg(test)]
 mod tests_page_focus;
 #[cfg(test)]
 mod tests_preview;

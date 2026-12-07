@@ -16,8 +16,8 @@ use signex_notebook::attachment::DesignValues;
 use signex_notebook::measurement::Timeline;
 use signex_notebook::report::{AttachmentState, Summary, attachments_report, lane_timeline_report};
 use signex_notebook::{
-    CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, PageColours,
-    PageImage, SourceSpot, compile_with_inputs, preview_inputs,
+    CompileOptions, CompiledNotebook, IsoDate, NotebookSources, NotebookStatus, OverdueCompile,
+    PageColours, PageImage, SourceSpot, compile_with_inputs_watched, preview_inputs,
 };
 
 use super::{NotebookMsg, NotebookTab};
@@ -71,6 +71,9 @@ pub struct CompileOutcome {
     /// The timing blocks' drawing cache after this compile and their
     /// problems (#3522).
     pub timing: super::timing::TimingOutcome,
+    /// The thread of a compile stopped at its limit, which still runs
+    /// (#3080).
+    pub overdue: Option<OverdueCompile>,
 }
 
 /// A page ready for the image widget.
@@ -185,7 +188,7 @@ impl CompileJob {
         // The preview style: kind glyphs, amber stale references, and the
         // reference links the page map reads; the PDF export passes none.
         let inputs = preview_inputs(&self.stale);
-        let compilation = compile_with_inputs(&self.sources, &options, &inputs);
+        let (compilation, overdue) = compile_with_inputs_watched(&self.sources, &options, &inputs);
         let status = NotebookStatus::of(&self.sources, &compilation);
         let notebook = compilation.notebook.map(Arc::new);
         let page = notebook.as_ref().and_then(|notebook| {
@@ -237,6 +240,7 @@ impl CompileJob {
             lane,
             cells,
             timing,
+            overdue,
         }
     }
 }
@@ -514,6 +518,7 @@ impl CompileOutcome {
             lane: Lane::default(),
             cells: Default::default(),
             timing: Default::default(),
+            overdue: None,
         }
     }
 }
