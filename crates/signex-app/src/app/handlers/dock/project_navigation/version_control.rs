@@ -626,12 +626,7 @@ pub(crate) fn collect_track_items(
     }
     // Schematic sheets registered on the project.
     for sheet in &project.data.sheets {
-        // A page outside the project folder is not the project's to track (#3638).
-        let Some(abs) =
-            crate::app::declared_pages::declared_page_path(&project_dir, &sheet.filename)
-        else {
-            continue;
-        };
+        let abs = project_dir.join(&sheet.filename);
         items.push(crate::app::TrackItem {
             absolute: abs,
             relative: sheet.filename.clone(),

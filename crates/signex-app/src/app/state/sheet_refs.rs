@@ -499,9 +499,7 @@ impl DocumentState {
                 .iter()
                 .flat_map(|p| {
                     let dir = p.dir();
-                    p.data.sheets.iter().filter_map(move |s| {
-                        crate::app::declared_pages::declared_page_path(dir, &s.filename)
-                    })
+                    p.data.sheets.iter().map(move |s| dir.join(&s.filename))
                 })
                 .collect(),
             projects: self.projects.iter().map(|p| p.id).collect(),

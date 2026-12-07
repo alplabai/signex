@@ -102,9 +102,7 @@ fn sheet_paths(project: &LoadedProject) -> Vec<PathBuf> {
         .data
         .sheets
         .iter()
-        .filter_map(|sheet| {
-            crate::app::declared_pages::declared_page_path(project.dir(), &sheet.filename)
-        })
+        .map(|sheet| project.dir().join(&sheet.filename))
         .collect()
 }
 
@@ -214,10 +212,10 @@ impl Signex {
                 .sheets
                 .iter()
                 .find(|sheet| sheet.filename == *file || sheet.name == *file)
-                .and_then(|sheet| {
-                    crate::app::declared_pages::declared_page_path(project.dir(), &sheet.filename)
-                })
-                .map_or_else(missing, |path| Destination::Sheet { path, item: None }),
+                .map_or_else(missing, |sheet| Destination::Sheet {
+                    path: project.dir().join(&sheet.filename),
+                    item: None,
+                }),
             _ => sheet_paths(project)
                 .into_iter()
                 .find_map(|path| {

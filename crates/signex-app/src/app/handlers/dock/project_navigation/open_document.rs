@@ -138,14 +138,7 @@ impl Signex {
                     )
                 })?
         } else {
-            crate::app::declared_pages::declared_page_path(&project_dir, &filename).with_context(
-                || {
-                    format!(
-                        "{filename} is outside the folder of project {}, so it was not opened",
-                        loaded.path.display()
-                    )
-                },
-            )?
+            project_dir.join(&filename)
         };
         // One document per file: a spelling of the path a tab already holds
         // reuses that tab (#1149).

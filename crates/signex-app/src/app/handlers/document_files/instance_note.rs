@@ -100,9 +100,7 @@ impl Signex {
                         p.data
                             .sheets
                             .iter()
-                            .filter_map(|s| {
-                                crate::app::declared_pages::declared_page_path(p.dir(), &s.filename)
-                            })
+                            .map(|s| p.dir().join(&s.filename))
                             .collect()
                     })
                     .unwrap_or_default(),

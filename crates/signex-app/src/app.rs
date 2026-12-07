@@ -148,7 +148,6 @@ pub(crate) mod device_sheet;
 pub use device_sheet::DeviceSheetMsg;
 #[cfg(test)]
 mod designator_scan_tests;
-pub(crate) mod declared_pages;
 pub(crate) mod document_setup;
 #[cfg(test)]
 mod edit_tail_seam_tests;
