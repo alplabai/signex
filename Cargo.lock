@@ -6633,6 +6633,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "signex-batch"
+version = "26.11.1"
+
+[[package]]
 name = "signex-bom"
 version = "26.11.1"
 dependencies = [
