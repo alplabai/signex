@@ -14,11 +14,12 @@ use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 
 use super::library_tests::{app_as_jberg, click, shows};
 use super::tests::{answer, items, refusal, run, send, settle, tab};
-use super::{ChecklistMsg, ChecklistNotice};
+use super::links::answered_when_read;
+use super::{ChecklistMsg, ChecklistNotice, LinkLanded};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
+use crate::app::{Message, ProjectSection, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
-use crate::app::{ProjectSection, Signex, TabInfo, TabKind};
 
 /// U3's uuid on the project's sheet.
 const U3: uuid::Uuid = uuid::Uuid::from_u128(0x0003);
@@ -237,6 +238,41 @@ fn a_sheet_read_that_lands_but_is_not_installed_is_refused() {
         matches!(&outcome, CommandOutcome::Disabled { .. }),
         "answered as opened: {outcome:?}"
     );
+}
+
+/// #3250 review: an open whose task ends without the read's own finish (a
+/// read under another spelling, or none at all) still answers its command:
+/// from the tab when the document shows, refused when it does not.
+#[test]
+fn a_link_open_whose_task_holds_no_matching_read_still_answers() {
+    let (mut app, id, path, _dir) = linked_app();
+    let command = AppCommandId::new("project_open_checklist_link").expect("a catalog id");
+    let project = app.document_state.projects[0].path.clone();
+    let document = format!("document={}", project.display());
+    let args = CommandArgs::parse_operands(&command, &[document.as_str(), "item=4"])
+        .expect("operands parse");
+    let elsewhere = path.with_file_name("elsewhere.snxsch");
+    for (shown, opened) in [(path.clone(), true), (elsewhere, false)] {
+        let waiting = app.wait_for_command(&command, &args);
+        let ticket = waiting.ticket;
+        let landed = LinkLanded {
+            waiting,
+            project: project.clone(),
+            document: shown.clone(),
+            answer: json!({ "opens": "sheet" }),
+            failure: None,
+        };
+        let task = answered_when_read(iced::Task::done(Message::noop()), id, landed);
+        settle(&mut app, task);
+        let outcome = app.take_finished_edit(ticket);
+        let answered = matches!(outcome, Some(CommandOutcome::Answered(_)));
+        let refused = matches!(outcome, Some(CommandOutcome::Disabled { .. }));
+        assert!(
+            (answered, refused) == (opened, !opened),
+            "{}: never answered or answered wrongly: {outcome:?}",
+            shown.display()
+        );
+    }
 }
 
 /// #3250: a link to a sheet that is not open is answered once the sheet's

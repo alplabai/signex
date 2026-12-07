@@ -206,7 +206,7 @@ pub(crate) fn project_open_checklist_link(app: &mut Signex, args: &CommandArgs) 
 /// `landed.document` in it has been handled. Every message is delivered as
 /// it arrives, unchanged; the read's own finish is followed by
 /// `ChecklistMsg::LinkOpenLanded`, which answers from the install.
-fn answered_when_read(
+pub(super) fn answered_when_read(
     task: Task<Message>,
     project_id: ProjectId,
     landed: LinkLanded,
