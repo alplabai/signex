@@ -10,20 +10,22 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::slice::from_ref;
 use std::sync::Arc;
 
 use iced::{Subscription, Task};
-use signex_types::schematic::{SchTimingDiagram, SchematicSheet};
+use signex_types::schematic::SchTimingDiagram;
 
 use super::TimingMsg;
 use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, ProjectWalk, scope_key, walk_project};
 use crate::app::project_sheets::load_sheet_file;
 use crate::app::sheet_hierarchy::normalised_key;
+use crate::app::sheet_sync::{ChildRead, read_child};
 use crate::app::state::project_case::fold_of;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::run_job;
-use crate::library::closed_sheets::FileStamp;
+use crate::library::closed_sheets::{FileStamp, changed_since_read};
 
 /// A sheet read: its path, the token its read started with, what was read.
 pub type LandedSheet = (PathBuf, u64, ClosedSheetNets);
@@ -139,10 +141,14 @@ impl Signex {
         if cache.polling || cache.read.is_empty() {
             return Task::none();
         }
-        cache.polling = true;
         let held: Vec<ChangedSheet> = (cache.read.iter())
+            .filter(|(_, read)| is_polled(read))
             .map(|(path, read)| (path.clone(), read.stamp))
             .collect();
+        if held.is_empty() {
+            return Task::none();
+        }
+        cache.polling = true;
         Task::perform(run_job(move || changed_files(held)), changed_message)
     }
 
@@ -209,32 +215,48 @@ fn read_closed_sheets(reads: Vec<(PathBuf, u64)>) -> Vec<LandedSheet> {
     reads.into_iter().map(read_closed_sheet).collect()
 }
 
-/// How a closed sheet is loaded: `load_sheet_file`, or a test's loader.
-type LoadSheet = fn(&Path) -> Result<Option<SchematicSheet>, String>;
+/// How a closed sheet is read with its stamp: `sheet_sync::read_child`,
+/// or a test's reader.
+type ReadSheet = fn(&Path) -> Result<Arc<ChildRead>, String>;
 
 /// The sheet at `path`. Blocking.
 fn read_closed_sheet(entry: (PathBuf, u64)) -> LandedSheet {
-    read_closed_sheet_with(entry, load_sheet_file)
+    read_closed_sheet_with(entry, read_child)
 }
 
-/// The sheet at `path` by `load`, its stamp taken just before the read, so
-/// a write after it is seen by the next poll. Blocking.
-fn read_closed_sheet_with((path, token): (PathBuf, u64), load: LoadSheet) -> LandedSheet {
-    let stamp = FileStamp::of(&path);
-    // A loader that panics leaves the sheet unreadable under the stamp it
-    // saw: the poll reads it again only once the file changes.
-    let read = match std::panic::catch_unwind(|| load(&path)) {
-        Ok(Ok(Some(sheet))) => ClosedSheetRead::of(&sheet),
-        Ok(Ok(None)) => ClosedSheetRead::Absent,
-        Ok(Err(_)) | Err(_) => ClosedSheetRead::Unreadable,
+/// The sheet at `path` by `reader`, which stamps the file just before it
+/// reads it, so a write after it is seen by the next poll. The stat and
+/// the read are `read_child`'s, the one stamped sheet read (IO census,
+/// docs/architecture/io-census.md). A sheet that does not read, or whose
+/// reader panics, lands unstated and is not polled (`is_polled`).
+/// Blocking.
+fn read_closed_sheet_with((path, token): (PathBuf, u64), reader: ReadSheet) -> LandedSheet {
+    let (stamp, read) = match std::panic::catch_unwind(|| reader(&path)) {
+        Ok(Ok(child)) => (child.stamp, ClosedSheetRead::of(&child.sheet)),
+        Ok(Err(_)) if is_absent(&path) => (None, ClosedSheetRead::Absent),
+        Ok(Err(_)) | Err(_) => (None, ClosedSheetRead::Unreadable),
     };
     (path, token, ClosedSheetNets { stamp, read })
 }
 
+/// Whether no file is at `path` (`read_child` says so only in words).
+/// Blocking.
+fn is_absent(path: &Path) -> bool {
+    matches!(load_sheet_file(path), Ok(None))
+}
+
+/// Whether the disk poll stats `nets`: not an unreadable sheet, which has
+/// no stamp and would read as changed on every tick; a save, a reopen or a
+/// checkout reads it again.
+fn is_polled(nets: &ClosedSheetNets) -> bool {
+    nets.read != ClosedSheetRead::Unreadable
+}
+
 /// The sheets of `held` whose file no longer has the stamp it was read
-/// under. Blocking.
+/// under (an absent one that appeared included). The stat is
+/// `changed_since_read`'s. Blocking.
 fn changed_files(held: Vec<ChangedSheet>) -> Vec<ChangedSheet> {
-    let changed = |(path, stamp): &ChangedSheet| FileStamp::of(path) != *stamp;
+    let changed = |entry: &ChangedSheet| !changed_since_read(from_ref(entry)).is_empty();
     held.into_iter().filter(changed).collect()
 }
 
@@ -251,25 +273,38 @@ mod tests {
 
     use super::*;
 
-    fn panics(_: &Path) -> Result<Option<SchematicSheet>, String> {
-        panic!("the loader failed");
+    fn panics(_: &Path) -> Result<Arc<ChildRead>, String> {
+        panic!("the reader failed");
     }
 
-    /// A read whose loader panics is unreadable under the stamp it saw, so
-    /// the poll finds the file unchanged and does not read it again every
-    /// tick until it changes.
+    /// A read whose reader panics lands unreadable and unstated, and the
+    /// disk poll leaves it out, so it is not read again on every tick.
     #[test]
-    fn a_read_that_panics_keeps_its_stamp_and_is_not_read_again() {
+    fn a_read_that_panics_is_left_out_of_the_poll() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("broken.snxsch");
         std::fs::write(&path, "not a sheet").expect("write");
         let read_it = || read_closed_sheet_with((path.clone(), 1), panics);
         let read = catch_unwind(AssertUnwindSafe(read_it));
-        assert!(read.is_ok(), "the read caught the loader's panic");
+        assert!(read.is_ok(), "the read caught the reader's panic");
         let (_, _, nets) = read.expect("checked above");
         assert_eq!(nets.read, ClosedSheetRead::Unreadable);
-        assert!(nets.stamp.is_some(), "the stamp it saw");
-        assert_eq!(nets.stamp, FileStamp::of(&path));
-        assert!(changed_files(vec![(path, nets.stamp)]).is_empty());
+        assert_eq!(nets.stamp, None, "unstated");
+        assert!(!is_polled(&nets), "the poll leaves it out");
+    }
+
+    /// A file that is not there reads as absent, and the poll sees it
+    /// appear.
+    #[test]
+    fn an_absent_sheet_is_polled_and_seen_to_appear() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("later.snxsch");
+        let (_, _, nets) = read_closed_sheet((path.clone(), 1));
+        assert_eq!(nets.read, ClosedSheetRead::Absent);
+        assert!(is_polled(&nets));
+        let held = vec![(path.clone(), nets.stamp)];
+        assert!(changed_files(held.clone()).is_empty(), "still absent");
+        std::fs::write(&path, "now here").expect("write");
+        assert_eq!(changed_files(held).len(), 1, "it appeared");
     }
 }

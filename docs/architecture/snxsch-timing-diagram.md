@@ -185,7 +185,14 @@ switch's checkout begins. During the checkout nothing is read and the poll
 does not tick; a read's or a stat's result that lands then is the app's
 own task, so it is held, not refused with "Not done", and a read started
 before the checkout is dropped when it lands (`TimingMsg::during_checkout`).
-A file that is not there gives no nets, as in ERC.
+A file that is not there gives no nets, as in ERC, and the poll sees it
+appear. The stat and the read go through the existing stamped reads, so
+the change adds no IO site to the IO census
+(`docs/architecture/io-census.md`): `sheet_sync::read_child` reads a sheet
+with its stamp, `library::closed_sheets::changed_since_read` stats the
+read ones. A sheet that does not read (or whose read panics) lands without
+a stamp and the poll leaves it out, since it would read as changed on every
+tick; a save, a reopen, a change of scope or a checkout reads it again.
 
 While a closed sheet is not read yet, or does not read, the scope is not
 the whole design (#3575 S4): a lane bound to a net no sheet read names
