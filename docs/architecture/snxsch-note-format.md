@@ -119,10 +119,12 @@ once, not a stopped compile (#3080).
 A stopped compile is cached like an error until the text changes. A busy
 refusal is not cached and the note is not marked as failing: the sheet asks
 again on the next update after a slot frees, and the editor on its next
-typing pause. Messages says once per note that it is not drawn yet, until it
-compiles or leaves the open sheets (#3275). The PDF export prints such a
-note as its source and says in Messages how many notes it printed that way;
-Print Preview does the same, in its own words, once per layout (#3275).
+typing pause. Messages says once for each note that it is not drawn yet, on
+its sheet with Show (#3275); it says so again only after the note's text
+changes, the note leaves the open sheets, or its text compiles and is
+refused again later. The PDF export prints such a note as its source and
+says in Messages how many notes it printed that way. Print Preview does the
+same once per layout, counting the notes on the pages drawn so far (#3275).
 
 The limit is on time only, not on memory: a stopped compile that keeps
 allocating keeps growing until its loop ends, as an unbounded compile did
