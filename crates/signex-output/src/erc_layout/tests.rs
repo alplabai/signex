@@ -1,0 +1,253 @@
+//! #3665: the layout ERC reads, measured on small sheets.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use signex_erc::LayoutText;
+use signex_types::schematic::{
+    Aabb, FillType, Graphic, HAlign, Label, LabelType, LibGraphic, LibSymbol, Point,
+    SchematicSheet, SheetFrameSettings, Symbol, TextProp, VAlign, body_bounds,
+};
+use uuid::Uuid;
+
+use super::{sheet_layout, sheet_layouts};
+use crate::context::BuiltinTemplates;
+use crate::template::{FrameSet, Template, TemplateId};
+
+fn assert_box(got: &Aabb, want: &Aabb, what: &str) {
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-4;
+    assert!(
+        close(got.min_x, want.min_x)
+            && close(got.min_y, want.min_y)
+            && close(got.max_x, want.max_x)
+            && close(got.max_y, want.max_y),
+        "{what}: {got:?} is not {want:?}"
+    );
+}
+
+/// An A4 landscape sheet naming `template`.
+fn a4(template: Option<&str>) -> SchematicSheet {
+    SchematicSheet {
+        paper_size: "A4".into(),
+        page_template: template.map(str::to_string),
+        ..SchematicSheet::default()
+    }
+}
+
+/// Width of `chars` glyphs of the bundled default face (Iosevka, monospace,
+/// half an em each) at cap height `size_mm`.
+fn iosevka_width(chars: usize, size_mm: f64) -> f64 {
+    let mm_per_em = f64::from(signex_types::font::mm_per_em(Some("Iosevka")));
+    chars as f64 * 0.5 * size_mm / mm_per_em
+}
+
+/// The line box a text of cap height `size_mm` is drawn in, in Iosevka.
+fn iosevka_line(size_mm: f64) -> f64 {
+    signex_types::font::line_box_mm(size_mm, Some("Iosevka"))
+}
+
+/// A part whose library body is the rectangle x -5..5, y -2..4 (Y up),
+/// placed at (100, 80).
+fn boxed_part() -> (LibSymbol, Symbol) {
+    let mut lib: LibSymbol =
+        serde_json::from_value(serde_json::json!({ "id": "T:Box" })).expect("lib symbol");
+    lib.graphics.push(LibGraphic {
+        unit: 0,
+        body_style: 1,
+        graphic: Graphic::Rectangle {
+            start: Point::new(-5.0, -2.0),
+            end: Point::new(5.0, 4.0),
+            width: 0.25,
+            fill: FillType::None,
+        },
+        authored_fill: None,
+    });
+    let sym = Symbol {
+        uuid: Uuid::from_u128(0x3665_0001),
+        lib_id: "T:Box".into(),
+        reference: "R1".into(),
+        value: "10k".into(),
+        position: Point::new(100.0, 80.0),
+        ..Symbol::default()
+    };
+    (lib, sym)
+}
+
+fn field(at: Point, hidden: bool) -> TextProp {
+    TextProp {
+        position: at,
+        rotation: 0.0,
+        font_size: 1.27,
+        font_family: None,
+        justify_h: HAlign::Left,
+        justify_v: VAlign::Bottom,
+        hidden,
+    }
+}
+
+#[test]
+fn a_symbol_body_is_its_library_body_where_it_is_placed() {
+    let (lib, sym) = boxed_part();
+    let orphan = Symbol {
+        uuid: Uuid::from_u128(0x3665_0002),
+        lib_id: "T:Nowhere".into(),
+        ..Symbol::default()
+    };
+    let mut sheet = a4(None);
+    sheet.lib_symbols.insert(lib.id.clone(), lib.clone());
+    sheet.symbols = vec![sym.clone(), orphan.clone()];
+
+    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+
+    let body = layout
+        .symbol_bodies
+        .get(&sym.uuid)
+        .expect("the part's body");
+    // Y flips onto the sheet: library y -2..4 is sheet y 76..82.
+    assert_box(body, &Aabb::new(95.0, 76.0, 105.0, 82.0), "body");
+    assert_eq!(Some(*body), body_bounds(&lib, &sym));
+    assert!(
+        !layout.symbol_bodies.contains_key(&orphan.uuid),
+        "a part with no library body has no body box"
+    );
+}
+
+#[test]
+fn a_label_box_takes_its_size_and_its_rotation() {
+    let flat = Label::with_id(
+        Uuid::from_u128(0x3665_0010),
+        "VCC",
+        Point::new(100.0, 50.0),
+        LabelType::Net,
+    );
+    let upright = Label {
+        font_size: 2.54,
+        rotation: 90.0,
+        ..Label::with_id(
+            Uuid::from_u128(0x3665_0011),
+            "VCC",
+            Point::new(150.0, 50.0),
+            LabelType::Net,
+        )
+    };
+    let mut sheet = a4(None);
+    sheet.labels = vec![flat.clone(), upright.clone()];
+
+    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+
+    // A net label's text starts at its anchor, its line box ending 0.15 mm
+    // above it.
+    let flat_box = layout.text_boxes[&(flat.uuid, LayoutText::Label)];
+    let (w, h) = (iosevka_width(3, 1.27), iosevka_line(1.27));
+    assert_box(
+        &flat_box,
+        &Aabb::new(100.0, 49.85 - h, 100.0 + w, 49.85),
+        "flat label",
+    );
+    // Twice the size, turned to read bottom to top: twice as long, running
+    // up the sheet from 0.15 mm left of the anchor.
+    let up_box = layout.text_boxes[&(upright.uuid, LayoutText::Label)];
+    let (w2, h2) = (iosevka_width(3, 2.54), iosevka_line(2.54));
+    assert!((w2 - 2.0 * w).abs() < 1e-9);
+    assert_box(
+        &up_box,
+        &Aabb::new(149.85 - h2, 50.0 - w2, 149.85, 50.0),
+        "upright label",
+    );
+}
+
+#[test]
+fn a_parts_visible_fields_have_text_boxes() {
+    let (lib, mut sym) = boxed_part();
+    sym.ref_text = Some(field(Point::new(100.0, 70.0), false));
+    sym.val_text = Some(field(Point::new(100.0, 90.0), true));
+    let mut sheet = a4(None);
+    sheet.lib_symbols.insert(lib.id.clone(), lib);
+    sheet.symbols = vec![sym.clone()];
+
+    let layout = sheet_layout(&sheet, &BuiltinTemplates);
+
+    let reference = layout.text_boxes[&(sym.uuid, LayoutText::Reference)];
+    let (w, h) = (iosevka_width(2, 1.27), iosevka_line(1.27));
+    assert_box(
+        &reference,
+        &Aabb::new(100.0, 70.0 - h, 100.0 + w, 70.0),
+        "reference",
+    );
+    assert!(
+        !layout
+            .text_boxes
+            .contains_key(&(sym.uuid, LayoutText::Value)),
+        "a hidden value draws no text"
+    );
+}
+
+#[test]
+fn a_built_in_template_gives_the_border_and_title_block_it_draws() {
+    let layout = sheet_layout(&a4(Some("iso_a4_landscape")), &BuiltinTemplates);
+
+    // A 10 mm margin, and the 110 x 28 mm standard block in the drawing
+    // area's bottom-right corner.
+    assert_eq!(
+        layout.inner_border,
+        Some(Aabb::new(10.0, 10.0, 287.0, 200.0))
+    );
+    assert_eq!(
+        layout.title_block,
+        Some(Aabb::new(177.0, 172.0, 287.0, 200.0))
+    );
+}
+
+/// Maintainer decision (#3665): a sheet that names no template is not
+/// checked against a frame, though it draws the standard one.
+#[test]
+fn a_sheet_that_names_no_template_has_no_border_or_title_block() {
+    let layout = sheet_layout(&a4(None), &BuiltinTemplates);
+
+    assert_eq!(layout.inner_border, None);
+    assert_eq!(layout.title_block, None);
+}
+
+#[test]
+fn the_sheets_frame_settings_turn_the_border_and_title_block_off() {
+    let mut no_border = a4(Some("iso_a4_landscape"));
+    no_border.frame = SheetFrameSettings {
+        show_border: false,
+        ..SheetFrameSettings::default()
+    };
+    let mut no_block = a4(Some("iso_a4_landscape"));
+    no_block.frame = SheetFrameSettings {
+        show_title_block: false,
+        ..SheetFrameSettings::default()
+    };
+
+    let without_border = sheet_layout(&no_border, &BuiltinTemplates);
+    let without_block = sheet_layout(&no_block, &BuiltinTemplates);
+
+    assert_eq!(without_border.inner_border, None);
+    assert!(without_border.title_block.is_some());
+    assert!(without_block.inner_border.is_some());
+    assert_eq!(without_block.title_block, None);
+}
+
+#[test]
+fn a_user_template_sets_the_margin_for_every_sheet_by_path() {
+    let mut wide = Template::standard();
+    wide.id = TemplateId::from("acme_wide");
+    wide.frame.border_margin_mm = 40.0;
+    let mut frames = FrameSet::default();
+    frames.add(wide).expect("a new id");
+    let sheets = HashMap::from([
+        (PathBuf::from("/p/a.snxsch"), a4(Some("acme_wide"))),
+        (PathBuf::from("/p/b.snxsch"), a4(None)),
+    ]);
+
+    let layouts = sheet_layouts(&sheets, &frames);
+
+    assert_eq!(layouts.len(), 2);
+    assert_eq!(
+        layouts[&PathBuf::from("/p/a.snxsch")].inner_border,
+        Some(Aabb::new(40.0, 40.0, 257.0, 170.0))
+    );
+    assert_eq!(layouts[&PathBuf::from("/p/b.snxsch")].inner_border, None);
+}
