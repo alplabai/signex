@@ -392,6 +392,7 @@ fn notebook_during_checkout(message: &crate::app::NotebookMsg) -> DuringCheckout
     match message {
         M::Read { .. }
         | M::Compiled { .. }
+        | M::OverdueCompileEnded { .. }
         | M::PageDrawn { .. }
         | M::Saved { .. }
         | M::ImportRead { .. }

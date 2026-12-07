@@ -92,6 +92,9 @@ pub struct CompileState {
     pub running: Option<u64>,
     /// An edit landed while a compile ran: compile again when it lands.
     pub owed: bool,
+    /// The thread of the last compile stopped at its limit: no compile
+    /// starts while it still runs (#3080).
+    pub overdue: Option<OverdueCompile>,
     /// The newest compile, which may have failed.
     pub last: Option<Arc<CompileOutcome>>,
     /// The newest compile that gave pages.
@@ -108,6 +111,13 @@ impl CompileState {
         self.last
             .as_ref()
             .is_some_and(|outcome| !outcome.status.compiled)
+    }
+
+    /// True while a compile stopped at its limit still runs on its thread.
+    pub fn overdue_running(&self) -> bool {
+        self.overdue
+            .as_ref()
+            .is_some_and(OverdueCompile::is_running)
     }
 
     /// What the margin lane shows: of the newest compile.
@@ -308,7 +318,9 @@ impl Signex {
         let Some(text) = &tab.text else {
             return Task::none();
         };
-        if tab.compile.running.is_some() {
+        // A compile stopped at its limit still spinning holds the next one
+        // too, so edits do not pile up threads (#3080).
+        if tab.compile.running.is_some() || tab.compile.overdue_running() {
             tab.compile.owed = true;
             return Task::none();
         }
@@ -358,7 +370,8 @@ impl Signex {
     /// the compile an edit owed meanwhile. A compile that is not the one
     /// running (the tab was reopened, or a later one started) is dropped.
     /// A compile of the text as it is now writes the Issue of a failing
-    /// Measurement (`failing.rs`, #3097).
+    /// Measurement (`failing.rs`, #3097). A compile stopped at its limit
+    /// whose thread still runs is waited for off the UI thread (#3080).
     pub(super) fn notebook_compiled(
         &mut self,
         id: ProjectId,
@@ -370,11 +383,33 @@ impl Signex {
         if tab.compile.running != Some(outcome.generation) {
             return Task::none();
         }
+        let overdue = (outcome.overdue.clone()).filter(OverdueCompile::is_running);
         land(tab, outcome);
-        if tab.compile.owed {
+        let next = if tab.compile.owed {
+            self.request_notebook_compile(id)
+        } else {
+            self.open_failing_measurements_in_tab(id)
+        };
+        match overdue {
+            Some(thread) => Task::batch([overdue_compile_ended(id, thread), next]),
+            None => next,
+        }
+    }
+
+    /// The thread of a compile stopped at its limit ended: run the compile
+    /// an edit owed meanwhile (#3080).
+    pub(super) fn notebook_overdue_compile_ended(&mut self, id: ProjectId) -> Task<Message> {
+        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        if tab.compile.overdue_running() {
+            return Task::none();
+        }
+        tab.compile.overdue = None;
+        if tab.compile.owed && tab.compile.running.is_none() {
             return self.request_notebook_compile(id);
         }
-        self.open_failing_measurements_in_tab(id)
+        Task::none()
     }
 
     /// Draw page `page` of the last good compile for the preview.
@@ -461,10 +496,23 @@ pub(super) async fn run_compile(
     }
 }
 
+/// Wait off the UI thread for `thread`, a compile stopped at its limit, to
+/// end, then say so (#3080).
+fn overdue_compile_ended(id: ProjectId, thread: OverdueCompile) -> Task<Message> {
+    Task::perform(
+        async move { tokio::task::spawn_blocking(move || thread.wait()).await },
+        move |_ended| Message::from(NotebookMsg::OverdueCompileEnded { project_id: id }),
+    )
+}
+
 /// Keep `outcome` on `tab`: always as the newest compile, and as the last
-/// good one when it gave pages.
+/// good one when it gave pages. A compile stopped at its limit is kept
+/// with its thread, which holds the next compile while it runs (#3080).
 pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
     tab.compile.running = None;
+    if let Some(thread) = &outcome.overdue {
+        tab.compile.overdue = Some(thread.clone());
+    }
     // A worker that died drew nothing: the cache it took stays the tab's.
     if let Some(cache) = &outcome.timing.cache {
         tab.timing.cache = cache.clone();

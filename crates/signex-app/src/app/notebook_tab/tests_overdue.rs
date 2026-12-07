@@ -57,6 +57,28 @@ fn no_compile_starts_while_a_stopped_compiles_thread_still_runs() {
 }
 
 #[test]
+fn the_owed_compile_runs_when_the_stopped_compiles_thread_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
+    let (overdue, thread_end) = OverdueCompile::watch();
+    let (generation, landed) = land_stopped(&mut app, id, overdue);
+    let _edited = edit(&mut app, id, 'y');
+    assert!(app.ui_state.notebook_tabs[&id].compile.owed);
+    drop(thread_end);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, landed)
+        .expect("the task settles");
+    let compile = &app.ui_state.notebook_tabs[&id].compile;
+    assert!(compile.running.is_none(), "the owed compile ran and landed");
+    assert!(!compile.owed);
+    assert!(compile.overdue.is_none(), "the ended thread is let go");
+    assert!(
+        (compile.last.as_ref()).is_some_and(|last| last.generation > generation),
+        "the newest compile is of the edit"
+    );
+}
+
+#[test]
 fn a_stopped_compile_whose_thread_ended_does_not_hold_the_next() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);
