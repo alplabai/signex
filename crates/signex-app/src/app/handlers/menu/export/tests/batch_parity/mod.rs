@@ -91,7 +91,7 @@ fn workbook_parts(bytes: &[u8]) -> Vec<(String, String)> {
     let mut parts = Vec::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).expect("a workbook part");
-        let name = entry.name().to_string();
+        let name = entry.name().expect("a part name").into_owned();
         let mut raw = Vec::new();
         entry.read_to_end(&mut raw).expect("the part reads");
         let mut text = String::from_utf8_lossy(&raw).into_owned();
