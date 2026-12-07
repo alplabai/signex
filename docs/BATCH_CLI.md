@@ -276,8 +276,9 @@ size an Export Job reads, and never written: the run keeps no history record.
   component height or a body clearance) cannot be run without the 3D models,
   so it refuses the run, exit 1, nothing written, naming each rule: `DRC rule
   '<name>' measures part bodies; signex-batch does not read 3D models yet, and
-  a follow-up will add it`. A DRC that cannot start is the app's
-  `DRC: the check could not run: ...` error.
+  a follow-up will add it`. With Validate off, DRC does not run, so body rules
+  are not checked and the outputs are written. A DRC that cannot start is the
+  app's `DRC: the check could not run: ...` error.
 - **Package.** The files go into the job's folder (the profile's `folder`
   when it has one), or `--out DIR`, below the project folder; into a release
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
@@ -350,9 +351,10 @@ times.
   has none, as the app's job BOM has none.
 - **BOM board exclusions.** A part the board leaves out of the BOM (for
   example a mechanical footprint) is read from the board file the project
-  declares, as the app reads it from the open board. The app leaves every part
-  in when the board is not open; `outjob` ends with exit 2 when the declared
-  board cannot be read.
+  declares, as the app reads it from the open board. A known difference (to
+  confirm): the app's job leaves every part in when the board is not open in
+  a tab, while `outjob` always reads the saved board and applies its
+  exclusions, and ends with exit 2 when the declared board cannot be read.
 - **ERC rules.** The project's stored rules, else the built-in defaults, never
   this machine's preferences (see `erc` above).
 - **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
