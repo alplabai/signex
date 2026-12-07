@@ -85,14 +85,52 @@ Diameter and Drill are greyed with a "from type" tag until Override is on.
 A via whose diameter or drill already differs from its type shows Override
 on, its own values in bold with a reset arrow each; a reset arrow puts one
 back, and Override off puts both back in one undo step. A small
-illustration shows the via on the chosen layer and a cross-section of L1
-(Top) to Ln (Bottom); Protection names its IPC-4761 type on a chip in its
-header and keeps Tented Top and Bottom editable per via. The closed Via
+illustration shows the via on the chosen layer, headed by its drill pair
+and protection type, and the side view below it draws L1 (Top) to Ln
+(Bottom) (see "Placed via and pad side view"); Protection names its
+IPC-4761 type on a chip in its header and keeps Tented Top and Bottom
+editable per via. The closed Via
 Type field shows the type's span glyph (the copper layers, with a bar over
 the ones it spans), its name and diameter / drill; Position, Diameter,
 Drill and Finished Hole read in mm. A microvia type lists Stacked / Staggered
 greyed under "Not stored yet". The form of the via about to be placed keeps
 Diameter and Drill editable.
+
+### Placed via and pad side view {#side-view}
+
+Via Stack, and a plated through-hole pad's Pad Stack, draw the side view on
+the board's stack (#3618, mockup row 96b): the copper rows named by their
+place, L1 to Ln (#2569), the dielectric between them as the stack sets it,
+and the drilled span. It is the routing page's side view
+(`kit::via_section`, #3497), fed by a placed item: a ring that Tools ▸
+Remove Unused Pad Shapes took off (#3499) is a bare row, with no pad, the
+plated barrel running through, the row name kept and a muted "ring
+removed" caption. Only the effective rings count (`Via::effective_rings`,
+`Pad::effective_rings`): a stale token, for a layer the via does not span
+or the stack does not have, or an outer layer of a pad, draws no bare row.
+A blind or buried via draws the rows of its span only. Each outer face
+carries the via's protection as the panel's earlier cross-section drew it
+(`kit::SectionProtection`): the solder mask, closed over a tented face and
+opened round the ring (or the hole's edge) by the face's expansion, or by a
+nominal opening while the rule decides; a faint closed mask on a face the
+via does not reach; the fill through the hole (a conductive fill in the
+copper colour), a plug on its side, and a copper cap on each reached face
+of a filled, capped via. A through-hole pad's mask opens on both faces by
+its own expansion. The routing page's side view draws the via style's protection
+the same way. Under the drawing
+a caption counts and names the removed rings ("1 ring removed (L2).
+Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not
+drill every row, names the rows outside its span ("L3 and L4 are outside
+the span."). The view is read-only (Caner, 2026-12-06): Tools ▸ Restore
+Pad Shapes puts a ring back. A selection of several vias or pads shows it
+only when they agree on everything it draws: kind, span, removed rings,
+protection and each face's mask expansion (a via's opening from the hole
+edge too; a pad's solder mask expansion). Otherwise it is left out
+entirely and the fields show their mixed values (mockup row 96b). A pad's top view then stands
+alone, as the side view is drawn by the kit; a surface pad keeps its own
+small side view. The facts are built in
+`app/handlers/pcb_primitive/side_view.rs`, the view in
+`panels/pcb_primitive_properties/side_view.rs`.
 
 ## Track
 
@@ -1087,7 +1125,7 @@ the active layer, whichever layer it is, copper included (Caner,
 Dimensions layer"). A dimension on copper is a drawing only: the copper
 list, ratsnest, design rule check and the Gerber, drill and IPC-356 outputs
 do not read dimensions on any layer, so it is drawn by the board renderer
-but never fabricated. The model is `signex_types::pcb_dimension::LinearDimension`, kept in
+but never fabricated. The model is `signex_types::pcb_dimension::BoardDimension`, kept in
 `PcbBoard::free.dimensions`: two extension lines, the dimension line, an
 arrow at each end and the value (`value_text`, to `precision` decimals, at
 most 6), drawn by the board renderer and picked by its strokes and the box
@@ -1130,9 +1168,11 @@ last. Each kind takes the dimension look settings below.
   each other add nothing and say so.
 - **Radial** (`place_board_dimension_radial`): one click on or within 1 mm
   of the edge of an arc or circle (`draw::RADIAL_PICK_REACH_MM`): a free
-  arc, copper or not, or a board drawing that is an arc or a full circle;
-  the nearest edge wins. The dimension is a leader from the centre toward
-  the click with one arrow on the circle and no extension lines; the value
+  arc, copper or not, a board drawing that is an arc or a full circle, or
+  a round pad or round drill hole (#3611, see "Dimensions on pads and
+  holes" below); the nearest edge wins. The dimension is a leader from the
+  centre toward the click with one arrow on the circle and no extension
+  lines; the value
   reads `R` before the radius (after any prefix). A click on no arc or
   circle adds nothing and says so. Start is the centre and End the leader's
   point on the circle. The Dimension panel's illustration draws it as the
@@ -1144,7 +1184,7 @@ Datum, Leader, Center Mark (`DimensionKind::ALL`), each its own command
 `_leader`, `_center_mark`, no default keys). Their file keys are
 `snxpcb/1.20` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and they draw
 through `signex_types::pcb_dimension_drawing*`. What each measures
-(`signex_types::pcb_dimension_value`, `LinearDimension::value`) and draws:
+(`signex_types::pcb_dimension_value`, `BoardDimension::value`) and draws:
 
 - **Diameter**: twice the distance from Start (the centre) to End (a point
   on the circle); the value reads `⌀` before the number (after any prefix).
@@ -1200,6 +1240,39 @@ both back. While the arc or circle is dragged, the drag preview draws the
 dimension following it. A radial dimension moved on its own goes back onto
 its circle; one whose arc or circle is deleted stays where it is.
 
+#### Dimensions on pads and holes {#dimension-pads}
+
+Radial, Diameter and Center Mark also measure a pad (#3611), on a part or
+a free pad (`dimension_refit::board_circles`):
+
+- **What offers a circle.** A pad's rim when its copper is drawn as a disc
+  (`pcb_geom::pad_shape`: a round pad, or an oval as wide as it is long),
+  radius half its size; its drill hole when the hole is round
+  (`pcb_geom::pad_hole_shape`), radius half the drill. A rectangle, a
+  round-rect, a trapezoid, a custom pad and an oval longer than it is wide
+  offer no rim; a slot (an exact slotted drill, or an older `oval` drill in
+  an oval pad) offers no hole. A click there adds nothing, and the note
+  names arcs, circles, round pads and round holes. Vias are not measured.
+- **Which wins.** Inside a round through pad the rim and the hole compete:
+  the nearer edge wins, and on a tie the drill hole wins, the finished hole
+  (#2587). The tie rule holds between any hole and any other circle
+  (`dimension_refit::circle_near`). To confirm by Caner (DECISIONS
+  2026-12-06).
+- **What `measures` names.** The rim by the pad's uuid; the hole by an id
+  derived from the pad's uuid (`dimension_refit::pad_hole_id`), never
+  stored on the pad. Pad uuids are unique on a board (one id space with
+  every board item, checked on every add and repaired on load), so the
+  pair needs no footprint id and the `.snxpcb` row is the one it was: no
+  format change. To confirm by Caner (DECISIONS 2026-12-06).
+- **Following.** The refit above finds the pad wherever it now is: a part
+  moved, turned or flipped, a free pad moved or resized, each in the
+  edit's own undo step; a locked dimension stays. A part swapped for
+  another footprint, or given another library footprint by Update PCB,
+  gets new pad ids (`eco::remint_pads_and_cutouts`), so its dimensions
+  stay where they are, as for a deleted circle. Pasted
+  with its part or free pad, a dimension measures the pasted pad's rim or
+  hole.
+
 #### Placing the #2906 kinds {#dimension-kinds-placing}
 
 Each placement is one undo step and starts from the dimension settings
@@ -1209,7 +1282,7 @@ set in the tool's form. The clicks
 `signex_engine::pcb::draw_dimension_kinds`):
 
 - **Diameter** and **Center Mark**: one click on or within 1 mm of an arc
-  or circle, as Radial. Start is the centre, End the point on the circle
+  or circle (a round pad or round hole included), as Radial. Start is the centre, End the point on the circle
   toward the click. A click on none adds nothing and says so.
 - **Angular**: a click on the first straight edge, one on the second, then
   one for the arc. An edge is a track or a drawn line (a board-edge line is
@@ -1478,7 +1551,9 @@ older board reads and re-saves byte-identical; an older reader skips the
 keys (and drops them if it saves).
 The kind (#2507) follows the same rule: `kind` (`horizontal`, `vertical`,
 `radial`) is written only for a kind other than aligned, and a radial row
-also writes `measures`, the uuid of its arc or circle; a row without
+also writes `measures`, the uuid of its arc or circle (of a pad, or the
+id derived for its drill hole, #3611, see "Dimensions on pads and
+holes"); a row without
 `kind` reads as aligned.
 `signex_types::format::board_uses_dimension_style` says whether a save
 writes any of these keys; only such a board (or one with a pour cutout or
@@ -1718,7 +1793,8 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
 - **Free pads** keep their number, as the Pad tool gives every pad the same
   number until it is changed.
 - **Radial dimensions** follow the arc or circle they measure. Pasted with
-  it, a radial dimension measures the pasted copy; pasted without it, it
+  it, a radial dimension measures the pasted copy (a pad's rim or hole
+  with the pasted part or free pad, #3611); pasted without it, it
   measures nothing and stays where it was pasted.
 - **One undo step.** A paste is one `AddItems`; Cut is a copy and one
   delete, so a cut and a paste move the objects in two steps.

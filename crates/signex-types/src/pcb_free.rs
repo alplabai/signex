@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::pcb::{ComponentAttributes, Footprint, Pad, Point};
 use crate::pcb_arc::TrackArc;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 
 /// The free arcs, pads and dimensions of a board.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -27,7 +27,7 @@ pub struct FreePrimitives {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pads: Vec<Pad>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub dimensions: Vec<LinearDimension>,
+    pub dimensions: Vec<BoardDimension>,
 }
 
 impl FreePrimitives {

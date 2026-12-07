@@ -12,7 +12,7 @@ use crate::format::tests::empty_board;
 use crate::format_version::FormatVersion;
 use crate::pcb::{BoardGraphic, BoardText, PcbBoard, Point, Zone};
 use crate::pcb_arc::TrackArc;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 
 /// A board with one pour, string, drawing, arc and dimension, all unlocked.
 fn board() -> PcbBoard {
@@ -47,7 +47,7 @@ fn board() -> PcbBoard {
         locked: false,
         end_cap: Default::default(),
     });
-    board.free.dimensions.push(LinearDimension::new(
+    board.free.dimensions.push(BoardDimension::new(
         Uuid::from_u128(0x601),
         Point::new(0.0, 20.0),
         Point::new(10.0, 20.0),

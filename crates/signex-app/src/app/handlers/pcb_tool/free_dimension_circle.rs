@@ -1,6 +1,7 @@
 //! The Dimension tools that sit on an arc or circle: Radial (#2507),
-//! Diameter and Center Mark (#2906). One click on the arc or circle places
-//! the dimension, its leader from the centre toward the click, as one undo
+//! Diameter and Center Mark (#2906). One click on the arc or circle (a
+//! round pad's rim or its round drill hole too, #3611) places the
+//! dimension, its leader from the centre toward the click, as one undo
 //! step; it then follows the circle as it moves
 //! (`signex_engine::pcb::dimension_refit`).
 

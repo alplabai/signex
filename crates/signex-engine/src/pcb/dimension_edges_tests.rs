@@ -43,7 +43,7 @@ fn nearly_parallel_edges_meet_nowhere() {
 
     let up = line(2, p(0.0, 0.0), p(0.0, 10.0));
     let (vertex, start, end) = angular_points(&across, &up, p(3.0, 4.0)).unwrap();
-    let mut d = LinearDimension::new(Uuid::from_u128(9), start, end, 5.0);
+    let mut d = BoardDimension::new(Uuid::from_u128(9), start, end, 5.0);
     d.set_kind(DimensionKind::Angular);
     d.vertex = Some(vertex);
     assert_eq!(
@@ -87,7 +87,7 @@ fn an_angular_dimension_follows_its_edges_keeping_radius_and_side() {
     let across = line(1, p(0.0, 0.0), p(10.0, 0.0));
     let up = line(2, p(0.0, 0.0), p(0.0, 10.0));
     let (vertex, start, end) = angular_points(&across, &up, p(-3.0, 4.0)).unwrap();
-    let mut d = LinearDimension::new(Uuid::from_u128(9), start, end, 0.0);
+    let mut d = BoardDimension::new(Uuid::from_u128(9), start, end, 0.0);
     d.set_kind(DimensionKind::Angular);
     d.vertex = Some(vertex);
     assert_eq!(refit_angular(&d, &across, &up), None, "on its edges");

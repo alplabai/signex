@@ -2,7 +2,7 @@
 //! that run through a list of points. See docs/PCB_TOOLS.md, "Dimension
 //! kinds".
 
-use crate::pcb_dimension::{DimensionDrawing, LinearDimension};
+use crate::pcb_dimension::{BoardDimension, DimensionDrawing};
 use crate::pcb_dimension_drawing::{
     Sketch, quarter_turn, reversed, shift, side_of, unit_toward, upright_along,
 };
@@ -16,7 +16,7 @@ pub const BASELINE_STEP_HEIGHTS: f64 = 2.0;
 /// How long a datum's tick is, in text heights.
 pub const DATUM_TICK_HEIGHTS: f64 = 1.0;
 
-impl LinearDimension {
+impl BoardDimension {
     /// A baseline dimension: one dimension line per measured point (`end`,
     /// then `points`), each from the base at `start` along `start` to
     /// `end`, the first `offset` off them and each further one

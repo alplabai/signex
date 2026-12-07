@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::schematic::Point;
 
 /// How far, in mm, a radial dimension's centre or radius may sit off its
@@ -70,7 +70,7 @@ impl DimensionKind {
     /// The direction from `start` to `end` the value is measured along, a
     /// unit vector, and the measured length; `None` when the length is
     /// zero or not a number, and for a kind whose value is not one length
-    /// from `start` to `end` (`LinearDimension::value` has every kind's).
+    /// from `start` to `end` (`BoardDimension::value` has every kind's).
     pub fn measure(self, start: Point, end: Point) -> Option<(Point, f64)> {
         let (dx, dy) = (end.x - start.x, end.y - start.y);
         let (along, length) = match self {
@@ -107,7 +107,9 @@ fn sign(v: f64) -> f64 {
 /// An arc or circle on the board a radial dimension can measure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasuredCircle {
-    /// The free arc's or the board drawing's uuid.
+    /// The free arc's or the board drawing's uuid; a round pad's for its
+    /// rim, or the id derived from it for its drill hole
+    /// (`signex_engine::pcb::dimension_refit::pad_hole_id`, #3611).
     pub uuid: Uuid,
     pub centre: Point,
     pub radius: f64,
@@ -136,16 +138,16 @@ impl MeasuredCircle {
     }
 }
 
-impl LinearDimension {
+impl BoardDimension {
     /// A radial dimension measuring `circle`, its leader from the centre
-    /// toward `toward`, otherwise as [`LinearDimension::new`] makes one.
+    /// toward `toward`, otherwise as [`BoardDimension::new`] makes one.
     pub fn radial(id: Uuid, circle: &MeasuredCircle, toward: Point) -> Self {
         Self::on_circle(DimensionKind::Radial, id, circle, toward)
     }
 
     /// A dimension of `kind` (radial, diameter or centre mark, #2906)
     /// measuring `circle`, from its centre toward `toward`, otherwise as
-    /// [`LinearDimension::new`] makes one.
+    /// [`BoardDimension::new`] makes one.
     pub fn on_circle(
         kind: DimensionKind,
         id: Uuid,
@@ -162,7 +164,7 @@ impl LinearDimension {
     /// leader keeping its direction; `None` for another kind (one this
     /// build does not know included) or a dimension already on it (within
     /// [`RADIAL_FIT_TOLERANCE_MM`]).
-    pub fn refit_to(&self, circle: &MeasuredCircle) -> Option<LinearDimension> {
+    pub fn refit_to(&self, circle: &MeasuredCircle) -> Option<BoardDimension> {
         if !self
             .effective_kind()
             .is_some_and(DimensionKind::measures_circle)

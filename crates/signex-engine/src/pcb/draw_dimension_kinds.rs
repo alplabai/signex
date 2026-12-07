@@ -6,7 +6,7 @@
 
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
@@ -45,12 +45,12 @@ pub fn new_circle_dimension(
     id: Uuid,
     at: Point,
     layer: PcbLayer,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     if !kind.measures_circle() {
         return None;
     }
     let circle = circle_near(board, at, RADIAL_PICK_REACH_MM)?;
-    let mut dimension = LinearDimension::on_circle(kind, id, &circle, at);
+    let mut dimension = BoardDimension::on_circle(kind, id, &circle, at);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
 }
@@ -85,14 +85,14 @@ pub fn new_angular_dimension(
     id: Uuid,
     (first_at, second_at, toward): (Point, Point, Point),
     layer: PcbLayer,
-) -> Result<LinearDimension, AngularRefusal> {
+) -> Result<BoardDimension, AngularRefusal> {
     let (first, second) = angular_edges(board, first_at, second_at)?;
     let (vertex, start, end) =
         angular_points(&first, &second, toward).ok_or(AngularRefusal::NoArc)?;
     // The arc's radius is the offset (the drawing reads `|offset|`): the
     // arc click's distance from the vertex, which `start` and `end` lie at.
     let radius = distance(vertex, toward);
-    let mut dimension = LinearDimension::new(id, start, end, radius);
+    let mut dimension = BoardDimension::new(id, start, end, radius);
     dimension.set_kind(DimensionKind::Angular);
     dimension.measures = Some(first.uuid);
     dimension.measures_2 = Some(second.uuid);
@@ -120,13 +120,13 @@ pub fn new_listed_dimension(
     id: Uuid,
     clicks: &[Point],
     layer: PcbLayer,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     let (&first, rest) = clicks.split_first()?;
     let mut dimension = match kind {
         DimensionKind::Baseline => {
             let (&end, further) = rest.split_first()?;
             DimensionKind::Aligned.measure(first, end)?;
-            let mut dimension = LinearDimension::new(id, first, end, 0.0);
+            let mut dimension = BoardDimension::new(id, first, end, 0.0);
             dimension.points = further.to_vec();
             dimension
         }
@@ -138,7 +138,7 @@ pub fn new_listed_dimension(
             if distance(first, far) <= 0.0 {
                 return None;
             }
-            let mut dimension = LinearDimension::new(id, first, far, 0.0);
+            let mut dimension = BoardDimension::new(id, first, far, 0.0);
             dimension.origin = Some(first);
             dimension.points = rest.to_vec();
             dimension
@@ -148,7 +148,7 @@ pub fn new_listed_dimension(
             if distance(first, spot) <= 0.0 {
                 return None;
             }
-            let mut dimension = LinearDimension::new(id, first, spot, 0.0);
+            let mut dimension = BoardDimension::new(id, first, spot, 0.0);
             dimension.points = elbows.to_vec();
             dimension
         }
@@ -168,7 +168,7 @@ pub fn new_listed_dimension(
 /// `dimension` (a leader) pointing at the object of `board` under its tip,
 /// within [`LEADER_PICK_REACH_MM`], which it then follows; at none when
 /// nothing is there.
-pub fn with_leader_object(board: &PcbBoard, mut dimension: LinearDimension) -> LinearDimension {
+pub fn with_leader_object(board: &PcbBoard, mut dimension: BoardDimension) -> BoardDimension {
     if dimension.effective_kind() == Some(DimensionKind::Leader) {
         dimension.measures = object_under(board, dimension.start, LEADER_PICK_REACH_MM);
     }

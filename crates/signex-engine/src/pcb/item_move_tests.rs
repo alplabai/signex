@@ -80,14 +80,14 @@ fn a_locked_item_refuses_the_whole_move() {
 /// vertex, the origin and every point, and keep what they measure.
 #[test]
 fn a_datum_and_an_angular_dimension_move_every_point() {
-    use signex_types::pcb_dimension::LinearDimension;
+    use signex_types::pcb_dimension::BoardDimension;
     use signex_types::pcb_dimension_kind::DimensionKind;
     use signex_types::pcb_dimension_value::DatumAxis;
 
-    let mut angular = LinearDimension::new(Uuid::from_u128(11), p(10.0, 0.0), p(0.0, 5.0), 0.0);
+    let mut angular = BoardDimension::new(Uuid::from_u128(11), p(10.0, 0.0), p(0.0, 5.0), 0.0);
     angular.set_kind(DimensionKind::Angular);
     angular.vertex = Some(p(0.0, 0.0));
-    let mut datum = LinearDimension::new(Uuid::from_u128(12), p(1.0, 1.0), p(1.0, 1.0), 0.0);
+    let mut datum = BoardDimension::new(Uuid::from_u128(12), p(1.0, 1.0), p(1.0, 1.0), 0.0);
     datum.set_kind(DimensionKind::Datum);
     datum.origin = Some(p(2.0, 2.0));
     datum.axis = Some(DatumAxis::Y);

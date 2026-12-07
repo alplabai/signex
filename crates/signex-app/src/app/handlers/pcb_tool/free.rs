@@ -21,7 +21,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::object_id::IdSource;
 use signex_types::pcb::{BoardText, Pad, PadNet, PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::pcb_layer::PcbLayer;
@@ -129,7 +129,7 @@ impl BoardToolDefaults {
         id: Uuid,
         points: (Point, Point, Point),
         layer: PcbLayer,
-    ) -> Option<LinearDimension> {
+    ) -> Option<BoardDimension> {
         let dimension = draw::new_kind_dimension(kind, id, points, layer)?;
         Some(self.styled_dimension(base, dimension))
     }
@@ -146,7 +146,7 @@ impl BoardToolDefaults {
         ids: &mut dyn IdSource,
         at: Point,
         layer: PcbLayer,
-    ) -> Option<LinearDimension> {
+    ) -> Option<BoardDimension> {
         let dimension = draw::new_circle_dimension(kind, board, ids.next_id(), at, layer)?;
         Some(self.styled_dimension(base, dimension))
     }
@@ -156,8 +156,8 @@ impl BoardToolDefaults {
     pub(super) fn styled_dimension(
         &self,
         base: &DimensionDefaults,
-        dimension: LinearDimension,
-    ) -> LinearDimension {
+        dimension: BoardDimension,
+    ) -> BoardDimension {
         let mut dimension = dimension.with_defaults(base);
         dimension.line_width = self.dimension_line_width_mm.unwrap_or(dimension.line_width);
         dimension.text_height = self
@@ -258,7 +258,7 @@ impl Signex {
     }
 
     /// Place `dimension` as one undo step named for its kind's tool.
-    pub(super) fn place_dimension(&mut self, kind: DimensionKind, dimension: LinearDimension) {
+    pub(super) fn place_dimension(&mut self, kind: DimensionKind, dimension: BoardDimension) {
         let tool = BoardPlaceTool::Dimension(kind);
         let name = t!(self.ui_state.i18n, tool.name()).into_string();
         let command = draw::place_item(BoardItem::Dimension(dimension));
@@ -336,7 +336,7 @@ impl Signex {
         board: &PcbBoard,
         clicks: &[Point],
         layer: PcbLayer,
-    ) -> Option<LinearDimension> {
+    ) -> Option<BoardDimension> {
         let defaults = &self.interaction_state.pcb_tool_defaults;
         let cursor = *clicks.last()?;
         match kind {
@@ -427,7 +427,7 @@ impl Signex {
     /// values; for a kind on a circle (radial #2507, diameter and centre
     /// mark #2906) the one on the arc or circle under the pointer when
     /// there is one.
-    pub(crate) fn next_board_dimension(&self) -> Option<LinearDimension> {
+    pub(crate) fn next_board_dimension(&self) -> Option<BoardDimension> {
         let at = self.board_tool_cursor();
         let layer = self.active_board_layer()?;
         let kind = self

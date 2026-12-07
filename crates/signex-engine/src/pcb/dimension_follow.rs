@@ -11,7 +11,7 @@
 
 use pcb_geom::{BoardIndex, ItemRef};
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::{DimensionKind, RADIAL_FIT_TOLERANCE_MM};
 use uuid::Uuid;
 
@@ -87,7 +87,7 @@ pub fn object_under(board: &PcbBoard, at: Point, reach: f64) -> Option<Uuid> {
 
 /// Whether `dimension` follows its object by the object's move; a kind
 /// this build does not know follows nothing.
-fn follows_by_move(dimension: &LinearDimension) -> bool {
+fn follows_by_move(dimension: &BoardDimension) -> bool {
     matches!(
         dimension.effective_kind(),
         Some(DimensionKind::Leader | DimensionKind::Baseline | DimensionKind::Datum)
@@ -126,10 +126,10 @@ pub fn follow_marks(board: &PcbBoard) -> Vec<FollowMark> {
 /// datum dimension whole. `None` when it is locked, the edit moved the
 /// dimension itself, or its object is gone or did not move.
 pub fn follow_object(
-    dimension: &LinearDimension,
+    dimension: &BoardDimension,
     mark: &FollowMark,
     board: &PcbBoard,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     if dimension.locked || !follows_by_move(dimension) || dimension.start != mark.start {
         return None;
     }

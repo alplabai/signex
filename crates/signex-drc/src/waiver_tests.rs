@@ -8,7 +8,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, FpGraphic, NetDef, PadType, PcbBoard, Point, Zone,
 };
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_options::DrcWaiver;
 use signex_types::pcb_sketch::{BoardSketch, PcbKeepout};
@@ -99,7 +99,7 @@ fn everything() -> PcbBoard {
     b.free
         .pads
         .push(pad(0x53, (7.0, 7.0), 2, PadType::Smd, "TopCopper"));
-    b.free.dimensions.push(LinearDimension::new(
+    b.free.dimensions.push(BoardDimension::new(
         id(0x54),
         Point::new(0.0, 0.0),
         Point::new(10.0, 0.0),

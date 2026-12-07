@@ -5,7 +5,7 @@
 
 use uuid::Uuid;
 
-use crate::pcb_dimension::{DimensionDrawing, LinearDimension};
+use crate::pcb_dimension::{BoardDimension, DimensionDrawing};
 use crate::pcb_dimension_drawing::ARC_STEP_DEG;
 use crate::pcb_dimension_drawing_chain::{BASELINE_STEP_HEIGHTS, DATUM_TICK_HEIGHTS};
 use crate::pcb_dimension_kind::DimensionKind;
@@ -33,8 +33,8 @@ fn assert_stroke(drawing: &DimensionDrawing, index: usize, a: Point, b: Point) {
 
 /// A dimension of `kind` with the default look and no arrows unless a test
 /// asks for them.
-fn kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> LinearDimension {
-    let mut d = LinearDimension::new(Uuid::from_u128(1), start, end, offset);
+fn kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> BoardDimension {
+    let mut d = BoardDimension::new(Uuid::from_u128(1), start, end, offset);
     d.set_kind(kind);
     d.text_height = 1.0;
     d.style = DimensionStyle::for_text_height(1.0, 0.1);
@@ -149,7 +149,7 @@ fn a_centre_mark_is_a_cross_a_fifth_of_the_radius_or_its_size() {
 }
 
 /// A right angle at the origin, its arc 5 mm out.
-fn right_angle() -> LinearDimension {
+fn right_angle() -> BoardDimension {
     let mut d = kind(DimensionKind::Angular, p(10.0, 0.0), p(0.0, 10.0), 5.0);
     d.vertex = Some(p(0.0, 0.0));
     d

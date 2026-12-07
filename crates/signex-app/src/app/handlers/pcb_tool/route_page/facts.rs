@@ -10,19 +10,17 @@ use signex_engine::pcb::draw::TrackStyle;
 use signex_engine::pcb::route::{PairNets, RouteMode, diff_pair_of, pair_name};
 use signex_engine::pcb::via_types::{ViaTypeDef, via_types};
 use signex_i18n::{I18n, t};
-use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::{PcbBoard, Via, ViaType};
 use signex_types::pcb_copper_order::CopperOrder;
-use signex_types::pcb_layer::{CopperLayer, PcbLayer};
-use signex_types::pcb_stack::{LayerStack, StackLayerKind, copper_at};
+use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use super::super::router::{rule_via, rule_width};
 use super::super::side_by_side::{BusAsk, bus_style, net_name};
 use super::RouteField;
 use crate::app::Signex;
-use crate::app::handlers::pcb_primitive::type_choice;
+use crate::app::handlers::pcb_primitive::{stack_section, type_choice};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::panels::route_page::{
     CornerStyle, FieldFacts, ModeChoice, RouteKeys, RoutePageFacts, RuleFacts, RuleKind,
@@ -289,61 +287,25 @@ pub(crate) fn section_facts(
     board: &PcbBoard,
     def: Option<&ViaTypeDef>,
 ) -> SectionFacts {
-    let stack = board
-        .stackup
-        .clone()
-        .unwrap_or_else(|| LayerStack::derived(&board.layers, board.thickness));
-    let rows: Vec<_> = stack.layers.iter().collect();
-    let copper_rows: Vec<usize> = rows
-        .iter()
+    let section = stack_section(board, def.map(|d| d.span));
+    let copper = section
+        .copper
+        .into_iter()
         .enumerate()
-        .filter(|(_, r)| r.kind.is_copper())
-        .map(|(i, _)| i)
+        .map(|(n, (layer, below))| (format!("L{}", n + 1), layer, below))
         .collect();
-    let count = copper_rows.len();
-    let copper = copper_rows
-        .iter()
-        .enumerate()
-        .map(|(n, &row)| {
-            let layer = parse_pcb_layer(&rows[row].layer)
-                .and_then(PcbLayer::copper)
-                .or_else(|| copper_at(n, count))
-                .unwrap_or(CopperLayer::Top);
-            let below: f64 = copper_rows
-                .get(n + 1)
-                .map(|&next| {
-                    rows[row + 1..next]
-                        .iter()
-                        .filter(|r| r.kind == StackLayerKind::Dielectric)
-                        .map(|r| r.thickness_mm)
-                        .sum()
-                })
-                .unwrap_or(0.0);
-            (format!("L{}", n + 1), layer, below)
-        })
-        .collect::<Vec<_>>();
-    let last = count.saturating_sub(1);
-    let span = def.map_or((0, last), |d| {
-        (
-            d.span.0.saturating_sub(1).min(last),
-            d.span.1.saturating_sub(1).min(last),
-        )
-    });
-    let depth_mm = match (copper_rows.get(span.0), copper_rows.get(span.1)) {
-        (Some(&a), Some(&b)) if b >= a => rows[a..=b].iter().map(|r| r.thickness_mm).sum(),
-        _ => 0.0,
-    };
     let style_name = match def {
         Some(d) => type_choice(i18n, d).name,
         None => String::new(),
     };
     SectionFacts {
         copper,
-        span,
+        span: section.span,
         is_micro: def.is_some_and(|d| d.kind == ViaType::Micro),
         style_name,
-        depth_mm,
-        stack_mm: stack.total_thickness_mm(),
+        depth_mm: section.depth_mm,
+        stack_mm: section.stack_mm,
+        protection: def.map(|d| d.protection),
     }
 }
 

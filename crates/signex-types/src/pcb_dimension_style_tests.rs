@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::pcb_dimension::{EXTENSION_STROKES, LinearDimension};
+use crate::pcb_dimension::{BoardDimension, EXTENSION_STROKES};
 use crate::schematic::Point;
 
 fn p(x: f64, y: f64) -> Point {
@@ -16,8 +16,8 @@ fn close(a: Point, b: Point) -> bool {
 }
 
 /// A 10 mm dimension standing 2 mm above its points.
-fn dimension() -> LinearDimension {
-    LinearDimension::new(Uuid::from_u128(1), p(0.0, 0.0), p(10.0, 0.0), 2.0)
+fn dimension() -> BoardDimension {
+    BoardDimension::new(Uuid::from_u128(1), p(0.0, 0.0), p(10.0, 0.0), 2.0)
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn an_inline_value_wider_than_the_line_leaves_no_line() {
 
 #[test]
 fn manual_puts_the_value_at_its_point_in_the_dimensions_frame() {
-    let mut d = LinearDimension::new(Uuid::from_u128(1), p(0.0, 0.0), p(0.0, 10.0), 2.0);
+    let mut d = BoardDimension::new(Uuid::from_u128(1), p(0.0, 0.0), p(0.0, 10.0), 2.0);
     d.style.text_position = DimensionTextPosition::Manual;
     d.text_at = p(3.0, 1.0);
     let drawing = d.drawing().unwrap();
