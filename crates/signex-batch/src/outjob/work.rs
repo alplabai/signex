@@ -115,11 +115,8 @@ fn pages(
     output: &PlannedOutput,
     png: bool,
 ) -> Result<(Work, Vec<String>), String> {
-    if scope.ctx.sheets.is_empty() {
-        return Err(format!("{}: the project prints no sheet", output.name));
-    }
     let mut ctx = scope.ctx.clone();
-    let options = job_print_options(&mut ctx, &scope.project, &scope.frames, job.variant.clone());
+    let options = job_print_options(&mut ctx, &scope.project, &scope.frames, job.variant.clone())?;
     let work = match png {
         true => Work::Png {
             output: output.name.clone(),
@@ -140,8 +137,21 @@ fn pages(
     Ok((work, Vec::new()))
 }
 
+/// The options the app's job run starts a BOM with (`job_bom`): the variant
+/// and nothing else. No alternates, and `board_left_out` stays empty: the app
+/// reads it from the board, which this run does not read, so the parts the
+/// board leaves out are not applied yet (#3646). The price and lifecycle books
+/// are filled by the caller.
+pub(super) fn job_bom_options(variant: &str) -> BomOptions {
+    BomOptions {
+        active_variant: named_variant(variant),
+        ..BomOptions::default()
+    }
+}
+
 /// The BOM of the scope in the run's variant, its format picked by the file's
-/// extension, with the library columns the project's libraries give.
+/// extension, with the library columns the project's libraries give, in the
+/// options of [`job_bom_options`].
 fn bom(
     scope: &Scope,
     job: &Job,
@@ -149,11 +159,7 @@ fn bom(
     libraries: Option<&LibraryColumns>,
     built: &mut Built,
 ) -> Result<(Work, Vec<String>), String> {
-    let mut options = BomOptions {
-        active_variant: named_variant(&job.variant),
-        alternates: scope.project.data.bom_alternates.clone(),
-        ..BomOptions::default()
-    };
+    let mut options = job_bom_options(&job.variant);
     let no_names = std::collections::HashMap::new();
     let names = match libraries {
         Some(libraries) => {
@@ -254,4 +260,24 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
         }
     }
     Ok((made, warnings))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The app's job BOM (`job_bom`) sets the variant and nothing else of the
+    /// project's: no alternates and no parts the board leaves out.
+    #[test]
+    fn the_job_bom_has_the_variant_and_no_alternates_or_board_exclusions() {
+        let base = job_bom_options("Base");
+        assert_eq!(base.active_variant, None);
+        assert!(base.alternates.is_empty());
+        assert!(base.board_left_out.is_empty());
+
+        let lite = job_bom_options("Lite");
+        assert_eq!(lite.active_variant.as_deref(), Some("Lite"));
+        assert!(lite.alternates.is_empty());
+        assert!(lite.board_left_out.is_empty());
+    }
 }

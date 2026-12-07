@@ -19,6 +19,17 @@ use super::{DAY, Fixture};
 /// The folder relative paths resolve against, as a shell's would.
 const CWD: &str = "/work";
 
+/// Noon UTC on [`DAY`], in Unix seconds: the instant the CLI side's clock is
+/// pinned to.
+pub(super) fn noon() -> i64 {
+    let (year, month, day) = DAY;
+    chrono::Utc
+        .with_ymd_and_hms(year, month, day, 12, 0, 0)
+        .single()
+        .expect("noon is one instant")
+        .timestamp()
+}
+
 /// A file system in memory: the fixture's files, what a run writes, and a
 /// clock.
 pub(super) struct MemFiles {
@@ -28,9 +39,6 @@ pub(super) struct MemFiles {
     disk: PathBuf,
     /// Folders that are there with nothing in them.
     folders: RefCell<BTreeSet<PathBuf>>,
-    /// Links: a path at or below the first is the same place below the
-    /// second.
-    links: Vec<(PathBuf, PathBuf)>,
 }
 
 impl MemFiles {
@@ -43,17 +51,11 @@ impl MemFiles {
             .into_iter()
             .map(|(name, bytes)| (Path::new(Fixture::DIR).join(name), bytes.to_vec()))
             .collect();
-        let (year, month, day) = DAY;
-        let noon = chrono::Utc
-            .with_ymd_and_hms(year, month, day, 12, 0, 0)
-            .single()
-            .expect("noon is one instant");
         Self {
             files: RefCell::new(files),
-            now: noon.timestamp(),
+            now: noon(),
             disk: fixture.disk_dir(),
             folders: RefCell::new(BTreeSet::new()),
-            links: Vec::new(),
         }
     }
 
@@ -66,16 +68,6 @@ impl MemFiles {
         self.files
             .borrow_mut()
             .insert(PathBuf::from(path), bytes.to_vec());
-    }
-
-    /// An empty folder is there.
-    pub(super) fn put_folder(&self, path: &str) {
-        self.folders.borrow_mut().insert(PathBuf::from(path));
-    }
-
-    /// `from` is a link to `to`.
-    pub(super) fn put_link(&mut self, from: &str, to: &str) {
-        self.links.push((PathBuf::from(from), PathBuf::from(to)));
     }
 
     /// The bytes of the file at `path`, as a run wrote it.
@@ -97,22 +89,6 @@ impl MemFiles {
                 (!names.is_empty()).then(|| (names.join("/"), bytes.clone()))
             })
             .collect()
-    }
-
-    /// `path` with the links in it followed.
-    fn followed(&self, path: &Path) -> PathBuf {
-        let mut at = path.to_path_buf();
-        for _ in 0..8 {
-            let Some((from, to)) = self.links.iter().find(|(from, _)| at.starts_with(from)) else {
-                break;
-            };
-            let rest = at
-                .strip_prefix(from)
-                .map(Path::to_path_buf)
-                .unwrap_or_default();
-            at = to.join(rest);
-        }
-        at
     }
 
     /// Whether any file or folder is strictly below `dir`.
@@ -194,24 +170,21 @@ impl ProjectFiles for MemFiles {
         let plain = path
             .components()
             .all(|part| !matches!(part, Component::ParentDir | Component::CurDir));
-        plain.then(|| self.followed(path))
+        plain.then(|| path.to_path_buf())
     }
 
     fn has_entry(&self, path: &Path) -> bool {
-        let at = self.followed(path);
-        self.links.iter().any(|(from, _)| from == path)
-            || self.files.borrow().contains_key(&at)
-            || self.folders.borrow().contains(&at)
-            || self.has_below(&at)
+        self.files.borrow().contains_key(path)
+            || self.folders.borrow().contains(path)
+            || self.has_below(path)
     }
 
     fn is_folder(&self, path: &Path) -> bool {
-        let at = self.followed(path);
-        self.folders.borrow().contains(&at) || self.has_below(&at)
+        self.folders.borrow().contains(path) || self.has_below(path)
     }
 
     fn create_folder(&self, path: &Path) -> Result<(), FileError> {
-        self.folders.borrow_mut().insert(self.followed(path));
+        self.folders.borrow_mut().insert(path.to_path_buf());
         Ok(())
     }
 }

@@ -736,3 +736,6 @@ fn a_write_the_port_refuses_is_a_usage_error() {
     assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
     assert!(outcome.stdout.is_empty());
 }
+
+#[path = "partial_tests.rs"]
+mod partial;

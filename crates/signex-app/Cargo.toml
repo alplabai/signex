@@ -139,6 +139,10 @@ signex-app = { path = ".", features = ["__internal_tests"] }
 # scripts/check_arch_guard.sh exempts dev-dependencies, and signex-batch never
 # depends on signex-app.
 signex-batch = { path = "../signex-batch" }
+# The file-system adapter `signex-batch`'s `main.rs` fills its port from, so the
+# parity test runs the batch over a real folder (`batch_parity/package.rs`).
+# Dev-only: dev-dependencies need no line in scripts/io-census/adapter-users.txt.
+signex-io-fs.workspace = true
 wiremock = "0.6"
 signex-i18n = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.

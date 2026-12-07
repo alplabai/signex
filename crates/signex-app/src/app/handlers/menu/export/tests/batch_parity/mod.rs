@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use signex_batch::{BomFormat, NetlistFormat};
 
 mod cli;
+mod disk;
 mod erc;
 mod gui;
 mod job_image;

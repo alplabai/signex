@@ -24,6 +24,7 @@
 
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_output::context::apply_printed_variant;
+use signex_output::job::{JobPageInputs, job_pdf_options};
 use signex_output::pdf::MEDIUM_QUALITY_DPI;
 use signex_output::template::FrameSet;
 use signex_output::{
@@ -143,31 +144,25 @@ pub(crate) fn print_options(
 /// The palette, the resolution and the port cross references stay
 /// `PdfOptions`' own (the print palette, 96 dpi, none), and no placed image is
 /// read, as in the app's job (#3650), not as in the Export dialog.
+///
+/// The build is `signex_output::job::job_pdf_options`, the one the app's job
+/// run calls; `Err` is its reason for a scope with no page.
 pub(crate) fn job_print_options(
     ctx: &mut ExportContext,
     project: &Project,
     frames: &FrameSet,
     variant: String,
-) -> PdfOptions {
-    let mut options = job_defaults(ctx, project, frames);
-    options.variant = Some(variant);
-    apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-    options
+) -> Result<PdfOptions, String> {
+    let (printed, options) = job_pdf_options(ctx, page_inputs(ctx, project, frames), &variant)?;
+    *ctx = printed;
+    Ok(options)
 }
 
-/// What the app's Export Job run fills a print with: the first sheet's paper,
-/// the net class styles, the schematic defaults and the frame templates.
-fn job_defaults(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> PdfOptions {
-    let (size, orientation) = ctx
-        .sheets
-        .first()
-        .map(|sheet| sheet.schematic.sheet_size())
-        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
-    let (page_size, orientation) = PageSize::from_sheet_size(&size, orientation);
+/// What the batch resolves for a job's pages: the net class styles, the
+/// schematic defaults and the frame templates.
+fn page_inputs(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> JobPageInputs {
     let data = &project.data;
-    PdfOptions {
-        page_size,
-        orientation,
+    JobPageInputs {
         net_class_styles: ctx
             .netlist
             .as_ref()
@@ -179,6 +174,25 @@ fn job_defaults(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> Pd
                 .iter()
                 .map(|sheet| (sheet.path.as_path(), &sheet.schematic)),
         ),
+    }
+}
+
+/// What the Export dialog's print starts from: the first sheet's paper and
+/// [`page_inputs`].
+fn job_defaults(ctx: &ExportContext, project: &Project, frames: &FrameSet) -> PdfOptions {
+    let (size, orientation) = ctx
+        .sheets
+        .first()
+        .map(|sheet| sheet.schematic.sheet_size())
+        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
+    let (page_size, orientation) = PageSize::from_sheet_size(&size, orientation);
+    let inputs = page_inputs(ctx, project, frames);
+    PdfOptions {
+        page_size,
+        orientation,
+        net_class_styles: inputs.net_class_styles,
+        schematic_defaults: inputs.schematic_defaults,
+        sheet_templates: inputs.sheet_templates,
         ..PdfOptions::default()
     }
 }

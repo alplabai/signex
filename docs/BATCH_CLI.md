@@ -208,9 +208,12 @@ size an Export Job reads, and never written: the run keeps no history record.
   uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
   cross references, where `pdf` takes the default theme's palette, 300 dpi and
   the cross references the Export dialog sets. The job's `dpi` is the PNG's.
-  Job PDF/PNG follow the app job's options: placed images are not drawn yet
-  (no image file is read), and port cross references are left empty, like the
-  app job (#3650).
+  No placed image is drawn and no image file is read, as in the app's job
+  (#3650). Both build the page options in one function,
+  `signex_output::job::job_pdf_options`, so a scope with no sheet is refused
+  with one message, `the project has no page to print`.
+  A BOM has the options of the app job's BOM: the variant, no alternates, and
+  the parts the board leaves out are not applied yet (#3646).
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
   the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
   `validate_decision` as a run that cannot ask: `ask` stops. A stopped run
@@ -222,7 +225,11 @@ size an Export Job reads, and never written: the run keeps no history record.
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
   and a subfolder per group when the profile says so, and a zip of the run
   when it says so (beside the release folder, or inside the folder when that is
-  not below the job's). The date is UTC.
+  not below the job's). The date is UTC. Every name and folder is checked, and
+  the zip built, before the first file is written; a write that then fails
+  (a full disk, a folder made read-only) stops the run with exit 2, and what
+  was already written stays: the run deletes nothing. See "A write that stops
+  part way" below.
 
 What it refuses, with nothing written:
 
@@ -239,6 +246,21 @@ What it refuses, with nothing written:
 `--format json` prints the `JobReport` the app answers `run_output_job` with
 (job, folder, variant, outputs with their files, skipped, warnings, profile,
 checks, zip); `text` prints the same as lines. Notes go to standard error.
+
+### A write that stops part way
+
+When a write fails after at least one file was written, the run exits 2 (as
+any write that fails does) and the folder is left partly written. Standard
+error says so: the reason (`cannot write <file>: <why>`), the files written
+before it stopped, and `the folder <folder> is left partly written`. With
+`--format json`, standard output carries the `JobReport` of what was written
+(`outputs` lists exactly those files, `zip` is absent as the zip is written
+last) plus a `stopped` object, `{"at": "package", "reason": "..."}`: the same
+words as the app's `stopped at package: ...`. The app answers a stopped run
+with text only; the `stopped` object is the one addition to `JobReport` here.
+`text` prints nothing on standard output. A failure before the first file is
+written (a name refused, a folder that cannot be made) is the refusal above, with no
+report.
 
 ## Dates and times
 
@@ -262,8 +284,9 @@ times.
   library server (mode = database) is skipped with a note on standard error and
   its parts stay blank; and a project-local library that leaves the project
   folder (by `..` or a link) is skipped with a note, as a page that does is
-  (#3638). The command reads no preference and no per-user cache. Alternates are
-  filled from the project's own alternates.
+  (#3638). The command reads no preference and no per-user cache. The `bom`
+  subcommand fills alternates from the project's own alternates; `outjob`'s BOM
+  has none, as the app's job BOM has none.
 - **BOM board exclusions.** A part the board leaves out of the BOM (for
   example a mechanical footprint) is known only while the board is open in the
   app, so every part stays in.

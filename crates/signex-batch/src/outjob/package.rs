@@ -51,16 +51,53 @@ struct BuiltZip {
     bytes: Vec<u8>,
 }
 
+/// Why Package stopped, and what it had written by then.
+pub(super) struct Failure {
+    pub(super) reason: String,
+    /// Set when at least one file was written before the stop: the folder is
+    /// left partly written.
+    pub(super) partial: Option<Partial>,
+}
+
+/// The files a stopped Package had written: the folder and, by output, the
+/// files in it (a zip is not there, as it is written last).
+pub(super) struct Partial {
+    pub(super) folder: PathBuf,
+    pub(super) outputs: Vec<WrittenOutput>,
+}
+
+impl From<String> for Failure {
+    /// A stop before any file was written.
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            partial: None,
+        }
+    }
+}
+
+impl Failure {
+    /// A stop after `outputs` were written to `folder`.
+    fn after(reason: String, folder: &Path, outputs: &[WrittenOutput]) -> Self {
+        let partial = (!outputs.is_empty()).then(|| Partial {
+            folder: folder.to_path_buf(),
+            outputs: outputs.to_vec(),
+        });
+        Self { reason, partial }
+    }
+}
+
 /// Write `made` as `job` lays them out below the project folder
 /// `project_dir`. Every name and folder is checked, and the zip built, before
-/// anything is written. `Err` is the reason nothing (more) was written.
+/// anything is written. `Err` is the reason the run stopped, with the files
+/// written by then when it stopped part way.
 pub(super) fn write(
     files: &dyn ProjectFiles,
     job: &Job,
     project_dir: &Path,
     made: Vec<Made>,
     groups: &BTreeMap<String, OutputGroup>,
-) -> Result<Packaged, String> {
+) -> Result<Packaged, Failure> {
     plain_below(&job.target, project_dir)?;
     confined(files, &job.target, project_dir)?;
     let folder = match &job.release {
@@ -87,18 +124,8 @@ pub(super) fn write(
     writable(files, &folder, project_dir)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     for item in &placed {
-        let path = folder.join(&item.relative);
-        if let Some(parent) = path.parent() {
-            make_folder(files, parent)?;
-            writable(files, parent, project_dir)?;
-        }
-        if files.is_folder(&path) {
-            return Err(format!("{} is a folder, not a file", path.display()));
-        }
-        real_name_writable(files, &path, &item.shown)?;
-        files
-            .write_atomic(&path, &item.bytes)
-            .map_err(|why| format!("cannot write {}: {why}", path.display()))?;
+        put(files, &folder, project_dir, item)
+            .map_err(|reason| Failure::after(reason, &folder, &outputs))?;
         match outputs.iter_mut().find(|entry| entry.name == item.output) {
             Some(entry) => entry.files.push(item.shown.clone()),
             None => outputs.push(WrittenOutput {
@@ -109,9 +136,7 @@ pub(super) fn write(
     }
     let zip = match zip {
         Some(zip) => {
-            files
-                .write_atomic(&zip.path, &zip.bytes)
-                .map_err(|why| format!("cannot write {}: {why}", zip.path.display()))?;
+            put_zip(files, &zip).map_err(|reason| Failure::after(reason, &folder, &outputs))?;
             Some(zip.name)
         }
         None => None,
@@ -121,6 +146,36 @@ pub(super) fn write(
         outputs,
         zip,
     })
+}
+
+/// Write one placed file into `folder`, its folders made and re-checked first.
+fn put(
+    files: &dyn ProjectFiles,
+    folder: &Path,
+    project_dir: &Path,
+    item: &Placed,
+) -> Result<(), String> {
+    let path = folder.join(&item.relative);
+    if let Some(parent) = path.parent() {
+        make_folder(files, parent)?;
+        writable(files, parent, project_dir)?;
+    }
+    if files.is_folder(&path) {
+        return Err(format!("{} is a folder, not a file", path.display()));
+    }
+    real_name_writable(files, &path, &item.shown)?;
+    files
+        .write_atomic(&path, &item.bytes)
+        .map_err(|why| format!("cannot write {}: {why}", path.display()))
+}
+
+/// Write the zip, its real name checked once more just before, as the app's
+/// Package does.
+fn put_zip(files: &dyn ProjectFiles, zip: &BuiltZip) -> Result<(), String> {
+    real_name_writable(files, &zip.path, &zip.name)?;
+    files
+        .write_atomic(&zip.path, &zip.bytes)
+        .map_err(|why| format!("cannot write {}: {why}", zip.path.display()))
 }
 
 /// `Err` when `folder`, below the project folder, has a part that is not one

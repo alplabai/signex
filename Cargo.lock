@@ -6592,6 +6592,7 @@ dependencies = [
  "signex-history",
  "signex-i18n",
  "signex-i18n-ids",
+ "signex-io-fs",
  "signex-library",
  "signex-net",
  "signex-notebook",

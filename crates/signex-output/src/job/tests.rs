@@ -250,3 +250,46 @@ fn a_shared_designator_is_refused_before_a_hole() {
 fn a_complete_netlist_has_no_refusal() {
     assert_eq!(netlist_refusal(&pages(1), &no_gaps()), None);
 }
+
+#[test]
+fn a_scope_without_a_sheet_prints_no_page() {
+    let mut ctx = pages(1);
+    ctx.sheets.clear();
+    let err = job_pdf_options(&ctx, JobPageInputs::default(), "Base").expect_err("no sheet");
+    assert_eq!(err, NO_PAGE_TO_PRINT);
+}
+
+#[test]
+fn the_job_pages_take_the_first_sheets_paper_and_the_callers_inputs() {
+    let ctx = pages(2);
+    let (size, orientation) = ctx.sheets[0].schematic.sheet_size();
+    let (page_size, page_orientation) = crate::PageSize::from_sheet_size(&size, orientation);
+    let mut inputs = JobPageInputs::default();
+    inputs.sheet_templates.insert(
+        PathBuf::from("a.snxsch"),
+        crate::template::Template::standard(),
+    );
+    let (_, options) = job_pdf_options(&ctx, inputs, "Base").expect("pages");
+    assert_eq!(options.page_size, page_size);
+    assert_eq!(options.orientation, page_orientation);
+    assert!(
+        options
+            .sheet_templates
+            .contains_key(&PathBuf::from("a.snxsch"))
+    );
+    assert_eq!(options.variant, None, "the base variant prints no name");
+}
+
+#[test]
+fn a_named_variant_is_printed_and_set_on_the_scope() {
+    let (ctx, options) =
+        job_pdf_options(&pages(1), JobPageInputs::default(), "Lite").expect("pages");
+    assert_eq!(options.variant.as_deref(), Some("Lite"));
+    assert_eq!(
+        ctx.metadata
+            .custom_fields
+            .get("active_variant")
+            .map(String::as_str),
+        Some("Lite")
+    );
+}

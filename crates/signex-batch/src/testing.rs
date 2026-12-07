@@ -39,6 +39,8 @@ pub(crate) struct MemoryFiles {
     asked: RefCell<Vec<PathBuf>>,
     clock: i64,
     read_only: bool,
+    /// Writes refused once this many have landed (a disk that fills up).
+    fail_writes_after: Option<usize>,
     /// Folders that are links out of any project: a path at or below one
     /// escapes.
     escaping: Vec<PathBuf>,
@@ -80,6 +82,13 @@ impl MemoryFiles {
     /// Every write is refused, as a read-only target is.
     pub(crate) fn read_only(mut self) -> Self {
         self.read_only = true;
+        self
+    }
+
+    /// The first `n` writes land and every one after them is refused, as on a
+    /// disk that fills up: the `n + 1`th `write_atomic` fails.
+    pub(crate) fn failing_write_after(mut self, n: usize) -> Self {
+        self.fail_writes_after = Some(n);
         self
     }
 
@@ -210,6 +219,12 @@ impl ProjectFiles for MemoryFiles {
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
         if self.read_only {
             return Err(FileError::Other("the target is read-only".to_string()));
+        }
+        if self
+            .fail_writes_after
+            .is_some_and(|n| self.written.borrow().len() >= n)
+        {
+            return Err(FileError::Other("no space left on the device".to_string()));
         }
         self.files
             .borrow_mut()

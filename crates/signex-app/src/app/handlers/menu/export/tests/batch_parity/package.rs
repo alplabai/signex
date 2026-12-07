@@ -7,9 +7,11 @@
 //!
 //! The app side is what the app does for a job: the plan (`run_plan`), the
 //! folder (`folder_below`, `reserved_target`) and `write_package` over a real
-//! temporary project. The batch side is `signex_batch::run` over a project in
-//! memory. The batch also refuses a folder that already holds files (it
-//! writes only into an empty or new one), so no case writes into one.
+//! temporary project. The batch side is `signex_batch::run` over a second real
+//! temporary project laid out the same way, through the real file-system
+//! adapter (`disk::DiskPort`, what `main.rs` builds), so the probes of both
+//! sides are the disk's own. The batch also refuses a folder that already holds
+//! files (it writes only into an empty or new one), so no case writes into one.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +19,8 @@ use std::path::{Path, PathBuf};
 use signex_batch::{Command, ExitStatus, OutjobArgs, OutjobFormat, run};
 use signex_types::output_job::{OutputGroup, RunRequest, folder_below, parse_output_job};
 
-use super::cli::MemFiles;
+use super::cli::{MemFiles, noon};
+use super::disk::DiskPort;
 use super::{DAY, Fixture};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::{Layout, package_for_parity};
@@ -206,6 +209,26 @@ fn symlink(_from: &Path, _to: &Path) {
     unreachable!("the table holds no link case without symlinks");
 }
 
+/// What exists beforehand in the project folder `root` (and `outside`, the
+/// folder away from it): the case's folders, the taken release folders and its
+/// link, on disk. Both sides run over a tree laid out by this.
+fn lay_out(case: &Case, root: &Path, outside: &Path) {
+    for folder in case.folders {
+        std::fs::create_dir_all(root.join(folder)).expect("a folder");
+    }
+    for n in 1..=case.taken_releases {
+        std::fs::create_dir_all(root.join("out").join(release_folder_of(n))).expect("a folder");
+    }
+    if let Some((name, to)) = case.link {
+        let target = match to {
+            LinkTo::Outside => outside.to_path_buf(),
+            LinkTo::Inside(inside) => root.join(inside),
+        };
+        std::fs::create_dir_all(&target).expect("a folder");
+        symlink(&root.join(name), &target);
+    }
+}
+
 /// Whether the app writes the files of `case`: the plan, the folder, and
 /// Package, over a real temporary project.
 fn app_accepts(case: &Case) -> bool {
@@ -218,20 +241,7 @@ fn app_accepts(case: &Case) -> bool {
         .tempdir()
         .expect("a folder outside");
     let root = project.path();
-    for folder in case.folders {
-        std::fs::create_dir_all(root.join(folder)).expect("a folder");
-    }
-    for n in 1..=case.taken_releases {
-        std::fs::create_dir_all(root.join("out").join(release_folder_of(n))).expect("a folder");
-    }
-    if let Some((name, to)) = case.link {
-        let target = match to {
-            LinkTo::Outside => outside.path().to_path_buf(),
-            LinkTo::Inside(inside) => root.join(inside),
-        };
-        std::fs::create_dir_all(&target).expect("a folder");
-        symlink(&root.join(name), &target);
-    }
+    lay_out(case, root, outside.path());
 
     // What the app does when a run starts.
     let Ok(job) = parse_output_job(&job_text(case)) else {
@@ -280,40 +290,36 @@ fn app_accepts(case: &Case) -> bool {
     package_for_parity(&layout, files).is_ok()
 }
 
-/// Whether `signex-batch outjob` writes the files of `case`, over the flat
-/// fixture in memory.
+/// Whether `signex-batch outjob` writes the files of `case`, over a real copy
+/// of the flat fixture in its own temporary folder, through the real
+/// file-system adapter ([`DiskPort`]), the tree laid out as the app's is.
 fn batch_accepts(case: &Case) -> bool {
-    let mut files = MemFiles::of(Fixture::Flat);
-    files.put(
-        &format!("{}/job.snxout", Fixture::DIR),
-        job_text(case).as_bytes(),
-    );
-    for folder in case.folders {
-        files.put_folder(&format!("{}/{folder}", Fixture::DIR));
+    let project = tempfile::Builder::new()
+        .prefix("proj")
+        .tempdir()
+        .expect("a project folder");
+    let outside = tempfile::Builder::new()
+        .prefix("away")
+        .tempdir()
+        .expect("a folder outside");
+    let root = project.path();
+    for (name, bytes) in Fixture::Flat.files() {
+        std::fs::write(root.join(name), bytes).expect("a project file");
     }
-    for n in 1..=case.taken_releases {
-        files.put_folder(&format!("{}/out/{}", Fixture::DIR, release_folder_of(n)));
-    }
-    if let Some((name, to)) = case.link {
-        let target = match to {
-            LinkTo::Outside => "/work/elsewhere".to_string(),
-            LinkTo::Inside(inside) => format!("{}/{inside}", Fixture::DIR),
-        };
-        files.put_folder(&target);
-        files.put_link(&format!("{}/{name}", Fixture::DIR), &target);
-    }
-    let out = case.outside.then(|| {
-        files.put_folder("/work/elsewhere");
-        PathBuf::from("/work/elsewhere/out")
-    });
+    std::fs::write(root.join(JOB_FILE), job_text(case)).expect("the job file");
+    lay_out(case, root, outside.path());
     let command = Command::Outjob(OutjobArgs {
-        project: Fixture::Flat.project_path(),
-        job: PathBuf::from(format!("{}/job.snxout", Fixture::DIR)),
-        out,
+        project: root.join("flat.snxprj"),
+        job: root.join(JOB_FILE),
+        out: case.outside.then(|| outside.path().join("out")),
         format: OutjobFormat::Json,
     });
-    run(&command, &files).status == ExitStatus::Clean
+    let port = DiskPort { now: noon() };
+    run(&command, &port).status == ExitStatus::Clean
 }
+
+/// The job's file name in the project folder.
+const JOB_FILE: &str = "job.snxout";
 
 /// The same refusal cases through the app's Package and through the batch's:
 /// both accept or both refuse, as the table says.

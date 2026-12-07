@@ -16,7 +16,9 @@
 //!
 //! Exit codes: 0 written; 1 a refusal that wrote nothing (a kind not written,
 //! Validate stopping, an output that cannot be made); 2 a job or project that
-//! cannot be read or a target the run will not write to. Docs:
+//! cannot be read, a target the run will not write to, or a write that fails
+//! part way (the files written stay, are listed, and the folder is said to be
+//! left partly written; `--format json` adds `stopped`). Docs:
 //! docs/BATCH_CLI.md, "outjob".
 
 mod package;
@@ -29,6 +31,7 @@ mod work;
 mod tests;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use signex_types::output_job::{
     AT_VALIDATE, JobReport, OutputGroup, ValidateDecision, ValidateOutcome, policy_stop_reason,
@@ -103,24 +106,34 @@ fn execute(args: &OutjobArgs, files: &dyn ProjectFiles) -> Result<Outcome, Outco
         .iter()
         .map(|output| (output.name.clone(), output.kind.group()))
         .collect();
-    let packaged =
-        package::write(files, &job, &scope.project.dir, made, &groups).map_err(|why| {
-            let mut lines = notes.clone();
-            lines.push(format!("signex-batch: {why}"));
-            Outcome::usage_with(lines)
-        })?;
-
-    let report = JobReport {
+    let report_of = |folder: &Path, outputs, zip, warnings| JobReport {
         job: job.path.display().to_string(),
-        folder: packaged.folder.display().to_string(),
+        folder: folder.display().to_string(),
         variant: job.variant.clone(),
-        outputs: packaged.outputs,
+        outputs,
         skipped: job.run.plan.skipped.clone(),
         warnings,
         profile: job.run.profile.clone(),
         checks: checks.as_ref().map(ValidateOutcome::counts),
-        zip: packaged.zip,
+        zip,
         removed: Vec::new(),
     };
+    let packaged = match package::write(files, &job, &scope.project.dir, made, &groups) {
+        Ok(packaged) => packaged,
+        Err(failure) => {
+            return Err(match failure.partial {
+                Some(partial) => {
+                    let report = report_of(&partial.folder, partial.outputs, None, warnings);
+                    report::stopped_partly(args.format, &report, &failure.reason, notes)
+                }
+                None => {
+                    let mut lines = notes;
+                    lines.push(format!("signex-batch: {}", failure.reason));
+                    Outcome::usage_with(lines)
+                }
+            });
+        }
+    };
+    let report = report_of(&packaged.folder, packaged.outputs, packaged.zip, warnings);
     Ok(report::finished(args.format, &report, notes))
 }

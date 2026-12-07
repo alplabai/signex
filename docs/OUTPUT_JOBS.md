@@ -305,13 +305,21 @@ writes for the same project and job.
   `run_output_job` with (job, folder, variant, outputs, skipped, warnings,
   profile, checks, zip). Exit 0 written; 1 a refusal that wrote nothing
   (a kind it does not write, Validate stopping, an output that cannot be
-  made); 2 a job, project or target that cannot be used.
+  made); 2 a job, project or target that cannot be used, or a write that
+  fails. A write that fails after some files are written leaves the folder
+  partly written: the files are listed on standard error, and `--format json`
+  adds `stopped` (`at` and `reason`) to the report (BATCH_CLI.md, "A write that
+  stops part way").
+- **BOM**: the app job's options: the variant and no alternates. Parts the
+  board leaves out are not applied yet (#3646), as the command line does not
+  read the board.
 - **Dates**: the release folder's date and the zip are as in the app, except
   that the date is UTC (the app reads the host clock); `SOURCE_DATE_EPOCH`
   pins it.
 
 The app's tests run each case through both and compare the files byte for byte
-(`batch_parity/outjob.rs`, `batch_parity/package.rs`).
+(`batch_parity/outjob.rs`, `batch_parity/package.rs`; the refusal table runs
+the batch over a real folder through the file-system adapter).
 
 ## View in Gerber Viewer
 

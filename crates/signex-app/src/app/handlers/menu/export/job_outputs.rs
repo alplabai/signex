@@ -8,10 +8,8 @@
 
 use std::path::Path;
 
-use signex_output::job::NetlistGaps;
-use signex_output::{
-    BomOptions, ExportContext, NetlistFormat, PageSize, PdfOptions, PreviewOptions,
-};
+use signex_output::job::{JobPageInputs, NetlistGaps, job_pdf_options};
+use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
 use signex_types::output_job::{OutputKind, PlannedOutput};
 use signex_types::project::is_base_variant;
 
@@ -233,24 +231,17 @@ impl Signex {
         ctx: &ExportContext,
         variant: &str,
     ) -> Result<(ExportContext, PdfOptions), String> {
-        let Some(first) = ctx.sheets.first() else {
-            return Err("the project has no page to print".to_string());
+        let inputs = JobPageInputs {
+            net_class_styles: super::class_styles::export_class_styles(
+                &self.document_state,
+                source,
+                ctx,
+            ),
+            schematic_defaults: self.document_state.schematic_defaults_for(source),
+            sheet_templates: self.pdf_sheet_templates(ctx),
         };
-        let (sheet_size, sheet_orientation) = first.schematic.sheet_size();
-        let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
-        let mut options = PdfOptions {
-            page_size,
-            orientation,
-            ..PdfOptions::default()
-        };
-        options.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, source, ctx);
-        options.schematic_defaults = self.document_state.schematic_defaults_for(source);
-        options.variant = Some(variant.to_string());
-        options.sheet_templates = self.pdf_sheet_templates(ctx);
+        let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
         options.timing_last_good = self.ui_state.timing.renders.last_good();
-        let mut ctx = ctx.clone();
-        super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
         Ok((ctx, options))
     }
 
