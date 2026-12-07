@@ -4,6 +4,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use signex_types::document_id::DocumentId;
+use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::{LibraryEntryKind, ProjectData, encode_project};
 
 /// One item the project lists in its own folder, relative to that folder.
@@ -37,6 +38,9 @@ pub(crate) struct CopyPlan {
     /// The listed documents with unsaved edits, encoded from memory: the copy
     /// writes these bytes in place of the file on disk.
     pub unsaved: Vec<super::unsaved::UnsavedCopy>,
+    /// The pictures its sheets name that still wait for their copy into the
+    /// project (#3275): written into the copy's folder, each at its path.
+    pub pictures: Vec<PendingImageCopy>,
     /// Set for a project read from a newer minor: its `.snxprj` is checked
     /// for the keys this build would not keep before anything is written
     /// (`dropped_keys`).
@@ -145,6 +149,7 @@ pub(crate) fn plan_copy(
         location: location.to_path_buf(),
         project_bytes: copy_bytes(data, name, &folder)?,
         unsaved,
+        pictures: Vec::new(),
         keys_check,
     })
 }

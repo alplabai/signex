@@ -20,6 +20,7 @@ mod folder;
 mod panel;
 mod place;
 pub(crate) mod read;
+pub(crate) mod reencode;
 pub(crate) mod relink;
 #[cfg(test)]
 mod tests;
