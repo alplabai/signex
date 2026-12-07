@@ -8,6 +8,7 @@ pub mod bom_template;
 pub mod check;
 pub mod coord;
 pub mod corner;
+pub mod csv_cell;
 pub mod designator;
 pub mod diff_pair_class;
 pub mod document_id;

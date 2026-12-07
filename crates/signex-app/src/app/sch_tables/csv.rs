@@ -21,12 +21,10 @@ pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
     signex_output::parameter_csv::records(text)
 }
 
+/// A field, quoted as RFC 4180 asks, a spreadsheet formula lead
+/// neutralised (`signex_types::csv_cell`).
 fn csv_field(text: &str) -> String {
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_string()
-    }
+    signex_types::csv_cell::encode(text)
 }
 
 /// `table` as CSV: the titles of its shown columns, then its rows.

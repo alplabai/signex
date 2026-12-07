@@ -50,13 +50,10 @@ pub(crate) fn write_centroid(board: &PcbBoard, unnamed: &mut usize, skipped: &mu
     out
 }
 
-/// A CSV field, quoted when it holds a comma, a quote or a line break.
+/// A CSV field, quoted when it holds a comma, a quote or a line break, a
+/// spreadsheet formula lead neutralised (`signex_types::csv_cell`).
 fn csv(value: &str) -> String {
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
-    }
+    signex_types::csv_cell::encode(value)
 }
 
 #[cfg(test)]
