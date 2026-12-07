@@ -57,6 +57,7 @@ signex-drc -> pcb-geom
 signex-drc -> signex-types
 signex-drc-dsl -> pcb-geom
 signex-drc-dsl -> signex-drc
+signex-drc-dsl -> signex-erc  # the hermetic DRC runner's rule_source tokens and notes (#3646)
 signex-drc-dsl -> signex-net
 signex-drc-dsl -> signex-types
 signex-engine -> pcb-geom
