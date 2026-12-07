@@ -122,6 +122,7 @@ pub fn dropdown_overlay<'a>(
         menu,
         dropdowns::MenuState {
             selection_filter: editor.gui.selection_filter,
+            snap_targets: editor.gui.snap_targets,
             active_tool: editor.gui.tool,
             pin_type: editor.gui.pin_type,
             facts: dropdowns::SelectionFacts::of(
@@ -262,8 +263,7 @@ fn dropdown_trigger_items(
             // #426 — a symbol has no separate move tool: pin/graphic
             // movement IS drag-under-Select (see `dropdowns.rs`'s
             // `place_entries` comment). Left-click therefore arms
-            // Select directly instead of routing through
-            // `ActiveBarStub`, mirroring the footprint editor's
+            // Select directly, mirroring the footprint editor's
             // identical Move trigger.
             Some(SymbolEditorMsg::SetTool(SymbolToolMsg::Select)),
         ),
@@ -335,8 +335,8 @@ mod tests {
         }
     }
 
-    /// #426 — the Place/Move trigger's left-click used to emit a dead
-    /// `ActiveBarStub("Move")`. It now arms the Select tool directly,
+    /// #426 — the Place/Move trigger's left-click used to be a dead
+    /// "coming soon" click. It now arms the Select tool directly,
     /// same as the Select trigger next to it: a symbol has no separate
     /// move tool, so Move IS drag-under-Select.
     #[test]
@@ -350,8 +350,8 @@ mod tests {
         ));
     }
 
-    /// #426 — the Align trigger's left-click used to emit a dead
-    /// `ActiveBarStub("Align To Grid")`. It now dispatches the real
+    /// #426 — the Align trigger's left-click used to be a dead "coming
+    /// soon" click. It now dispatches the real
     /// `AlignSelectedToGrid` snap.
     #[test]
     fn align_trigger_left_click_snaps_selection_to_grid() {

@@ -1422,6 +1422,22 @@ editors-symbol-bar-needs-three = Select three or more items first.
 editors-symbol-bar-rotate-one = Rotate turns one pin or graphic: select just one.
 editors-symbol-bar-drag-is-move = A symbol has no wires to stretch, so Drag is the same as Move.
 editors-symbol-bar-unavailable = Not available in the symbol editor yet.
+# The symbol editor's Snap menu (#3506, mockup row #226): its header, one
+# checked row per snap target, and the caption under the rows.
+editors-symbol-snap-header = Snap targets
+editors-symbol-snap-pin-tips = Pin Tips
+editors-symbol-snap-line-ends = Line Endpoints
+editors-symbol-snap-arc-centres = Arc Centres
+editors-symbol-snap-text-origins = Text Origins
+editors-symbol-snap-session-note = For this session only; a new session starts with all four on.
+# The label beside the ring at a snap point on the symbol canvas. $number
+# and $name are the pin's number and name.
+editors-symbol-snap-tag-pin = Pin tip · pin { $number } { $name }
+# The same for a pin with no name.
+editors-symbol-snap-tag-pin-unnamed = Pin tip · pin { $number }
+editors-symbol-snap-tag-line-end = Line endpoint
+editors-symbol-snap-tag-arc-centre = Arc centre
+editors-symbol-snap-tag-text-origin = Text origin
 # Why edit_symbol_pins (#2817) and the symbol_draw_* commands (#2838) did
 # nothing: the symbol file they name has no open editor.
 editors-symbol-file-not-open = the symbol file is not open

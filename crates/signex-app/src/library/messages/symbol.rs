@@ -287,9 +287,9 @@ pub enum SymbolEditorMsg {
     /// Close any open symbol-editor active-bar dropdown.
     CloseActiveBarMenu,
 
-    /// "Coming soon" stub for symbol-editor active-bar rows with no tool
-    /// yet (the Snap rows, and the unbuilt Place/Select/Align/Text rows).
-    ActiveBarStub(&'static str),
+    /// A Snap ▾ row was clicked: its target stops or starts pulling a
+    /// dragged or drawn point (#3506). Session state, not an undo step.
+    SnapTargetToggled(crate::library::editor::symbol::state::SymbolSnapKind),
 
     /// Toggle a kind on the symbol-editor selection filter.
     ToggleSelectionFilter(crate::library::editor::symbol::state::SymbolFilterKind),

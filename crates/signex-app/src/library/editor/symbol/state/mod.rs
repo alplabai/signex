@@ -622,6 +622,7 @@ mod props_ui;
 mod rect_extent;
 mod rotation;
 mod selection_history;
+mod snap_targets;
 #[cfg(test)]
 mod tests;
 
@@ -646,3 +647,4 @@ pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPro
 pub use rect_extent::{rect_end_for_extent, rect_extent};
 pub use rotation::*;
 pub use selection_history::{SymbolSelectionHistory, SymbolSelectionRecord};
+pub use snap_targets::{SnapHit, SnapSkip, SymbolSnapKind, SymbolSnapTargets, nearest_snap_target};
