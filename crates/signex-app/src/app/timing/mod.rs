@@ -20,6 +20,9 @@ mod panel;
 pub(crate) mod place;
 // #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
 mod bind;
+// #3626: the closed project sheets' nets, read in a task.
+mod closed_nets;
+mod closed_nets_sync;
 mod lanes;
 mod lanes_view;
 mod probe;
@@ -88,6 +91,17 @@ pub enum TimingMsg {
     ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
     /// Place ▸ Timing Diagram: the skeleton goes on the cursor (#3522 W5).
     PlaceRequested,
+    /// Closed sheets of the lane scope were read, each with the token its
+    /// read started with (#3626).
+    ClosedNetsRead {
+        reads: Arc<Vec<closed_nets_sync::LandedSheet>>,
+    },
+    /// The disk poll of the closed sheets read ticked.
+    ClosedNetsPollTicked,
+    /// The poll's stat landed: the read sheets whose file changed.
+    ClosedNetsChanged {
+        changed: Arc<Vec<closed_nets_sync::ChangedSheet>>,
+    },
 }
 
 impl From<TimingMsg> for Message {
@@ -127,6 +141,18 @@ impl Signex {
             TimingMsg::PlaceRequested => {
                 self.timing_place_requested();
                 self.finish_update()
+            }
+            TimingMsg::ClosedNetsRead { reads } => {
+                self.closed_nets_read(&reads);
+                self.finish_update()
+            }
+            TimingMsg::ClosedNetsPollTicked => self.closed_nets_poll_ticked(),
+            TimingMsg::ClosedNetsChanged { changed } => {
+                if self.closed_nets_changed(&changed) {
+                    self.finish_update()
+                } else {
+                    Task::none()
+                }
             }
         }
     }

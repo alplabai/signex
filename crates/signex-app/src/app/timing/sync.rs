@@ -75,14 +75,15 @@ impl Signex {
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
         self.sync_lane_net_cache();
+        let closed_reads = self.sync_closed_lane_nets();
         changed |= self.sync_timing_lane_marks();
         if changed {
             self.repaint_timing();
         }
         if jobs.is_empty() {
-            Task::none()
+            closed_reads
         } else {
-            draw_task(jobs)
+            Task::batch([draw_task(jobs), closed_reads])
         }
     }
 
