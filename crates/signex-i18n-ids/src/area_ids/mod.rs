@@ -53,6 +53,7 @@ mod pcb_graphics;
 mod pcb_primitive;
 mod pcb_stack;
 mod pdf_preview;
+mod pin_import;
 mod placeholder;
 mod preferences;
 mod project;
@@ -163,6 +164,7 @@ pub use pcb_graphics::*;
 pub use pcb_primitive::*;
 pub use pcb_stack::*;
 pub use pdf_preview::*;
+pub use pin_import::*;
 pub use placeholder::*;
 pub use preferences::*;
 pub use project::*;
@@ -268,6 +270,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels::PANELS,
         parameter_io::PARAMETER_IO,
         passive_calculator::PASSIVE_CALCULATOR,
+        pin_import::PIN_IMPORT,
         pcb::PCB,
         pcb_board::PCB_BOARD,
         pcb_component::PCB_COMPONENT,

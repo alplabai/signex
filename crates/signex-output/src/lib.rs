@@ -25,6 +25,7 @@ mod markup_escape;
 pub mod netlist;
 pub mod parameter_csv;
 pub mod pdf;
+pub mod pin_assign;
 pub mod preview;
 mod reference_display;
 pub mod substitution;

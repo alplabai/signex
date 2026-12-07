@@ -750,6 +750,9 @@ pub struct UiState {
     /// The Import Parameters preview (#1295): the file read and the sheet it
     /// goes into; `None` while closed.
     pub parameter_import: Option<Box<crate::app::parameter_io::ParameterImportState>>,
+    /// The Import Pin Assignments preview (#1303): the file read, the part
+    /// typed and the ticks; `None` while closed.
+    pub pin_import: Option<Box<crate::app::pin_import::PinImportState>>,
     /// Active "pick a reference item" mode for z-order operations
     /// (BringToFrontOf / SendToBackOf). When Some, the next canvas click
     /// resolves the reference uuid and submits the Reorder command.
@@ -964,6 +967,7 @@ mod tests {
             ("erc_rule_list", field_size(|ui| &ui.erc_rule_list)),
             ("parameter_table", field_size(|ui| &ui.parameter_table)),
             ("parameter_import", field_size(|ui| &ui.parameter_import)),
+            ("pin_import", field_size(|ui| &ui.pin_import)),
             (
                 "save_profile_dialog",
                 field_size(|ui| &ui.save_profile_dialog),

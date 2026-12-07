@@ -9,8 +9,8 @@ use signex_types::designator::compare_references;
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{Footprint, Pad};
 use signex_types::schematic::{
-    InstancePath, LabelType, LibPin, PIN_LENGTH_MM, Point, SchematicSheet, Symbol, SymbolTransform,
-    instance_pins, pin_direction,
+    InstancePath, LabelType, LibPin, Point, SchematicSheet, Symbol, SymbolTransform, instance_pins,
+    pin_outward,
 };
 use uuid::Uuid;
 
@@ -325,24 +325,8 @@ fn blocked_row(key: TakeKey, mv: PinMove, why: TakeBlock) -> TakeRow {
 /// The pin's tip in sheet space and the unit vector from its body end to
 /// the tip.
 fn pin_ends(symbol: &Symbol, pin: &LibPin) -> (Point, (f64, f64)) {
-    let xform = SymbolTransform::from_symbol(symbol);
-    let p = &pin.pin;
-    let (dx, dy) = pin_direction(p.rotation);
-    let len = if p.length > 0.0 {
-        p.length
-    } else {
-        PIN_LENGTH_MM
-    };
-    let tip = xform.apply(p.position);
-    let inner = xform.apply(Point::new(p.position.x + dx * len, p.position.y + dy * len));
-    let (ox, oy) = (tip.x - inner.x, tip.y - inner.y);
-    let norm = ox.hypot(oy);
-    let outward = if norm > 0.0 {
-        (ox / norm, oy / norm)
-    } else {
-        (1.0, 0.0)
-    };
-    (tip, outward)
+    let tip = SymbolTransform::from_symbol(symbol).apply(pin.pin.position);
+    (tip, pin_outward(pin, symbol))
 }
 
 /// Whether any wire or label the detach takes off is locked.

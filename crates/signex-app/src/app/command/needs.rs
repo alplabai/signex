@@ -531,6 +531,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #1295: the table's CSV, of and into the active sheet.
         | "export_parameters"
         | "import_parameters"
+        // #1303: the net labels land on the open sheets of the project.
+        | "import_pin_assignments"
         // Lists the parts of the active schematic's project.
         | "assign_footprints"
         // Dots the bare pin touches of the sheet in view.

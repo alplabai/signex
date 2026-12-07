@@ -741,6 +741,10 @@ import_parameters	bridge	ParameterManager(Io(ImportRequested))	gui	active docume
 import_parameters	in_window_rewrite	document_window	gui	window	routing
 import_parameters	refusal_needs	Schematic	gui	active document	routing
 import_parameters	headless_refusal	headless_refusal	gui	none	routing
+import_pin_assignments	bridge	ParameterManager(PinImport(ImportRequested))	gui	active document	gate
+import_pin_assignments	in_window_rewrite	document_window	gui	window	routing
+import_pin_assignments	refusal_needs	Schematic	gui	active document	routing
+import_pin_assignments	headless_refusal	headless_refusal	gui	none	routing
 keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	window	handler
 keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
 keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing

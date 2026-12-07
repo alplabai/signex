@@ -141,6 +141,8 @@ define_ids! {
         CMD_MENU_SAVE_PROJECT_AS = "cmd-menu-save-project-as";
         CMD_IMPORT_LIBRARY = "cmd-import-library";
         CMD_MENU_IMPORT_LIBRARY = "cmd-menu-import-library";
+        CMD_IMPORT_PIN_ASSIGNMENTS = "cmd-import-pin-assignments";
+        CMD_MENU_IMPORT_PIN_ASSIGNMENTS = "cmd-menu-import-pin-assignments";
         CMD_SELECT_ALL = "cmd-select-all";
         CMD_MENU_SELECT_ALL = "cmd-menu-select-all";
         CMD_SELECT_EXPAND_CONNECTION = "cmd-select-expand-connection";
