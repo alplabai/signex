@@ -150,7 +150,25 @@ pub fn compile_with_inputs(
     options: &CompileOptions,
     inputs: &[(String, String)],
 ) -> Compilation {
-    compile_within(sources, options, inputs, COMPILE_TIME_LIMIT)
+    compile_within(sources, options, inputs, compile_time_limit())
+}
+
+/// The limit [`compile_with_inputs`] runs with: [`COMPILE_TIME_LIMIT`]. A
+/// test may set a shorter one on its own thread, so the wiring is pinned
+/// without waiting the full limit (#3080).
+pub(crate) fn compile_time_limit() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(limit) = TEST_TIME_LIMIT.with(std::cell::Cell::get) {
+        return limit;
+    }
+    COMPILE_TIME_LIMIT
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The limit a test sets for [`compile_with_inputs`] on its thread.
+    pub(crate) static TEST_TIME_LIMIT: std::cell::Cell<Option<std::time::Duration>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// What a notebook compile that panicked reports, at once rather than as
