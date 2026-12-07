@@ -206,6 +206,7 @@ import_dxf_outline
 import_graphics
 import_library
 import_parameters
+import_pin_assignments
 keep_workspace_snapshot
 keepout_from_selection
 keymap_assign
