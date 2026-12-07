@@ -6,8 +6,15 @@ use super::*;
 
 /// What a test's "disk" holds at one path.
 enum Entry {
-    Sheet(SchematicSheet),
+    Sheet(Box<SchematicSheet>),
     Broken(&'static str),
+}
+
+impl Entry {
+    /// A readable sheet at a path.
+    fn on_disk(sheet: SchematicSheet) -> Self {
+        Self::Sheet(Box::new(sheet))
+    }
 }
 
 /// A loader over `files`, recording every path it is asked for.
@@ -18,7 +25,7 @@ fn loader<'a>(
     move |path: &Path| {
         asked.push(path.to_path_buf());
         match files.get(path) {
-            Some(Entry::Sheet(sheet)) => Ok(Some(sheet.clone())),
+            Some(Entry::Sheet(sheet)) => Ok(Some((**sheet).clone())),
             Some(Entry::Broken(why)) => Err((*why).to_owned()),
             None => Ok(None),
         }
@@ -30,13 +37,16 @@ fn the_project_is_its_pages_and_its_hierarchy() {
     let mut files = HashMap::new();
     files.insert(
         PathBuf::from("/p/root.snxsch"),
-        Entry::Sheet(sheet(1, &["sub/child.snxsch"])),
+        Entry::on_disk(sheet(1, &["sub/child.snxsch"])),
     );
     files.insert(
         PathBuf::from("/p/sub/child.snxsch"),
-        Entry::Sheet(sheet(2, &[])),
+        Entry::on_disk(sheet(2, &[])),
     );
-    files.insert(PathBuf::from("/p/flat.snxsch"), Entry::Sheet(sheet(3, &[])));
+    files.insert(
+        PathBuf::from("/p/flat.snxsch"),
+        Entry::on_disk(sheet(3, &[])),
+    );
     let pages = vec![
         PathBuf::from("/p/root.snxsch"),
         PathBuf::from("/p/flat.snxsch"),
@@ -66,7 +76,7 @@ fn the_walk_reports_absent_failed_and_refused_children() {
     let mut files = HashMap::new();
     files.insert(
         PathBuf::from("/p/root.snxsch"),
-        Entry::Sheet(sheet(
+        Entry::on_disk(sheet(
             1,
             &["gone.snxsch", "bad.snxsch", "../outside.snxsch", "  "],
         )),
@@ -108,11 +118,11 @@ fn a_cycle_written_through_dot_dot_terminates() {
     let mut files = HashMap::new();
     files.insert(
         PathBuf::from("/p/a.snxsch"),
-        Entry::Sheet(sheet(1, &["sub/b.snxsch"])),
+        Entry::on_disk(sheet(1, &["sub/b.snxsch"])),
     );
     files.insert(
         PathBuf::from("/p/sub/b.snxsch"),
-        Entry::Sheet(sheet(2, &["c/../../sub/b.snxsch", "../a.snxsch"])),
+        Entry::on_disk(sheet(2, &["c/../../sub/b.snxsch", "../a.snxsch"])),
     );
     let mut asked = Vec::new();
 
@@ -135,10 +145,10 @@ fn a_seeded_walk_skips_what_the_caller_already_counted() {
     let mut files = HashMap::new();
     files.insert(
         PathBuf::from("/p/a.snxsch"),
-        Entry::Sheet(sheet(1, &["b.snxsch", "c.snxsch"])),
+        Entry::on_disk(sheet(1, &["b.snxsch", "c.snxsch"])),
     );
-    files.insert(PathBuf::from("/p/b.snxsch"), Entry::Sheet(sheet(2, &[])));
-    files.insert(PathBuf::from("/p/c.snxsch"), Entry::Sheet(sheet(3, &[])));
+    files.insert(PathBuf::from("/p/b.snxsch"), Entry::on_disk(sheet(2, &[])));
+    files.insert(PathBuf::from("/p/c.snxsch"), Entry::on_disk(sheet(3, &[])));
     let mut asked = Vec::new();
 
     let set = assemble_from_seeds(
