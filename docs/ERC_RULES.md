@@ -355,9 +355,11 @@ Shared rules:
   meet at an edge or a corner, or within float noise of one, do not. An
   object on the inner border line is inside it, and a wire that runs along
   or ends on the title block's edge does not cross it.
-- **One finding per object or pair.** A pair is reported once, the object
-  with the lower uuid first, and every run lists the findings in the same
-  order. Parts are named by designator (a power port by its net name),
+- **One finding per object or pair.** A pair is reported once, and every
+  run lists the findings in the same order. In a pair of parts or of two
+  texts, the one with the lower uuid (for texts, the lower owner uuid, then
+  label, reference, value) comes first and is the finding's object; in a
+  text over a body, the text always is, the body its peer. Parts are named by designator (a power port by its net name),
   labels by their text, in quotes.
 - **No frame, no check.** A sheet whose layout has no inner border is not
   checked by `object_outside_border`, and one with no title block is not
