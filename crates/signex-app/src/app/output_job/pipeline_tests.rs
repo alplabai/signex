@@ -76,7 +76,7 @@ fn answered(outcome: CommandOutcome) -> serde_json::Value {
 
 /// Start a run as the window does, without running its tasks: the test
 /// feeds the steps' answers itself.
-fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: RunTrigger) -> u64 {
+pub(super) fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: RunTrigger) -> u64 {
     let _first_step = app.start_job_run(StartRun {
         job_path: job.to_path_buf(),
         job: content,
@@ -90,7 +90,7 @@ fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: RunTrigger) 
     app.output_jobs().runs.running(job).expect("a run").id
 }
 
-fn validated(app: &mut Signex, run: u64, errors: usize) -> iced::Task<Message> {
+pub(super) fn validated(app: &mut Signex, run: u64, errors: usize) -> iced::Task<Message> {
     let outcome = ValidateOutcome {
         errors,
         lines: vec!["ERC: a pin is not connected".into()],
