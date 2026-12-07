@@ -21,6 +21,14 @@ use crate::files::{FileError, LibrarySource, ProjectFiles};
 /// The working directory the in-memory files resolve relative paths against.
 pub(crate) const CWD: &str = "/work";
 
+/// `path` as a message prints it: lexically normalised as the loader does,
+/// then shown with this platform's separators (`\work\p` on Windows).
+pub(crate) fn shown(path: &str) -> String {
+    signex_types::lexical_path::lexically_normalize(Path::new(path))
+        .display()
+        .to_string()
+}
+
 /// A file system in memory. A write lands in the map at once, as an atomic
 /// write does, and is remembered in [`Self::written`].
 #[derive(Default)]
