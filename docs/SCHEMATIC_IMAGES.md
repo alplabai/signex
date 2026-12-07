@@ -102,7 +102,10 @@ copy reported.
   copies go there, not beside the sheet, and the new sheet stays unsaved
   while one is owed there (#3275). A Save As the project does not follow (to
   another folder, or with the project file held) copies beside the new
-  sheet, as above.
+  sheet, as above. One decision says which (`save_as_listing`), asked when
+  the copies start and again when the write lands; should the project file
+  become held in between, the copies that went to the project folder are
+  owed again beside the new sheet, which stays unsaved until they land.
 - File ▸ Save Project As takes the pictures too: see `docs/PROJECT_SETUP.md`,
   "Save Project As". A picture still waiting for its copy is written into the
   new project's folder from memory, at the path its sheets name; the original

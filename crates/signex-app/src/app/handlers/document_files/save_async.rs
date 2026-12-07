@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use iced::Task;
 
-use crate::app::images::reencode::{Reencoded, ReencodedWrite};
+use crate::app::images::reencode::{Reencoded, ReencodedWrite, SheetSnapshot};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -114,16 +114,22 @@ impl Signex {
         // project before the write (#1116). A copy renamed to a free name
         // has the sheet encoded again, so the write names it (#3275).
         let copies = self.image_copies_for_save(&source, &target);
-        let reencode = if copies.is_empty() {
+        let snapshot = if copies.is_empty() {
             None
         } else {
-            self.sheet_snapshot(engine, new_document, &bytes, refs_only.as_ref())
-                .map(|snapshot| (snapshot, Reencoded::default()))
+            let snapshot = self.sheet_snapshot(engine, new_document, &bytes, refs_only.as_ref());
+            if snapshot.is_none() {
+                crate::diagnostics::log_warning(format!(
+                    "[save] The id of the copy of {} could not be read back, so a picture \
+                     copied under a free name is named by its old path until it is saved again",
+                    target.display()
+                ));
+            }
+            snapshot
         };
-        let reencoded = reencode
-            .as_ref()
-            .map(|(_, reencoded)| reencoded.clone())
-            .unwrap_or_default();
+        // The copies say which were renamed; the write encodes the sheet again.
+        let reencode = snapshot.map(|snapshot| (snapshot, Reencoded::default()));
+        let renamed = reencode.as_ref().map(|(_, renamed)| renamed.clone());
         // A plain save, or a Save As onto the sheet's own file, is compared
         // with what the file held when the sheet was loaded or last saved; a
         // Save As to another file was confirmed by the dialog.
@@ -148,9 +154,9 @@ impl Signex {
         // The write's slot holds the quit until the copies and the write
         // landed, and its completion keeps the sheet unsaved while a copy is
         // still owed (#3249).
-        let image_copies = Self::begin_image_copies(&source, &target, copies, reencode);
+        let image_copies = Self::begin_image_copies(&source, &target, copies, renamed);
         let write =
-            Self::spawn_document_write(job, target, revision, save_as_from, hold, reencoded);
+            Self::spawn_document_write(job, target, revision, save_as_from, hold, reencode);
         Ok(image_copies.chain(write))
     }
 
@@ -220,25 +226,25 @@ impl Signex {
             .expecting(expected);
         let hold = self.document_state.autosave.hold_for_save();
         // A board has no pictures to copy, so nothing is re-encoded.
-        let reencoded = Reencoded::default();
+        let reencode = None;
         Ok(Some(Self::spawn_document_write(
-            job, path, revision, None, hold, reencoded,
+            job, path, revision, None, hold, reencode,
         )))
     }
 
-    /// Run `job` off the UI thread. It writes the bytes `reencoded` holds
-    /// when the save's copies put some there (#3275), else its own.
+    /// Run `job` off the UI thread. When the save's copies renamed one,
+    /// `reencode`'s sheet is encoded again there and written instead (#3275).
     fn spawn_document_write(
         job: crate::persist::DocumentSaveJob,
         target: PathBuf,
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
-        reencoded: Reencoded,
+        reencode: Option<(SheetSnapshot, Reencoded)>,
     ) -> Task<Message> {
         let sequence = job.sequence();
         let handed = job.bytes();
-        let job = ReencodedWrite::new(job, reencoded);
+        let job = ReencodedWrite::new(job, reencode);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || job.run())
@@ -279,6 +285,12 @@ impl Signex {
             recovery_hold: _recovery_hold,
         } = done;
         let saved = crate::app::state::CommitBytes { bytes, sequence };
+        // The copies a Save As landed, released whether or not it wrote.
+        let landed = if save_as_from.is_some() {
+            self.take_save_as_landed(&path)
+        } else {
+            Vec::new()
+        };
         let reason = match result {
             Ok(SaveOutcome::Written) => None,
             // A newer snapshot of this path reached disk first; its own
@@ -344,6 +356,9 @@ impl Signex {
                     // (a save refused over a changed file) is not its own now.
                     self.document_state.document_saves.clear_failure(&from);
                     self.adopt_saved_copy_id(&path, &saved, owner);
+                    // A project held since the copies started does not list
+                    // the sheet: its pictures are owed beside it (#3275).
+                    self.owe_landed_copies_at(landed, &picture_root);
                 }
             }
         }

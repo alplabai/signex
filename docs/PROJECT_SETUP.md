@@ -364,10 +364,13 @@ What the copy holds:
   disk. A copied sheet or board keeps its id, so with both projects open the
   copy's is renumbered in memory (`Signex::reconcile_document_ids`).
 - **Every picture its copied sheets place** (#3660), at the path the sheet
-  names, never under a free name (`project_save_as::pictures`). The sheets
-  are read as the copy writes them, edited ones from memory, so only a
-  picture a copied sheet places goes along; a file under `assets/images/`
-  nothing places stays behind. A picture still waiting for its copy into the
+  names, never under a free name (`project_save_as::pictures`). An open
+  sheet gives its pictures from memory; any other sheet is read as the copy
+  writes it, and one that does not read is named in Messages, since the
+  pictures it places cannot be found. Only a picture a copied sheet places
+  goes along; a file under `assets/images/` nothing places stays behind. The
+  pictures are written after the documents, by the same writes. A picture
+  still waiting for its copy into the
   project (picked from outside and not saved yet) is written from its bytes
   in memory, and the original keeps it waiting (#3275); any other is read
   from the original folder by the placed-image reader

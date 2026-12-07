@@ -237,7 +237,10 @@ impl Signex {
                     plan_copy(&project.data, &project.path, &name, &location, unsaved)
                 })
                 .map(|mut plan| {
-                    plan.pictures = self.pictures_in_copy(&project.data, project.dir());
+                    let (data, dir) = (&project.data, project.dir());
+                    plan.pictures = self.pictures_in_copy(data, dir);
+                    plan.open_sheet_pictures = self.open_sheet_pictures(data, dir);
+                    plan.i18n = self.ui_state.i18n.clone();
                     plan
                 }),
             None => Err(format!("'{}' is no longer open", state.project_name)),

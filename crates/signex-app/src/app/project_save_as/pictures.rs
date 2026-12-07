@@ -1,6 +1,8 @@
 //! The pictures a Save Project As copy takes (#3275, #3660): every picture
 //! file a sheet of the copy places, at the path the sheet names, never a
-//! free name. A picture still waiting for its copy into the project comes
+//! free name. An open sheet gives its pictures from its engine; any other
+//! sheet is read as the copy writes it, and one that does not read is named
+//! in Messages. A picture still waiting for its copy into the project comes
 //! from memory; any other is read from the original project folder by
 //! `images::read::read_placed_image`, which refuses a path out of the
 //! project or through a link out of it, reads regular files only up to the
@@ -9,60 +11,83 @@
 //! as missing too; the copy goes on. The writes go through `write`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use signex_i18n::{I18n, ids, t};
 use signex_types::format::SnxSchematic;
-use signex_types::image_asset::{ImageReadError, ImageRefusal, PendingImageCopy};
+use signex_types::image_asset::{ImageRefusal, PendingImageCopy};
 use signex_types::schematic::SchDrawing;
 
-use super::plan::Listed;
+use super::plan::{Listed, OpenSheetPictures};
 use super::unsaved::UnsavedCopy;
 use super::write::CopyFile;
 use crate::app::file_extension::has_extension;
 use crate::app::images::read::read_placed_image;
+use crate::app::images::{read_error_text, refusal_text};
 
 /// The pictures the copy's sheets place, noted as their bytes are written.
 pub(super) struct PlacedPictures {
-    /// The copy's sheets, below the project folder.
+    /// The copy's sheets not open in an engine, below the project folder:
+    /// their pictures are read from the bytes the copy writes.
     sheets: Vec<PathBuf>,
     /// `(file, hash)` of each placed picture, once.
     placed: Vec<(String, String)>,
+    /// The language the Messages lines are worded in.
+    i18n: Arc<I18n>,
 }
 
 impl PlacedPictures {
-    /// Note the pictures of the sheets `listed` holds.
-    pub(super) fn of(listed: &[Listed]) -> Self {
+    /// The pictures of the sheets `listed` holds: those of the `open` ones
+    /// now, the others as their bytes are noted.
+    pub(super) fn of(listed: &[Listed], open: &[OpenSheetPictures], i18n: Arc<I18n>) -> Self {
+        let is_open = |rel: &PathBuf| open.iter().any(|(sheet, _)| sheet == rel);
         let sheets = listed
             .iter()
             .filter_map(|item| match item {
                 Listed::File(rel) if has_extension(rel, "snxsch") => Some(rel.clone()),
                 _ => None,
             })
+            .filter(|rel| !is_open(rel))
             .collect();
-        Self {
+        let mut pictures = Self {
             sheets,
             placed: Vec::new(),
+            i18n,
+        };
+        for (_, placed) in open {
+            for key in placed {
+                pictures.place(key.clone());
+            }
+        }
+        pictures
+    }
+
+    fn place(&mut self, key: (String, String)) {
+        if !self.placed.contains(&key) {
+            self.placed.push(key);
         }
     }
 
     /// The copy's file `rel` is written as `bytes`: when it is one of its
     /// sheets, note the pictures it places. Bytes that do not read as a
-    /// sheet place none.
+    /// sheet are named in Messages: the pictures they place are not known.
     pub(super) fn note(&mut self, rel: &Path, bytes: &[u8]) {
         if !self.sheets.iter().any(|sheet| sheet == rel) {
             return;
         }
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            return;
-        };
-        let Ok(file) = SnxSchematic::parse(text) else {
+        let parsed = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| SnxSchematic::parse(text).ok());
+        let Some(file) = parsed else {
+            let sheet = rel.display().to_string();
+            let id = ids::DIALOG_SAVE_PROJECT_AS_SHEET_NOT_READ;
+            let line = t!(self.i18n, id, "sheet" => sheet);
+            crate::diagnostics::log_worded_warning(line.into_string());
             return;
         };
         for drawing in &file.sheet.drawings {
             if let SchDrawing::Image(image) = drawing {
-                let key = (image.file.clone(), image.hash.clone());
-                if !self.placed.contains(&key) {
-                    self.placed.push(key);
-                }
+                self.place((image.file.clone(), image.hash.clone()));
             }
         }
     }
@@ -82,14 +107,14 @@ impl PlacedPictures {
             match path_in_copy(&copy.file) {
                 Ok(rel) if is_free(&rel, files, &out) => out.push((rel, copy.bytes.to_vec())),
                 Ok(_) => {}
-                Err(refusal) => left_out(&copy.file, &refusal.to_string()),
+                Err(refusal) => self.left_out(&copy.file, &refusal_text(&self.i18n, &refusal)),
             }
         }
         for (file, hash) in &self.placed {
             let rel = match path_in_copy(file) {
                 Ok(rel) => rel,
                 Err(refusal) => {
-                    left_out(file, &refusal.to_string());
+                    self.left_out(file, &refusal_text(&self.i18n, &refusal));
                     continue;
                 }
             };
@@ -98,10 +123,17 @@ impl PlacedPictures {
             }
             match read_placed_image(source, file, hash) {
                 Ok((_, bytes)) => out.push((rel, bytes.to_vec())),
-                Err(error) => left_out(file, &read_error_text(&error)),
+                Err(error) => self.left_out(file, &read_error_text(&self.i18n, &error)),
             }
         }
         out
+    }
+
+    /// Say in Messages that the picture `file` is not in the copy, and why.
+    fn left_out(&self, file: &str, why: &str) {
+        let id = ids::DIALOG_SAVE_PROJECT_AS_PICTURE_LEFT_OUT;
+        let line = t!(self.i18n, id, "file" => file, "why" => why);
+        crate::diagnostics::log_worded_warning(line.into_string());
     }
 }
 
@@ -114,20 +146,4 @@ fn path_in_copy(file: &str) -> Result<PathBuf, ImageRefusal> {
 fn is_free(rel: &Path, files: &[CopyFile], pictures: &[UnsavedCopy]) -> bool {
     let in_files = files.iter().any(|(_, known)| known == rel);
     !in_files && !pictures.iter().any(|(known, _)| known == rel)
-}
-
-/// Say in Messages that the picture `file` is not in the copy, and why.
-fn left_out(file: &str, why: &str) {
-    crate::diagnostics::log_warning(format!(
-        "Save Project As: the picture {file} was not copied: {why}"
-    ));
-}
-
-/// Why a placed picture could not be read, for Messages.
-fn read_error_text(error: &ImageReadError) -> String {
-    match error {
-        ImageReadError::Refused(refusal) => refusal.to_string(),
-        ImageReadError::Unreadable(reason) => reason.clone(),
-        ImageReadError::Changed => "the file holds other content than the sheet placed".into(),
-    }
 }

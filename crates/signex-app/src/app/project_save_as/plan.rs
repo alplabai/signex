@@ -2,7 +2,9 @@
 //! without touching the disk.
 
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
+use signex_i18n::I18n;
 use signex_types::document_id::DocumentId;
 use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::{LibraryEntryKind, ProjectData, encode_project};
@@ -49,6 +51,8 @@ pub(crate) struct CopyPlan {
     /// from its engine, by the sheet's path below the project folder: taken
     /// in place of reading the sheet's bytes (#3660).
     pub open_sheet_pictures: Vec<OpenSheetPictures>,
+    /// The language the writer's Messages lines are worded in.
+    pub i18n: Arc<I18n>,
     /// Set for a project read from a newer minor: its `.snxprj` is checked
     /// for the keys this build would not keep before anything is written
     /// (`dropped_keys`).
@@ -159,6 +163,7 @@ pub(crate) fn plan_copy(
         unsaved,
         pictures: Vec::new(),
         open_sheet_pictures: Vec::new(),
+        i18n: I18n::en_us(),
         keys_check,
     })
 }

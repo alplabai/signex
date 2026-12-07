@@ -1,9 +1,9 @@
 //! A copy sent to a free name (#3275): the sheet a save writes names the
 //! path the picture landed at, never the taken one. The save encodes its
-//! bytes before its copies run, so when one is renamed the copies' worker
-//! encodes the sheet again with its images following, and the write, which
-//! runs after the copies, takes those bytes. The open sheet follows in
-//! `update` as before (`copy::images_follow_copy`).
+//! bytes before its copies run, so the copies note which were renamed, and
+//! the write, which runs after them on its own blocking thread, encodes the
+//! sheet again with its images following and writes those bytes. The open
+//! sheet follows in `update` as before (`copy::images_follow_copy`).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -39,67 +39,84 @@ pub(crate) struct SheetSnapshot {
     bodies: Bodies,
 }
 
-/// The bytes a write takes in place of its own: put by the copies' worker,
-/// taken by the write that runs after it.
+/// One copy sent to a free name: the path it was to take, its content and
+/// the path it landed at.
+struct Renamed {
+    from: String,
+    hash: String,
+    to: String,
+}
+
+/// The copies a save renamed: noted by the copies, read by the write that
+/// runs after them.
 #[derive(Clone, Default)]
-pub(crate) struct Reencoded(Arc<Mutex<Option<Result<Vec<u8>, String>>>>);
+pub(crate) struct Reencoded(Arc<Mutex<Vec<Renamed>>>);
 
 impl Reencoded {
-    fn put(&self, bytes: Result<Vec<u8>, String>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(bytes);
+    /// Note the copies of `results` sent to a free name.
+    pub(crate) fn note(&self, results: &[(PendingImageCopy, CopyResult)]) {
+        let renamed = results.iter().filter_map(|(copy, result)| match result {
+            Ok(CopyLanded::Renamed(to)) => Some(Renamed {
+                from: copy.file.clone(),
+                hash: copy.hash.clone(),
+                to: to.clone(),
+            }),
+            _ => None,
+        });
+        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        slot.extend(renamed);
     }
 
-    /// The re-encoded bytes, once; `None` when no copy was renamed.
-    fn take(&self) -> Option<Result<Vec<u8>, String>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    /// The renamed copies, once.
+    fn take(&self) -> Vec<Renamed> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
-/// A sheet write that takes the bytes its save's copies re-encoded, if any.
+/// A sheet write that encodes its sheet again when its save's copies
+/// renamed one.
 pub(crate) struct ReencodedWrite {
     job: DocumentSaveJob,
-    reencoded: Reencoded,
+    reencode: Option<(SheetSnapshot, Reencoded)>,
 }
 
 impl ReencodedWrite {
-    pub(crate) fn new(job: DocumentSaveJob, reencoded: Reencoded) -> Self {
-        Self { job, reencoded }
+    pub(crate) fn new(job: DocumentSaveJob, reencode: Option<(SheetSnapshot, Reencoded)>) -> Self {
+        Self { job, reencode }
     }
 
     /// Write, blocking: run it off the UI thread, after the copies. Returns
-    /// the outcome and the bytes written. A failed re-encode writes nothing,
-    /// so the file never names the taken path.
+    /// the outcome and the bytes written. A failed second encode writes
+    /// nothing, so the file never names the taken path.
     pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
-        let job = match self.reencoded.take() {
-            Some(Ok(bytes)) => self.job.with_bytes(bytes),
-            Some(Err(reason)) => return (Err(reason), self.job.bytes()),
-            None => self.job,
+        let Some((snapshot, renamed)) = self.reencode else {
+            let bytes = self.job.bytes();
+            return (self.job.run(), bytes);
         };
-        let bytes = job.bytes();
-        (job.run(), bytes)
+        let renamed = renamed.take();
+        if renamed.is_empty() {
+            let bytes = self.job.bytes();
+            return (self.job.run(), bytes);
+        }
+        match snapshot.encode_following(&renamed) {
+            Ok(encoded) => {
+                let job = self.job.with_bytes(encoded);
+                let bytes = job.bytes();
+                (job.run(), bytes)
+            }
+            Err(reason) => (Err(reason), self.job.bytes()),
+        }
     }
 }
 
 impl SheetSnapshot {
-    /// Encode the sheet again when a copy of `results` was renamed, its
-    /// images naming that copy's path and content pointing where it landed,
-    /// and hand the bytes to the write. A failed encode is handed on too:
-    /// the write then fails rather than name the taken path.
-    pub(crate) fn reencode_after(
-        mut self,
-        results: &[(PendingImageCopy, CopyResult)],
-        reencoded: &Reencoded,
-    ) {
-        let mut renamed = false;
-        for (copy, result) in results {
-            if let Ok(CopyLanded::Renamed(to)) = result {
-                renamed = true;
-                follow_in_place(&mut self.sheet, &copy.file, &copy.hash, to);
-            }
+    /// The sheet's bytes with the images naming each `renamed` copy's path
+    /// and content pointing where it landed.
+    fn encode_following(mut self, renamed: &[Renamed]) -> Result<Vec<u8>, String> {
+        for copy in renamed {
+            follow_in_place(&mut self.sheet, &copy.from, &copy.hash, &copy.to);
         }
-        if renamed {
-            reencoded.put(self.encode());
-        }
+        self.encode()
     }
 
     /// The sheet's bytes, as the save encoded them. The widths were measured

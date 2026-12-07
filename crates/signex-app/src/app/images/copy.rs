@@ -23,7 +23,7 @@ use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded, write_image_copy};
-use super::reencode::{Reencoded, SheetSnapshot};
+use super::reencode::Reencoded;
 use crate::app::sheet_write::SheetWrite;
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -130,14 +130,15 @@ impl Signex {
     /// Start `copies`, those of a save of `source` to `target`, off the UI
     /// thread. The caller runs it before the sheet's write, so the results
     /// are in before the write's completion decides whether the sheet is
-    /// clean, and the write's slot holds the quit until they landed. When
-    /// one is renamed, `sheet` is encoded again for the write (#3275): the
-    /// results are mapped before the chained write starts.
+    /// clean, and the write's slot holds the quit until they landed. The
+    /// copies renamed to a free name go to `renamed` as the results are
+    /// mapped, before the chained write starts, which encodes the sheet
+    /// again on its own blocking thread (#3275).
     pub(crate) fn begin_image_copies(
         source: &Path,
         target: &Path,
         copies: Vec<PendingImageCopy>,
-        sheet: Option<(SheetSnapshot, Reencoded)>,
+        renamed: Option<Reencoded>,
     ) -> Task<Message> {
         if copies.is_empty() {
             return Task::none();
@@ -159,8 +160,8 @@ impl Signex {
                     })
             },
             move |results| {
-                if let Some((snapshot, reencoded)) = sheet {
-                    snapshot.reencode_after(&results, &reencoded);
+                if let Some(renamed) = renamed {
+                    renamed.note(&results);
                 }
                 ImagesMsg::CopiesWritten {
                     save: save.clone(),
@@ -259,6 +260,7 @@ impl Signex {
                     crate::diagnostics::log_info(
                         t!(i18n, ids::IMAGES_COPIED, "file" => file).into_string(),
                     );
+                    self.note_save_as_landed(save, &copy, &copy.file);
                     self.forget_image_copy(&copy);
                 }
                 Ok(CopyLanded::Renamed(to)) => {
@@ -267,6 +269,7 @@ impl Signex {
                         t!(i18n, ids::IMAGES_COPY_RENAMED, "file" => file, "to" => to.as_str())
                             .into_string(),
                     );
+                    self.note_save_as_landed(save, &copy, &to);
                     self.images_follow_copy(save, copy, &to);
                 }
                 Err(failure) => {
@@ -289,6 +292,43 @@ impl Signex {
         }
         if written {
             self.ui_state.image_cache.retry_missing();
+        }
+    }
+
+    /// A Save As landed `copy` at `file` of its root: kept until the write
+    /// lands, so it is owed again should the project not list the target
+    /// then (a project file held meanwhile, #3275).
+    fn note_save_as_landed(&mut self, save: &CopiesFor, copy: &PendingImageCopy, file: &str) {
+        if save.source != save.target {
+            let landed = PendingImageCopy {
+                file: file.to_string(),
+                ..copy.clone()
+            };
+            let held = &mut self.document_state.save_as_landed_copies;
+            held.push((save.target.clone(), landed));
+        }
+    }
+
+    /// The copies a Save As to `target` landed, taken off the list: its
+    /// write finished, landed or not.
+    pub(crate) fn take_save_as_landed(&mut self, target: &Path) -> Vec<PendingImageCopy> {
+        let held = std::mem::take(&mut self.document_state.save_as_landed_copies);
+        let (mine, others): (Vec<_>, Vec<_>) = held.into_iter().partition(|(t, _)| t == target);
+        self.document_state.save_as_landed_copies = others;
+        mine.into_iter().map(|(_, copy)| copy).collect()
+    }
+
+    /// A Save As landed and its sheet's pictures belong to `root`: each of
+    /// its copies that went to another root is owed there again, so the
+    /// sheet never reads saved while a picture is missing beside it.
+    pub(crate) fn owe_landed_copies_at(&mut self, landed: Vec<PendingImageCopy>, root: &Path) {
+        for copy in landed {
+            if copy.root != root {
+                self.wait_for_copy(PendingImageCopy {
+                    root: root.to_path_buf(),
+                    ..copy
+                });
+            }
         }
     }
 
