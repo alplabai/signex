@@ -21,12 +21,10 @@ pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
     signex_output::parameter_csv::records(text)
 }
 
+/// A field, quoted as RFC 4180 asks, a spreadsheet formula lead
+/// neutralised (`signex_types::csv_cell`).
 fn csv_field(text: &str) -> String {
-    if text.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_string()
-    }
+    signex_types::csv_cell::encode(text)
 }
 
 /// `table` as CSV: the titles of its shown columns, then its rows.
@@ -48,9 +46,17 @@ pub(crate) fn write_csv(table: &SchTable) -> String {
     out
 }
 
-/// The titles and rows an import gives, every row padded to the widest.
+/// The titles and rows an import gives, every row padded to the widest,
+/// each cell's formula guard from [`write_csv`] taken off again.
 pub(crate) fn imported_table(text: &str) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
-    let mut rows = parse_csv(text);
+    let mut rows: Vec<Vec<String>> = parse_csv(text)
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(signex_types::csv_cell::decode_neutralised)
+                .collect()
+        })
+        .collect();
     if rows.is_empty() {
         return Err("the file holds no rows".to_string());
     }
@@ -263,5 +269,40 @@ mod tests {
         assert_eq!(titles, vec!["Addr", "Note, with comma"]);
         assert_eq!(rows[0], vec!["0x05", "say \"x\""]);
         assert_eq!(rows.len(), 3, "every row, empty ones included");
+    }
+
+    #[test]
+    fn export_neutralises_spreadsheet_formulas_but_keeps_signed_values() {
+        let mut t = SchTable::new_typed(uuid::Uuid::from_u128(1), Default::default());
+        t.columns[0].title = "=HYPERLINK(\"x\")".into();
+        t.columns[1].title = "-5V".into();
+        t.columns[2].title = "+3.3V".into();
+        for column in t.columns.iter_mut().skip(3) {
+            column.shown = false;
+        }
+        t.set_cell(0, 0, "@SUM(A1)".into());
+        t.set_cell(0, 1, "+cmd".into());
+        t.set_cell(0, 2, "\tx".into());
+        let text = write_csv(&t);
+        let lines: Vec<&str> = text.split("\r\n").collect();
+        assert_eq!(lines[0], "\"'=HYPERLINK(\"\"x\"\")\",-5V,+3.3V");
+        assert_eq!(lines[1], "\"'@SUM(A1)\",\"'+cmd\",\"'\tx\"");
+    }
+
+    #[test]
+    fn formula_cells_survive_an_export_and_import_exactly() {
+        let mut t = SchTable::new_typed(uuid::Uuid::from_u128(1), Default::default());
+        t.columns[0].title = "=HYPERLINK(\"x\")".into();
+        t.columns[1].title = "@SUM(A1)".into();
+        t.columns[2].title = "'abc".into();
+        for column in t.columns.iter_mut().skip(3) {
+            column.shown = false;
+        }
+        t.set_cell(0, 0, "+cmd".into());
+        t.set_cell(0, 1, "\tx".into());
+        t.set_cell(0, 2, "-5V".into());
+        let (titles, rows) = imported_table(&write_csv(&t)).expect("rows");
+        assert_eq!(titles, vec!["=HYPERLINK(\"x\")", "@SUM(A1)", "'abc"]);
+        assert_eq!(rows[0], vec!["+cmd", "\tx", "-5V"]);
     }
 }
