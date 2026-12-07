@@ -22,7 +22,9 @@
 //! The PDF is binary, so `--out` is required: a batch run never writes a PDF
 //! to standard output.
 
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_output::context::apply_printed_variant;
+use signex_output::pdf::MEDIUM_QUALITY_DPI;
 use signex_output::template::FrameSet;
 use signex_output::{
     ExportContext, Exporter, PageRange, PageSize, PdfExporter, PdfOptions, PdfOutput,
@@ -44,9 +46,6 @@ use crate::variant::resolve_variant;
 
 #[cfg(test)]
 mod tests;
-
-/// The dialog's default quality, Medium, as the DPI its export writes.
-const EXPORT_DPI: f32 = 300.0;
 
 /// The most characters named in the warning for glyphs no font covers.
 const SHOWN_CHARS: usize = 20;
@@ -156,7 +155,8 @@ fn default_options(
                 .iter()
                 .map(|sheet| (sheet.path.as_path(), &sheet.schematic)),
         ),
-        dpi: EXPORT_DPI,
+        // The dialog's default quality, Medium.
+        dpi: MEDIUM_QUALITY_DPI,
         ..PdfOptions::default()
     }
 }
@@ -177,17 +177,19 @@ fn output_notes(output: &PdfOutput) -> Vec<String> {
         ));
     }
     if output.unfinished_notes > 0 {
-        notes.push(format!(
-            "PDF export: {} rich note(s) print as their source because their compile was stopped or found no free slot",
-            output.unfinished_notes
-        ));
+        notes.push(
+            Translatable::new(ids::OVERLAY_RICH_NOTE_EXPORT_UNFINISHED)
+                .arg("count", output.unfinished_notes)
+                .render_en_us(),
+        );
     }
     if !output.blank_images.is_empty() {
-        notes.push(format!(
-            "PDF export: {} image file(s) could not be embedded and print as empty boxes: {}",
-            output.blank_images.len(),
-            output.blank_images.join(", ")
-        ));
+        notes.push(
+            Translatable::new(ids::IMAGES_PDF_BLANK)
+                .arg("count", output.blank_images.len())
+                .arg("files", output.blank_images.join(", "))
+                .render_en_us(),
+        );
     }
     if !output.broken_timing_diagrams.is_empty() {
         notes.push(format!(

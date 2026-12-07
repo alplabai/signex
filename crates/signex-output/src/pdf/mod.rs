@@ -72,6 +72,10 @@ use surface::{PdfSurface, write_alpha_states};
 /// 1 mm in PDF points (1 pt = 1/72 inch).
 const MM_TO_PT: f64 = 72.0 / 25.4;
 
+/// The DPI the Export PDF dialog's Medium quality writes to
+/// [`PdfOptions::dpi`], and the headless batch export's fixed value.
+pub const MEDIUM_QUALITY_DPI: f32 = 300.0;
+
 pub struct PdfExporter;
 
 #[derive(Debug, Clone)]
