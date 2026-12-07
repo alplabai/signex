@@ -32,7 +32,7 @@ mod pages;
 
 pub use cross_refs::{BuiltinTemplates, FrameTemplates, project_cross_refs, zone_of};
 pub use issues::{ContextIssues, ScopeWalk, netlist_is_incomplete, shared_reference_refusal};
-pub use metadata::{apply_printed_variant, export_metadata, naming_for_design};
+pub use metadata::{apply_printed_variant, export_metadata};
 pub use numbering::ScopeNumbering;
 pub use pages::{netlist_placements, stamp_channel_designators};
 
@@ -212,7 +212,7 @@ fn derive(input: &ContextInput<'_>, root: &Path, issues: &mut ContextIssues) -> 
         None => (ChannelNaming::default(), false),
     };
     let default_naming = ChannelNaming::default();
-    let naming = naming_for_design(&saved, saved_is_unreadable, &project);
+    let naming = signex_net::naming_for_design(&saved, saved_is_unreadable, &project);
     issues.channel_naming_unreadable = naming.is_none();
     let naming = naming.unwrap_or(&default_naming);
     // Always a netlist; what it could not stitch is reported in-band.

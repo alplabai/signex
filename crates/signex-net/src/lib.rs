@@ -82,7 +82,7 @@ mod project;
 pub use project::assemble;
 pub use project::{
     ChannelDesignators, EntryBuses, build_project_netlist_indexed_named,
-    build_project_netlist_named, channel_uuid, multi_named_nets_named,
+    build_project_netlist_named, channel_uuid, multi_named_nets_named, naming_for_design,
     project_name_changes_as_written, project_name_changes_named,
 };
 pub use project::{

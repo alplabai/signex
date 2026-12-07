@@ -62,12 +62,12 @@ impl SavedChannelNaming {
 
     /// The naming to name `design`'s parts and nets through; refused when the
     /// design has a channel and the saved naming cannot be read
-    /// ([`signex_output::context::naming_for_design`], the export scope's rule).
+    /// ([`signex_net::naming_for_design`], the export scope's rule).
     pub(crate) fn for_design(
         &self,
         design: &ProjectGraph,
     ) -> Result<&ChannelNaming, ChannelNamingUnreadable> {
-        signex_output::context::naming_for_design(&self.naming, self.is_unreadable, design)
+        signex_net::naming_for_design(&self.naming, self.is_unreadable, design)
             .ok_or(ChannelNamingUnreadable)
     }
 }
