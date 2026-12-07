@@ -15,7 +15,7 @@ use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::{BoardCommand, BoardItem};
 use signex_types::format::{SNXPCB_FORMAT_V1_20, SnxPcb};
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use uuid::Uuid;
 
@@ -126,7 +126,7 @@ fn close(a: Point, b: Point) -> bool {
     (a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6
 }
 
-fn last(app: &Signex) -> LinearDimension {
+fn last(app: &Signex) -> BoardDimension {
     live(app).free.dimensions.last().expect("placed").clone()
 }
 
@@ -203,7 +203,7 @@ fn place_every_kind(f: &mut Fixture) {
     }
 }
 
-fn of_kind(board: &PcbBoard, kind: DimensionKind) -> LinearDimension {
+fn of_kind(board: &PcbBoard, kind: DimensionKind) -> BoardDimension {
     let mut dimensions = board.free.dimensions.iter();
     let found = dimensions.find(|d| d.effective_kind() == Some(kind));
     found.expect("one of the kind").clone()

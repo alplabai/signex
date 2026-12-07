@@ -25,6 +25,8 @@ pub mod dimension_refit;
 #[cfg(test)]
 mod dimension_refit_kinds_tests;
 #[cfg(test)]
+mod dimension_refit_pads_tests;
+#[cfg(test)]
 mod dimension_refit_tests;
 pub mod draw;
 mod draw_dimension_kinds;

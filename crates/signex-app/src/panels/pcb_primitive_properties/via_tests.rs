@@ -75,7 +75,36 @@ fn via(kind: ViaType, unstored_open: bool) -> ViaFacts {
         min_drill: None,
         reaches: (true, true),
         view_layer: None,
+        side: None,
     }
+}
+
+/// #3618 (mockup row 96b): one via with its L2 ring removed shows the side
+/// view's caption under the drawing; a mixed selection shows none.
+#[test]
+fn the_via_stack_names_its_removed_rings_only_when_the_vias_agree() {
+    use signex_types::pcb_layer::InnerCopper;
+    let ctx = context();
+    let caption = "1 ring removed (L2). Restore it with Tools ▸ Restore Pad Shapes.";
+    let inner = |n| CopperLayer::Inner(InnerCopper::new(n).unwrap());
+    let mut one = via(ViaType::Through, false);
+    one.side = Some(super::super::SideViewFacts {
+        copper: vec![
+            (CopperLayer::Top, 0.079),
+            (inner(1), 1.4),
+            (inner(2), 0.079),
+            (CopperLayer::Bottom, 0.0),
+        ],
+        span: (0, 3),
+        bare_rows: vec![1],
+        depth_mm: 1.6,
+        is_micro: false,
+    });
+    let shown = stack_texts(&ctx, &one);
+    assert!(shown.iter().any(|t| t == caption), "{shown:?}");
+    let mixed = via(ViaType::Through, false);
+    let shown = stack_texts(&ctx, &mixed);
+    assert!(!shown.iter().any(|t| t.contains("removed")), "{shown:?}");
 }
 
 /// The group's laid-out texts, isolation marks stripped. A greyed value is

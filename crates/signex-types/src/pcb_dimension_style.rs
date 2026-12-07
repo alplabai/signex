@@ -35,7 +35,7 @@ pub enum DimensionTextPosition {
     Above,
     /// On the dimension line, which breaks `text_gap` before and after it.
     Inline,
-    /// Where `LinearDimension::text_at` puts it.
+    /// Where `BoardDimension::text_at` puts it.
     Manual,
 }
 

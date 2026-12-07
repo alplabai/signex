@@ -429,6 +429,25 @@ pub struct ViaFacts {
     pub reaches: (bool, bool),
     /// The copper layer the illustration's top view shows.
     pub view_layer: Option<CopperLayer>,
+    /// The side view (#3618); `None` when the vias differ in span or
+    /// removed rings.
+    pub side: Option<SideViewFacts>,
+}
+
+/// The side view of a placed via or through-hole pad (#3618, mockup row
+/// 96b): the board's copper rows, the drilled span and the rows whose ring
+/// was removed (#3499). Rows are 0-based, top first.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideViewFacts {
+    /// Each copper layer and the dielectric under it, mm.
+    pub copper: Vec<(CopperLayer, f64)>,
+    pub span: (usize, usize),
+    /// The rows of the span whose ring takes effect as removed; a stale
+    /// token draws none.
+    pub bare_rows: Vec<usize>,
+    /// The drilled depth, mm.
+    pub depth_mm: f64,
+    pub is_micro: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -458,6 +477,9 @@ pub struct PadFacts {
     /// The paste and solder mask Source and Expansion (#3228).
     pub paste_mask: PadMaskFacts,
     pub solder_mask: PadMaskFacts,
+    /// A plated through-hole pad's side view (#3618); `None` for any other
+    /// pad, or when the pads differ in removed rings.
+    pub side: Option<SideViewFacts>,
 }
 
 /// One pad mask's Source and Expansion (#3228, mockup row 97).

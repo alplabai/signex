@@ -9,7 +9,7 @@ use pcb_geom::layer_bit;
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point};
 use signex_types::pcb_arc::{ArcSweep, TrackArc};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -277,16 +277,16 @@ pub fn new_dimension(
     end: Point,
     through: Point,
     layer: PcbLayer,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     let (dx, dy) = (end.x - start.x, end.y - start.y);
     let length = dx.hypot(dy);
     if !(length.is_finite() && length > 0.0) {
         return None;
     }
     // The offset runs along the quarter turn from start to end, as
-    // `LinearDimension::offset` reads it.
+    // `BoardDimension::offset` reads it.
     let offset = ((through.x - start.x) * -dy + (through.y - start.y) * dx) / length;
-    let mut dimension = LinearDimension::new(id, start, end, offset);
+    let mut dimension = BoardDimension::new(id, start, end, offset);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
 }
@@ -309,7 +309,7 @@ pub fn new_kind_dimension(
     id: Uuid,
     (start, end, through): (Point, Point, Point),
     layer: PcbLayer,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     match kind {
         DimensionKind::Aligned => return new_dimension(id, start, end, through, layer),
         DimensionKind::Radial
@@ -323,7 +323,7 @@ pub fn new_kind_dimension(
     }
     let (along, _) = kind.measure(start, end)?;
     let offset = (through.x - start.x) * -along.y + (through.y - start.y) * along.x;
-    let mut dimension = LinearDimension::new(id, start, end, offset);
+    let mut dimension = BoardDimension::new(id, start, end, offset);
     dimension.set_kind(kind);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
@@ -337,6 +337,6 @@ pub fn new_radial_dimension(
     id: Uuid,
     at: Point,
     layer: PcbLayer,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     new_circle_dimension(DimensionKind::Radial, board, id, at, layer)
 }

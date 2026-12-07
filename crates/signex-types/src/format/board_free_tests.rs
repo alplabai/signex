@@ -7,7 +7,7 @@ use super::tests::empty_board;
 use super::*;
 use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, Point};
 use crate::pcb_arc::TrackArc;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 
 const OLD_BOARD: &str = include_str!("../../tests/corpus/pcb/board-outline-only.snxpcb");
 
@@ -57,8 +57,8 @@ fn pad() -> Pad {
     }
 }
 
-fn dimension() -> LinearDimension {
-    let mut d = LinearDimension::new(
+fn dimension() -> BoardDimension {
+    let mut d = BoardDimension::new(
         Uuid::from_u128(13),
         Point::new(0.0, 0.0),
         Point::new(20.0, 0.0),

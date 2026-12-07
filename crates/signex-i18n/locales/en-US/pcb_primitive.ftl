@@ -378,10 +378,32 @@ pcb-prim-top-view = Top view
 pcb-prim-side-view = Side view
 # A copper layer counted from the top: L1 is Top, the last is Bottom.
 pcb-prim-layer-position = L{ $n }
-# The cross-section's header: the drill pair and the protection type.
+# The via drawing's header: the drill pair and the protection type.
 pcb-prim-via-section-header = { $pair } · { $class }
 pcb-prim-fill-summary = Fill: { $fill }
 pcb-prim-fill-capped-summary = Fill: { $fill } · capped
+
+## The side view of a placed via or through-hole pad (#3618, mockup row 96b).
+# On a copper row whose ring Tools ▸ Remove Unused Pad Shapes took off.
+pcb-prim-ring-removed = ring removed
+# Under the side view; $layers names the rows, "L2, L3".
+pcb-prim-rings-removed = { $count ->
+    [one] { $count } ring removed ({ $layers }). Restore it with Tools ▸ Restore Pad Shapes.
+   *[other] { $count } rings removed ({ $layers }). Restore them with Tools ▸ Restore Pad Shapes.
+}
+# Under a blind or buried via's side view; $layers lists the rows it does not drill.
+pcb-prim-outside-span = { $count ->
+    [one] { $layers } is outside the span.
+   *[other] { $layers } are outside the span.
+}
+# Under the side view: what it shows and how many of its rows keep a ring.
+pcb-prim-side-caption = Side view · { $name } · { $rings } of { $rows } rings
+pcb-prim-side-diameter = Diameter { $value }
+pcb-prim-side-drill = Drill { $value }
+pcb-prim-side-pad = Pad { $value }
+pcb-prim-side-hole = Hole { $value }
+# The drilled depth beside the side view.
+pcb-prim-side-depth = { $value } mm
 
 ## Pad (mockup row 97): the copper table, the hole and the mask switches.
 pcb-prim-all-layers = All layers

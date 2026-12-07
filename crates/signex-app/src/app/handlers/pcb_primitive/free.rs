@@ -13,7 +13,7 @@ use signex_i18n::I18n;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardText, Footprint, Pad, PcbBoard};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, MechanicalLayer, PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -133,7 +133,7 @@ pub(super) fn text_facts(
 pub(super) fn dimension_facts(
     board: &PcbBoard,
     common: PrimitiveCommon,
-    dimensions: &[&LinearDimension],
+    dimensions: &[&BoardDimension],
     i18n: &I18n,
 ) -> DimensionFacts {
     let origin = board.options.origin;
@@ -212,7 +212,7 @@ impl Signex {
                 PcbPrimitiveFacts::Text(text_facts(board, common, &texts, i18n))
             }
             ItemRef::Dimension(_) => {
-                let dimensions: Vec<&LinearDimension> = target
+                let dimensions: Vec<&BoardDimension> = target
                     .items
                     .iter()
                     .filter_map(|i| match i {

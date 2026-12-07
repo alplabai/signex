@@ -277,6 +277,16 @@ define_ids! {
     PCB_PRIM_VIA_SECTION_HEADER = "pcb-prim-via-section-header";
     PCB_PRIM_FILL_SUMMARY = "pcb-prim-fill-summary";
     PCB_PRIM_FILL_CAPPED_SUMMARY = "pcb-prim-fill-capped-summary";
+    // #3618: the side view of a placed via or through-hole pad.
+    PCB_PRIM_RING_REMOVED = "pcb-prim-ring-removed";
+    PCB_PRIM_RINGS_REMOVED = "pcb-prim-rings-removed";
+    PCB_PRIM_OUTSIDE_SPAN = "pcb-prim-outside-span";
+    PCB_PRIM_SIDE_CAPTION = "pcb-prim-side-caption";
+    PCB_PRIM_SIDE_DIAMETER = "pcb-prim-side-diameter";
+    PCB_PRIM_SIDE_DRILL = "pcb-prim-side-drill";
+    PCB_PRIM_SIDE_PAD = "pcb-prim-side-pad";
+    PCB_PRIM_SIDE_HOLE = "pcb-prim-side-hole";
+    PCB_PRIM_SIDE_DEPTH = "pcb-prim-side-depth";
     PCB_PRIM_ALL_LAYERS = "pcb-prim-all-layers";
     PCB_PRIM_SHAPE_ALL_LAYERS_TIP = "pcb-prim-shape-all-layers-tip";
     PCB_PRIM_HOLE = "pcb-prim-hole";

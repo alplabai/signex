@@ -16,6 +16,7 @@ use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::command::BoardCommand;
+use super::dimension_refit::pad_hole_id;
 use super::error::BoardCommandError;
 use super::footprint_content::sync_text_properties;
 use super::item_move::shift_item;
@@ -215,9 +216,9 @@ impl BoardClipboard {
     /// area) keeps its net when `target` has a net of that name, and has
     /// none otherwise. A free pad keeps its number, as the Pad tool places
     /// pads of one number. A dimension measures the pasted copy of what it
-    /// names (an arc or circle, an angular edge, a leader's object: any
-    /// pasted item, part, track and via included) when that is pasted with
-    /// it, and nothing otherwise.
+    /// names (an arc or circle, a pad's rim or drill hole, an angular edge,
+    /// a leader's object: any pasted item, part, track and via included)
+    /// when that is pasted with it, and nothing otherwise.
     ///
     /// Refused whole when an item is on a copper layer `target` does not
     /// have, as the command refuses any other item it cannot add: saved
@@ -266,7 +267,9 @@ impl BoardClipboard {
                 cutout.uuid = new_id();
             }
             for pad in &mut fp.pads {
+                let source = pad.uuid;
                 pad.uuid = new_id();
+                renew_pad(&mut renewed, source, pad.uuid);
                 pad.net = nets.pad(pad.net.take());
                 retain_on(&mut pad.removed_rings, &inner);
             }
@@ -343,6 +346,7 @@ impl BoardClipboard {
                     arc.net = nets.number(arc.net);
                 }
                 BoardItem::FreePad(pad) => {
+                    renew_pad(renewed, pad.uuid, id);
                     pad.uuid = id;
                     pad.net = nets.pad(pad.net.take());
                 }
@@ -449,6 +453,14 @@ impl<'a> PasteNets<'a> {
 /// when that was not pasted with it: naming the source's would pull the
 /// pasted one back onto it (a radial or angular refit, #2507, #2906) or
 /// move it with the source (a leader, baseline or datum on an object).
+/// Note a pasted pad's new id by its source's, and its drill hole's id
+/// (`pad_hole_id`) too, so a dimension on the rim or the hole pasted with
+/// it measures the pasted pad (#3611).
+fn renew_pad(renewed: &mut HashMap<Uuid, Uuid>, source: Uuid, new: Uuid) {
+    renewed.insert(source, new);
+    renewed.insert(pad_hole_id(source), pad_hole_id(new));
+}
+
 fn relink_dimensions(items: &mut [BoardItem], renewed: &HashMap<Uuid, Uuid>) {
     let relinked = |id: Option<Uuid>| id.and_then(|old| renewed.get(&old).copied());
     for item in items {

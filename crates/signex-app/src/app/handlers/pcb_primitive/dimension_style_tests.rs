@@ -3,7 +3,7 @@
 
 use signex_engine::pcb::primitive_edit::{DimensionEdit, DimensionStyleEdit as E};
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::ArrowStyle;
 use uuid::Uuid;
 
@@ -11,8 +11,8 @@ use super::dimension_style::{style_facts, words_edit};
 use super::{PrimitiveEdit, dimension_edit, dimension_style_edit};
 use crate::panels::pcb_primitive_properties::PrimitiveField as F;
 
-fn dimension(id: u128) -> LinearDimension {
-    LinearDimension::new(
+fn dimension(id: u128) -> BoardDimension {
+    BoardDimension::new(
         Uuid::from_u128(id),
         Point::new(0.0, 0.0),
         Point::new(10.0, 0.0),

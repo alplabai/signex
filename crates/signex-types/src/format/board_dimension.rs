@@ -28,7 +28,7 @@ use super::pad_shape_cells::{point_cell, read_point};
 use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::Point;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionStyle, DimensionTextPosition, DimensionUnits,
@@ -92,7 +92,7 @@ pub(in crate::format) struct DimensionRaw {
     text_position: Option<DimensionTextPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text_gap: Option<i64>,
-    /// `LinearDimension::text_at`, written only for a Manual value and
+    /// `BoardDimension::text_at`, written only for a Manual value and
     /// absent at the middle of the line. Any other value reads where its
     /// text position puts it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,7 +179,7 @@ fn read_mark_size(nm: Option<i64>, row: usize) -> Result<Option<f64>, FormatErro
 /// The dimension row `row` holds; a look key it lacks reads the look of
 /// its text height and line width. A #2906 key that does not read is a
 /// load error.
-pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimension, FormatError> {
+pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<BoardDimension, FormatError> {
     let legacy = DimensionStyle::for_text_height(nm_to_mm(d.text_height), nm_to_mm(d.line_width));
     let mm = |v: Option<i64>, or: f64| v.map_or(or, nm_to_mm);
     let style = DimensionStyle {
@@ -206,7 +206,7 @@ pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimen
         ReadKind::Known(kind) => (kind, None),
         ReadKind::Unknown(token) => (DimensionKind::Aligned, Some(token)),
     };
-    let mut dimension = LinearDimension {
+    let mut dimension = BoardDimension {
         uuid: d.uuid,
         kind,
         start: point(d.start_x, d.start_y),
@@ -237,7 +237,7 @@ pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimen
 
 /// Whether saving `d` writes a key of the #2906 kinds: its kind is one of
 /// them, or a field only they read is set.
-pub(in crate::format) fn dimension_uses_1_20_keys(d: &LinearDimension) -> bool {
+pub(in crate::format) fn dimension_uses_1_20_keys(d: &BoardDimension) -> bool {
     let earlier_kind = matches!(
         d.effective_kind(),
         Some(
@@ -263,11 +263,11 @@ pub(in crate::format) fn dimension_uses_1_20_keys(d: &LinearDimension) -> bool {
 /// then), or it is not aligned (#2507: `kind`, `measures`; #2906: the keys
 /// of its kinds). A dimension the file cannot hold (a number that is not
 /// finite) is refused on save and answers `false`.
-pub fn dimension_uses_style(d: &LinearDimension) -> bool {
+pub fn dimension_uses_style(d: &BoardDimension) -> bool {
     let Ok(row) = write(d) else {
         return false;
     };
-    let plain = LinearDimension {
+    let plain = BoardDimension {
         kind: DimensionKind::Aligned,
         measures: None,
         style: DimensionStyle::for_text_height(nm_to_mm(row.text_height), nm_to_mm(row.line_width)),
@@ -303,7 +303,7 @@ fn length(v: f64, was: f64, field: &'static str) -> Result<Option<i64>, NonFinit
 /// not Manual (where its value sits follows its look, as the app places it)
 /// or the coordinate is 0, the middle of the line.
 fn manual_point(
-    d: &LinearDimension,
+    d: &BoardDimension,
     coordinate: fn(Point) -> f64,
     field: &'static str,
 ) -> Result<Option<i64>, NonFiniteField> {
@@ -319,7 +319,7 @@ fn changed<T: PartialEq + Clone>(v: &T, was: &T) -> Option<T> {
 }
 
 /// The `points` key of `d`; `None` for no points.
-fn points_key(d: &LinearDimension) -> Result<Option<String>, NonFiniteField> {
+fn points_key(d: &BoardDimension) -> Result<Option<String>, NonFiniteField> {
     if d.points.is_empty() {
         return Ok(None);
     }
@@ -333,7 +333,7 @@ fn points_key(d: &LinearDimension) -> Result<Option<String>, NonFiniteField> {
 
 /// The `mark_size` key of `d` in nm. A size that is not above zero once in
 /// nm is refused on save, as the reader would refuse it.
-fn mark_size_key(d: &LinearDimension) -> Result<Option<i64>, NonFiniteField> {
+fn mark_size_key(d: &BoardDimension) -> Result<Option<i64>, NonFiniteField> {
     let Some(mm) = d.mark_size else {
         return Ok(None);
     };
@@ -346,7 +346,7 @@ fn mark_size_key(d: &LinearDimension) -> Result<Option<i64>, NonFiniteField> {
 
 /// The row of `d`; its look keys only where they differ from the look of
 /// its stored text height and line width.
-pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonFiniteField> {
+pub(in crate::format) fn write(d: &BoardDimension) -> Result<DimensionRaw, NonFiniteField> {
     let point_key =
         |p: Option<Point>, field: &'static str| p.map(|p| point_cell(p, field)).transpose();
     let text_height = mm_to_nm(d.text_height, "text_height")?;
