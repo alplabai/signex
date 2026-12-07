@@ -215,6 +215,35 @@ times.
   folder is follow-up work (#3638); a child sheet reference that escapes the
   folder is already refused.
 
+## Parity tests
+
+The app's tests (`signex-app`, `menu/export/tests/batch_parity`) check that
+the files the app's export handlers write and the files `signex-batch` writes
+are the same bytes: the BOM (csv, html, xlsx), the netlist (`.net` and
+listing) and the PDF, over the fixtures in `crates/signex-batch/tests/fixtures`.
+They live in the app because the app side needs its document state and
+handlers; `signex-batch` is only a dev-dependency there and never depends on
+the app. Where the command line differs from the app on purpose, the app side
+is given the command line's inputs, so the comparison covers the shared code:
+
+- **Clock.** The app prints local time and the command line UTC; both are
+  pinned to noon on the same day, which prints the same date and `12:00` in
+  every zone.
+- **BOM library columns.** Price, lifecycle and library name (and parts a
+  board leaves out) come from open libraries and the open board; the command
+  line leaves them blank until #3639, and a fresh app holds none.
+- **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
+  Medium quality (300 dpi), as the Export button sets it.
+- **Netlist listing.** The app writes `.net` only, so the listing is compared
+  on the export handler's own scope.
+- **xlsx.** The workbook writer stamps the wall clock into
+  `docProps/core.xml`, so workbooks are compared part by part with only the
+  `created` and `modified` stamps blanked. A PDF carries no date of its own
+  and is compared as written.
+
+Not covered yet, because the fixtures use none: rich notes, timing diagrams,
+placed images, net classes and frame templates outside the built-ins.
+
 ## Example: GitHub Actions
 
 ```yaml

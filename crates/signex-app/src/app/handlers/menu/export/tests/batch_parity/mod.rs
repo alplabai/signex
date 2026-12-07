@@ -2,36 +2,12 @@
 //! `signex-batch` writes are the same bytes, for the BOM (csv, html, xlsx),
 //! the netlist (`.net` and listing) and the PDF, over the three parity
 //! fixtures in `crates/signex-batch/tests/fixtures` (flat; hierarchical with a
-//! sheet placed twice; one with the variant `Lite`).
-//!
-//! The tests live here, not in signex-batch, because the GUI side needs the
-//! app's `DocumentState` and its handlers, and signex-batch must never depend
-//! on signex-app. The batch library is a dev-dependency of signex-app, which
-//! `scripts/check_arch_guard.sh` allows (dev-dependencies are exempt). Nothing
-//! in the app was made `pub` for this: the tests sit under `export`, so the
-//! private scope builder is in reach.
-//!
-//! Where the CLI deliberately differs from the GUI, the GUI side is set to the
-//! CLI's inputs so the comparison is of the shared code:
-//! - the date and time: the GUI prints its local clock, the CLI UTC. Both are
-//!   pinned to noon on [`DAY`] (local noon on one side, noon UTC on the other),
-//!   which prints the same date and `12:00` in every zone;
-//! - the library columns of the BOM (price, lifecycle, library name) and the
-//!   parts a board leaves out come from open libraries and the open board; the
-//!   CLI leaves them blank until #3639, and a fresh app holds none;
-//! - the PDF palette is the default theme's, not the Preferences pick, and
-//!   "Cross out not-fitted parts" is on, the writer's default;
-//! - the PDF quality is Medium, 300 dpi, the dialog's default: the GUI side
-//!   sets it as the Export button does (the writer's own default is 96 dpi);
-//! - the GUI writes `.net` only: the listing is compared on the handler's
-//!   scope (see `gui::netlist_listing`);
-//! - the xlsx writer stamps the wall clock into `docProps/core.xml`, so the
-//!   workbooks are compared part by part with exactly the `created` and
-//!   `modified` stamps blanked. A PDF carries no date of its own, so it is
-//!   compared as it is.
-//!
-//! Not covered, because the fixtures use none: rich notes, timing diagrams,
-//! placed images, net classes, and frame templates outside the built-ins.
+//! sheet placed twice; one with the variant `Lite`). They sit under `export`
+//! so the private scope builder is in reach; signex-batch is a dev-dependency.
+//! Where the CLI differs on purpose (clock pinned to noon on [`DAY`], blank
+//! BOM library columns until #3639, PDF palette and 300 dpi, the listing on
+//! the handler's scope, xlsx `created`/`modified` stamps blanked), the GUI
+//! side takes the CLI's inputs: see `docs/BATCH_CLI.md`, "Parity tests".
 
 use std::io::Read;
 use std::path::PathBuf;
