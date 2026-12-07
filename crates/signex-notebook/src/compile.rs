@@ -202,7 +202,7 @@ pub fn compile_within(
     compile_within_watched(sources, options, inputs, limit).0
 }
 
-/// [`compile_within`], and the thread of a compile stopped at `limit`.
+/// `compile_within`, and the thread of a compile stopped at `limit`.
 /// No `Slots` here: a notebook compile is never refused as busy.
 fn compile_within_watched(
     sources: &NotebookSources,
