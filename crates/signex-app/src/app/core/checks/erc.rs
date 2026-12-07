@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-pub(crate) type ViolationsByPath = HashMap<PathBuf, Vec<signex_erc::Violation>>;
+pub(crate) use signex_erc::project_run::ViolationsByPath;
+/// A finding a per-finding waiver hid, with the waiver that hid it.
+pub use signex_erc::project_run::WaivedFinding;
 
 /// What the job found. Messages are replayed to the Messages panel by the
 /// completion handler (the job itself never logs).
@@ -33,14 +35,6 @@ pub struct ErcRunOutcome {
 
 /// Per sheet: the page origin and the paper height shown Y counts from.
 pub type PageFrames = HashMap<PathBuf, (signex_types::schematic::PageOrigin, f64)>;
-
-/// A finding a per-finding waiver hid, with the waiver that hid it.
-#[derive(Debug, Clone)]
-pub struct WaivedFinding {
-    pub path: PathBuf,
-    pub violation: signex_erc::Violation,
-    pub waiver: signex_types::project::ErcWaiver,
-}
 
 /// The ERC run in flight and what the newest applied run found. Reads go
 /// through the fields; a handler writes through the `impl DocumentState`

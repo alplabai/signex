@@ -6,7 +6,7 @@
 //! `docs/MULTI_CHANNEL.md`, "Stitching".
 
 use signex_i18n::ids;
-use signex_net::{ChannelDesignators, ProjectGraph};
+use signex_net::ProjectGraph;
 use signex_types::project::{ChannelNaming, ProjectData};
 
 /// A project's channel naming as read from its file.
@@ -61,15 +61,13 @@ impl SavedChannelNaming {
     }
 
     /// The naming to name `design`'s parts and nets through; refused when the
-    /// design has a channel and the saved naming cannot be read.
+    /// design has a channel and the saved naming cannot be read
+    /// ([`signex_net::naming_for_design`], the export scope's rule).
     pub(crate) fn for_design(
         &self,
         design: &ProjectGraph,
     ) -> Result<&ChannelNaming, ChannelNamingUnreadable> {
-        if self.is_unreadable && ChannelDesignators::of_project(design, &self.naming).has_channels()
-        {
-            return Err(ChannelNamingUnreadable);
-        }
-        Ok(&self.naming)
+        signex_net::naming_for_design(&self.naming, self.is_unreadable, design)
+            .ok_or(ChannelNamingUnreadable)
     }
 }

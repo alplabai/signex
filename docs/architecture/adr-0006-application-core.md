@@ -302,7 +302,7 @@ app/core/            (src/ of signex-core after slice 9)
 ├── document/        document_key, document_ids, dirty_documents, document_times,
 │                    undo_groups; the DocumentKind contract and the boundary
 │                    code that iterates it; file identity (file_stamp,
-│                    unreadable_cause, case_fold, case_probe, dir_case);
+│                    unreadable_cause, case_probe, dir_case);
 │                    ledger/ (owed work, per-path write order, the save
 │                    barrier); recovery bookkeeping
 ├── schematic/       schematic documents beyond their engine; compiled_design

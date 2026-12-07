@@ -56,6 +56,15 @@ Signex".
 | `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
 
+## Batch output for CI
+
+`signex-cli` runs catalog commands (the runner). To get a report or an export
+out of a project in a build pipeline (the ERC report, the BOM, the schematic
+PDF, the netlist), use the separate `signex-batch` program instead: it takes no
+command ids, reads no machine preferences and has the exit codes 0 (clean),
+1 (findings or a refused export) and 2 (usage or an unreadable project). See
+[BATCH_CLI.md](BATCH_CLI.md).
+
 ## Library tools
 
 `library <verb>` runs a library tool. It needs no project and no window,

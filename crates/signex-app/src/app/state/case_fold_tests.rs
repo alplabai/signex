@@ -1,9 +1,10 @@
-//! `CaseFold` (`app/core/case_fold.rs`) through the key function it feeds,
-//! `scope::path_key_with`; kept outside the core, which cannot name it.
+//! `CaseFold` (`signex_types::path_key`) through the app's key function,
+//! `scope::path_key_with`.
 
 use std::path::Path;
 
-use crate::app::core::case_fold::CaseFold;
+use signex_types::path_key::CaseFold;
+
 use crate::app::state::scope::path_key_with;
 
 #[test]

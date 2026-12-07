@@ -15,6 +15,7 @@ fn outcome_for(path: &str) -> ErcRunOutcome {
         rule_set: signex_output::ErcReportRuleSet {
             profile_name: None,
             sha256: "outcome-set".into(),
+            rule_source: None,
         },
         waived_hidden: Default::default(),
         waived_findings: Vec::new(),

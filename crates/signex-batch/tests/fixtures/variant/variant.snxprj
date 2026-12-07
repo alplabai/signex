@@ -1,0 +1,20 @@
+{
+  "format": "snxprj/1.1",
+  "name": "variant",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" }
+  ],
+  "variant_definitions": ["Lite"],
+  "active_variant": null,
+  "variant_settings": {
+    "parts": [
+      { "variant": "Lite", "designator": "R1", "parameters": { "Value": "47k" } },
+      { "variant": "Lite", "designator": "R2", "fitted": false }
+    ]
+  },
+  "libraries": [],
+  "enable_git": false
+}

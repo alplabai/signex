@@ -1,0 +1,42 @@
+[package]
+name = "signex-batch"
+description = "Signex headless batch exports for CI: ERC, BOM, PDF and netlist without the GUI (#1304)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_batch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "signex-batch"
+path = "src/main.rs"
+
+# The domain crates the subcommand bodies call. signex-app, iced, wgpu and the
+# preferences never join.
+[dependencies]
+signex-erc.workspace = true
+signex-erc-dsl.workspace = true
+# Renders the app's message keys in en-US (as signex-cli does), so the notes the
+# GUI words by key read the same here.
+signex-i18n.workspace = true
+signex-net.workspace = true
+signex-output.workspace = true
+signex-types.workspace = true
+# The file-system adapter (ADR-0006). Only src/main.rs names it (listed in
+# scripts/io-census/adapter-users.txt); the library reads files through its
+# `ProjectFiles` port.
+signex-io-fs.workspace = true
+
+[dev-dependencies]
+# Project files the tests build in code.
+serde_json.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "app"

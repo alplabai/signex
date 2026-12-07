@@ -9,7 +9,10 @@
 use iced::Task;
 
 use super::super::super::*;
-use crate::panels::{ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus};
+use crate::panels::{
+    ErcSeverityLite, ErcViolationWaiverEntry, ErcWaiveDraft, ErcWaiverMsg, ErcWaiverStatus,
+};
+use signex_erc::report_facts::WaiverStanding;
 
 impl Signex {
     /// The panel rows for the active project's per-finding waivers, with
@@ -26,30 +29,18 @@ impl Signex {
             .erc_waivers
             .iter()
             .map(|w| {
-                let hidden: Vec<&signex_erc::Violation> = self
-                    .document_state
-                    .erc
-                    .waived_findings
-                    .iter()
-                    .filter(|f| f.waiver.same_identity(&w.rule_id, &w.objects))
-                    .map(|f| &f.violation)
-                    .collect();
-                let waived = hidden.len();
-                let severity = hidden.first().map(|v| match v.severity {
-                    signex_erc::Severity::Error => crate::panels::ErcSeverityLite::Error,
-                    signex_erc::Severity::Warning => crate::panels::ErcSeverityLite::Warning,
-                    _ => crate::panels::ErcSeverityLite::Info,
-                });
-                let identity = (w.rule_id.clone(), w.objects.clone());
-                let status = if !w.is_complete() {
-                    ErcWaiverStatus::Incomplete
-                } else if waived > 0 {
-                    ErcWaiverStatus::Waiving(waived)
-                } else if self.document_state.erc.lapsed_waivers.contains(&identity) {
-                    ErcWaiverStatus::Lapsed
-                } else {
-                    ErcWaiverStatus::Unmatched
+                let facts = signex_erc::report_facts::waiver_facts(
+                    w,
+                    &self.document_state.erc.waived_findings,
+                    &self.document_state.erc.lapsed_waivers,
+                );
+                let status = match facts.standing {
+                    WaiverStanding::Waiving(n) => ErcWaiverStatus::Waiving(n),
+                    WaiverStanding::Lapsed => ErcWaiverStatus::Lapsed,
+                    WaiverStanding::Unmatched => ErcWaiverStatus::Unmatched,
+                    WaiverStanding::Incomplete => ErcWaiverStatus::Incomplete,
                 };
+                let severity = facts.severity.map(ErcSeverityLite::of_severity);
                 ErcViolationWaiverEntry {
                     rule_id: w.rule_id.clone(),
                     objects: w.objects.clone(),

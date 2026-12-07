@@ -36,6 +36,13 @@ signex-bake -> signex-expr
 signex-bake -> signex-library
 signex-bake -> signex-sketch
 signex-bake -> signex-types
+signex-batch -> signex-erc
+signex-batch -> signex-erc-dsl
+signex-batch -> signex-i18n
+signex-batch -> signex-io-fs
+signex-batch -> signex-net
+signex-batch -> signex-output
+signex-batch -> signex-types
 signex-bom -> signex-types
 signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
@@ -67,6 +74,7 @@ signex-gerber -> signex-types
 signex-gfx -> signex-sketch  # known debt (#664): rendering should not depend on the sketch solver
 signex-gfx -> signex-types  # per-font cap-height table (signex_types::font, #1229)
 signex-i18n -> signex-i18n-ids
+signex-io-fs -> signex-types
 signex-library -> signex-3d-model-importer
 signex-library -> signex-sketch
 signex-library -> signex-types
@@ -77,6 +85,7 @@ signex-notebook -> signex-types
 signex-notebook -> signex-wavedrom  # timing blocks drawn in the notebook (#3522)
 signex-output -> pcb-geom
 signex-output -> signex-bom
+signex-output -> signex-erc  # the ERC report's rows and waivers from a run's findings (#1304)
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
 signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types

@@ -1,0 +1,294 @@
+# signex-batch: ERC and exports for CI, without a window
+
+`signex-batch` is a command-line program that checks and exports a project
+with no window and no GUI libraries (#1304). A CI job builds it, runs ERC, and
+writes the BOM, the schematic PDF and the netlist. It reads the same project
+files the app reads and calls the same domain code, so a file it writes matches
+the one the app writes for the same project (the known differences are listed
+below).
+
+It is not `signex-cli`. `signex-cli` runs catalog commands against a project by
+id, for agents and scripts ([CLI.md](CLI.md)). `signex-batch` is a fixed set of
+four reports and exports for a build pipeline.
+
+```
+cargo build --release -p signex-batch      # target/release/signex-batch
+```
+
+## Usage
+
+```
+signex-batch erc <project.snxprj> [--format text|json] [--out FILE] [--fail-on error|warning]
+signex-batch bom <project.snxprj> [--format csv|html|xlsx] [--variant NAME] [--out FILE]
+signex-batch pdf <project.snxprj> --out FILE [--pages PAGES] [--variant NAME]
+signex-batch netlist <project.snxprj> [--format net|listing] [--out FILE]
+signex-batch --help
+```
+
+An option may come before or after the project, and may be written
+`--option=value`. A repeated option, an unknown option, a missing value or a
+second project is a usage error (exit 2).
+
+Text goes to standard output unless `--out FILE` is given. `--out` writes
+exactly that one file, all at once (a reader sees the old file or the new
+one), and nothing else. A binary result (a PDF, or a BOM as `xlsx`) never goes
+to standard output, so those need `--out`. Notes and refusals go to standard
+error, one line each.
+
+| Command | Option | Values | Default |
+|---|---|---|---|
+| `erc` | `--format` | `text`, `json` | `text` |
+| `erc` | `--out` | a file | standard output |
+| `erc` | `--fail-on` | `error`, `warning` | `error` |
+| `bom` | `--format` | `csv`, `html`, `xlsx` | `csv` |
+| `bom` | `--variant` | a variant name, or `Base` | the project's active variant, else `Base` |
+| `bom` | `--out` | a file | standard output; required for `xlsx` |
+| `pdf` | `--out` | a file | required |
+| `pdf` | `--pages` | `all`, `current`, or numbers and ranges such as `1-2,4` | `all` |
+| `pdf` | `--variant` | a variant name, or `Base` | the project's active variant, else `Base` |
+| `netlist` | `--format` | `net`, `listing` | `net` |
+| `netlist` | `--out` | a file | standard output |
+| `netlist` | `--variant` | refused | none |
+
+An unknown variant name exits 2 and names the variants the project defines.
+`netlist` refuses `--variant` (exit 2) because connectivity does not change
+with a variant, and the app's netlist export has none.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Clean: no unwaived finding at or above `--fail-on`, or the export was written. |
+| 1 | `erc` found unwaived errors (or warnings with `--fail-on warning`), or an export was refused and nothing was written. |
+| 2 | A usage error, a project that cannot be read, or a file that cannot be written. |
+
+CI scripts can test these numbers; they are part of the contract.
+
+An export is refused (exit 1) in the same cases the app refuses it: the
+project's saved channel naming cannot be read by this version, a child sheet
+file is placed more than once and its parts share a designator (netlist), or
+the netlist is incomplete because a child sheet or page is missing or the
+hierarchy has a cycle (netlist). The app offers "Export anyway" for an
+incomplete netlist; a batch run has nobody to ask and always refuses. The PDF
+prints the pages that exist and says what is missing; it is refused only when
+no sheet is printed. A page that nothing prints is refused for `--pages`.
+
+A sheet that is there but cannot be used (not UTF-8, not parseable, over the
+size cap) exits 2 instead of passing: a check of part of a project must not
+read as a pass. The same exit 2 covers a missing project file, a file that is
+not a `.snxprj`, and a project whose root sheet is missing. A page or a child
+sheet that is merely absent is a finding of the run, not a reason to stop.
+
+## `erc`
+
+Runs the project ERC, the run Tools ▸ Run ERC makes, over every sheet of the
+project, and writes the report. The exit code decides pass or fail:
+`--fail-on error` (the default) fails on an unwaived error, `--fail-on warning`
+also on an unwaived warning. Findings a project waiver hides do not count.
+
+Which rules run:
+
+- The project's stored rules (severities and pin matrix) when it has them,
+  else the built-in default rule set. The machine's preferences are never read,
+  so the CLI and the app can differ when a machine's local preferences differ
+  from the project's. A stored entry this build does not know is named on
+  standard error.
+- The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
+  folder, first found. A file that cannot be read or compiled is said on
+  standard error and the run goes on without those rules.
+- The project's waivers, per finding and per net.
+
+A child sheet reference that escapes the project folder is not followed and is
+named on standard error.
+
+`--format text` writes one line per finding with the rule set in the header.
+`--format json` writes the report below. The shape is the one Tools ▸ Reports ▸
+ERC Report writes; the full schema is in [ERC_REPORT.md](ERC_REPORT.md).
+
+### The JSON report
+
+```json
+{
+  "schema_version": 1,
+  "generator": "signex",
+  "rule_set": { "profile": null, "sha256": "...", "rule_source": "built_in_defaults" },
+  "summary": { "errors": 0, "warnings": 1, "info": 0, "total": 1, "waived": 0 },
+  "groups": [
+    {
+      "severity": "Warning",
+      "sheets": [
+        {
+          "sheet": "main",
+          "sheet_path": "main.snxsch",
+          "violations": [
+            { "rule": "...", "message": "...", "x_mm": 106.68, "y_mm": 104.14 }
+          ]
+        }
+      ]
+    }
+  ],
+  "waivers": []
+}
+```
+
+- `schema_version` and `generator`: the shape version (changes only when a
+  field is removed, renamed or changes meaning) and the writer.
+- `rule_set`: the profile the project was seeded from (`null` when it records
+  none) and the SHA-256 of the rules actually applied, so a result can be
+  reproduced. A project that stores no rules reports the built-in defaults.
+  `rule_source` says which: `"project"` when the project stores its rules,
+  `"built_in_defaults"` when it stores none. The command line reads no profile
+  store, so it never reports `"user_default"` or `"named_profile"` (the names
+  `signex-cli` uses, #3633).
+- `summary`: counts of the unwaived findings by severity, their `total`, and
+  `waived`, the findings the listed waivers hid.
+- `groups`: severity groups in the order Error, Warning, Info (a group with no
+  finding is left out), each with its sheets in first-seen order. `sheet_path`
+  is relative to the project folder, so the report carries no local folder
+  layout; `sheet` is the sheet's name.
+- `violations`: `rule`, `message`, and the location in millimetres on the
+  sheet's page (`x_mm`, `y_mm`).
+- `waivers`: every stored waiver with `kind` (`per_finding` or `per_net`),
+  `rule_id`, `subject`, `reason`, `author`, `date`, `status` (`active`,
+  `lapsed`, `unmatched`, `incomplete`), `waived_count` and `severity`.
+- `results_stale` is never present: a batch run reports its own fresh run.
+
+## `bom`
+
+Writes the bill of materials the app's BOM export writes with the dialog's
+defaults: grouped, the six default columns (Name, Description, Designator,
+Footprint, LibRef, Qty), not-fitted and DNP parts left out. `--variant` is the
+dialog's variant pick. The alternates column is filled from the project's own
+alternates.
+
+Validation findings and failed computed cells are said on standard error; they
+do not change the exit code.
+
+## `pdf`
+
+Writes the schematic PDF the Export PDF dialog opens on: the first sheet's
+paper, the net-class styles, the project's schematic defaults, off-sheet cross
+references, each sheet's frame template, the printed variant and placed images.
+A sheet placed N times prints N pages. `--pages current` is the root sheet.
+
+What the app takes from its own state is fixed here, so a run does not depend
+on a machine: the default theme's palette, 300 DPI, no remembered page setup,
+no watermark and no layer choice. A timing diagram that does not read prints
+greyed, and a glyph no bundled font covers prints as an empty box; both are
+said on standard error.
+
+## `netlist`
+
+Writes the project netlist as the app's netlist export does. `net` (the
+default) is the net file; `listing` is the human-readable list of nets with
+their terminals.
+
+## Dates and times
+
+`${CurrentDate}` and `${CurrentTime}` in a title block, a frame or a BOM print
+in UTC (`YYYY-MM-DD` and `HH:MM`), where the app prints its local clock. Set
+`SOURCE_DATE_EPOCH` (seconds since 1970-01-01 UTC) to pin them, so two runs
+write the same files. `${ModifiedDate}` stays empty: a batch run reads no file
+times.
+
+## Differences from the app
+
+- **BOM library columns.** Unit price, lifecycle and the library name of a part
+  come from the open libraries and cached distributor prices, which a headless
+  run does not have; those columns are blank until #3639. Alternates are
+  filled.
+- **BOM board exclusions.** A part the board leaves out of the BOM (for
+  example a mechanical footprint) is known only while the board is open in the
+  app, so every part stays in.
+- **ERC rules.** The project's stored rules, else the built-in defaults, never
+  this machine's preferences (see `erc` above).
+- **Missing images.** A placed image whose file is missing is not reported as
+  an ERC finding; the check lives in the app (follow-up: #3641). The PDF names
+  an image it cannot embed on standard error.
+- **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
+  layers. Frame templates are the built-in ones and the project's
+  `templates/frames`; templates in open libraries are not read.
+- **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
+  table reads them from that project's own table only. A sheet that still
+  waits for bodies the project does not hold is said on standard error and its
+  parts read as missing bodies.
+- **Case folding.** The project's volume is not probed for case rules; the
+  host's default applies, as the app does until its probe answers.
+- **Outjobs.** Export jobs (outjobs) are not run by the batch command (#3636).
+- **Declared pages.** Confining the pages a project declares to the project
+  folder is follow-up work (#3638); a child sheet reference that escapes the
+  folder is already refused.
+
+## Parity tests
+
+The app's tests (`signex-app`, `menu/export/tests/batch_parity`) check that
+the files the app's export handlers write and the files `signex-batch` writes
+are the same bytes: the BOM (csv, html, xlsx), the netlist (`.net` and
+listing) and the PDF, over the fixtures in `crates/signex-batch/tests/fixtures`.
+They live in the app because the app side needs its document state and
+handlers; `signex-batch` is only a dev-dependency there and never depends on
+the app. Where the command line differs from the app on purpose, the app side
+is given the command line's inputs, so the comparison covers the shared code:
+
+- **Clock.** The app prints local time and the command line UTC; both are
+  pinned to noon on the same day, which prints the same date and `12:00` in
+  every zone.
+- **BOM library columns.** Price, lifecycle and library name (and parts a
+  board leaves out) come from open libraries and the open board; the command
+  line leaves them blank until #3639, and a fresh app holds none.
+- **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
+  Medium quality (300 dpi), as the Export button sets it.
+- **Netlist listing.** The app writes `.net` only, so the listing is compared
+  on the export handler's own scope.
+- **xlsx.** The workbook writer stamps the wall clock into
+  `docProps/core.xml`, so workbooks are compared part by part with only the
+  `created` and `modified` stamps blanked. A PDF carries no date of its own
+  and is compared as written.
+- **ERC rule source.** The command line's JSON has `rule_set.rule_source`; the
+  app reports no rule source until it records its rules' origin (#3633), so
+  the comparison removes that one key from the command line's report.
+
+Not covered yet, because the fixtures use none: rich notes, timing diagrams,
+placed images, net classes and frame templates outside the built-ins.
+
+## Example: GitHub Actions
+
+```yaml
+name: signex-batch
+on: [pull_request]
+
+jobs:
+  exports:
+    runs-on: ubuntu-latest
+    env:
+      # Pin the dates the exports print.
+      SOURCE_DATE_EPOCH: "1767225600"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build signex-batch
+        run: cargo build --release -p signex-batch
+
+      # Exit 1 fails the job on an unwaived ERC error.
+      - name: ERC
+        run: |
+          mkdir -p out
+          target/release/signex-batch erc project/board.snxprj \
+            --fail-on error --format json --out out/erc.json
+
+      - name: BOM, PDF and netlist
+        run: |
+          batch=target/release/signex-batch
+          $batch bom project/board.snxprj --out out/bom.csv
+          $batch pdf project/board.snxprj --out out/schematic.pdf
+          $batch netlist project/board.snxprj --out out/netlist.net
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: signex-exports
+          path: out
+```
+
+The ERC step runs first so a failing project still leaves its report: the
+upload step runs on failure too.

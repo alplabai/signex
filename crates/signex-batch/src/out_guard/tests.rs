@@ -1,0 +1,87 @@
+//! `--out` naming the project or a sheet: refused, nothing written.
+
+use crate::exit::ExitStatus;
+use crate::outcome::run;
+use crate::parse::parse;
+use crate::testing::{MemoryFiles, one_part_project};
+
+fn command(line: &str) -> crate::args::Command {
+    let words: Vec<String> = line.split_whitespace().map(String::from).collect();
+    parse(&words).expect("the line parses")
+}
+
+/// Run `line` over the one-sheet project and check the refusal: exit 2, the
+/// reason named, no write, and both files as they were.
+fn assert_refused(line: &str) {
+    let files = one_part_project(None);
+    let project = files.get("/work/p/p.snxprj").expect("project");
+    let sheet = files.get("/work/p/root.snxsch").expect("sheet");
+
+    let outcome = run(&command(line), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{line}");
+    let said = outcome.stderr.join("\n");
+    assert!(said.contains("refusing to replace"), "{line}: {said}");
+    assert!(outcome.stdout.is_empty(), "{line}");
+    assert!(files.written().is_empty(), "{line}");
+    assert_eq!(files.get("/work/p/p.snxprj"), Some(project), "{line}");
+    assert_eq!(files.get("/work/p/root.snxsch"), Some(sheet), "{line}");
+}
+
+#[test]
+fn erc_refuses_the_project_file_as_its_out() {
+    assert_refused("erc p/p.snxprj --out p/p.snxprj");
+}
+
+#[test]
+fn bom_refuses_the_project_file_as_its_out() {
+    assert_refused("bom p/p.snxprj --out p/p.snxprj");
+}
+
+#[test]
+fn erc_refuses_a_sheet_as_its_out() {
+    assert_refused("erc p/p.snxprj --out p/root.snxsch");
+}
+
+#[test]
+fn bom_refuses_a_sheet_as_its_out() {
+    assert_refused("bom p/p.snxprj --out p/root.snxsch");
+}
+
+#[test]
+fn a_differently_spelled_path_to_the_same_file_is_refused() {
+    assert_refused("erc p/p.snxprj --out ./x/../p/p.snxprj");
+    assert_refused("erc p/p.snxprj --out p/x/../p.snxprj");
+    assert_refused("bom p/p.snxprj --out ./p/./root.snxsch");
+    assert_refused("bom p/p.snxprj --out p/sub/../root.snxsch");
+    assert_refused("erc p/p.snxprj --out /work/p/p.snxprj");
+}
+
+#[test]
+fn netlist_and_pdf_refuse_them_too() {
+    assert_refused("netlist p/p.snxprj --out p/p.snxprj");
+    assert_refused("pdf p/p.snxprj --out p/root.snxsch");
+}
+
+#[test]
+fn a_sheet_reached_only_through_a_child_reference_is_protected() {
+    let files = crate::testing::hier_fixture();
+    let before = files.get("/work/p/stage.snxsch").expect("child sheet");
+
+    let outcome = run(&command("erc p/hier.snxprj --out p/stage.snxsch"), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+    assert_eq!(files.get("/work/p/stage.snxsch"), Some(before));
+}
+
+#[test]
+fn another_file_is_still_written() {
+    let files: MemoryFiles = one_part_project(None);
+
+    let outcome = run(&command("erc p/p.snxprj --out p/report.txt"), &files);
+
+    assert!(!outcome.stderr.join("\n").contains("refusing"));
+    assert_eq!(files.written().len(), 1);
+    assert!(files.get("/work/p/report.txt").is_some());
+}

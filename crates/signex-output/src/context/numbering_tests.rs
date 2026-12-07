@@ -1,22 +1,22 @@
-//! The numbering applied to printed pages, and the length of its Messages
-//! lines (#1081).
+//! The numbering applied to printed pages, and the length of its message
+//! lines (#1081). Moved with the code from the app's export handlers (#1304).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_net::{NumberingIssue, ProjectGraph, ProjectRoot, SheetKey};
-use signex_output::SheetSnapshot;
+use signex_types::path_key::CaseFold;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use uuid::Uuid;
 
 use super::{MAX_LINE_BYTES, ScopeNumbering, numbering_messages};
-use crate::app::handlers::menu::export::tests::sheet_with_net;
-use crate::app::state::scope::CaseFold;
+use crate::SheetSnapshot;
+use crate::context::tests::child_ref;
 
 const DIR: &str = "/w/units";
 
 fn key(name: &str) -> SheetKey {
-    crate::app::project_sheets::sheet_key_with(
+    signex_net::assemble::sheet_key_with(
         &Path::new(DIR).join(name),
         Some(Path::new(DIR)),
         CaseFold::default(),
@@ -25,7 +25,11 @@ fn key(name: &str) -> SheetKey {
 
 /// `top.snxsch` placing `child.snxsch` once per name in `places`.
 fn scope(places: &[&str]) -> ScopeNumbering {
-    let mut top = sheet_with_net("R_TOP", "TOP_NET", &vec!["child.snxsch"; places.len()]);
+    let mut top = SchematicSheet {
+        uuid: Uuid::from_u128(100),
+        child_sheets: vec![child_ref("child.snxsch"); places.len()],
+        ..SchematicSheet::default()
+    };
     for (n, (cs, name)) in top.child_sheets.iter_mut().zip(places).enumerate() {
         cs.name = (*name).to_string();
         cs.uuid = Uuid::from_u128(n as u128 + 1);

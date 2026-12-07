@@ -8,6 +8,7 @@ pcb-geom                   domain
 signex-3d-model-importer   domain
 signex-app                 app
 signex-bake                domain
+signex-batch               app
 signex-bom                 domain
 signex-cell-runtime        mixed
 signex-cli                 app
@@ -23,6 +24,7 @@ signex-gfx                 mixed
 signex-history             domain
 signex-i18n                mixed
 signex-i18n-ids            domain
+signex-io-fs               adapter
 signex-library             domain
 signex-library-server      mixed
 signex-mcad                domain

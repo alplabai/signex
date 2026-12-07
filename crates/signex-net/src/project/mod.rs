@@ -3,12 +3,11 @@
 //!
 //! A schematic project is a [`ProjectGraph`]: every sheet keyed by an opaque,
 //! caller-resolved [`SheetKey`], plus a per-parent resolution map from each
-//! `ChildSheet.filename` string to the child's key. The app resolves every
-//! reference against its own parent's directory before handing this crate the
-//! graph — this crate never joins paths, normalizes separators, or folds case;
-//! it only compares keys. Which host decisions the caller applies (and where
-//! it stops) is the caller's business, documented at its own key-assembly
-//! step; nothing here depends on them. This module walks the hierarchy from
+//! `ChildSheet.filename` string to the child's key. [`assemble`] resolves
+//! every reference against its own parent's directory and keys the sheets
+//! before the graph reaches the stitcher; the stitcher never joins paths,
+//! normalizes separators, or folds case; it only compares keys. This module
+//! walks the hierarchy from
 //! `graph.roots` and derives one [`Netlist`] for the whole design, on top of
 //! the same per-sheet analysis [`build_netlist`](crate::build_netlist) uses —
 //! so one root with an empty `resolved` map is byte-identical to
@@ -52,6 +51,7 @@ use crate::build::{
 };
 use crate::uf::{Key, find as uf_find, union as uf_union};
 
+pub mod assemble;
 mod buses;
 mod channels;
 #[cfg(test)]
@@ -64,6 +64,7 @@ mod name_changes;
 mod names;
 mod net_index;
 mod root_order;
+mod saved_naming;
 mod sheet_numbers;
 
 pub use channels::{ChannelDesignators, EntryBuses, channel_uuid};
@@ -77,6 +78,7 @@ pub use name_changes::{
 };
 pub use names::{MultiNamedNet, NetNameSource, multi_named_nets_named};
 pub use net_index::{HoverPin, NetAnchor, NetHover, NetIndex, is_auto_name};
+pub use saved_naming::naming_for_design;
 
 pub use designators::instance_entry_designators;
 pub use sheet_numbers::{

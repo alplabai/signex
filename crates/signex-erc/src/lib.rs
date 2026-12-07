@@ -40,7 +40,9 @@ pub mod pin_matrix;
 mod project_class_conflicts;
 mod project_names;
 pub mod project_rules;
+pub mod project_run;
 mod project_units;
+pub mod report_facts;
 pub mod rule;
 mod rules;
 mod timing;
@@ -60,6 +62,7 @@ pub use project_class_conflicts::{ProjectClassFindings, project_net_class_confli
 pub use project_names::{
     ProjectNetNames, project_net_multiple_names, project_net_multiple_names_named,
 };
+pub use project_run::{ProjectErcInput, ProjectErcReport, run_project};
 pub use project_units::project_units_not_placed;
 pub use rule::{AnalysisScope, Applicability, RuleDefinition, RuleId, RuleTarget};
 pub use timing::{ErcTiming, ErcTimingDiagram, ErcTimingLane};
