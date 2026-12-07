@@ -103,6 +103,7 @@ fn colliding_job() -> (ErcRunInputs, PathBuf, PathBuf, PathBuf) {
         rule_set: signex_output::ErcReportRuleSet {
             profile_name: None,
             sha256: String::new(),
+            rule_source: None,
         },
         config: signex_erc::ErcConfig::default(),
         net_waivers: Default::default(),

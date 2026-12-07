@@ -121,6 +121,19 @@ fn a_waived_error_exits_zero_and_the_report_lists_the_waiver() {
     assert_eq!(report["waivers"][0]["reason"], "fitted later", "{report}");
 }
 
+fn rule_source_of(files: &MemoryFiles) -> Value {
+    let outcome = run_erc(&args(ErcFormat::Json, FailOn::Error, None), files);
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+    report["rule_set"]["rule_source"].clone()
+}
+
+#[test]
+fn the_json_names_where_the_rules_came_from() {
+    let stored = one_part_project(Some(only_part_without_value(Severity::Error)));
+    assert_eq!(rule_source_of(&stored), "project");
+    assert_eq!(rule_source_of(&clean_project()), "built_in_defaults");
+}
+
 #[test]
 fn a_missing_project_exits_two_and_names_the_file() {
     let outcome = text(&MemoryFiles::new(), FailOn::Error);
@@ -181,6 +194,7 @@ fn the_json_of_a_clean_project_is_what_the_report_writer_gives() {
         ErcReportRuleSet {
             profile_name: None,
             sha256: defaults.sha256_hex(),
+            rule_source: Some("built_in_defaults"),
         },
     );
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);

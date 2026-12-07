@@ -34,6 +34,19 @@ fn from_cli(fixture: Fixture, format: ErcFormat) -> (ExitStatus, Vec<u8>) {
     (outcome.status, outcome.stdout)
 }
 
+/// The JSON as a value, minus `rule_set.rule_source`: the command line names
+/// where its rules came from and the app does not yet (docs/BATCH_CLI.md,
+/// "Parity tests"; #3633).
+fn json_without_rule_source(bytes: &[u8]) -> serde_json::Value {
+    let mut report: serde_json::Value = serde_json::from_slice(bytes).expect("the report is JSON");
+    let set = report["rule_set"].as_object_mut().expect("a rule_set");
+    assert!(
+        set.remove("rule_source").is_some(),
+        "the CLI names a source"
+    );
+    report
+}
+
 #[test]
 fn the_erc_report_is_the_same_file_as_json_and_text() {
     let formats = [("json", ErcFormat::Json), ("txt", ErcFormat::Text)];
@@ -43,6 +56,16 @@ fn the_erc_report_is_the_same_file_as_json_and_text() {
             let gui = from_gui(fixture, extension);
             let (_, cli) = from_cli(fixture, format);
             assert!(!gui.is_empty(), "{what}: the GUI wrote nothing");
+            if extension == "json" {
+                let gui_json: serde_json::Value =
+                    serde_json::from_slice(&gui).expect("the GUI report is JSON");
+                assert!(
+                    gui_json["rule_set"].get("rule_source").is_none(),
+                    "{what}: the app records no rule source yet"
+                );
+                assert_eq!(gui_json, json_without_rule_source(&cli), "{what}");
+                continue;
+            }
             assert_eq!(
                 String::from_utf8_lossy(&gui),
                 String::from_utf8_lossy(&cli),
