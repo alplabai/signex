@@ -46,9 +46,17 @@ pub(crate) fn write_csv(table: &SchTable) -> String {
     out
 }
 
-/// The titles and rows an import gives, every row padded to the widest.
+/// The titles and rows an import gives, every row padded to the widest,
+/// each cell's formula guard from [`write_csv`] taken off again.
 pub(crate) fn imported_table(text: &str) -> Result<(Vec<String>, Vec<Vec<String>>), String> {
-    let mut rows = parse_csv(text);
+    let mut rows: Vec<Vec<String>> = parse_csv(text)
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .map(signex_types::csv_cell::decode_neutralised)
+                .collect()
+        })
+        .collect();
     if rows.is_empty() {
         return Err("the file holds no rows".to_string());
     }

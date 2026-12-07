@@ -46,9 +46,37 @@ pub fn encode(cell: &str) -> String {
     }
 }
 
+/// A cell as it was before [`encode`] neutralised it: `'` followed by a
+/// formula lead loses the `'`; any other cell, `'abc` too, stays as read.
+/// A file that holds `'=x` as written by hand reads back as `=x`.
+pub fn decode_neutralised(cell: String) -> String {
+    match cell.strip_prefix('\'') {
+        Some(rest) if is_formula_lead(rest) => rest.to_string(),
+        _ => cell,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decoding_gives_back_a_neutralised_cell_and_keeps_the_rest() {
+        for (read, cell) in [
+            ("'=HYPERLINK(\"x\")", "=HYPERLINK(\"x\")"),
+            ("'@SUM(A1)", "@SUM(A1)"),
+            ("'+cmd", "+cmd"),
+            ("'\tx", "\tx"),
+            ("-5V", "-5V"),
+            ("'abc", "'abc"),
+            ("'-5V", "'-5V"),
+            ("''=x", "''=x"),
+            ("'", "'"),
+            ("", ""),
+        ] {
+            assert_eq!(decode_neutralised(read.to_string()), cell, "{read:?}");
+        }
+    }
 
     fn row(cells: &[&str]) -> String {
         cells.iter().copied().map(encode).collect::<Vec<_>>().join(",")
