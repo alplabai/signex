@@ -1,10 +1,8 @@
-//! The title-block metadata an export prints, the printed variant, and the
-//! channel naming its parts are named through.
+//! The title-block metadata an export prints and the printed variant.
 
 use std::collections::HashMap;
 
-use signex_net::{ChannelDesignators, ProjectGraph};
-use signex_types::project::{ChannelNaming, ProjectData};
+use signex_types::project::ProjectData;
 
 use crate::ProjectMetadata;
 
@@ -55,21 +53,4 @@ pub fn apply_printed_variant(metadata: &mut ProjectMetadata, variant: &mut Optio
         }
     }
     *variant = named;
-}
-
-/// The saved channel naming to name `design`'s parts and nets through;
-/// `None` when the design has a channel and the project's saved naming
-/// cannot be read (`is_unreadable`), since an output named from the default
-/// naming would not be the project's. A design with no repeated sheet names
-/// nothing through it and is unaffected. See `docs/MULTI_CHANNEL.md`,
-/// "Stitching".
-pub fn naming_for_design<'a>(
-    naming: &'a ChannelNaming,
-    is_unreadable: bool,
-    design: &ProjectGraph,
-) -> Option<&'a ChannelNaming> {
-    if is_unreadable && ChannelDesignators::of_project(design, naming).has_channels() {
-        return None;
-    }
-    Some(naming)
 }

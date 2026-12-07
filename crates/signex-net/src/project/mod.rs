@@ -64,6 +64,7 @@ mod name_changes;
 mod names;
 mod net_index;
 mod root_order;
+mod saved_naming;
 mod sheet_numbers;
 
 pub use channels::{ChannelDesignators, EntryBuses, channel_uuid};
@@ -77,6 +78,7 @@ pub use name_changes::{
 };
 pub use names::{MultiNamedNet, NetNameSource, multi_named_nets_named};
 pub use net_index::{HoverPin, NetAnchor, NetHover, NetIndex, is_auto_name};
+pub use saved_naming::naming_for_design;
 
 pub use designators::instance_entry_designators;
 pub use sheet_numbers::{
