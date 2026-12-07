@@ -89,6 +89,7 @@ signex-notebook -> signex-wavedrom  # timing blocks drawn in the notebook (#3522
 signex-output -> pcb-geom
 signex-output -> signex-bom
 signex-output -> signex-erc  # the ERC report's rows and waivers from a run's findings (#1304)
+signex-output -> signex-i18n-ids  # fabrication notes and refusals as message ids + arguments, rendered by the app and signex-batch (#3646)
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
 signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types

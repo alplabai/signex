@@ -26,7 +26,9 @@ mod tests_stop;
 
 use std::path::PathBuf;
 
-use signex_output::fab::{FabError, FabNote, FabOptions, OdbForm};
+use signex_output::fab::{BuildProblem, FabError, FabNote};
+#[cfg(test)]
+pub(crate) use signex_output::fab::fab_options;
 pub use signex_types::project::FabOutputKinds;
 
 pub use command::FabCommandRun;
@@ -107,24 +109,12 @@ impl FabOutput {
     }
 }
 
-/// What `signex_output::fab::generate` writes for `kinds`, files named
-/// `name`.
-pub fn fab_options(kinds: &FabOutputKinds, name: &str) -> FabOptions {
-    let form = if kinds.odb_folder {
-        OdbForm::Directory
-    } else {
-        OdbForm::Archive
-    };
-    FabOptions {
-        name: name.to_string(),
-        gerber: kinds.gerber,
-        drill: kinds.drill,
-        centroid: kinds.centroid,
-        test_netlist: kinds.test_netlist,
-        ipc2581: kinds.ipc2581,
-        odb: kinds.odb.then_some(form),
-        designator_standard: None,
-        gerber_settings: Default::default(),
+impl From<BuildProblem> for FabProblem {
+    fn from(problem: BuildProblem) -> Self {
+        match problem {
+            BuildProblem::Refused(error) => Self::Refused(error),
+            BuildProblem::PanelRefused(why) => Self::PanelRefused(why),
+        }
     }
 }
 
