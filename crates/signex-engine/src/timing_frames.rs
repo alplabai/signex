@@ -9,13 +9,16 @@ use crate::Engine;
 
 impl Engine {
     /// Set each timing diagram's `size_mm` to what `frame` answers for it.
-    /// Not an edit: no history entry, no dirty mark, and the connectivity
-    /// revision stays. When a size changed the revision moves, so every
-    /// cache of the sheet reads the new box. `true` when one changed.
+    /// Not an edit: no history entry, and neither [`Self::revision`] nor
+    /// [`Self::connectivity_revision`] moves, so a save in flight, an
+    /// agent's edit list and the dirty state read the document as unchanged.
+    /// When a size changed it answers a fresh stamp, one no engine revision
+    /// ever takes, for the caller to stamp the caches of the drawn boxes
+    /// with (a canvas snapshot and its hit index); `None` when none changed.
     pub fn refresh_timing_frames(
         &mut self,
         mut frame: impl FnMut(&SchTimingDiagram) -> [f64; 2],
-    ) -> bool {
+    ) -> Option<u64> {
         let mut changed = false;
         for drawing in &mut self.document.drawings {
             if let SchDrawing::TimingDiagram(diagram) = drawing {
@@ -27,10 +30,7 @@ impl Engine {
                 }
             }
         }
-        if changed {
-            self.bump_revision();
-        }
-        changed
+        changed.then(crate::next_revision)
     }
 }
 
@@ -60,25 +60,28 @@ mod tests {
         diagram.expect("the diagram").size_mm
     }
 
-    /// A new frame is set outside the history and moves the revision only.
+    /// A new frame is set outside the history; no revision moves, and the
+    /// stamp is none of the engine's revisions.
     #[test]
-    fn a_new_frame_is_set_without_a_history_step() {
+    fn a_new_frame_is_set_without_an_edit() {
         let mut engine = engine_with([40.0, 10.0]);
         let (revision, wires) = (engine.revision(), engine.connectivity_revision());
-        assert!(engine.refresh_timing_frames(|_| [80.0, 20.0]));
+        let stamp = engine.refresh_timing_frames(|_| [80.0, 20.0]);
         assert_eq!(size_of(&engine), [80.0, 20.0]);
         assert!(!engine.can_undo(), "no history step");
-        assert_ne!(engine.revision(), revision);
+        assert_eq!(engine.revision(), revision);
         assert_eq!(engine.connectivity_revision(), wires);
+        let stamp = stamp.expect("a stamp");
+        assert!(stamp != revision && stamp != wires && stamp != 0);
     }
 
     /// The same frame, a NaN fallback included, changes nothing.
     #[test]
-    fn the_same_frame_keeps_the_revision() {
+    fn the_same_frame_answers_no_stamp() {
         for size in [[40.0, 10.0], [f64::NAN, 10.0]] {
             let mut engine = engine_with(size);
             let revision = engine.revision();
-            assert!(!engine.refresh_timing_frames(|d| d.size_mm));
+            assert_eq!(engine.refresh_timing_frames(|d| d.size_mm), None);
             assert_eq!(engine.revision(), revision);
         }
     }

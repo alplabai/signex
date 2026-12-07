@@ -42,18 +42,27 @@ size, so a stored size goes stale when that text size changes or a sheet
 comes from another project or build. `signex_output::timing::timing_frame_mm`
 is the one answer: the source laid out by `timing_size_mm` at the text em,
 and the stored size only while the source does not read (the size of its
-last good drawing). Where it is read:
+last good drawing, `timing_frame_or_stored`). `timing_size_mm` reads the
+size from the layout (`signex_wavedrom::rendered_size`) and builds no SVG; a
+register diagram, whose size comes from its drawn ink, is still drawn.
+Where the frame is read:
 
 - The app, after every update, sets each open sheet's stored sizes to that
   frame at the sheet's project text size (`app/timing/frames.rs`, before the
-  drawings sync). The write goes through
-  `Engine::refresh_timing_frames`: it is not an edit, so no undo step and no
-  dirty mark; the revision moves, so the canvas, the hit test, the selection
-  box, placement and ERC on the open sheet read the new box at once. A text
-  size change moves every open sheet's diagrams in the same update; a closed
-  sheet moves when it opens; an undo that brings an older size back is laid
-  out again in the same update. Frames are cached by source, stored size and
-  text em, so a source is laid out once per text size, not once per update.
+  drawings sync). The write goes through `Engine::refresh_timing_frames`: it
+  is not an edit, so no undo step, no dirty mark, and neither the engine
+  revision nor the connectivity revision moves. A save in flight, an
+  agent's edit list and the lane-net cache, which all compare revisions,
+  read the sheet as unchanged. The engine answers a fresh stamp instead, and
+  every canvas showing the sheet takes a new snapshot under it, so the
+  canvas, its cached hit index, the selection box and placement read the new
+  box at once. A text size change moves every open sheet's diagrams in the
+  same update; a closed sheet moves when it opens; an undo that brings an
+  older size back is laid out again in the same update. Layouts are cached
+  by source and text em (a source that does not read as none), so a source
+  is laid out once per text size, not once per update or per diagram.
+  Caches keyed on the engine revision alone (the Object List's centres, live
+  ERC's lane points) take the new box at the sheet's next edit.
 - The export lays the frame out at `PdfOptions::schematic_defaults`
   (`pdf/layout.rs`, `schematic_bbox`), so a closed sheet read from disk
   prints at the right frame without being opened.
@@ -357,4 +366,5 @@ The stored frame as a cache (#3623): `signex-app` `app::timing::tests_frame::*`;
 `pdf::layout::tests::a_timing_frame_is_laid_out_at_the_text_size_not_the_stored_size`,
 `timing::tests::the_frame_is_laid_out_and_the_stored_size_is_the_fallback`;
 `signex-types`
-`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`.
+`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`;
+`signex-wavedrom` `rendered_size::*` (one ignored timing run).
