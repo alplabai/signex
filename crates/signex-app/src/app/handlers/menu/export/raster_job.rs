@@ -155,12 +155,25 @@ fn unfinished_notes_on(pages: &[(usize, signex_output::PreviewPage)]) -> usize {
     pages.iter().map(|(_, page)| page.unfinished_notes).sum()
 }
 
-/// Say in Messages that `count` rich notes on the pages just drawn print as
-/// their source, as the PDF export says it (#3275).
-fn warn_unfinished_notes(count: usize) {
-    if let Some(warning) = super::unfinished_notes_warning(count) {
-        crate::diagnostics::log_warning(warning);
+/// Say in Messages that `count` rich notes on the pages of layout
+/// `generation` just drawn show as their source: once per layout, so pages
+/// drawn later for it say nothing more, and a new layout says it again
+/// (#3275). The count is what the drawn pages hold so far.
+fn warn_unfinished_notes(
+    preview: &mut crate::app::state::PreviewState,
+    generation: u64,
+    count: usize,
+) {
+    use signex_i18n::RenderTranslatable as _;
+    if count == 0 || preview.unfinished_notes_said == Some(generation) {
+        return;
     }
+    preview.unfinished_notes_said = Some(generation);
+    let warning =
+        signex_i18n::Translatable::new(signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED)
+            .arg("count", count)
+            .render_en_us();
+    crate::diagnostics::log_warning(warning);
 }
 
 fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPreviewMsg {
@@ -247,7 +260,7 @@ impl Signex {
             for warning in image_warnings {
                 crate::diagnostics::log_warning(warning);
             }
-            warn_unfinished_notes(unfinished);
+            warn_unfinished_notes(preview, generation, unfinished);
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is
@@ -273,7 +286,7 @@ impl Signex {
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
         let unfinished = unfinished_notes_on(&pages);
         if preview.apply_pages(generation, pages) {
-            warn_unfinished_notes(unfinished);
+            warn_unfinished_notes(preview, generation, unfinished);
         } else {
             log::debug!("Print preview: dropped a superseded page render");
         }

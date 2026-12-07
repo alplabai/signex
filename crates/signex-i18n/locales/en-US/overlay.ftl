@@ -169,6 +169,13 @@ overlay-rich-note-export-unfinished = { $count ->
     [one] PDF export: a rich text note did not finish compiling and was printed as its source
    *[other] PDF export: { $count } rich text notes did not finish compiling and were printed as their source
 }
+# A Messages line, once per Print Preview layout: rich notes on the pages
+# drawn so far are shown as their Typst source because their compile was
+# stopped or not started. $count is how many.
+overlay-rich-note-preview-unfinished = { $count ->
+    [one] Print Preview: a rich text note is shown as its source because it did not finish compiling
+   *[other] Print Preview: { $count } rich text notes are shown as their source because they did not finish compiling
+}
 # The Undo of a shell toast (#3350, mockup row 208). It names no key: the
 # edit was made away from the history it steps.
 overlay-toast-undo = Undo

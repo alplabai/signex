@@ -60,6 +60,8 @@ define_ids! {
     OVERLAY_RICH_NOTE_NEEDS_SOURCE = "overlay-rich-note-needs-source";
     // A PDF export printed notes whose compile did not finish (#3248).
     OVERLAY_RICH_NOTE_EXPORT_UNFINISHED = "overlay-rich-note-export-unfinished";
+    // Print Preview shows notes whose compile did not finish (#3275).
+    OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED = "overlay-rich-note-preview-unfinished";
     // The Undo of the shell's toasts (#3350).
     OVERLAY_TOAST_UNDO = "overlay-toast-undo";
     // A shell toast's link to the project's rules (#3475).
