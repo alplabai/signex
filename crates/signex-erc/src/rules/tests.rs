@@ -1002,6 +1002,7 @@ mod bus_runs_tests;
 mod bus_tests;
 mod completeness_tests;
 mod index_equivalence;
+mod layout_tests;
 mod sheet_pin_tests;
 mod sheet_pin_tests_repeat;
 

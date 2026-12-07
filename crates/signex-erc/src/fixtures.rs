@@ -347,6 +347,11 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
         }),
         RuleKind::TimingLaneUnmatched => c.timing = timing_lane("WP_N", None),
         RuleKind::TimingLaneBindingStale => c.timing = timing_lane("DQ2", Some("DATA2")),
+        RuleKind::PartOverlap
+        | RuleKind::TextOverlap
+        | RuleKind::ObjectOutsideBorder
+        | RuleKind::TitleBlockCollision
+        | RuleKind::UnnamedLabel => return crate::layout_fixtures::context_for(kind),
     }
     c
 }
