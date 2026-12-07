@@ -1,4 +1,5 @@
-//! The placed images a PDF prints, read through the port.
+//! The placed images a PDF prints and the ERC rule `image_file_missing`
+//! checks, read through the port.
 //!
 //! The rules are `signex_output::svg::{placed_image_path,
 //! verify_placed_image}`, the ones the GUI's `read_placed_image` reads: the
@@ -6,13 +7,15 @@
 //! the content its `hash` names. A file that does not pass is left out, its
 //! image prints as an empty box, and the run says so.
 
-use std::collections::HashSet;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
+use signex_erc::missing_images::{ImageKey, MissingImages, placed_images};
 use signex_output::SheetSnapshot;
 use signex_output::svg::{ExportImages, placed_image_path, verify_placed_image};
 use signex_types::image_asset::{ImageReadError, ImageRefusal, MAX_IMAGE_BYTES};
-use signex_types::schematic::SchDrawing;
+use signex_types::image_asset_report::image_uses;
+use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use crate::files::{FileError, ProjectFiles};
 
@@ -44,6 +47,33 @@ pub(crate) fn read_placed_images(
         }
     }
     (images, notes)
+}
+
+/// Per sheet, the `(file, hash)` its images name and cannot show, for the
+/// ERC rule `image_file_missing` (#3641). Every sheet of a batch run is a
+/// sheet of the project at `dir`, so every image is read against it, by the
+/// same check the PDF uses; which reads are made and what they mean per
+/// sheet is `signex_erc::missing_images`'s, as in the app's Run ERC.
+pub(crate) fn missing_images_by_sheet(
+    files: &dyn ProjectFiles,
+    dir: &Path,
+    sheets: &HashMap<PathBuf, SchematicSheet>,
+) -> MissingImages {
+    let project_sheets: HashSet<PathBuf> = sheets.keys().cloned().collect();
+    let placed = placed_images(
+        Some(dir),
+        &project_sheets,
+        &image_uses(sheets.iter()),
+        &HashMap::new(),
+        &[],
+    );
+    let gone: HashSet<ImageKey> = placed
+        .to_read()
+        .iter()
+        .filter(|(root, file, hash)| read_image(files, root, file, hash).is_err())
+        .cloned()
+        .collect();
+    placed.missing_by_sheet(&gone)
 }
 
 /// The checked bytes of the image `file` of the project at `root`.

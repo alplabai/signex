@@ -4,11 +4,12 @@
 //! sheets `project::load_sheets` read; the report is the `signex-output`
 //! writer's. This file only joins them and decides the exit status.
 //!
-//! Known gaps against Run ERC: a missing image file is not reported (the
-//! check lives in the app), and a project that stores no rule set is checked
-//! with the built-in defaults, not this machine's preferences.
+//! A placed image whose file is missing is reported as Run ERC reports it
+//! (`images::missing_images_by_sheet`, over the same pure part, #3641). Known
+//! gap against Run ERC: a project that stores no rule set is checked with the
+//! built-in defaults, not this machine's preferences.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_erc::{ErcConfig, Severity};
@@ -93,7 +94,7 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
         .as_ref()
         .map_or(&no_waivers, |r| &r.erc_net_waivers);
     let violation_waivers = data.rules.as_ref().map_or(&[][..], |r| &r.erc_waivers[..]);
-    let missing_images = HashMap::<PathBuf, BTreeSet<(String, String)>>::new();
+    let missing_images = crate::images::missing_images_by_sheet(files, dir, sheets);
     let report = signex_erc::run_project(signex_erc::ProjectErcInput {
         sheets,
         project_paths: &project_paths,

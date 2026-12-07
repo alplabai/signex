@@ -41,6 +41,8 @@ pub(super) enum Fixture {
     ErcWaived,
     /// One unwaived ERC error (the ERC parity tests only).
     ErcError,
+    /// One placed image whose file is not there (the ERC parity tests only).
+    ErcImage,
 }
 
 impl Fixture {
@@ -56,6 +58,7 @@ impl Fixture {
             Self::Variant => "variant",
             Self::ErcWaived => "erc_waived",
             Self::ErcError => "erc_error",
+            Self::ErcImage => "erc_image",
         }
     }
 
@@ -93,6 +96,13 @@ impl Fixture {
                 ),
                 ("main.snxsch", fixture_file!("erc_error/main.snxsch")),
             ],
+            Self::ErcImage => vec![
+                (
+                    "erc_image.snxprj",
+                    fixture_file!("erc_image/erc_image.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("erc_image/main.snxsch")),
+            ],
         }
     }
 
@@ -100,7 +110,9 @@ impl Fixture {
     fn variants(self) -> Vec<Option<&'static str>> {
         match self {
             Self::Variant => vec![None, Some("Lite")],
-            Self::Flat | Self::Hier | Self::ErcWaived | Self::ErcError => vec![None],
+            Self::Flat | Self::Hier | Self::ErcWaived | Self::ErcError | Self::ErcImage => {
+                vec![None]
+            }
         }
     }
 }

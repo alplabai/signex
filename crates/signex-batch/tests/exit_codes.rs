@@ -72,6 +72,7 @@ fn every_fixture_exits_as_the_readme_says() {
         ("variant", 0, 0),
         ("erc_error", 1, 1),
         ("erc_waived", 0, 0),
+        ("erc_image", 0, 1),
     ];
     for (project, on_error, on_warning) in table {
         let (code, stderr) = erc(project, &["--fail-on", "error"]);
