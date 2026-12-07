@@ -264,8 +264,10 @@ fn load_project_dsl_eval_fns(
     warnings: &mut Vec<String>,
 ) -> Option<Vec<signex_erc::engine::EvalFn>> {
     let project_root = project_root?;
-    let (dsl_path, ()) =
-        signex_erc_dsl::project_file::locate(project_root, |p| p.exists().then_some(()))?;
+    let dsl_path = signex_erc_dsl::project_file::DSL_FILES
+        .iter()
+        .map(|name| project_root.join(name))
+        .find(|p| p.exists())?;
     if let Err(why) = may_read(&dsl_path) {
         warnings.push(format!("ERC DSL: {why}"));
         return None;
