@@ -209,3 +209,32 @@ fn changed_message(result: Result<Vec<ChangedSheet>, String>) -> Message {
         changed: Arc::new(result.unwrap_or_default()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use super::*;
+
+    fn panics(_: &Path) -> Result<Option<SchematicSheet>, String> {
+        panic!("the loader failed");
+    }
+
+    /// A read whose loader panics is unreadable under the stamp it saw, so
+    /// the poll finds the file unchanged and does not read it again every
+    /// tick until it changes.
+    #[test]
+    fn a_read_that_panics_keeps_its_stamp_and_is_not_read_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("broken.snxsch");
+        std::fs::write(&path, "not a sheet").expect("write");
+        let read_it = || read_closed_sheet_with((path.clone(), 1), panics);
+        let read = catch_unwind(AssertUnwindSafe(read_it));
+        assert!(read.is_ok(), "the read caught the loader's panic");
+        let (_, _, nets) = read.expect("checked above");
+        assert_eq!(nets.read, ClosedSheetRead::Unreadable);
+        assert!(nets.stamp.is_some(), "the stamp it saw");
+        assert_eq!(nets.stamp, FileStamp::of(&path));
+        assert!(changed_files(vec![(path, nets.stamp)]).is_empty());
+    }
+}
