@@ -1,6 +1,7 @@
 //! The ERC report: the file Tools > Reports > ERC Report writes after Run ERC
-//! and the one `signex-batch erc` prints are the same bytes, as JSON and as
-//! text, on the project with a waived finding and the one with an error.
+//! and the one `signex-batch erc` prints are the same: text byte for byte,
+//! JSON as the same value once the CLI's `rule_set.rule_source` is dropped,
+//! on the project with a waived finding and the one with an error.
 //! Both sides build rows, waivers and the rule-set header with
 //! `signex_output::erc::run_facts`.
 
