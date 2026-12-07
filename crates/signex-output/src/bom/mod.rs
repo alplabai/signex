@@ -24,6 +24,7 @@ use crate::{ExportContext, Exporter};
 
 #[cfg(test)]
 mod alternates_tests;
+mod board;
 mod cells;
 #[cfg(test)]
 mod computed_tests;
@@ -44,6 +45,7 @@ mod template_tests;
 mod units;
 mod xlsx;
 
+pub use board::board_left_out;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;

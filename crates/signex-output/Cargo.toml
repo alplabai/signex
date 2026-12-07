@@ -16,6 +16,9 @@ signex-erc = { path = "../signex-erc" }
 # A differential pair drawn as a Tag names its half from the net it sits on
 # (#3397), as the canvas does.
 signex-net = { path = "../signex-net" }
+# The fabrication notes and refusals are reported as message ids with their
+# arguments (`fab::FabMessage`); the app and `signex-batch` each render them.
+signex-i18n-ids = { workspace = true }
 # Rich text notes (#1114): compiled and drawn as vector paths in the SVG and
 # PDF export, the same paths the canvas draws.
 signex-notebook = { path = "../signex-notebook" }

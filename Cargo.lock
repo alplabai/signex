@@ -6980,6 +6980,7 @@ dependencies = [
  "serde_json",
  "signex-bom",
  "signex-erc",
+ "signex-i18n-ids",
  "signex-net",
  "signex-notebook",
  "signex-types",

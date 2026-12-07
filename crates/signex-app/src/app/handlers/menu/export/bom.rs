@@ -692,14 +692,7 @@ impl Signex {
             return Vec::new();
         };
         docs.pcb_board(&project.dir().join(file))
-            .map(|board| {
-                board
-                    .footprints
-                    .iter()
-                    .filter(|fp| !fp.component.component_type.in_bom())
-                    .filter_map(|fp| fp.schematic_link.clone())
-                    .collect()
-            })
+            .map(signex_output::bom::board_left_out)
             .unwrap_or_default()
     }
 }

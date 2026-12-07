@@ -1,0 +1,199 @@
+//! What a fabrication run reports, as data: a catalog message id with its
+//! arguments. This crate words nothing. The app renders a [`FabMessage`]
+//! through its `I18n` (`I18n::message(id, &args)`, so the screen keeps its
+//! bidi isolation marks); `signex-batch` renders it in en-US
+//! ([`FabMessage::to_translatable`]). Both read the arguments from this one
+//! mapping, so the two sides cannot word a note differently.
+
+use pcb_geom::GeomError;
+use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
+use signex_types::pcb_graphic::BoardGraphicKind;
+use signex_types::pcb_layer::CopperLayer;
+use signex_types::pcb_sketch::PocketFault;
+use signex_types::sketch::attr::PocketSide;
+
+use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote};
+
+/// A catalog message with its named arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FabMessage {
+    id: MessageId,
+    args: Vec<(&'static str, Arg)>,
+}
+
+impl FabMessage {
+    /// The message `id`, without arguments so far.
+    pub fn new(id: MessageId) -> Self {
+        Self {
+            id,
+            args: Vec::new(),
+        }
+    }
+
+    /// `self` with the argument `name` set to `value`.
+    #[must_use]
+    pub fn arg(mut self, name: &'static str, value: impl Into<Arg>) -> Self {
+        self.args.push((name, value.into()));
+        self
+    }
+
+    pub fn id(&self) -> MessageId {
+        self.id
+    }
+
+    /// The arguments in the shape a renderer takes.
+    pub fn args(&self) -> Vec<(&str, Arg)> {
+        self.args.iter().map(|(n, a)| (*n, a.clone())).collect()
+    }
+
+    /// The message as a value that renders itself with any `I18n`.
+    pub fn to_translatable(&self) -> Translatable {
+        self.args
+            .iter()
+            .fold(Translatable::new(self.id), |t, (n, a)| t.arg(*n, a.clone()))
+    }
+}
+
+/// Why the files of a board could not be made.
+pub fn refused_message(error: &FabError) -> FabMessage {
+    match error {
+        FabError::NothingSelected => FabMessage::new(ids::FAB_OUTPUTS_NOTHING_SELECTED),
+        FabError::BadName => FabMessage::new(ids::FAB_OUTPUTS_BAD_NAME),
+        FabError::NoOutline => FabMessage::new(ids::FAB_OUTPUTS_NO_OUTLINE),
+        FabError::UnknownGerberLayers(layers) => {
+            FabMessage::new(ids::FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS).arg("why", layers.join(", "))
+        }
+        FabError::GerberFormatTooNarrow { needed } => {
+            FabMessage::new(ids::FAB_OUTPUTS_GERBER_FORMAT_NARROW).arg("why", needed.to_string())
+        }
+    }
+}
+
+/// Why the board's panel could not be laid out; `why` is the reason.
+pub fn panel_refused_message(why: &str) -> FabMessage {
+    FabMessage::new(ids::FAB_OUTPUTS_PANEL_REFUSED).arg("why", why)
+}
+
+/// What a written fabrication file leaves out.
+pub fn note_message(note: &FabNote) -> FabMessage {
+    let count = note.count();
+    match *note {
+        FabNote::ZonesNotFilled { .. } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_ZONES).arg("count", count)
+        }
+        FabNote::PartsWithoutDesignator { .. } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_UNNAMED_PARTS).arg("count", count)
+        }
+        FabNote::ItemsSkipped { .. } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_SKIPPED).arg("count", count)
+        }
+        FabNote::DrawnCopperSkipped {
+            item,
+            layer,
+            number,
+            fault,
+        } => drawn_copper_message(item, (layer, number), fault),
+        FabNote::PocketSkipped { id, fault } => {
+            let fault = match fault {
+                PocketFault::NoDepth => "no-depth",
+                PocketFault::NotFinite => "not-finite",
+                PocketFault::NotPositive => "not-positive",
+                PocketFault::NotLessThanThickness => "too-deep",
+            };
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_POCKET)
+                .arg("id", id.to_string())
+                .arg("fault", fault)
+        }
+        FabNote::PocketImageNotListed { side } => {
+            let (side, layer) = match side {
+                PocketSide::Top => ("top", "depthrout-top"),
+                PocketSide::Bottom => ("bottom", "depthrout-bottom"),
+            };
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_POCKET_IMAGE)
+                .arg("side", side)
+                .arg("layer", layer)
+        }
+    }
+}
+
+/// A board drawing or string left out of the copper (#2883), named by its
+/// kind, identity and layer (its stack name, #2569), with why. The layer's
+/// name is a nested message, rendered in the renderer's language.
+fn drawn_copper_message(
+    item: DrawnCopperItem,
+    (layer, number): (CopperLayer, u32),
+    fault: DrawnCopperFault,
+) -> FabMessage {
+    let (kind, id) = match item {
+        DrawnCopperItem::Text { id } => ("string", id),
+        DrawnCopperItem::Drawing { id, kind } => (
+            match kind {
+                Some(BoardGraphicKind::Line) => "line",
+                Some(BoardGraphicKind::Arc) => "arc",
+                Some(BoardGraphicKind::Circle) => "circle",
+                Some(BoardGraphicKind::Rectangle) => "rectangle",
+                Some(BoardGraphicKind::TextFrame) => "text-frame",
+                None => "other",
+            },
+            id,
+        ),
+    };
+    let (fault, field, why) = match fault {
+        DrawnCopperFault::UnknownKind => ("unknown-kind", "", String::new()),
+        DrawnCopperFault::MissingPoints => ("missing-points", "", String::new()),
+        DrawnCopperFault::Geometry(GeomError::Unrepresentable(field)) => {
+            ("unrepresentable", field, String::new())
+        }
+        DrawnCopperFault::Geometry(other) => ("other", "", other.to_string()),
+    };
+    let layer_id = match layer {
+        CopperLayer::Top => ids::PCB_LAYER_COPPER_TOP,
+        CopperLayer::Bottom => ids::PCB_LAYER_COPPER_BOTTOM,
+        CopperLayer::Inner(_) => ids::PCB_LAYER_COPPER_INNER,
+    };
+    FabMessage::new(ids::FAB_OUTPUTS_NOTE_DRAWN_COPPER)
+        .arg("kind", kind)
+        .arg("id", id.to_string())
+        .arg("layer", Translatable::new(layer_id).arg("number", number))
+        .arg("fault", fault)
+        .arg("field", field)
+        .arg("why", why)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn a_count_note_carries_its_count() {
+        let m = note_message(&FabNote::ZonesNotFilled { count: 3 });
+        assert_eq!(m.id(), ids::FAB_OUTPUTS_NOTE_ZONES);
+        assert_eq!(m.args(), [("count", Arg::from(3_usize))]);
+    }
+
+    #[test]
+    fn a_drawn_copper_note_names_its_layer_as_a_nested_message() {
+        let m = note_message(&FabNote::DrawnCopperSkipped {
+            item: DrawnCopperItem::Text { id: Uuid::nil() },
+            layer: CopperLayer::Top,
+            number: 1,
+            fault: DrawnCopperFault::UnknownKind,
+        });
+        let layer = m
+            .args()
+            .into_iter()
+            .find(|(name, _)| *name == "layer")
+            .map(|(_, arg)| arg);
+        let nested = Translatable::new(ids::PCB_LAYER_COPPER_TOP).arg("number", 1_u32);
+        assert_eq!(layer, Some(Arg::from(nested)));
+    }
+
+    #[test]
+    fn a_refusal_with_a_reason_carries_it_as_why() {
+        let m = refused_message(&FabError::UnknownGerberLayers(vec!["a".into(), "b".into()]));
+        assert_eq!(m.id(), ids::FAB_OUTPUTS_GERBER_UNKNOWN_LAYERS);
+        assert_eq!(m.args(), [("why", Arg::from("a, b"))]);
+        assert!(refused_message(&FabError::NoOutline).args().is_empty());
+    }
+}
