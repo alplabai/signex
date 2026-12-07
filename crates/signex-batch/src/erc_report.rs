@@ -56,7 +56,14 @@ pub(crate) fn waivers(data: &ProjectData, report: &ProjectErcReport) -> Vec<ErcR
 
 /// The rule set the run used, for the report header (#1085). A headless run
 /// reads no machine preferences, so a project storing none gets the
-/// built-in defaults.
+/// built-in defaults. `rule_source` names which (#3633): `project` or
+/// `built_in_defaults`; batch has no profile store.
 pub(crate) fn rule_set(data: &ProjectData) -> ErcReportRuleSet {
-    run_facts::rule_set(data.rules.as_ref(), &HashMap::new(), &HashMap::new())
+    let mut set = run_facts::rule_set(data.rules.as_ref(), &HashMap::new(), &HashMap::new());
+    set.rule_source = Some(if data.rules.is_some() {
+        "project"
+    } else {
+        "built_in_defaults"
+    });
+    set
 }

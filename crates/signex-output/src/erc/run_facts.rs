@@ -133,6 +133,7 @@ pub fn rule_set(
     ErcReportRuleSet {
         profile_name: identity.profile_name,
         sha256: identity.sha256,
+        rule_source: None,
     }
 }
 

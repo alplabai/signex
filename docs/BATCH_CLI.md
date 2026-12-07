@@ -111,7 +111,7 @@ ERC Report writes; the full schema is in [ERC_REPORT.md](ERC_REPORT.md).
 {
   "schema_version": 1,
   "generator": "signex",
-  "rule_set": { "profile": null, "sha256": "..." },
+  "rule_set": { "profile": null, "sha256": "...", "rule_source": "built_in_defaults" },
   "summary": { "errors": 0, "warnings": 1, "info": 0, "total": 1, "waived": 0 },
   "groups": [
     {
@@ -136,6 +136,10 @@ ERC Report writes; the full schema is in [ERC_REPORT.md](ERC_REPORT.md).
 - `rule_set`: the profile the project was seeded from (`null` when it records
   none) and the SHA-256 of the rules actually applied, so a result can be
   reproduced. A project that stores no rules reports the built-in defaults.
+  `rule_source` says which: `"project"` when the project stores its rules,
+  `"built_in_defaults"` when it stores none. The command line reads no profile
+  store, so it never reports `"user_default"` or `"named_profile"` (the names
+  `signex-cli` uses, #3633).
 - `summary`: counts of the unwaived findings by severity, their `total`, and
   `waived`, the findings the listed waivers hid.
 - `groups`: severity groups in the order Error, Warning, Info (a group with no
@@ -240,6 +244,9 @@ is given the command line's inputs, so the comparison covers the shared code:
   `docProps/core.xml`, so workbooks are compared part by part with only the
   `created` and `modified` stamps blanked. A PDF carries no date of its own
   and is compared as written.
+- **ERC rule source.** The command line's JSON has `rule_set.rule_source`; the
+  app reports no rule source until it records its rules' origin (#3633), so
+  the comparison removes that one key from the command line's report.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
 placed images, net classes and frame templates outside the built-ins.
