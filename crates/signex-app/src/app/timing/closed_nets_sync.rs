@@ -194,7 +194,10 @@ fn read_task(reads: Vec<(PathBuf, u64)>) -> Task<Message> {
 fn read_one_task(entry: (PathBuf, u64)) -> Task<Message> {
     let held = entry.clone();
     let landed = move |result| read_landed(result, held);
-    Task::perform(run_job(move || read_closed_sheet(entry, read_child)), landed)
+    Task::perform(
+        run_job(move || read_closed_sheet(entry, read_child)),
+        landed,
+    )
 }
 
 /// What the read of `held` came back as. A job that failed (its loader
