@@ -1,16 +1,46 @@
-//! `signex-batch`: thin entry over the library; the argument model is in `lib.rs`.
+//! `signex-batch`: thin entry over the library. The only file that touches the
+//! process and the only one that names the file-system adapter (ADR-0006,
+//! `scripts/io-census/adapter-users.txt`); the work is in `lib.rs`.
 
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use signex_batch::{Command, ExitStatus, USAGE, UsageError, parse};
+use signex_batch::{ExitStatus, FileError, Outcome, ProjectFiles, USAGE, UsageError, parse, run};
+
+/// The port, filled from the file-system adapter.
+struct DiskFiles;
+
+impl ProjectFiles for DiskFiles {
+    fn absolute(&self, path: &Path) -> Result<PathBuf, FileError> {
+        signex_io_fs::absolute(path).map_err(port_error)
+    }
+
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
+        signex_io_fs::read_capped(path, max_bytes).map_err(port_error)
+    }
+
+    fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
+        signex_io_fs::list_dir(dir).map_err(port_error)
+    }
+
+    fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        signex_io_fs::write_atomic(path, bytes).map_err(port_error)
+    }
+}
+
+fn port_error(error: signex_io_fs::FsError) -> FileError {
+    match error {
+        signex_io_fs::FsError::NotFound(_) => FileError::NotFound,
+        signex_io_fs::FsError::TooLarge { max_bytes, .. } => FileError::TooLarge { max_bytes },
+        other => FileError::Other(other.to_string()),
+    }
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let status = match parse(&args) {
-        Ok(command) => {
-            eprintln!("signex-batch: `{}` is not implemented yet", name(&command));
-            ExitStatus::Usage
-        }
+        Ok(command) => finish(run(&command, &DiskFiles)),
         Err(UsageError::HelpRequested) => {
             print!("{USAGE}");
             ExitStatus::Clean
@@ -28,11 +58,21 @@ fn main() -> ExitCode {
     ExitCode::from(status.code())
 }
 
-fn name(command: &Command) -> &'static str {
-    match command {
-        Command::Erc(_) => "erc",
-        Command::Bom(_) => "bom",
-        Command::Pdf(_) => "pdf",
-        Command::Netlist(_) => "netlist",
+/// Print what a run produced. A report that cannot be written to standard
+/// output is a failed run, whatever the run found.
+fn finish(outcome: Outcome) -> ExitStatus {
+    for line in &outcome.stderr {
+        eprintln!("{line}");
+    }
+    let mut stdout = std::io::stdout().lock();
+    match stdout
+        .write_all(&outcome.stdout)
+        .and_then(|()| stdout.flush())
+    {
+        Ok(()) => outcome.status,
+        Err(error) => {
+            eprintln!("signex-batch: cannot write the report to standard output: {error}");
+            ExitStatus::Usage
+        }
     }
 }

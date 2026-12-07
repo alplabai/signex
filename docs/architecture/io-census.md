@@ -162,11 +162,12 @@ out of the census:
 - An honest deletion or rename of a crate in the same change that declares
   a new adapter fails by design: split it into two changes.
 
-No adapter crate exists yet. What keeps adapter
-IO from being called around a port are the adapter checks instead (ADR-0006,
-"Where the adapters live": only configurators name an adapter crate; GUI and
-CLI adapter code never do). `scripts/io-census/adapter-users.txt` lists the
-configurator files; it is empty today, and the desktop and CLI `main.rs`
+One adapter crate exists: `signex-io-fs` (#1304), used by the batch CLI. What
+keeps adapter IO from being called around a port are the adapter checks
+instead (ADR-0006, "Where the adapters live": only configurators name an
+adapter crate; GUI and CLI adapter code never do).
+`scripts/io-census/adapter-users.txt` lists the configurator files; today it
+holds `crates/signex-batch/src/main.rs`, and the desktop and CLI `main.rs`
 (H6) join it at 5a.
 
 - A crate whose `Cargo.toml` depends on an adapter crate, as a normal or

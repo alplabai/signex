@@ -6635,6 +6635,16 @@ dependencies = [
 [[package]]
 name = "signex-batch"
 version = "26.11.1"
+dependencies = [
+ "serde_json",
+ "signex-erc",
+ "signex-erc-dsl",
+ "signex-io-fs",
+ "signex-net",
+ "signex-output",
+ "signex-types",
+ "uuid",
+]
 
 [[package]]
 name = "signex-bom"
@@ -6832,6 +6842,15 @@ dependencies = [
 [[package]]
 name = "signex-i18n-ids"
 version = "26.11.1"
+
+[[package]]
+name = "signex-io-fs"
+version = "26.11.1"
+dependencies = [
+ "signex-types",
+ "tempfile",
+ "thiserror 2.0.18",
+]
 
 [[package]]
 name = "signex-library"

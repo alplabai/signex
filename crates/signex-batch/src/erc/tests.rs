@@ -1,0 +1,280 @@
+//! `erc` over an in-memory project: the exit status for each kind of finding,
+//! the report writers' output, and where the report goes.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use signex_erc::{ErcConfig, RuleKind, Severity};
+use signex_output::{
+    ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRuleSet, Exporter,
+};
+use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
+use uuid::Uuid;
+
+use super::{no_context, run_erc};
+use crate::args::{ErcArgs, ErcFormat, FailOn};
+use crate::exit::ExitStatus;
+use crate::outcome::Outcome;
+use crate::testing::{
+    MemoryFiles, one_part_project, only_part_without_value, project_file, reread, sheet_file,
+    valueless_part,
+};
+
+fn args(format: ErcFormat, fail_on: FailOn, out: Option<&str>) -> ErcArgs {
+    ErcArgs {
+        project: PathBuf::from("p/p.snxprj"),
+        format,
+        out: out.map(PathBuf::from),
+        fail_on,
+    }
+}
+
+fn text(files: &MemoryFiles, fail_on: FailOn) -> Outcome {
+    run_erc(&args(ErcFormat::Text, fail_on, None), files)
+}
+
+fn stdout(outcome: &Outcome) -> String {
+    String::from_utf8(outcome.stdout.clone()).expect("a report is UTF-8")
+}
+
+fn clean_project() -> MemoryFiles {
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+}
+
+#[test]
+fn a_clean_project_exits_zero_and_reports_no_violation() {
+    let outcome = text(&clean_project(), FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(stdout(&outcome).starts_with("ERC report: 0 violation(s)"));
+}
+
+#[test]
+fn an_unwaived_error_exits_one_and_the_text_report_names_it() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Error)));
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let report = stdout(&outcome);
+    assert!(report.starts_with("ERC report: 1 violation(s)"), "{report}");
+    assert!(report.contains("root.snxsch [Error]"), "{report}");
+}
+
+#[test]
+fn a_warning_exits_zero_by_default_and_one_with_fail_on_warning() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Warning)));
+
+    let by_default = text(&files, FailOn::Error);
+    let tightened = text(&files, FailOn::Warning);
+
+    assert_eq!(
+        by_default.status,
+        ExitStatus::Clean,
+        "{:?}",
+        by_default.stderr
+    );
+    assert_eq!(
+        tightened.status,
+        ExitStatus::Failed,
+        "{:?}",
+        tightened.stderr
+    );
+    assert!(stdout(&by_default).contains("[Warning]"));
+}
+
+/// The waiver of the one finding `valueless_part` has, as the project file
+/// stores it.
+fn waiver_of_the_finding() -> Value {
+    let sheet = reread(&valueless_part());
+    let finding = signex_erc::run_with_config(&sheet, &ErcConfig::default())
+        .into_iter()
+        .find(|v| v.rule == RuleKind::PartWithoutValue)
+        .expect("the part has no value");
+    let key = signex_erc::waivers::violation::waiver_key(&finding, &sheet)
+        .expect("the finding names an object");
+    let waiver =
+        signex_erc::waivers::violation::new_waiver(&key, &finding.message, "fitted later", "", "")
+            .expect("a waivable finding");
+    serde_json::to_value(waiver).expect("a waiver encodes")
+}
+
+#[test]
+fn a_waived_error_exits_zero_and_the_report_lists_the_waiver() {
+    let mut rules = only_part_without_value(Severity::Error);
+    rules["erc_waivers"] = json!([waiver_of_the_finding()]);
+    let files = one_part_project(Some(rules));
+
+    let outcome = run_erc(&args(ErcFormat::Json, FailOn::Warning, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+    assert_eq!(report["summary"]["errors"], 0, "{report}");
+    assert_eq!(report["summary"]["waived"], 1, "{report}");
+    assert_eq!(report["waivers"][0]["status"], "active", "{report}");
+    assert_eq!(report["waivers"][0]["reason"], "fitted later", "{report}");
+}
+
+#[test]
+fn a_missing_project_exits_two_and_names_the_file() {
+    let outcome = text(&MemoryFiles::new(), FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(outcome.stdout.is_empty());
+    let message = outcome.stderr.join("\n");
+    assert!(message.contains("/work/p/p.snxprj"), "{message}");
+    assert!(message.contains("not found"), "{message}");
+}
+
+#[test]
+fn a_sheet_that_cannot_be_parsed_exits_two_instead_of_passing() {
+    let files = clean_project().with("/work/p/root.snxsch", b"garbage".to_vec());
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    let message = outcome.stderr.join("\n");
+    assert!(message.contains("root.snxsch"), "{message}");
+    assert!(message.contains("could not be parsed"), "{message}");
+}
+
+#[test]
+fn a_missing_root_sheet_exits_two() {
+    let files = MemoryFiles::new().with("/work/p/p.snxprj", project_file(&["root.snxsch"], None));
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(outcome.stderr.join("\n").contains("root sheet"));
+}
+
+/// The report the writer gives for these rows and this rule set, in JSON.
+fn writer_json(rows: Vec<signex_output::ErcReportRow>, rule_set: ErcReportRuleSet) -> Vec<u8> {
+    let options = ErcReportOptions {
+        format: ErcReportFormat::Json,
+        violations: Some(rows),
+        rule_set: Some(rule_set),
+        ..ErcReportOptions::default()
+    };
+    ErcReportExporter
+        .export(&no_context(), &options)
+        .expect("the writer formats")
+        .bytes
+}
+
+#[test]
+fn the_json_of_a_clean_project_is_what_the_report_writer_gives() {
+    let outcome = run_erc(
+        &args(ErcFormat::Json, FailOn::Error, None),
+        &clean_project(),
+    );
+
+    let defaults = signex_erc::project_rules::seed_from_overrides(&HashMap::new(), &HashMap::new());
+    let expected = writer_json(
+        Vec::new(),
+        ErcReportRuleSet {
+            profile_name: None,
+            sha256: defaults.sha256_hex(),
+        },
+    );
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_eq!(
+        stdout(&outcome),
+        String::from_utf8(expected).expect("UTF-8")
+    );
+}
+
+#[test]
+fn the_json_of_a_finding_is_filed_under_its_severity_and_sheet() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Error)));
+
+    let outcome = run_erc(&args(ErcFormat::Json, FailOn::Error, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["summary"]["errors"], 1, "{report}");
+    assert_eq!(report["groups"][0]["severity"], "Error", "{report}");
+    let sheet = &report["groups"][0]["sheets"][0];
+    assert_eq!(sheet["sheet_path"], "root.snxsch", "{report}");
+    assert_eq!(sheet["violations"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn out_writes_the_report_through_the_port_and_leaves_standard_output_empty() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Error)));
+
+    let outcome = run_erc(
+        &args(ErcFormat::Json, FailOn::Error, Some("out/erc.json")),
+        &files,
+    );
+
+    assert_eq!(
+        outcome.status,
+        ExitStatus::Failed,
+        "the exit status is the finding's"
+    );
+    assert!(outcome.stdout.is_empty());
+    assert_eq!(files.written(), [PathBuf::from("/work/out/erc.json")]);
+    let written = files.get("/work/out/erc.json").expect("the report landed");
+    let report: Value = serde_json::from_slice(&written).expect("JSON");
+    assert_eq!(report["summary"]["errors"], 1);
+}
+
+#[test]
+fn a_child_reference_that_escapes_the_project_folder_is_said_on_standard_error() {
+    let escaping = ChildSheet {
+        uuid: Uuid::from_u128(0x1304_5010),
+        name: "outside".to_string(),
+        filename: "../outside.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![escaping],
+        ..Default::default()
+    };
+    let files = clean_project().with("/work/p/root.snxsch", sheet_file(&root));
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_ne!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    let notes = outcome.stderr.join("\n");
+    assert!(notes.contains("'../outside.snxsch'"), "{notes}");
+    assert!(notes.contains("escapes /work/p"), "{notes}");
+    assert_eq!(
+        outcome
+            .stderr
+            .iter()
+            .filter(|l| l.contains("outside.snxsch"))
+            .count(),
+        1,
+        "said once"
+    );
+}
+
+#[test]
+fn a_relative_out_path_and_the_project_path_are_both_resolved_through_the_port() {
+    let files = clean_project();
+    let mut run = args(ErcFormat::Text, FailOn::Error, Some("report.txt"));
+    run.project = Path::new("p/p.snxprj").to_path_buf();
+
+    let outcome = run_erc(&run, &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(files.get("/work/report.txt").is_some());
+}

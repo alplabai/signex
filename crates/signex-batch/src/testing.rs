@@ -1,0 +1,155 @@
+//! Test support shared by the subcommand tests: an in-memory
+//! [`ProjectFiles`] and builders for project and sheet files.
+//!
+//! `#[cfg(test)] pub(crate)` rather than a public module: the `bom`, `pdf`
+//! and `netlist` tests of this crate reuse it, and no other crate should
+//! depend on a test double.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use signex_erc::{RuleKind, Severity};
+use signex_types::format::SnxSchematic;
+use signex_types::schematic::{Point, SchematicSheet, Symbol};
+use uuid::Uuid;
+
+use crate::files::{FileError, ProjectFiles};
+
+/// The working directory the in-memory files resolve relative paths against.
+pub(crate) const CWD: &str = "/work";
+
+/// A file system in memory. A write lands in the map at once, as an atomic
+/// write does, and is remembered in [`Self::written`].
+#[derive(Default)]
+pub(crate) struct MemoryFiles {
+    files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
+    written: RefCell<Vec<PathBuf>>,
+}
+
+impl MemoryFiles {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Put a file there (a fixture, not a write of the run under test).
+    pub(crate) fn with(self, path: &str, bytes: impl Into<Vec<u8>>) -> Self {
+        self.files
+            .borrow_mut()
+            .insert(PathBuf::from(path), bytes.into());
+        self
+    }
+
+    pub(crate) fn get(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.borrow().get(Path::new(path)).cloned()
+    }
+
+    /// The paths the run wrote through the port, in order.
+    pub(crate) fn written(&self) -> Vec<PathBuf> {
+        self.written.borrow().clone()
+    }
+}
+
+impl ProjectFiles for MemoryFiles {
+    fn absolute(&self, path: &Path) -> Result<PathBuf, FileError> {
+        Ok(Path::new(CWD).join(path))
+    }
+
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
+        let files = self.files.borrow();
+        let bytes = files.get(path).ok_or(FileError::NotFound)?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(FileError::TooLarge { max_bytes });
+        }
+        Ok(bytes.clone())
+    }
+
+    fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
+        let found: Vec<PathBuf> = (self.files.borrow().keys())
+            .filter(|path| path.parent() == Some(dir))
+            .cloned()
+            .collect();
+        if found.is_empty() {
+            return Err(FileError::NotFound);
+        }
+        Ok(found)
+    }
+
+    fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        self.files
+            .borrow_mut()
+            .insert(path.to_path_buf(), bytes.to_vec());
+        self.written.borrow_mut().push(path.to_path_buf());
+        Ok(())
+    }
+}
+
+/// A sheet holding part `R1` with no value: the one finding every rule but
+/// `PartWithoutValue` turned off leaves.
+pub(crate) fn valueless_part() -> SchematicSheet {
+    SchematicSheet {
+        symbols: vec![Symbol {
+            uuid: Uuid::from_u128(0x1304_5001),
+            lib_id: "R".to_string(),
+            reference: "R1".to_string(),
+            position: Point::new(25.4, 25.4),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The sheet as a `.snxsch` file holds it.
+pub(crate) fn sheet_file(sheet: &SchematicSheet) -> Vec<u8> {
+    SnxSchematic::new(sheet.clone())
+        .write_string()
+        .expect("a fixture sheet encodes")
+        .into_bytes()
+}
+
+/// The sheet read back from its file, as the run sees it.
+pub(crate) fn reread(sheet: &SchematicSheet) -> SchematicSheet {
+    let text = String::from_utf8(sheet_file(sheet)).expect("utf-8");
+    SnxSchematic::parse(&text)
+        .expect("a fixture sheet parses")
+        .sheet
+}
+
+/// A `.snxprj` whose root is `root.snxsch`, listing `sheets` as its pages,
+/// with `rules` as its `rules` section when given.
+pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
+    let pages: Vec<Value> = sheets
+        .iter()
+        .map(|name| json!({ "name": name, "filename": name }))
+        .collect();
+    let mut project = json!({
+        "name": "p",
+        "dir": "",
+        "schematic_root": "root.snxsch",
+        "pcb_file": null,
+        "sheets": pages,
+    });
+    if let (Some(map), Some(rules)) = (project.as_object_mut(), rules) {
+        map.insert("rules".to_string(), rules);
+    }
+    serde_json::to_vec(&project).expect("a fixture project encodes")
+}
+
+/// A `rules` section with every rule off but `PartWithoutValue`, which is
+/// `severity`.
+pub(crate) fn only_part_without_value(severity: Severity) -> Value {
+    let mut severities: BTreeMap<&str, &str> = RuleKind::ALL
+        .iter()
+        .map(|rule| (rule.key(), Severity::Off.key()))
+        .collect();
+    severities.insert(RuleKind::PartWithoutValue.key(), severity.key());
+    json!({ "erc": { "severity": severities } })
+}
+
+/// `/work/p/p.snxprj` over one valueless-part sheet, with `rules`.
+pub(crate) fn one_part_project(rules: Option<Value>) -> MemoryFiles {
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], rules))
+        .with("/work/p/root.snxsch", sheet_file(&valueless_part()))
+}
