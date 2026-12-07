@@ -50,4 +50,9 @@ pub trait ProjectFiles {
     /// Replace the file at `path` all at once: a reader sees the old file or
     /// the new one.
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError>;
+
+    /// Seconds since 1970-01-01 00:00:00 UTC: the date and time an export
+    /// prints for `${CurrentDate}` and `${CurrentTime}`. A run pinned by
+    /// `SOURCE_DATE_EPOCH` answers that value, so its files repeat.
+    fn unix_seconds(&self) -> i64;
 }

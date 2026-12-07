@@ -40,6 +40,7 @@ pub(crate) mod layout;
 mod links;
 pub(crate) mod optional_content;
 mod page;
+mod page_list;
 mod page_setup;
 pub mod palette;
 mod subset;
@@ -50,6 +51,7 @@ pub(crate) mod variant_tag;
 mod watermark;
 
 pub use optional_content::{PdfLayer, PdfLayerVisibility};
+pub use page_list::parse_page_list;
 pub use page_setup::{
     MAX_PAGE_EDGE_MM, MAX_SCALE_PERCENT, MIN_CUSTOM_EDGE_MM, MIN_PRINTABLE_MM, MarginEdge,
     MarginUpdate, PageSetupError, PageSizeKind, PdfScaleMode, parse_custom_edge_mm, parse_mm,

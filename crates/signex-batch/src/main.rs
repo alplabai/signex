@@ -27,6 +27,10 @@ impl ProjectFiles for DiskFiles {
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
         signex_io_fs::write_atomic(path, bytes).map_err(port_error)
     }
+
+    fn unix_seconds(&self) -> i64 {
+        signex_io_fs::unix_seconds()
+    }
 }
 
 fn port_error(error: signex_io_fs::FsError) -> FileError {

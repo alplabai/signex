@@ -10,12 +10,15 @@
 //! - [`write_atomic`]: replace a file all at once, by
 //!   `signex_types::atomic_io`.
 //! - [`absolute`]: a path against the working directory.
+//! - [`unix_seconds`]: the clock, pinned by `SOURCE_DATE_EPOCH` when set.
 
+mod clock;
 mod error;
 mod ops;
 
 #[cfg(test)]
 mod tests;
 
+pub use clock::{SOURCE_DATE_EPOCH, unix_seconds};
 pub use error::FsError;
 pub use ops::{absolute, list_dir, read_capped, write_atomic};
