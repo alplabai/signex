@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::{Subscription, Task};
+use signex_types::schematic::SchematicSheet;
 
 use super::TimingMsg;
 use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, closed_scope};
@@ -175,11 +176,19 @@ fn read_closed_sheets(reads: Vec<(PathBuf, u64)>) -> Vec<LandedSheet> {
     reads.into_iter().map(read_closed_sheet).collect()
 }
 
-/// The sheet at `path`, its stamp taken just before the read, so a write
-/// after it is seen by the next poll. Blocking.
-fn read_closed_sheet((path, token): (PathBuf, u64)) -> LandedSheet {
+/// How a closed sheet is loaded: `load_sheet_file`, or a test's loader.
+type LoadSheet = fn(&Path) -> Result<Option<SchematicSheet>, String>;
+
+/// The sheet at `path`. Blocking.
+fn read_closed_sheet(entry: (PathBuf, u64)) -> LandedSheet {
+    read_closed_sheet_with(entry, load_sheet_file)
+}
+
+/// The sheet at `path` by `load`, its stamp taken just before the read, so
+/// a write after it is seen by the next poll. Blocking.
+fn read_closed_sheet_with((path, token): (PathBuf, u64), load: LoadSheet) -> LandedSheet {
     let stamp = FileStamp::of(&path);
-    let read = match load_sheet_file(&path) {
+    let read = match load(&path) {
         Ok(Some(sheet)) => ClosedSheetRead::of(&sheet),
         Ok(None) => ClosedSheetRead::Absent,
         Err(_) => ClosedSheetRead::Unreadable,
