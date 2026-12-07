@@ -9,11 +9,17 @@ use signex_types::image_asset::content_hash;
 use signex_types::project::ProjectData;
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
 
+use super::SaveProjectAsMsg;
 use super::plan::plan_copy;
 use super::tests::put;
 use super::unsaved::UnsavedCopy;
 use super::write::{CopyOutcome, write_copy};
 use super::write_tests::current_project;
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::new_project::TargetStatus;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+use crate::persist::run_task::outputs;
 
 /// A PNG header of `w` × `h` pixels: enough for the image checks.
 fn png(w: u32, h: u32) -> Vec<u8> {
@@ -24,8 +30,8 @@ fn png(w: u32, h: u32) -> Vec<u8> {
     bytes
 }
 
-/// The `.snxsch` bytes of a sheet placing each `(file, hash)`.
-fn sheet_placing(pictures: &[(&str, String)]) -> Vec<u8> {
+/// A sheet placing each `(file, hash)`.
+fn sheet_with(pictures: &[(&str, String)]) -> SchematicSheet {
     let mut sheet = SchematicSheet::default();
     for (n, (file, hash)) in pictures.iter().enumerate() {
         sheet.drawings.push(SchDrawing::Image(SchImage::new(
@@ -36,7 +42,12 @@ fn sheet_placing(pictures: &[(&str, String)]) -> Vec<u8> {
             hash.clone(),
         )));
     }
-    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    sheet
+}
+
+/// The `.snxsch` bytes of a sheet placing each `(file, hash)`.
+fn sheet_placing(pictures: &[(&str, String)]) -> Vec<u8> {
+    let engine = signex_engine::Engine::new(sheet_with(pictures)).expect("engine");
     engine
         .serialize_with_extents(|_| None)
         .expect("encode")
@@ -208,5 +219,66 @@ fn an_open_sheet_gives_its_pictures_even_when_its_file_does_not_read() {
         fs::read(images(&out.join("Copy")).join("logo.png")).ok(),
         Some(picture),
         "the open sheet's picture is in the copy"
+    );
+}
+
+/// Save a copy of `project` into `out` through the dialog, landing every
+/// message the save yields.
+fn save_copy_through_the_dialog(app: &mut Signex, project: ProjectId, out: &Path) {
+    let _ = app.update(Message::from(SaveProjectAsMsg::Requested {
+        project: Some(project),
+    }));
+    let _ = app.update(Message::from(SaveProjectAsMsg::LocationEdited(
+        out.display().to_string(),
+    )));
+    let generation = app
+        .ui_state
+        .save_project_as
+        .as_deref()
+        .expect("dialog")
+        .generation;
+    let _ = app.update(Message::from(SaveProjectAsMsg::TargetChecked {
+        generation,
+        status: TargetStatus::Clear,
+    }));
+    let task = app.update(Message::from(SaveProjectAsMsg::SubmitRequested));
+    for message in outputs(task) {
+        let _ = app.update(message);
+    }
+}
+
+/// #3660 review: a clean open sheet is copied as its file is on disk, so its
+/// pictures are those its file places, not its engine's: the file may have
+/// changed since it was loaded.
+#[test]
+fn a_clean_open_sheet_gives_the_pictures_its_file_places() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("ProjectA");
+    let (on_disk, in_engine) = (png(30, 20), png(40, 20));
+    put(&images(&dir).join("disk.png"), &on_disk);
+    put(&images(&dir).join("engine.png"), &in_engine);
+    let sheet = dir.join("a.snxsch");
+    let disk_placed = [("assets/images/disk.png", content_hash(&on_disk))];
+    put(&sheet, &sheet_placing(&disk_placed));
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch"]);
+    let engine_placed = [("assets/images/engine.png", content_hash(&in_engine))];
+    let engine = signex_engine::Engine::new(sheet_with(&engine_placed)).expect("engine");
+    // Open and clean: the copy writes the file's bytes.
+    app.document_state.engines.insert(sheet, engine);
+    let project = app.document_state.projects[0].id;
+
+    save_copy_through_the_dialog(&mut app, project, &out);
+
+    let copy = out.join("ProjectA copy");
+    assert_eq!(
+        fs::read(images(&copy).join("disk.png")).ok(),
+        Some(on_disk),
+        "the picture the written sheet places is in the copy"
+    );
+    assert!(
+        !images(&copy).join("engine.png").exists(),
+        "the engine's picture is not: the written sheet does not place it"
     );
 }
