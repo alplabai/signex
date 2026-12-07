@@ -85,7 +85,10 @@ copy reported.
   sheet the save writes already names the new path: its bytes are encoded
   before the copies run, so when one is renamed the sheet is encoded again
   with its images following before the write (#3275), and a crash before the
-  next save leaves no reference to another file's picture. The open sheets
+  next save leaves no reference to another file's picture. Should the sheet
+  not be encodable again, its write is refused with a Messages line and the
+  sheet stays unsaved, so it is never written naming the taken path. The
+  encode runs on the write's own blocking thread. The open sheets
   that followed stay unsaved, since the follow is an edit after the save's
   snapshot. A file that already holds the same content counts as the copy.
   On a file system with no hard links (FAT) the name is created exclusively

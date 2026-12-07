@@ -47,9 +47,9 @@ pub(crate) struct CopyPlan {
     /// The pictures its sheets name that still wait for their copy into the
     /// project (#3275): written into the copy's folder, each at its path.
     pub pictures: Vec<PendingImageCopy>,
-    /// The `(file, hash)` of each picture an open sheet of the copy places,
-    /// from its engine, by the sheet's path below the project folder: taken
-    /// in place of reading the sheet's bytes (#3660).
+    /// The `(file, hash)` of each picture an open sheet the copy encodes
+    /// from memory places, from its engine, by the sheet's path below the
+    /// project folder: taken in place of reading those bytes (#3660).
     pub open_sheet_pictures: Vec<OpenSheetPictures>,
     /// The language the writer's Messages lines are worded in.
     pub i18n: Arc<I18n>,

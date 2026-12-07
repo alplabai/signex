@@ -239,7 +239,8 @@ impl Signex {
                 .map(|mut plan| {
                     let (data, dir) = (&project.data, project.dir());
                     plan.pictures = self.pictures_in_copy(data, dir);
-                    plan.open_sheet_pictures = self.open_sheet_pictures(data, dir);
+                    let open = self.open_sheet_pictures(data, dir, &plan.unsaved);
+                    plan.open_sheet_pictures = open;
                     plan.i18n = self.ui_state.i18n.clone();
                     plan
                 }),

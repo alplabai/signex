@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use iced::Task;
 
-use crate::app::images::reencode::{Reencoded, ReencodedWrite, SheetSnapshot};
+use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -114,22 +114,15 @@ impl Signex {
         // project before the write (#1116). A copy renamed to a free name
         // has the sheet encoded again, so the write names it (#3275).
         let copies = self.image_copies_for_save(&source, &target);
-        let snapshot = if copies.is_empty() {
+        // The copies say which were renamed; the write encodes the sheet
+        // again, or is refused when it cannot.
+        let reencode = if copies.is_empty() {
             None
         } else {
-            let snapshot = self.sheet_snapshot(engine, new_document, &bytes, refs_only.as_ref());
-            if snapshot.is_none() {
-                crate::diagnostics::log_warning(format!(
-                    "[save] The id of the copy of {} could not be read back, so a picture \
-                     copied under a free name is named by its old path until it is saved again",
-                    target.display()
-                ));
-            }
-            snapshot
+            let refs_only = refs_only.as_ref();
+            Some(self.reencode_for(engine, new_document, &bytes, refs_only, &target))
         };
-        // The copies say which were renamed; the write encodes the sheet again.
-        let reencode = snapshot.map(|snapshot| (snapshot, Reencoded::default()));
-        let renamed = reencode.as_ref().map(|(_, renamed)| renamed.clone());
+        let renamed = reencode.as_ref().map(Reencode::renamed);
         // A plain save, or a Save As onto the sheet's own file, is compared
         // with what the file held when the sheet was loaded or last saved; a
         // Save As to another file was confirmed by the dialog.
@@ -240,7 +233,7 @@ impl Signex {
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
-        reencode: Option<(SheetSnapshot, Reencoded)>,
+        reencode: Option<Reencode>,
     ) -> Task<Message> {
         let sequence = job.sequence();
         let handed = job.bytes();
