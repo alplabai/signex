@@ -1,0 +1,164 @@
+//! `pdf` over in-memory projects: the file written through the port, `--out`
+//! required for the binary output, the page selection, and the exits for a
+//! bad page list, a bad variant, a page nobody prints and a failed write.
+
+use std::path::PathBuf;
+
+use super::run_pdf;
+use crate::args::PdfArgs;
+use crate::exit::ExitStatus;
+use crate::testing::{MemoryFiles, flat_fixture, hier_fixture, variant_fixture};
+
+fn args(project: &str, pages: Option<&str>, variant: Option<&str>, out: Option<&str>) -> PdfArgs {
+    PdfArgs {
+        project: PathBuf::from(project),
+        pages: pages.map(str::to_string),
+        variant: variant.map(str::to_string),
+        out: out.map(PathBuf::from),
+    }
+}
+
+/// 2026-01-01 00:00:00 UTC.
+const NEW_YEAR: i64 = 1_767_225_600;
+
+#[test]
+fn the_pdf_is_written_to_out_through_the_port() {
+    let files = flat_fixture().at(NEW_YEAR);
+
+    let outcome = run_pdf(&args("p/flat.snxprj", None, None, Some("flat.pdf")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    assert_eq!(files.written(), [PathBuf::from("/work/flat.pdf")]);
+    let pdf = files.get("/work/flat.pdf").expect("the PDF was written");
+    assert!(pdf.starts_with(b"%PDF-"), "not a PDF");
+}
+
+#[test]
+fn without_out_it_is_a_usage_error_and_nothing_is_read_or_written() {
+    let files = MemoryFiles::new();
+
+    let outcome = run_pdf(&args("p/none.snxprj", None, None, None), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(outcome.stdout.is_empty());
+    assert!(files.written().is_empty());
+    assert!(outcome.stderr.join("\n").contains("--out"));
+}
+
+#[test]
+fn the_same_project_and_clock_write_the_same_pdf() {
+    let first = flat_fixture().at(NEW_YEAR);
+    let second = flat_fixture().at(NEW_YEAR);
+
+    run_pdf(&args("p/flat.snxprj", None, None, Some("a.pdf")), &first);
+    run_pdf(&args("p/flat.snxprj", None, None, Some("a.pdf")), &second);
+
+    let a = first.get("/work/a.pdf").expect("written");
+    assert_eq!(Some(a), second.get("/work/a.pdf"));
+}
+
+#[test]
+fn a_sheet_placed_twice_prints_a_page_per_placement() {
+    let files = hier_fixture().at(NEW_YEAR);
+
+    let three = run_pdf(
+        &args("p/hier.snxprj", Some("3"), None, Some("page3.pdf")),
+        &files,
+    );
+    let four = run_pdf(
+        &args("p/hier.snxprj", Some("4"), None, Some("page4.pdf")),
+        &files,
+    );
+
+    assert_eq!(three.status, ExitStatus::Clean, "{:?}", three.stderr);
+    assert_eq!(four.status, ExitStatus::Failed, "{:?}", four.stderr);
+    assert!(files.get("/work/page3.pdf").is_some());
+    assert!(files.get("/work/page4.pdf").is_none());
+}
+
+#[test]
+fn a_page_nobody_prints_is_refused_with_exit_one_and_nothing_is_written() {
+    let files = flat_fixture();
+
+    let outcome = run_pdf(
+        &args("p/flat.snxprj", Some("2"), None, Some("x.pdf")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Failed);
+    assert!(files.written().is_empty());
+    assert!(outcome.stderr.join("\n").contains("PDF export failed"));
+}
+
+#[test]
+fn pages_take_all_current_and_lists() {
+    for pages in ["all", "current", "1", "1-1, 1"] {
+        let files = flat_fixture();
+
+        let outcome = run_pdf(
+            &args("p/flat.snxprj", Some(pages), None, Some("x.pdf")),
+            &files,
+        );
+
+        assert_eq!(
+            outcome.status,
+            ExitStatus::Clean,
+            "{pages}: {:?}",
+            outcome.stderr
+        );
+    }
+}
+
+#[test]
+fn pages_that_do_not_read_are_a_usage_error() {
+    let files = flat_fixture();
+
+    let outcome = run_pdf(
+        &args("p/flat.snxprj", Some("1-"), None, Some("x.pdf")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+    assert!(outcome.stderr.join("\n").contains("`--pages`"));
+}
+
+#[test]
+fn a_defined_variant_prints_and_an_unknown_one_exits_two() {
+    let files = variant_fixture();
+
+    let lite = run_pdf(
+        &args("p/variant.snxprj", None, Some("Lite"), Some("lite.pdf")),
+        &files,
+    );
+    let max = run_pdf(
+        &args("p/variant.snxprj", None, Some("Max"), Some("max.pdf")),
+        &files,
+    );
+
+    assert_eq!(lite.status, ExitStatus::Clean, "{:?}", lite.stderr);
+    assert_eq!(max.status, ExitStatus::Usage);
+    assert!(max.stderr.join("\n").contains("Base, Lite"));
+    assert!(files.get("/work/max.pdf").is_none());
+}
+
+#[test]
+fn a_project_that_cannot_be_read_exits_two() {
+    let files = MemoryFiles::new();
+
+    let outcome = run_pdf(&args("p/none.snxprj", None, None, Some("x.pdf")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+}
+
+#[test]
+fn a_write_that_fails_exits_two() {
+    let files = flat_fixture().read_only();
+
+    let outcome = run_pdf(&args("p/flat.snxprj", None, None, Some("flat.pdf")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(outcome.stderr.join("\n").contains("cannot write"));
+}

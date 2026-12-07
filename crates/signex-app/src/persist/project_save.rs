@@ -9,11 +9,11 @@
 
 use std::path::PathBuf;
 
+use signex_types::path_key::CaseFold;
 use signex_types::project::ProjectData;
 use uuid::Uuid;
 
 use super::{DocumentSaveJob, SaveOutcome};
-use crate::app::core::case_fold::CaseFold;
 use crate::library::NewLibraryDefaults;
 use crate::library::commands::{
     PendingLibrarySpec, create_pending_library, register_library_entry,

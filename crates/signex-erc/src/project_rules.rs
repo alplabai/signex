@@ -10,9 +10,9 @@
 
 use std::collections::HashMap;
 
-use signex_types::project::ErcRules;
+use signex_types::project::{ErcRules, ProjectData};
 
-use crate::{PinAxis, RuleKind, Severity};
+use crate::{ErcConfig, PinAxis, RuleKind, Severity};
 
 impl RuleKind {
     /// Stable string id written to preferences and to the `.snxprj`.
@@ -166,6 +166,20 @@ pub fn resolve(rules: &ErcRules) -> ResolvedRules {
         .filter(|rule| !out.severity.contains_key(rule))
         .collect();
     out
+}
+
+/// The config an ERC run over `data` uses: the pin matrix `pin_matrix` (the
+/// project's resolved overrides, or the machine's when it stores none) and
+/// the harness definitions its design saves. Run ERC and `signex-batch erc`
+/// both build it here. `None` is no project: no harness definitions.
+pub fn config_for(
+    data: Option<&ProjectData>,
+    pin_matrix: &HashMap<(u8, u8), Severity>,
+) -> ErcConfig {
+    let harness = data
+        .map(|d| d.schematic_design.harness_definitions.as_slice())
+        .unwrap_or_default();
+    ErcConfig::with_pin_matrix_overrides(pin_matrix).with_harness_definitions(harness)
 }
 
 /// How many built-in rules run at each severity under `overrides` (a rule

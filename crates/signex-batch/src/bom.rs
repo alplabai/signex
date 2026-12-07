@@ -1,0 +1,102 @@
+//! `bom <project.snxprj>`: the bill of materials without a window.
+//!
+//! The scope is `signex_output::context::build` over the project's sheets and
+//! the writer is `BomExporter`, the pair the GUI's BOM export runs
+//! (`handle_export_bom_finished`) with the dialog's default options: grouped,
+//! the six default columns, not-fitted parts left out. `--variant` is the
+//! dialog's variant pick.
+//!
+//! Known gaps against the GUI BOM, which reads state only the app holds:
+//! - the library columns (unit price, lifecycle, the library name of a part)
+//!   come from the open libraries' rows and cached distributor prices, so
+//!   they stay blank here;
+//! - parts the board leaves out of the BOM (footprint types such as
+//!   Mechanical) are read from the board only while it is open in the app, so
+//!   every part stays in;
+//! - the alternates column is the project's own `bom_alternates`, as in the
+//!   GUI, and is filled.
+
+use signex_output::{BomExporter, BomFormat as OutputFormat, BomOptions, Exporter};
+
+use crate::args::{BomArgs, BomFormat};
+use crate::clock::document_facts;
+use crate::erc::deliver;
+use crate::exit::ExitStatus;
+use crate::files::ProjectFiles;
+use crate::outcome::Outcome;
+use crate::scope::{Scope, build_scope, channel_naming_refusal, refused, stitch_notes};
+use crate::variant::{named_variant, resolve_variant};
+
+#[cfg(test)]
+mod tests;
+
+/// The most validation lines said on standard error, as the GUI's summary
+/// card shows.
+const SHOWN_ISSUES: usize = 8;
+
+/// Run `bom` over the project `args.project` names.
+pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
+    // A workbook is binary: standard output is no place for it.
+    if args.format == BomFormat::Xlsx && args.out.is_none() {
+        return Outcome::usage(
+            "`bom --format xlsx` writes a binary file; give `--out FILE`".into(),
+        );
+    }
+    let facts = document_facts(files.unix_seconds());
+    let scope = match build_scope(files, &args.project, "BOM", false, facts) {
+        Ok(scope) => scope,
+        Err(outcome) => return outcome,
+    };
+    let variant = match resolve_variant(&scope.project.data, args.variant.as_deref()) {
+        Ok(variant) => variant,
+        Err(reason) => {
+            let mut notes = scope.notes;
+            notes.push(format!("signex-batch: {reason}"));
+            return Outcome::usage_with(notes);
+        }
+    };
+    let mut notes = scope.notes.clone();
+    notes.extend(stitch_notes(&scope));
+    if let Some(reason) = channel_naming_refusal(&scope) {
+        return refused(notes, format!("BOM export refused: {reason}"));
+    }
+    let Scope { project, ctx, .. } = scope;
+    // A project whose hierarchy could not be derived falls back to the
+    // printed pages, so child-sheet parts would be missing.
+    if ctx.netlist_sheets.is_empty() {
+        notes.push(
+            "BOM: project hierarchy could not be derived - parts on child sheets are not included"
+                .to_string(),
+        );
+    }
+    let options = BomOptions {
+        format: match args.format {
+            BomFormat::Csv => OutputFormat::Csv,
+            BomFormat::Html => OutputFormat::Html,
+            BomFormat::Xlsx => OutputFormat::Xlsx,
+        },
+        active_variant: named_variant(&variant),
+        alternates: project.data.bom_alternates.clone(),
+        ..BomOptions::default()
+    };
+    let output = match BomExporter.export(&ctx, &options) {
+        Ok(output) => output,
+        Err(error) => return refused(notes, format!("BOM export failed: {error}")),
+    };
+    if let Some(summary) = output.validation_report.summary() {
+        notes.push(format!("BOM: validation found {summary}"));
+        notes.extend(
+            (output.validation_report.issues.iter().take(SHOWN_ISSUES))
+                .map(|issue| format!("BOM: - {}", issue.message)),
+        );
+    }
+    // A computed cell that failed is written empty.
+    notes.extend(output.computed_issues.iter().map(ToString::to_string));
+    deliver(
+        args.out.as_deref(),
+        output.bytes,
+        ExitStatus::Clean,
+        notes,
+        files,
+    )
+}

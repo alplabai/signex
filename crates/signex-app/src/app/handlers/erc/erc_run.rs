@@ -179,12 +179,10 @@ impl Signex {
             project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
             overrides,
             rule_set,
-            config: signex_erc::ErcConfig::with_pin_matrix_overrides(&pin_matrix_overrides)
-                .with_harness_definitions(
-                    ds.active_document_project()
-                        .map(|p| p.data.schematic_design.harness_definitions.as_slice())
-                        .unwrap_or_default(),
-                ),
+            config: signex_erc::project_rules::config_for(
+                ds.active_document_project().map(|p| &p.data),
+                &pin_matrix_overrides,
+            ),
             net_waivers: ds
                 .active_document_project()
                 .and_then(|p| p.data.rules.as_ref())
@@ -327,22 +325,13 @@ impl Signex {
     /// sheet it is in, when the point is that sheet's own (#2034). An open
     /// sheet reads its live settings; a closed one the frame its run read.
     fn erc_shown_y(&self, path: &std::path::Path, v: &signex_erc::Violation) -> f64 {
-        let y = v.location.y;
-        let own = matches!(
-            v.location_space,
-            signex_erc::LocationSpace::ThisSheet | signex_erc::LocationSpace::Net
-        );
-        if !own {
-            return y;
-        }
-        if let Some(engine) = self.document_state.engines.get(path) {
-            return engine.document().page_y(y);
-        }
-        self.document_state
-            .erc
-            .page_frames
-            .get(path)
-            .map_or(y, |(origin, height)| origin.map_y(y, *height))
+        signex_erc::report_facts::shown_y(v, |y| {
+            if let Some(engine) = self.document_state.engines.get(path) {
+                return Some(engine.document().page_y(y));
+            }
+            let (origin, height) = self.document_state.erc.page_frames.get(path)?;
+            Some(origin.map_y(y, *height))
+        })
     }
 
     pub(crate) fn build_erc_diagnostic_entries(&self) -> Vec<crate::panels::ErcDiagnosticEntry> {
@@ -360,10 +349,7 @@ impl Signex {
         // naming the same finding while an edit hides the rows before it.
         let mut cache_index = 0;
         for path in paths {
-            let sheet_name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| path.display().to_string());
+            let sheet_name = signex_erc::report_facts::sheet_label(&path);
             if let Some(list) = self.document_state.erc.violations_by_path.get(&path) {
                 let present = self.findings_present_in(&path, list);
                 for (v, present) in list.iter().zip(present) {
@@ -376,13 +362,7 @@ impl Signex {
                         global_index,
                         sheet_name: sheet_name.clone(),
                         sheet_path: path.clone(),
-                        severity: match v.severity {
-                            signex_erc::Severity::Error => crate::panels::ErcSeverityLite::Error,
-                            signex_erc::Severity::Warning => {
-                                crate::panels::ErcSeverityLite::Warning
-                            }
-                            _ => crate::panels::ErcSeverityLite::Info,
-                        },
+                        severity: crate::panels::ErcSeverityLite::of_severity(v.severity),
                         rule_label: v.display_name(),
                         rule_kind: v.builtin_kind(),
                         message: v.message.clone(),
@@ -390,10 +370,7 @@ impl Signex {
                         world_y: v.location.y,
                         shown_y: self.erc_shown_y(&path, v),
                         select: v.primary,
-                        locatable: matches!(
-                            v.location_space,
-                            signex_erc::LocationSpace::ThisSheet | signex_erc::LocationSpace::Net
-                        ),
+                        locatable: signex_erc::report_facts::is_sheet_space(v),
                         net: v.net.clone(),
                         rule_id: v.rule_id.to_string(),
                         waiver_key: v.waiver_key.clone(),

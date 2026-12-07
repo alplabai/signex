@@ -1,0 +1,256 @@
+format = "snxsch/1.1"
+schematic_id = "41e70000-0000-4000-8000-000000000200"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "2"
+
+
+[sheets.components]
+content = """
+uuid                                  ref  library   pos_x     pos_y      rotation  value  mpn
+41e70000-0000-4000-8000-000000000201  R1   Device:R  63500000  102870000  0         10k    ""
+41e70000-0000-4000-8000-000000000202  C1   Device:C  76200000  110490000  0         100n   ""
+"""
+
+[sheets.wires]
+content = """
+uuid                                  start_x   start_y    end_x     end_y      stroke_width
+41e70000-0000-4000-8000-000000000210  50800000  99060000   63500000  99060000   0
+41e70000-0000-4000-8000-000000000211  63500000  106680000  76200000  106680000  0
+41e70000-0000-4000-8000-000000000212  76200000  106680000  88900000  106680000  0
+41e70000-0000-4000-8000-000000000213  76200000  114300000  88900000  114300000  0
+"""
+
+[sheets.junctions]
+content = """
+uuid                                  pos_x     pos_y      diameter
+41e70000-0000-4000-8000-000000000220  76200000  106680000  0
+"""
+
+[sheets.labels]
+content = """
+uuid                                  text  pos_x     pos_y      rotation  kind          shape          font_size  justify  justify_v
+41e70000-0000-4000-8000-000000000230  IN    50800000  99060000   0         hierarchical  input          1.27       left     bottom
+41e70000-0000-4000-8000-000000000231  OUT   88900000  106680000  0         hierarchical  output         1.27       left     bottom
+41e70000-0000-4000-8000-000000000232  GND   88900000  114300000  0         hierarchical  bidirectional  1.27       left     bottom
+"""
+
+[extras.symbols.41e70000-0000-4000-8000-000000000201]
+footprint = "R_0603"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = [
+  { project = "hier", path = "/41e70000-0000-4000-8000-000000000050", reference = "R1", unit = 1 },
+  { project = "hier", path = "/41e70000-0000-4000-8000-000000000060", reference = "R2", unit = 1 },
+]
+body_ref = "Device:R#2e0c0856"
+
+[extras.symbols.41e70000-0000-4000-8000-000000000202]
+footprint = "C_0603"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = [
+  { project = "hier", path = "/41e70000-0000-4000-8000-000000000050", reference = "C1", unit = 1 },
+  { project = "hier", path = "/41e70000-0000-4000-8000-000000000060", reference = "C2", unit = 1 },
+]
+body_ref = "Device:C#1b683bdf"
+
+[extras.sheet]
+child_sheets = []
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "Hierarchy parity fixture, stage"
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf"]
+id = "Device:C"
+reference = "C"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Capacitor"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic]
+type = "polyline"
+width = 0.0
+fill = "none"
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = -1.905
+y = 0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = 1.905
+y = 0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic]
+type = "polyline"
+width = 0.0
+fill = "none"
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = -1.905
+y = -0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".graphics.graphic.points]]
+x = 1.905
+y = -0.635
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 270.0
+length = 3.175
+name = "~"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin.position]
+x = 0.0
+y = 3.81
+
+[[extras.sheet.lib_symbols."Device:C#1b683bdf".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 90.0
+length = 3.175
+name = "~"
+number = "2"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:C#1b683bdf".pins.pin.position]
+x = 0.0
+y = -3.81
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856"]
+id = "Device:R"
+reference = "R"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Resistor"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic.start]
+x = -1.016
+y = -2.54
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".graphics.graphic.end]
+x = 1.016
+y = 2.54
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 270.0
+length = 1.27
+name = "~"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin.position]
+x = 0.0
+y = 3.81
+
+[[extras.sheet.lib_symbols."Device:R#2e0c0856".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin]
+direction = "passive"
+shape_style = "plain"
+rotation = 90.0
+length = 1.27
+name = "~"
+number = "2"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:R#2e0c0856".pins.pin.position]
+x = 0.0
+y = -3.81

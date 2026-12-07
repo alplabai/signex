@@ -39,7 +39,7 @@ pub(crate) use super::CaseFold;
 /// against a tab opened as `top.snxsch` would otherwise report the sheet as
 /// loose and degrade a project export to a single page.
 pub(crate) fn path_key_with(path: &Path, fold: CaseFold) -> String {
-    super::path_key::fold_key(path, fold)
+    signex_types::path_key::fold_key(path, fold)
 }
 
 /// `child path → parent path` over every loaded sheet, built from the parents'
@@ -901,15 +901,6 @@ mod tests {
         let draft = PathBuf::from(native("/w/A/N/draft.snxsch"));
         assert!(!reach.reached_by(0, &draft));
         assert!(!reach.reached_by_other(0, &draft));
-    }
-
-    #[test]
-    fn normalize_clamped_stops_at_the_root_but_keeps_a_relative_head() {
-        assert_eq!(
-            normalize_clamped(Path::new(&native("/../../x"))),
-            PathBuf::from(native("/x"))
-        );
-        assert_eq!(normalize_clamped(Path::new("../x")), PathBuf::from("../x"));
     }
 
     #[test]

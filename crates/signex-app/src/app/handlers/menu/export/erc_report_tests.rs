@@ -1,6 +1,7 @@
 use super::*;
 use signex_erc::{RuleKind, Severity, Violation};
 use signex_i18n::RenderTranslatable;
+use signex_output::ErcReportSeverity;
 use signex_types::schematic::Point;
 
 fn violation(rule: RuleKind, severity: Severity, msg: &str, x: f64) -> Violation {
@@ -212,46 +213,15 @@ fn html_report_from_the_panel_rows_escapes_net_names() {
 }
 
 #[test]
-fn waivers_map_into_the_report_with_their_status() {
-    use crate::panels::{ErcViolationWaiverEntry, ErcWaiverStatus};
-    let entry = ErcViolationWaiverEntry {
-        rule_id: "builtin::unused_pin".into(),
-        objects: vec!["u".into()],
-        message: "Pin on TP1 is not connected".into(),
-        reason: "test point".into(),
-        author: "A. Designer".into(),
-        date: "2026-10-29".into(),
-        status: ErcWaiverStatus::Lapsed,
-        severity: Some(ErcSeverityLite::Warning),
-    };
-    let w = report_waiver(&entry);
-    assert_eq!(w.status, ErcReportWaiverStatus::Lapsed);
-    assert_eq!((w.reason.as_str(), w.waived_count), ("test point", 0));
-    assert_eq!(w.severity, Some(ErcReportSeverity::Warning));
-    let net = report_net_waiver(&crate::panels::ErcWaiverEntry {
-        rule_id: "user::r".into(),
-        net: "VBUS".into(),
-        hidden: 2,
-    });
-    assert_eq!(net.kind, ErcReportWaiverKind::PerNet);
-    assert_eq!(net.waived_count, 2);
-}
-
-#[test]
-fn report_sheet_paths_are_relative_to_the_project_folder() {
-    let dir = std::path::Path::new("/home/me/proj");
-    assert_eq!(
-        report_sheet_path(&dir.join("sheets").join("power.snxsch"), Some(dir)),
-        std::path::Path::new("sheets")
-            .join("power.snxsch")
-            .display()
-            .to_string()
-    );
-    let outside = std::path::Path::new("/elsewhere/x.snxsch");
-    assert_eq!(
-        report_sheet_path(outside, Some(dir)),
-        outside.display().to_string()
-    );
+fn the_panel_tile_and_the_severity_it_stands_for_round_trip() {
+    use crate::panels::ErcSeverityLite;
+    for tile in [
+        ErcSeverityLite::Error,
+        ErcSeverityLite::Warning,
+        ErcSeverityLite::Info,
+    ] {
+        assert_eq!(ErcSeverityLite::of_severity(tile.as_severity()), tile);
+    }
 }
 
 #[test]

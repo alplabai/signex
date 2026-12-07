@@ -6578,6 +6578,7 @@ dependencies = [
  "sha2 0.10.9",
  "signex-app",
  "signex-bake",
+ "signex-batch",
  "signex-cell-runtime",
  "signex-commands",
  "signex-drc",
@@ -6606,7 +6607,6 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "trash",
- "unicode-normalization",
  "url",
  "uuid",
  "webbrowser",
@@ -6630,6 +6630,21 @@ dependencies = [
  "thiserror 2.0.18",
  "toml 0.8.23",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "signex-batch"
+version = "26.11.1"
+dependencies = [
+ "serde_json",
+ "signex-erc",
+ "signex-erc-dsl",
+ "signex-i18n",
+ "signex-io-fs",
+ "signex-net",
+ "signex-output",
+ "signex-types",
  "uuid",
 ]
 
@@ -6831,6 +6846,15 @@ name = "signex-i18n-ids"
 version = "26.11.1"
 
 [[package]]
+name = "signex-io-fs"
+version = "26.11.1"
+dependencies = [
+ "signex-types",
+ "tempfile",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "signex-library"
 version = "26.11.1"
 dependencies = [
@@ -6949,6 +6973,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signex-bom",
+ "signex-erc",
  "signex-net",
  "signex-notebook",
  "signex-types",
@@ -7014,6 +7039,7 @@ dependencies = [
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "tracing",
+ "unicode-normalization",
  "uuid",
 ]
 
