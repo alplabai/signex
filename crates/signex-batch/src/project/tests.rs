@@ -6,7 +6,9 @@ use signex_types::schematic::SchematicSheet;
 
 use super::{LoadError, load_project, load_sheets};
 use crate::files::FileError;
-use crate::testing::{MemoryFiles, project_file, project_file_rooted, sheet_file, valueless_part};
+use crate::testing::{
+    MemoryFiles, project_file, project_file_rooted, sheet_file, shown, valueless_part,
+};
 
 fn two_page_project() -> MemoryFiles {
     MemoryFiles::new()
@@ -76,7 +78,10 @@ fn a_missing_project_file_is_unreadable() {
         ),
         "{error}"
     );
-    assert!(error.to_string().contains("/work/gone.snxprj"), "{error}");
+    assert!(
+        error.to_string().contains(&shown("/work/gone.snxprj")),
+        "{error}"
+    );
 }
 
 #[test]
