@@ -188,7 +188,11 @@ until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
   the whole sheet, and so does a sheet first seen in the update that edited
   it. A frame template listing that lands with a different set of templates
   (a template file edited, added or removed) re-checks every open sheet
-  whole.
+  whole. Nothing watches the template folders: an edited template file is
+  only seen when a listing runs, which is when the folders in view change
+  (a project or library opened or closed) while the sheet in view uses a
+  template, or when the Template menu opens. Until
+  then live ERC keeps checking against the templates it last listed.
 - **Quiet.** Every other finding stays as the last check left it: a live
   check never brings up findings on parts of the design nobody touched, and
   it writes no line in Messages (only a failed worker is said). It does not
@@ -340,7 +344,8 @@ widths, so Run ERC, `check_erc` and `signex-batch erc` see the same boxes on
 every machine. Live ERC runs the same check, layout measured, and takes the
 findings on what an edit touched (see "Live ERC"): a change of a sheet's
 template, frame settings, paper or font re-checks that whole sheet, and a
-template file edit re-checks every open sheet when its listing lands.
+template file edit re-checks every open sheet when its listing lands (only
+a listing sees the edit; see "Live ERC").
 `unnamed_label` needs no layout.
 
 Shared rules:
