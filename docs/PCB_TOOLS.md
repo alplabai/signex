@@ -1431,8 +1431,10 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   ratsnest, the unrouted check and a new track's net (`net_at`) do not read
   it, so a track of no net across two pads of one net is a short to each
   and leaves them unrouted. A footprint's own drawings on a copper layer
-  are written on the copper image as `NonConductor`, and the check and the
-  router do not read them.
+  are copper too (#2912): of the net of the first of its pads each touches,
+  else of no net; the check, the pour fill, the router and the Gerber
+  (`Conductor`) read them (`docs/architecture/pcb-drc.md`, "Footprint
+  copper drawings").
 - **Line.** The first click starts a run; each later click adds a line from
   the run's end, any angle. A click on the run's end, Esc or a right-click
   ends the run.

@@ -152,8 +152,10 @@ the edge; two items of no net are never a pair. It never makes a
 connection: the ratsnest and the unrouted check read netted copper only, so
 a track of no net across two pads of one net shorts to each and leaves
 them unrouted. An unplated pad of no net is copper only on the copper
-layers it lists, as the Gerber flashes it. A part's drawings on a copper
-layer are not copper (see `docs/PCB_TOOLS.md`, "Copper of no net").
+layers it lists, as the Gerber flashes it. A part's own drawings on a
+copper layer are copper (#2912): one that touches one of the part's pads is
+copper of that pad's net, one that touches none copper of no net (see
+`docs/architecture/pcb-drc.md`, "Footprint copper drawings").
 
 The DRC panel lists the base rules before the first run. A finding of each
 kind is a row of the DRC panel and a `check_drc` finding filed under its
