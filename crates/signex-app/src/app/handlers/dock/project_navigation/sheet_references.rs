@@ -95,7 +95,7 @@ impl Signex {
             .data
             .sheets
             .iter()
-            .map(|s| dir.join(&s.filename))
+            .filter_map(|s| crate::app::declared_pages::declared_page_path(dir, &s.filename))
             .collect();
         let root = project_root_sheet_path(project).unwrap_or_else(|| old_path.to_path_buf());
         let set = assemble_project_sheets(&self.document_state, &pages, &root, project.case_fold);
@@ -286,7 +286,9 @@ impl Signex {
                     .data
                     .sheets
                     .iter()
-                    .map(|s| project.dir().join(&s.filename))
+                    .filter_map(|s| {
+                        crate::app::declared_pages::declared_page_path(project.dir(), &s.filename)
+                    })
                     .filter(|page| is_sheet(page))
                     .filter(|page| path_key_with(page, fold) != path_key_with(from, fold)),
             );

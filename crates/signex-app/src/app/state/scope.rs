@@ -315,7 +315,8 @@ fn reachable_keys(
         .data
         .sheets
         .iter()
-        .map(|s| normalize_clamped(&dir.join(&s.filename)))
+        .filter_map(|s| crate::app::declared_pages::declared_page_path(dir, &s.filename))
+        .map(|page| normalize_clamped(&page))
         .collect();
     let mut reached: HashSet<String> = HashSet::new();
     let mut unread = false;

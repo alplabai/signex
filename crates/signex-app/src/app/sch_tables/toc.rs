@@ -226,9 +226,11 @@ impl Signex {
             .data
             .sheets
             .iter()
-            .map(|entry| {
-                let path = project_dir.join(&entry.filename);
-                super::rows::DeclaredPage {
+            .filter_map(|entry| {
+                // A page outside the project folder is not listed (#3638).
+                let path =
+                    crate::app::declared_pages::declared_page_path(project_dir, &entry.filename)?;
+                Some(super::rows::DeclaredPage {
                     name: entry.name.clone(),
                     file: crate::app::handlers::canvas::link_from(dir, &path, fold),
                     title: self
@@ -238,7 +240,7 @@ impl Signex {
                         .map(|engine| signex_net::SheetTitle::of(engine.document())),
                     number: self.navigator_number(root.as_deref(), &path, fold),
                     path,
-                }
+                })
             })
             .collect()
     }
