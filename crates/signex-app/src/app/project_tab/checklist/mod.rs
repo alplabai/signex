@@ -51,6 +51,7 @@ pub(crate) use commands::{
     project_add_checklist_item, project_remove_checklist_item, project_run_checklist,
     project_set_checklist_item, project_set_checklist_state, project_start_checklist,
 };
+pub use links::LinkLanded;
 pub(crate) use links::project_open_checklist_link;
 pub use templates::LibraryUse;
 pub(crate) use templates::{
@@ -159,6 +160,9 @@ pub enum ChecklistMsg {
     LinkOpenPressed {
         item: String,
     },
+    /// The read of a document `project_open_checklist_link` opens was
+    /// handled: its command is answered from the install.
+    LinkOpenLanded(Box<LinkLanded>),
     /// "Link a design object or check…": the picker opens or closes.
     LinkPickerToggled {
         item: String,
@@ -336,6 +340,7 @@ impl Signex {
                 None => Task::none(),
             },
             ChecklistMsg::LinkOpenPressed { item } => self.open_checklist_link(project_id, &item).task,
+            ChecklistMsg::LinkOpenLanded(landed) => self.checklist_link_landed(*landed),
             ChecklistMsg::LinkPickerToggled { item } => {
                 let tab = self.checklist_tab(project_id);
                 let open = tab.link_picker.as_deref() == Some(item.as_str());

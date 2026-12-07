@@ -179,6 +179,33 @@ fn document_options_a_running_rename_refuses_are_refused_not_answered() {
     );
 }
 
+/// #3250 review: while a branch checkout runs, Document Options are refused
+/// with the checkout's own reason, not a library rename's, and nothing is
+/// applied.
+#[test]
+fn document_options_during_a_checkout_are_refused_with_the_checkouts_reason() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _boot) = Signex::new();
+    let root = mounted_library(&mut app, dir.path(), "lib");
+    let before = display(&app, &root);
+    app.begin_checkout("feature".into());
+    let outcome = headless(
+        &mut app,
+        "set_library_document_options",
+        &[&arg("library", &root), "unit=mil"],
+    );
+    let reason = match &outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        _ => String::new(),
+    };
+    assert!(
+        reason.contains("a branch switch was running"),
+        "not refused with the checkout's reason: {outcome:?}"
+    );
+    assert_eq!(display(&app, &root), before, "nothing applied");
+    assert!(app.library.document_options.is_none(), "no dialog left open");
+}
+
 #[test]
 fn document_options_that_cannot_apply_are_refused_with_nothing_changed() {
     let dir = tempfile::tempdir().expect("tempdir");

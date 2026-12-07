@@ -160,6 +160,11 @@ pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs)
         Some(OperandValue::Length(mm)) => Some(*mm as f32),
         _ => None,
     };
+    // The gate that would stop Apply refuses it in its own words: nothing
+    // opens and nothing is applied.
+    if let Some(reason) = apply_refusal(app) {
+        return refuse(reason);
+    }
     let mut tasks = vec![send(
         app,
         LibraryMessage::OpenDocumentOptions {
@@ -191,16 +196,26 @@ pub(super) fn set_library_document_options(app: &mut Signex, args: &CommandArgs)
     if let Some(unit) = unit {
         tasks.push(send(app, LibraryMessage::DocumentOptionsUnitPicked(unit)));
     }
+    let opened = app.library.document_options.is_some();
     tasks.push(send(app, LibraryMessage::DocumentOptionsApply));
-    // Still open: Apply did not run, as a library rename or delete refuses
-    // it, and nothing was applied (#3250). The dialog the command opened
-    // is closed.
-    if app.library.document_options.take().is_some() {
-        let reason = Translatable::new(ids::NOTICE_LIBRARY_WRITE_WHILE_RENAMING);
+    // Not opened, or still open: Apply did not run and nothing was applied
+    // (#3250). The dialog the command opened is closed.
+    if app.library.document_options.take().is_some() || !opened {
+        let reason = Translatable::new(ids::LIBRARY_COMMAND_ROW_FAILED)
+            .arg("command", "set_library_document_options")
+            .arg("reason", "Document Options' Apply did not run");
         return (CommandOutcome::Disabled { reason }, Task::batch(tasks));
     }
     let answer = options_answer(app, &root);
     (CommandOutcome::Answered(answer), Task::batch(tasks))
+}
+
+/// Why Document Options' Apply would not run now, as the gate that stops it
+/// says: a running branch checkout, or a library rename or delete.
+fn apply_refusal(app: &Signex) -> Option<Translatable> {
+    let apply = Message::Library(LibraryMessage::DocumentOptionsApply);
+    app.checkout_refusal(&apply)
+        .or_else(|| app.library_write_refusal(&LibraryMessage::DocumentOptionsApply))
 }
 
 /// The file of the stock primitive of `kind` the stock library lists as
