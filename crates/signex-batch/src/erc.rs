@@ -257,13 +257,26 @@ fn load_dsl_rules(
     dir: &Path,
     notes: &mut Vec<String>,
 ) -> Vec<signex_erc::engine::EvalFn> {
-    // The first name that is there; a file that fails to read is a note, not
+    // The first name that is there; a file that fails to read, or that is a
+    // link leading out of the project (never followed, #3649), is a note, not
     // a reason to try the next name.
-    let found = project_file::locate(dir, |path| match files.read_capped(path, MAX_FILE_BYTES) {
-        Err(FileError::NotFound) => None,
-        read => Some(read),
+    let found = project_file::locate(dir, |path| {
+        if files.escapes_through_symlink(dir, path) {
+            return Some(None);
+        }
+        match files.read_capped(path, MAX_FILE_BYTES) {
+            Err(FileError::NotFound) => None,
+            read => Some(Some(read)),
+        }
     });
     let Some((path, read)) = found else {
+        return Vec::new();
+    };
+    let Some(read) = read else {
+        notes.push(format!(
+            "ERC DSL: {} leads out of the project; not read",
+            path.display()
+        ));
         return Vec::new();
     };
     let bytes = match read {
@@ -300,9 +313,8 @@ fn rule_settings(
     let Some(rules) = data.rules.as_ref() else {
         let mut notes = Vec::new();
         if data.has_unreadable_rules() {
-            notes.push(
-                "ERC: the project's rules cannot be read; the built-in rules are used".to_string(),
-            );
+            // The note `signex-cli` gives a run that named no profile (#3648).
+            notes.push(signex_erc::rule_source::unreadable_rules_hermetic_note());
         }
         let config = signex_erc::project_rules::config_for(Some(data), &HashMap::new());
         return (HashMap::new(), config, notes);
