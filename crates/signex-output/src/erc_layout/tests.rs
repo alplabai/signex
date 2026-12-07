@@ -189,6 +189,29 @@ fn a_parts_visible_fields_have_text_boxes() {
     );
 }
 
+/// A reference reading one of its part's fields is measured as the page
+/// draws it, `R@{Suffix}` as `R_LONG`, not as the stored text.
+#[test]
+fn a_reference_with_a_part_variable_is_measured_as_drawn() {
+    let (lib, mut sym) = boxed_part();
+    sym.reference = "R@{Suffix}".into();
+    sym.fields.insert("Suffix".into(), "_LONG".into());
+    sym.ref_text = Some(field(Point::new(100.0, 70.0), false));
+    let mut sheet = a4(None);
+    sheet.lib_symbols.insert(lib.id.clone(), lib);
+    sheet.symbols = vec![sym.clone()];
+
+    let layout = drawn(&sheet);
+
+    let reference = layout.text_boxes[&(sym.uuid, LayoutText::Reference)];
+    let (w, h) = (iosevka_width("R_LONG".len(), 1.27), iosevka_line(1.27));
+    assert_box(
+        &reference,
+        &Aabb::new(100.0, 70.0 - h, 100.0 + w, 70.0),
+        "reference",
+    );
+}
+
 #[test]
 fn a_built_in_template_gives_the_border_and_title_block_it_draws() {
     let layout = drawn(&a4(Some("iso_a4_landscape")));
