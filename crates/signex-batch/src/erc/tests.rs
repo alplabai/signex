@@ -17,8 +17,8 @@ use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 use crate::testing::{
-    MemoryFiles, one_part_project, only_part_without_value, project_file, reread, sheet_file,
-    valueless_part,
+    MemoryFiles, one_part_project, only_part_without_value, project_file, project_file_rooted,
+    reread, sheet_file, valueless_part,
 };
 
 fn args(format: ErcFormat, fail_on: FailOn, out: Option<&str>) -> ErcArgs {
@@ -291,4 +291,53 @@ fn a_relative_out_path_and_the_project_path_are_both_resolved_through_the_port()
 
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     assert!(files.get("/work/report.txt").is_some());
+}
+
+#[test]
+fn a_refused_root_exits_two_and_a_refused_page_is_a_note() {
+    let rooted_out = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file_rooted("../other/root.snxsch", &[], None),
+        )
+        .with(
+            "/work/other/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+    let outcome = text(&rooted_out, FailOn::Error);
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("../other/root.snxsch")),
+        "{:?}",
+        outcome.stderr
+    );
+
+    let page_out = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", "../other/page.snxsch"], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with("/work/other/page.snxsch", sheet_file(&valueless_part()));
+    let outcome = text(&page_out, FailOn::Error);
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("../other/page.snxsch")),
+        "{:?}",
+        outcome.stderr
+    );
+    assert!(
+        !page_out
+            .asked_to_read()
+            .contains(&PathBuf::from("/work/other/page.snxsch"))
+    );
 }

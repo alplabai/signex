@@ -439,6 +439,12 @@ impl Signex {
                 project_path.display()
             ));
         }
+        // A page or root outside the project folder is never read; say so
+        // once, here, and the rest of the project opens (#3638).
+        crate::app::declared_pages::log_declared_page_refusals(
+            &data,
+            project_path.parent().unwrap_or(std::path::Path::new("")),
+        );
         // A parameter named `pi` keeps its value and is said once (#2684).
         let reserved = crate::app::reserved_variables::project_lines(
             &data.name,

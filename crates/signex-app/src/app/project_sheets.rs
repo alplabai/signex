@@ -29,6 +29,7 @@ use signex_types::schematic::SchematicSheet;
 
 pub(crate) use crate::app::core::file_stamp::DiskStamps;
 use crate::app::core::unreadable_cause::UnreadableCause;
+use crate::app::declared_pages::declared_page_path;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, SheetUnreadable};
 use crate::library::closed_sheets::FileStamp;
@@ -128,14 +129,7 @@ impl ProjectSheetSet {
 pub(crate) fn declared_pages(document_state: &DocumentState) -> Vec<PathBuf> {
     document_state
         .active_document_project()
-        .map(|p| {
-            let dir = p.dir();
-            p.data
-                .sheets
-                .iter()
-                .map(|s| dir.join(&s.filename))
-                .collect()
-        })
+        .map(|p| project_pages(Some(p)))
         .unwrap_or_default()
 }
 
@@ -165,10 +159,11 @@ pub(crate) fn project_pages(project: Option<&crate::app::state::LoadedProject>) 
     project
         .map(|p| {
             let dir = p.dir();
+            // A page outside the project folder is not a page to read (#3638).
             p.data
                 .sheets
                 .iter()
-                .map(|s| dir.join(&s.filename))
+                .filter_map(|s| declared_page_path(dir, &s.filename))
                 .collect()
         })
         .unwrap_or_default()
@@ -200,12 +195,14 @@ pub(crate) fn ordered_project_sheet_paths(
 }
 
 /// Absolute path of a project's declared root schematic (`schematic_root`
-/// joined to the project directory). `None` when the project declares none.
+/// joined to the project directory). `None` when the project declares none,
+/// or declares one outside the project folder (#3638): that root is not read,
+/// and the callers fall back as they do for a missing root.
 pub(crate) fn project_root_sheet_path(
     project: &crate::app::state::LoadedProject,
 ) -> Option<PathBuf> {
     let filename = project.data.schematic_root.as_ref()?;
-    Some(project.dir().join(filename))
+    declared_page_path(project.dir(), filename)
 }
 
 /// The single answer to "which sheet roots the project netlist": the owning

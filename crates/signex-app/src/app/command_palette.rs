@@ -21,6 +21,7 @@ use std::sync::LazyLock;
 use iced::widget::Id;
 use signex_i18n::I18n;
 
+use crate::app::declared_pages::declared_page_path;
 use crate::command::catalog::{CatalogTextExt, metadata_for};
 use crate::keymap::AppCommandId;
 use crate::panels::{ALL_PANELS, PanelKind};
@@ -487,8 +488,10 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
     // 3. Files — every sheet, library, and PCB across loaded projects.
     for project in &app.document_state.projects {
         let project_dir = std::path::Path::new(&project.data.dir);
-        if let Some(root) = &project.data.schematic_root {
-            let abs = project_dir.join(root);
+        // A page outside the project folder is not offered (#3638).
+        if let Some(root) = &project.data.schematic_root
+            && let Some(abs) = declared_page_path(project_dir, root)
+        {
             out.push(CommandEntry {
                 source: CommandSource::File,
                 label: root.clone(),
@@ -498,7 +501,9 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
             });
         }
         for sheet in &project.data.sheets {
-            let abs = project_dir.join(&sheet.filename);
+            let Some(abs) = declared_page_path(project_dir, &sheet.filename) else {
+                continue;
+            };
             out.push(CommandEntry {
                 source: CommandSource::File,
                 label: sheet.filename.clone(),

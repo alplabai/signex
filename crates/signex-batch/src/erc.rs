@@ -200,6 +200,10 @@ pub(crate) fn sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     for path in &set.assembled.absent {
         notes.push(format!("{label}: sheet {} was not found", path.display()));
     }
+    // Not read, like an absent page: the run goes on without it (#3638).
+    for refusal in &set.refused_pages {
+        notes.push(format!("{label}: {refusal}; it was not read"));
+    }
     for path in &set.bodies_pending {
         notes.push(format!(
             "{label}: sheet {} waits for symbol bodies its project does not hold; its parts are read as missing bodies",

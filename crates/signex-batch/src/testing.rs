@@ -26,6 +26,8 @@ pub(crate) const CWD: &str = "/work";
 pub(crate) struct MemoryFiles {
     files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
     written: RefCell<Vec<PathBuf>>,
+    /// Every path a read was asked for, found or not.
+    asked: RefCell<Vec<PathBuf>>,
     clock: i64,
     read_only: bool,
     /// Folders that are links out of any project: a path at or below one
@@ -72,6 +74,11 @@ impl MemoryFiles {
     pub(crate) fn written(&self) -> Vec<PathBuf> {
         self.written.borrow().clone()
     }
+
+    /// The paths the run asked the port to read, in order.
+    pub(crate) fn asked_to_read(&self) -> Vec<PathBuf> {
+        self.asked.borrow().clone()
+    }
 }
 
 impl ProjectFiles for MemoryFiles {
@@ -80,6 +87,7 @@ impl ProjectFiles for MemoryFiles {
     }
 
     fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
+        self.asked.borrow_mut().push(path.to_path_buf());
         let files = self.files.borrow();
         let bytes = files.get(path).ok_or(FileError::NotFound)?;
         if bytes.len() as u64 > max_bytes {
@@ -153,6 +161,11 @@ pub(crate) fn reread(sheet: &SchematicSheet) -> SchematicSheet {
 /// A `.snxprj` whose root is `root.snxsch`, listing `sheets` as its pages,
 /// with `rules` as its `rules` section when given.
 pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
+    project_file_rooted("root.snxsch", sheets, rules)
+}
+
+/// [`project_file`] with `root` as the declared `schematic_root`.
+pub(crate) fn project_file_rooted(root: &str, sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
     let pages: Vec<Value> = sheets
         .iter()
         .map(|name| json!({ "name": name, "filename": name }))
@@ -160,7 +173,7 @@ pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
     let mut project = json!({
         "name": "p",
         "dir": "",
-        "schematic_root": "root.snxsch",
+        "schematic_root": root,
         "pcb_file": null,
         "sheets": pages,
     });
