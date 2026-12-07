@@ -6606,7 +6606,6 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "trash",
- "unicode-normalization",
  "url",
  "uuid",
  "webbrowser",
@@ -7014,6 +7013,7 @@ dependencies = [
  "toml 0.8.23",
  "toml_edit 0.22.27",
  "tracing",
+ "unicode-normalization",
  "uuid",
 ]
 

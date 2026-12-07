@@ -32,6 +32,7 @@ pub mod part;
 pub mod part_fields;
 pub mod part_keys;
 pub mod part_swap;
+pub mod path_key;
 pub mod pcb;
 pub mod pcb_arc;
 pub mod pcb_component;

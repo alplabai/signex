@@ -78,6 +78,8 @@ mod signature;
 pub use signature::{NetSignature, net_members, net_signatures, net_signatures_at};
 
 mod project;
+/// A project's sheet set and graph inputs, assembled from parsed sheets.
+pub use project::assemble;
 pub use project::{
     ChannelDesignators, EntryBuses, build_project_netlist_indexed_named,
     build_project_netlist_named, channel_uuid, multi_named_nets_named,

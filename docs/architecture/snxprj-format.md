@@ -276,7 +276,7 @@ without bumping the `snxprj/1` token. It is deliberately not a child of
   ```
 
   `sheet_prefixes` maps a sheet file's project key (its path from the project
-  folder, `project_sheets::sheet_key_with` under the project's `CaseFold`) to
+  folder, `signex_net::assemble::sheet_key_with` under the project's `CaseFold`) to
   its prefix: ASCII letters and digits, starting with a letter, at most 8,
   stored upper-case without the `_`. A sheet outside the project folder gets
   no prefix, so no absolute path is written; a renamed or moved sheet's

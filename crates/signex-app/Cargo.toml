@@ -27,7 +27,6 @@ iced_aw = { workspace = true }
 # tests also drive an `iced::Task` to completion with it (dock_layout_persist).
 iced_runtime = "0.15.0-dev"
 num-traits = "0.2"
-unicode-normalization = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }

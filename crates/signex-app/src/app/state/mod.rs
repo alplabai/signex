@@ -42,7 +42,6 @@ mod omitted_page;
 pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;
-mod path_key;
 mod pcb_board;
 mod pcb_drc;
 pub(crate) mod pcb_edit;
@@ -80,7 +79,6 @@ mod window_scales;
 mod window_sizes;
 mod window_tab;
 
-pub use crate::app::core::case_fold::CaseFold;
 pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub use agent_edits::AgentEdits;
@@ -127,6 +125,7 @@ pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::PendingProfileUpdate;
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
+pub use signex_types::path_key::CaseFold;
 pub use tab_placements::{TabPlacements, default_placement};
 pub use ui::{DEFAULT_BOTTOM_PANEL_HEIGHT, UiState};
 

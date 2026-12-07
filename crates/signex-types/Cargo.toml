@@ -19,6 +19,8 @@ toml_edit = { workspace = true }
 uuid = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+# NFC / NFD path keys on a normalising volume (`path_key`, #694).
+unicode-normalization = "0.1"
 
 # The browser has no OS randomness; uuid takes it from JS there (#2431). Cargo
 # unifies the feature, so this covers every crate that builds on signex-types.

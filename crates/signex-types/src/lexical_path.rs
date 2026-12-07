@@ -26,9 +26,46 @@ pub fn lexically_normalize(path: &Path) -> PathBuf {
     out
 }
 
+/// [`lexically_normalize`] that drops a `..` standing directly on a root or
+/// drive prefix instead of keeping it, matching how the OS resolves `/..`.
+/// A `..` at the head of a *relative* path is still kept: there is no root
+/// to clamp against.
+pub fn normalize_clamped(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                _ => out.push(".."),
+            },
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `path` with the host's separator, so an absolute literal reads as one
+    /// on every host.
+    fn native(path: &str) -> String {
+        path.replace('/', std::path::MAIN_SEPARATOR_STR)
+    }
+
+    #[test]
+    fn normalize_clamped_stops_at_the_root_but_keeps_a_relative_head() {
+        assert_eq!(
+            normalize_clamped(Path::new(&native("/../../x"))),
+            PathBuf::from(native("/x"))
+        );
+        assert_eq!(normalize_clamped(Path::new("../x")), PathBuf::from("../x"));
+    }
 
     #[test]
     fn dot_dot_pops_a_folder_and_dot_is_dropped() {
