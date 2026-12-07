@@ -209,14 +209,14 @@ fn session_caption(tokens: &ThemeTokens, i18n: &I18n) -> iced::Element<'static, 
     const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
     const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
     let ink = crate::styles::tokens::resolve(tokens).ink4;
-    iced::widget::container(
+    let caption: iced::widget::Text<'static, iced::Theme> =
         signex_widgets::text(t!(i18n, ids::EDITORS_SYMBOL_SNAP_SESSION_NOTE))
             .size(TS.caption)
-            .color(ink),
-    )
-    .padding([SP.xs, SP.s])
-    .width(iced::Length::Fill)
-    .into()
+            .color(ink);
+    iced::widget::container(caption)
+        .padding([SP.xs, SP.s])
+        .width(iced::Length::Fill)
+        .into()
 }
 
 /// Move menu. A symbol has no separate move tool: dragging a pin or a
