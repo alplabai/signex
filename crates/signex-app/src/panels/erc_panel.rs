@@ -65,6 +65,16 @@ pub enum ErcSeverityLite {
 }
 
 impl ErcSeverityLite {
+    /// The panel's tile for a finding's severity; anything below a warning
+    /// is info.
+    pub(crate) fn of_severity(severity: signex_erc::Severity) -> Self {
+        match severity {
+            signex_erc::Severity::Error => Self::Error,
+            signex_erc::Severity::Warning => Self::Warning,
+            _ => Self::Info,
+        }
+    }
+
     pub(super) fn letter(self) -> signex_i18n::MessageId {
         match self {
             Self::Error => ids::PANELS_ERC_SEVERITY_ERROR,

@@ -14,7 +14,7 @@ use signex_drc::{DrcRuleChange, adopt_profile_drc, diff_drc_against_profile};
 use signex_erc::project_rules::profile::{
     RuleChange, adopt_profile, diff_against_profile, has_drifted, profile_ref,
 };
-use signex_types::project::{RuleProfileRef, rule_set_sha256};
+use signex_types::project::RuleProfileRef;
 
 use super::super::super::state::PendingProfileUpdate;
 use super::super::super::state::rule_profile_ui::SaveProfileDialog;
@@ -122,38 +122,14 @@ impl Signex {
         &self,
         project: Option<&crate::app::state::LoadedProject>,
     ) -> signex_output::ErcReportRuleSet {
-        let stored = project.and_then(|p| p.data.rules.as_ref());
-        match stored {
-            Some(rules) => {
-                let sha256 = rules.erc.sha256_hex();
-                let rule_set = rule_set_sha256(&rules.erc, &rules.drc);
-                let profile_name = rules
-                    .profile
-                    .as_ref()
-                    .filter(|r| !r.name.is_empty())
-                    .map(|r| {
-                        // The record names where the rules came from; only a
-                        // matching rule-set hash (ERC and DRC) says they
-                        // still are that profile.
-                        if r.sha256.is_empty() || r.sha256 == rule_set {
-                            r.name.clone()
-                        } else {
-                            format!("{} (modified)", r.name)
-                        }
-                    });
-                signex_output::ErcReportRuleSet {
-                    profile_name,
-                    sha256,
-                }
-            }
-            None => signex_output::ErcReportRuleSet {
-                profile_name: None,
-                sha256: signex_erc::project_rules::seed_from_overrides(
-                    &self.document_state.machine_rules.severity,
-                    &self.document_state.machine_rules.pin_matrix,
-                )
-                .sha256_hex(),
-            },
+        let identity = signex_erc::report_facts::rule_set_identity(
+            project.and_then(|p| p.data.rules.as_ref()),
+            &self.document_state.machine_rules.severity,
+            &self.document_state.machine_rules.pin_matrix,
+        );
+        signex_output::ErcReportRuleSet {
+            profile_name: identity.profile_name,
+            sha256: identity.sha256,
         }
     }
 
