@@ -22,9 +22,16 @@ pub(crate) fn parse_csv(text: &str) -> Vec<Vec<String>> {
 }
 
 /// A field, quoted as RFC 4180 asks, a spreadsheet formula lead
-/// neutralised (`signex_types::csv_cell`).
+/// neutralised (`signex_types::csv_cell`). A cell typed as `'` before a
+/// formula lead (`'=x`, `''=x`) gets one more `'` and is quoted, so
+/// [`imported_table`] takes exactly one off again.
 fn csv_field(text: &str) -> String {
-    signex_types::csv_cell::encode(text)
+    use signex_types::csv_cell::{encode, is_formula_lead};
+    if text.starts_with('\'') && is_formula_lead(text.trim_start_matches('\'')) {
+        format!("\"'{}\"", text.replace('"', "\"\""))
+    } else {
+        encode(text)
+    }
 }
 
 /// `table` as CSV: the titles of its shown columns, then its rows.
@@ -304,5 +311,22 @@ mod tests {
         let (titles, rows) = imported_table(&write_csv(&t)).expect("rows");
         assert_eq!(titles, vec!["=HYPERLINK(\"x\")", "@SUM(A1)", "'abc"]);
         assert_eq!(rows[0], vec!["+cmd", "\tx", "-5V"]);
+    }
+
+    #[test]
+    fn quote_led_cells_survive_an_export_and_import_exactly() {
+        let mut t = SchTable::new_typed(uuid::Uuid::from_u128(1), Default::default());
+        t.columns[0].title = "'=x".into();
+        t.columns[1].title = "'@home".into();
+        t.columns[2].title = "'-".into();
+        for column in t.columns.iter_mut().skip(3) {
+            column.shown = false;
+        }
+        t.set_cell(0, 0, "'+1".into());
+        t.set_cell(0, 1, "'abc".into());
+        t.set_cell(0, 2, "''=x".into());
+        let (titles, rows) = imported_table(&write_csv(&t)).expect("rows");
+        assert_eq!(titles, vec!["'=x", "'@home", "'-"]);
+        assert_eq!(rows[0], vec!["'+1", "'abc", "''=x"]);
     }
 }

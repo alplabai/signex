@@ -46,12 +46,15 @@ pub fn encode(cell: &str) -> String {
     }
 }
 
-/// A cell as it was before [`encode`] neutralised it: `'` followed by a
-/// formula lead loses the `'`; any other cell, `'abc` too, stays as read.
-/// A file that holds `'=x` as written by hand reads back as `=x`.
+/// A cell as it was before a writer neutralised it: `'` followed by a
+/// formula lead, behind any further quotes (`'=x`, `''=x`), loses one `'`;
+/// any other cell, `'abc` and `'-5V` too, stays as read. This undoes
+/// [`encode`] only for a writer that also gives a cell typed as `'=x` one
+/// more `'` (the schematic table export). A file that holds `'=x` or `''=x`
+/// as written by hand reads back as `=x` or `'=x`.
 pub fn decode_neutralised(cell: String) -> String {
     match cell.strip_prefix('\'') {
-        Some(rest) if is_formula_lead(rest) => rest.to_string(),
+        Some(rest) if is_formula_lead(rest.trim_start_matches('\'')) => rest.to_string(),
         _ => cell,
     }
 }
@@ -70,7 +73,9 @@ mod tests {
             ("-5V", "-5V"),
             ("'abc", "'abc"),
             ("'-5V", "'-5V"),
-            ("''=x", "''=x"),
+            ("''=x", "'=x"),
+            ("'''@a", "''@a"),
+            ("''abc", "''abc"),
             ("'", "'"),
             ("", ""),
         ] {
