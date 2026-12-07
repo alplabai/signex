@@ -1,7 +1,8 @@
 //! The placed images a PDF prints, read through the port.
 //!
-//! The rules are the GUI's (`read_placed_image`): the path stays inside the
-//! project, the file passes `signex_types::image_asset::check_image` and holds
+//! The rules are `signex_output::svg::{placed_image_path,
+//! verify_placed_image}`, the ones the GUI's `read_placed_image` reads: the
+//! path stays inside the project, the file passes the image checks and holds
 //! the content its `hash` names. A file that does not pass is left out, its
 //! image prints as an empty box, and the run says so.
 
@@ -9,8 +10,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use signex_output::SheetSnapshot;
-use signex_output::svg::ExportImages;
-use signex_types::image_asset::{self, MAX_IMAGE_BYTES};
+use signex_output::svg::{ExportImages, placed_image_path, verify_placed_image};
+use signex_types::image_asset::{ImageReadError, MAX_IMAGE_BYTES};
 use signex_types::schematic::SchDrawing;
 
 use crate::files::{FileError, ProjectFiles};
@@ -52,15 +53,16 @@ fn read_image(
     file: &str,
     hash: &str,
 ) -> Result<Vec<u8>, String> {
-    let relative = image_asset::checked_asset_path(file).map_err(|e| e.to_string())?;
-    let bytes = match files.read_capped(&root.join(relative), MAX_IMAGE_BYTES) {
+    let path = placed_image_path(root, file).map_err(|e| e.to_string())?;
+    let bytes = match files.read_capped(&path, MAX_IMAGE_BYTES) {
         Ok(bytes) => bytes,
         Err(FileError::NotFound) => return Err("the file is not there".to_string()),
         Err(why) => return Err(why.to_string()),
     };
-    let facts = image_asset::check_image(&bytes).map_err(|e| e.to_string())?;
-    if facts.hash != hash {
-        return Err("the file changed since it was placed".to_string());
-    }
+    verify_placed_image(&bytes, hash).map_err(|why| match why {
+        ImageReadError::Refused(refusal) => refusal.to_string(),
+        ImageReadError::Unreadable(reason) => reason,
+        ImageReadError::Changed => "the file changed since it was placed".to_string(),
+    })?;
     Ok(bytes)
 }

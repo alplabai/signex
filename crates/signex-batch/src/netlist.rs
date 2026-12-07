@@ -8,8 +8,8 @@
 //! anyway (incomplete)" on a hole; a batch run has nobody to ask, so it
 //! always refuses and writes nothing.
 //!
-//! `--variant` is checked and otherwise ignored: the GUI's netlist export has
-//! no variant (connectivity does not change with one).
+//! `--variant` is refused (exit 2): the GUI's netlist export has no variant
+//! (connectivity does not change with one).
 
 use signex_output::{Exporter, NetlistExporter, NetlistFormat as OutputFormat, NetlistOptions};
 
@@ -20,23 +20,20 @@ use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
 use crate::outcome::Outcome;
 use crate::scope::{build_scope, channel_naming_refusal, refused, stitch_notes};
-use crate::variant::resolve_variant;
 
 #[cfg(test)]
 mod tests;
 
 /// Run `netlist` over the project `args.project` names.
 pub(crate) fn run_netlist(args: &NetlistArgs, files: &dyn ProjectFiles) -> Outcome {
+    if args.variant.is_some() {
+        return Outcome::usage("netlist has no variants".to_string());
+    }
     let facts = document_facts(files.unix_seconds());
     let scope = match build_scope(files, &args.project, "Netlist", false, facts) {
         Ok(scope) => scope,
         Err(outcome) => return outcome,
     };
-    if let Err(reason) = resolve_variant(&scope.project.data, args.variant.as_deref()) {
-        let mut notes = scope.notes;
-        notes.push(format!("signex-batch: {reason}"));
-        return Outcome::usage_with(notes);
-    }
     let mut notes = scope.notes.clone();
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("Netlist export refused: {reason}"));

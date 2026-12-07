@@ -8,11 +8,12 @@
 use std::path::PathBuf;
 
 use signex_output::context::{self, ContextInput, ContextIssues, ProjectInput};
+use signex_output::template::FrameSet;
 use signex_output::{DocumentFacts, ExportContext};
 
 use crate::erc::{push_refusal, sheet_notes, unusable_sheets};
 use crate::files::ProjectFiles;
-use crate::frames::ProjectFrames;
+use crate::frames::read_project_frames;
 use crate::outcome::Outcome;
 use crate::project::{Project, load_project, load_sheets};
 
@@ -22,7 +23,7 @@ pub(crate) struct Scope {
     pub(crate) ctx: ExportContext,
     pub(crate) issues: ContextIssues,
     /// The project's frame templates (only read when `wants_frames`).
-    pub(crate) frames: ProjectFrames,
+    pub(crate) frames: FrameSet,
     /// What reading the project said: lines for standard error.
     pub(crate) notes: Vec<String>,
 }
@@ -53,9 +54,9 @@ pub(crate) fn build_scope(
     }
     let sheets = &set.assembled.sheets;
     let frames = if wants_frames {
-        ProjectFrames::read(files, &project.dir, sheets, &mut notes)
+        read_project_frames(files, &project.dir, sheets, &mut notes)
     } else {
-        ProjectFrames::default()
+        FrameSet::default()
     };
     let unreadable: Vec<(PathBuf, String)> = set.assembled.failed.clone();
     // `unusable_sheets` found the root among the sheets.

@@ -62,8 +62,8 @@ pub struct PdfArgs {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NetlistFormat {
-    #[default]
     Listing,
+    #[default]
     Net,
 }
 

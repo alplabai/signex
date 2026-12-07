@@ -10,12 +10,16 @@ USAGE:
                  [--fail-on error|warning]
     signex-batch bom <project.snxprj> [--format csv|html|xlsx] [--variant NAME] [--out FILE]
     signex-batch pdf <project.snxprj> --out FILE [--pages PAGES] [--variant NAME]
-    signex-batch netlist <project.snxprj> [--format listing|net] [--variant NAME] [--out FILE]
+    signex-batch netlist <project.snxprj> [--format net|listing] [--out FILE]
     signex-batch --help
 
 --out is required for binary output (pdf, bom --format xlsx); text goes to
 standard output without it. PAGES is all, current, or numbers and ranges such
 as 1-2,4. Dates print in UTC; set SOURCE_DATE_EPOCH to pin them.
+
+In the bom, the price, lifecycle and library name columns are blank in
+this command line until #3639; alternates are filled. The netlist has no
+variants, so netlist refuses --variant.
 
 EXIT CODES:
     0   clean

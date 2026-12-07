@@ -90,18 +90,18 @@ fn pdf_carries_the_pages_string_untouched() {
 }
 
 #[test]
-fn netlist_defaults_to_listing_and_accepts_net() {
+fn netlist_defaults_to_net_and_accepts_listing() {
     let Command::Netlist(args) = parsed("netlist board.snxprj") else {
         panic!("not netlist");
     };
-    assert_eq!(args.format, NetlistFormat::Listing);
+    assert_eq!(args.format, NetlistFormat::Net);
 
     let Command::Netlist(args) =
-        parsed("netlist board.snxprj --format net --variant V --out x.net")
+        parsed("netlist board.snxprj --format listing --variant V --out x.net")
     else {
         panic!("not netlist");
     };
-    assert_eq!(args.format, NetlistFormat::Net);
+    assert_eq!(args.format, NetlistFormat::Listing);
     assert_eq!(args.variant.as_deref(), Some("V"));
     assert_eq!(args.out, Some(PathBuf::from("x.net")));
 }
@@ -214,7 +214,7 @@ fn bad_format_values_are_refused_with_the_choices() {
         UsageError::BadValue {
             option: "--format",
             value: "csv".into(),
-            expected: "listing|net".into()
+            expected: "net|listing".into()
         }
     );
 }

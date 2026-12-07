@@ -51,7 +51,7 @@ pub(crate) mod variant_tag;
 mod watermark;
 
 pub use optional_content::{PdfLayer, PdfLayerVisibility};
-pub use page_list::parse_page_list;
+pub use page_list::{parse_page_list, parse_page_range};
 pub use page_setup::{
     MAX_PAGE_EDGE_MM, MAX_SCALE_PERCENT, MIN_CUSTOM_EDGE_MM, MIN_PRINTABLE_MM, MarginEdge,
     MarginUpdate, PageSetupError, PageSizeKind, PdfScaleMode, parse_custom_edge_mm, parse_mm,
@@ -103,8 +103,8 @@ pub struct PdfOptions {
     /// preview/export modal can pin this to a specific variant
     /// without mutating the project's active variant.
     pub variant: Option<String>,
-    /// Use Altium-style "physical structure" expansion: logical
-    /// sheets expand to physical sheets named after the variant.
+    /// Use "physical structure" expansion: logical sheets expand to
+    /// physical sheets named after the variant.
     /// Today it controls the title block's `${VARIANT}` token and
     /// the bookmark sheet titles; full per-instance sheet rewriting
     /// lands once signex-types models per-variant component data.
