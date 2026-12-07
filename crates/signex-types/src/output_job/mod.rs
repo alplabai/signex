@@ -9,7 +9,20 @@
 mod gerber;
 mod history;
 mod kind;
+mod placement;
 mod profile;
+mod run_policy;
+mod run_report;
+
+pub use placement::{
+    MAX_SAME_DAY, PROJECT_OWNED, PlaceRefusal, PlacedName, free_release_name, is_design_file,
+    is_kept, is_owned_folder, place_name, plain_relative, release_candidates,
+};
+pub use run_policy::{
+    AT_PACKAGE, AT_STOP, AT_VALIDATE, STOPPED_BY_REQUEST, ValidateDecision, policy_stop_reason,
+    question_stop_reason, stopped_text, validate_decision,
+};
+pub use run_report::{CheckCounts, JobReport, MAX_VALIDATE_LINES, ValidateOutcome, WrittenOutput};
 
 pub use gerber::{
     GERBER_ALL_COPPER, GERBER_DECIMAL_DIGITS, GERBER_INTEGER_DIGITS, GerberApertures, GerberFormat,

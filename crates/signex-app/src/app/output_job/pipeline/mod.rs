@@ -21,9 +21,9 @@ use iced::Task;
 use signex_types::output_job::{OnErrors, OnWarnings, OutputGroup, OutputKind, RunTrigger};
 
 pub use package::Packaged;
+pub use signex_types::output_job::ValidateOutcome;
 pub use start::StartRun;
 pub(crate) use validate::ChecksJob;
-pub use validate::ValidateOutcome;
 
 use super::write::JobReport;
 use crate::app::agent::WaitingCommand;
