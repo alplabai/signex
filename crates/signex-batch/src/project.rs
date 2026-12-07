@@ -166,11 +166,8 @@ fn load_sheet(
     // A `snxsch/1.6` sheet holds its symbol bodies in the project's table.
     // Only this project's table is read, and not one a newer minor wrote or
     // one that could not be read: a body keeps no unknown keys, so that
-    // table is short of its file (the app's rule, `gives_bodies`).
-    if sheet.unknown.bodies_pending
-        && !project.data.is_from_newer_minor()
-        && !project.data.has_unreadable_lib_symbols()
-    {
+    // table is short of its file (`ProjectData::gives_bodies`, the app's rule).
+    if sheet.unknown.bodies_pending && project.data.gives_bodies() {
         project.data.lib_symbols.hydrate(&mut sheet);
     }
     if sheet.unknown.bodies_pending {

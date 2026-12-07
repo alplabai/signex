@@ -51,6 +51,12 @@ pub trait ProjectFiles {
     /// the new one.
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError>;
 
+    /// Whether reaching `path` would leave the folder `root` through a
+    /// symlink: the nearest existing ancestor of `path`, links resolved, is
+    /// not inside `root`, links resolved. The GUI's check before it reads a
+    /// project file.
+    fn escapes_through_symlink(&self, root: &Path, path: &Path) -> bool;
+
     /// Seconds since 1970-01-01 00:00:00 UTC: the date and time an export
     /// prints for `${CurrentDate}` and `${CurrentTime}`. A run pinned by
     /// `SOURCE_DATE_EPOCH` answers that value, so its files repeat.

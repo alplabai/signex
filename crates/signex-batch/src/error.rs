@@ -57,6 +57,8 @@ pub enum UsageError {
     DuplicateOption {
         option: &'static str,
     },
+    /// An argument that is not valid Unicode (shown lossily here).
+    NotUnicode(String),
 }
 
 impl fmt::Display for UsageError {
@@ -81,6 +83,9 @@ impl fmt::Display for UsageError {
                 expected,
             } => write!(f, "`{option}` is `{value}`; expected {expected}"),
             Self::DuplicateOption { option } => write!(f, "`{option}` is given twice"),
+            Self::NotUnicode(argument) => {
+                write!(f, "argument `{argument}` is not valid Unicode text")
+            }
         }
     }
 }

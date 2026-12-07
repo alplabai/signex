@@ -28,6 +28,9 @@ pub(crate) struct MemoryFiles {
     written: RefCell<Vec<PathBuf>>,
     clock: i64,
     read_only: bool,
+    /// Folders that are links out of any project: a path at or below one
+    /// escapes.
+    escaping: Vec<PathBuf>,
 }
 
 impl MemoryFiles {
@@ -38,6 +41,12 @@ impl MemoryFiles {
     /// Every write is refused, as a read-only target is.
     pub(crate) fn read_only(mut self) -> Self {
         self.read_only = true;
+        self
+    }
+
+    /// `folder` is a link out of the project: a path at or below it escapes.
+    pub(crate) fn escaping(mut self, folder: &str) -> Self {
+        self.escaping.push(PathBuf::from(folder));
         self
     }
 
@@ -99,6 +108,10 @@ impl ProjectFiles for MemoryFiles {
             .insert(path.to_path_buf(), bytes.to_vec());
         self.written.borrow_mut().push(path.to_path_buf());
         Ok(())
+    }
+
+    fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
+        self.escaping.iter().any(|folder| path.starts_with(folder))
     }
 
     fn unix_seconds(&self) -> i64 {

@@ -1,6 +1,7 @@
 //! The hand-written command-line parser: `<subcommand> <project> [options]`.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::args::{
@@ -50,6 +51,19 @@ impl Scanned {
             }),
         }
     }
+}
+
+/// Parse the arguments after the program name as the process hands them. An
+/// argument that is not valid Unicode is a usage error, not a panic.
+pub fn parse_os(args: &[OsString]) -> Result<Command, UsageError> {
+    let mut text = Vec::with_capacity(args.len());
+    for arg in args {
+        match arg.to_str() {
+            Some(valid) => text.push(valid.to_string()),
+            None => return Err(UsageError::NotUnicode(arg.to_string_lossy().into_owned())),
+        }
+    }
+    parse(&text)
 }
 
 /// Parse the arguments after the program name.

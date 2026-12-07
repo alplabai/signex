@@ -1,5 +1,5 @@
 //! The operations: read a file under a cap, list a folder, write atomically,
-//! and make a path absolute.
+//! make a path absolute, and tell whether a path leaves a folder by a link.
 
 use std::fs::File;
 use std::io::Read;
@@ -58,6 +58,21 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// Whether reaching `path` would leave the project folder `root` through a
+/// symlink: the nearest ancestor of `path` that exists, with links resolved,
+/// must stay inside `root` with links resolved. The same rule the GUI applies
+/// before it reads or writes a project file. A `root` that cannot be resolved
+/// is not an escape (nothing is there to read either).
+pub fn escapes_through_symlink(root: &Path, path: &Path) -> bool {
+    let Ok(real_root) = root.canonicalize() else {
+        return false;
+    };
+    path.ancestors()
+        .find(|ancestor| ancestor.exists())
+        .and_then(|ancestor| ancestor.canonicalize().ok())
+        .is_some_and(|real| !real.starts_with(&real_root))
 }
 
 /// `path` made absolute against the working directory. The file system is not

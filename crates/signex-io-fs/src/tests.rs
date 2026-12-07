@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::{FsError, absolute, list_dir, read_capped, write_atomic};
+use crate::{FsError, absolute, escapes_through_symlink, list_dir, read_capped, write_atomic};
 
 fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
     let path = dir.join(name);
@@ -132,4 +132,51 @@ fn a_relative_path_becomes_absolute_and_an_absolute_one_stays() {
     let dir = tempfile::tempdir().expect("tempdir");
     let given = dir.path().join("p.snxprj");
     assert_eq!(absolute(&given).expect("absolute"), given);
+}
+
+#[test]
+fn a_path_inside_the_folder_does_not_escape_even_when_it_is_not_there_yet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("images")).expect("folder");
+
+    assert!(!escapes_through_symlink(
+        dir.path(),
+        &dir.path().join("images/new.png")
+    ));
+    assert!(!escapes_through_symlink(
+        dir.path(),
+        &dir.path().join("not/yet/there.png")
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_that_leaves_the_folder_escapes() {
+    let project = tempfile::tempdir().expect("project");
+    let outside = tempfile::tempdir().expect("outside");
+    put(outside.path(), "secret.png", b"x");
+    std::os::unix::fs::symlink(outside.path(), project.path().join("images")).expect("link");
+
+    // The linked folder, a file in it, and a file not there yet below it.
+    for tail in ["images", "images/secret.png", "images/new.png"] {
+        assert!(
+            escapes_through_symlink(project.path(), &project.path().join(tail)),
+            "{tail}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_that_stays_inside_the_folder_does_not_escape() {
+    let project = tempfile::tempdir().expect("project");
+    std::fs::create_dir(project.path().join("real")).expect("folder");
+    put(&project.path().join("real"), "a.png", b"x");
+    std::os::unix::fs::symlink(project.path().join("real"), project.path().join("alias"))
+        .expect("link");
+
+    assert!(!escapes_through_symlink(
+        project.path(),
+        &project.path().join("alias/a.png")
+    ));
 }

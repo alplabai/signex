@@ -7,6 +7,7 @@ use crate::erc::run_erc;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
 use crate::netlist::run_netlist;
+use crate::out_guard::refuse_overwrite;
 use crate::pdf::run_pdf;
 
 /// The end of a run: the exit status, what goes to standard output, and the
@@ -47,7 +48,19 @@ impl Outcome {
 }
 
 /// Run `command`, reading and writing files through `files`.
+///
+/// An `--out` that is the project file or one of its sheets is refused first
+/// (exit 2): the report would replace the design.
 pub fn run(command: &Command, files: &dyn ProjectFiles) -> Outcome {
+    let (project, out) = match command {
+        Command::Erc(args) => (&args.project, &args.out),
+        Command::Bom(args) => (&args.project, &args.out),
+        Command::Pdf(args) => (&args.project, &args.out),
+        Command::Netlist(args) => (&args.project, &args.out),
+    };
+    if let Some(refusal) = refuse_overwrite(project, out.as_deref(), files) {
+        return refusal;
+    }
     match command {
         Command::Erc(args) => run_erc(args, files),
         Command::Bom(args) => run_bom(args, files),
