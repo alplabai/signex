@@ -8,6 +8,7 @@ pcb-geom                   domain
 signex-3d-model-importer   domain
 signex-app                 app
 signex-bake                domain
+signex-batch               app
 signex-bom                 domain
 signex-cell-runtime        mixed
 signex-cli                 app

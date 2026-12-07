@@ -1,0 +1,25 @@
+[package]
+name = "signex-batch"
+description = "Signex headless batch exports for CI: ERC, BOM, PDF and netlist without the GUI (#1304)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_batch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "signex-batch"
+path = "src/main.rs"
+
+# No dependencies yet: the argument model needs none. The domain crates
+# (signex-types, signex-net, signex-erc, signex-output) join with the
+# subcommand bodies; signex-app, iced, wgpu and the preferences never do.
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "app"

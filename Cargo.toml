@@ -8,6 +8,7 @@ exclude = ["fuzz", "vendor/iced_aw", "crates/signex-cell-worker"]
 members = [
     "crates/signex-app",
     "crates/signex-cli",
+    "crates/signex-batch",
     "crates/signex-engine",
     "crates/signex-bom",
     "crates/signex-types",

@@ -19,7 +19,7 @@
 # copy, and scripts/check_arch_guard.sh fails when they disagree (#3531).
 [signex_arch.roles]
 adapter = []
-app = ["signex_app", "signex_cli", "chrome_catalog"]
+app = ["signex_app", "signex_cli", "signex_batch", "chrome_catalog"]
 view = ["signex_app::app::view"]
 
 [signex_arch.io_call_sites]
