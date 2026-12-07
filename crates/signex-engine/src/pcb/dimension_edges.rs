@@ -6,7 +6,7 @@
 //! kinds".
 
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::{DimensionKind, RADIAL_FIT_TOLERANCE_MM};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use uuid::Uuid;
@@ -155,10 +155,10 @@ fn same(a: Point, b: Point) -> bool {
 /// kind, one with no vertex, edges that are now parallel, or one already
 /// on them.
 pub fn refit_angular(
-    dimension: &LinearDimension,
+    dimension: &BoardDimension,
     first: &MeasuredLine,
     second: &MeasuredLine,
-) -> Option<LinearDimension> {
+) -> Option<BoardDimension> {
     if dimension.effective_kind() != Some(DimensionKind::Angular) {
         return None;
     }

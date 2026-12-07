@@ -12,7 +12,7 @@ use crate::pcb::PcbSnapshot;
 const DIMENSIONS: PcbLayer = PcbLayer::Technical(TechnicalLayer::Dimensions);
 
 /// A board holding `dimension` alone.
-fn drawn(dimension: LinearDimension) -> PcbSnapshot {
+fn drawn(dimension: BoardDimension) -> PcbSnapshot {
     let mut board: PcbBoard =
         serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(1) })).unwrap();
     board.free.dimensions.push(dimension);
@@ -20,8 +20,8 @@ fn drawn(dimension: LinearDimension) -> PcbSnapshot {
 }
 
 /// A 10 mm dimension along y = 0, standing 2 mm above it.
-fn dimension() -> LinearDimension {
-    LinearDimension::new(
+fn dimension() -> BoardDimension {
+    BoardDimension::new(
         Uuid::from_u128(2),
         Point::new(0.0, 0.0),
         Point::new(10.0, 0.0),

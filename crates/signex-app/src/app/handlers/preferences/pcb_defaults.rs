@@ -8,7 +8,7 @@ use signex_engine::pcb::primitive_edit::{
 };
 use signex_i18n::{I18n, ids, t};
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use uuid::Uuid;
 
@@ -28,7 +28,7 @@ pub(super) fn applied(
         return Ok(defaults.clone());
     };
     let (start, end) = (Point::new(0.0, 0.0), Point::new(10.0, 0.0));
-    let mut d = LinearDimension::new(Uuid::nil(), start, end, 1.0).with_defaults(defaults);
+    let mut d = BoardDimension::new(Uuid::nil(), start, end, 1.0).with_defaults(defaults);
     apply_dimension(&mut d, edit?)?;
     if !(d.line_width > 0.0 && d.text_height > 0.0) {
         return Err(PrimitiveEditRefusal::NotPositive);

@@ -8,7 +8,7 @@
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardText, Pad, PcbBoard};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
 use signex_types::pcb_free::free_pad_frame;
 
@@ -62,8 +62,8 @@ pub fn arc_shapes(arc: &TrackArc) -> Result<Vec<Shape>, GeomError> {
 /// A dimension as the capsules of its strokes and the box of each text it
 /// draws (#2906: a baseline or datum has one per point, a centre mark
 /// none). None for a dimension that draws nothing
-/// (`LinearDimension::drawing`).
-pub fn dimension_shapes(dimension: &LinearDimension) -> Result<Vec<Shape>, GeomError> {
+/// (`BoardDimension::drawing`).
+pub fn dimension_shapes(dimension: &BoardDimension) -> Result<Vec<Shape>, GeomError> {
     let Some(drawing) = dimension.drawing() else {
         return Ok(Vec::new());
     };

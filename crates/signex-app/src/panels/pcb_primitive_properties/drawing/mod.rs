@@ -59,6 +59,16 @@ pub(super) fn canvas() -> Illustration {
     Illustration::new(VIEW_W, VIEW_H).height_em(HEIGHT_EM)
 }
 
+/// View units per caption height of the widget: the scale a drawing is
+/// drawn at when its height, not the panel's width, decides the fit.
+pub(super) const UNITS_PER_EM: f32 = VIEW_H / HEIGHT_EM;
+
+/// An empty illustration `width` by `height` view units, at the scale of
+/// `canvas`: for a drawing laid out in text bands.
+pub(super) fn canvas_sized(width: f32, height: f32) -> Illustration {
+    Illustration::new(width, height).height_em(height / UNITS_PER_EM)
+}
+
 /// The board palette colour of `layer`, as a document paint.
 pub(super) fn layer_paint(layer: PcbLayer) -> Paint {
     Paint::Document(BoardPalette::new().layer(layer))
@@ -280,6 +290,9 @@ pub(super) mod fixture {
 
 #[cfg(test)]
 mod layout_tests;
+
+#[cfg(test)]
+mod stack_layout_tests;
 
 #[cfg(test)]
 mod tests {

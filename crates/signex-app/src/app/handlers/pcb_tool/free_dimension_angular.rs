@@ -11,7 +11,7 @@ use signex_engine::pcb::draw::{self, AngularRefusal};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::object_id::{IdSource, UuidV7Ids};
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::pcb_layer::PcbLayer;
@@ -39,7 +39,7 @@ impl BoardToolDefaults {
         ids: &mut dyn IdSource,
         clicks: (Point, Point, Point),
         layer: PcbLayer,
-    ) -> Result<LinearDimension, AngularRefusal> {
+    ) -> Result<BoardDimension, AngularRefusal> {
         let dimension = draw::new_angular_dimension(board, ids.next_id(), clicks, layer)?;
         Ok(self.styled_dimension(base, dimension))
     }
@@ -52,7 +52,7 @@ impl BoardToolDefaults {
         base: &DimensionDefaults,
         clicks: &[Point],
         layer: PcbLayer,
-    ) -> Option<LinearDimension> {
+    ) -> Option<BoardDimension> {
         let &[first, second, toward] = clicks else {
             return None;
         };

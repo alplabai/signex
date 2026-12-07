@@ -4,6 +4,9 @@
 //! (IPC-4761); Solder Mask Expansion; and the rows the board does not store
 //! yet.
 //!
+//! Via Stack draws the top view, then the side view on the board's stack
+//! with the removed rings as bare rows (`side_view`, #3618).
+//!
 //! A via picks a via type; span, drill pair, stack and protection come from
 //! it. The types the Layer Stack Manager stores come first, then those
 //! derived from the board's other vias (`signex_engine::pcb::via_types`,
@@ -29,6 +32,7 @@ use super::mask::{greyed_unless, via_mask_section};
 use super::rows::{
     Look, Section, labelled, mm_field, net_row, stack, sunken_value, value_box, with_tip,
 };
+use super::side_view::{self, SideSizes};
 use super::stack_rows::{
     caption, illustration, linked, mode_tiles, size_rows, tagged, unstored, unstored_row,
     warn_callout,
@@ -367,9 +371,26 @@ fn via_stack<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg
         ids::PCB_PRIM_STACK_SIMPLE,
         mode_tiles(look, common, f.mode, true, ids::PCB_PRIM_STACK_TIP),
     );
-    s.push_row(illustration(look, common, drawing::illustration(look, f)));
+    // The drawing is laid out for the width the panel gives it, so a wide
+    // panel names the protection type in full.
+    s.push_row(
+        iced::widget::responsive(move |size: iced::Size| {
+            illustration(
+                look,
+                common,
+                drawing::illustration(look, f, Some(size.width)),
+            )
+        })
+        .height(Length::Shrink)
+        .boxed(),
+    );
     if let Some(chips) = layer_chips(look, f) {
         s.push_row(chips);
+    }
+    if let (Some(side), Some(sizes)) = (&f.side, SideSizes::of_via(f)) {
+        for row in side_view::rows(look, common, side, &sizes) {
+            s.push_row(row);
+        }
     }
     if !common.target.is_placement() && f.overridden == Some(true) {
         s.push_row(caption(look, look.t(ids::PCB_PRIM_OVERRIDE_NOTE)));
@@ -607,3 +628,7 @@ fn not_stored<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMs
 #[cfg(test)]
 #[path = "via_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "via_render_tests.rs"]
+mod render_tests;

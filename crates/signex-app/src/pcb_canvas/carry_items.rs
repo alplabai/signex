@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use signex_engine::pcb::dimension_follow::{follow_marks, follow_object};
-use signex_engine::pcb::dimension_refit::refit_in;
+use signex_engine::pcb::dimension_refit::{pad_hole_id, refit_in};
 use signex_engine::pcb::item_move::moved_item;
 use signex_engine::pcb::{BoardItem, BoardItemId};
 use signex_types::pcb::{PcbBoard, Point};
@@ -126,7 +126,8 @@ fn following_dimensions(
     into: &PcbBoard,
 ) -> Vec<BoardItem> {
     let marks = follow_marks(board);
-    let measured = |id: Option<Uuid>| id.is_some_and(|m| carried.contains(&m));
+    let ids = measured_ids(board, carried);
+    let measured = |id: Option<Uuid>| id.is_some_and(|m| ids.contains(&m));
     board
         .free
         .dimensions
@@ -143,6 +144,24 @@ fn following_dimensions(
         })
         .map(BoardItem::Dimension)
         .collect()
+}
+
+/// The ids a dimension names in `measures` when what it measures moves
+/// with the drag: the carried items' own, and the rim (the pad's uuid) and
+/// drill hole ([`pad_hole_id`]) of each pad of a carried part and of each
+/// carried free pad (#3611).
+fn measured_ids(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> BTreeSet<Uuid> {
+    let part_pads = (board.footprints.iter())
+        .filter(|fp| carried.contains(&fp.uuid))
+        .flat_map(|fp| fp.pads.iter().map(|pad| pad.uuid));
+    let free_pads = (board.free.pads.iter())
+        .map(|pad| pad.uuid)
+        .filter(|id| carried.contains(id));
+    let pads: Vec<Uuid> = part_pads.chain(free_pads).collect();
+    let mut ids = carried.clone();
+    ids.extend(pads.iter().copied().map(pad_hole_id));
+    ids.extend(pads);
+    ids
 }
 
 /// `into` (a copy of `board`) with the carried items moved by `delta`.

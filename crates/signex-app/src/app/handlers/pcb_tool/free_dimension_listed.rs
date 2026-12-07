@@ -13,7 +13,7 @@
 use signex_engine::pcb::draw;
 use signex_types::object_id::{IdSource, UuidV7Ids};
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::pcb_layer::PcbLayer;
@@ -41,7 +41,7 @@ impl BoardToolDefaults {
         ids: &mut dyn IdSource,
         clicks: &[Point],
         layer: PcbLayer,
-    ) -> Option<LinearDimension> {
+    ) -> Option<BoardDimension> {
         let dimension = draw::new_listed_dimension(kind, ids.next_id(), clicks, layer)?;
         Some(self.styled_dimension(base, dimension))
     }

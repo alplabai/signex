@@ -1,13 +1,13 @@
 //! What an angular dimension draws (#2906). See docs/PCB_TOOLS.md,
 //! "Dimension kinds".
 
-use crate::pcb_dimension::{DimensionDrawing, LinearDimension};
+use crate::pcb_dimension::{BoardDimension, DimensionDrawing};
 use crate::pcb_dimension_drawing::{
     Sketch, quarter_turn, reversed, shift, side_of, unit_toward, upright_along,
 };
 use crate::schematic::Point;
 
-impl LinearDimension {
+impl BoardDimension {
     /// The radius of an angular dimension's arc: the distance `offset`
     /// says (the placing click's distance from the vertex), or the nearer
     /// of `start` and `end` while it is zero.

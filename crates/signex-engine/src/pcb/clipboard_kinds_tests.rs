@@ -3,7 +3,7 @@
 
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use uuid::Uuid;
 
 // `cloned`, `shift_item` and `item_anchors` come with the clipboard's own.
@@ -66,7 +66,7 @@ fn board() -> PcbBoard {
     }))
     .unwrap();
     let circle = circle_by_id(&board, id(ARC)).expect("the arc is a circle");
-    let dimension = LinearDimension::radial(id(DIMENSION), &circle, Point::new(50.0, 10.0));
+    let dimension = BoardDimension::radial(id(DIMENSION), &circle, Point::new(50.0, 10.0));
     board.free.dimensions.push(dimension);
     board
 }

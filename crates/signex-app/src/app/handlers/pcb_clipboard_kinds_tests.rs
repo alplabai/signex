@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use pcb_geom::{ClickMode, ItemRef, PickKind};
 use signex_types::format::{SnxPcb, mm_as_stored_nm};
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_options::GridUse;
 use uuid::Uuid;
@@ -59,7 +59,7 @@ fn board() -> PcbBoard {
     }))
     .unwrap();
     let circle = signex_engine::pcb::dimension_refit::circle_by_id(&board, ARC).expect("a circle");
-    let dimension = LinearDimension::radial(DIMENSION, &circle, Point::new(80.0, 20.0));
+    let dimension = BoardDimension::radial(DIMENSION, &circle, Point::new(80.0, 20.0));
     board.free.dimensions.push(dimension);
     board
 }

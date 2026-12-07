@@ -2,7 +2,7 @@
 
 use signex_types::pcb::{BoardText, PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use uuid::Uuid;
 
@@ -36,7 +36,7 @@ fn board() -> PcbBoard {
         rotation: 0.0,
         locked: false,
     });
-    board.free.dimensions.push(LinearDimension::new(
+    board.free.dimensions.push(BoardDimension::new(
         Uuid::from_u128(4),
         Point::new(0.0, 10.0),
         Point::new(10.0, 10.0),

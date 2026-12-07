@@ -1,23 +1,25 @@
-//! The Via illustration (mockup row 96): a small top view of the via on the shown
-//! layer (Diameter, Drill, the mask opening or the tent) beside a
-//! cross-section of the copper layers L1 (Top) to Ln (Bottom) with the span,
-//! the fill, plug or cap, and the mask per side. Line art on the panel
-//! ground; the callouts carry the field names below it.
+//! The Via illustration (mockup row 96): a top view of the via on the shown
+//! layer (Diameter, Drill, the mask opening or the tent), headed by the
+//! drill pair and protection type and footed by the fill. The side view
+//! through the board's stack is the kit's, under it (`side_view`, #3618).
+//! Line art on the panel ground; the callouts carry the field names below
+//! it.
 
-use iced::{Point, Rectangle};
+use iced::Point;
 use signex_i18n::{Localized, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_widgets::Label;
 use signex_widgets::property_illustration::{
-    Anchor, Callout, FieldId, Fill, Illustration, Ink, Leader, Paint, Part, Primitive, Stroke,
-    Style, TextLabel, TextRole, Tint, Weight,
+    Anchor, Callout, FieldId, Illustration, Ink, Leader, Metrics, Paint, Part, Primitive, Style,
+    TextLabel, TextRole, Tint, label_width_em,
 };
 
-use super::super::ViaFacts;
 use super::super::rows::Look;
-use super::{VIEW_H, canvas, layer_paint as paint};
+use super::super::{TS, ViaFacts};
+use super::{UNITS_PER_EM, VIEW_W, canvas_sized, layer_paint as paint};
+use crate::kit::{RULE_OPENING_MM, drawing_text};
 use crate::styles::board_palette::BoardPalette;
 
 /// The fields the callouts are linked to.
@@ -32,14 +34,11 @@ pub(in crate::panels::pcb_primitive_properties) const TENT: FieldId = FieldId::n
 /// The mask opening: drawn only while a side has one.
 const OPENING: FieldId = FieldId::new("via-mask-expansion");
 
-/// The expansion drawn while the rule decides, in mm: the drawing shows an
-/// opening, not the rule's value.
-const RULE_EXPANSION_MM: f64 = 0.05;
-/// Top view centre and the cross-section's left, right and barrel x.
-const TOP_VIEW: (f32, f32) = (44.0, 64.0);
-const SECTION_X: (f32, f32, f32) = (124.0, 258.0, 198.0);
-/// The first and last copper row of the cross-section.
-const SECTION_Y: (f32, f32) = (40.0, 112.0);
+/// The tent's rim past the copper, how far a dimension line stands off the
+/// view, and how far its extension lines run past it, in view units.
+const TENT_RIM: f32 = 3.0;
+const DIMENSION_OFF: f32 = 9.0;
+const EXTENSION_PAST: f32 = 3.0;
 
 /// What the drawing reads off the facts.
 struct Shape {
@@ -89,7 +88,8 @@ impl Shape {
             shown,
             diameters: (0..rows).map(row_size).collect(),
             hole: f.hole.unwrap_or(diameter / 2.0),
-            expansion: manual(side.expansion).unwrap_or(RULE_EXPANSION_MM).max(0.0),
+            // While the rule decides the drawing shows an opening, not a value.
+            expansion: manual(side.expansion).unwrap_or(RULE_OPENING_MM).max(0.0),
             hole_edge: f.from_hole_edge == Some(true),
             protection: f.protection.unwrap_or_default(),
         }
@@ -112,27 +112,100 @@ impl Shape {
     }
 }
 
-/// The via illustration for `f`.
+/// The via illustration for `f`: top to bottom, the header's band, the
+/// Diameter label's band, the top view, the Drill label's band, then a band
+/// each for the view's name and the fill. A band is one line of its text
+/// (`kit::drawing_text`), so no drawing sits under text.
+///
+/// `available` is the panel's width in px. A panel wider than the view box
+/// widens it at the same scale; a narrower one fits it smaller, so its text
+/// is larger against it. The bands and the header's choice of the full or
+/// short type name are measured with the text at that fit; with no width
+/// known, at the narrowest fit (`kit::drawing_text`).
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
     look: Look<'_>,
     f: &ViaFacts,
+    available: Option<f32>,
 ) -> Illustration {
+    let frame = Frame::of(available);
     let shape = Shape::of(f);
     let surface = (shape.shown == 0 || shape.shown + 1 == shape.rows) && shape.in_span(shape.shown);
     let opening = surface && !shape.tented(shape.shown);
-    let mut drawing = canvas().feature(OPENING, opening);
-    drawing = drawing.parts(top_view(look, f, &shape, surface));
-    drawing.parts(cross_section(look, f, &shape))
+    let text = frame.text;
+    let (note_h, clear) = (text.line_height(TextRole::Note), text.clearance());
+    // Two labels' bands stand a label gap apart; the fit pass's clearance is
+    // only their floor, and a band that close moves at the narrowest fit.
+    let gap = text.label_gap();
+    let header_y = clear + note_h / 2.0;
+    let (mut parts, below, caption) =
+        top_view(look, f, &shape, surface, frame, header_y + note_h / 2.0);
+    let caption_y = below + gap + note_h / 2.0;
+    let fill_y = caption_y + note_h + gap;
+    parts.extend(notes(
+        look,
+        f,
+        &shape,
+        frame,
+        caption,
+        [header_y, caption_y, fill_y],
+    ));
+    canvas_sized(frame.width, fill_y + note_h / 2.0 + clear)
+        .feature(OPENING, opening)
+        .parts(parts)
 }
 
-fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<Part> {
-    let (cx, cy) = TOP_VIEW;
-    let centre = Point::new(cx, cy);
+/// The view box's width and the text metrics, in view units, for a panel
+/// `available` px wide.
+#[derive(Clone, Copy)]
+struct Frame {
+    width: f32,
+    text: Metrics,
+}
+
+impl Frame {
+    fn of(available: Option<f32>) -> Self {
+        match available.filter(|w| *w > 0.0) {
+            Some(px) => {
+                // The view units the panel holds at the drawing's full scale.
+                let held = px * UNITS_PER_EM / TS.caption;
+                let width = held.max(VIEW_W);
+                Self {
+                    width,
+                    text: Metrics::new(UNITS_PER_EM * width / held),
+                }
+            }
+            None => Self {
+                width: VIEW_W,
+                text: drawing_text(TS.caption),
+            },
+        }
+    }
+}
+
+/// The top view under `band_top`, and the bottom of its lowest label.
+fn top_view(
+    look: Look<'_>,
+    f: &ViaFacts,
+    shape: &Shape,
+    surface: bool,
+    frame: Frame,
+    band_top: f32,
+) -> (Vec<Part>, f32, Label<'static>) {
+    let text = frame.text;
+    let (caption_h, gap) = (text.line_height(TextRole::Caption), text.label_gap());
     let scale = 48.0 / (shape.largest() + 2.0 * shape.expansion);
     let copper = (shape.diameters[shape.shown] / 2.0 * scale) as f32;
     let hole = (shape.hole / 2.0 * scale) as f32;
     let reach = if shape.hole_edge { hole } else { copper };
     let opening = reach + ((shape.expansion * scale) as f32).max(2.5);
+    let outer = opening.max(copper + TENT_RIM);
+    // The Diameter label's band, then its dimension line with the extension
+    // lines running past it, then the view.
+    let diameter_label = band_top + gap + caption_h;
+    let top = diameter_label + gap / 2.0 + EXTENSION_PAST;
+    let cx = frame.width / 2.0;
+    let cy = top + DIMENSION_OFF + outer;
+    let centre = Point::new(cx, cy);
     let tent = surface && shape.tented(shape.shown);
     let p = shape.protection;
     let shown_layer = f.layers.get(shape.shown).map(|c| c.layer);
@@ -162,50 +235,57 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
     if tent {
         parts.push(
             Part::new(
-                circle(centre, copper + 3.0),
+                circle(centre, copper + TENT_RIM),
                 edge_filled(mask_paint(), Tint::Body),
             )
             .linked(TENT),
         );
     }
-    let outer = opening.max(copper + 3.0);
-    let top = cy - outer - 9.0;
     parts.push(
         Part::callout(
             Callout::new(Point::new(cx - copper, top), Point::new(cx + copper, top))
                 .label(word(look, ids::PCB_PRIM_DIAMETER))
+                .label_at(Point::new(cx, diameter_label), Anchor::Middle)
                 .extension(
                     Point::new(cx - copper, cy),
-                    Point::new(cx - copper, top - 3.0),
+                    Point::new(cx - copper, top - EXTENSION_PAST),
                 )
                 .extension(
                     Point::new(cx + copper, cy),
-                    Point::new(cx + copper, top - 3.0),
+                    Point::new(cx + copper, top - EXTENSION_PAST),
                 ),
         )
         .linked(DIAMETER),
     );
-    let below = cy + outer + 9.0;
+    let below = cy + outer + DIMENSION_OFF;
+    // The Drill label's band starts past the extension lines.
+    let drill_label = below + EXTENSION_PAST + gap / 2.0 + caption_h;
     parts.push(
         Part::callout(
             Callout::new(Point::new(cx - hole, below), Point::new(cx + hole, below))
                 .label(word(look, ids::PCB_PRIM_DRILL))
-                .label_at(Point::new(cx, below + 12.0), Anchor::Middle)
+                .label_at(Point::new(cx, drill_label), Anchor::Middle)
                 .extension(
                     Point::new(cx - hole, cy),
-                    Point::new(cx - hole, below + 3.0),
+                    Point::new(cx - hole, below + EXTENSION_PAST),
                 )
                 .extension(
                     Point::new(cx + hole, cy),
-                    Point::new(cx + hole, below + 3.0),
+                    Point::new(cx + hole, below + EXTENSION_PAST),
                 ),
         )
         .linked(DRILL),
     );
+    // The Expansion label stands right of the view, level with the point
+    // its leader starts at.
+    let at = Point::new(
+        cx + opening * std::f32::consts::FRAC_1_SQRT_2,
+        cy + opening * std::f32::consts::FRAC_1_SQRT_2,
+    );
     parts.push(
         Part::leader(Leader {
-            at: Point::new(cx + opening * 0.71, cy + opening * 0.71),
-            label_at: Point::new(90.0, 104.0),
+            at,
+            label_at: Point::new(cx + outer + gap, at.y),
             label: word(look, ids::PCB_PRIM_EXPANSION),
             anchor: Anchor::Start,
         })
@@ -226,21 +306,22 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
         }
         _ => word(look, ids::PCB_PRIM_TOP_VIEW),
     };
-    parts.push(note(Point::new(6.0, VIEW_H - 4.0), caption, Anchor::Start).linked(TYPE));
-    parts
+    (parts, drill_label, caption)
 }
 
-fn cross_section(look: Look<'_>, f: &ViaFacts, shape: &Shape) -> Vec<Part> {
-    let (x0, x1, vx) = SECTION_X;
-    let step = (SECTION_Y.1 - SECTION_Y.0) / (shape.rows - 1) as f32;
-    let ys: Vec<f32> = (0..shape.rows)
-        .map(|i| SECTION_Y.0 + step * i as f32)
-        .collect();
-    let scale = 56.0 / shape.largest();
+/// The header (drill pair and protection type), the view's name and the
+/// fill note, each on its own line at the `[header, caption, fill]` centres.
+fn notes(
+    look: Look<'_>,
+    f: &ViaFacts,
+    shape: &Shape,
+    frame: Frame,
+    caption: Label<'static>,
+    [header_y, caption_y, fill_y]: [f32; 3],
+) -> Vec<Part> {
+    let left = frame.text.label_gap();
     let p = shape.protection;
-    let mut parts = Vec::new();
-    let class = look.t(super::super::via_protection::class_label(p.class()));
-    let header = match &f.drill_pair {
+    let header = |class: Localized| match &f.drill_pair {
         Some(pair) => t!(
             look.ctx.i18n,
             ids::PCB_PRIM_VIA_SECTION_HEADER,
@@ -249,134 +330,32 @@ fn cross_section(look: Look<'_>, f: &ViaFacts, shape: &Shape) -> Vec<Part> {
         ),
         None => class,
     };
-    parts.push(
-        note(Point::new(x1, 12.0), header.into(), Anchor::End).linked_all([SPAN, PROTECTION]),
-    );
-    parts.push(Part::new(
-        Primitive::Rect {
-            rect: Rectangle::new(
-                Point::new(x0, ys[0]),
-                iced::Size::new(x1 - x0, ys[shape.rows - 1] - ys[0]),
-            ),
-        },
-        Style::filled(Paint::Ink(Ink::Faint), Tint::Wash),
+    // The type's full name when its line fits the view as this panel draws
+    // it, else its short name; the Protection section names it in full.
+    let full = Label::from(header(
+        look.t(super::super::via_protection::class_label(p.class())),
     ));
-    for (i, &y) in ys.iter().enumerate() {
-        let layer = f.layers.get(i).map(|c| c.layer).unwrap_or(CopperLayer::Top);
-        let colour = paint(PcbLayer::Copper(layer));
-        let n = t!(look.ctx.i18n, ids::PCB_PRIM_LAYER_POSITION, "n" => i + 1);
-        parts.push(note(Point::new(x0 - 4.0, y + 3.0), n.into(), Anchor::End));
-        let d = (shape.diameters[i] * scale) as f32;
-        let plane = stroke_style(colour, Weight::Regular);
-        if shape.in_span(i) {
-            parts.push(Part::new(line((x0, y), (vx - d / 2.0 - 5.0, y)), plane));
-            parts.push(Part::new(line((vx + d / 2.0 + 5.0, y), (x1, y)), plane));
-            parts.push(
-                Part::new(
-                    rect(vx - d / 2.0, y - 2.0, d, 4.0),
-                    edge_filled(colour, Tint::Body),
-                )
-                .linked(DIAMETER),
-            );
-        } else {
-            parts.push(Part::new(line((x0, y), (x1, y)), plane));
-        }
-    }
-    let (top, bottom) = (ys[shape.span.0] - 2.0, ys[shape.span.1] + 2.0);
-    let hr = (shape.hole / 2.0 * scale) as f32;
-    let depth = bottom - top;
-    if p.fill.is_filled() {
-        parts.push(
-            Part::new(
-                rect(vx - hr, top, 2.0 * hr, depth),
-                filled(fill_paint(p.fill)),
-            )
-            .linked(PROTECTION),
-        );
-    }
-    if p.fill == ViaFill::Plugged {
-        let plug = depth
-            * if p.plug_from == PlugSide::Both {
-                0.32
-            } else {
-                0.45
-            };
-        if p.plug_from != PlugSide::Bottom {
-            parts.push(Part::new(
-                rect(vx - hr, top, 2.0 * hr, plug),
-                filled(fill_paint(p.fill)),
-            ));
-        }
-        if p.plug_from != PlugSide::Top {
-            parts.push(Part::new(
-                rect(vx - hr, bottom - plug, 2.0 * hr, plug),
-                filled(fill_paint(p.fill)),
-            ));
-        }
-    }
-    for x in [vx - hr, vx + hr] {
-        parts.push(Part::new(line((x, top), (x, bottom)), Style::edge()).linked_all([DRILL, SPAN]));
-    }
-    if p.capped && p.fill.is_filled() {
-        for (row, y) in [(0, ys[0] - 5.0), (shape.rows - 1, ys[shape.rows - 1] + 2.0)] {
-            if shape.in_span(row) {
-                let d = (shape.diameters[row] * scale) as f32;
-                let layer = f
-                    .layers
-                    .get(row)
-                    .map(|c| c.layer)
-                    .unwrap_or(CopperLayer::Top);
-                parts.push(
-                    Part::new(
-                        rect(vx - d / 2.0, y, d, 3.0),
-                        edge_filled(paint(PcbLayer::Copper(layer)), Tint::Strong),
-                    )
-                    .linked(PROTECTION),
-                );
-            }
-        }
-    }
-    for (row, y) in [
-        (0, ys[0] - 10.0),
-        (shape.rows - 1, ys[shape.rows - 1] + 7.0),
-    ] {
-        let reach = shape.in_span(row);
-        let open = reach && !shape.tented(row);
-        let ink = if reach {
-            mask_paint()
-        } else {
-            Paint::Ink(Ink::Faint)
-        };
-        let style = stroke_style(ink, Weight::Heavy);
-        if open {
-            let edge = if shape.hole_edge {
-                shape.hole
-            } else {
-                shape.diameters[row]
-            };
-            let half = ((edge / 2.0 + shape.expansion) * scale) as f32;
-            parts.push(Part::new(line((x0, y), (vx - half, y)), style).linked(TENT));
-            parts.push(Part::new(line((vx + half, y), (x1, y)), style).linked(TENT));
-        } else {
-            parts.push(Part::new(line((x0, y), (x1, y)), style).linked(TENT));
-        }
-    }
-    parts.push(
-        Part::callout(Callout::new(
-            Point::new(x1 - 4.0, top),
-            Point::new(x1 - 4.0, bottom),
+    let room = frame.width - 2.0 * left;
+    let fits = label_width_em(full.as_str(), TextRole::Note) * frame.text.text_size <= room;
+    let header: Label<'static> = if fits {
+        full
+    } else {
+        header(super::super::via_protection::class_short(
+            &look.ctx.i18n,
+            p.class(),
         ))
-        .linked(SPAN),
-    );
-    parts.push(
+        .into()
+    };
+    vec![
+        note(Point::new(left, header_y), header, Anchor::Start).linked_all([SPAN, PROTECTION]),
+        note(Point::new(left, caption_y), caption, Anchor::Start).linked(TYPE),
         note(
-            Point::new(x1, VIEW_H - 4.0),
+            Point::new(left, fill_y),
             fill_summary(look, p).into(),
-            Anchor::End,
+            Anchor::Start,
         )
         .linked(PROTECTION),
-    );
-    parts
+    ]
 }
 
 /// "Fill: None", "Fill: Resin · capped".
@@ -415,19 +394,6 @@ fn circle(center: Point, radius: f32) -> Primitive {
     Primitive::Circle { center, radius }
 }
 
-fn line(from: (f32, f32), to: (f32, f32)) -> Primitive {
-    Primitive::Line {
-        from: Point::new(from.0, from.1),
-        to: Point::new(to.0, to.1),
-    }
-}
-
-fn rect(x: f32, y: f32, w: f32, h: f32) -> Primitive {
-    Primitive::Rect {
-        rect: Rectangle::new(Point::new(x, y), iced::Size::new(w.max(0.0), h.max(0.0))),
-    }
-}
-
 fn mask_paint() -> Paint {
     paint(PcbLayer::Technical(TechnicalLayer::SolderMaskTop))
 }
@@ -442,25 +408,4 @@ fn fill_paint(fill: ViaFill) -> Paint {
 
 fn edge_filled(paint: Paint, tint: Tint) -> Style {
     Style::edge().with_fill(paint, tint)
-}
-
-fn filled(paint: Paint) -> Style {
-    Style {
-        stroke: None,
-        fill: Some(Fill {
-            paint,
-            tint: Tint::Strong,
-        }),
-    }
-}
-
-fn stroke_style(paint: Paint, weight: Weight) -> Style {
-    Style {
-        stroke: Some(Stroke {
-            paint,
-            weight,
-            is_dashed: false,
-        }),
-        fill: None,
-    }
 }

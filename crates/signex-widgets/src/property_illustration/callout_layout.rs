@@ -18,9 +18,9 @@ use super::primitive::{Anchor, Primitive, TextRole};
 const ADVANCE_EM: f32 = 0.58;
 const MONO_ADVANCE_EM: f32 = 0.62;
 /// The canvas text's line height, in text sizes.
-const LINE_HEIGHT_EM: f32 = 1.3;
+pub(super) const LINE_HEIGHT_EM: f32 = 1.3;
 /// Free space kept between two labels, in captions.
-const CLEARANCE_EM: f32 = 0.2;
+pub(super) const CLEARANCE_EM: f32 = 0.2;
 /// Free space kept beside an object's name on the line of another name, in
 /// clearances: wider than a mono space, so two names never read as one
 /// word ("C1+5V", #3459).
