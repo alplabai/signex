@@ -11,7 +11,7 @@ use std::path::Path;
 
 use signex_output::SheetSnapshot;
 use signex_output::svg::{ExportImages, placed_image_path, verify_placed_image};
-use signex_types::image_asset::{ImageReadError, MAX_IMAGE_BYTES};
+use signex_types::image_asset::{ImageReadError, ImageRefusal, MAX_IMAGE_BYTES};
 use signex_types::schematic::SchDrawing;
 
 use crate::files::{FileError, ProjectFiles};
@@ -54,6 +54,10 @@ fn read_image(
     hash: &str,
 ) -> Result<Vec<u8>, String> {
     let path = placed_image_path(root, file).map_err(|e| e.to_string())?;
+    // A link in the path is the caller's to check (`placed_image_path`).
+    if files.escapes_through_symlink(root, &path) {
+        return Err(ImageRefusal::LeavesProject(file.to_string()).to_string());
+    }
     let bytes = match files.read_capped(&path, MAX_IMAGE_BYTES) {
         Ok(bytes) => bytes,
         Err(FileError::NotFound) => return Err("the file is not there".to_string()),
@@ -65,4 +69,49 @@ fn read_image(
         ImageReadError::Changed => "the file changed since it was placed".to_string(),
     })?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use signex_types::image_asset::content_hash;
+
+    use super::read_image;
+    use crate::testing::MemoryFiles;
+
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"#;
+
+    #[test]
+    fn an_image_inside_the_project_is_read() {
+        let files = MemoryFiles::new().with("/work/p/assets/images/a.svg", SVG);
+
+        let bytes = read_image(
+            &files,
+            Path::new("/work/p"),
+            "assets/images/a.svg",
+            &content_hash(SVG),
+        );
+
+        assert_eq!(bytes, Ok(SVG.to_vec()));
+    }
+
+    /// The GUI refuses an image whose folder is a link out of the project;
+    /// so does the batch run, and it never reads the file.
+    #[test]
+    fn an_image_reached_through_a_link_out_of_the_project_is_refused() {
+        let files = MemoryFiles::new()
+            .with("/work/p/assets/images/a.svg", SVG)
+            .escaping("/work/p/assets");
+
+        let why = read_image(
+            &files,
+            Path::new("/work/p"),
+            "assets/images/a.svg",
+            &content_hash(SVG),
+        )
+        .expect_err("refused");
+
+        assert!(why.contains("leaves the project folder"), "{why}");
+    }
 }

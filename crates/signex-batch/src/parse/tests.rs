@@ -258,6 +258,32 @@ fn a_repeated_option_is_refused() {
 }
 
 #[test]
+fn valid_text_parses_the_same_through_the_os_entry() {
+    let args: Vec<OsString> = words("erc board.snxprj")
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    assert_eq!(parse_os(&args), Ok(parsed("erc board.snxprj")));
+}
+
+/// A project name that is not Unicode is a usage error (exit 2), not a panic.
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_unicode_is_a_usage_error() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let args = [
+        OsString::from("erc"),
+        OsString::from_vec(b"bo\xFFard.snxprj".to_vec()),
+    ];
+    let error = parse_os(&args).expect_err("refused");
+    assert_eq!(
+        error,
+        UsageError::NotUnicode("bo\u{FFFD}ard.snxprj".to_string())
+    );
+}
+
+#[test]
 fn usage_errors_read_as_sentences() {
     let error = refused("erc board.snxprj --fail-on info");
     assert_eq!(

@@ -398,6 +398,14 @@ impl super::ProjectData {
     pub fn has_unreadable_lib_symbols(&self) -> bool {
         self.unknown.get(LIB_SYMBOLS_KEY).is_some()
     }
+
+    /// Whether this project's table may give a sheet its bodies. Not an
+    /// unreadable table, and not one read from a newer minor: a body keeps no
+    /// unknown keys, so what this build read of it is short of the file, and
+    /// the sheet would become editable and save that shortened body (#3301).
+    pub fn gives_bodies(&self) -> bool {
+        !self.is_from_newer_minor() && !self.has_unreadable_lib_symbols()
+    }
 }
 
 #[cfg(test)]
