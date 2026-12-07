@@ -15,20 +15,18 @@ use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
 use signex_i18n::{MessageId, Translatable, ids};
-use signex_types::output_job::is_plain_name;
+// The name rules (plain names, kept names, owned folders, the release
+// suffixes) are shared code in `signex_types::output_job::placement`; the
+// disk checks that use them stay here.
+use signex_types::output_job::{
+    MAX_SAME_DAY, PlaceRefusal, PlacedName, is_kept, is_owned_folder, is_plain_name, place_name,
+    release_candidates,
+};
 
 use super::Layout;
 use super::written::WrittenList;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::output_job::write::{WrittenOutput, resolved};
-
-/// The most release folders of one name a day takes (`-2`, `-3`, ...).
-const MAX_SAME_DAY: usize = 99;
-
-/// Folders of a project that hold its own content (placed images and fonts,
-/// the notebook, libraries, reuse blocks): a run never writes or clears in
-/// or below one.
-const PROJECT_OWNED: [&str; 5] = ["assets", "notebook", "library", "libraries", "reuse-blocks"];
 
 /// An IO step on `path` failed; `error` is the OS's line.
 fn io_failed(id: MessageId, path: &Path, error: &dyn std::fmt::Display) -> Translatable {
@@ -82,28 +80,6 @@ struct Placed {
     file: JobFile,
 }
 
-/// A name the run writes under its folder, `/`-separated, with every part a
-/// plain name. A part ending in a dot or a space is not one: Windows drops
-/// those, so `ProjectA.snxprj.` would write the project file (#3247).
-fn plain_relative(name: &str) -> Option<PathBuf> {
-    let mut path = PathBuf::new();
-    for part in name.split('/') {
-        let plain = !part.is_empty()
-            && part != "."
-            && part != ".."
-            && !part.ends_with(['.', ' '])
-            && !part.contains(['\\', ':'])
-            && Path::new(part)
-                .components()
-                .all(|c| matches!(c, Component::Normal(_)));
-        if !plain {
-            return None;
-        }
-        path.push(part);
-    }
-    Some(path)
-}
-
 /// The release folder under `base`: `name`, else the first of `name-2`,
 /// `name-3`, ... that does not exist, so a second run on the same day never
 /// writes into the first one's folder. `name` must be one plain name.
@@ -112,12 +88,8 @@ fn release_folder(base: &Path, name: &str) -> Result<PathBuf, Translatable> {
         return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_NOT_PLAIN)
             .arg("name", format!("{name:?}")));
     }
-    let first = base.join(name);
-    if !first.exists() {
-        return Ok(first);
-    }
-    (2..=MAX_SAME_DAY)
-        .map(|n| base.join(format!("{name}-{n}")))
+    release_candidates(name)
+        .map(|candidate| base.join(candidate))
         .find(|candidate| !candidate.exists())
         .ok_or_else(|| {
             Translatable::new(ids::OUTPUT_JOB_PACKAGE_RELEASE_FULL)
@@ -134,30 +106,20 @@ fn place(layout: &Layout, files: Vec<JobFile>) -> Result<Vec<Placed>, Translatab
     let mut placed: Vec<Placed> = Vec::with_capacity(files.len());
     let mut names: BTreeSet<String> = BTreeSet::new();
     for file in files {
-        let inner = plain_relative(&file.file).ok_or_else(|| {
-            Translatable::new(ids::OUTPUT_JOB_PACKAGE_NOT_A_FILE_NAME)
-                .arg("file", file.file.clone())
-        })?;
         let group = layout
             .groups
             .as_ref()
             .and_then(|groups| groups.get(&file.output))
             .map(|group| group.folder());
-        let relative = match group {
-            Some(group) => Path::new(group).join(inner),
-            None => inner,
-        };
-        let shown = relative
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join("/");
-        if relative
-            .components()
-            .any(|part| is_kept(&part.as_os_str().to_string_lossy()))
-        {
-            return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_KEPT_NAME).arg("file", shown));
-        }
+        let PlacedName { relative, shown } =
+            place_name(&file.file, group).map_err(|refusal| match refusal {
+                PlaceRefusal::NotAFileName(file) => {
+                    Translatable::new(ids::OUTPUT_JOB_PACKAGE_NOT_A_FILE_NAME).arg("file", file)
+                }
+                PlaceRefusal::KeptName(shown) => {
+                    Translatable::new(ids::OUTPUT_JOB_PACKAGE_KEPT_NAME).arg("file", shown)
+                }
+            })?;
         if !names.insert(shown.to_lowercase()) {
             return Err(Translatable::new(ids::OUTPUT_JOB_PACKAGE_SAME_FILE).arg("file", shown));
         }
@@ -267,12 +229,6 @@ pub(super) fn write_package(
     })
 }
 
-/// Whether a folder or file name is one Clear leaves alone: a dot name
-/// (`.git`, `.signex`, `.gitignore`) or a Signex document (`.snx*`).
-fn is_kept(name: &str) -> bool {
-    name.starts_with('.') || is_design_file(name)
-}
-
 /// `Err` when the file at `path` exists and its real name on disk is one
 /// [`is_kept`] keeps: the volume resolves an alias the name check cannot
 /// see, such as the 8.3 short name `GIT~1` of a `.git` gitfile on Windows,
@@ -301,12 +257,6 @@ fn real_below(path: &Path, project: &Path) -> Option<PathBuf> {
     at.strip_prefix(&root).ok().map(Path::to_path_buf)
 }
 
-/// Whether a folder name below the project holds the project's own files: a
-/// dot folder (`.git`, `.signex`) or one of [`PROJECT_OWNED`].
-fn is_owned_folder(name: &str) -> bool {
-    name.starts_with('.') || PROJECT_OWNED.iter().any(|o| name.eq_ignore_ascii_case(o))
-}
-
 /// `Err` unless `folder`, links followed, is inside the project and in no
 /// folder of its own content ([`is_owned_folder`]): a link into `.git` is
 /// refused as the name `.git` is, so no output replaces `.git/HEAD`, and no
@@ -329,7 +279,7 @@ fn writable(folder: &Path, project: &Path) -> Result<(), Translatable> {
 
 /// `Err` when Clear must not run in `folder`: the folder, links followed, is
 /// the project folder or the job file's own folder, lies in a dot folder or
-/// a folder of the project's own content ([`PROJECT_OWNED`]), or holds a
+/// a folder of the project's own content (`PROJECT_OWNED`), or holds a
 /// repository or a project file. Checked before anything is written.
 fn clear_allowed(folder: &Path, layout: &Layout) -> Result<(), Translatable> {
     let refused = |why: MessageId| -> Result<(), Translatable> {
@@ -410,17 +360,6 @@ fn clear_folder(
     }
     removed.sort();
     Ok(removed)
-}
-
-/// A Signex document (`.snx*`), which Clear never deletes.
-fn is_design_file(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.get(..3)
-                .is_some_and(|head| head.eq_ignore_ascii_case("snx"))
-        })
 }
 
 /// A zip built and not yet written.
