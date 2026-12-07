@@ -129,40 +129,30 @@ pub(crate) fn print_options(
     frames: &FrameSet,
     variant: String,
 ) -> (PdfOptions, Vec<String>) {
-    let options = default_options(ctx, project, issues, frames);
-    finish_options(files, ctx, project, options, variant)
-}
-
-/// [`print_options`] for an Export Job's PDF and PNG outputs: only what the
-/// app's job run fills in (`job_pages`): the first sheet's paper, the net
-/// class styles, the schematic defaults and the frame templates. The palette,
-/// the resolution and the port cross references stay `PdfOptions`' own (the
-/// print palette, 96 dpi, none), as in the app's job, not the Export dialog's.
-pub(crate) fn job_print_options(
-    files: &dyn ProjectFiles,
-    ctx: &mut ExportContext,
-    project: &Project,
-    frames: &FrameSet,
-    variant: String,
-) -> (PdfOptions, Vec<String>) {
-    let options = job_defaults(ctx, project, frames);
-    finish_options(files, ctx, project, options, variant)
-}
-
-/// `options` for `variant`: the printed variant applied to `ctx`, and the
-/// placed images read through the port.
-fn finish_options(
-    files: &dyn ProjectFiles,
-    ctx: &mut ExportContext,
-    project: &Project,
-    mut options: PdfOptions,
-    variant: String,
-) -> (PdfOptions, Vec<String>) {
+    let mut options = default_options(ctx, project, issues, frames);
     options.variant = Some(variant);
     apply_printed_variant(&mut ctx.metadata, &mut options.variant);
     let (images, image_notes) = read_placed_images(files, &project.dir, &ctx.sheets);
     options.images = images;
     (options, image_notes)
+}
+
+/// [`print_options`] for an Export Job's PDF and PNG outputs: only what the
+/// app's job run fills in (`job_pages`): the first sheet's paper, the net
+/// class styles, the schematic defaults, the frame templates and the variant.
+/// The palette, the resolution and the port cross references stay
+/// `PdfOptions`' own (the print palette, 96 dpi, none), and no placed image is
+/// read, as in the app's job (#3650), not as in the Export dialog.
+pub(crate) fn job_print_options(
+    ctx: &mut ExportContext,
+    project: &Project,
+    frames: &FrameSet,
+    variant: String,
+) -> PdfOptions {
+    let mut options = job_defaults(ctx, project, frames);
+    options.variant = Some(variant);
+    apply_printed_variant(&mut ctx.metadata, &mut options.variant);
+    options
 }
 
 /// What the app's Export Job run fills a print with: the first sheet's paper,

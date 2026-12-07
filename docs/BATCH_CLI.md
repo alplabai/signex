@@ -208,6 +208,9 @@ size an Export Job reads, and never written: the run keeps no history record.
   uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
   cross references, where `pdf` takes the default theme's palette, 300 dpi and
   the cross references the Export dialog sets. The job's `dpi` is the PNG's.
+  Job PDF/PNG follow the app job's options: placed images are not drawn yet
+  (no image file is read), and port cross references are left empty, like the
+  app job (#3650).
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
   the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
   `validate_decision` as a run that cannot ask: `ask` stops. A stopped run

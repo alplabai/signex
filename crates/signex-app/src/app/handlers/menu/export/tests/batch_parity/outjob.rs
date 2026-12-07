@@ -43,7 +43,11 @@ const JOB_FILE: &str = "job.snxout";
 /// `job` beside the project, as a headless command: its outcome.
 fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutcome {
     for (name, bytes) in fixture.files() {
-        std::fs::write(root.join(name), bytes).expect("a project file");
+        let path = root.join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("a project folder");
+        }
+        std::fs::write(path, bytes).expect("a project file");
     }
     let job_path = root.join(JOB_FILE);
     std::fs::write(&job_path, job).expect("the job file");
@@ -127,15 +131,29 @@ fn first_difference(left: &[u8], right: &[u8]) -> Option<usize> {
 
 #[test]
 fn a_job_run_writes_the_same_files_and_the_same_report_in_the_app_and_the_batch() {
+    assert_same_run(Fixture::Flat);
+}
+
+/// A job's PDF and PNG draw no placed image in the app (#3650), and the batch
+/// does not read the image file, so the two sides still write the same bytes
+/// for a project that places one whose file is there.
+#[test]
+fn a_placed_image_is_left_out_of_the_job_pdf_and_png_on_both_sides() {
+    assert_same_run(Fixture::JobImage);
+}
+
+/// The release job over `fixture` run by the app and by the batch: the same
+/// files and the same summary.
+fn assert_same_run(fixture: Fixture) {
     let project = tempfile::tempdir().expect("a project folder");
     let root = project.path();
 
-    let answered = match app_runs(Fixture::Flat, RELEASE_JOB, root) {
+    let answered = match app_runs(fixture, RELEASE_JOB, root) {
         CommandOutcome::Answered(report) => report,
         other => panic!("the app did not answer with a report: {other:?}"),
     };
     let from_app = tree_on_disk(&root.join("out"));
-    let (outcome, files) = batch_runs(Fixture::Flat, RELEASE_JOB);
+    let (outcome, files) = batch_runs(fixture, RELEASE_JOB);
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     let from_batch = files.tree(&format!("{}/out", Fixture::DIR));
 

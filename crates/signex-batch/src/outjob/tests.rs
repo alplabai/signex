@@ -141,6 +141,37 @@ fn every_schematic_output_is_written_and_reported_as_json() {
     assert!(report.get("zip").is_none());
 }
 
+/// The app's job draws no placed image in its PDF and PNG (#3650), so the
+/// batch does not read the image file at all.
+#[test]
+fn a_placed_image_file_is_never_read_for_a_job_pdf_or_png() {
+    const BEFORE: &str = "[extras.sheet.lib_symbols.\"Connector:Conn_01x02#b6181923\"]";
+    const IMAGE: &str = "[[extras.sheet.images]]\nuuid = \"e3641000-0000-4000-8000-000000000002\"\n\
+        width = 20.0\nheight = 10.0\nfile = \"assets/images/logo.svg\"\n\
+        hash = \"abababababababababababababababababababababababababababababababab\"\n\n\
+        [extras.sheet.images.position]\nx = 25.4\ny = 25.4\n\n";
+    let sheet = include_str!("../../tests/fixtures/flat/main.snxsch");
+    assert!(sheet.contains(BEFORE), "the flat sheet changed");
+    let sheet = sheet.replacen(BEFORE, &format!("{IMAGE}{BEFORE}"), 1);
+    let files = flat_with(&job_text("", &[PDF, PNG], None))
+        .with("/work/p/main.snxsch", sheet)
+        .with(
+            "/work/p/assets/images/logo.svg",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
+        );
+
+    let outcome = run_flat(&files, None);
+
+    json(&outcome);
+    assert!(files.get("/work/p/out/doc.pdf").is_some());
+    let read_image = files
+        .asked_to_read()
+        .iter()
+        .any(|path| path.ends_with("logo.svg"));
+    assert!(!read_image, "{:?}", files.asked_to_read());
+    assert!(!stderr(&outcome).contains("image"), "{}", stderr(&outcome));
+}
+
 #[test]
 fn the_text_summary_lists_each_output_and_its_files() {
     let files = flat_with(&job_text("", &[BOM, NET], None));

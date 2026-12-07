@@ -84,8 +84,8 @@ pub(super) fn build(
     }
     for output in outputs {
         let made = match output.kind {
-            OutputKind::SchematicPdf => pages(files, scope, job, output, false),
-            OutputKind::SchematicPng => pages(files, scope, job, output, true),
+            OutputKind::SchematicPdf => pages(scope, job, output, false),
+            OutputKind::SchematicPng => pages(scope, job, output, true),
             OutputKind::Bom => bom(scope, job, output, libraries.as_ref(), &mut built),
             OutputKind::Netlist => netlist(scope, output),
             // `plan::refuse_unsupported` took the board kinds.
@@ -107,8 +107,9 @@ pub(super) fn build(
 }
 
 /// The PDF or PNG pages of the scope in the run's variant.
+///
+/// As in the app's job, no placed image is read or drawn (#3650).
 fn pages(
-    files: &dyn ProjectFiles,
     scope: &Scope,
     job: &Job,
     output: &PlannedOutput,
@@ -118,13 +119,7 @@ fn pages(
         return Err(format!("{}: the project prints no sheet", output.name));
     }
     let mut ctx = scope.ctx.clone();
-    let (options, image_notes) = job_print_options(
-        files,
-        &mut ctx,
-        &scope.project,
-        &scope.frames,
-        job.variant.clone(),
-    );
+    let options = job_print_options(&mut ctx, &scope.project, &scope.frames, job.variant.clone());
     let work = match png {
         true => Work::Png {
             output: output.name.clone(),
@@ -142,7 +137,7 @@ fn pages(
             options: Box::new(options),
         },
     };
-    Ok((work, image_notes))
+    Ok((work, Vec::new()))
 }
 
 /// The BOM of the scope in the run's variant, its format picked by the file's
@@ -227,10 +222,12 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 options,
             } => {
                 let pdf = pdf_file(&output, &file, &ctx, &options)?;
+                // The app's job warns of these three only: no image is
+                // placed in its print, so none reads blank (#3650).
                 let said = drawing_notes(
                     &pdf.uncovered_chars,
                     pdf.unfinished_notes,
-                    &pdf.blank_images,
+                    &[],
                     pdf.broken_timing_diagrams.len(),
                 );
                 warnings.extend(said.into_iter().map(|line| format!("{output}: {line}")));

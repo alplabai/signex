@@ -19,6 +19,7 @@ use signex_batch::{BomFormat, NetlistFormat};
 mod cli;
 mod erc;
 mod gui;
+mod job_image;
 mod library;
 mod outjob;
 mod package;
@@ -51,6 +52,9 @@ pub(super) enum Fixture {
     /// Parts placed from a library the project declares (the BOM's library
     /// columns, `library.rs`).
     BomLib,
+    /// The flat project with one placed image whose file is there (the job
+    /// parity test: a job's PDF and PNG draw no placed image, #3650).
+    JobImage,
 }
 
 impl Fixture {
@@ -61,7 +65,7 @@ impl Fixture {
 
     fn name(self) -> &'static str {
         match self {
-            Self::Flat => "flat",
+            Self::Flat | Self::JobImage => "flat",
             Self::Hier => "hier",
             Self::Variant => "variant",
             Self::ErcWaived => "erc_waived",
@@ -124,6 +128,11 @@ impl Fixture {
                 ("bom_lib.snxprj", fixture_file!("bom_lib/bom_lib.snxprj")),
                 ("main.snxsch", fixture_file!("bom_lib/main.snxsch")),
             ],
+            Self::JobImage => vec![
+                ("flat.snxprj", fixture_file!("flat/flat.snxprj")),
+                ("main.snxsch", job_image::sheet()),
+                (job_image::LOGO_FILE, job_image::LOGO),
+            ],
         }
     }
 
@@ -136,7 +145,8 @@ impl Fixture {
             | Self::ErcWaived
             | Self::ErcError
             | Self::ErcImage
-            | Self::BomLib => vec![None],
+            | Self::BomLib
+            | Self::JobImage => vec![None],
         }
     }
 }
