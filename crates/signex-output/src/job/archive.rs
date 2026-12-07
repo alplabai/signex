@@ -43,7 +43,10 @@ mod tests {
         let bytes = zip_files(files).expect("a zip builds");
         let mut archive =
             zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("the zip reads back");
-        let mut names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|name| name.expect("an entry name").into_owned())
+            .collect();
         names.sort();
         assert_eq!(names, ["Reports/b.txt", "a.txt"]);
         let mut text = String::new();
