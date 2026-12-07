@@ -35,6 +35,8 @@ impl Signex {
     /// the missing ones in a task. Run after every update; nothing is
     /// drawn here.
     pub(crate) fn sync_timing_diagrams(&mut self) -> Task<Message> {
+        // The stored frames first, so this update's boxes are the new ones.
+        self.sync_timing_frames();
         let palette = self.live_timing_palette();
         // A Source draft is drawn in place of the stored source (Q-S8).
         let drafts = self.timing_draft_texts();

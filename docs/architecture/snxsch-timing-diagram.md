@@ -20,7 +20,7 @@ One `[[extras.sheet.timing_diagrams]]` row per diagram, in drawing order
 | `position` | `{ x, y }` mm | (required) | Top-left corner of the drawn box |
 | `rotation` | integer | `0` | Quarter turns clockwise on screen, 0 to 3 |
 | `scale_percent` | integer | `100` | 10 to 1000; at 100 % the diagram's text em is the sheet's default text size |
-| `size_mm` | `[w, h]` mm | `[0, 0]` | The drawn size at 100 % and upright |
+| `size_mm` | `[w, h]` mm | `[0, 0]` | The drawn size at 100 % and upright: a cache, laid out again from `source` on read (below) |
 | `locked` | bool | `false` | The object lock (`snxsch-object-lock.md`) |
 | `source` | string | (required) | The WaveJSON, byte for byte |
 | `bindings` | array of tables | empty | Lane bindings, below |
@@ -33,10 +33,37 @@ never moves to another lane on its own. Any key this build does not know, in
 a row or a binding, is kept and written back.
 
 The drawn box is `size_mm` scaled by `scale_percent`, its sides swapped on an
-odd turn (`SchTimingDiagram::drawn_size`). The size is stored so hit-testing,
-selection and export layout need no rendering; the renderer refreshes it
-when the source or the scale changes. A size that is not a finite positive
-number counts as 0.
+odd turn (`SchTimingDiagram::drawn_size`). A size that is not a finite
+positive number counts as 0.
+
+`size_mm` is a cache of the frame, not a source of truth (#3623, DECISIONS
+2026-12-07). The frame depends on the source and the project's placed-text
+size, so a stored size goes stale when that text size changes or a sheet
+comes from another project or build. `signex_output::timing::timing_frame_mm`
+is the one answer: the source laid out by `timing_size_mm` at the text em,
+and the stored size only while the source does not read (the size of its
+last good drawing). Where it is read:
+
+- The app, after every update, sets each open sheet's stored sizes to that
+  frame at the sheet's project text size (`app/timing/frames.rs`, before the
+  drawings sync). The write goes through
+  `Engine::refresh_timing_frames`: it is not an edit, so no undo step and no
+  dirty mark; the revision moves, so the canvas, the hit test, the selection
+  box, placement and ERC on the open sheet read the new box at once. A text
+  size change moves every open sheet's diagrams in the same update; a closed
+  sheet moves when it opens; an undo that brings an older size back is laid
+  out again in the same update. Frames are cached by source, stored size and
+  text em, so a source is laid out once per text size, not once per update.
+- The export lays the frame out at `PdfOptions::schematic_defaults`
+  (`pdf/layout.rs`, `schematic_bbox`), so a closed sheet read from disk
+  prints at the right frame without being opened.
+- `query_timing_diagrams` answers the laid-out frame.
+
+The file still stores the size, so a build that reads the row but cannot lay
+the source out has a box, and a save writes the cache as it stands in
+memory. The format is unchanged: no token, and a file round-trips byte for
+byte (`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`).
+A sheet opened and saved after a text size change writes the new size.
 
 ## Placement, turn and mirror
 
@@ -217,18 +244,18 @@ Scale, Template, Source and Locked; every row but Source is one
 `UpdateSchDrawing` through `Signex::edit_timing_diagram`
 (`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
 
-Every edit that can change the source stores `size_mm` from it in the same
-command: `signex_output::timing::timing_size_mm` lays the source out
-without lowering it and gives exactly the frame `draw_timing` draws, so
-the selection box is the drawn box. A source that does not read keeps the
-stored size, which is the size of its last good drawing, the one the
-canvas shows greyed; a new diagram whose source does not read takes the
-skeleton's size, so it still has a box to pick. The size is computed in
-`update`: it is the parse and
-layout half of a render, bounded by the renderer's input cap and limits,
-and runs once per commit, never per keystroke, so no follow-up edit and no
-unrecorded size write is needed. A sheet whose stored size drifted from a
-newer renderer's layout is corrected at its next edit.
+Every edit stores `size_mm` from the source it ends with in the same
+command (`timing_frame_mm`): `signex_output::timing::timing_size_mm` lays
+the source out without lowering it and gives exactly the frame
+`draw_timing` draws, so the selection box is the drawn box. A source that
+does not read keeps the stored size, which is the size of its last good
+drawing, the one the canvas shows greyed; a new diagram whose source does
+not read takes the skeleton's size, so it still has a box to pick. The size
+is computed in `update`: it is the parse and layout half of a render,
+bounded by the renderer's input cap and limits, and runs once per commit,
+never per keystroke. A stored size that no edit set (a text size change, a
+file from another build, an undo) is laid out again outside the history,
+in the update after it appears ("Stored fields", #3623).
 
 The Source field types a draft (`app/timing/draft.rs`). The canvas draws
 the draft in place of the stored source, so there is no thumbnail. One
@@ -324,3 +351,10 @@ selection leaves the draft drawn and owed until one of the moments above.
 `app::timing::tests_draft_requeue::*`,
 `app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.
+
+The stored frame as a cache (#3623): `signex-app` `app::timing::tests_frame::*`;
+`signex-engine` `timing_frames::tests::*`; `signex-output`
+`pdf::layout::tests::a_timing_frame_is_laid_out_at_the_text_size_not_the_stored_size`,
+`timing::tests::the_frame_is_laid_out_and_the_stored_size_is_the_fallback`;
+`signex-types`
+`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`.

@@ -8,7 +8,7 @@
 use signex_notebook::note::{
     NoteDrawing, NotePaint, NotePathOp, NoteShape, NoteShapeKind, SvgDrawError, svg_drawing,
 };
-use signex_types::schematic::SCHEMATIC_TEXT_MM;
+use signex_types::schematic::{SCHEMATIC_TEXT_MM, SchTimingDiagram};
 use signex_wavedrom::{Font, RenderOptions};
 
 use super::theme::{TimingPalette, timing_theme};
@@ -137,6 +137,16 @@ pub fn timing_size_mm(source: &str, text_mm: f64) -> Result<[f64; 2], signex_wav
     let rendered = signex_wavedrom::render_document(&document, &theme, &RenderOptions::default());
     let (w, h) = frame_size(rendered.width, rendered.height, text_mm);
     Ok([w, h])
+}
+
+/// The frame of `diagram` at 100 % and upright with the text em `text_mm`,
+/// mm (#3623): its source laid out ([`timing_size_mm`]), so a text size
+/// change moves it; the stored `size_mm`, its last good frame, only while
+/// the source does not read. The one answer the app's stored size, the
+/// export layout and the query take.
+#[must_use]
+pub fn timing_frame_mm(diagram: &SchTimingDiagram, text_mm: f64) -> [f64; 2] {
+    timing_size_mm(&diagram.source, text_mm).unwrap_or(diagram.size_mm)
 }
 
 /// Any palette will do for [`timing_size_mm`]: the layout reads the font

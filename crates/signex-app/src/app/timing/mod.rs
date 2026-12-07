@@ -7,6 +7,8 @@
 
 mod draw;
 pub(crate) mod export;
+// #3623: the stored frame follows the source and the text size.
+mod frames;
 mod palette;
 mod scale;
 mod state;
