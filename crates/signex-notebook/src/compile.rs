@@ -191,6 +191,8 @@ pub(crate) const PANICKED_NOTEBOOK: &str = "the notebook compiler failed with an
 /// thread of its own; one still running at `limit` is reported as an
 /// error and left behind, since Typst cannot be interrupted: the caller
 /// answers, the process can exit, and the thread ends with its loop.
+/// Production goes through [`compile_within_watched`]; tests call this.
+#[cfg(test)]
 pub fn compile_within(
     sources: &NotebookSources,
     options: &CompileOptions,
