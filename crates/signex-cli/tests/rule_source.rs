@@ -3,10 +3,10 @@
 //! reverts #3600's default: the CLI is hermetic, so a project that stores no
 //! rules is checked with the built-in defaults; `signex-cli run --rules
 //! user_default` or `--rules <name>` reads a profile of the person's once
-//! before the run boots, and only reads it. A temp home stands in for the user's: `dirs::config_dir` reads
-//! `XDG_CONFIG_HOME` on Linux and `HOME` on macOS, and a binary built with
-//! the test redirect takes the same folder from `TEST_USER_CONFIG_ROOT_ENV`
-//! (as `keymap_commands.rs` does).
+//! before the run boots, and only reads it. A temp home stands in for the
+//! user's: `dirs::config_dir` reads `XDG_CONFIG_HOME` on Linux and `HOME` on
+//! macOS, and a binary built with the test redirect takes the same folder
+//! from `TEST_USER_CONFIG_ROOT_ENV` (as `keymap_commands.rs` does).
 #![cfg(unix)]
 
 mod support;
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 use signex_types::pcb::{NetDef, Point, Segment};
 use signex_types::project::{ErcRules, ProjectRules, RuleProfile};
-use support::{Output, jsonl, pins_fixture, run_cli_env, temp_root};
+use support::{Output, jsonl, pins_fixture, run_cli_env, snapshot, temp_root};
 
 /// The user's config root under the temp home `home`, as the binary
 /// resolves it.
@@ -511,6 +511,48 @@ fn a_profile_path_is_not_a_profile_name() {
 
     let reason = run_refusal(&out);
     assert!(reason.contains("no rule profile"), "{reason}");
+}
+
+/// #3625: a named profile whose file does not read refuses the run, with
+/// why, and the file is left as it is.
+#[test]
+fn an_unreadable_named_profile_refuses_the_run() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    let file = profiles_dir(&user_root).join("broken.snxrules");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"{ not json").unwrap();
+    let project = project(&root, false);
+
+    let out = check_both_with(&project, &home, "Broken");
+
+    let reason = run_refusal(&out);
+    assert!(reason.contains("could not be read"), "{reason}");
+    assert!(reason.contains("broken.snxrules"), "{reason}");
+    assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+}
+
+/// #3625: a hermetic run (no `--rules`) leaves the person's rule-profile
+/// folder byte for byte as it was, whatever it holds.
+#[test]
+fn a_hermetic_run_leaves_the_rule_profiles_folder_as_it_was() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_user_default(&user_root);
+    write_profile(&user_root, "Quiet", true);
+    let dir = profiles_dir(&user_root);
+    std::fs::write(dir.join("broken.snxrules"), b"{ not json").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"not a profile").unwrap();
+    let before = snapshot(&dir);
+    let project = project(&root, false);
+
+    let out = check_both(&project, &home);
+    let (erc, _) = answers(&out);
+
+    assert_eq!(erc["rule_set"]["rule_source"], "built_in_defaults");
+    assert_eq!(snapshot(&dir), before, "the folder is not touched");
 }
 
 /// #3625: a project whose stored rule set this build cannot read is checked

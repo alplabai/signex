@@ -279,7 +279,8 @@ impl Signex {
     /// (#3625): `User Default`, the profile a run named with `--rules`, or
     /// the built-in defaults.
     pub(crate) fn unreadable_rules_note(&self) -> String {
-        const KEPT: &str = "This project's rule set cannot be read by this version of Signex; it is kept unchanged";
+        const KEPT: &str = "This project's rule set cannot be read by this version of Signex; \
+                            it is kept unchanged";
         match &self.document_state.machine_rules.origin {
             MachineRulesOrigin::UserDefault => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
             MachineRulesOrigin::Named { name, .. } => {
@@ -373,10 +374,13 @@ impl Signex {
                 );
                 self.document_state
                     .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+                // The profile read: `User Default`, or the one a headless run
+                // named with `--rules` (#3625).
                 if !resolved.unrecognised.is_empty() {
                     crate::diagnostics::log_info(format!(
-                        "The User Default rule profile holds {} entries from a newer Signex; \
+                        "The {} rule profile holds {} entries from a newer Signex; \
                          they are kept in the file and ignored here.",
+                        profile.name,
                         resolved.unrecognised.len()
                     ));
                 }

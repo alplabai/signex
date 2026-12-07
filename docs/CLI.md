@@ -1583,9 +1583,10 @@ too):
 - `warnings`: what Run ERC would say as a warning or error in Messages, in
   its words, said nowhere else: an unreadable sheet, an `erc.dsl` that does
   not compile, a broken hierarchy, a child sheet reference that leaves its
-  folder (each once), a stored rule set this build cannot read (the rules
-  used instead, and the warning says which: the profile the run names with
-  `--rules`, else the built-in defaults; in a window its `User Default`) and a rule entry it does not recognise. Run ERC's
+  folder (each once), a stored rule set this build cannot read (the warning
+  names the rules used instead, in the words Run ERC uses too: the profile
+  the run names with `--rules`, the window's `User Default`, or the built-in
+  defaults) and a rule entry it does not recognise. Run ERC's
   info lines (the totals, "no saved rule set") are not repeated; `rule_set`
   says which rules ran. Run ERC's rule-profile drift check ("Cannot check
   this project's rule profile for changes: ...") is not part of `check_erc`.
@@ -4211,7 +4212,8 @@ is enforced before the app sees a command.
   profile reads none, so its checks give the same result on every machine
   (ADR-0006 N11). No command of the run writes, renames or deletes a
   profile, and `--rules` takes a profile name only, never a path, so no file
-  outside the library is read as rules. Nothing else in the run reads the user's config.
+  outside the library is read as rules. Nothing else in the run reads the
+  user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a
   reviewed few: `query_library` reads only the rows the app already holds,

@@ -508,6 +508,38 @@ fn a_profile_the_run_named_is_reported_by_its_name() {
     );
 }
 
+/// #3625: the line about entries from a newer Signex names the profile that
+/// was read, `User Default` or the one a run named with `--rules`.
+#[test]
+fn the_newer_entries_line_names_the_profile_read() {
+    let _ = crate::diagnostics::init_logging();
+    let mut app = no_project();
+    let mut profile = signex_types::project::RuleProfile::new(
+        "Quiet",
+        "1",
+        signex_types::project::ErcRules::default(),
+    );
+    profile
+        .erc
+        .severity
+        .insert("rule_from_a_newer_build".into(), "off".into());
+    let since = crate::diagnostics::newest_entry_id();
+
+    let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
+
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| Some(e.id) > since && e.message.contains("entries from a newer Signex"))
+        .map(|e| e.message.clone())
+        .collect();
+    // Concurrent tests may log their own profile's line; this one's is there.
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("The Quiet rule profile holds 1 ")),
+        "{said:?}"
+    );
+}
+
 /// #3625: the warning about a project's unreadable rule set names the rules
 /// that ran instead, by where the machine's rules came from.
 #[test]

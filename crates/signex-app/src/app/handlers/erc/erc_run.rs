@@ -45,8 +45,9 @@ impl Signex {
                 && self.note_erc_fallback(id)
             {
                 if unreadable {
-                    // Kept for re-save, never applied (#1180).
-                    crate::diagnostics::log_warning(UNREADABLE_RULES_NOTE);
+                    // Kept for re-save, never applied (#1180); the note names
+                    // the rules that run instead, as `check_erc` says (#3625).
+                    crate::diagnostics::log_warning(self.unreadable_rules_note());
                 } else {
                     crate::diagnostics::log_info(
                         "This project has no saved rule set; using this machine's ERC rules (the User Default profile).",
