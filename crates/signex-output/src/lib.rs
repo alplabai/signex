@@ -14,6 +14,7 @@ pub mod assembly;
 pub mod block_diagram;
 pub mod board_report;
 pub mod bom;
+pub mod context;
 pub mod cross_ref;
 pub mod erc;
 mod expression;
@@ -103,8 +104,9 @@ pub trait Exporter {
 
 /// Everything an exporter needs to know about the project being exported.
 ///
-/// The app layer builds this from `DocumentState` at export time — exporters
-/// never touch the live application state directly.
+/// [`context::build`] makes it from plain data at export time, for the app
+/// and a headless reader alike; exporters never touch the live application
+/// state directly.
 #[derive(Debug, Clone)]
 pub struct ExportContext {
     pub sheets: Vec<SheetSnapshot>,

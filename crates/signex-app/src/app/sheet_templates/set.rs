@@ -49,3 +49,11 @@ impl TemplateSet {
         }
     }
 }
+
+/// The export scope builder and the cross references read frames through
+/// [`TemplateSet::for_sheet`].
+impl signex_output::context::FrameTemplates for TemplateSet {
+    fn for_sheet(&self, sheet: &SchematicSheet) -> Cow<'_, Template> {
+        TemplateSet::for_sheet(self, sheet)
+    }
+}
