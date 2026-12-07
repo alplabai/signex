@@ -32,8 +32,8 @@ pub struct SectionProtection {
     pub expansion_mm: (f64, f64),
     /// The opening is measured from the hole's edge, not the ring.
     pub from_hole_edge: bool,
-    /// The solder mask's colour.
-    pub mask: Color,
+    /// The solder mask's colour on the top and the bottom face.
+    pub mask: (Color, Color),
 }
 
 /// The protection's parts for `spec` laid out as `g`.
@@ -84,8 +84,9 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
         } else {
             sp.expansion_mm.1
         };
+        let colour = if is_top { sp.mask.0 } else { sp.mask.1 };
         let opening = (reaches && !tented).then(|| opening_half(spec, sp, expansion, row));
-        let lines = mask(g, y, reaches && !spec.read_only, sp.mask, opening);
+        let lines = mask(g, y, reaches && !spec.read_only, colour, opening);
         parts.extend(lines.into_iter().map(masking));
     }
     parts
