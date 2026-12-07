@@ -29,6 +29,7 @@ mod images_tests;
 mod labels;
 mod markers;
 mod not_fitted;
+mod placed_image;
 mod repeat_stack;
 mod rich_note;
 mod sch_table;
@@ -41,6 +42,7 @@ mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
 pub use images::{ExportImages, SvgPicture};
+pub use placed_image::{placed_image_path, verify_placed_image};
 #[cfg(test)]
 mod annotation_drawing_tests;
 #[cfg(test)]

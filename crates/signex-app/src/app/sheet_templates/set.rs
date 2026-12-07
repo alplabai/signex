@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use signex_output::template::{Template, TemplateId, load_builtin};
+use signex_output::template::{Template, TemplateId, load_builtin, sheet_frame};
 use signex_types::schematic::SchematicSheet;
 
 use super::{ResolvedTemplate, UserTemplate};
@@ -28,8 +28,8 @@ impl TemplateSet {
     /// The template `id` names: a user template first (Project, then the
     /// libraries), then a built-in, else [`ResolvedTemplate::Missing`].
     pub fn resolve(&self, id: &str) -> ResolvedTemplate<'_> {
-        if let Some(user) = self.0.iter().find(|user| user.template.id.0 == id) {
-            return ResolvedTemplate::User(&user.template);
+        if let Some(user) = self.user_template(id) {
+            return ResolvedTemplate::User(user);
         }
         match load_builtin(&TemplateId::from(id)) {
             Some(template) => ResolvedTemplate::Builtin(Box::new(template)),
@@ -42,10 +42,23 @@ impl TemplateSet {
     /// id nothing has (the sheet keeps the id). A user template is borrowed,
     /// not cloned.
     pub fn for_sheet(&self, sheet: &SchematicSheet) -> Cow<'_, Template> {
-        match sheet.page_template.as_deref().map(|id| self.resolve(id)) {
-            Some(ResolvedTemplate::User(template)) => Cow::Borrowed(template),
-            Some(ResolvedTemplate::Builtin(template)) => Cow::Owned(*template),
-            Some(ResolvedTemplate::Missing) | None => Cow::Owned(Template::standard()),
-        }
+        let id = sheet.page_template.as_deref();
+        sheet_frame(id.and_then(|id| self.user_template(id)), id)
+    }
+
+    /// The user template with this id, the first in Project-then-libraries order.
+    fn user_template(&self, id: &str) -> Option<&Template> {
+        self.0
+            .iter()
+            .find(|user| user.template.id.0 == id)
+            .map(|user| &user.template)
+    }
+}
+
+/// The export scope builder and the cross references read frames through
+/// [`TemplateSet::for_sheet`].
+impl signex_output::context::FrameTemplates for TemplateSet {
+    fn for_sheet(&self, sheet: &SchematicSheet) -> Cow<'_, Template> {
+        TemplateSet::for_sheet(self, sheet)
     }
 }

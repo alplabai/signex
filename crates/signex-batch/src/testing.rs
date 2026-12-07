@@ -1,0 +1,268 @@
+//! Test support shared by the subcommand tests: an in-memory
+//! [`ProjectFiles`] and builders for project and sheet files.
+//!
+//! `#[cfg(test)] pub(crate)` rather than a public module: the `bom`, `pdf`
+//! and `netlist` tests of this crate reuse it, and no other crate should
+//! depend on a test double.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use signex_erc::{RuleKind, Severity};
+use signex_types::format::SnxSchematic;
+use signex_types::schematic::{Point, SchematicSheet, Symbol};
+use uuid::Uuid;
+
+use crate::files::{FileError, ProjectFiles};
+
+/// The working directory the in-memory files resolve relative paths against.
+pub(crate) const CWD: &str = "/work";
+
+/// `path` as a message prints it: lexically normalised as the loader does,
+/// then shown with this platform's separators (`\work\p` on Windows).
+pub(crate) fn shown(path: &str) -> String {
+    signex_types::lexical_path::lexically_normalize(Path::new(path))
+        .display()
+        .to_string()
+}
+
+/// A file system in memory. A write lands in the map at once, as an atomic
+/// write does, and is remembered in [`Self::written`].
+#[derive(Default)]
+pub(crate) struct MemoryFiles {
+    files: RefCell<BTreeMap<PathBuf, Vec<u8>>>,
+    written: RefCell<Vec<PathBuf>>,
+    clock: i64,
+    read_only: bool,
+    /// Folders that are links out of any project: a path at or below one
+    /// escapes.
+    escaping: Vec<PathBuf>,
+}
+
+impl MemoryFiles {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Every write is refused, as a read-only target is.
+    pub(crate) fn read_only(mut self) -> Self {
+        self.read_only = true;
+        self
+    }
+
+    /// `folder` is a link out of the project: a path at or below it escapes.
+    pub(crate) fn escaping(mut self, folder: &str) -> Self {
+        self.escaping.push(PathBuf::from(folder));
+        self
+    }
+
+    /// The clock reads `unix_seconds` (the default is the epoch).
+    pub(crate) fn at(mut self, unix_seconds: i64) -> Self {
+        self.clock = unix_seconds;
+        self
+    }
+
+    /// Put a file there (a fixture, not a write of the run under test).
+    pub(crate) fn with(self, path: &str, bytes: impl Into<Vec<u8>>) -> Self {
+        self.files
+            .borrow_mut()
+            .insert(PathBuf::from(path), bytes.into());
+        self
+    }
+
+    pub(crate) fn get(&self, path: &str) -> Option<Vec<u8>> {
+        self.files.borrow().get(Path::new(path)).cloned()
+    }
+
+    /// The paths the run wrote through the port, in order.
+    pub(crate) fn written(&self) -> Vec<PathBuf> {
+        self.written.borrow().clone()
+    }
+}
+
+impl ProjectFiles for MemoryFiles {
+    fn absolute(&self, path: &Path) -> Result<PathBuf, FileError> {
+        Ok(Path::new(CWD).join(path))
+    }
+
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, FileError> {
+        let files = self.files.borrow();
+        let bytes = files.get(path).ok_or(FileError::NotFound)?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(FileError::TooLarge { max_bytes });
+        }
+        Ok(bytes.clone())
+    }
+
+    fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, FileError> {
+        let found: Vec<PathBuf> = (self.files.borrow().keys())
+            .filter(|path| path.parent() == Some(dir))
+            .cloned()
+            .collect();
+        if found.is_empty() {
+            return Err(FileError::NotFound);
+        }
+        Ok(found)
+    }
+
+    fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        if self.read_only {
+            return Err(FileError::Other("the target is read-only".to_string()));
+        }
+        self.files
+            .borrow_mut()
+            .insert(path.to_path_buf(), bytes.to_vec());
+        self.written.borrow_mut().push(path.to_path_buf());
+        Ok(())
+    }
+
+    fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
+        self.escaping.iter().any(|folder| path.starts_with(folder))
+    }
+
+    fn unix_seconds(&self) -> i64 {
+        self.clock
+    }
+}
+
+/// A sheet holding part `R1` with no value: the one finding every rule but
+/// `PartWithoutValue` turned off leaves.
+pub(crate) fn valueless_part() -> SchematicSheet {
+    SchematicSheet {
+        symbols: vec![Symbol {
+            uuid: Uuid::from_u128(0x1304_5001),
+            lib_id: "R".to_string(),
+            reference: "R1".to_string(),
+            position: Point::new(25.4, 25.4),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The sheet as a `.snxsch` file holds it.
+pub(crate) fn sheet_file(sheet: &SchematicSheet) -> Vec<u8> {
+    SnxSchematic::new(sheet.clone())
+        .write_string()
+        .expect("a fixture sheet encodes")
+        .into_bytes()
+}
+
+/// The sheet read back from its file, as the run sees it.
+pub(crate) fn reread(sheet: &SchematicSheet) -> SchematicSheet {
+    let text = String::from_utf8(sheet_file(sheet)).expect("utf-8");
+    SnxSchematic::parse(&text)
+        .expect("a fixture sheet parses")
+        .sheet
+}
+
+/// A `.snxprj` whose root is `root.snxsch`, listing `sheets` as its pages,
+/// with `rules` as its `rules` section when given.
+pub(crate) fn project_file(sheets: &[&str], rules: Option<Value>) -> Vec<u8> {
+    let pages: Vec<Value> = sheets
+        .iter()
+        .map(|name| json!({ "name": name, "filename": name }))
+        .collect();
+    let mut project = json!({
+        "name": "p",
+        "dir": "",
+        "schematic_root": "root.snxsch",
+        "pcb_file": null,
+        "sheets": pages,
+    });
+    if let (Some(map), Some(rules)) = (project.as_object_mut(), rules) {
+        map.insert("rules".to_string(), rules);
+    }
+    serde_json::to_vec(&project).expect("a fixture project encodes")
+}
+
+/// A `rules` section with every rule off but `PartWithoutValue`, which is
+/// `severity`.
+pub(crate) fn only_part_without_value(severity: Severity) -> Value {
+    let mut severities: BTreeMap<&str, &str> = RuleKind::ALL
+        .iter()
+        .map(|rule| (rule.key(), Severity::Off.key()))
+        .collect();
+    severities.insert(RuleKind::PartWithoutValue.key(), severity.key());
+    json!({ "erc": { "severity": severities } })
+}
+
+/// `/work/p/p.snxprj` over one valueless-part sheet, with `rules`.
+pub(crate) fn one_part_project(rules: Option<Value>) -> MemoryFiles {
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], rules))
+        .with("/work/p/root.snxsch", sheet_file(&valueless_part()))
+}
+
+/// `/work/p/p.snxprj` whose root sheet places a child file that is not on
+/// disk: a project whose netlist has a hole.
+pub(crate) fn missing_child_project() -> MemoryFiles {
+    use signex_types::schematic::{ChildSheet, FillType};
+    let child = ChildSheet {
+        uuid: Uuid::from_u128(0x1304_6010),
+        name: "gone".to_string(),
+        filename: "gone.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![child],
+        ..valueless_part()
+    };
+    MemoryFiles::new()
+        .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
+        .with("/work/p/root.snxsch", sheet_file(&root))
+}
+
+/// The `flat` fixture (`tests/fixtures/README.md`) at `/work/p/`.
+pub(crate) fn flat_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/flat.snxprj",
+            include_bytes!("../tests/fixtures/flat/flat.snxprj"),
+        )
+        .with(
+            "/work/p/main.snxsch",
+            include_bytes!("../tests/fixtures/flat/main.snxsch"),
+        )
+}
+
+/// The `hier` fixture: one child file placed twice, at `/work/p/`.
+pub(crate) fn hier_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/hier.snxprj",
+            include_bytes!("../tests/fixtures/hier/hier.snxprj"),
+        )
+        .with(
+            "/work/p/top.snxsch",
+            include_bytes!("../tests/fixtures/hier/top.snxsch"),
+        )
+        .with(
+            "/work/p/stage.snxsch",
+            include_bytes!("../tests/fixtures/hier/stage.snxsch"),
+        )
+}
+
+/// The `variant` fixture: variant `Lite` drops R2 and makes R1 47k.
+pub(crate) fn variant_fixture() -> MemoryFiles {
+    MemoryFiles::new()
+        .with(
+            "/work/p/variant.snxprj",
+            include_bytes!("../tests/fixtures/variant/variant.snxprj"),
+        )
+        .with(
+            "/work/p/main.snxsch",
+            include_bytes!("../tests/fixtures/variant/main.snxsch"),
+        )
+}

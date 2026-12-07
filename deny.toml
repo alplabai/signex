@@ -53,6 +53,7 @@ exceptions = [
     { crate = "signex-3d-model-importer", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-app", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-bake", allow = ["FSL-1.1-ALv2"] },
+    { crate = "signex-batch", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-bom", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-cell-runtime", allow = ["FSL-1.1-ALv2"] },
     # Outside the workspace (its own lockfile), checked with this file by the
@@ -68,6 +69,7 @@ exceptions = [
     { crate = "signex-erc-dsl", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-gerber", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-gfx", allow = ["FSL-1.1-ALv2"] },
+    { crate = "signex-io-fs", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-history", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-i18n", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-i18n-ids", allow = ["FSL-1.1-ALv2"] },

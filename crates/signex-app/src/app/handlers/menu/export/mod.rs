@@ -2,12 +2,12 @@
 
 use std::path::PathBuf;
 
+// Print the dialog's variant, never the project's active one (#2430).
+use signex_output::context::apply_printed_variant;
 use signex_output::{ExportContext, ProjectMetadata, SheetSnapshot};
 use signex_types::schematic::InstancePath;
 
 use crate::app::Signex;
-use crate::app::cross_refs;
-use crate::app::saved_channel_naming::SavedChannelNaming;
 use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::UnreadableCause;
 
@@ -93,7 +93,9 @@ pub(crate) fn build_bom_export_scope_for_source(
     build_export_scope_for_source(document_state, source, &TemplateSet::default())
 }
 
-/// Everything that went wrong while deriving the export's netlist.
+/// Everything that went wrong while deriving the export's netlist: the
+/// domain builder's `signex_output::context::ContextIssues` with the reader
+/// causes and the live occurrences only the app keeps.
 #[derive(Default)]
 pub(crate) struct ExportIssues {
     /// What the stitcher reported in-band.
@@ -125,102 +127,44 @@ pub(crate) struct ExportIssues {
 }
 
 impl ExportIssues {
+    /// The scope issues as [`build_scope`] got them from the domain builder,
+    /// with the app's reader causes and the walk as live occurrences.
+    fn from_context(
+        issues: signex_output::context::ContextIssues,
+        unreadable_causes: std::collections::HashMap<PathBuf, UnreadableCause>,
+    ) -> Self {
+        let walk = issues.walk;
+        Self {
+            stitch: issues.stitch,
+            missing_pages: issues.missing_pages,
+            unreadable: issues.unreadable,
+            unreadable_causes,
+            sheet_numbering: issues.sheet_numbering,
+            live: placements::LiveOccurrences::new(walk.occurrences, walk.keying, walk.channels),
+            channel_naming_unreadable: issues.channel_naming_unreadable,
+        }
+    }
+
     /// Whether the derived netlist is missing connectivity rather than merely
-    /// oddly named.
-    ///
-    /// A `MissingChild` subtree does not just leave its own nets out: nets that
-    /// should merge through that sheet's ports stay split, so the surviving
-    /// nets can carry the *wrong* names. `SheetCycle` truncates the walk with
-    /// the same effect, and a declared page with no file behind it is a whole
-    /// page of components and nets that never made it in. `SheetKeyCollision`
-    /// is a hole too, though a different one: the dropped sheet never entered
-    /// the graph at all, so its components and nets are simply absent —
-    /// nothing is stitched from the wrong file and nothing is grafted in
-    /// twice, which is what the pre-#466 filename-keyed model did and what
-    /// this variant's predecessor described. The remaining `StitchIssue`
-    /// variants (duplicate UUIDs, shared references, name collisions) describe
-    /// a complete netlist with a naming or annotation problem — loud, but not
-    /// a hole.
+    /// oddly named ([`signex_output::context::netlist_is_incomplete`]).
     pub(crate) fn netlist_is_incomplete(&self) -> bool {
-        !self.missing_pages.is_empty()
-            || !self.unreadable.is_empty()
-            || self.stitch.iter().any(|issue| {
-                matches!(
-                    issue,
-                    signex_net::StitchIssue::MissingChild { .. }
-                        | signex_net::StitchIssue::SheetCycle { .. }
-                        | signex_net::StitchIssue::SheetKeyCollision { .. }
-                )
-            })
+        signex_output::context::netlist_is_incomplete(
+            &self.stitch,
+            &self.missing_pages,
+            &self.unreadable,
+        )
     }
 
     /// The refusal text when one child file is placed more than once and its
-    /// parts keep one shared designator. The `.NET` file keys every terminal
-    /// on the designator alone, so the two physical parts would collapse into
-    /// a single `[ ... ]` block with that part's pin listed in two nets.
-    ///
-    /// Power references (`#PWR*`, `is_power`) are neither refused nor listed:
-    /// they get no component block and stay out of the net blocks, so two
-    /// placements sharing one cannot merge anything. `ctx` is the scope the
-    /// issues came from; its `netlist_sheets` say which references are power.
+    /// parts keep one shared designator
+    /// ([`signex_output::context::shared_reference_refusal`]).
     pub(crate) fn shared_reference_refusal(&self, ctx: &ExportContext) -> Option<String> {
-        let placements = ctx.sheet_placements();
-        let is_power = |reference: &str| {
-            reference.starts_with("#PWR")
-                || placements.iter().any(|(sheet, path)| {
-                    sheet
-                        .symbols
-                        .iter()
-                        .any(|sym| sym.is_power && sym.designator_in(path) == reference)
-                })
-        };
-        let shared: std::collections::BTreeSet<String> = self
-            .stitch
-            .iter()
-            .filter_map(|issue| match issue {
-                signex_net::StitchIssue::SharedReferenceAcrossInstances {
-                    filename,
-                    reference,
-                } if !is_power(reference) => Some(format!("{reference} (in {filename})")),
-                _ => None,
-            })
-            .collect();
-        if shared.is_empty() {
-            return None;
-        }
-        Some(format!(
-            concat!(
-                "Netlist export refused: a sheet file is placed more than once and its ",
-                "designator(s) {} are shared by every placement, so two parts would merge ",
-                "into one in the .NET file. Give each placement its own designators ",
-                "(or use a separate sheet file per instance) and export again.",
-            ),
-            shared.into_iter().collect::<Vec<_>>().join(", ")
-        ))
+        signex_output::context::shared_reference_refusal(&self.stitch, ctx)
     }
 
     /// One user-facing line per problem, in a stable order.
     pub(crate) fn messages(&self) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .stitch
-            .iter()
-            .map(crate::app::project_sheets::stitch_issue_message)
-            .collect();
-        // Reported separately from MissingChild on purpose: "could not be
-        // found" sends the user hunting for a file that is sitting right
-        // there, when the real problem is its contents. Listed first so it
-        // explains any page below that is uncovered *because* of it.
-        for (path, why) in &self.unreadable {
-            out.push(format!("Netlist: sheet '{}' {why}", path.display()));
-        }
-        for path in &self.missing_pages {
-            out.push(format!(
-                "Netlist: page '{}' is listed in the project but no file exists at that \
-                 path — it is dropped from the netlist and from the exported pages",
-                path.display()
-            ));
-        }
-        out
+        signex_output::context::issue_messages(&self.stitch, &self.unreadable, &self.missing_pages)
     }
 }
 
@@ -307,43 +251,6 @@ impl Signex {
     }
 }
 
-/// One page per project sheet entry, in list order. Sheets open as tabs carry
-/// the live engine snapshot (so unsaved edits show in the preview); the rest
-/// were read from disk by the assembler.
-fn owned_pages(
-    project: &crate::app::state::LoadedProject,
-    pages: &[PathBuf],
-    sheet_set: &crate::app::project_sheets::ProjectSheetSet,
-) -> Vec<SheetSnapshot> {
-    let loaded = &sheet_set.sheets;
-    let total = project.data.sheets.len().max(1);
-    project
-        .data
-        .sheets
-        .iter()
-        .zip(pages)
-        .enumerate()
-        .filter_map(|(i, (entry, abs_path))| {
-            let Some(schematic) = loaded.get(abs_path) else {
-                log::warn!(
-                    "Print preview: skipping sheet {} ({}): not loadable",
-                    entry.name,
-                    abs_path.display()
-                );
-                return None;
-            };
-            Some(SheetSnapshot {
-                path: abs_path.clone(),
-                schematic: schematic.clone(),
-                sheet_name: entry.name.clone(),
-                sheet_number: i + 1,
-                sheet_count: total,
-                placement: Default::default(),
-            })
-        })
-        .collect()
-}
-
 /// Pages for a loose .snxsch: the unowned open tabs, active one first. An open
 /// tab belonging to some *other* loaded project must not ride along.
 fn loose_pages(
@@ -375,66 +282,15 @@ fn loose_pages(
         .collect()
 }
 
-/// Title-block metadata for the export: the project's parameters with the
-/// active sheet's own `title_block` laid over them, plus the project's active
-/// variant and name. The canvas title block resolves with the same values
-/// (#1079); `ProjectMetadata::project_parameters` lets every other exported
-/// page start from the project's values (#1080).
-pub(crate) fn export_metadata(
-    active_engine: &signex_engine::Engine,
-    owning_project: Option<&crate::app::state::LoadedProject>,
-) -> ProjectMetadata {
-    export_metadata_with(owning_project, &active_engine.document().title_block)
-}
-
-/// [`export_metadata`] for a `title_block` that is not the engine's own: the
-/// canvas lays a field's uncommitted draft over it (#2027).
+/// Title-block metadata for `title_block` in `owning_project`
+/// ([`signex_output::context::export_metadata`]), the values the export
+/// prints; the canvas lays a field's uncommitted draft over the engine's own
+/// `title_block` (#2027) and resolves with the same values (#1079).
 pub(crate) fn export_metadata_with(
     owning_project: Option<&crate::app::state::LoadedProject>,
     title_block: &std::collections::HashMap<String, String>,
 ) -> ProjectMetadata {
-    let mut base = ProjectMetadata::default();
-    let active_variant = owning_project
-        .and_then(|p| p.data.active_variant.clone())
-        .unwrap_or_else(|| "Base".to_string());
-    if !active_variant.eq_ignore_ascii_case("Base") {
-        base.custom_fields
-            .insert("active_variant".to_string(), active_variant);
-    }
-    base.project_parameters = Some(
-        owning_project
-            .map(|p| p.data.parameters.clone())
-            .unwrap_or_default(),
-    );
-    if let Some(project) = owning_project {
-        base.custom_fields
-            .insert("project_name".to_string(), project.data.name.clone());
-        base.variant_settings = project.data.variant_settings.clone();
-    }
-    base.for_sheet(title_block)
-}
-
-/// Print the dialog's variant, never the project's active one (#2430):
-/// title-block substitution reads `active_variant` from `metadata` and
-/// `${VARIANT}` from `variant`. Base (or no variant) prints no variant
-/// name: an empty `${VARIANT}` and no sheet-bookmark tag (Caner,
-/// 2026-11-20). Shared by the Print Preview and the PDF export so the two
-/// show the same variant.
-fn apply_printed_variant(metadata: &mut ProjectMetadata, variant: &mut Option<String>) {
-    let named = variant
-        .take()
-        .filter(|v| !v.trim().is_empty() && !signex_types::project::is_base_variant(v));
-    match &named {
-        Some(named) => {
-            metadata
-                .custom_fields
-                .insert("active_variant".to_string(), named.clone());
-        }
-        None => {
-            metadata.custom_fields.remove("active_variant");
-        }
-    }
-    *variant = named;
+    signex_output::context::export_metadata(owning_project.map(|p| &p.data), title_block)
 }
 
 /// The export's page set + metadata + project netlist, alongside the stitch
@@ -503,183 +359,64 @@ fn build_scope(
     let (pages, sheet_set) =
         crate::app::project_sheets::assemble_project_sheets_for(document_state, active_path);
 
-    let sheets = match owning_project {
-        Some(project) => owned_pages(project, &pages, &sheet_set),
+    // Open tabs carry the live engine snapshot (so unsaved edits show in the
+    // preview); the rest were read from disk by the assembler. The pure body
+    // is `signex_output::context::build`, shared with headless readers.
+    let loose = match owning_project {
+        Some(_) => Vec::new(),
         None => loose_pages(document_state, active_path),
     };
-    let mut metadata = export_metadata(active_engine, owning_project);
-    // The clock and file times the computed tokens print, as kept in state.
-    metadata.document_facts = document_state.times.facts();
-    // The active sheet's page, matched under the project's case rules (#694):
-    // `A.snxsch` and `a.snxsch` are one file on a case-insensitive volume, but
-    // `signex-output` compares paths exactly. Hand it the page's own spelling.
-    let fold = crate::app::state::project_case::fold_of(owning_project);
-    let active_key = crate::app::state::scope::path_key_with(active_path, fold);
-    let current_sheet = sheets
-        .iter()
-        .find(|s| crate::app::state::scope::path_key_with(&s.path, fold) == active_key)
-        .map_or_else(|| active_path.to_path_buf(), |s| s.path.clone());
-
-    // Derive the authoritative project netlist off that same sheet set, so the
-    // netlist exporter reads the contract instead of re-deriving connectivity
-    // (ADR-0002 D7). The graph is re-keyed by resolved path, per parent
-    // (ADR-0002 D8, #466), not by the bare `ChildSheet.filename` string.
-    let mut issues = ExportIssues::default();
-    let set = sheet_set;
-    let mut netlist_sheets: Vec<signex_types::schematic::SchematicSheet> = Vec::new();
-    let mut netlist_placements: Vec<signex_types::net::SheetPlacement> = Vec::new();
-    // The occurrence walk and how page paths are keyed against it, kept for
-    // the per-placement page copies below.
-    let mut page_occurrences: Vec<signex_net::SheetOccurrence> = Vec::new();
-    let mut page_keying: Option<(Option<PathBuf>, crate::app::state::scope::CaseFold)> = None;
-    let saved_naming = owning_project
-        .map(|project| SavedChannelNaming::of(&project.data))
-        .unwrap_or_default();
-    let default_naming = signex_types::project::ChannelNaming::default();
-    let mut channels = signex_net::ChannelDesignators::default();
-    let netlist = set.root.clone().and_then(|root_path| {
-        // A declared page that exists and was read but that nothing
-        // hierarchically references is stitched in below as its own
-        // independent top-level page (#430) — see `project_roots` — so it is
-        // only a genuine shortfall here when it could not be loaded at all.
-        //
-        // "No file exists at that path" sends the user to the right place; a
-        // page that exists but will not parse is already reported verbatim
-        // above (`unreadable`), so it must not also be reported as missing.
-        let unreadable: std::collections::HashSet<&PathBuf> =
-            set.unreadable.iter().map(|(path, _)| path).collect();
-        for path in &set.pages_outside_the_hierarchy {
-            if !unreadable.contains(path) && !set.sheets.contains_key(path) {
-                issues.missing_pages.push(path.clone());
-            }
-        }
-        issues.unreadable = set.unreadable.clone();
-        issues.unreadable_causes = set.unreadable_causes.clone();
-        let project_dir = owning_project.map(|p| p.dir().to_path_buf());
-        let base_dir = project_dir
-            .clone()
-            .or_else(|| root_path.parent().map(PathBuf::from));
-        let fold = set.fold;
-        let graph = crate::app::project_sheets::project_graph_with(
-            &set.sheets,
-            base_dir.as_deref(),
-            Some(&root_path),
-            fold,
-        );
-        let root_key =
-            crate::app::project_sheets::sheet_key_with(&root_path, base_dir.as_deref(), fold);
-        if !graph.sheets.contains_key(&root_key) {
-            // The root is exempt from losing a SheetKey collision (#536),
-            // so reaching here means it was never loaded at all — absent,
-            // or present and unparseable. Either way there is no netlist
-            // to derive, but the user still has to be told: bailing with
-            // `issues` left empty is what produced no `.net`, a PDF whose
-            // `NET_NAME()` resolved against nothing, and not one line in
-            // the Messages panel.
-            issues.stitch.extend(graph.issues);
-            crate::diagnostics::log_warning(format!(
-                "Netlist: root sheet '{}' is not part of the assembled project, so no netlist \
-                 was derived",
-                root_path.display()
-            ));
-            return None;
-        }
-        // Root + every declared page its hierarchy never reaches (#430) —
-        // a flat multi-page project stitches into one netlist only if each
-        // page is named as a root of its own.
-        let roots = crate::app::project_sheets::project_roots(
-            root_key,
-            &set,
-            &graph,
-            base_dir.as_deref(),
-            fold,
-        );
-        // `build_project_netlist` always produces a netlist and reports what
-        // it could not stitch in-band. The issues are returned to the caller
-        // rather than acted on here, because severity is a per-deliverable
-        // policy: the .net refuses on a hole, the PDF proceeds and warns.
-        let project = signex_net::ProjectGraph {
-            sheets: &graph.sheets,
-            resolved: &graph.resolved,
-            roots: &roots,
-        };
-        let naming = saved_naming.for_design(&project);
-        issues.channel_naming_unreadable = naming.is_err();
-        let naming = naming.unwrap_or(&default_naming);
-        let (result, index) = signex_net::build_project_netlist_indexed_named(&project, naming);
-        channels = signex_net::ChannelDesignators::of_project(&project, naming);
-        let occurrences = signex_net::project_occurrences(&project);
-        page_occurrences = occurrences.clone();
-        page_keying = Some((base_dir.clone(), fold));
-        // One project numbering (#1081), from the same walk; loose documents
-        // keep the export-order numbers.
-        if let Some(owner) = owning_project {
-            let (numbering, numbering_issues) =
-                signex_net::sheet_numbering(&project, &owner.data.name);
-            // The off-sheet cross references the PDF prints (#1273).
-            let (paths, numbered) = (&graph.paths, &numbering);
-            let refs = cross_refs::project_cross_refs(&project, paths, &index, numbered, templates);
-            issues.sheet_numbering = Some(
-                sheet_numbers::ScopeNumbering::new(
-                    numbering,
-                    numbering_issues,
-                    base_dir.clone(),
-                    fold,
-                )
-                .with_cross_refs(refs),
-            );
-        }
-        // Hand the exporters the very sheets the netlist was derived from, in
-        // key order so the output is deterministic: hierarchical children are
-        // not printed pages, yet their parts sit in the netlist's terminals.
-        // Placements come from the same occurrence walk the netlist just
-        // used: the BOM multiplies a child by how often it is placed (#730)
-        // and the `.NET` file resolves designators per placement. A sheet the
-        // walk never reaches has none and counts zero.
-        let mut keyed: Vec<_> = graph.sheets.into_iter().collect();
-        keyed.sort_by(|a, b| a.0.cmp(&b.0));
-        let keys: Vec<_> = keyed.iter().map(|(key, _)| key.clone()).collect();
-        netlist_placements = placements::netlist_placements(&keys, occurrences);
-        netlist_sheets = keyed.into_iter().map(|(_, sheet)| sheet).collect();
-        placements::stamp_channel_designators(&mut netlist_sheets, &netlist_placements, &channels);
-        let mut stitch = result.issues;
-        stitch.extend(graph.issues);
-        issues.stitch = stitch;
-        Some(result.netlist)
-    });
-
-    // Printed pages follow the hierarchy the netlist was derived from: a sheet
-    // reached once prints as that placement, one reached N times prints N page
-    // copies (#829). Without a derived hierarchy the pages print as they are.
-    let sheets = match &page_keying {
-        Some((base_dir, fold)) => {
-            let copies = placements::page_copies(
-                sheets,
-                &page_occurrences,
-                base_dir.as_deref(),
-                *fold,
-                &channels,
-            );
-            match &issues.sheet_numbering {
-                Some(numbering) => numbering.numbered_pages(copies),
-                None => copies,
-            }
-        }
-        None => sheets,
+    let input = signex_output::context::ContextInput {
+        project: owning_project.map(|project| signex_output::context::ProjectInput {
+            data: &project.data,
+            dir: project.dir(),
+            pages: &pages,
+        }),
+        loose_pages: loose,
+        sheets: &sheet_set.sheets,
+        root: sheet_set.root.as_deref(),
+        pages_outside_the_hierarchy: &sheet_set.pages_outside_the_hierarchy,
+        unreadable: &sheet_set.unreadable,
+        fold: sheet_set.fold,
+        current: active_path,
+        title_block: &active_engine.document().title_block,
+        // The clock and file times the computed tokens print, as kept in state.
+        document_facts: document_state.times.facts(),
+        templates,
     };
-
-    issues.live = placements::LiveOccurrences::new(page_occurrences, page_keying, channels);
-    let mut ctx = ExportContext {
-        sheets,
-        metadata,
-        netlist,
-        netlist_sheets,
-        netlist_placements,
-        current_sheet: Some(current_sheet),
+    let (ctx, issues) = signex_output::context::build(input);
+    log_scope_issues(&issues);
+    let causes = match sheet_set.root {
+        Some(_) => sheet_set.unreadable_causes,
+        None => Default::default(),
     };
-    // Every output prints references as the project's standard shows them.
-    ctx.show_references_for(owning_project.and_then(|p| p.data.designator_standard()));
-    Some((ctx, issues))
+    Some((ctx, ExportIssues::from_context(issues, causes)))
+}
+
+/// The Messages lines the scope builder leaves to the app, in the order it
+/// met them: the declared pages it skipped, the child references the graph
+/// refused, then a root that never assembled.
+fn log_scope_issues(issues: &signex_output::context::ContextIssues) {
+    for (name, path) in &issues.skipped_pages {
+        log::warn!(
+            "Print preview: skipping sheet {} ({}): not loadable",
+            name,
+            path.display()
+        );
+    }
+    for refusal in &issues.refused_references {
+        crate::app::project_sheets::log_refusal(refusal);
+    }
+    if let Some(root_path) = &issues.root_not_assembled {
+        // Bailing silently is what produced no `.net`, a PDF whose
+        // `NET_NAME()` resolved against nothing, and not one line in the
+        // Messages panel.
+        crate::diagnostics::log_warning(format!(
+            "Netlist: root sheet '{}' is not part of the assembled project, so no netlist \
+             was derived",
+            root_path.display()
+        ));
+    }
 }
 
 impl Signex {

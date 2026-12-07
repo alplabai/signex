@@ -7,24 +7,16 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use signex_i18n::{Translatable, ids};
-use signex_output::{PageRange, PdfLayer, PdfLayerVisibility};
-use signex_types::project::{BASE_VARIANT, is_base_variant};
+use signex_output::context::{UnknownVariant, printed_variant_name};
+use signex_output::{PageRange, PdfLayer, PdfLayerVisibility, parse_page_range};
 
-use super::page_list::parse_page_list;
 use crate::app::Signex;
 
 /// The page range `pages` names: `all`, `current`, or sheet numbers and
 /// ranges as the Pages box takes them (`1-2, 4`, mockup row 111).
 pub(crate) fn page_range_operand(pages: &str) -> Result<PageRange, Translatable> {
-    match pages.trim() {
-        "all" => Ok(PageRange::All),
-        "current" => Ok(PageRange::Current),
-        list => parse_page_list(list)
-            .map(PageRange::Specific)
-            .ok_or_else(|| {
-                Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_PAGES).arg("value", list)
-            }),
-    }
+    parse_page_range(pages)
+        .map_err(|list| Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_PAGES).arg("value", list))
 }
 
 /// The PDF layers `layers` names: `all`, or the ids (`PdfLayer::id`) of the
@@ -63,22 +55,12 @@ impl Signex {
         variant: Option<&str>,
     ) -> Result<String, Translatable> {
         let project = self.document_state.document_project(source);
-        let Some(name) = variant.map(str::trim) else {
-            return Ok(project
-                .map_or(BASE_VARIANT, |project| project.data.active_variant_name())
-                .to_string());
-        };
-        if is_base_variant(name) {
-            return Ok(BASE_VARIANT.to_string());
-        }
-        let defined = project.map_or(&[][..], |project| &project.data.variant_definitions[..]);
-        if defined.iter().any(|known| known == name) {
-            return Ok(name.to_string());
-        }
-        let mut names = vec![BASE_VARIANT.to_string()];
-        names.extend(defined.iter().cloned());
-        Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_VARIANT)
-            .arg("variants", names.join(", "))
-            .arg("value", name))
+        printed_variant_name(project.map(|project| &project.data), variant).map_err(
+            |UnknownVariant { asked, known }| {
+                Translatable::new(ids::PDF_PREVIEW_COMMAND_BAD_VARIANT)
+                    .arg("variants", known.join(", "))
+                    .arg("value", asked)
+            },
+        )
     }
 }

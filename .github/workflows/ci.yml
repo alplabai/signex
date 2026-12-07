@@ -593,6 +593,37 @@ jobs:
       - name: Doctests
         run: cargo test --workspace --doc
 
+      # signex-batch (#1304) end to end on the debug target the steps above
+      # built: ERC, BOM, PDF and netlist over a fixture project. The fixture
+      # has one ERC warning and no error, so `--fail-on error` must pass.
+      # SOURCE_DATE_EPOCH pins ${CurrentDate} and ${CurrentTime} (UTC), so two
+      # runs write the same files. Docs: docs/BATCH_CLI.md.
+      - name: Build signex-batch
+        run: cargo build --locked -p signex-batch
+
+      - name: Run signex-batch ERC, BOM, PDF and netlist
+        env:
+          SOURCE_DATE_EPOCH: "1767225600"
+        run: |
+          project=crates/signex-batch/tests/fixtures/flat/flat.snxprj
+          out="$RUNNER_TEMP/batch-out"
+          mkdir -p "$out"
+          batch=target/debug/signex-batch
+          "$batch" erc "$project" --fail-on error --format json --out "$out/erc.json"
+          "$batch" bom "$project" --out "$out/bom.csv"
+          "$batch" pdf "$project" --out "$out/schematic.pdf"
+          "$batch" netlist "$project" --out "$out/netlist.net"
+          ls -l "$out"
+
+      - name: Upload the batch outputs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: batch-cli-outputs
+          path: ${{ runner.temp }}/batch-out
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Upload pixel golden candidates
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5

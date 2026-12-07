@@ -1,16 +1,100 @@
-//! The comparison key behind [`super::scope::path_key_with`]: one string per
-//! file as the volume names it, so two spellings of a file compare equal.
+//! How a path is turned into a comparison key: which case rule and which
+//! separator rule apply (#694), and the key itself.
 //!
-//! Pure text, never the disk: the key runs on the UI thread.
+//! The two rules are independent facts. Whether `A` and `a` are one name is a
+//! property of the VOLUME (probed by the app, see its `volume_case`); whether
+//! `\` separates path components is a property of the HOST OS (a backslash is
+//! an ordinary filename character on macOS and Linux, even on a volume that
+//! folds case).
+//!
+//! Pure text, never the disk: the key runs on the UI thread. It lives here so
+//! the app and a headless reader key a project's sheets the same way.
 
 use std::path::Path;
 
-use super::CaseFold;
+/// The case and separator rules [`fold_key`] applies.
+///
+/// An injectable input rather than a `cfg!(windows)` read inside the key
+/// function, so every combination runs on every host, including the
+/// Linux-only `cargo test` CI job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CaseFold {
+    /// `A.snxsch` and `a.snxsch` are one file on this volume.
+    pub fold_case: bool,
+    /// `\` separates path components (the Windows host rule).
+    pub backslash_is_separator: bool,
+    /// `é` as one code point (NFC) and as `e` + a combining accent (NFD) are
+    /// one name on this volume (APFS). NTFS keeps them apart, so this is off
+    /// on a Windows host and on a volume that preserves case.
+    pub normalize_unicode: bool,
+}
+
+impl Default for CaseFold {
+    /// The host default, for a project whose volume is not probed yet.
+    fn default() -> Self {
+        Self::host_default()
+    }
+}
+
+impl CaseFold {
+    /// The Windows-host rules: case folded, `\` is a separator.
+    pub const FOLD: Self = Self {
+        fold_case: true,
+        backslash_is_separator: true,
+        normalize_unicode: false,
+    };
+    /// The POSIX-host rules on a case-sensitive volume: the path verbatim.
+    pub const PRESERVE: Self = Self {
+        fold_case: false,
+        backslash_is_separator: false,
+        normalize_unicode: false,
+    };
+
+    /// What the host family implies when the volume has not been probed (or
+    /// cannot be): `FOLD` on Windows, `PRESERVE`
+    /// elsewhere.
+    pub const fn host_default() -> Self {
+        Self::from_probe(cfg!(windows))
+    }
+
+    /// The rules for a volume whose probe answered `ignores_case`. Only the
+    /// case rule follows the probe; the separator rule stays host-derived.
+    /// Unicode normalisation is enabled on a macOS host only, where the
+    /// case-insensitive volume is APFS / HFS+ (both normalise); FAT / exFAT
+    /// volumes (Linux, or mounted on macOS) keep NFC and NFD apart, and the
+    /// probe cannot tell them from APFS, so the conservative answer is off.
+    pub const fn from_probe(ignores_case: bool) -> Self {
+        Self {
+            fold_case: ignores_case,
+            backslash_is_separator: cfg!(windows),
+            normalize_unicode: ignores_case && cfg!(target_os = "macos"),
+        }
+    }
+
+    /// Case folded, backslash an ordinary character: the APFS shape.
+    pub const fn case_only() -> Self {
+        Self {
+            fold_case: true,
+            backslash_is_separator: false,
+            normalize_unicode: false,
+        }
+    }
+
+    /// Case folded and Unicode-normalised, backslash ordinary: APFS as the
+    /// probe reports it on a macOS host.
+    pub const fn apfs() -> Self {
+        Self {
+            fold_case: true,
+            backslash_is_separator: false,
+            normalize_unicode: true,
+        }
+    }
+}
 
 /// `path` as a key under `fold`: Unicode-normalised (NFC) where the volume
 /// ignores the NFC / NFD difference, case-folded where it ignores case,
 /// separator-folded on a Windows host, with `.` and `a/..` resolved (#1149).
-pub(super) fn fold_key(path: &Path, fold: CaseFold) -> String {
+pub fn fold_key(path: &Path, fold: CaseFold) -> String {
     let mut key = path.to_string_lossy().into_owned();
     if fold.normalize_unicode {
         key = unicode_normalization::UnicodeNormalization::nfc(key.as_str()).collect();

@@ -131,6 +131,13 @@ crates/signex-app/src/app/handlers/pan_zoom_bench.rs
 #   on the baseline.
 crates/signex-cli/src/main.rs
 
+# what: the batch command line's entry point.
+# evidence: main.rs reads launch arguments and writes usage and errors to
+#   standard streams.
+# principle: launch arguments and standard streams are shell-own. The rest of
+#   signex-batch is the argument model and holds no IO.
+crates/signex-batch/src/main.rs
+
 # what: the library server.
 # evidence: its own Postgres database, TCP listener, environment configuration,
 #   API token file, and the clock, threads and ids of that service.

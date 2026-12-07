@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 pcb-geom = { path = "../pcb-geom" }
 signex-bom = { path = "../signex-bom" }
+# The ERC report's rows and waivers are built from a run's own findings and
+# the shared decisions of `report_facts` (#1304).
+signex-erc = { path = "../signex-erc" }
 # A differential pair drawn as a Tag names its half from the net it sits on
 # (#3397), as the canvas does.
 signex-net = { path = "../signex-net" }

@@ -8,66 +8,17 @@
 //! canvas. The PDF export reads the same table (`menu::export`). Rules:
 //! docs/PDF_EXPORT.md, "Cross references".
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use signex_net::{NetIndex, ProjectGraph, SheetKey, SheetNumbering};
-use signex_output::template::{FramePrimitive, zone_at};
-use signex_output::{CrossRefTarget, PortCrossRefs};
-use signex_types::schematic::{Point, SchematicSheet};
+use signex_output::template::FramePrimitive;
 
 use crate::app::Signex;
-use crate::app::sheet_templates::TemplateSet;
-
-/// The cross references of every page of `project`, keyed by the file each
-/// sheet was assembled from (`paths`) and numbered by `numbering`, the
-/// project numbering the export prints. A label whose net stays on its page
-/// is left out. A partner's zone is read on the frame of its sheet's
-/// template in `templates` (#3510).
-pub(crate) fn project_cross_refs(
-    project: &ProjectGraph<'_>,
-    paths: &HashMap<SheetKey, PathBuf>,
-    index: &NetIndex,
-    numbering: &SheetNumbering,
-    templates: &TemplateSet,
-) -> PortCrossRefs {
-    let mut out = PortCrossRefs::default();
-    for port in index.port_cross_refs(numbering) {
-        if port.partners.is_empty() {
-            continue;
-        }
-        let Some(path) = paths.get(&port.sheet) else {
-            continue;
-        };
-        let targets = port
-            .partners
-            .iter()
-            .map(|partner| CrossRefTarget {
-                page: partner.page,
-                zone: project
-                    .sheets
-                    .get(&partner.sheet)
-                    .and_then(|sheet| zone_of(sheet, templates, partner.at)),
-                x_mm: partner.at.x,
-                y_mm: partner.at.y,
-            })
-            .collect();
-        out.push(path, &port.occurrence, port.label, targets);
-    }
-    out
-}
-
-/// The frame zone `at` lies in on `sheet`, with the frame the canvas draws
-/// for it from its template; `None` when the sheet shows no zones.
-pub(crate) fn zone_of(
-    sheet: &SchematicSheet,
-    templates: &TemplateSet,
-    at: Point,
-) -> Option<String> {
-    let (width, height) = sheet.paper_mm();
-    let (frame, _) = templates.for_sheet(sheet).sheet_frame(&sheet.frame);
-    zone_at(width, height, &frame, at.x, at.y)
-}
+// The cross references of every page of a project, and the frame zone of a
+// point, shared with the export scope builder; a `TemplateSet` is the
+// templates they read the frames on (#3510).
+pub(crate) use signex_output::context::project_cross_refs;
+#[cfg(test)]
+pub(crate) use signex_output::context::zone_of;
 
 impl Signex {
     /// The cross-reference marks of the schematic at `path`, as frame text for
