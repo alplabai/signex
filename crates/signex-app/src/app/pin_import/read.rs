@@ -133,7 +133,7 @@ impl Signex {
             async move {
                 let path = dialog.pick_file().await?;
                 let read = path.clone();
-                let result = crate::app::path_op_jobs::run_blocking(move || read_pin_file(&read))
+                let result = crate::io_ports::worker::run_job(move || read_pin_file(&read))
                     .await
                     .map_err(PinReadError::Io)
                     .and_then(std::convert::identity);
