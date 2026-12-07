@@ -239,13 +239,45 @@ size an Export Job reads, and never written: the run keeps no history record.
   `signex_output::job::job_pdf_options`, so a scope with no sheet is refused
   with one message, `the project has no page to print`.
   A BOM has the options of the app job's BOM: the variant, no alternates, and
-  the parts the board leaves out are not applied yet (#3646).
+  the parts the project's board leaves out (`signex_output::bom::board_left_out`
+  over the saved board).
+- **Board outputs.** `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`
+  and `pick_and_place`, made by `signex_output::fab::build_files`, the writer
+  the app's job calls, from the board the project's `pcb_file` names (read
+  through the port, inside the project folder). The files start with the
+  output's `file`, are placed like any output (groups too), and an ODB++
+  output with `odb_folder` writes its tree below `<file>-odb/`. The
+  designator standard is the project's, a board with a panel is written whole,
+  and the Gerber settings are the output's. An output that lists parts
+  (`pick_and_place`, `ipc2581`, `odb`) is refused for a variant other than the
+  base one, with the app's words (`<output>: the board writer does not apply
+  variants yet, so it cannot write variant <name>`). A project with no board
+  refuses a board output (`<output>: the project <name> names no board`); a
+  board the project declares and cannot read (missing, outside the folder,
+  not a board) ends the run with exit 2 and `cannot read the board: ...`,
+  also when only a BOM needs it. What the writer leaves out (zones not
+  filled, parts without a designator, items skipped, ...) is a warning of the
+  run, `<output>: <note>`, in en-US as the app words it: the text is the one
+  `I18n::message` renders, with Fluent's bidi isolation marks (U+2068, U+2069)
+  around the arguments, which the app's job report carries too, so the
+  report's warnings are the same bytes on both sides. A board saved by a newer
+  Signex is written from as it reads, and standard error says so (`<board>
+  was saved by a newer Signex (<format>): its outputs are made from what this
+  build reads, and may lack what it does not know`). `step` and `assembly_pdf`
+  are not written: they need the app's 3D and print code.
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
-  the `erc` subcommand's run) and the BOM checks of the BOM outputs, read by
-  `validate_decision` as a run that cannot ask: `ask` stops. A stopped run
-  prints `stopped at validate: ...` on standard error, exits 1 and writes
-  nothing. DRC never runs: the app runs it only for a board output, which this
-  run refuses.
+  the `erc` subcommand's run), DRC when the run makes a board output (as the
+  app does) and the BOM checks of the BOM outputs, read by `validate_decision`
+  as a run that cannot ask: `ask` stops. A stopped run prints `stopped at
+  validate: ...` on standard error, exits 1 and writes nothing. The DRC is the
+  hermetic run of `signex_drc_dsl::hermetic`: the project's stored rules, else
+  the built-in defaults (never this machine's), the project's net classes, the
+  board's own waivers, no part bodies. A DRC rule that measures part bodies (a
+  component height or a body clearance) cannot be run without the 3D models,
+  so it refuses the run, exit 1, nothing written, naming each rule: `DRC rule
+  '<name>' measures part bodies; signex-batch does not read 3D models yet, and
+  a follow-up will add it`. A DRC that cannot start is the app's
+  `DRC: the check could not run: ...` error.
 - **Package.** The files go into the job's folder (the profile's `folder`
   when it has one), or `--out DIR`, below the project folder; into a release
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)
@@ -261,7 +293,10 @@ What it refuses, with nothing written:
 
 | Refused | Exit | Why |
 |---|---|---|
-| An enabled output of kind `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`, `step` or `assembly_pdf`, and so a profile whose Validate would run DRC | 1 | `output 'Gerbers' (gerber) is not written by signex-batch yet (#3646)`: these need the board. |
+| An enabled output of kind `step` or `assembly_pdf` | 1 | `output 'Model' (step) is not written by signex-batch yet: it needs the app's 3D and print code`. |
+| A DRC rule that measures part bodies, in a run whose Validate runs DRC | 1 | `DRC rule 'tall' measures part bodies; signex-batch does not read 3D models yet, and a follow-up will add it`. |
+| A board output of a project with no board, or a part-listing board output for a variant other than the base one | 1 | The app's refusals, naming the output. |
+| A board the project declares and cannot hand over | 2 | `cannot read the board: ...`. |
 | A profile with `clear_folder` | 2 | `clear_folder needs the app's written-list`: the run deletes nothing. |
 | A target folder that already holds files | 2 | It writes only into an empty or new folder, and never replaces a file or a zip. |
 | A target outside the project folder, through a link or not; the project file or a sheet as `--out`; a folder of the project's own content (a dot folder, `assets`, `notebook`, `library`, `libraries`, `reuse-blocks`, below one too) | 2 | The rules of the app's Package (#3247). |
@@ -314,8 +349,10 @@ times.
   subcommand fills alternates from the project's own alternates; `outjob`'s BOM
   has none, as the app's job BOM has none.
 - **BOM board exclusions.** A part the board leaves out of the BOM (for
-  example a mechanical footprint) is known only while the board is open in the
-  app, so every part stays in.
+  example a mechanical footprint) is read from the board file the project
+  declares, as the app reads it from the open board. The app leaves every part
+  in when the board is not open; `outjob` ends with exit 2 when the declared
+  board cannot be read.
 - **ERC rules.** The project's stored rules, else the built-in defaults, never
   this machine's preferences (see `erc` above).
 - **PDF.** The default theme, 300 DPI, no remembered page setup, watermark or
@@ -328,10 +365,12 @@ times.
   parts read as missing bodies.
 - **Case folding.** The project's volume is not probed for case rules; the
   host's default applies, as the app does until its probe answers.
-- **Outjobs.** `outjob` runs the schematic outputs of an Export Job; the
-  board outputs and a Validate that runs DRC are refused (#3646), and
-  `clear_folder` is refused. It writes only into an empty or new folder, and
-  its release folder date is UTC (see `outjob` above).
+- **Outjobs.** `outjob` runs the schematic and board outputs of an Export Job
+  from the saved board file, where the app uses the board as it is in memory;
+  the STEP model and the assembly PDF are refused, a DRC rule that measures
+  part bodies is refused, and `clear_folder` is refused. It writes only into
+  an empty or new folder, and its release folder date is UTC (see `outjob`
+  above).
 - **Declared pages.** A declared page or `schematic_root` that is an absolute
   path or leaves the project folder (`../x.snxsch`) is not read, as a child
   sheet reference that escapes the folder is not (#3638). A refused root ends
@@ -362,8 +401,8 @@ is given the command line's inputs, so the comparison covers the shared code:
   lifecycle books and the names, are equal; a fixture that declares no library
   has blank columns on both sides. The command line has no column choice, so
   the price and lifecycle cells are compared by writing both sides' books
-  through the one writer with those columns shown. Parts a board leaves out
-  come from the open board, which the fixtures do not have.
+  through the one writer with those columns shown. The fixtures declare no
+  board, so no part is left out by one.
 - **PDF.** The default theme's palette, "Cross out not-fitted parts" on, and
   Medium quality (300 dpi), as the Export button sets it.
 - **Netlist listing.** The app writes `.net` only, so the listing is compared

@@ -26,15 +26,17 @@ blank. The netlist has no variants, so netlist refuses --variant.
 
 outjob runs the Export Job <job.snxout>, which must be in the project's folder,
 as the app's Run does with nobody to ask: its default profile, its variant, its
-Validate (ERC and the BOM checks) and its Package. It writes the schematic
-outputs (schematic_pdf, schematic_png, bom, netlist) into an empty or new
+Validate (ERC, DRC for a board output, and the BOM checks) and its Package. It
+writes the schematic outputs (schematic_pdf, schematic_png, bom, netlist) and
+the board outputs (gerber, nc_drill, test_points, ipc2581, odb, pick_and_place,
+from the project's saved board) into an empty or new
 folder inside the project: the job's own folder, or DIR. The release folder, the
 group folders and the zip of the profile are made; the folder a release run
 writes is the first free `<name>`, `<name>-2`, ... `<name>-99`. Nothing is
 deleted, the job file is never written and its history is not kept. A job that
-asks for a kind it does not write (gerber, nc_drill, test_points, ipc2581, odb,
-pick_and_place, step, assembly_pdf, so also a profile whose Validate needs DRC)
-is refused by name with nothing written (exit 1; #3646). A profile with
+asks for a kind it does not write (step, assembly_pdf), or has a DRC rule that
+measures part bodies, is refused by name with nothing written (exit 1). A
+profile with
 clear_folder is refused (exit 2): it needs the app's written-list. A Validate
 that asks (on_errors or on_warnings = ask) stops. --format json prints the same
 report the app answers `run_output_job` with.

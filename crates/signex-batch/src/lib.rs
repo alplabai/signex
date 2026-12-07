@@ -1,7 +1,8 @@
 //! `signex-batch`: the headless batch exports for CI (#1304).
 //!
 //! `erc`, `bom`, `pdf` and `netlist` run on a project folder with no window,
-//! and `outjob` runs an Export Job's schematic outputs (#3636).
+//! and `outjob` runs an Export Job's schematic and board outputs (#3636,
+//! #3646).
 //! The crate never links the GUI app (no iced, wgpu or preferences); the
 //! bodies call the domain crates directly. It is not the #1923 command
 //! runner: that is `signex-cli`, which drives the app.
@@ -13,8 +14,6 @@
 //! file-system adapter (ADR-0006).
 
 mod args;
-// Read by the Export Job's board outputs once they are wired in.
-#[allow(dead_code)]
 mod board;
 mod bom;
 mod clock;

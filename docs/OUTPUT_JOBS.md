@@ -292,12 +292,20 @@ text|json]` runs a job with no app and no window, for a build pipeline
 decision and the same Package name rules, so a run writes the files the app
 writes for the same project and job.
 
-- **Kinds it writes**: `schematic_pdf`, `schematic_png`, `bom` and `netlist`.
-  Validate is ERC and the BOM checks.
-- **Kinds it refuses, by name, before anything is written**: every board kind
-  (`gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`,
-  `step`, `assembly_pdf`), and so a Validate that would run DRC. They need the
-  board, which the command line does not open yet (#3646).
+- **Kinds it writes**: `schematic_pdf`, `schematic_png`, `bom`, `netlist`
+  and the board kinds `gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`
+  and `pick_and_place`, made from the project's saved board by the writer the
+  app's job calls. Validate is ERC, DRC when the run makes a board output
+  (the project's stored rules, else the built-in defaults) and the BOM
+  checks.
+- **Kinds it refuses, by name, before anything is written**: `step` and
+  `assembly_pdf`, which need the app's 3D and print code. A DRC rule that
+  measures part bodies refuses a run whose Validate runs DRC, naming the rule:
+  the command line reads no 3D models. A part-listing board output is refused
+  for a variant other than the base one, as in the app; a board output of a
+  project with no board is refused naming the output.
+- **A board saved by a newer Signex** is written from as it reads, and
+  standard error says so.
 - **`clear_folder` is refused** (exit 2): Clear needs the app's list of files
   earlier runs wrote, which a command line run has no copy of, so it deletes
   nothing.
@@ -315,9 +323,8 @@ writes for the same project and job.
   partly written: the files are listed on standard error, and `--format json`
   adds `stopped` (`at` and `reason`) to the report (BATCH_CLI.md, "A write that
   stops part way").
-- **BOM**: the app job's options: the variant and no alternates. Parts the
-  board leaves out are not applied yet (#3646), as the command line does not
-  read the board.
+- **BOM**: the app job's options: the variant, the parts the project's board
+  leaves out (read from the saved board), and no alternates.
 - **Dates**: the release folder's date and the zip are as in the app, except
   that the date is UTC (the app reads the host clock); `SOURCE_DATE_EPOCH`
   pins it.
@@ -388,7 +395,7 @@ printf '%s\n' '{"id":"open_document","args":{"path":"dcdc-buck.snxsch"}}' \
 It runs `--headless`: the agent channel of a running Signex takes no file
 path, so a command that names the job by `path` runs without a window.
 
-`signex-batch outjob` runs the job's schematic outputs with no app at all and
+`signex-batch outjob` runs the job's schematic and board outputs with no app at all and
 prints the same report; see "Automation / command line" above.
 
 A page larger than 4096 pixels a side at the asked resolution is drawn at a

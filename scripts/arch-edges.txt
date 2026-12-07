@@ -36,6 +36,8 @@ signex-bake -> signex-expr
 signex-bake -> signex-library
 signex-bake -> signex-sketch
 signex-bake -> signex-types
+signex-batch -> signex-drc  # Validate's DRC report and the run's body models (#3646)
+signex-batch -> signex-drc-dsl  # the DRC run the app shares: rule layers, compile, run, body rules (#3646)
 signex-batch -> signex-erc
 signex-batch -> signex-erc-dsl
 signex-batch -> signex-i18n

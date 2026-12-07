@@ -6640,6 +6640,8 @@ version = "26.11.1"
 dependencies = [
  "chrono",
  "serde_json",
+ "signex-drc",
+ "signex-drc-dsl",
  "signex-erc",
  "signex-erc-dsl",
  "signex-i18n",
