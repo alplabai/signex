@@ -228,8 +228,10 @@ fn body_models_keys_each_model_by_its_source_and_notes_each_failure() {
             height_mm: 3.0,
         })
     );
-    assert_eq!(
-        unread,
-        ["DRC: the 3D model of lib:U1 could not be read (bad file); its stored height is used"]
-    );
+    // The catalog message with its two arguments; its en-US text is pinned
+    // where it is rendered (signex-batch `board_tests.rs`).
+    let note = Translatable::new(ids::DRC_MODEL_UNREAD)
+        .arg("source", "lib:U1")
+        .arg("why", "bad file");
+    assert_eq!(unread, [note]);
 }

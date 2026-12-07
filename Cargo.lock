@@ -6885,6 +6885,7 @@ dependencies = [
  "signex-3d-model-importer",
  "signex-bom",
  "signex-drc",
+ "signex-i18n-ids",
  "signex-library",
  "signex-sketch",
  "signex-types",

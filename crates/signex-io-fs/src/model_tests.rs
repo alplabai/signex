@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::footprint_model::{FootprintModel, body_models};
+use signex_library::footprint_model::{FootprintModel, body_models, unread_model_note};
 use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
@@ -53,12 +53,9 @@ fn a_footprint_the_library_does_not_hold_is_a_failure_and_its_note() {
     assert_eq!(read.failures.len(), 1, "{:?}", read.failures);
     let (models, notes) = body_models(&read);
     assert!(models.is_empty());
-    let prefix = format!("DRC: the 3D model of {missing} could not be read (");
-    assert!(notes[0].starts_with(&prefix), "{notes:?}");
-    assert!(
-        notes[0].ends_with("); its stored height is used"),
-        "{notes:?}"
-    );
+    let (source, why) = &read.failures[0];
+    assert_eq!(source, &missing.to_string());
+    assert_eq!(notes, [unread_model_note(source, why)]);
 }
 
 /// A library that lives on a library server is not opened as a local copy:

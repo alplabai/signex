@@ -17,6 +17,7 @@ use signex_3d_model_importer::vrml::VrmlMesh;
 #[cfg(feature = "local-git")]
 use signex_3d_model_importer::{step, vrml};
 use signex_drc::{BodyModel, BodyModels};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -119,7 +120,7 @@ pub fn board_body_models(
     board: &PcbBoard,
     has_libraries: bool,
     read: impl FnOnce(&[FootprintSourceRef]) -> ModelsRead,
-) -> (BodyModels, Vec<String>) {
+) -> (BodyModels, Vec<Translatable>) {
     if !has_libraries {
         return (BodyModels::new(), Vec::new());
     }
@@ -137,7 +138,7 @@ pub fn board_body_models(
 /// note per model that could not be ([`unread_model_note`]), whose part is
 /// then measured by its stored height. The app and `signex-batch` both
 /// build their bodies here (#3663).
-pub fn body_models(read: &ModelsRead) -> (BodyModels, Vec<String>) {
+pub fn body_models(read: &ModelsRead) -> (BodyModels, Vec<Translatable>) {
     let models = read
         .models
         .iter()
@@ -152,9 +153,14 @@ pub fn body_models(read: &ModelsRead) -> (BodyModels, Vec<String>) {
 }
 
 /// The note a DRC run gives for the model of `source` it could not read
-/// (`why`): that part's stored height is used instead.
-pub fn unread_model_note(source: &str, why: &str) -> String {
-    format!("DRC: the 3D model of {source} could not be read ({why}); its stored height is used")
+/// (`why`): that part's stored height is used instead. A catalog message
+/// (`drc-model-unread`) with its arguments; the app and `signex-batch` each
+/// render it in en-US with `render_en_us`, so the text is the same bytes on
+/// both sides and has no bidi isolation marks.
+pub fn unread_model_note(source: &str, why: &str) -> Translatable {
+    Translatable::new(ids::DRC_MODEL_UNREAD)
+        .arg("source", source)
+        .arg("why", why)
 }
 
 /// A model as the 3D view reads it, as DRC measures it.

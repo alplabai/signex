@@ -390,11 +390,14 @@ fn a_body_rule_finds_nothing_when_the_model_is_within_the_limit() {
     assert!(!files_of(&report).is_empty());
 }
 
-/// A model that cannot be read is the app's note, worded once for both
-/// (`footprint_model::unread_model_note`), and the part's stored height is
-/// measured instead.
+/// A model that cannot be read is the app's note, one catalog message for
+/// both (`footprint_model::unread_model_note`, `drc-model-unread`), and the
+/// part's stored height is measured instead. Its en-US text is the one the
+/// app wrote before the note had an id, with no bidi isolation marks.
 #[test]
 fn a_model_that_cannot_be_read_is_noted_and_the_stored_height_is_measured() {
+    use signex_i18n::RenderTranslatable;
+
     let files = body_run(true, 7.0, Err("the file is not there".to_string()));
 
     let outcome = run_p(&files);
@@ -404,7 +407,8 @@ fn a_model_that_cannot_be_read_is_noted_and_the_stored_height_is_measured() {
     let note = signex_library::footprint_model::unread_model_note(
         &body_source().to_string(),
         "the file is not there",
-    );
+    )
+    .render_en_us();
     assert_eq!(
         note,
         format!(

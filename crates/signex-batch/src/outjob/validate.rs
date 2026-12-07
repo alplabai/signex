@@ -18,6 +18,7 @@ use signex_drc::BodyModels;
 use signex_drc_dsl::hermetic::{
     Layers, compile_rules, drc_layers, hermetic_rule_set, run_reading_bodies,
 };
+use signex_i18n::RenderTranslatable;
 use signex_library::footprint_model::board_body_models;
 use signex_types::check::CheckReport;
 use signex_types::output_job::ValidateOutcome;
@@ -129,6 +130,11 @@ fn part_bodies(
     let (models, unread) = board_body_models(board, !libraries.is_empty(), |sources| {
         files.read_footprint_models(sources, &libraries)
     });
+    // Rendered in en-US as the app renders it, so both say the same bytes.
+    let unread: Vec<String> = unread
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
     notes.extend(unread.iter().cloned());
     (models, unread)
 }

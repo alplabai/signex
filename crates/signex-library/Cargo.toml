@@ -36,6 +36,11 @@ signex-3d-model-importer = { workspace = true }
 # body_models`), built here once for the app and signex-batch (#3663).
 signex-drc = { workspace = true }
 
+# The note of a 3D model a DRC run could not read, as a message id with its
+# arguments (`footprint_model::unread_model_note`); the app and signex-batch
+# each render it (#3663).
+signex-i18n-ids = { workspace = true }
+
 # Optional 2D parametric sketch field on Footprint (v0.13+).
 signex-sketch = { workspace = true }
 

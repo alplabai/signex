@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_drc::BodyModels;
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_library::footprint_model::{self, LibraryRoot, ModelsRead, read_footprint_models};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
@@ -216,9 +216,16 @@ fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
 /// that could not be read (that part's stored height is used). Nothing is
 /// read when no library is given. Blocking IO. Built by
 /// `footprint_model::board_body_models`, as `signex-batch` builds its own
-/// (#3663).
+/// (#3663); each line is its catalog note rendered in en-US, as the batch
+/// renders it.
 pub(crate) fn body_models(board: &PcbBoard, libraries: &DrcLibraries) -> (BodyModels, Vec<String>) {
-    footprint_model::board_body_models(board, !libraries.is_empty(), |sources| {
-        libraries.read(sources)
-    })
+    let (models, unread) =
+        footprint_model::board_body_models(board, !libraries.is_empty(), |sources| {
+            libraries.read(sources)
+        });
+    let lines = unread
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
+    (models, lines)
 }
