@@ -30,6 +30,9 @@ struct Edge {
     envelope: AABB<[i128; 2]>,
 }
 
+/// The nearest pair of edges found so far for each pair of fills.
+type NearestEdges<'a> = BTreeMap<(usize, usize), (Separation, (&'a Edge, &'a Edge))>;
+
 impl Edge {
     fn shape(&self) -> Shape {
         Shape::Capsule {
@@ -196,7 +199,7 @@ impl FillIndex {
         let paired: Vec<bool> = (0..count)
             .map(|a| (0..count).any(|b| takes(a.min(b), a.max(b))))
             .collect();
-        let mut nearest: BTreeMap<(usize, usize), (Separation, (&Edge, &Edge))> = BTreeMap::new();
+        let mut nearest = NearestEdges::new();
         for edge in self.edges.iter().filter(|e| paired[e.of.fill]) {
             let query = envelope_of(&RectNm::new(edge.a, edge.b).inflate(reach));
             for other in self.edges.locate_in_envelope_intersecting(&query) {
