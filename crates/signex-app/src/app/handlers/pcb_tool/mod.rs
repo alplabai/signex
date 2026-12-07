@@ -82,6 +82,8 @@ mod frame_text_tests;
 #[cfg(test)]
 mod free_dimension_kinds_tests;
 #[cfg(test)]
+mod free_dimension_pads_tests;
+#[cfg(test)]
 mod free_tests;
 #[cfg(test)]
 mod graphic_copper_tests;

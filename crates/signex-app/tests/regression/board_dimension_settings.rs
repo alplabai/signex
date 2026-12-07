@@ -16,7 +16,7 @@ use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::{ArrowStyle, BoardFont, DimensionTextPosition};
 use uuid::Uuid;
 
@@ -29,7 +29,7 @@ fn board() -> PcbBoard {
         "setup": {"grid_size": 1.0, "trace_width": 0.3}
     }))
     .unwrap();
-    board.free.dimensions.push(LinearDimension::new(
+    board.free.dimensions.push(BoardDimension::new(
         DIM,
         Point::new(30.0, 10.0),
         Point::new(40.0, 10.0),
@@ -108,7 +108,7 @@ fn picked(f: &mut Fixture) -> PrimitiveTarget {
 }
 
 /// `run` is one undo step: one undo restores the board, redo replays it.
-fn assert_one_step(f: &mut Fixture, run: impl FnOnce(&mut Fixture)) -> LinearDimension {
+fn assert_one_step(f: &mut Fixture, run: impl FnOnce(&mut Fixture)) -> BoardDimension {
     let before = snapshot(f);
     run(f);
     let after = snapshot(f);

@@ -12,7 +12,7 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::mm_per;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::schematic::Point;
 use uuid::Uuid;
@@ -85,7 +85,7 @@ fn headline(look: Look<'_>, f: &DimensionFacts) -> Option<String> {
             _ => return None,
         };
         let mut measured =
-            LinearDimension::new(Uuid::nil(), Point::new(x0, y0), Point::new(x1, y1), 0.0);
+            BoardDimension::new(Uuid::nil(), Point::new(x0, y0), Point::new(x1, y1), 0.0);
         measured.set_kind(kind);
         let mils = measured.value_mm() / mm_per(Unit::Mil);
         let number = format!("{mark}{:.*}", usize::from(f.precision?), mils);

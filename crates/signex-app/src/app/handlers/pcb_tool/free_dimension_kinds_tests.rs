@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_value::DimensionValue;
 use uuid::Uuid;
@@ -57,7 +57,7 @@ fn armed(dir: &Path, kind: DimensionKind) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn placed(app: &Signex, path: &Path) -> Vec<LinearDimension> {
+fn placed(app: &Signex, path: &Path) -> Vec<BoardDimension> {
     board_of(app, path).free.dimensions.clone()
 }
 

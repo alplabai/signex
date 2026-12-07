@@ -13,7 +13,7 @@ use crate::pcb::PcbSnapshot;
 const DIMENSIONS: PcbLayer = PcbLayer::Technical(TechnicalLayer::Dimensions);
 
 /// A board holding `dimension` alone.
-fn drawn(dimension: LinearDimension) -> PcbSnapshot {
+fn drawn(dimension: BoardDimension) -> PcbSnapshot {
     let mut board: PcbBoard =
         serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(1) })).unwrap();
     board.free.dimensions.push(dimension);
@@ -21,8 +21,8 @@ fn drawn(dimension: LinearDimension) -> PcbSnapshot {
 }
 
 /// A dimension of `kind` from `start` to `end`, standing `offset` off.
-fn of_kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> LinearDimension {
-    let mut d = LinearDimension::new(Uuid::from_u128(2), start, end, offset);
+fn of_kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> BoardDimension {
+    let mut d = BoardDimension::new(Uuid::from_u128(2), start, end, offset);
     d.set_kind(kind);
     d
 }

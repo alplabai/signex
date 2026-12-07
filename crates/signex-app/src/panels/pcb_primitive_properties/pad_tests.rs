@@ -8,7 +8,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use uuid::Uuid;
 
-use super::{layer_value, paste, properties, solder};
+use super::{layer_value, pad_stack, paste, properties, solder};
 use crate::app::Signex;
 use crate::layout_probe::{draw_pixels, find, lay_out_inputs, lay_out_texts, messages_on_click};
 use crate::panels::PanelContext;
@@ -197,7 +197,43 @@ fn pad(has_hole: bool) -> PadFacts {
         // below read this; `placed_pad` makes them editable.
         paste_mask: rule_mask(false),
         solder_mask: rule_mask(false),
+        side: None,
     }
+}
+
+/// #3618 (mockup row 96b): a through-hole pad with its L3 ring removed
+/// names it under the side view in Pad Stack; a surface pad has no side
+/// view and no caption.
+#[test]
+fn a_through_hole_pads_stack_names_its_removed_ring() {
+    use signex_types::pcb_layer::InnerCopper;
+    let ctx = context();
+    let inner = |n| CopperLayer::Inner(InnerCopper::new(n).unwrap());
+    let mut th = pad(true);
+    th.side = Some(super::super::SideViewFacts {
+        copper: vec![
+            (CopperLayer::Top, 0.079),
+            (inner(1), 1.4),
+            (inner(2), 0.079),
+            (CopperLayer::Bottom, 0.0),
+        ],
+        span: (0, 3),
+        bare_rows: vec![2],
+        depth_mm: 1.6,
+        is_micro: false,
+    });
+    let texts = |f: &PadFacts| -> Vec<String> {
+        let section = pad_stack(Look::of(&ctx), f).expect("the pad stack");
+        lay_out_texts(section, Size::new(300.0, 2000.0))
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect()
+    };
+    let caption = "1 ring removed (L3). Restore it with Tools ▸ Restore Pad Shapes.";
+    let shown = texts(&th);
+    assert!(shown.iter().any(|t| t == caption), "{shown:?}");
+    let shown = texts(&pad(false));
+    assert!(!shown.iter().any(|t| t.contains("removed")), "{shown:?}");
 }
 
 /// A mask that follows a rule of no expansion.

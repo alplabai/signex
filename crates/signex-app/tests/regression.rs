@@ -245,6 +245,10 @@ mod board_dimension_kinds;
 // dimensions placed, following what they measure, saved and read back.
 #[path = "regression/board_dimension_kinds_2906.rs"]
 mod board_dimension_kinds_2906;
+// #3611: diameter and radial dimensions on a pad's rim and drill, following
+// the footprint, saved and read back.
+#[path = "regression/board_dimension_pads_3611.rs"]
+mod board_dimension_pads_3611;
 // #1312 PR 2: Back Annotate.
 #[path = "regression/back_annotate.rs"]
 mod back_annotate;

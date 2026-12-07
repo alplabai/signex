@@ -7,7 +7,7 @@ use super::tests::empty_board;
 use super::*;
 use crate::format_version::FormatVersion;
 use crate::pcb::Point;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionDefaults, DimensionStyle, DimensionTextPosition, DimensionUnits,
 };
@@ -26,8 +26,8 @@ const OLD_KEYS: [&str; 10] = [
     "precision",
 ];
 
-fn dimension() -> LinearDimension {
-    LinearDimension::new(
+fn dimension() -> BoardDimension {
+    BoardDimension::new(
         Uuid::from_u128(21),
         Point::new(0.0, 0.0),
         Point::new(20.0, 0.0),
@@ -35,7 +35,7 @@ fn dimension() -> LinearDimension {
     )
 }
 
-fn saved(d: LinearDimension) -> String {
+fn saved(d: BoardDimension) -> String {
     let mut board = empty_board();
     board.free.dimensions.push(d);
     SnxPcb::new(board).write_string().expect("writes")
@@ -180,14 +180,14 @@ fn token_of(text: &str) -> &str {
 }
 
 /// A dimension whose arrows are filled: a look key is written.
-fn styled() -> LinearDimension {
+fn styled() -> BoardDimension {
     let mut d = plain(21);
     d.style.arrow_style = ArrowStyle::Filled;
     d
 }
 
 /// A dimension with the look of its own text height: no look key.
-fn plain(n: u128) -> LinearDimension {
+fn plain(n: u128) -> BoardDimension {
     let mut d = dimension();
     d.uuid = Uuid::from_u128(n);
     d.text_height = 2.0;
@@ -268,7 +268,7 @@ fn a_dimension_look_opens_read_only_in_a_build_that_knows_only_1_10() {
 #[test]
 fn a_dimension_with_the_defaults_uses_no_style() {
     for offset in [2.5, -2.5] {
-        let new = LinearDimension::new(
+        let new = BoardDimension::new(
             Uuid::from_u128(21),
             Point::new(0.0, 0.0),
             Point::new(20.0, 0.0),

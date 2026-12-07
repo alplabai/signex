@@ -591,7 +591,7 @@ fn a_pads_outer_token_from_a_file_is_stale() {
 #[test]
 fn an_unknown_kind_dimension_is_refused_and_a_paste_leaves_it_out() {
     let mut engine = BoardEngine::new(board(), 1);
-    let mut dimension = signex_types::pcb_dimension::LinearDimension::new(
+    let mut dimension = signex_types::pcb_dimension::BoardDimension::new(
         id(97),
         signex_types::pcb::Point::new(0.0, 20.0),
         signex_types::pcb::Point::new(10.0, 20.0),

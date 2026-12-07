@@ -1,8 +1,11 @@
 //! Release timings for #3499 and #2906 on a large four-layer board: the
 //! live ring restore and the dimension refit every edit runs, and the
-//! Remove Unused Pad Shapes preview one dialog option click recomputes.
-//! Measurements only: each prints min, median and max in ms and a verdict
-//! against the 16 ms frame budget, and asserts nothing about time. Run
+//! Remove Unused Pad Shapes preview one dialog option click recomputes;
+//! for #3611, the circle pick one Radial or Diameter hover runs and the
+//! refit of dimensions on a moved part's pads, with many pad dimensions and
+//! dangling ones on the board. Measurements only: each
+//! prints min, median and max in ms and a verdict against its budget (the
+//! 16 ms frame; 2 ms for a hover pick), and asserts nothing about time. Run
 //! with `cargo test --release -p signex-engine perf_ -- --ignored
 //! --nocapture`.
 
@@ -13,8 +16,8 @@ use serde_json::json;
 use signex_types::corner::CornerRule;
 use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
-use signex_types::pcb_dimension::LinearDimension;
-use signex_types::pcb_dimension_kind::DimensionKind;
+use signex_types::pcb_dimension::BoardDimension;
+use signex_types::pcb_dimension_kind::{DimensionKind, MeasuredCircle};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
 
@@ -22,15 +25,20 @@ use super::board_tools::{
     PadShapeCount, PadShapeScope, remove_unused_pad_shapes, restore_pad_shapes,
     unused_pad_shapes_preview,
 };
-use super::dimension_refit::circle_by_id;
-use super::draw::{new_angular_dimension, new_arc, new_kind_dimension, new_listed_dimension};
+use super::dimension_refit::{circle_by_id, circle_near};
+use super::draw::{
+    RADIAL_PICK_REACH_MM, new_angular_dimension, new_arc, new_circle_dimension, new_kind_dimension,
+    new_listed_dimension, place_item,
+};
 use super::item_move::move_items;
 use super::placement::move_vias;
-use super::{BoardCommand, BoardEngine, BoardItemId};
+use super::{BoardCommand, BoardEngine, BoardItem, BoardItemId};
 
 const WARMUPS: usize = 3;
 const RUNS: usize = 20;
 const BUDGET_MS: f64 = 16.0;
+/// A hover's circle pick (#3611): a small part of a frame.
+const HOVER_BUDGET_MS: f64 = 2.0;
 
 /// 50 x 30 vias on a 4 mm grid: 1 500.
 const COLUMNS: u128 = 50;
@@ -192,8 +200,8 @@ fn add_parts(board: &mut PcbBoard) {
 /// leaders on vias, 20 baselines measuring the first 20 leaders' vias, 20
 /// free datum dimensions.
 fn add_dimensions(board: &mut PcbBoard) {
-    let mut dims: Vec<LinearDimension> = Vec::new();
-    let next = |dims: &[LinearDimension]| id(DIMENSION + dims.len() as u128);
+    let mut dims: Vec<BoardDimension> = Vec::new();
+    let next = |dims: &[BoardDimension]| id(DIMENSION + dims.len() as u128);
     for i in 0..40u128 {
         let at = via_at(36 * i);
         let through = p(at.x + 2.0, at.y - 1.5);
@@ -212,7 +220,7 @@ fn add_dimensions(board: &mut PcbBoard) {
         } else {
             DimensionKind::Diameter
         };
-        let mut d = LinearDimension::on_circle(kind, next(&dims), &circle, p(x + 3.0, -17.0));
+        let mut d = BoardDimension::on_circle(kind, next(&dims), &circle, p(x + 3.0, -17.0));
         d.layer = signex_types::format::pcb_layer_token(overlay());
         dims.push(d);
     }
@@ -299,17 +307,23 @@ fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1_000.0
 }
 
-/// Min, median and max of `samples` with the verdict on the median.
+/// Min, median and max of `samples` with the verdict on the median against
+/// the frame budget.
 fn report(label: &str, samples: &mut [Duration]) {
+    report_against(label, samples, BUDGET_MS);
+}
+
+/// [`report`] against `budget_ms`.
+fn report_against(label: &str, samples: &mut [Duration], budget_ms: f64) {
     samples.sort();
     let (min, median, max) = (
         ms(samples[0]),
         ms(samples[samples.len() / 2]),
         ms(samples[samples.len() - 1]),
     );
-    let verdict = if median < BUDGET_MS { "OK" } else { "OVER" };
+    let verdict = if median < budget_ms { "OK" } else { "OVER" };
     println!(
-        "{label}: min {min:.3} ms, median {median:.3} ms, max {max:.3} ms over {} runs; BUDGET 16ms: {verdict} (median)",
+        "{label}: min {min:.3} ms, median {median:.3} ms, max {max:.3} ms over {} runs; BUDGET {budget_ms}ms: {verdict} (median)",
         samples.len()
     );
 }
@@ -462,4 +476,135 @@ fn perf_unused_pad_shapes_preview_large_board() {
             .map(|edit| total(&edit.report.pad_shapes))
             .unwrap_or_default()
     });
+}
+
+/// Where the first part's GND pad (J0, pad 1, 1.6 mm, drill 0.8) sits: a
+/// click 0.1 mm off its rim, and one 0.05 mm off its drill edge.
+const RIM_CLICK: (f64, f64) = (0.9, 130.0);
+const HOLE_CLICK: (f64, f64) = (0.45, 130.0);
+
+/// (d) One Radial or Diameter hover near a pad (#3611): `circle_near` over
+/// the whole board, every free arc, drawing, pad rim and drill hole.
+#[test]
+#[ignore = "timing: run in release"]
+fn perf_circle_pick_hover_near_a_pad_large_board() {
+    let engine = large_engine();
+    let board = engine.board();
+    let at = p(RIM_CLICK.0, RIM_CLICK.1);
+    let mut samples = Vec::with_capacity(RUNS);
+    for run in 0..WARMUPS + RUNS {
+        let start = Instant::now();
+        let circle = circle_near(board, at, RADIAL_PICK_REACH_MM);
+        let took = start.elapsed();
+        if run == 0 {
+            let picked = circle.map(|c| (c.uuid == id(PAD), c.radius));
+            println!("(d) hover pick: (the pad's rim, radius) {picked:?}");
+        }
+        if run >= WARMUPS {
+            samples.push(took);
+        }
+    }
+    report_against(
+        "(d) circle pick, one hover near a pad",
+        &mut samples,
+        HOVER_BUDGET_MS,
+    );
+}
+
+/// (e) The part J0, whose GND pad a diameter (its rim) and a radial (its
+/// drill) measure, moved: both follow it in the same step.
+#[test]
+#[ignore = "timing: run in release"]
+fn perf_dimension_refit_part_move_large_board() {
+    let mut engine = large_engine();
+    let dimensions = [
+        (DimensionKind::Diameter, RIM_CLICK, DIMENSION + 200),
+        (DimensionKind::Radial, HOLE_CLICK, DIMENSION + 201),
+    ];
+    for (kind, (x, y), n) in dimensions {
+        let d = new_circle_dimension(kind, engine.board(), id(n), p(x, y), overlay())
+            .expect("a circle under the click");
+        engine
+            .execute(place_item(BoardItem::Dimension(d)))
+            .expect("placed");
+    }
+    let starts = |board: &PcbBoard| -> Vec<Point> {
+        (board.free.dimensions.iter())
+            .filter(|d| d.uuid == id(DIMENSION + 200) || d.uuid == id(DIMENSION + 201))
+            .map(|d| d.start)
+            .collect()
+    };
+    let before = starts(engine.board());
+    time_edit(
+        &mut engine,
+        "(e) part move followed by a diameter and a radial on its pad",
+        |_| {
+            vec![BoardCommand::MoveFootprint {
+                footprint: id(PART),
+                to: p(1.0, 131.0),
+            }]
+        },
+        |board| format!("dimension starts {before:?} -> {:?}", starts(board)),
+    );
+}
+
+/// The dimensions (f) adds on pads: a diameter on the rim and a radial on
+/// the drill of the GND pad of J0..J49.
+const PAD_DIMENSION: u128 = DIMENSION + 0x1000;
+/// The radials (f) adds on circles no longer on the board.
+const DANGLING: u128 = DIMENSION + 0x2000;
+
+/// (f) The part J0 moved on a board where 100 dimensions measure pads (the
+/// rim and the drill of 50 parts' GND pads) and 50 more name circles a swap
+/// or an ECO took off the board: the refit resolves them all from one id
+/// lookup, not a scan of every pad per dimension.
+#[test]
+#[ignore = "timing: run in release"]
+fn perf_dimension_refit_many_pad_dimensions_part_move_large_board() {
+    let mut engine = large_engine();
+    let mut placed = Vec::new();
+    for i in 0..50u128 {
+        let pad = p(8.0 * (i % 25) as f64, 130.0 + 6.0 * (i / 25) as f64);
+        let clicks = [
+            (DimensionKind::Diameter, 0.9),
+            (DimensionKind::Radial, 0.45),
+        ];
+        for (k, (kind, off)) in (0u128..).zip(clicks) {
+            let at = p(pad.x + off, pad.y);
+            let n = PAD_DIMENSION + 2 * i + k;
+            let d = new_circle_dimension(kind, engine.board(), id(n), at, overlay())
+                .expect("a circle under the click");
+            placed.push(place_item(BoardItem::Dimension(d)));
+        }
+    }
+    for i in 0..50u128 {
+        let gone = MeasuredCircle {
+            uuid: id(0xdead_0000 + i),
+            centre: p(-10.0 - 3.0 * i as f64, -40.0),
+            radius: 0.5,
+        };
+        let at = p(gone.centre.x + 1.0, gone.centre.y);
+        let mut d = BoardDimension::on_circle(DimensionKind::Radial, id(DANGLING + i), &gone, at);
+        d.layer = signex_types::format::pcb_layer_token(overlay());
+        placed.push(place_item(BoardItem::Dimension(d)));
+    }
+    engine.execute_batch(placed).expect("placed");
+    let on_j0 = |board: &PcbBoard| -> Vec<Point> {
+        (board.free.dimensions.iter())
+            .filter(|d| d.uuid == id(PAD_DIMENSION) || d.uuid == id(PAD_DIMENSION + 1))
+            .map(|d| d.start)
+            .collect()
+    };
+    let before = on_j0(engine.board());
+    time_edit(
+        &mut engine,
+        "(f) part move with 100 pad dimensions and 50 dangling ones on the board",
+        |_| {
+            vec![BoardCommand::MoveFootprint {
+                footprint: id(PART),
+                to: p(1.0, 131.0),
+            }]
+        },
+        |board| format!("J0's dimension starts {before:?} -> {:?}", on_j0(board)),
+    );
 }

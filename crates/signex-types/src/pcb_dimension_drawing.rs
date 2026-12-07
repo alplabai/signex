@@ -4,7 +4,7 @@
 //! `pcb_dimension_drawing_angular` and `pcb_dimension_drawing_chain`
 //! (baseline, datum, leader). See docs/PCB_TOOLS.md, "Dimension kinds".
 
-use crate::pcb_dimension::{DimensionDrawing, DimensionLabel, LinearDimension, upright};
+use crate::pcb_dimension::{BoardDimension, DimensionDrawing, DimensionLabel, upright};
 use crate::pcb_dimension_style::{ArrowStyle, DimensionStyle, DimensionTextPosition};
 use crate::schematic::Point;
 
@@ -123,7 +123,7 @@ impl Sketch {
     }
 }
 
-impl LinearDimension {
+impl BoardDimension {
     /// Whether every number a #2906 kind draws from is finite and the text
     /// height above zero.
     pub(crate) fn draws_from_finite_numbers(&self) -> bool {

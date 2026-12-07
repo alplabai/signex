@@ -224,6 +224,7 @@ crates/signex-app/src/panels/pcb_primitive_properties/linked.rs
 crates/signex-app/src/panels/pcb_primitive_properties/mod.rs
 crates/signex-app/src/panels/pcb_primitive_properties/net_info.rs
 crates/signex-app/src/panels/pcb_primitive_properties/rows.rs
+crates/signex-app/src/panels/pcb_primitive_properties/side_view.rs
 crates/signex-app/src/panels/pcb_primitive_properties/stack_rows.rs
 crates/signex-app/src/panels/pcb_primitive_properties/unstored.rs
 crates/signex-app/src/panels/pcb_primitive_properties/via.rs

@@ -441,8 +441,13 @@ pub(super) fn via_facts(
         min_drill: None,
         reaches: (true, true),
         view_layer: None,
+        side: super::side_view::via_side(board, &stack, vias),
     };
     stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, plating, i18n);
+    // #3618: vias that share no drawn diameter or drill show no side view.
+    if facts.side_sizes().is_none() {
+        facts.side = None;
+    }
     facts
 }
 
@@ -495,7 +500,7 @@ pub(super) fn pad_facts(
         ),
         None => (t!(i18n, ids::PCB_LAYER_MULTI_LAYER).into_string(), None),
     });
-    PadFacts {
+    let mut facts = PadFacts {
         designator: shared(pads.iter().map(|(_, p)| p.number.clone())),
         layer,
         x: shared(centres.iter().map(|c| c.map(|p| origin.user_x(p.x)))).flatten(),
@@ -538,7 +543,13 @@ pub(super) fn pad_facts(
         .flatten(),
         paste_mask,
         solder_mask,
+        side: super::side_view::pad_side(board, &only_pads),
+    };
+    // #3618: pads that share no size across or hole show no side view.
+    if facts.side_sizes().is_none() {
+        facts.side = None;
     }
+    facts
 }
 
 /// The copper layer a surface pad sits on; `None` for a through-hole pad,

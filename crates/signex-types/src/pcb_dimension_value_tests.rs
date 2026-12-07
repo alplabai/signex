@@ -9,8 +9,8 @@ fn p(x: f64, y: f64) -> Point {
     Point::new(x, y)
 }
 
-fn kind(kind: DimensionKind, start: Point, end: Point) -> LinearDimension {
-    let mut d = LinearDimension::new(Uuid::from_u128(1), start, end, 0.0);
+fn kind(kind: DimensionKind, start: Point, end: Point) -> BoardDimension {
+    let mut d = BoardDimension::new(Uuid::from_u128(1), start, end, 0.0);
     d.kind = kind;
     d
 }

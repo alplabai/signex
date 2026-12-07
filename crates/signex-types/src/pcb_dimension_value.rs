@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::pcb_dimension_kind::DimensionKind;
 use crate::schematic::Point;
 
@@ -60,7 +60,7 @@ pub fn angle_between(vertex: Point, a: Point, b: Point) -> Option<f64> {
     Some(cross.atan2(dot).abs().to_degrees())
 }
 
-impl LinearDimension {
+impl BoardDimension {
     /// What this dimension measures, as its kind says. A datum without an
     /// `origin` measures from `start`, and without an `axis` along X.
     pub fn value(&self) -> DimensionValue {
@@ -109,7 +109,7 @@ impl LinearDimension {
     /// The value as drawn: a length or angle in the dimension's style; a
     /// leader's text; nothing for a centre mark. A baseline or datum
     /// dimension shows its first value here (all of them:
-    /// [`LinearDimension::value_texts`]).
+    /// [`BoardDimension::value_texts`]).
     pub fn value_text(&self) -> String {
         match self.value() {
             DimensionValue::Length(mm) => self.length_text(mm),
@@ -126,7 +126,7 @@ impl LinearDimension {
     }
 
     /// Every value as drawn: one per measured point for a baseline or datum
-    /// dimension, otherwise [`LinearDimension::value_text`] alone.
+    /// dimension, otherwise [`BoardDimension::value_text`] alone.
     pub fn value_texts(&self) -> Vec<String> {
         match self.value() {
             DimensionValue::Lengths(lengths) => {

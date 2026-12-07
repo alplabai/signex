@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_value::DimensionValue;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
@@ -61,13 +61,13 @@ fn engine() -> BoardEngine {
     BoardEngine::new(board, 1)
 }
 
-fn place(engine: &mut BoardEngine, dimension: LinearDimension) {
+fn place(engine: &mut BoardEngine, dimension: BoardDimension) {
     engine
         .execute(place_item(BoardItem::Dimension(dimension)))
         .unwrap();
 }
 
-fn dimension(engine: &BoardEngine, id: Uuid) -> LinearDimension {
+fn dimension(engine: &BoardEngine, id: Uuid) -> BoardDimension {
     let found = engine.board().free.dimensions.iter().find(|d| d.uuid == id);
     found.expect("the dimension").clone()
 }
