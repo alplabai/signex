@@ -7,10 +7,6 @@ use super::super::super::*;
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
 
-/// Said when a project's stored rule set cannot be read and this machine's
-/// rules are used instead (#1180).
-pub(super) const UNREADABLE_RULES_NOTE: &str = "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's ERC rules (the User Default profile) are used.";
-
 /// Said for a project rule entry this build does not know.
 pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
     format!("Project ERC rules: ignoring unrecognised entry ({entry})")

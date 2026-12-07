@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use signex_erc::project_run::ProjectErcReport;
 use signex_erc::report_facts;
+use signex_erc::rule_source::{self, RuleSource};
 use signex_output::erc::run_facts;
 use signex_output::erc_report::ErcReportWaiver;
 use signex_output::{ErcReportRow, ErcReportRuleSet};
@@ -57,13 +58,16 @@ pub(crate) fn waivers(data: &ProjectData, report: &ProjectErcReport) -> Vec<ErcR
 /// The rule set the run used, for the report header (#1085). A headless run
 /// reads no machine preferences, so a project storing none gets the
 /// built-in defaults. `rule_source` names which (#3633): `project` or
-/// `built_in_defaults`; batch has no profile store.
+/// `built_in_defaults`; batch has no profile store. The built-in defaults
+/// carry `signex-cli`'s hermetic-run note (#3648), both from
+/// `signex_erc::rule_source`.
 pub(crate) fn rule_set(data: &ProjectData) -> ErcReportRuleSet {
     let mut set = run_facts::rule_set(data.rules.as_ref(), &HashMap::new(), &HashMap::new());
-    set.rule_source = Some(if data.rules.is_some() {
-        "project"
+    if data.rules.is_some() {
+        set.rule_source = Some(RuleSource::Project.as_str());
     } else {
-        "built_in_defaults"
-    });
+        set.rule_source = Some(RuleSource::BuiltInDefaults.as_str());
+        set.rule_source_note = Some(rule_source::NO_PROFILE_NAMED_NOTE.to_string());
+    }
     set
 }

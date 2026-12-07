@@ -198,6 +198,7 @@ fn rule_set() -> ErcReportRuleSet {
         profile_name: Some("Company".into()),
         sha256: "ab12".into(),
         rule_source: None,
+        rule_source_note: None,
     }
 }
 
@@ -228,6 +229,7 @@ fn a_rule_set_without_a_profile_says_so() {
         profile_name: None,
         sha256: "ff".into(),
         rule_source: None,
+        rule_source_note: None,
     });
     assert!(run(o).contains("Rule set: no profile (sha256 ff)\n"));
 }
@@ -240,6 +242,7 @@ fn csv_without_a_recorded_profile_is_byte_identical_to_no_rule_set() {
         profile_name: None,
         sha256: "ff".into(),
         rule_source: None,
+        rule_source_note: None,
     });
     let got = run(o);
     assert_eq!(got, plain);
