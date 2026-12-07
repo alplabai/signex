@@ -125,6 +125,7 @@ fn a_dry_run_answers_the_change_list_and_changes_nothing() {
     assert_eq!(engine.revision(), before);
     assert!(!engine.can_undo(), "a dry run makes no undo step");
     assert!(app.ui_state.update_pcb.is_none(), "no dialog is left open");
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
 }
 
 /// #2959: `apply=true` also reports the undo group of its board step, and one
@@ -164,6 +165,7 @@ fn apply_answers_what_it_did_as_one_undo_step() {
     assert_eq!(answer["board_revision"], engine.revision(), "{answer}");
     assert_eq!(engine.undo_len(), 1, "one undo step");
     assert!(app.ui_state.update_pcb.is_none(), "no dialog is left open");
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
 }
 
 /// `--dry-run` adds `dry_run=true` to a script's `apply=true`: nothing
@@ -421,7 +423,7 @@ fn a_run_while_the_dialog_is_open_is_refused() {
     );
     let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
     assert!(
-        app.agent.update_pcb_job.is_none() && !state.apply,
+        app.agent.update_pcb_run.is_none() && !state.apply,
         "still the person's"
     );
 }
@@ -439,8 +441,8 @@ fn the_dialog_does_not_open_over_a_waiting_run() {
         panic!("the run waits for its list");
     };
     let _ = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
-    assert!(app.ui_state.update_pcb.is_some(), "the run");
-    assert!(app.agent.update_pcb_job.is_some(), "the run is kept");
+    assert!(app.agent.update_pcb_run.is_some(), "the run is kept");
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog opened");
     assert!(
         app.document_view.error_notice.is_some(),
         "the person is told"
@@ -457,5 +459,175 @@ fn a_board_that_cannot_be_opened_is_answered_why() {
     app.document_state.projects[0].data.pcb_file = Some("missing.snxpcb".to_string());
     let outcome = run(&mut app, &[&document(tmp.path()), "apply=true"]);
     assert!(refusal(&outcome).contains("did not run"), "{outcome:?}");
-    assert!(app.ui_state.update_pcb.is_none(), "the run ended");
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog opened");
+}
+
+/// #3032: a run waits in the agent's slot, not in the dialog's UI state; a
+/// second run is refused while it waits, and a dialog does not open over it.
+#[test]
+fn a_waiting_run_lives_in_the_run_slot_and_holds_the_busy_lock() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(tmp.path());
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog state");
+    let run = app.agent.update_pcb_run.as_deref().expect("the run");
+    assert!(run.call.dry_run, "its call is part of the run");
+    assert!(!run.core.is_ready(), "the list is not read yet");
+
+    let (second, _) = app.run_operands(&id, &args);
+    assert!(
+        refusal(&second).contains("already open or running"),
+        "{second:?}"
+    );
+    let _ = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
+    assert!(app.ui_state.update_pcb.is_none(), "no dialog over the run");
+    assert!(app.agent.update_pcb_run.is_some(), "the run is kept");
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+    assert!(app.agent.update_pcb_run.is_none(), "a finished run ends");
+}
+
+/// #3032: a Close from a stale dialog message does not touch a waiting run,
+/// and the run is still answered.
+#[test]
+fn a_close_from_a_stale_dialog_message_leaves_a_waiting_run() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(tmp.path());
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    let _ = app.update(Message::from(UpdatePcbMsg::CloseRequested));
+    assert!(app.agent.update_pcb_run.is_some(), "the run is kept");
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+    assert!(app.agent.update_pcb_run.is_none(), "a finished run ends");
+}
+
+fn stale_read(job: u64) -> Message {
+    Message::from(UpdatePcbMsg::Computed {
+        job,
+        result: Err("a read that is not this one's".to_string()),
+    })
+}
+
+/// A closed dialog's late result does not land on the run that started
+/// after it; the run answers from its own read.
+#[test]
+fn a_closed_dialogs_late_result_is_ignored_by_the_next_run() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let _read = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
+    let dialog_job = app.ui_state.update_pcb.as_ref().expect("the dialog").job;
+    let _ = app.update(Message::from(UpdatePcbMsg::CloseRequested));
+
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(tmp.path());
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    let run_job = app
+        .agent
+        .update_pcb_run
+        .as_deref()
+        .expect("the run")
+        .core
+        .job;
+    assert_ne!(dialog_job, run_job, "no two reads share a number");
+
+    let _ = app.update(stale_read(dialog_job));
+    let run = app
+        .agent
+        .update_pcb_run
+        .as_deref()
+        .expect("the run is kept");
+    assert!(run.core.failure().is_none(), "{:?}", run.core.failure());
+    assert!(!run.core.is_ready(), "the list is not read yet");
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+}
+
+/// A run's late result does not land on a dialog opened after the run
+/// ended.
+#[test]
+fn a_finished_runs_late_result_is_ignored_by_the_next_dialog() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(tmp.path());
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    let run_job = app
+        .agent
+        .update_pcb_run
+        .as_deref()
+        .expect("the run")
+        .core
+        .job;
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    let _ = answered(outcome);
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
+
+    let read = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
+    let dialog_job = app.ui_state.update_pcb.as_ref().expect("the dialog").job;
+    assert_ne!(run_job, dialog_job, "no two reads share a number");
+
+    let _ = app.update(stale_read(run_job));
+    let state = app.ui_state.update_pcb.as_ref().expect("still open");
+    assert!(state.failure().is_none(), "{:?}", state.failure());
+    assert!(!state.is_ready(), "the list is not read yet");
+
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, read)
+        .expect("the list lands");
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
+    assert!(state.is_ready(), "{:?}", state.failure());
+}
+
+/// A finished dry run, a finished apply and a run that failed each clear the
+/// run slot. The dry run's and the apply's answers are compared with each
+/// other here; the answers themselves are pinned by
+/// `a_dry_run_answers_the_change_list_and_changes_nothing` and
+/// `apply_answers_what_it_did_as_one_undo_step`.
+#[test]
+fn every_end_of_a_run_clears_the_run_slot() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let dry = answered(run(&mut app, &[&document(tmp.path()), "dry_run=true"]));
+    assert!(app.agent.update_pcb_run.is_none(), "a dry run ends");
+    assert_eq!(board_value(&app, tmp.path()), "1k");
+
+    let applied = answered(run(&mut app, &[&document(tmp.path()), "apply=true"]));
+    assert!(app.agent.update_pcb_run.is_none(), "an apply ends");
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    let (dry_row, applied_row) = (
+        row(&dry, "set_value", "R1"),
+        row(&applied, "set_value", "R1"),
+    );
+    for field in ["from", "to", "applies", "footprint"] {
+        assert_eq!(dry_row[field], applied_row[field], "{field}");
+    }
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(applied["dry_run"], false);
+
+    let broken_dir = tempfile::tempdir().expect("tmp");
+    let mut broken = fixture(broken_dir.path());
+    broken.document_state.projects[0].data.pcb_file = Some("missing.snxpcb".to_string());
+    let outcome = run(&mut broken, &["apply=true"]);
+    assert!(refusal(&outcome).contains("did not run"), "{outcome:?}");
+    assert!(broken.agent.update_pcb_run.is_none(), "a failed run ends");
+    assert!(broken.ui_state.update_pcb.is_none());
 }

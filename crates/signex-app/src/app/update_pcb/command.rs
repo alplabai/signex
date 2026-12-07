@@ -46,7 +46,7 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
         Err(why) => return refused(why),
     };
     // The person's dialog, or a run still waiting for its list.
-    if app.ui_state.update_pcb.is_some() {
+    if app.ui_state.update_pcb.is_some() || app.is_update_pcb_run() {
         return refused(ids::UPDATE_PCB_BUSY);
     }
     let command = match AppCommandId::new(COMMAND) {
