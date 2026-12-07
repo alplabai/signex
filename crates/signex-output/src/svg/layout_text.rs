@@ -7,10 +7,14 @@ use signex_types::schematic::{
     Aabb, HAlign, Label, SCHEMATIC_TEXT_MM, SchematicSheet, Symbol, VAlign, field_effective_style,
     text_aabb_lines, text_height_mm,
 };
+use signex_types::variables::TextTable;
 
 use super::family::export_face;
 use super::labels::label_text_place;
-use super::{SvgTextAlign, SvgTextVAlign, normalize_standard_text};
+use super::{
+    SvgTextAlign, SvgTextVAlign, normalize_standard_text, normalize_standard_text_with_ctx,
+    symbol_eval_ctx, symbol_text_tables,
+};
 
 /// The size widths are measured at, then scaled: the measure reads nothing
 /// below 1 pt.
@@ -100,7 +104,12 @@ pub(crate) fn reference_box(sheet: &SchematicSheet, sym: &Symbol) -> Option<Aabb
     let (alias, _) = export_face(field.font_family.as_deref(), document_family, "F3");
     let (rot, h, v) = field_effective_style(field, sym);
     let at = (field.position.x, field.position.y);
-    let text = normalize_standard_text(&sym.reference);
+    // Read as the page reads it (`document.rs`), with no export's cell or
+    // designator table.
+    let (vars, refdes) = symbol_text_tables(sym);
+    let (part, own) = (TextTable(&vars), TextTable(&refdes));
+    let ctx = symbol_eval_ctx(sym, &part, &own, None);
+    let text = normalize_standard_text_with_ctx(&sym.reference, &ctx);
     Some(drawn_box(&text, alias, SCHEMATIC_TEXT_MM, at, rot, (h, v)))
 }
 

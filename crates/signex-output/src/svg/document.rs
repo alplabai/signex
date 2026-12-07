@@ -27,11 +27,9 @@ use crate::pdf::layout::PageTransform;
 use crate::pdf::optional_content::{LayerSpans, PdfLayer};
 use crate::pdf::palette::SchematicPalette;
 use crate::pdf::{ColourMode, PdfOptions};
-use signex_types::markup::ExpressionEvalContext;
 use signex_types::schematic::field_effective_style;
 use signex_types::schematic::{DrawingPlacement, LabelType};
 use signex_types::variables::{Resolver, TextTable};
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke};
 
@@ -415,24 +413,19 @@ impl SvgRenderContext {
             .and_then(|values| values.at(&sheet.placement));
         for sym in &sheet.schematic.symbols {
             let symbol_start = elements.len();
-            let symbol_vars = crate::field_value::symbol_eval_variables(sym);
+            let (symbol_vars, refdes_vars) = symbol_text_tables(sym);
             let part_table = TextTable(&symbol_vars);
-            let mut refdes_vars = HashMap::new();
-            if !sym.uuid.is_nil() && !sym.reference.is_empty() {
-                refdes_vars.insert(sym.uuid.to_string(), sym.reference.clone());
-            }
             let local_refdes = TextTable(&refdes_vars);
-            let symbol_eval_ctx = ExpressionEvalContext {
-                current_refdes: (!sym.reference.is_empty()).then_some(sym.reference.as_str()),
-                current_value: (!sym.value.is_empty()).then_some(sym.value.as_str()),
-                cell: eval_inputs.map(|e| e.cell),
-                at_variables: Some(&part_table),
-                refdes_variables: Some(match &global_refdes {
-                    Some(table) => table as &dyn Resolver,
-                    None => &local_refdes,
-                }),
-                ..ExpressionEvalContext::default()
+            let refdes_table: &dyn Resolver = match &global_refdes {
+                Some(table) => table as &dyn Resolver,
+                None => &local_refdes,
             };
+            let symbol_eval_ctx = symbol_eval_ctx(
+                sym,
+                &part_table,
+                refdes_table,
+                eval_inputs.map(|e| e.cell),
+            );
 
             let symbol_pin_nets = eval_inputs.and_then(|e| {
                 e.net_name_by_symbol_pin

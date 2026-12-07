@@ -178,6 +178,40 @@ fn normalize_standard_text_with_ctx(input: &str, ctx: &ExpressionEvalContext<'_>
     evaluate_expressions(input, ctx)
 }
 
+/// A symbol's own text tables: its fields as `@{name}` variables, and its
+/// uuid as its designator for `${refdes:<uuid>}`. The page and ERC's text
+/// boxes (#3665) read a symbol's texts over these, through
+/// [`symbol_eval_ctx`].
+fn symbol_text_tables(
+    sym: &signex_types::schematic::Symbol,
+) -> (HashMap<String, String>, HashMap<String, String>) {
+    let vars = crate::field_value::symbol_eval_variables(sym);
+    let mut refdes = HashMap::new();
+    if !sym.uuid.is_nil() && !sym.reference.is_empty() {
+        refdes.insert(sym.uuid.to_string(), sym.reference.clone());
+    }
+    (vars, refdes)
+}
+
+/// The context a symbol's own texts are evaluated in: `part` and `refdes`
+/// over [`symbol_text_tables`] (or the export's designators), `cell` the
+/// export's, none outside one.
+fn symbol_eval_ctx<'a>(
+    sym: &'a signex_types::schematic::Symbol,
+    part: &'a dyn signex_types::variables::Resolver,
+    refdes: &'a dyn signex_types::variables::Resolver,
+    cell: Option<&'a str>,
+) -> ExpressionEvalContext<'a> {
+    ExpressionEvalContext {
+        current_refdes: (!sym.reference.is_empty()).then_some(sym.reference.as_str()),
+        current_value: (!sym.value.is_empty()).then_some(sym.value.as_str()),
+        cell,
+        at_variables: Some(part),
+        refdes_variables: Some(refdes),
+        ..ExpressionEvalContext::default()
+    }
+}
+
 fn rgb_to_color(r: f32, g: f32, b: f32) -> Color {
     Color::from_rgba(r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0), 1.0)
         .unwrap_or(Color::BLACK)
