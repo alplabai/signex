@@ -194,6 +194,7 @@ fn run_job(
         config: &inputs.config,
         overrides: &inputs.overrides,
         missing_images: &missing_images,
+        layouts: &HashMap::new(),
         channel_naming: naming.ok(),
         net_waivers: &inputs.net_waivers,
         violation_waivers: &inputs.violation_waivers,

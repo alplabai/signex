@@ -37,6 +37,7 @@ pub(crate) fn empty() -> ErcContext {
         lone_pairs: Vec::new(),
         images: Vec::new(),
         timing: Default::default(),
+        layout: Default::default(),
     }
 }
 

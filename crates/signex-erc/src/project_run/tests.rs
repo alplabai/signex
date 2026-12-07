@@ -91,6 +91,7 @@ fn run(
         config: &ErcConfig::default(),
         overrides,
         missing_images: &HashMap::<PathBuf, BTreeSet<(String, String)>>::new(),
+        layouts: &HashMap::new(),
         channel_naming: Some(&naming),
         net_waivers: &Default::default(),
         violation_waivers: waivers,
@@ -197,4 +198,32 @@ fn a_sheet_reached_from_two_parents_is_projected_once_under_them() {
     let report = run(&sheets, &HashMap::new(), &[]);
 
     assert_eq!(report.projected_sheets, 7);
+}
+
+/// #3665: a sheet is checked with the layout handed in for its path, and a
+/// sheet with none with an empty layout.
+#[test]
+fn each_sheet_is_checked_with_its_own_layout() {
+    use crate::{HierarchyMemo, LayoutText, SheetLayout};
+    use signex_types::schematic::Aabb;
+
+    let dir = dir();
+    let root = dir.join("root.snxsch");
+    let sheets = one_sheet(valueless_part());
+    let graph: AssembledGraph = project_graph(&sheets, Some(&dir), Some(&root), FOLD, |_| {});
+    let key = sheet_key_with(&root, Some(&dir), FOLD);
+    let symbol = Uuid::from_u128(0x1304_0001);
+    let layout = SheetLayout {
+        symbol_bodies: [(symbol, Aabb::new(20.0, 20.0, 30.0, 30.0))].into(),
+        text_boxes: [((symbol, LayoutText::Reference), Aabb::new(20.0, 15.0, 24.0, 18.0))].into(),
+        inner_border: Some(Aabb::new(10.0, 10.0, 287.0, 200.0)),
+        title_block: Some(Aabb::new(187.0, 168.0, 287.0, 200.0)),
+    };
+    let mut memo = HierarchyMemo::new();
+
+    let given = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, Some(&layout));
+    let none = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, None);
+
+    assert_eq!(given.layout, layout);
+    assert_eq!(none.layout, SheetLayout::default());
 }
