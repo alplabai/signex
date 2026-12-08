@@ -8,7 +8,9 @@
 //! `project_checklist_link_choices` query and `project_open_checklist_link`.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Task;
 use serde_json::{Value, json};
@@ -16,13 +18,17 @@ use signex_i18n::{Translatable, ids};
 use signex_types::project::{ChecklistLink, ChecklistProblem, ObjectTarget, sheet_targets};
 use signex_types::schematic::SelectedItem;
 
-use super::ChecklistNotice;
 use super::commands::{Ran, named_project, refused, required};
 use super::words::problem_refusal;
+use super::{ChecklistMsg, ChecklistNotice, message as message_for};
+use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::document_read::OpenFailure;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
+use crate::app::notebook_project::because;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{FileMsg, Message, OverlayMsg, ProjectMsg, ProjectSection, ProjectTabMsg, Signex};
+use crate::keymap::AppCommandId;
 
 /// The groups of the link picker, in the order it lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -126,8 +132,43 @@ pub(crate) fn link_choices_json(choices: &[LinkChoice]) -> Value {
     json!({ "choices": rows })
 }
 
+/// What Open on an item's link did.
+pub(crate) struct LinkOpening {
+    /// Where it led, or why nothing opens.
+    pub(crate) answer: Result<Value, Translatable>,
+    pub(crate) task: Task<Message>,
+    /// The document it opens, when `task` reads it (under the spelling it
+    /// is held at): the answer waits for that read.
+    pub(crate) reading: Option<PathBuf>,
+}
+
+impl LinkOpening {
+    fn refused(reason: Translatable) -> Self {
+        Self {
+            answer: Err(reason),
+            task: Task::none(),
+            reading: None,
+        }
+    }
+}
+
+/// A document a checklist link opens finished its read: the command that
+/// waits for it is answered from whether the document was installed.
+#[derive(Debug, Clone)]
+pub struct LinkLanded {
+    pub(crate) waiting: WaitingCommand,
+    /// The project the command named.
+    pub(crate) project: PathBuf,
+    /// The document read, as the read named it.
+    pub(crate) document: PathBuf,
+    pub(crate) answer: Value,
+    /// Why the read failed, when it did.
+    pub(crate) failure: Option<String>,
+}
+
 /// `project_open_checklist_link {document, item}`: show what item `item`'s
-/// link names; answers with where it led.
+/// link names; answers with where it led once a document it opens is read,
+/// and is refused when that open or its read fails (#3250).
 pub(crate) fn project_open_checklist_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     let id = match named_project(app, args) {
         Ok(id) => id,
@@ -137,9 +178,93 @@ pub(crate) fn project_open_checklist_link(app: &mut Signex, args: &CommandArgs) 
         Ok(item) => item.trim().to_string(),
         Err(reason) => return refused(reason),
     };
-    match app.open_checklist_link(id, &item) {
-        (Ok(answer), task) => (CommandOutcome::Answered(answer), task),
-        (Err(reason), task) => (CommandOutcome::Disabled { reason }, task),
+    let opening = app.open_checklist_link(id, &item);
+    let answer = match opening.answer {
+        Ok(answer) => answer,
+        Err(reason) => return (CommandOutcome::Disabled { reason }, opening.task),
+    };
+    let project = app
+        .document_state
+        .project_by_id(id)
+        .map(|project| project.path.clone());
+    let command = AppCommandId::new("project_open_checklist_link");
+    let (Some(document), Some(project), Ok(command)) = (opening.reading, project, command) else {
+        return (CommandOutcome::Answered(answer), opening.task);
+    };
+    let waiting = app.wait_for_command(&command, args);
+    let ticket = waiting.ticket;
+    let landed = LinkLanded {
+        waiting,
+        project,
+        document,
+        answer,
+        failure: None,
+    };
+    let task = answered_when_read(opening.task, id, landed);
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `task` with `project_open_checklist_link` answered once the read of
+/// `landed.document` in it has been handled. Every message is delivered as
+/// it arrives, unchanged; the read's own finish is followed by
+/// `ChecklistMsg::LinkOpenLanded`, which answers from the install. A task
+/// that ends without that finish (a read under another spelling) is
+/// followed by one too. The ticket is answered once: whichever comes first
+/// marks it answered for this task, and the other is not sent.
+pub(super) fn answered_when_read(
+    task: Task<Message>,
+    project_id: ProjectId,
+    landed: LinkLanded,
+) -> Task<Message> {
+    let sent = Arc::new(AtomicBool::new(false));
+    let ended = landed.clone();
+    let ended_sent = Arc::clone(&sent);
+    let watched = task.then(move |message| {
+        let Some(failure) = read_finished(&message, &landed.document) else {
+            return Task::done(message);
+        };
+        if sent.swap(true, Ordering::SeqCst) {
+            return Task::done(message);
+        }
+        let landed = LinkLanded {
+            failure,
+            ..landed.clone()
+        };
+        let landed = ChecklistMsg::LinkOpenLanded(Box::new(landed));
+        Task::done(message).chain(Task::done(message_for(project_id, landed)))
+    });
+    let fallback = Task::done(()).then(move |()| {
+        if ended_sent.swap(true, Ordering::SeqCst) {
+            return Task::none();
+        }
+        let landed = ChecklistMsg::LinkOpenLanded(Box::new(ended.clone()));
+        Task::done(message_for(project_id, landed))
+    });
+    watched.chain(fallback)
+}
+
+/// The refusal of a link whose document at `path` did not open.
+fn not_opened(path: &Path) -> Translatable {
+    Translatable::new(ids::CHECKLIST_REFUSAL_LINK_NOT_OPENED)
+        .arg("path", path.display().to_string())
+}
+
+/// `Some` when `message` finishes the read of `document`: `Some(None)` when
+/// it read, `Some(Some(why))` when it failed.
+fn read_finished(message: &Message, document: &Path) -> Option<Option<String>> {
+    match message {
+        Message::File(FileMsg::DocumentReadFinished { request, result }) => {
+            (request.path.as_path() == document).then(|| match result {
+                Ok(_) => None,
+                Err(
+                    OpenFailure::LogOnly(why) | OpenFailure::Card(why) | OpenFailure::Missing(why),
+                ) => Some(why.clone()),
+            })
+        }
+        Message::File(FileMsg::PcbOpenFinished { path, result, .. }) => {
+            (path.as_path() == document).then(|| result.as_ref().err().cloned())
+        }
+        _ => None,
     }
 }
 
@@ -231,12 +356,8 @@ impl Signex {
     }
 
     /// Show what item `item`'s link names and say where it led; refused
-    /// when the item has no link.
-    pub(crate) fn open_checklist_link(
-        &mut self,
-        project_id: ProjectId,
-        item: &str,
-    ) -> (Result<Value, Translatable>, Task<Message>) {
+    /// when the item has no link, or when the open of its document is.
+    pub(crate) fn open_checklist_link(&mut self, project_id: ProjectId, item: &str) -> LinkOpening {
         let link = self
             .document_state
             .project_by_id(project_id)
@@ -244,22 +365,18 @@ impl Signex {
             .and_then(|checklist| checklist.item(item).map(|found| found.link.clone()));
         let link = match link {
             None => {
-                return (
-                    Err(problem_refusal(&ChecklistProblem::UnknownItem(
-                        item.to_string(),
-                    ))),
-                    Task::none(),
-                );
+                let unknown = ChecklistProblem::UnknownItem(item.to_string());
+                return LinkOpening::refused(problem_refusal(&unknown));
             }
             Some(None) => {
                 let reason = Translatable::new(ids::CHECKLIST_REFUSAL_NO_LINK).arg("id", item);
-                return (Err(reason), Task::none());
+                return LinkOpening::refused(reason);
             }
             Some(Some(link)) => link,
         };
         let Some(project) = self.document_state.project_by_id(project_id) else {
             let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
-            return (Err(reason), Task::none());
+            return LinkOpening::refused(reason);
         };
         let destination = self.link_destination(project, &link);
         let mut answer = json!({
@@ -283,18 +400,106 @@ impl Signex {
             Destination::Sheet { path, item } => {
                 answer["document"] = json!(path.display().to_string());
                 answer["object"] = json!(item.map(|item| item.uuid.to_string()));
-                self.open_sheet(path, SheetOpen::plain().then(AfterOpen::Reveal { item }))
+                let open = SheetOpen::plain().then(AfterOpen::Reveal { item });
+                let blocked = self.refuse_start_while_path_op(&path, "opened").err();
+                let claimed = self.read_claimed(&path);
+                let (task, refused) = self.open_sheet_outcome(path.clone(), open);
+                let why = blocked.map(|error| format!("{error:#}"));
+                return self.document_opening(answer, task, &path, claimed, refused, why);
             }
             Destination::Board(path) => {
                 answer["document"] = json!(path.display().to_string());
-                Task::done(Message::File(FileMsg::Opened(Some(path))))
+                let claimed = self.read_claimed(&path);
+                return match self.open_path_reported(path.clone()) {
+                    Ok(task) => {
+                        let task = Task::batch([task, self.finish_update()]);
+                        self.document_opening(answer, task, &path, claimed, false, None)
+                    }
+                    Err(why) => LinkOpening::refused(because(why)),
+                };
             }
             Destination::NotFound(what) => {
                 self.checklist_tab(project_id).notice = Some(ChecklistNotice::LinkNotFound(what));
                 Task::none()
             }
         };
-        (Ok(answer), task)
+        LinkOpening {
+            answer: Ok(answer),
+            task,
+            reading: None,
+        }
+    }
+
+    /// The read a checklist link's open waited for was handled: answer the
+    /// command from whether the document was installed (#3250).
+    pub(super) fn checklist_link_landed(&mut self, landed: LinkLanded) -> Task<Message> {
+        let LinkLanded {
+            waiting,
+            project,
+            document,
+            answer,
+            failure,
+        } = landed;
+        // A read under another spelling installs its tab at the held one.
+        let held = self.resolve_held_spelling(document.clone());
+        let shown = self.has_tab_for(&document) || self.has_tab_for(&held);
+        let outcome = match failure {
+            Some(why) => CommandOutcome::Disabled {
+                reason: because(why),
+            },
+            None if shown => CommandOutcome::Answered(answer),
+            None => CommandOutcome::Disabled {
+                reason: not_opened(&document),
+            },
+        };
+        self.finish_waiting_command(waiting, &project, move |_| outcome)
+    }
+
+    /// Whether a read of the document at `path` is claimed, under the
+    /// spelling it is held at or as given.
+    fn read_claimed(&self, path: &Path) -> bool {
+        let held = self.resolve_held_spelling(path.to_path_buf());
+        let claims = &self.document_state.pending_opens;
+        claims.contains(&held) || claims.contains(path)
+    }
+
+    /// The opening of the document at `path` that `task` started; a read
+    /// was claimed before it when `claimed_before`. Shown already: answered
+    /// now. Read by `task`: answered once that read is handled. Read by
+    /// another route or parked for its folder's case probe: answered now,
+    /// as `task` holds no read to wait for. Refused (`refused`, or neither
+    /// shown nor claimed): refused with `why` when the refusal said.
+    fn document_opening(
+        &self,
+        answer: Value,
+        task: Task<Message>,
+        path: &Path,
+        claimed_before: bool,
+        refused: bool,
+        why: Option<String>,
+    ) -> LinkOpening {
+        // The open runs under the spelling a held document has.
+        let held = self.resolve_held_spelling(path.to_path_buf());
+        let shown = self.has_tab_for(&held);
+        let claimed = self.read_claimed(path);
+        if refused || !(shown || claimed) {
+            let reason = match why {
+                Some(why) => because(why),
+                None => not_opened(path),
+            };
+            return LinkOpening {
+                answer: Err(reason),
+                task,
+                reading: None,
+            };
+        }
+        let parked = self.document_state.dir_case.is_deferred_open(path);
+        let ours = !shown && claimed && !claimed_before && !parked;
+        LinkOpening {
+            answer: Ok(answer),
+            task,
+            reading: ours.then_some(held),
+        }
     }
 
     /// The project's Project tab, opened or focused, on `section`.

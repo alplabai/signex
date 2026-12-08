@@ -450,3 +450,77 @@ fn an_edited_sheets_unsaved_change_is_in_the_copy_and_the_original_stays_unsaved
         "the original stays unsaved"
     );
 }
+
+/// #3275: a picture placed from outside the project still waits for its
+/// copy; the copy of the project writes it into its own folder, so the copy
+/// holds every picture its sheets name. The original keeps it waiting.
+#[test]
+fn save_copy_writes_a_picture_still_waiting_for_its_copy_into_the_copy() {
+    use signex_types::image_asset::{PendingImageCopy, content_hash};
+    use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("ProjectA");
+    let sheet_path = dir.join("a.snxsch");
+    put(&sheet_path, b"sheet a as last saved");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch"]);
+    let (file, picture) = ("assets/images/logo.png", b"picture bytes".to_vec());
+    let hash = content_hash(&picture);
+    let mut sheet = SchematicSheet::default();
+    sheet.drawings.push(SchDrawing::Image(SchImage::new(
+        uuid::Uuid::from_u128(9),
+        Point::new(10.16, 10.16),
+        (25.4, 12.7),
+        file.into(),
+        hash.clone(),
+    )));
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    app.document_state
+        .engines
+        .insert(sheet_path.clone(), engine);
+    app.document_state.mark_document_dirty(&sheet_path);
+    app.document_state.image_copies.push(PendingImageCopy {
+        root: dir.clone(),
+        file: file.into(),
+        hash,
+        bytes: std::sync::Arc::from(picture.as_slice()),
+    });
+    let id = app.document_state.projects[0].id;
+
+    let _ = app.update(Message::from(SaveProjectAsMsg::Requested {
+        project: Some(id),
+    }));
+    let _ = app.update(Message::from(SaveProjectAsMsg::LocationEdited(
+        out.display().to_string(),
+    )));
+    let generation = app
+        .ui_state
+        .save_project_as
+        .as_deref()
+        .expect("dialog")
+        .generation;
+    let _ = app.update(Message::from(SaveProjectAsMsg::TargetChecked {
+        generation,
+        status: TargetStatus::Clear,
+    }));
+    let task = app.update(Message::from(SaveProjectAsMsg::SubmitRequested));
+    for message in outputs(task) {
+        let _ = app.update(message);
+    }
+
+    let copy = out.join("ProjectA copy");
+    assert!(copy.join("a.snxsch").is_file(), "the copy was written");
+    assert_eq!(
+        fs::read(copy.join(file)).ok(),
+        Some(picture),
+        "the waiting picture is in the copy"
+    );
+    assert!(!dir.join(file).exists(), "the original folder is only read");
+    assert_eq!(
+        app.document_state.image_copies.len(),
+        1,
+        "the original still owes it"
+    );
+}

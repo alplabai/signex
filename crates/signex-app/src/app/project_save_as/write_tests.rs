@@ -14,7 +14,7 @@ use super::write::{CopyOutcome, write_copy};
 
 /// `newer_project` read as a project this build writes, so no keys check
 /// stands before the writes these tests are about.
-fn current_project(root: &Path) -> (PathBuf, ProjectData) {
+pub(super) fn current_project(root: &Path) -> (PathBuf, ProjectData) {
     let (dir, _) = newer_project(root);
     let mut data = parse_project(&dir.join("P.snxprj")).expect("parse");
     data.unknown.newer_minor_source = None;

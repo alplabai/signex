@@ -218,7 +218,9 @@ are variant-free.
   never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
   and a command's edit of a job file each read, change and write it under
   one lock, so neither loses the other's change. The history record keeps
-  the rest of the file as it is, comments too.
+  the rest of the file as it is, comments too, with the job's tab open or
+  closed. A tab with unsaved edits holds the record until Save writes it
+  with them.
 - **Summary**: the tab shows outputs, files, warnings, errors and time, where
   the files went, Open folder, Copy path and View in Gerber Viewer. A run
   from the window (a person's, or a trigger's) is kept in the job's history;

@@ -20,12 +20,16 @@ impl Signex {
         self.open_overlays(None).kit_modal_in_front().cloned()
     }
 
-    /// The ladder for an Esc typed in an undocked tab window. A document
+    /// The ladder for an Esc typed in the undocked tab `window`. A document
     /// pane's ⋯ menu paints only in main, so it is not that window's to
-    /// close (#3251).
-    pub(crate) fn undocked_tab_escape_overlay_message(&self) -> Option<Message> {
+    /// close (#3251); the part ⋯ menu it closes is the one it shows (#3275).
+    pub(crate) fn undocked_tab_escape_overlay_message(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> Option<Message> {
         let mut overlays = self.open_overlays(None);
         overlays.pane_menu_open = false;
+        overlays.part_menu = self.part_menu_escape_in(window);
         overlays.escape_message()
     }
 

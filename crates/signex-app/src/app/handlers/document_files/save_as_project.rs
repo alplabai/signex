@@ -27,7 +27,7 @@
 //!   project. The same goes for a target outside the project folder.
 //! - The old file is never touched.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 
@@ -38,7 +38,35 @@ use crate::app::parent_reference_disk::{Renamed, patch_parents};
 use crate::app::project_entry_disk::{EntryPatch, repoint_entries, retarget_sheet_entry};
 use crate::app::state::ProjectId;
 use crate::app::state::library_entry::{entry_resolves_to, library_entry_location};
-use crate::app::state::scope::path_key_with;
+use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::extension::EditKind;
+
+/// What a Save As does to the project that holds the sheet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SaveAsListing {
+    /// The new file lies outside the project or in another folder: a copy
+    /// that is not part of the project.
+    Outside,
+    /// The project lists the new file already.
+    AlreadyListed,
+    /// The project does not list the sheet; open parents may follow.
+    NotListed,
+    /// The project file is held (#3076).
+    Held,
+    /// The project's entry moves to the new file.
+    Lists,
+}
+
+/// Whether `to` lies inside the project folder `dir` in the folder `from` is
+/// in: only such a Save As re-points the project's entry.
+fn beside_in_project(dir: &Path, fold: CaseFold, from: &Path, to: &Path) -> bool {
+    let (_, location) = library_entry_location(dir, to, fold);
+    let same_folder = from
+        .parent()
+        .zip(to.parent())
+        .is_some_and(|(a, b)| path_key_with(a, fold) == path_key_with(b, fold));
+    location == signex_types::project::LibraryEntryKind::ProjectLocal && same_folder
+}
 
 impl Signex {
     /// The schematic `from` was saved as `to`. `owner` is the project that
@@ -61,58 +89,91 @@ impl Signex {
         else {
             return Task::none();
         };
-        let project = &self.document_state.projects[idx];
-        let (dir, fold, project_file) = (
-            project.dir().to_path_buf(),
-            project.case_fold,
-            project.path.clone(),
-        );
-        let (_, location) = library_entry_location(&dir, to, fold);
-        let same_folder = from
-            .parent()
-            .zip(to.parent())
-            .is_some_and(|(a, b)| path_key_with(a, fold) == path_key_with(b, fold));
-        if location != signex_types::project::LibraryEntryKind::ProjectLocal || !same_folder {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] {} is not in the folder of {}, so the project was not re-pointed: \
-                 it is a copy that is not part of the project, which still lists {}",
-                file_label(to),
-                file_label(from),
-                file_label(from)
-            ));
-            return Task::none();
-        }
-        let listed = |entry: &str, target: &Path| entry_resolves_to(&dir, entry, target, fold);
-        let sheets = &self.document_state.projects[idx].data.sheets;
-        if sheets.iter().any(|s| listed(&s.filename, to)) {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] The project already lists {}, so it was not re-pointed from {}",
-                file_label(to),
-                file_label(from)
-            ));
-            return Task::none();
-        }
-        let was_listed = sheets.iter().any(|s| listed(&s.filename, from));
-        if !was_listed {
-            self.repoint_parents_of_save_as(idx, from, to);
-            return Task::none();
-        }
-        // A held project file is not re-pointed (#3076): the new file is a
-        // copy outside the project, as above.
-        let edit = crate::extension::EditKind::Edit;
-        if self.refuse_if_project_leased(project_id, edit).is_some() {
-            crate::diagnostics::log_warning(format!(
-                "[save-as] The project file is held, so the project was not re-pointed: {} is \
-                 a copy that is not part of the project, which still lists {}",
-                file_label(to),
-                file_label(from)
-            ));
-            return Task::none();
+        let project_file = self.document_state.projects[idx].path.clone();
+        match self.save_as_listing(idx, from, to) {
+            SaveAsListing::Outside => {
+                crate::diagnostics::log_warning(format!(
+                    "[save-as] {} is not in the folder of {}, so the project was not \
+                     re-pointed: it is a copy that is not part of the project, which still \
+                     lists {}",
+                    file_label(to),
+                    file_label(from),
+                    file_label(from)
+                ));
+                return Task::none();
+            }
+            SaveAsListing::AlreadyListed => {
+                crate::diagnostics::log_warning(format!(
+                    "[save-as] The project already lists {}, so it was not re-pointed from {}",
+                    file_label(to),
+                    file_label(from)
+                ));
+                return Task::none();
+            }
+            SaveAsListing::NotListed => {
+                self.repoint_parents_of_save_as(idx, from, to);
+                return Task::none();
+            }
+            SaveAsListing::Held => {
+                // The lease's own line goes to Messages, once per document.
+                drop(self.refuse_if_project_leased(project_id, EditKind::Edit));
+                crate::diagnostics::log_warning(format!(
+                    "[save-as] The project file is held, so the project was not re-pointed: \
+                     {} is a copy that is not part of the project, which still lists {}",
+                    file_label(to),
+                    file_label(from)
+                ));
+                return Task::none();
+            }
+            SaveAsListing::Lists => {}
         }
         let leaf = file_label(to);
         let mut plan = self.plan_reference_rewrites(idx, from, &leaf);
         self.drop_held_parents(&mut plan);
         self.begin_project_entry_patch(project_id, project_file, from, to, plan)
+    }
+
+    /// What a Save As of `from` to `to` does to the project at `idx` that
+    /// holds `from`: the one decision both the copies of its pictures
+    /// ([`Self::project_dir_after_save_as`]) and the re-point of the project
+    /// ([`Self::follow_save_as_in_project`]) read (#3275).
+    fn save_as_listing(&self, idx: usize, from: &Path, to: &Path) -> SaveAsListing {
+        let project = &self.document_state.projects[idx];
+        let (dir, fold) = (project.dir(), project.case_fold);
+        if !beside_in_project(dir, fold, from, to) {
+            return SaveAsListing::Outside;
+        }
+        let listed = |target: &Path| {
+            (project.data.sheets.iter()).any(|s| entry_resolves_to(dir, &s.filename, target, fold))
+        };
+        if listed(to) {
+            return SaveAsListing::AlreadyListed;
+        }
+        if !listed(from) {
+            return SaveAsListing::NotListed;
+        }
+        // A held project file is not re-pointed (#3076): the new file is a
+        // copy outside the project.
+        if self
+            .lease_refusal_line(&project.path, EditKind::Edit)
+            .is_some()
+        {
+            return SaveAsListing::Held;
+        }
+        SaveAsListing::Lists
+    }
+
+    /// The folder of the project that lists `to` once a Save As of `from`
+    /// to `to` landed, while it still lists only `from` (#3275), by
+    /// [`Self::save_as_listing`]. `None` when the Save As does not re-point
+    /// the project. Asked when the copies start and again when the write
+    /// lands; a project held in between is owed the pictures again there.
+    pub(crate) fn project_dir_after_save_as(&self, from: &Path, to: &Path) -> Option<PathBuf> {
+        let id = self.document_state.document_project(from)?.id;
+        let idx = (self.document_state.projects.iter()).position(|p| p.id == id)?;
+        let listing = self.save_as_listing(idx, from, to);
+        (listing == SaveAsListing::Lists)
+            .then(|| self.document_state.projects[idx].dir().to_path_buf())
     }
 
     /// Re-point the open parents' references and say what was left behind.

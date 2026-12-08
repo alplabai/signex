@@ -209,17 +209,17 @@ impl Signex {
         self.finish_waiting_command(waiting, &job, move |_| outcome)
     }
 
-    /// Keep `record` in the history of `job`: in its open draft, written at
-    /// once when the draft is clean; else read, added to and written back
-    /// off the UI thread.
+    /// Keep `record` in the history of `job`: in its open draft, and in the
+    /// file, read, added to and written back off the UI thread with its
+    /// comments kept (#3275). A draft with unsaved edits holds the record
+    /// until Save writes both.
     fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
-        let clean = !self.document_state.is_document_dirty(job);
+        let dirty = self.document_state.is_document_dirty(job);
         if let Some(draft) = self.document_state.output_jobs.get_mut(job) {
-            draft.record_run(record);
-            return match clean {
-                true => self.write_output_job_draft(job, None),
-                false => Task::none(),
-            };
+            draft.record_run(record.clone());
+            if dirty {
+                return Task::none();
+            }
         }
         let path = job.to_path_buf();
         let reported = job.to_path_buf();

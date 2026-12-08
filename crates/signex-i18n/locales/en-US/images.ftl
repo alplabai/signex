@@ -34,6 +34,11 @@ images-copy-failed = { $file } could not be copied into the project ({ $error })
 images-copy-exists = Another file took { $file } while the image was being copied; it was not replaced, the sheets that show it stay unsaved and it is copied again on the next save.
 # { $file } was taken by other content, so the picture went to { $to }.
 images-copy-renamed = { $file } is already in the project with other content, so the picture was copied to { $to } and the images now show that file. Save the changed sheets to keep it.
+# Why a sheet's write was refused (#3275): a picture it shows was copied
+# under a free name, and the sheet could not be encoded again to name it, so
+# writing it would name another file's picture. $sheet is the sheet's file
+# name. The sheet stays unsaved.
+images-sheet-not-reencoded = { $sheet } was not written: a picture it shows was copied under a new name and the sheet could not be prepared to name it. Save it again.
 # A PDF export: { $files } lists the project-relative paths.
 images-pdf-blank = PDF export: { $count ->
         [one] 1 image could not be embedded and prints as an empty box

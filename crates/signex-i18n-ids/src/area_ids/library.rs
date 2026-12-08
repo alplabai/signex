@@ -365,6 +365,7 @@ define_ids! {
     LIBRARY_COMMAND_NEEDS = "library-command-needs";
     LIBRARY_COMMAND_LIBRARY_UNKNOWN = "library-command-library-unknown";
     LIBRARY_COMMAND_OPTIONS_OPEN = "library-command-options-open";
+    LIBRARY_COMMAND_OPTIONS_NOT_APPLIED = "library-command-options-not-applied";
     LIBRARY_COMMAND_SHEET_COLOR = "library-command-sheet-color";
     LIBRARY_COMMAND_UNIT = "library-command-unit";
     LIBRARY_COMMAND_UPDATES_NONE = "library-command-updates-none";
