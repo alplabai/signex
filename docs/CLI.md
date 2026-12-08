@@ -2869,7 +2869,7 @@ locked`) and nothing changes.
 ```text
 set_footprint_position document=<board> id=<uuid> at=x,y
 set_footprint_position document=<board> ids=<uuid>,<uuid> points=x,y;x,y
-set_footprint_rotation document=<board> id=<uuid> degrees=<degrees>
+set_footprint_rotation document=<board> id=<uuid> degrees=<degrees> [snap=true|false]
 set_footprint_side document=<board> id=<uuid> side=top|bottom
 ```
 
@@ -2889,7 +2889,11 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
   commands that take right angles only keep `rotation`. `degrees` is
   read as the Rotation row reads it and stored in 0..360 (`-90` reads back as
   `270`); its pads, courtyard and silkscreen turn with it, and DRC checks the
-  part turned.
+  part turned. `snap=true` rounds the angle to the board angle step (Board
+  Properties ▸ Grid Manager ▸ Angle step, #3672) as the Rotation row does:
+  the nearest multiple; after the angle is taken into 0..360, a tie goes
+  to the larger multiple (`359` on a 15° step is `0`). With the step Off, `snap=true` keeps the angle
+  exact; without `snap`, or with `snap=false`, it is always exact.
 - `set_footprint_side` flips each footprint onto that side about its origin,
   as the Component view's Layer row does.
 

@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_engine::pcb::BoardCommand;
-use signex_engine::pcb::component::{self, ComponentRefusal, LocationField};
+use signex_engine::pcb::component::{self, ComponentRefusal, LocationField, RotationSnap};
 use signex_engine::pcb::component_edit;
 use signex_engine::pcb::designators::FootprintTextField;
 use signex_i18n::{MessageId, ids, t};
@@ -229,7 +229,9 @@ impl Signex {
                         LocationField::Y => origin.board_y(typed),
                         LocationField::Rotation => typed,
                     };
-                    component::location_commands(b, ids, *location, value)
+                    // A typed rotation lands on the board angle step (#3672).
+                    let snap = RotationSnap::BoardStep;
+                    component::location_commands_snapped(b, ids, *location, value, snap)
                 });
             }
             ComponentField::Parameter(key) => {
