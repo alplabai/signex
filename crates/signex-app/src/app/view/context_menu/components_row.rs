@@ -121,7 +121,8 @@ impl Signex {
             menu.element,
             anchor,
         );
-        match menu_ctx.window {
+        // A detached panel's pick acts on the document the panel follows.
+        match self.overlay_document(menu_ctx.window) {
             None => layers,
             // A pick in an undocked window acts on that window's sheet.
             Some(window) => layers

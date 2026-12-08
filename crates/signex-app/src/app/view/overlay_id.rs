@@ -683,7 +683,7 @@ impl Signex {
             OverlayId::TabContextMenu => layers.extend(self.tab_context_menu_overlay(window_id)),
             OverlayId::ProjectTreeContextMenu => layers.extend(scoped_to_window(
                 self.project_tree_context_menu_overlay(window_id),
-                self.overlay_owner(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
             )),
             OverlayId::ComponentsRowContextMenu => {
                 layers.extend(self.components_row_context_menu_overlay(window_id))

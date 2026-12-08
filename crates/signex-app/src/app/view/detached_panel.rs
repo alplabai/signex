@@ -7,7 +7,9 @@
 //! close the window, which re-docks the panel in its home region
 //! (`WindowMsg::SecondaryWindowClosed`).
 
+use super::overlay_id::OverlayId;
 use super::*;
+use crate::app::dispatch::detached_panel_menu::detached_panel_menu_message;
 use crate::kit::{Panel, PanelBody};
 use crate::panels::PanelKind;
 use iced::widget::stack;
@@ -109,15 +111,28 @@ impl Signex {
                 self.sheet_grid(),
             ),
         }
-        .map(move |msg| match owner {
-            Some(owner) => self.scope_dock_message(owner, Message::Dock(msg)),
-            None => Message::Dock(msg),
+        .map(move |msg| {
+            // A menu opened here belongs to this window (#3693).
+            if let Some(opens_menu) = detached_panel_menu_message(window, &msg) {
+                return opens_menu;
+            }
+            match owner {
+                Some(owner) => self.scope_dock_message(owner, Message::Dock(msg)),
+                None => Message::Dock(msg),
+            }
         });
         // Sent like the body's messages: a detached panel acts on the main
-        // window's document. This window paints no menus, so no ⋯ menu.
+        // window's document. It paints its row menus, but no ⋯ menu.
         let actions: Vec<Element<'static, Message>> = crate::dock::title_actions(kind, ctx, false)
             .into_iter()
-            .map(|action| action.map(Message::Dock).boxed())
+            .map(|action| {
+                action
+                    .map(move |msg| {
+                        detached_panel_menu_message(window, &msg)
+                            .unwrap_or_else(|| Message::Dock(msg))
+                    })
+                    .boxed()
+            })
             .collect();
         let borderless = self.dialog_window_is_borderless(window);
         let facts = StripFacts {
@@ -142,7 +157,41 @@ impl Signex {
         ]
         .boxed()
     }
+
+    /// `body` with the menus opened in the detached panel window `window`
+    /// over it: the Projects menu, the Components row menu and the placed
+    /// part's ⋯ menu. Each builder paints only in the window that opened it.
+    pub(super) fn with_detached_panel_menus<'a>(
+        &'a self,
+        window: iced::window::Id,
+        body: Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        const MENUS: [OverlayId; 3] = [
+            OverlayId::ProjectTreeContextMenu,
+            OverlayId::ComponentsRowContextMenu,
+            OverlayId::PartMenu,
+        ];
+        let mut layers = Vec::new();
+        for id in MENUS {
+            self.extend_overlay(&mut layers, id, window);
+        }
+        if layers.is_empty() {
+            return body;
+        }
+        let mut stack = iced::widget::Stack::new()
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .push(body);
+        for layer in layers {
+            stack = stack.push(layer);
+        }
+        stack.boxed()
+    }
 }
+
+#[cfg(test)]
+#[path = "detached_panel_menu_tests.rs"]
+mod menu_tests;
 
 #[cfg(test)]
 mod tests {
