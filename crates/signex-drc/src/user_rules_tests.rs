@@ -329,7 +329,7 @@ fn a_written_rule_below_a_class_value_is_said_once_per_rule_and_class() {
     });
     let base = clearance("base", NetScope::Board, 150_000);
     assert_eq!(
-        rules_for(&b, vec![base.clone()]).notes,
+        en_us(&rules_for(&b, vec![base.clone()]).notes),
         ["DRC rule 'base' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm"]
     );
     // A class rule outranks `base` for HV nets: nothing is lowered.

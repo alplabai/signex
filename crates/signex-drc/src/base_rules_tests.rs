@@ -161,9 +161,8 @@ fn a_rule_below_the_fab_floor_is_noted_and_flagged() {
     let looser = rule("tight_pitch", vec![Limit::MinClearance(100_000)]);
     let stricter = rule("safe", vec![Limit::MinClearance(300_000)]);
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], vec![floor, looser, stricter]);
-    let notes: Vec<&String> = rules
-        .notes
-        .iter()
+    let notes: Vec<String> = en_us(&rules.notes)
+        .into_iter()
         .filter(|n| n.contains("fab floor"))
         .collect();
     assert_eq!(
@@ -198,9 +197,8 @@ fn a_fab_floor_holds_only_where_its_scope_reaches() {
         on("inner", INNER, 150_000),
     ];
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], rules);
-    let notes: Vec<&String> = rules
-        .notes
-        .iter()
+    let notes: Vec<String> = en_us(&rules.notes)
+        .into_iter()
         .filter(|n| n.contains("fab floor"))
         .collect();
     assert_eq!(
