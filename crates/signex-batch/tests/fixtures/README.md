@@ -36,12 +36,13 @@ no runtime file IO in test code.
 
 | Folder | Project file | Sheets | What it exercises |
 |---|---|---|---|
-| `flat/` | `flat.snxprj` | `main.snxsch` | The plain path. One deliberate unwaived ERC warning, no error. |
+| `flat/` | `flat.snxprj` | `main.snxsch` | The plain path. Two unwaived ERC warnings (the open pin, and the `OUT` label drawn over J2's body), no error. |
 | `hier/` | `hier.snxprj` | `top.snxsch`, `stage.snxsch` | One child file placed twice (`StageA`, `StageB`). Per-placement designators: BOM, netlist and page numbering must agree. |
 | `variant/` | `variant.snxprj` | `main.snxsch` | One assembly variant `Lite`: R2 does not fit, R1 changes value. |
 | `erc_error/` | `erc_error.snxprj` | `main.snxsch` | The smallest project with one unwaived ERC error. Exit code 1. |
 | `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
 | `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
+| `erc_layout/` | `erc_layout.snxprj` | `main.snxsch`, `builtin.snxsch` | The layout rules (#3665), one finding of each kind. `main` draws with the project's frame template `templates/frames/acme_a4.snxsht`, `builtin` with the built-in `iso_a4_landscape`. The project turns every other rule off, so the report holds only these. |
 | `bom_lib/` | `bom_lib.snxprj` | `main.snxsch` | Parts placed from a library the project declares (`libs/Conformance/Conformance.snxlib`): the BOM's price, lifecycle and library-name columns (#3639). No wires. |
 | `board/` | `board.snxprj` | the `flat` sheet (not copied; the app parity test reads `flat/main.snxsch`) | The flat project with a saved board (#3646): `board.snxpcb` has a 40 x 20 mm outline, nets VIN / GND / OUT matching the sheet, J1, C1, R1, J2 with pads, one track and one via. R1 is a mechanical footprint linked to the sheet's R1, so the board leaves it out of the BOM. `crowded.snxpcb` is the same outline with two tracks of different nets 0.05 mm apart (a DRC clearance error); the parity test puts it in place of `board.snxpcb`. The folder holds the project and the two boards only. |
 | `board_models/` | `board_models.snxprj` | the `flat` sheet (not copied, as for `board/`) | The DRC of a rule that measures part bodies (#3663). `board.snxpcb` is `board/board.snxpcb` with a `lib_ref` column: C1 came from footprint `01940000-0000-7000-8000-000000000b21` (`Tall`) of the library `libs/Bodies/Bodies.snxlib` (id `01940000-0000-7000-8000-000000000b01`), which the project declares (project-local). That footprint embeds (`snxfpt/1.4`, `[[models]]`) a 413-byte STEP of one triangle, (-0.5, -0.4, 0), (0.5, -0.4, 0), (0, 0.4, 6) mm, so C1's model is 6 mm tall. The project stores one DRC rule, `rule tall on component require height <= 5mm then error`, so C1 is one height error (`C1 is 6 mm tall, needs at most 5 mm`); no other part has a library footprint or a stored height. The library holds no table, symbol or other footprint. `outjob/board_models.snxout` runs a Gerber over it with Validate stopping on errors; the app parity test (`batch_parity/board_jobs.rs`) and `signex-io-fs`'s `model_tests.rs` read it. |
@@ -83,6 +84,22 @@ itself selects nothing.
 `SIG` (global label). Output against output is the error cell of the pin
 matrix.
 
+`erc_layout/` (A4, two pages, every part a pinless `Test:Box`, body 10.16 x
+5.08 mm about its anchor). `acme_a4` has a 20 mm margin and a 120 x 30 mm
+title block, so on A4 its inner border is (20, 20)-(277, 190) mm and its title
+block (157, 160)-(277, 190); `iso_a4_landscape` has the standard 10 mm margin
+and 110 x 28 mm block, (10, 10)-(287, 200) and (177, 172)-(287, 200).
+
+| Sheet | Object | Where | Seeds |
+|---|---|---|---|
+| `main` | U1, U2 | (60.96, 60.96), (66.04, 63.5) | part overlap: the bodies share (60.96, 60.96)-(66.04, 63.5) |
+| `main` | net label `SDA`, U3 | label (101.6, 60.96), U3 (104.14, 60.96) | text overlap: the label's text lies on U3's body |
+| `main` | U4 | (20.32, 101.6) | outside the border: its body spans x 15.24-25.4 across the border at x 20 |
+| `main` | U5 | (165.1, 165.1) | title-block collision: its body lies in the block |
+| `main` | net label with empty text | (127, 127) | unnamed label |
+| `builtin` | wire | (5.08, 50.8)-(30.48, 50.8) | outside the border: it starts left of x 10 |
+| `builtin` | wire | (200.66, 165.1)-(200.66, 180.34) | title-block collision: it runs into the block at y 172 |
+
 `bom_lib/main.snxsch` places four parts. `libs/Conformance/` is a copy of the
 format conformance library (`docs/fixtures/library-format/library/`), minus its
 footprints and STEP file: the `.snxlib` and `symbols/conformance-symbols.snxsym`.
@@ -109,16 +126,19 @@ names; the other cells are checked through the writer with those columns on
 
 Counts are the project run's `ErcSummary` (`signex_erc::run_project`): findings
 no waiver hid (`unwaived`) and findings a waiver hid (`waived`). Default
-rule set and severities; the fixtures set none (`rules.erc` is absent).
+rule set and severities; the fixtures set none (`rules.erc` is absent), but
+`erc_layout`, which turns every rule but the five layout rules off and leaves
+those at their default, Warning.
 
 | Fixture | unwaived error / warning / info | waived error / warning / info | Finding |
 |---|---|---|---|
-| `flat` | 0 / 1 / 0 | 0 / 0 / 0 | `builtin::unused_pin`, Warning, "Pin on J2 is not connected", J2 pin 2 at (106.68, 104.14) mm. Nothing waives it. |
+| `flat` | 0 / 2 / 0 | 0 / 0 / 0 | `builtin::unused_pin`, Warning, "Pin on J2 is not connected", J2 pin 2 at (106.68, 104.14) mm; and `builtin::text_overlap`, Warning, "Label 'OUT' overlaps the body of 'J2'", at the label (106.68, 99.06) mm: the global label sits on J2's pin tip and its text runs right, over the pin and into the body (x 109.22-114.3). Nothing waives them. |
 | `hier` | 0 / 0 / 0 | 0 / 0 / 0 | none |
 | `variant` | 0 / 0 / 0 | 0 / 0 / 0 | none |
 | `erc_error` | 1 / 0 / 0 | 0 / 0 / 0 | `builtin::pin_type_conflict`, Error, net `SIG`, U1 and U2 (one finding for the net, not one per pin). |
 | `erc_waived` | 0 / 0 / 0 | 1 / 0 / 0 | the same finding, hidden by the net waiver `(builtin::pin_type_conflict, SIG)` in `rules.erc_net_waivers`. |
 | `erc_image` | 0 / 1 / 0 | 0 / 0 / 0 | `builtin::image_file_missing`, Warning, "Image file missing: assets/images/logo.svg. The image keeps its place and draws a placeholder.", at the image's centre (35.4, 30.4) mm. The sheet has nothing else to find. |
+| `erc_layout` | 0 / 7 / 0 | 0 / 0 / 0 | All Warning. `main`: `builtin::part_overlap` "Parts 'U1' and 'U2' overlap" at (63.5, 62.23); `builtin::text_overlap` "Label 'SDA' overlaps the body of 'U3'" at (101.6, 60.96); `builtin::object_outside_border` "Part 'U4' extends outside the sheet border" at (20.32, 101.6); `builtin::title_block_collision` "Part 'U5' overlaps the title block" at (165.1, 165.1); `builtin::unnamed_label` "Net label at (127.000, 127.000) mm has blank text" at (127, 127). `builtin`: `builtin::object_outside_border` "Wire from (5.080, 50.800) to (30.480, 50.800) mm extends outside the sheet border" at (5.08, 50.8); `builtin::title_block_collision` "Wire from (200.660, 165.100) to (200.660, 180.340) mm overlaps the title block" at (200.66, 172.72). |
 
 Exit codes the `erc` subcommand must give (plan U5): 0 clean, 1 unwaived finding
 at or above `--fail-on` (default `error`), 2 usage or unreadable project.
@@ -131,6 +151,7 @@ at or above `--fail-on` (default `error`), 2 usage or unreadable project.
 | `erc_error` | 1 | 1 |
 | `erc_waived` | 0 | 0 |
 | `erc_image` | 0 | 1 |
+| `erc_layout` | 0 | 1 |
 
 Why a net waiver and not a per-finding waiver (`rules.erc_waivers`): that one
 needs a content fingerprint of the involved objects, which cannot be written by
@@ -270,6 +291,10 @@ from reading the code.
   format"; its hash is a placeholder (the file is absent, so any hash reads as
   missing). The sheet has no part, wire or label, so the one finding is the
   image's; only a run confirms there is no other.
+- **`erc_layout` and the `flat` text overlap.** Written by hand; the text
+  boxes come from the bundled faces' glyph widths and the label placement
+  in `signex_output::svg`, read, not run. `SDA` lies well inside U3's body;
+  `flat`'s `OUT` reaches about 0.7 mm into J2's body.
 - **`board`.** Both boards were written by hand from the corpus boards in
   `crates/signex-types/tests/corpus/pcb/` (not by the format writer; nothing
   was run). Pads are in the footprint's frame and carry copper layers only.

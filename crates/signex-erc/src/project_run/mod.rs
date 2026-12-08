@@ -16,7 +16,7 @@ use signex_types::path_key::CaseFold;
 use signex_types::project::{ChannelNaming, ErcWaiver};
 use signex_types::schematic::SchematicSheet;
 
-use crate::{ErcConfig, HierarchyMemo, RuleKind, Severity, Violation};
+use crate::{ErcConfig, ErcContext, HierarchyMemo, RuleKind, Severity, SheetLayout, Violation};
 
 mod passes;
 
@@ -65,6 +65,11 @@ pub struct ProjectErcInput<'a> {
     pub overrides: &'a HashMap<RuleKind, Severity>,
     /// Per sheet path: the (image, path) pairs it names and cannot show.
     pub missing_images: &'a HashMap<PathBuf, BTreeSet<(String, String)>>,
+    /// Per sheet path: its layout as drawn (#3665), from
+    /// `signex_output::erc_layout::sheet_layouts`; a sheet with none is
+    /// checked with an empty layout. Taken by value: each sheet's layout
+    /// moves into its context, uncopied.
+    pub layouts: HashMap<PathBuf, SheetLayout>,
     /// The saved channel naming; `None` when it cannot be read and the
     /// design has a channel, so no finding claims an exported net name.
     pub channel_naming: Option<&'a ChannelNaming>,
@@ -151,6 +156,23 @@ impl ProjectErcReport {
     }
 }
 
+/// The context one sheet of a project run is checked in: its hierarchy
+/// through `memo` (what `run_with_project_memoised` checks) and its
+/// `layout`, if the caller measured one.
+fn sheet_context(
+    memo: &mut HierarchyMemo,
+    snapshot: &SchematicSheet,
+    key: &signex_net::SheetKey,
+    graph: &AssembledGraph,
+    layout: Option<SheetLayout>,
+) -> ErcContext {
+    let mut ctx = memo.context_for(snapshot, Some(key), &graph.resolved, &graph.sheets);
+    if let Some(layout) = layout {
+        ctx.layout = layout;
+    }
+    ctx
+}
+
 /// Check every sheet of `input` in the project's context, then run the
 /// project-wide passes and apply the overrides and waivers.
 pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
@@ -165,6 +187,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         config,
         overrides,
         missing_images,
+        mut layouts,
         channel_naming,
         net_waivers,
         violation_waivers,
@@ -192,15 +215,17 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
             None => &run_config,
         };
         let key = signex_net::assemble::sheet_key_with(path, base_dir, fold);
-        let raw = crate::run_with_project_memoised(
-            snapshot,
-            Some(&key),
-            &graph.resolved,
-            &graph.sheets,
-            dsl_rules,
-            config,
+        let ctx = sheet_context(
             &mut hierarchy_memo,
+            snapshot,
+            &key,
+            graph,
+            // Each path is checked once, so its layout moves out.
+            layouts.remove(path),
         );
+        let raw = crate::into_violations(crate::engine::run_all_with_dsl_and_config(
+            &ctx, dsl_rules, config,
+        ));
         by_path.insert(path.clone(), crate::apply_overrides(raw, overrides));
     }
 

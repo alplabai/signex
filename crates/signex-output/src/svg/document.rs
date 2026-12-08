@@ -12,8 +12,7 @@ use super::drawings::push_placed_drawings;
 use super::family::{alias_for_family, export_face};
 use super::geometry::{circle_path, path_to_tiny_skia, rect_path};
 use super::labels::{
-    halign_to_svg, label_colour, label_size_pt, label_spin_style, schematic_text_offset_global,
-    schematic_text_offset_hier, schematic_text_offset_net, spin_text_style, valign_to_svg,
+    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
 use super::symbols::{
@@ -28,11 +27,9 @@ use crate::pdf::layout::PageTransform;
 use crate::pdf::optional_content::{LayerSpans, PdfLayer};
 use crate::pdf::palette::SchematicPalette;
 use crate::pdf::{ColourMode, PdfOptions};
-use signex_types::markup::ExpressionEvalContext;
 use signex_types::schematic::field_effective_style;
 use signex_types::schematic::{DrawingPlacement, LabelType};
 use signex_types::variables::{Resolver, TextTable};
-use std::collections::HashMap;
 use std::fmt::Write as _;
 use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke};
 
@@ -282,18 +279,8 @@ impl SvgRenderContext {
             let (font_alias, measure_family) =
                 export_face(label.font_family.as_deref(), document_family, "F3");
             let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-            let spin = label_spin_style(label.justify, label.rotation);
-            let (off_x, off_y) = match label.label_type {
-                LabelType::Net => schematic_text_offset_net(spin),
-                LabelType::Global => {
-                    schematic_text_offset_global(&label.shape, spin, label.font_size)
-                }
-                LabelType::Hierarchical => {
-                    schematic_text_offset_hier(&label.text, label.font_size, spin, measure_family)
-                }
-                LabelType::Power => (0.0, 0.0),
-            };
-            let (align, v_align, rot) = spin_text_style(spin);
+            let ((anchor_x, anchor_y), align, v_align, rot) =
+                label_text_place(label, &family_flag_width(measure_family));
             let label_layer = if label.label_type == LabelType::Power {
                 PdfLayer::PowerPorts
             } else {
@@ -301,8 +288,8 @@ impl SvgRenderContext {
             };
             layers.mark(label_layer, elements.len()..elements.len() + 1);
             elements.push(SvgElement::Text {
-                x: xform.x(label.position.x + off_x),
-                y: xform.px_y(label.position.y + off_y),
+                x: xform.x(anchor_x),
+                y: xform.px_y(anchor_y),
                 font_alias,
                 size_pt,
                 align,
@@ -426,24 +413,15 @@ impl SvgRenderContext {
             .and_then(|values| values.at(&sheet.placement));
         for sym in &sheet.schematic.symbols {
             let symbol_start = elements.len();
-            let symbol_vars = crate::field_value::symbol_eval_variables(sym);
+            let (symbol_vars, refdes_vars) = symbol_text_tables(sym);
             let part_table = TextTable(&symbol_vars);
-            let mut refdes_vars = HashMap::new();
-            if !sym.uuid.is_nil() && !sym.reference.is_empty() {
-                refdes_vars.insert(sym.uuid.to_string(), sym.reference.clone());
-            }
             let local_refdes = TextTable(&refdes_vars);
-            let symbol_eval_ctx = ExpressionEvalContext {
-                current_refdes: (!sym.reference.is_empty()).then_some(sym.reference.as_str()),
-                current_value: (!sym.value.is_empty()).then_some(sym.value.as_str()),
-                cell: eval_inputs.map(|e| e.cell),
-                at_variables: Some(&part_table),
-                refdes_variables: Some(match &global_refdes {
-                    Some(table) => table as &dyn Resolver,
-                    None => &local_refdes,
-                }),
-                ..ExpressionEvalContext::default()
+            let refdes_table: &dyn Resolver = match &global_refdes {
+                Some(table) => table as &dyn Resolver,
+                None => &local_refdes,
             };
+            let symbol_eval_ctx =
+                symbol_eval_ctx(sym, &part_table, refdes_table, eval_inputs.map(|e| e.cell));
 
             let symbol_pin_nets = eval_inputs.and_then(|e| {
                 e.net_name_by_symbol_pin

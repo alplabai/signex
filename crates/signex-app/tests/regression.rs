@@ -985,3 +985,10 @@ mod editor_mode_switch;
 // instances that keep a place keep their skips and overrides.
 #[path = "regression/pattern_kind_switch.rs"]
 mod pattern_kind_switch;
+// #3665: the layout ERC rules over the bundled sample project, on its own
+// frame and on every built-in template.
+#[path = "regression/sample_layout_erc.rs"]
+mod sample_layout_erc;
+// #3665: the layout measurement timed on the sample (ignored; run by hand).
+#[path = "regression/layout_timing.rs"]
+mod layout_timing;
