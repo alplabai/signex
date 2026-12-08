@@ -114,6 +114,70 @@ fn closing_the_detached_panel_window_drops_its_projects_menu() {
     assert!(!has(&f.app, f.main, PROJECT_ROW), "moved to main");
 }
 
+/// + Add New, pressed in the detached window's title bar and, where the OS
+/// decorates the window, in the action row over the body.
+#[test]
+fn the_title_add_new_in_a_detached_panel_records_its_window() {
+    use crate::kit::metrics::{ICON_BUTTON_SIZE, PANEL_CLOSE_WIDTH, PANEL_TITLE_HEIGHT};
+    let title_right = SIZE.width - PANEL_CLOSE_WIDTH - ICON_BUTTON_SIZE;
+    let in_title_bar = iced::Point::new(title_right - 4.0, PANEL_TITLE_HEIGHT / 2.0);
+    let in_action_row = iced::Point::new(SIZE.width - SP.xs - 4.0, SP.xs + 4.0);
+    for (borderless, at) in [(true, in_title_bar), (false, in_action_row)] {
+        let mut f = projects();
+        if borderless {
+            f.app.ui_state.borderless_dialog_windows.insert(f.detached);
+        }
+        let view = f.app.view(f.detached);
+        for message in crate::layout_probe::messages_on_click_at(view, SIZE, None, at) {
+            let _ = f.app.update(message);
+        }
+        let menu = f.app.interaction_state.project_tree_context_menu.as_ref();
+        assert_eq!(
+            menu.map(|m| (m.add_new_only, m.window)),
+            Some((true, Some(f.detached))),
+            "borderless: {borderless}"
+        );
+    }
+}
+
+fn escape_in(app: &mut Signex, window: iced::window::Id) {
+    let _ = app.update(Message::Input(crate::app::InputMsg::EscapePressed {
+        window: Some(window),
+    }));
+}
+
+/// Another detached panel window, which opened no menu.
+fn detach_messages(app: &mut Signex) -> iced::window::Id {
+    let window = iced::window::Id::unique();
+    app.ui_state
+        .windows
+        .insert(window, WindowKind::DetachedPanel(PanelKind::Messages));
+    window
+}
+
+#[test]
+fn esc_in_the_detached_panel_window_closes_its_projects_menu() {
+    let mut f = projects();
+    right_click_the_project(&mut f);
+    let open = |f: &Fixture| f.app.interaction_state.project_tree_context_menu.is_some();
+    let other = detach_messages(&mut f.app);
+    escape_in(&mut f.app, other);
+    assert!(open(&f), "Esc in another detached window closed it");
+    escape_in(&mut f.app, f.detached);
+    assert!(!open(&f), "Esc in its window left it open");
+}
+
+#[test]
+fn esc_in_the_detached_panel_window_closes_its_components_row_menu() {
+    let mut f = components_with_a_row_menu();
+    let open = |f: &Fixture| f.app.library.components_panel.row_menu.is_some();
+    let other = detach_messages(&mut f.app);
+    escape_in(&mut f.app, other);
+    assert!(open(&f), "Esc in another detached window closed it");
+    escape_in(&mut f.app, f.detached);
+    assert!(!open(&f), "Esc in its window left it open");
+}
+
 fn row_key() -> ComponentsPanelRowKey {
     ComponentsPanelRowKey {
         library_path: "lib.snxlib".into(),
