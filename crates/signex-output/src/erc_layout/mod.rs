@@ -23,6 +23,8 @@ use crate::template::{FrameAreas, Template, frame_areas};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transform_tests;
 
 /// The template a sheet's frame is checked on; `None` when the run cannot
 /// know it, which leaves the sheet without a border or title block.
@@ -49,7 +51,9 @@ pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> Shee
     }
     for label in &sheet.labels {
         let text = crate::svg::label_box(sheet, label);
-        layout.text_boxes.insert((label.uuid, LayoutText::Label), text);
+        layout
+            .text_boxes
+            .insert((label.uuid, LayoutText::Label), text);
     }
     let frame = template.map_or_else(FrameAreas::default, |t| frame_of(sheet, t));
     layout.inner_border = frame.inner_border;

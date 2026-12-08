@@ -203,8 +203,7 @@ pub enum RuleKind {
     /// A symbol body, a wire, a label or a part field's text overlaps the
     /// title block (#3665).
     TitleBlockCollision,
-    /// A label whose text is empty or only whitespace, so it names no net
-    /// (#3665).
+    /// A label whose text is empty or only whitespace (#3665).
     UnnamedLabel,
 }
 

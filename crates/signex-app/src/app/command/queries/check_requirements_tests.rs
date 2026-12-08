@@ -15,8 +15,8 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::project_name_tests::{child, parent, project_app};
-use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
 
 const BOARD: &str = "board.snxpcb";

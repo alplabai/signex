@@ -33,7 +33,10 @@ fn tiled(sample: &SchematicSheet, across: usize, down: usize) -> SchematicSheet 
                 let mut copy = symbol.clone();
                 copy.uuid = Uuid::now_v7();
                 copy.position = moved(copy.position, dx, dy);
-                for field in [&mut copy.ref_text, &mut copy.val_text].into_iter().flatten() {
+                for field in [&mut copy.ref_text, &mut copy.val_text]
+                    .into_iter()
+                    .flatten()
+                {
                     field.position = moved(field.position, dx, dy);
                 }
                 sheet.symbols.push(copy);

@@ -113,10 +113,11 @@ Which rules run:
   `unnamed_label`. Each sheet's layout is measured by the helper Run ERC
   uses, with the bundled fonts, so the findings match the app's. The border
   and title block come from the sheet's frame template, read from the
-  project's `templates/frames` or the built-ins; a sheet whose template is in
-  neither (an open library's, in the app) is checked with no border or title
-  block, so `object_outside_border` and `title_block_collision` skip it
-  (see "Differences from the app"). The rules are in
+  project's `templates/frames` or the built-ins; a sheet naming any template
+  id batch can't find (an open library's, a typo, a deleted file) is checked
+  with no border or title block, so `object_outside_border` and
+  `title_block_collision` skip it, and standard error names the sheet and the
+  id (see "Differences from the app"). The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout rules".
 
 A child sheet reference that escapes the project folder is not followed and is
@@ -311,11 +312,14 @@ times.
   layers. An image it cannot embed is named on standard error. Frame
   templates are the built-in ones and the project's `templates/frames`;
   templates in open libraries are not read.
-- **ERC layout rules.** The same frame templates as the PDF. A sheet naming a
-  template neither holds (one from an open library) gets no border and no
+- **ERC layout rules.** Frame templates are the built-in ones and the
+  project's `templates/frames`. A sheet naming any template id batch can't
+  find (an open library's, a typo, a deleted file) gets no border and no
   title block, so `object_outside_border` and `title_block_collision` skip
-  that sheet, where Run ERC checks it on the template it draws (#3665). The
-  other layout rules check it as the app does.
+  that sheet, where Run ERC checks it on the template it draws (#3665).
+  Standard error says so once per such sheet, naming the sheet and the
+  template id. The other layout rules check it as the app does. To confirm
+  with Caner.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its

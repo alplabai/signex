@@ -209,7 +209,7 @@ fn run_job(
         config: &inputs.config,
         overrides: &inputs.overrides,
         missing_images: &missing_images,
-        layouts: &layouts,
+        layouts,
         channel_naming: naming.ok(),
         net_waivers: &inputs.net_waivers,
         violation_waivers: &inputs.violation_waivers,

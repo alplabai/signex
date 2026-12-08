@@ -1,7 +1,7 @@
 //! Rule: UnnamedLabel (#3665). A label whose text is empty or only
-//! whitespace names no net, so the wire it sits on is joined to nothing by
-//! it. One finding per label, at its anchor; it needs no layout, so it also
-//! runs where none was measured.
+//! whitespace has blank text. The finding says only that: two whitespace-only
+//! global labels still join in the netlist (#3676). One finding per label, at
+//! its anchor; it needs no layout, so it also runs where none was measured.
 
 use signex_types::schematic::{LabelType, SelectedKind};
 
@@ -19,7 +19,7 @@ pub(crate) fn unnamed_label(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         };
         let at = label.position;
         let message = format!(
-            "{kind} label at ({:.3}, {:.3}) mm has no text, so it names no net",
+            "{kind} label at ({:.3}, {:.3}) mm has blank text",
             at.x, at.y
         );
         out.push(

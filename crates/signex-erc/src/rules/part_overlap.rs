@@ -5,12 +5,13 @@
 
 use signex_types::schematic::SelectedKind;
 
-use super::layout_objects::{centre, part_name, shared_area};
+use super::layout_objects::{Owners, centre, shared_area};
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
 pub(crate) fn part_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    let owners = Owners::of(ctx);
     let bodies: Vec<_> = ctx.layout.symbol_bodies.iter().collect();
     for (i, &(&a, a_body)) in bodies.iter().enumerate() {
         for &(&b, b_body) in &bodies[i + 1..] {
@@ -19,8 +20,8 @@ pub(crate) fn part_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
             };
             let message = format!(
                 "Parts '{}' and '{}' overlap",
-                part_name(ctx, a),
-                part_name(ctx, b)
+                owners.part_name(a),
+                owners.part_name(b)
             );
             out.push(
                 Diagnostic::new(RuleKind::PartOverlap, message, centre(&shared))

@@ -11,9 +11,7 @@
 
 use signex_types::schematic::{Aabb, Point, SelectedKind, segment_crosses_interior};
 
-use super::layout_objects::{
-    TOUCH_MM, part_anchor, part_name, shared_area, text_anchor, text_item, text_subject, text_tag,
-};
+use super::layout_objects::{Owners, TOUCH_MM, shared_area, text_item, text_tag};
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
@@ -24,12 +22,13 @@ pub(crate) fn title_block_collision(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
     let Some(block) = ctx.layout.title_block else {
         return;
     };
+    let owners = Owners::of(ctx);
     for (&id, body) in &ctx.layout.symbol_bodies {
         if shared_area(&block, body).is_none() {
             continue;
         }
-        let message = format!("Part '{}' {OVER}", part_name(ctx, id));
-        let at = part_anchor(ctx, id, body);
+        let message = format!("Part '{}' {OVER}", owners.part_name(id));
+        let at = owners.part_anchor(id, body);
         out.push(
             Diagnostic::new(RuleKind::TitleBlockCollision, message, at)
                 .with_primary(sel(id, SelectedKind::Symbol))
@@ -59,8 +58,8 @@ pub(crate) fn title_block_collision(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
         if shared_area(&block, text_box).is_none() {
             continue;
         }
-        let message = format!("{} {OVER}", text_subject(ctx, key));
-        let at = text_anchor(ctx, key, text_box);
+        let message = format!("{} {OVER}", owners.text_subject(key));
+        let at = owners.text_anchor(key, text_box);
         out.push(
             Diagnostic::new(RuleKind::TitleBlockCollision, message, at)
                 .with_primary(text_item(key))

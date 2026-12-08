@@ -10,9 +10,7 @@
 
 use signex_types::schematic::SelectedKind;
 
-use super::layout_objects::{
-    holds_box, holds_point, part_anchor, part_name, text_anchor, text_item, text_subject,
-};
+use super::layout_objects::{Owners, holds_box, holds_point, text_item};
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{LayoutText, RuleKind, sel};
@@ -23,12 +21,13 @@ pub(crate) fn object_outside_border(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
     let Some(border) = ctx.layout.inner_border else {
         return;
     };
+    let owners = Owners::of(ctx);
     for (&id, body) in &ctx.layout.symbol_bodies {
         if holds_box(&border, body) {
             continue;
         }
-        let message = format!("Part '{}' {OUTSIDE}", part_name(ctx, id));
-        let at = part_anchor(ctx, id, body);
+        let message = format!("Part '{}' {OUTSIDE}", owners.part_name(id));
+        let at = owners.part_anchor(id, body);
         out.push(
             Diagnostic::new(RuleKind::ObjectOutsideBorder, message, at)
                 .with_primary(sel(id, SelectedKind::Symbol)),
@@ -52,8 +51,8 @@ pub(crate) fn object_outside_border(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
         if key.1 != LayoutText::Label || holds_box(&border, text_box) {
             continue;
         }
-        let message = format!("{} {OUTSIDE}", text_subject(ctx, key));
-        let at = text_anchor(ctx, key, text_box);
+        let message = format!("{} {OUTSIDE}", owners.text_subject(key));
+        let at = owners.text_anchor(key, text_box);
         out.push(
             Diagnostic::new(RuleKind::ObjectOutsideBorder, message, at)
                 .with_primary(text_item(key)),

@@ -19,10 +19,10 @@ use signex_erc::{ErcConfig, Severity};
 use signex_erc_dsl::project_file;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
-use signex_types::schematic::SchematicSheet;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
+use signex_types::schematic::SchematicSheet;
 
 use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::erc_report;
@@ -156,7 +156,7 @@ pub(crate) fn project_report(
         config: &config,
         overrides: &overrides,
         missing_images: &missing_images,
-        layouts: &layouts,
+        layouts,
         channel_naming: naming,
         net_waivers,
         violation_waivers,
@@ -172,8 +172,10 @@ pub(crate) fn project_report(
 
 /// Each sheet's layout as drawn (#3665), by the helper Run ERC calls, its
 /// frame read on the project's frame templates (`frames.rs`), else the
-/// built-ins. A template neither holds (an open library's in the app) is
-/// not guessed: that sheet has no border or title block to check.
+/// built-ins. A template neither holds (an open library's in the app, a
+/// typo, a deleted file) is not guessed: that sheet has no border or title
+/// block to check, and a note names the sheet and the id, once each, in path
+/// order, so a CI run never skips those checks silently.
 fn erc_layouts(
     files: &dyn ProjectFiles,
     dir: &Path,
@@ -181,6 +183,19 @@ fn erc_layouts(
     notes: &mut Vec<String>,
 ) -> HashMap<PathBuf, signex_erc::SheetLayout> {
     let frames = crate::frames::read_project_frames(files, dir, sheets, "ERC", notes);
+    let mut unfound: Vec<(&PathBuf, &str)> = sheets
+        .iter()
+        .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_none())
+        .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
+        .collect();
+    unfound.sort();
+    notes.extend(unfound.into_iter().map(|(path, id)| {
+        format!(
+            "ERC: sheet {} names frame template '{id}', which batch cannot find; \
+             its border and title-block checks were skipped",
+            path.display()
+        )
+    }));
     let known = |sheet: &SchematicSheet| frames.known_for_sheet(sheet);
     signex_output::erc_layout::sheet_layouts(sheets, &known)
 }

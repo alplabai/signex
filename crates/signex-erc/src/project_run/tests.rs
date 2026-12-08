@@ -91,7 +91,7 @@ fn run(
         config: &ErcConfig::default(),
         overrides,
         missing_images: &HashMap::<PathBuf, BTreeSet<(String, String)>>::new(),
-        layouts: &HashMap::new(),
+        layouts: HashMap::new(),
         channel_naming: Some(&naming),
         net_waivers: &Default::default(),
         violation_waivers: waivers,
@@ -215,13 +215,23 @@ fn each_sheet_is_checked_with_its_own_layout() {
     let symbol = Uuid::from_u128(0x1304_0001);
     let layout = SheetLayout {
         symbol_bodies: [(symbol, Aabb::new(20.0, 20.0, 30.0, 30.0))].into(),
-        text_boxes: [((symbol, LayoutText::Reference), Aabb::new(20.0, 15.0, 24.0, 18.0))].into(),
+        text_boxes: [(
+            (symbol, LayoutText::Reference),
+            Aabb::new(20.0, 15.0, 24.0, 18.0),
+        )]
+        .into(),
         inner_border: Some(Aabb::new(10.0, 10.0, 287.0, 200.0)),
         title_block: Some(Aabb::new(187.0, 168.0, 287.0, 200.0)),
     };
     let mut memo = HierarchyMemo::new();
 
-    let given = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, Some(&layout));
+    let given = super::sheet_context(
+        &mut memo,
+        &sheets[&root],
+        &key,
+        &graph,
+        Some(layout.clone()),
+    );
     let none = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, None);
 
     assert_eq!(given.layout, layout);
