@@ -57,12 +57,14 @@ impl SheetGraph {
     }
 }
 
-/// A global label or a power port naming a net: a name other sheets see.
+/// A global label or a power port naming a net: a name other sheets see. A
+/// blank one names none (`net_label_name`).
 pub fn carries_reaching_name(sheet: &SchematicSheet) -> bool {
-    sheet
-        .labels
-        .iter()
-        .any(|l| matches!(l.label_type, LabelType::Global | LabelType::Power))
+    let label = sheet.labels.iter().any(|l| {
+        matches!(l.label_type, LabelType::Global | LabelType::Power)
+            && net_label_name(&l.text).is_some()
+    });
+    label
         || sheet
             .symbols
             .iter()

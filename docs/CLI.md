@@ -723,7 +723,8 @@ whether the file is open or closed. A file that does not exist yet brings no
 nets. In a project that cannot be read completely (a sheet missing or
 unreadable), the names on the other sheets are unknown: a file whose sheets
 carry a global label or a power port is refused unless `allow_merge=true`,
-and one that carries neither is placed. A sheet symbol on a loose sheet (no
+and one that carries neither is placed. A label or power port whose text is
+empty or only whitespace names no net, so it does not count (#3692). A sheet symbol on a loose sheet (no
 project) is not judged for names. A `file` that is a page of the project, or
 that a sheet symbol on another sheet of it already places, is refused unless
 `allow_merge=true`: placing it here changes its nets (its local names become
