@@ -15,6 +15,8 @@ ttf-parser = { workspace = true }
 rstar = "0.12"
 bitflags = "2"
 log = "0.4"
+# Glyph outline meshes (#3590); already in the lockfile via iced's lyon.
+lyon_tessellation = "1"
 # Concave-safe polygon fill: the authoritative ear-clip triangulator (see
 # `polygon.rs::append_fill`) already lives in signex-sketch's geom toolkit —
 # reused here rather than re-derived, per the one-authoritative-contract rule.

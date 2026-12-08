@@ -6,6 +6,7 @@
 
 pub mod arc;
 pub mod circle;
+pub mod glyph_mesh;
 pub mod grid;
 pub(crate) mod growth;
 pub mod line;
