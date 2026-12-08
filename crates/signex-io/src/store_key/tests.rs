@@ -131,6 +131,9 @@ fn serde_refuses_hex_that_is_not_lowercase_byte_pairs() {
     ] {
         assert!(serde_json::from_str::<StoreKey>(bad).is_err(), "{bad}");
     }
+    let extra = r#"{"root":"/s","names":[],"extra":1}"#;
+    let err = serde_json::from_str::<StoreKey>(extra).unwrap_err();
+    assert!(err.to_string().contains("unknown field `extra`"), "{err}");
 }
 
 #[test]

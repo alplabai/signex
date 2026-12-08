@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::{StoreKey, StoreKeyError};
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct StoreKeyParts {
     root: Part,
     names: Vec<Part>,
