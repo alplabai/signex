@@ -40,7 +40,8 @@ use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{
-    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, normalize_port_name,
+    ChannelOccurrence, InstancePath, Label, LabelType, Point, SchematicSheet, net_label_name,
+    normalize_port_name,
 };
 use uuid::Uuid;
 
@@ -406,7 +407,7 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
     for (oid, a) in analyses.iter().enumerate() {
         for (root, labels) in &a.net_labels {
             for l in labels {
-                if l.text.is_empty()
+                if net_label_name(&l.text).is_none()
                     || !matches!(l.label_type, LabelType::Global | LabelType::Power)
                 {
                     continue;
@@ -659,7 +660,7 @@ fn assemble_net(
     for &(oid, root) in &members {
         if let Some(labels) = analyses[oid].net_labels.get(&root) {
             for l in labels {
-                if l.text.is_empty() {
+                if net_label_name(&l.text).is_none() {
                     continue;
                 }
                 let p = label_priority(l.label_type);
@@ -672,7 +673,7 @@ fn assemble_net(
         }
         if let Some(values) = analyses[oid].power_by_root.get(&root) {
             for (v, ..) in values {
-                if v.is_empty() {
+                if net_label_name(v).is_none() {
                     continue;
                 }
                 if name_outranks(

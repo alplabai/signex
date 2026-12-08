@@ -2,6 +2,7 @@
 use super::*;
 use crate::fixtures::{empty_sheet, junction, label, pt, wire};
 
+mod blank_labels;
 mod bus_members;
 mod connected_items;
 mod directives;
