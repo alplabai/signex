@@ -31,6 +31,15 @@ fn a_confine_refuses_a_write_root_outside_every_read_root() {
 }
 
 #[test]
+fn a_write_outside_read_names_the_key_as_a_person_reads_it() {
+    let err = ConfineError::WriteOutsideRead(key(&["sheets", "ab"]));
+    assert_eq!(
+        err.to_string(),
+        "write root /store/sheets/ab lies outside every read root"
+    );
+}
+
+#[test]
 fn a_confine_accepts_write_roots_within_read_roots() {
     let confine = Confine::new(
         [key(&["sheets"]), key(&["lib"])],

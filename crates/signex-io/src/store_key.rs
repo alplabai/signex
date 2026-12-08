@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 /// is no case fold here (the one fold lands next to this type with the order
 /// key, #3651).
 ///
-/// Serde form: `{"root": [bytes], "names": [[bytes], ...]}`, every part a
-/// byte array, so a key that is not UTF-8 round-trips unchanged.
+/// Serde form: `{"root": part, "names": [part, ...]}`, a part a string when it
+/// is UTF-8 and `{"hex": "..."}` otherwise, one encoding per key (see `wire`).
+/// `Display` is lossy and for people only.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "StoreKeyParts", into = "StoreKeyParts")]
+#[serde(try_from = "wire::StoreKeyParts", into = "wire::StoreKeyParts")]
 pub struct StoreKey {
     root: Vec<u8>,
     names: Vec<Vec<u8>>,
@@ -28,6 +29,10 @@ pub enum StoreKeyError {
     InvalidRoot,
     /// A name component is empty, `.`, `..`, or holds `/` or NUL.
     InvalidName(Vec<u8>),
+    /// A serialized `{"hex": ..}` part is not lowercase hex, two digits a byte.
+    InvalidHex(String),
+    /// A serialized `{"hex": ..}` part holds UTF-8, which is written as a string.
+    HexOfUtf8(String),
 }
 
 impl fmt::Display for StoreKeyError {
@@ -39,7 +44,29 @@ impl fmt::Display for StoreKeyError {
                 "store key name {:?} is empty, `.`, `..`, or holds `/` or NUL",
                 String::from_utf8_lossy(name)
             ),
+            Self::InvalidHex(hex) => {
+                write!(f, "store key part {hex:?} is not lowercase hex bytes")
+            }
+            Self::HexOfUtf8(hex) => write!(
+                f,
+                "store key part {hex:?} is UTF-8 and must be written as a string"
+            ),
         }
+    }
+}
+
+impl fmt::Display for StoreKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&String::from_utf8_lossy(&self.root))?;
+        let mut ends_with_slash = self.root.ends_with(b"/");
+        for name in &self.names {
+            if !ends_with_slash {
+                f.write_str("/")?;
+            }
+            f.write_str(&String::from_utf8_lossy(name))?;
+            ends_with_slash = false;
+        }
+        Ok(())
     }
 }
 
@@ -60,7 +87,11 @@ impl StoreKey {
     }
 
     /// A new key one name below this one. Refuses an empty name, `.`, `..`,
-    /// and a name holding `/` or NUL, so a key never climbs out of its root.
+    /// and a name holding `/` or NUL. Only `/` is a separator here: the host's
+    /// separator rule is configurator data, so the Windows `Path`→`StoreKey`
+    /// conversion must refuse `\` inside a name (#3707), and the adapters'
+    /// on-disk confine check (ADR-0006, "Admission and confine") stays the
+    /// backstop.
     pub fn join(&self, name: impl Into<Vec<u8>>) -> Result<Self, StoreKeyError> {
         let name = name.into();
         if !is_name(&name) {
@@ -98,32 +129,6 @@ fn is_name(name: &[u8]) -> bool {
         && !name.iter().any(|&byte| byte == b'/' || byte == 0)
 }
 
-/// The serde form; deserializing goes through the same checks as `join`.
-#[derive(Serialize, Deserialize)]
-struct StoreKeyParts {
-    root: Vec<u8>,
-    names: Vec<Vec<u8>>,
-}
-
-impl TryFrom<StoreKeyParts> for StoreKey {
-    type Error = StoreKeyError;
-
-    fn try_from(parts: StoreKeyParts) -> Result<Self, Self::Error> {
-        parts
-            .names
-            .into_iter()
-            .try_fold(Self::root(parts.root)?, |key, name| key.join(name))
-    }
-}
-
-impl From<StoreKey> for StoreKeyParts {
-    fn from(key: StoreKey) -> Self {
-        Self {
-            root: key.root,
-            names: key.names,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests;
+mod wire;

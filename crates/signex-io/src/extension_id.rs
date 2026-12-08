@@ -30,6 +30,9 @@ impl ExtensionNamespace {
 /// A validated extension id: a namespace plus a name of lowercase ASCII
 /// letters, digits and `-` that starts with a letter, at most
 /// [`EXTENSION_NAME_MAX_LEN`] long. Serializes as its text form.
+///
+/// Trunk's installed-extension name rule (`signex_commands::is_extension_name`:
+/// `_`, no length limit) still differs; converging the two is #3708.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ExtensionId {

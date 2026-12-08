@@ -18,6 +18,8 @@ pub struct ActorId {
 
 impl ActorId {
     /// The default id: the one person of the desktop, the CLI and tests.
+    /// SS-0b narrows where it may enter: only through `unrestricted()`
+    /// (ADR-0008 D4).
     pub fn default_local() -> Self {
         Self {
             id: "local".to_owned(),
@@ -36,9 +38,6 @@ pub enum OriginClass {
     Agent,
     /// An extension, by its id.
     Extension { id: ExtensionId },
-    /// The shell's policy or timer adapter (ADR-0008 D3). Reserved: nothing
-    /// produces it yet.
-    Service,
 }
 
 /// The store roots an effect may read and write. Both sets are non-empty and
@@ -65,7 +64,7 @@ impl fmt::Display for ConfineError {
             Self::EmptyRead => f.write_str("a confine needs at least one read root"),
             Self::EmptyWrite => f.write_str("a confine needs at least one write root"),
             Self::WriteOutsideRead(key) => {
-                write!(f, "write root {key:?} lies outside every read root")
+                write!(f, "write root {key} lies outside every read root")
             }
         }
     }
