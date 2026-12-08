@@ -225,7 +225,7 @@ impl Signex {
         }
         match waiting {
             Some(waiting) => {
-                self.finish_waiting_command(waiting, &request.project, move |_| answer(outcome))
+                self.finish_completed_command(waiting, &request.project, move |_| answer(outcome))
             }
             None => self.show_generated(request, outcome, finished_at),
         }

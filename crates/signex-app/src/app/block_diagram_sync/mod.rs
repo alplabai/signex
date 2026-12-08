@@ -154,7 +154,7 @@ impl Signex {
         };
         let answered = match waiting {
             Some(waiting) => {
-                self.finish_waiting_command(waiting, &project, move |_| match result {
+                self.finish_completed_command(waiting, &project, move |_| match result {
                     Ok(answer) => CommandOutcome::Answered(answer),
                     Err(reason) => CommandOutcome::Disabled { reason },
                 })

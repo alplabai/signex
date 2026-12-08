@@ -289,7 +289,7 @@ impl Signex {
                 reason: reason.clone(),
             },
         };
-        let answered = self.finish_waiting_command(waiting, &project, |_| outcome);
+        let answered = self.finish_completed_command(waiting, &project, |_| outcome);
         Task::batch([edited, answered])
     }
 }

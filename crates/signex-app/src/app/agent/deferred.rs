@@ -51,15 +51,17 @@ enum Waited {
     Request(RequestOutcome),
 }
 
-/// Whether the owed work behind a waiting request has had an effect yet.
+/// Whether the owed work behind a waiting request has had its effect yet.
 /// Only work that has not meets the permission mode again (#3684): an
 /// export's worker may already have written its files, and its reply must
 /// say what happened.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OwedWork {
-    /// Nothing ran yet: the request runs in full once the gate lets it.
+pub(crate) enum OwedWork {
+    /// The change is still to be made (in the finish step, or by a run in
+    /// full): it meets the mode again first.
     NotStarted,
-    /// The work ran off the UI thread; what is left reports it.
+    /// The work had its effect off the UI thread, or only answers: what is
+    /// left reports it.
     Done,
 }
 
@@ -92,7 +94,7 @@ impl Signex {
             document,
             answer,
         } = answered;
-        self.finish_waiting_command(waiting, &document, move |_| match answer {
+        self.finish_completed_command(waiting, &document, move |_| match answer {
             Ok(value) => CommandOutcome::Answered(value),
             Err(reason) => CommandOutcome::Disabled { reason },
         })
@@ -115,12 +117,37 @@ impl Signex {
         }
     }
 
-    /// The work `waiting` waited for landed: `run` it on `target` and answer
-    /// the socket request, or keep the outcome for the headless run.
+    /// The work `waiting` waited for landed and `run` makes its change (an
+    /// edit worked out on a worker, a file read): `run` it on `target` and
+    /// answer the socket request, or keep the outcome for the headless run.
+    /// It meets the permission mode again first (#3684).
     pub(crate) fn finish_waiting_command(
         &mut self,
         waiting: WaitingCommand,
         target: &Path,
+        run: impl FnOnce(&mut Self) -> CommandOutcome,
+    ) -> Task<Message> {
+        self.finish_owed_command(waiting, target, OwedWork::NotStarted, run)
+    }
+
+    /// [`Self::finish_waiting_command`] for work that already had its effect
+    /// off the UI thread (an export written, a library saved) or that only
+    /// answers: `run` reports it, whatever the mode is now.
+    pub(crate) fn finish_completed_command(
+        &mut self,
+        waiting: WaitingCommand,
+        target: &Path,
+        run: impl FnOnce(&mut Self) -> CommandOutcome,
+    ) -> Task<Message> {
+        self.finish_owed_command(waiting, target, OwedWork::Done, run)
+    }
+
+    /// [`Self::finish_waiting_command`] with what is `owed` given.
+    pub(crate) fn finish_owed_command(
+        &mut self,
+        waiting: WaitingCommand,
+        target: &Path,
+        owed: OwedWork,
         run: impl FnOnce(&mut Self) -> CommandOutcome,
     ) -> Task<Message> {
         let WaitingCommand {
@@ -131,9 +158,6 @@ impl Signex {
         } = waiting;
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
-        // The worker may already have written (an export): the reply says
-        // what happened, whatever the mode is now.
-        let owed = OwedWork::Done;
         let (outcome, task) = self.run_waiting(ticket, &command, &args, target, owed, |app| {
             app.with_origin(origin, |app| {
                 app.stamped_by_origin(&command, &args, |app| {
@@ -254,10 +278,10 @@ impl Signex {
     /// The person allowed the request parked on `ticket` (#2274): it meets
     /// the gate again (connections on, the same token, its document open, a
     /// mode that does not refuse it (#3684), its `if_revision`), then runs as
-    /// `origin` as it would have at once, one undo step and journaled. An edit that now waits for its reads
-    /// moves its reply to that ticket. `project` is the named document's
-    /// project, whose journal a turned-away line goes to (`None`: every open
-    /// project's).
+    /// `origin` as it would have at once, one undo step and journaled. An
+    /// edit that now waits for its reads moves its reply to that ticket.
+    /// `project` is the named document's project, whose journal a
+    /// turned-away line goes to (`None`: every open project's).
     pub(super) fn run_after_approval(
         &mut self,
         ticket: u64,

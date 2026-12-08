@@ -98,7 +98,7 @@ impl Signex {
                     .arg("why", why.clone()),
             },
         };
-        self.finish_waiting_command(waiting, &project, move |_| outcome)
+        self.finish_completed_command(waiting, &project, move |_| outcome)
     }
 }
 

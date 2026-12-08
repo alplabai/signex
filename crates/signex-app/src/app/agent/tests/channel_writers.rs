@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::{app_in, call, call_pending, call_settled, fixture, settle_pending};
 use crate::app::Signex;
+use crate::keymap::permission::AgentPermissionMode as Mode;
 
 /// The corpus regulator board: it has an outline, so its PDF and its
 /// fabrication files can be made.
@@ -153,7 +154,6 @@ fn the_pdf_and_the_fabrication_files_are_written_inside_the_project() {
 /// writes, its reply still reports the files it wrote, not a refusal.
 #[test]
 fn an_export_written_before_the_mode_became_plan_reports_its_files() {
-    use crate::keymap::permission::AgentPermissionMode as Mode;
     let dir = tempfile::tempdir().expect("temp dir");
     let (mut app, board) = app_with_board(dir.path());
     let fab = dir.path().join("fab");

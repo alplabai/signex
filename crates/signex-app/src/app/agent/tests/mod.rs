@@ -31,6 +31,7 @@ mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_repaint;
+mod owed_work;
 mod permission;
 mod placed_move;
 #[cfg(unix)]
