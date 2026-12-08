@@ -78,89 +78,138 @@ pub const DELETE_MODULE: &[Operand] = &[
     optional("dry_run", OperandKind::Bool),
 ];
 
-/// A read: no flags. An edit: one undo step of the project.
-const READ: CommandMetadata = CommandMetadata {
-    category: "design",
-    group: CommandGroup::General,
-    enable: Enablement::Always,
-    flags: CommandFlags::NONE,
-    operands: LAYOUT_DOCUMENT,
-    ..CommandMetadata::DEFAULT
-};
-const EDIT: CommandMetadata = CommandMetadata {
-    flags: CommandFlags::MUTATES,
-    ..READ
-};
-
+/// The reads have no flags; each edit is one undo step of the project.
 pub(super) const SCHEMATIC_LAYOUT: &[CommandMetadata] = &[
     CommandMetadata {
         id: "get_schematic_layout_rules",
+        category: "design",
         label: command_ids::CMD_GET_SCHEMATIC_LAYOUT_RULES,
-        ..READ
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: LAYOUT_DOCUMENT,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "set_net_drawing_policy",
         label: command_ids::CMD_SET_NET_DRAWING_POLICY,
         operands: SET_NET_DRAWING_POLICY,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "set_sheet_rule",
         label: command_ids::CMD_SET_SHEET_RULE,
         operands: SET_SHEET_RULE,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "add_sheet_keepout",
         label: command_ids::CMD_ADD_SHEET_KEEPOUT,
         operands: ADD_SHEET_KEEPOUT,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "remove_sheet_keepout",
         label: command_ids::CMD_REMOVE_SHEET_KEEPOUT,
         operands: REMOVE_SHEET_KEEPOUT,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "list_modules",
+        category: "design",
         label: command_ids::CMD_LIST_MODULES,
-        ..READ
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: LAYOUT_DOCUMENT,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "create_module",
         label: command_ids::CMD_CREATE_MODULE,
         operands: CREATE_MODULE,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "rename_module",
         label: command_ids::CMD_RENAME_MODULE,
         operands: RENAME_MODULE,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "set_module_core",
         label: command_ids::CMD_SET_MODULE_CORE,
         operands: SET_MODULE_CORE,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "add_module_members",
         label: command_ids::CMD_ADD_MODULE_MEMBERS,
         operands: MODULE_MEMBERS,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "remove_module_members",
         label: command_ids::CMD_REMOVE_MODULE_MEMBERS,
         operands: MODULE_MEMBERS,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
         id: "delete_module",
         label: command_ids::CMD_DELETE_MODULE,
         operands: DELETE_MODULE,
-        ..EDIT
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
     },
 ];
