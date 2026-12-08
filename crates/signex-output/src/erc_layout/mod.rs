@@ -23,6 +23,8 @@ use crate::template::{FrameAreas, Template, frame_areas};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transform_tests;
 
 /// The template a sheet's frame is checked on; `None` when the run cannot
 /// know it, which leaves the sheet without a border or title block.
