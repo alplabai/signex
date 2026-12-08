@@ -86,7 +86,8 @@ impl Signex {
                     .width(Length::Fill)
                     .padding([SP.s, SP.m])
                     .on_press(lm(LayoutRulesMsg::ScopePicked(scope)))
-                    .style(crate::kit::button::list_row(tokens, picked)),
+                    .style(crate::kit::button::list_row(tokens, picked))
+                    .boxed(),
             );
         }
         let addable: Vec<DropdownItem<'a, SheetRuleScope>> = self
@@ -202,7 +203,8 @@ impl Signex {
         let count = (page.draft.sheet.iter())
             .find(|rule| rule.applies == page.scope)
             .map_or(0, |rule| rule.keepouts.len());
-        let mut rows: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).push(header);
+        let mut rows: Column<Element<'a, Message>> =
+            Column::new().spacing(SP.xs).push(header.boxed());
         for index in 0..count {
             let mut line: Row<Element<'a, Message>> =
                 Row::new().spacing(SP.s).align_y(Alignment::Center);
@@ -212,14 +214,14 @@ impl Signex {
                     _ => number,
                 };
                 let cell = self.sheet_cell(page, tokens, SheetCell::Keepout(index, field));
-                line = line.push(container(cell).width(width));
+                line = line.push(container(cell).width(width).boxed());
             }
             line = line.push(crate::kit::icon_button(
                 tokens,
                 crate::icons::icon_close(self.ui_state.effective_theme_id()),
                 Some(lm(LayoutRulesMsg::KeepoutRemoved(index))),
             ));
-            rows = rows.push(line);
+            rows = rows.push(line.boxed());
         }
         rows.boxed()
     }

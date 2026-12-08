@@ -106,9 +106,9 @@ fn class_row<'a>(
         .style(form_look::option_tile(selected));
     // Right-click: the class's Drawing Policy (#3666).
     let target = crate::app::schematic_layout::RowMenuTarget::NetClass(class.name.clone());
-    iced::widget::mouse_area(line)
+    iced::widget::mouse_area(line.boxed())
         .on_right_press(super::modules::row_menu(target))
-        .into()
+        .boxed()
 }
 
 /// A cell's text: one line at body size.

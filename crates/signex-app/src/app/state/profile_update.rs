@@ -29,8 +29,10 @@ pub fn layout_differs(
     project: Option<&signex_types::project::LayoutRules>,
     profile: Option<&signex_types::project::LayoutRules>,
 ) -> bool {
-    let held = |rules: Option<&signex_types::project::LayoutRules>| {
+    fn held(
+        rules: Option<&signex_types::project::LayoutRules>,
+    ) -> Option<&signex_types::project::LayoutRules> {
         rules.filter(|rules| !rules.is_empty())
-    };
+    }
     held(project) != held(profile)
 }
