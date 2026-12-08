@@ -27,9 +27,9 @@ out, Messages says why once per run, in the words of the preference's status
 line; the technical reason goes to standard error only. The preference keeps
 the user's choice.
 
-Documents side by side in tile panes always draw on the CPU canvas, since a
-shader surface keeps one pipeline slot per kind of surface
-(`app/view/tiled_panes.rs`). Exports, thumbnails and the agents' rendered
+With documents side by side in tile panes, the decision holds for the focused
+pane. The other panes always draw on the CPU canvas, since a shader surface
+keeps one pipeline slot per kind of surface (`app/view/tiled_panes.rs`). Exports, thumbnails and the agents' rendered
 views never draw through either canvas.
 
 ## Tester switch
