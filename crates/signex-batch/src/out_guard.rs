@@ -54,6 +54,14 @@ pub(crate) fn refuse_overwrite(
         .chain(&loaded.pages)
         .chain([&loaded.root])
         .map(|path| key(path))
+        .chain(
+            // A refused page is never read, but the app still opens it as a
+            // sheet: its lexical target is protected all the same.
+            loaded
+                .refused_pages
+                .iter()
+                .map(|refused| key(&loaded.dir.join(&refused.entry))),
+        )
         .collect();
     sheets
         .contains(&target_key)
