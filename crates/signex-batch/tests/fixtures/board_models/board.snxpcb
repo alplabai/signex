@@ -1,0 +1,127 @@
+format = "snxpcb/1.4"
+pcb_id = "00000000-0000-0000-0000-000000000000"
+version = 1
+generator = "signex-test"
+thickness = 1.6
+
+
+[stackup]
+layers = [
+    "TopCopper",
+    "BottomCopper",
+]
+
+[stackup.setup]
+grid_size = 0.1
+trace_width = 0.25
+via_diameter = 0.6
+via_drill = 0.3
+clearance = 0.2
+track_min_width = 0.1
+via_min_diameter = 0.4
+via_min_drill = 0.2
+
+[[nets.entries]]
+number = 1
+name = "VIN"
+
+[[nets.entries]]
+number = 2
+name = "GND"
+
+[[nets.entries]]
+number = 3
+name = "OUT"
+
+[footprints]
+content = """
+uuid                                  ref  library              pos_x     pos_y    rotation  layer      value         sch_link                                  lib_ref
+0192a8c0-0646-7000-8000-000000001001  J1   header-1x02.snxfpt   6000000   6000000  0         TopCopper  "Header 1x02"  f1a70000-0000-4000-8000-000000000001@/  ""
+0192a8c0-0646-7000-8000-000000001002  C1   generic-0603.snxfpt  16000000  6000000  0         TopCopper  100n          f1a70000-0000-4000-8000-000000000002@/  01940000-0000-7000-8000-000000000b01:01940000-0000-7000-8000-000000000b21@1.0.0
+0192a8c0-0646-7000-8000-000000001003  R1   generic-0603.snxfpt  26000000  6000000  0         TopCopper  10k           f1a70000-0000-4000-8000-000000000003@/  ""
+0192a8c0-0646-7000-8000-000000001004  J2   header-1x02.snxfpt   34000000  6000000  0         TopCopper  "Header 1x02"  f1a70000-0000-4000-8000-000000000004@/  ""
+"""
+
+[pads]
+content = """
+uuid                                  footprint_ref                         pin  pos_x     pos_y    size_x   size_y   pad_type  shape   layers                  drill   net_number  net_name  roundrect_ratio
+0192a8c0-0646-7000-8000-000000002001  0192a8c0-0646-7000-8000-000000001001  1    0         0        1600000  1600000  thru      circle  TopCopper,BottomCopper  800000  1           VIN       0
+0192a8c0-0646-7000-8000-000000002002  0192a8c0-0646-7000-8000-000000001001  2    0         2540000  1600000  1600000  thru      circle  TopCopper,BottomCopper  800000  2           GND       0
+0192a8c0-0646-7000-8000-000000002003  0192a8c0-0646-7000-8000-000000001002  1    -800000   0        1000000  1200000  smd       rect    TopCopper               0       1           VIN       0
+0192a8c0-0646-7000-8000-000000002004  0192a8c0-0646-7000-8000-000000001002  2    800000    0        1000000  1200000  smd       rect    TopCopper               0       2           GND       0
+0192a8c0-0646-7000-8000-000000002005  0192a8c0-0646-7000-8000-000000001003  1    -800000   0        1000000  1200000  smd       rect    TopCopper               0       1           VIN       0
+0192a8c0-0646-7000-8000-000000002006  0192a8c0-0646-7000-8000-000000001003  2    800000    0        1000000  1200000  smd       rect    TopCopper               0       3           OUT       0
+0192a8c0-0646-7000-8000-000000002007  0192a8c0-0646-7000-8000-000000001004  1    0         0        1600000  1600000  thru      circle  TopCopper,BottomCopper  800000  3           OUT       0
+0192a8c0-0646-7000-8000-000000002008  0192a8c0-0646-7000-8000-000000001004  2    0         2540000  1600000  1600000  thru      circle  TopCopper,BottomCopper  800000  0           ""        0
+"""
+
+[tracks]
+content = """
+uuid                                  net  layer       width   start_x   start_y   end_x     end_y
+0192a8c0-0646-7000-8000-000000003001  2    TopCopper   250000  16800000  6000000   16800000  12000000
+"""
+
+[vias]
+content = """
+uuid                                  net  pos_x      pos_y      drill   diameter  layers                  via_type
+0192a8c0-0646-7000-8000-000000004001  2    16800000   12000000   300000  600000    TopCopper,BottomCopper  through
+"""
+
+[extras.footprints.0192a8c0-0646-7000-8000-000000001001]
+footprint_id = "header-1x02.snxfpt"
+locked = false
+graphics = []
+properties = []
+
+[extras.footprints.0192a8c0-0646-7000-8000-000000001002]
+footprint_id = "generic-0603.snxfpt"
+locked = false
+graphics = []
+properties = []
+
+[extras.footprints.0192a8c0-0646-7000-8000-000000001003]
+footprint_id = "generic-0603.snxfpt"
+locked = false
+graphics = []
+properties = []
+
+[extras.footprints.0192a8c0-0646-7000-8000-000000001003.component]
+type = "mechanical"
+
+[extras.footprints.0192a8c0-0646-7000-8000-000000001004]
+footprint_id = "header-1x02.snxfpt"
+locked = false
+graphics = []
+properties = []
+
+[extras.pads.0192a8c0-0646-7000-8000-000000002001]
+drill_shape = "circle"
+
+[extras.pads.0192a8c0-0646-7000-8000-000000002002]
+drill_shape = "circle"
+
+[extras.pads.0192a8c0-0646-7000-8000-000000002007]
+drill_shape = "circle"
+
+[extras.pads.0192a8c0-0646-7000-8000-000000002008]
+drill_shape = "circle"
+
+[extras.board]
+graphics = []
+texts = []
+
+[[extras.board.outline]]
+x = 0.0
+y = 0.0
+
+[[extras.board.outline]]
+x = 40.0
+y = 0.0
+
+[[extras.board.outline]]
+x = 40.0
+y = 20.0
+
+[[extras.board.outline]]
+x = 0.0
+y = 20.0

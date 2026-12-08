@@ -11,7 +11,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use signex_types::lexical_path::lexically_normalize;
+use signex_net::assemble::DeclaredPageRefusalKind;
+use signex_types::lexical_path::{lexically_normalize, normalize_clamped};
 use signex_types::path_key::{CaseFold, fold_key};
 
 use crate::files::ProjectFiles;
@@ -37,7 +38,9 @@ pub(crate) fn refuse_overwrite(
     let fold = loaded
         .as_ref()
         .map_or_else(|_| CaseFold::host_default(), |loaded| loaded.fold);
-    let key = |path: &Path| fold_key(&lexically_normalize(path), fold);
+    // Every path is clamped at the root as the OS resolves it, so `/../x` and
+    // `/x`, one file, have one key.
+    let key = |path: &Path| fold_key(&normalize_clamped(path), fold);
     let target_key = key(&target);
 
     if target_key == key(&project_file) {
@@ -54,6 +57,16 @@ pub(crate) fn refuse_overwrite(
         .chain(&loaded.pages)
         .chain([&loaded.root])
         .map(|path| key(path))
+        .chain(
+            // A refused page is never read, but the app still opens it as a
+            // sheet: its lexical target is protected all the same. A blank
+            // entry names no file.
+            loaded
+                .refused_pages
+                .iter()
+                .filter(|refused| refused.kind != DeclaredPageRefusalKind::Blank)
+                .map(|refused| key(&loaded.dir.join(&refused.entry))),
+        )
         .collect();
     sheets
         .contains(&target_key)

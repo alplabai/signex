@@ -34,10 +34,11 @@ folder inside the project: the job's own folder, or DIR. The release folder, the
 group folders and the zip of the profile are made; the folder a release run
 writes is the first free `<name>`, `<name>-2`, ... `<name>-99`. Nothing is
 deleted, the job file is never written and its history is not kept. A job that
-asks for a kind it does not write (step, assembly_pdf), or has a DRC rule that
-measures part bodies, is refused by name with nothing written (exit 1); with
-Validate off, DRC does not run, so body rules are not checked. A
-profile with
+asks for a kind it does not write (step, assembly_pdf) is refused by name with
+nothing written (exit 1). A DRC rule that measures part bodies reads the 3D
+models of the libraries the project declares, as the app does; a model that
+cannot be read is said, and that part's stored height is used. With Validate
+off, DRC does not run. A profile with
 clear_folder is refused (exit 2): it needs the app's written-list. A Validate
 that asks (on_errors or on_warnings = ask) stops. --format json prints the same
 report the app answers `run_output_job` with.

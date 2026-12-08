@@ -299,11 +299,13 @@ writes for the same project and job.
   and `pick_and_place`, made from the project's saved board by the writer the
   app's job calls. Validate is ERC, DRC when the run makes a board output
   (the project's stored rules, else the built-in defaults) and the BOM
-  checks.
+  checks. A DRC rule that measures part bodies reads the 3D models from the
+  libraries the project declares and measures them as the app does; a model
+  that cannot be read is the app's note, and that part's stored height is
+  used (#3663).
 - **Kinds it refuses, by name, before anything is written**: `step` and
-  `assembly_pdf`, which need the app's 3D and print code. A DRC rule that
-  measures part bodies refuses a run whose Validate runs DRC, naming the rule:
-  the command line reads no 3D models. A part-listing board output is refused
+  `assembly_pdf`, which need the app's 3D and print code. A part-listing
+  board output is refused
   for a variant other than the base one, as in the app; a board output of a
   project with no board is refused naming the output.
 - **A board saved by a newer Signex** is written from as it reads, and

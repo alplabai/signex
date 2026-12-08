@@ -11,6 +11,8 @@ use signex_batch::{
     ExitStatus, FileError, LibrarySource, Outcome, ProjectFiles, USAGE, UsageError, parse_os, run,
 };
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::ModelsRead;
+use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 /// The port, filled from the file-system adapter.
@@ -23,6 +25,14 @@ impl LibrarySource for DiskFiles {
         symbols: &[(Uuid, Uuid)],
     ) -> Result<LibraryRows, FileError> {
         signex_io_fs::read_library(path, symbols).map_err(port_error)
+    }
+
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        signex_io_fs::read_footprint_models(sources, libraries)
     }
 }
 

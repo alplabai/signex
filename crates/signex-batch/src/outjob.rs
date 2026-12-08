@@ -8,17 +8,17 @@
 //! saved board, Validate (ERC, DRC when the run makes a board output, and the
 //! BOM checks) is read by `validate_decision` with `headless`, so a policy
 //! that asks stops, and Package places the files by the shared name rules. The
-//! summary is the shared `JobReport`.
+//! summary is the shared `JobReport`. A DRC rule that measures part bodies
+//! reads the 3D models of the libraries the project declares (#3663).
 //!
 //! What it does not do: write the STEP model or the assembly PDF (`step`,
 //! `assembly_pdf`), which are refused by name before anything is written;
-//! run a DRC rule that measures part bodies (the 3D models are not read), which
-//! refuses the run; clear a folder (the app's written-list is not here and the
-//! run deletes nothing); keep a history record or touch the job file; write
-//! into a folder that already holds files.
+//! clear a folder (the app's written-list is not here and the run deletes
+//! nothing); keep a history record or touch the job file; write into a folder
+//! that already holds files.
 //!
 //! Exit codes: 0 written; 1 a refusal that wrote nothing (a kind not written,
-//! a body rule, Validate stopping, an output that cannot be made); 2 a job or
+//! Validate stopping, an output that cannot be made); 2 a job or
 //! project that cannot be read (its board included), a target the run will not
 //! write to, or a write that fails
 //! part way (the files written stay, are listed, and the folder is said to be
@@ -89,7 +89,7 @@ fn execute(args: &OutjobArgs, files: &dyn ProjectFiles) -> Result<Outcome, Outco
             drc_board,
             (bom_errors, bom_warnings),
             &mut notes,
-        )?),
+        )),
         false => None,
     };
     if let Some(found) = &checks {

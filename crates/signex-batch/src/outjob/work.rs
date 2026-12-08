@@ -2,8 +2,8 @@
 //!
 //! The per-kind work is `signex_output::job` (`pdf_file`, `png_files`,
 //! `bom_file`, `netlist_file`), the code the app's job run calls; the options
-//! are the ones `signex-batch pdf`, `bom` and `netlist` write with, so an
-//! output of a job is the file the subcommand writes. As in the app, the BOM
+//! are the app job's (`job_print_options`, `job_bom_options`), so an output of
+//! a job is the file the app's job writes. As in the app, the BOM
 //! and the netlist are built first (their checks feed Validate) and the pages
 //! and the board's files (`board_work`) are made after Validate has let the
 //! run go on.
