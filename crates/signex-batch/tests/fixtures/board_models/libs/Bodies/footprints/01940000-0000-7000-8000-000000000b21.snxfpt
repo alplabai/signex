@@ -1,0 +1,77 @@
+format = "snxfpt/1.4"
+file_uuid = "01940000-0000-7000-8000-000000000b31"
+display_name = "Tall"
+created = "2026-01-01T00:00:00Z"
+updated = "2026-01-02T03:04:05Z"
+
+[[footprints]]
+uuid = "01940000-0000-7000-8000-000000000b21"
+name = "Tall"
+anchor = [
+    0.0,
+    0.0,
+]
+pads_tsv = '''
+number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
+1	Smd	rect	1.0	1.2	-0.8	0	0	Top Layer|Top Solder|Top Paste			0.05	0
+2	Smd	rect	1.0	1.2	0.8	0	0	Top Layer|Top Solder|Top Paste			0.05	0
+'''
+silk_f = []
+silk_b = []
+fab_f = []
+fab_b = []
+version = "1.0.0"
+released = false
+created = "2026-01-01T00:00:00Z"
+updated = "2026-01-02T03:04:05Z"
+schema_version = 3
+description = "Two pads under a 6 mm tall wedge model"
+default_designator = "C?"
+
+[footprints.courtyard]
+points = [
+    [
+    -1.5,
+    -0.75,
+],
+    [
+    1.5,
+    -0.75,
+],
+    [
+    1.5,
+    0.75,
+],
+    [
+    -1.5,
+    0.75,
+],
+]
+
+[footprints.step_attachment]
+content_hash = "f4ecab7e6a278582672a01889157479813a834236a3bf5014c3ab6ad59ea7bf8"
+filename = "Tall.step"
+offset_xyz = [
+    0.0,
+    0.0,
+    0.0,
+]
+rotation_xyz = [
+    0.0,
+    0.0,
+    0.0,
+]
+
+[footprints.pcb_params]
+
+[[models]]
+hash = "f4ecab7e6a278582672a01889157479813a834236a3bf5014c3ab6ad59ea7bf8"
+filename = "Tall.step"
+encoding = "deflate+base64"
+size = 413
+data = '''
+dZHBasQgEIbvPkUgBxMwwTHtQpA9WJ2lQtCQuEt7koUuveyx0NevmpbSsntQD//nNzNqV98BH/jQ
+CZDkGZXBRZKDnTAaXPVi52C9axr6cb5eq8/L2/uFtowKCbSVBJ1ZUUtiVFCS1FDtK62WgKtVLs7e
+utBQypqO948sbQ+M9226Vos74H9uuMuxTO02CnjCTpiwl1+mhhLBrUiUSNyKhtJeFs5+eo2T93Op
+mIokJaQltgmy+KA0Rn8MuMQnf3Rmk3PWh750nzXKnJTTaGKGN5WAltXjOH5zP4+Yzs7++Y4v
+'''

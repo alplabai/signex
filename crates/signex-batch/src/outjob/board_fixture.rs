@@ -1,9 +1,11 @@
 //! Boards and the projects around them for the Export Job's board outputs:
-//! a board with parts, holes and a track to write files from, and a bare one
-//! with an outline to run DRC over.
+//! a board with parts, holes and a track to write files from, a bare one
+//! with an outline to run DRC over, and one whose part came from a library
+//! the project declares, for the rules that measure part bodies (#3663).
 
 use serde_json::{Value, json};
 use signex_types::format::SnxPcb;
+use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{
     DrillDef, Footprint, NetDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point, Segment, Via,
     ViaType,
@@ -160,9 +162,18 @@ pub(super) fn board_file(board: &PcbBoard) -> String {
 /// its board (no file is made for it), with `rules` as its `rules` section
 /// when given.
 pub(super) fn project_declaring(entry: &str, rules: Option<Value>) -> MemoryFiles {
+    project_of(entry, rules, None)
+}
+
+/// [`project_declaring`], the project's `libraries` list `libraries` when
+/// given.
+fn project_of(entry: &str, rules: Option<Value>, libraries: Option<Value>) -> MemoryFiles {
     let mut project: Value = serde_json::from_slice(&project_file(&["root.snxsch"], rules))
         .expect("a fixture project is JSON");
     project["pcb_file"] = json!(entry);
+    if let Some(libraries) = libraries {
+        project["libraries"] = libraries;
+    }
     MemoryFiles::new()
         .with(
             "/work/p/p.snxprj",
@@ -174,4 +185,39 @@ pub(super) fn project_declaring(entry: &str, rules: Option<Value>) -> MemoryFile
 /// [`project_declaring`] `board.snxpcb`, with `board` (the file's text) in it.
 pub(super) fn project_with_board(board: &str, rules: Option<Value>) -> MemoryFiles {
     project_declaring("board.snxpcb", rules).with("/work/p/board.snxpcb", board)
+}
+
+/// The library the body-rule tests' project declares, as it resolves.
+pub(super) const BODY_LIBRARY: &str = "/work/p/libs/Bodies/Bodies.snxlib";
+
+/// The library footprint R1 of [`part_board`] was placed from.
+pub(super) fn body_source() -> FootprintSourceRef {
+    FootprintSourceRef {
+        library: Uuid::from_u128(0xb01),
+        footprint: Uuid::from_u128(0xb21),
+        version: "1.0.0".into(),
+    }
+}
+
+/// [`bare_board`] with one SMD part, R1, placed from the library footprint
+/// [`body_source`], whose stored height is `stored_mm` (0: none). Nothing
+/// else is on it, so a body rule is the only DRC rule that can find.
+pub(super) fn part_board(stored_mm: f64) -> PcbBoard {
+    let mut board = bare_board();
+    board.nets = vec![net(1, "GND")];
+    let mut part = footprint(10, "R1", 5.0, false);
+    part.library_ref = Some(body_source());
+    part.component.height_mm = stored_mm;
+    board.footprints = vec![part];
+    board
+}
+
+/// [`project_with_board`] whose project also declares the project-local
+/// library [`BODY_LIBRARY`].
+pub(super) fn project_with_library(board: &str, rules: Option<Value>) -> MemoryFiles {
+    let libraries = json!([{
+        "path": "libs/Bodies/Bodies.snxlib",
+        "kind": "project_local",
+    }]);
+    project_of("board.snxpcb", rules, Some(libraries)).with("/work/p/board.snxpcb", board)
 }

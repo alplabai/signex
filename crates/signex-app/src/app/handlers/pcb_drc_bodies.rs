@@ -7,14 +7,12 @@
 //! libraries. Which are chosen is decided here, on the update thread; the
 //! worker reads only what it is handed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use signex_drc::{BodyModel, BodyModels};
-use signex_i18n::{Translatable, ids};
-use signex_library::footprint_model::{
-    FootprintModel, LibraryRoot, ModelsRead, read_footprint_models,
-};
+use signex_drc::BodyModels;
+use signex_i18n::{RenderTranslatable, Translatable, ids};
+use signex_library::footprint_model::{self, LibraryRoot, ModelsRead, read_footprint_models};
 use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -216,91 +214,19 @@ fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
 
 /// The models of `board`'s parts from `libraries`, and a line per model
 /// that could not be read (that part's stored height is used). Nothing is
-/// read when no library is given. Blocking IO.
+/// read when no library is given. Blocking IO. Built by
+/// `footprint_model::body_models`, as `signex-batch` builds its own (#3663);
+/// each line is its catalog note rendered in en-US, as the batch renders it.
 pub(crate) fn body_models(board: &PcbBoard, libraries: &DrcLibraries) -> (BodyModels, Vec<String>) {
     if libraries.is_empty() {
         return (BodyModels::new(), Vec::new());
     }
-    let mut seen = HashSet::new();
-    let sources: Vec<FootprintSourceRef> = board
-        .footprints
-        .iter()
-        .filter_map(|f| f.library_ref.clone())
-        .filter(|source| seen.insert(source.clone()))
-        .collect();
+    let sources = footprint_model::board_model_sources(board);
     let read = libraries.read(&sources);
-    let models = read
-        .models
+    let (models, unread) = footprint_model::body_models(&read);
+    let lines = unread
         .iter()
-        .map(|(source, model)| (source.clone(), body_model(model)))
+        .map(RenderTranslatable::render_en_us)
         .collect();
-    let unread = read
-        .failures
-        .iter()
-        .map(|(source, why)| {
-            format!(
-                "DRC: the 3D model of {source} could not be read ({why}); its stored height is used"
-            )
-        })
-        .collect();
-    (models, unread)
-}
-
-/// A model as the 3D view reads it, as DRC measures it.
-fn body_model(model: &FootprintModel) -> BodyModel {
-    match model {
-        FootprintModel::Model(attached) => BodyModel::Points(
-            attached
-                .meshes
-                .iter()
-                .flat_map(|mesh| mesh.positions.iter())
-                .map(|&p| attached.point_on_footprint(p))
-                .collect(),
-        ),
-        FootprintModel::Body(body) => BodyModel::Extrusion {
-            outline: body.outline.clone(),
-            offset_z_mm: body.offset_z_mm,
-            height_mm: body.height_mm,
-        },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use signex_library::footprint_model::{AttachedModel, BodyExtrusion, ModelMesh};
-
-    use super::*;
-
-    /// An attached model is measured where the 3D view draws it: its
-    /// offset applied and its y turned to point down the board.
-    #[test]
-    fn a_model_is_measured_where_the_3d_view_draws_it() {
-        let model = FootprintModel::Model(AttachedModel {
-            meshes: vec![ModelMesh {
-                positions: vec![[1.0, 2.0, 3.0]],
-                triangles: Vec::new(),
-                color: [1.0; 4],
-            }],
-            offset_mm: [0.5, 0.5, 1.0],
-            rotation_deg: [0.0; 3],
-        });
-        assert_eq!(
-            body_model(&model),
-            BodyModel::Points(vec![[1.5, -2.5, 4.0]])
-        );
-        let body = FootprintModel::Body(BodyExtrusion {
-            outline: None,
-            height_mm: 2.0,
-            offset_z_mm: 0.25,
-            colors: None,
-        });
-        assert_eq!(
-            body_model(&body),
-            BodyModel::Extrusion {
-                outline: None,
-                offset_z_mm: 0.25,
-                height_mm: 2.0,
-            }
-        );
-    }
+    (models, lines)
 }
