@@ -91,10 +91,14 @@ impl Signex {
                 listing,
             } => {
                 let templates = &mut self.ui_state.sheet_templates;
-                let Some(new) = templates.take_listing(generation, &listing) else {
+                let Some(taken) = templates.take_listing(generation, &listing) else {
                     return Task::none();
                 };
-                for problem in &new {
+                // Another set moves the frames the layout rules read (#3665).
+                if taken.set_changed {
+                    self.ui_state.live_erc.recheck_every_sheet();
+                }
+                for problem in &taken.new_problems {
                     let line = problem_line(&self.ui_state.i18n, problem);
                     // Whole: the error follows the full path.
                     crate::diagnostics::log_worded_warning(line);

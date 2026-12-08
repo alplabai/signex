@@ -17,6 +17,7 @@ pub mod bom;
 pub mod context;
 pub mod cross_ref;
 pub mod erc;
+pub mod erc_layout;
 mod expression;
 pub mod fab;
 pub mod field_value;

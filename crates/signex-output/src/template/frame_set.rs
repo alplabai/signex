@@ -66,6 +66,20 @@ impl FrameSet {
         Ok(())
     }
 
+    /// The template `sheet` draws with when this set and the built-ins know
+    /// it: the standard one for a sheet that names none, else its user or
+    /// built-in template. `None` for an id neither holds (an open library's
+    /// in the app), whose frame a headless run cannot know (#3665).
+    pub fn known_for_sheet(&self, sheet: &SchematicSheet) -> Option<Cow<'_, Template>> {
+        let Some(id) = sheet.page_template.as_deref() else {
+            return Some(Cow::Owned(Template::standard()));
+        };
+        if let Some(user) = self.user.iter().find(|template| template.id.0 == id) {
+            return Some(Cow::Borrowed(user));
+        }
+        load_builtin(&TemplateId::from(id)).map(Cow::Owned)
+    }
+
     /// The frame template of every sheet that names one, by sheet path: what
     /// the PDF options carry as `sheet_templates`.
     pub fn for_pages<'a>(

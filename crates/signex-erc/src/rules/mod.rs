@@ -50,6 +50,17 @@ mod net_class_conflict;
 pub(crate) use net_class_conflict::{conflict_finding, conflict_net, net_class_conflict};
 mod diff_pair_partner;
 pub(crate) use diff_pair_partner::diff_pair_partner_missing;
+mod layout_objects;
+mod object_outside_border;
+mod part_overlap;
+mod text_overlap;
+mod title_block_collision;
+mod unnamed_label;
+pub(crate) use object_outside_border::object_outside_border;
+pub(crate) use part_overlap::part_overlap;
+pub(crate) use text_overlap::text_overlap;
+pub(crate) use title_block_collision::title_block_collision;
+pub(crate) use unnamed_label::unnamed_label;
 
 use std::collections::{HashMap, HashSet};
 
