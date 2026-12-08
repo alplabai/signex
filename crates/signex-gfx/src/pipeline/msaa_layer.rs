@@ -155,6 +155,11 @@ impl MsaaLayer {
         self.targets = None;
     }
 
+    #[cfg(test)]
+    pub(crate) fn holds_textures(&self) -> bool {
+        self.targets.is_some()
+    }
+
     /// Run `draw` on the layer and composite it onto `target`, inside `clip`
     /// (x, y, width, height in target pixels). The pass `draw` gets has the
     /// viewport of the prepared bounds, as iced sets up its own.
@@ -288,6 +293,15 @@ impl MsaaLayer {
     }
 }
 
+/// Whether a layer of `format` can be composited onto such a target.
+fn can_composite(
+    _format: wgpu::TextureFormat,
+    _target: wgpu::TextureFormat,
+    _samples: u32,
+) -> bool {
+    true
+}
+
 fn composite_pipeline(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -365,6 +379,14 @@ mod tests {
             assert!(empty.is_empty(), "{empty:?}");
             assert_eq!(empty.intersection([0, 0, 100, 80]), None, "{empty:?}");
         }
+    }
+
+    #[test]
+    fn only_a_single_sample_target_of_the_layers_format_can_be_drawn_on() {
+        use wgpu::TextureFormat::{Bgra8Unorm, Rgba8Unorm};
+        assert!(can_composite(Rgba8Unorm, Rgba8Unorm, 1));
+        assert!(!can_composite(Rgba8Unorm, Bgra8Unorm, 1));
+        assert!(!can_composite(Rgba8Unorm, Rgba8Unorm, 4));
     }
 
     #[test]

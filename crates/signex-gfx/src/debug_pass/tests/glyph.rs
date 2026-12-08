@@ -411,6 +411,26 @@ fn later_mesh_uploads_keep_every_glyph_drawn() {
     });
 }
 
+/// The textures are 160 MB at 4K.
+#[test]
+fn a_frame_with_no_text_gives_the_msaa_textures_back() {
+    on_gpu(async {
+        let mut rig = Rig::new().await;
+        for (antialias, revision, holds) in [(true, 1, true), (true, 2, false), (true, 3, true)] {
+            rig.frame(&view(antialias), revision, |stage| {
+                if holds {
+                    push_rect(stage, 1, &text([0.0, 0.0], WHITE), [0.5, 0.5]);
+                }
+            });
+            assert_eq!(rig.pipeline.holds_msaa_textures(), holds, "{revision}");
+        }
+        let pixels = rig.frame(&view(true), 3, |_| panic!("staged again"));
+        assert_eq!(at(&pixels, [8.0, 8.0]), LIT);
+        rig.frame(&view(false), 3, |_| panic!("staged again"));
+        assert!(!rig.pipeline.holds_msaa_textures());
+    });
+}
+
 /// wgpu panics on a validation error, so these only have to return.
 #[test]
 fn a_widget_with_no_pixels_draws_nothing() {

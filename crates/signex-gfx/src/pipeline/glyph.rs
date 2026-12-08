@@ -172,6 +172,11 @@ impl<K: Hash + Eq + Clone> GlyphPipeline<K> {
         self.stage.generation()
     }
 
+    #[cfg(test)]
+    pub(crate) fn holds_msaa_textures(&self) -> bool {
+        self.msaa.holds_textures()
+    }
+
     fn upload_instances(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         let instances = self.stage.instances();
         let writable = ensure_capacity(

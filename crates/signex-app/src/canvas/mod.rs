@@ -26,6 +26,7 @@ mod erc_marker;
 mod ext_marks;
 mod fitted_view;
 mod ghost_split;
+pub(crate) mod glyph_layout;
 mod gpu_drag;
 pub(crate) mod gpu_mount;
 mod gpu_text_layer;
