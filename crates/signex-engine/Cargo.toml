@@ -30,6 +30,8 @@ serde_json = { workspace = true }
 regex = { workspace = true }
 [dev-dependencies]
 signex-erc = { workspace = true }
+# The routing bench's DRC report renders the run's notes in en-US (#3675).
+signex-i18n = { workspace = true }
 tempfile = "3"
 
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).

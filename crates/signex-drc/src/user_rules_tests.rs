@@ -6,7 +6,7 @@ use signex_types::pcb::{NetDef, PcbBoard, PcbSetup, ViaType};
 use signex_types::project::DrcRuleSet;
 use signex_types::violation::Severity;
 
-use super::tests::{board, id, track, via};
+use super::tests::{board, en_us, id, track, via};
 use super::*;
 
 const RULE: i64 = 200_000;
@@ -127,7 +127,7 @@ fn a_rule_whose_scope_matches_no_net_is_said() {
     let typo = clearance("hv", NetScope::Class("Hv".into()), 600_000);
     let rules = rules_for(&b, vec![typo]);
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'hv': there is no net class 'Hv'; the rule checks nothing"]
     );
     let absent = vec![
@@ -138,7 +138,7 @@ fn a_rule_whose_scope_matches_no_net_is_said() {
     let rules = rules_for(&b, absent);
     assert!(rules.notes.is_empty(), "{:?}", rules.notes);
     assert_eq!(
-        rules.remarks,
+        en_us(&rules.remarks),
         [
             "DRC rule 'vbus': no net of this board is 'VBUS'; the rule checks nothing",
             "DRC rule 'usb': no net of this board matches 'USB_*'; the rule checks nothing",
@@ -165,7 +165,7 @@ fn an_inner_layer_rule_on_a_two_layer_board_lowers_nothing() {
         })
         .collect();
     assert_eq!(
-        rules_for(&four, vec![inner]).notes,
+        en_us(&rules_for(&four, vec![inner]).notes),
         ["DRC rule 'inner' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm"]
     );
 }
@@ -174,7 +174,7 @@ fn an_inner_layer_rule_on_a_two_layer_board_lowers_nothing() {
 fn a_lowering_to_zero_is_written_as_zero() {
     let none = clearance("none", NetScope::Board, 0);
     assert_eq!(
-        rules_for(&pair(0.4), vec![none]).notes,
+        en_us(&rules_for(&pair(0.4), vec![none]).notes),
         ["DRC rule 'none' lowers net class 'HV' clearance 0.5 \u{2192} 0 mm"]
     );
 }
@@ -193,7 +193,7 @@ fn a_lowering_note_compares_with_what_the_net_would_otherwise_need() {
     );
     // The 0.6 mm is the setup's, not the class's: the note says so.
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'r' lowers the board setup clearance for net class 'HV' 0.6 \u{2192} 0.55 mm"]
     );
 }

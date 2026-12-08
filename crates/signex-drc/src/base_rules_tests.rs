@@ -5,7 +5,7 @@ use signex_types::pcb::{DrillDef, PadType, PcbBoard};
 use signex_types::pcb_route_attrs::MaskExpansion;
 use signex_types::violation::Severity;
 
-use super::tests::{board, footprint, pad, via};
+use super::tests::{board, en_us, footprint, pad, via};
 use super::*;
 
 fn rule(name: &str, limits: Vec<Limit>) -> UserRule {
@@ -239,7 +239,7 @@ fn a_broad_rule_is_not_below_a_more_specific_fab_floor() {
     let broad = rule("broad", vec![Limit::MinClearance(100_000)]);
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], vec![floor, broad]);
     assert!(
-        !rules.notes.iter().any(|n| n.contains("fab floor")),
+        !en_us(&rules.notes).iter().any(|n| n.contains("fab floor")),
         "{:?}",
         rules.notes
     );
