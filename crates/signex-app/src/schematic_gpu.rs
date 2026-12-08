@@ -67,9 +67,21 @@ impl SheetDrawing<'_> {
         matches!(self, Self::OnGpu(_))
     }
 
-    /// Wanted on the GPU, but this machine's graphics rule it out.
-    pub fn is_fallback(&self) -> bool {
-        matches!(self, Self::NoHardware | Self::SoftwareDriver(_))
+    /// What Messages says when sheets are wanted on the GPU but this machine's
+    /// graphics rule it out; `None` otherwise.
+    pub fn message_line(&self, i18n: &I18n) -> Option<Localized> {
+        match self {
+            Self::NoHardware => Some(t!(
+                i18n,
+                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_NO_HARDWARE
+            )),
+            Self::SoftwareDriver(report) => Some(t!(
+                i18n,
+                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_SOFTWARE_DRIVER,
+                "adapter" => report.adapter.as_str(),
+            )),
+            Self::NotOffered | Self::Off | Self::Checking | Self::OnGpu(_) => None,
+        }
     }
 
     /// The status line of the Hardware acceleration row; `None` where there

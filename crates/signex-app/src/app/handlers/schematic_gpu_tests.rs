@@ -125,12 +125,12 @@ fn a_fallback_is_said_in_messages_once_per_run() {
     assert_eq!(logged_count(line), before + 1);
 }
 
-/// The software renderer's line carries the row's text; the technical reason
-/// stays out of Messages.
+/// The software renderer's line names the feature; the technical reason stays
+/// out of Messages.
 #[test]
 fn the_technical_reason_stays_out_of_messages() {
     let mut app = launched(true, None);
-    let line = "Not in use: no compatible graphics card was found.";
+    let line = "Hardware acceleration: not in use, no compatible graphics card was found.";
     let (lines, reasons) = (logged_count(line), logged_count("zq199-reason"));
     reported(
         &mut app,

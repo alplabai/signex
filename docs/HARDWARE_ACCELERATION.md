@@ -23,9 +23,9 @@ the graphics card only when all of these hold:
   at all. A virtual or unknown device counts.
 
 Everything else is the CPU canvas. When the machine rules the graphics card
-out, Messages says why once per run, in the words of the preference's status
-line; the technical reason goes to standard error only. The preference keeps
-the user's choice.
+out, Messages says why once per run, with the reason the preference's status
+line gives; the technical reason goes to standard error only. The preference
+keeps the user's choice.
 
 With documents side by side in tile panes, the decision holds for the focused
 pane. The other panes always draw on the CPU canvas, since a shader surface

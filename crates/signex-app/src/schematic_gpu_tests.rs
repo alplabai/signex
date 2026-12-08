@@ -106,18 +106,31 @@ fn a_fallback_wins_over_a_hardware_device() {
 }
 
 #[test]
-fn only_a_machine_reason_is_a_fallback() {
+fn only_a_machine_reason_is_said_in_messages() {
+    let i18n = I18n::en_us();
     let hardware = report(GraphicsDevice::Discrete);
-    let software = report(GraphicsDevice::Software);
+    let software = Graphics {
+        adapter: "llvmpipe".to_owned(),
+        ..report(GraphicsDevice::Software)
+    };
     for (drawing, expected) in [
-        (SheetDrawing::NotOffered, false),
-        (SheetDrawing::Off, false),
-        (SheetDrawing::Checking, false),
-        (SheetDrawing::NoHardware, true),
-        (SheetDrawing::SoftwareDriver(&software), true),
-        (SheetDrawing::OnGpu(&hardware), false),
+        (SheetDrawing::NotOffered, None),
+        (SheetDrawing::Off, None),
+        (SheetDrawing::Checking, None),
+        (
+            SheetDrawing::NoHardware,
+            Some("Hardware acceleration: not in use, no compatible graphics card was found."),
+        ),
+        (
+            SheetDrawing::SoftwareDriver(&software),
+            Some("Hardware acceleration: not in use, llvmpipe is a software graphics driver."),
+        ),
+        (SheetDrawing::OnGpu(&hardware), None),
     ] {
-        assert_eq!(drawing.is_fallback(), expected, "{drawing:?}");
+        let said = drawing
+            .message_line(&i18n)
+            .map(|line| line.into_string().replace(['\u{2068}', '\u{2069}'], ""));
+        assert_eq!(said.as_deref(), expected, "{drawing:?}");
     }
 }
 

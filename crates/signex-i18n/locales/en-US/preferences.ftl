@@ -502,7 +502,6 @@ preferences-appearance-pin-selection-short-help = How a click selects a pin on t
 preferences-pin-selection-pin-only = Pin only
 preferences-pin-selection-text-and-pin = Text and pin
 # The Hardware acceleration switch and, under it, one read-only status line.
-# The two Not in use lines are also logged in Messages at startup.
 preferences-hardware-acceleration-label = Hardware acceleration
 preferences-hardware-acceleration-help = Draw schematic sheets on the graphics card. Applies immediately. Turn it off if sheets draw wrongly.
 # $adapter is the graphics card's name, $backend its graphics API: DirectX 12, Vulkan, Metal.
@@ -512,6 +511,9 @@ preferences-hardware-acceleration-no-hardware = Not in use: no compatible graphi
 preferences-hardware-acceleration-software-driver = Not in use: { $adapter } is a software graphics driver.
 preferences-hardware-acceleration-off = Off
 preferences-hardware-acceleration-checking = Checking the graphics card…
+# The same two reasons as said in Messages at startup, where no label stands beside them.
+preferences-hardware-acceleration-message-no-hardware = Hardware acceleration: not in use, no compatible graphics card was found.
+preferences-hardware-acceleration-message-software-driver = Hardware acceleration: not in use, { $adapter } is a software graphics driver.
 # The GPU render setting; the Experimental pill stands beside it.
 preferences-appearance-gpu-render-label = GPU Render
 preferences-appearance-antialiasing-short-help = Smooth the edges of canvas shapes.

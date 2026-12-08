@@ -42,9 +42,7 @@ impl Signex {
             crate::diagnostics::log_outside_messages(format!("Software renderer in use: {reason}"));
         }
         let drawing = self.ui_state.schematic_gpu.drawing();
-        if drawing.is_fallback()
-            && let Some(line) = drawing.status_line(&self.ui_state.i18n)
-        {
+        if let Some(line) = drawing.message_line(&self.ui_state.i18n) {
             crate::diagnostics::log_worded_info(line.into_string());
         }
         self.repaint_schematic_canvases();
