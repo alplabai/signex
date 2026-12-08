@@ -1,16 +1,20 @@
-//! #3684: owed agent work whose change is made in the finish step meets the
-//! permission mode again before it runs. `fix_drc` works its fixes out on a
-//! worker and lands them as one undo step when they arrive.
+//! #3684, #3703: owed agent work whose change is made once its worker's
+//! result lands meets the permission mode again before the change. `fix_drc`
+//! works its fixes out on a worker and lands them as one undo step; a
+//! measurement command reads the notebook and edits the open tab.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 use super::{Pending, app_in, call_pending, settle_pending};
-use crate::app::Signex;
 use crate::app::command::queries::check_drc_tests::drc_serial;
 use crate::app::handlers::pcb_drc_fix::tests::{GND_TRACK, board};
+use crate::app::notebook_tab::NotebookMsg;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
 use crate::keymap::permission::AgentPermissionMode as Mode;
+use crate::task_driver::TaskDriver;
 
 /// The fixture's project in `dir` with a board whose GND and VCC tracks are
 /// too close, saved as `board.snxpcb` and open in a tab of the project.
@@ -77,6 +81,79 @@ fn a_drc_fix_is_refused_when_the_mode_became_plan_while_it_was_worked_out() {
     let fresh = settle_pending(&mut app, fresh);
     assert_eq!(fresh["status"], "refused", "{fresh}");
     assert_eq!(reason(&reply), reason(&fresh), "as a new request is");
+}
+
+/// The measurement fixture's project with its notebook tab open on a reading
+/// that stores L1's value, served on the agent channel in `mode`.
+fn notebook_app(dir: &tempfile::TempDir, mode: Mode) -> (Signex, PathBuf, ProjectId) {
+    use crate::app::notebook_measurements::tests::project;
+    use crate::app::notebook_measurements::tests_tab::MAIN_READING;
+    let (mut app, project) = project(dir);
+    let notebook = dir.path().join("notebook/design.snxnbk");
+    std::fs::write(notebook, MAIN_READING).expect("the notebook");
+    let id = app.document_state.projects[0].id;
+    let open = NotebookMsg::OpenRequested { project: Some(id) };
+    TaskDriver::new()
+        .send(&mut app, Message::from(open))
+        .expect("settled");
+    app.ui_state.agent_connections_enabled = true;
+    app.agent.endpoint = Some("test-endpoint".into());
+    app.agent.lists_projects = true;
+    app.agent
+        .permission
+        .project_modes
+        .insert(project.clone(), mode);
+    (app, project, id)
+}
+
+/// `mark_notebook_attachment_valid` on the reading, naming the project's
+/// sheet (the agent gate takes a project's document), not driven yet.
+fn mark_valid(app: &mut Signex, project: &Path) -> Pending {
+    let sheet = project.with_file_name("top.snxsch");
+    let args = json!({"document": sheet.display().to_string(), "id": "MEAS-007"});
+    call_pending(app, "mark_notebook_attachment_valid", args)
+}
+
+/// #3703: Full auto lets the mark in, and its edit of the notebook goes into
+/// the open tab when the read lands. Set to Plan meanwhile, it is refused
+/// as a new request is, and the tab keeps its text.
+#[test]
+fn a_notebook_tab_edit_is_refused_when_the_mode_became_plan_while_it_was_read() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, project, id) = notebook_app(&dir, Mode::FullAuto);
+    let before = app.notebook_tab_file_text(id).expect("the tab's text");
+    let pending = mark_valid(&mut app, &project);
+    let plan = Mode::Plan;
+    app.agent
+        .permission
+        .project_modes
+        .insert(project.clone(), plan);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let held = app.notebook_tab_file_text(id).expect("the tab's text");
+    assert_eq!(held, before, "the tab is untouched");
+    let fresh = mark_valid(&mut app, &project);
+    let fresh = settle_pending(&mut app, fresh);
+    assert_eq!(fresh["status"], "refused", "{fresh}");
+    assert_eq!(reason(&reply), reason(&fresh), "as a new request is");
+}
+
+/// Control: with the mode unchanged, the edit goes into the tab and the
+/// reply says so.
+#[test]
+fn a_notebook_tab_edit_lands_when_the_mode_is_unchanged() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, project, id) = notebook_app(&dir, Mode::FullAuto);
+    let pending = mark_valid(&mut app, &project);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert_eq!(reply["data"]["in_tab"], true, "{reply}");
+    let held = app.notebook_tab_file_text(id).expect("the tab's text");
+    assert!(held.contains("taken-with: (\"L1\": \"4.7 µH\")"), "{held}");
 }
 
 /// Control: with the mode unchanged, the fixes land as one undo step.

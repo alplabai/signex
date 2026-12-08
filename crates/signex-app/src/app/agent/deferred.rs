@@ -142,6 +142,32 @@ impl Signex {
         self.finish_owed_command(waiting, target, OwedWork::Done, run)
     }
 
+    /// For owed work whose change is made before its finish step (#3703):
+    /// `None` while the gate a not-started finish meets is open, so the change
+    /// may be made and the request finished with
+    /// [`Self::finish_completed_command`]. Otherwise the request is turned
+    /// away as a new one would be, with nothing changed, and the task that
+    /// left is returned.
+    pub(crate) fn turn_away_owed_change(
+        &mut self,
+        waiting: &WaitingCommand,
+        target: &Path,
+    ) -> Option<Task<Message>> {
+        let (ticket, command, args) = (waiting.ticket, &waiting.command, &waiting.args);
+        let reason = self.agent_gate_closed(ticket, command, args, OwedWork::NotStarted)?;
+        let mark = crate::diagnostics::newest_entry_id();
+        let before = self.change_snapshot();
+        let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
+        self.answer_waiting(
+            ticket,
+            command.as_str(),
+            mark,
+            &before,
+            Waited::Ran(outcome),
+        );
+        Some(task)
+    }
+
     /// [`Self::finish_waiting_command`] with what is `owed` given.
     pub(crate) fn finish_owed_command(
         &mut self,
