@@ -43,6 +43,18 @@ pub(super) fn item(ctx: &MenuContext, label: MessageId, action: MenuMessage) -> 
     plain(text(ctx, label), live(action, true))
 }
 
+/// A toggle row with no command id, greyed unless `is_enabled`, its check
+/// mark shown while `checked` (a view setting the row switches).
+pub(super) fn item_toggle_if(
+    ctx: &MenuContext,
+    label: MessageId,
+    action: MenuMessage,
+    is_enabled: bool,
+    checked: bool,
+) -> MenuEntry {
+    checked_entry(item_if(ctx, label, action, is_enabled), checked)
+}
+
 /// An always-enabled row whose label is data, not a message (a file name).
 pub(super) fn item_named(label: String, action: MenuMessage) -> MenuEntry {
     plain(label, live(action, true))

@@ -14,6 +14,7 @@
 use super::*;
 
 use super::items::{dd_cmd_disabled, dd_command, dd_ruled, submenu_launcher, text};
+use super::layout_rows::LayoutMenuFacts;
 use crate::app::command::CommandContext;
 use crate::icons as ic;
 use iced::widget::svg::Handle;
@@ -149,6 +150,8 @@ impl Signex {
                     !signex_engine::unions::unions_of_items(engine.document(), &canvas.selected)
                         .is_empty()
                 }),
+            // #3666: the layout flyouts, on a sheet of a project.
+            layout: self.layout_menu_facts(window_id),
             // The window's own facts, so a row greys exactly when the menu
             // bar's row and the keystroke for the same command would.
             commands: self.command_context(Some(window_id)),
@@ -276,6 +279,8 @@ pub(super) struct CanvasSelection {
     /// The selection holds a member of a union: Add / Remove / Break apply
     /// (mockup row 158).
     pub(super) union_selected: bool,
+    /// Which schematic layout flyouts show (#3666); none by default.
+    pub(super) layout: LayoutMenuFacts,
     /// The window's command facts: every command row is live exactly when
     /// its own enablement rule allows it here (#2419).
     pub(super) commands: CommandContext,
@@ -477,6 +482,16 @@ impl SheetRows<'_> {
                 menu_ids::CTX_SHEET_ACTIONS,
                 ContextSubmenu::SheetActions,
             ),
+        ]);
+        // #3666, mockup row m233: the sheet's keepouts and rule.
+        if s.layout.sheet_rules {
+            v.push(self.launcher(
+                ic::icon_dd_sheet_actions(tid),
+                menu_ids::CTX_SHEET_RULES,
+                ContextSubmenu::SheetRules,
+            ));
+        }
+        v.extend([
             DropdownEntry::Separator,
             self.ruled(Some(ic::icon_undo(tid)), "undo"),
             self.ruled(Some(ic::icon_redo(tid)), "redo"),
@@ -549,6 +564,14 @@ impl SheetRows<'_> {
             menu_ids::CTX_UNIONS,
             ContextSubmenu::Unions,
         ));
+        // #3666, mockup row m234: the selected parts' module.
+        if s.layout.module {
+            v.push(self.launcher(
+                ic::icon_dd_part_actions(tid),
+                menu_ids::CTX_MODULE,
+                ContextSubmenu::Module,
+            ));
+        }
         v.extend([
             DropdownEntry::Separator,
             self.launcher(
@@ -576,6 +599,14 @@ impl SheetRows<'_> {
             self.net_color(),
             self.assign_net_class(),
         ]);
+        // #3666, mockup row m232: the selected net's drawing policy.
+        if s.layout.drawing_policy {
+            v.push(self.launcher(
+                ic::icon_dd_net_color_custom(tid),
+                menu_ids::CTX_DRAWING_POLICY,
+                ContextSubmenu::DrawingPolicy,
+            ));
+        }
         if s.net_highlighted {
             v.push(self.clear_filter());
         }

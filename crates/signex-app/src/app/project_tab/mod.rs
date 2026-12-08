@@ -22,6 +22,7 @@ mod extension_sections;
 mod extension_sections_tests;
 mod fonts;
 mod general;
+mod layout;
 mod libraries;
 mod look;
 mod open;
@@ -47,6 +48,10 @@ mod agent_journals_tests;
 mod bom_alternates_tests;
 #[cfg(test)]
 mod commands_tests;
+#[cfg(test)]
+mod layout_modules_tests;
+#[cfg(test)]
+mod layout_rules_tests;
 #[cfg(test)]
 mod open_command_tests;
 #[cfg(test)]
@@ -82,6 +87,10 @@ pub use fonts::{FontsTabState, ProjectFontsMsg};
 pub(super) use fonts::{font_collection, spare_font};
 pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
 pub use general::ProjectGeneralFacts;
+pub(crate) use layout::{
+    add_module_members, add_sheet_keepout, create_module, delete_module, remove_module_members,
+    remove_sheet_keepout, rename_module, set_module_core, set_net_drawing_policy, set_sheet_rule,
+};
 pub use parameters::ParameterGroup;
 #[cfg(test)]
 pub(crate) use preview_ui::PreviewPopup;

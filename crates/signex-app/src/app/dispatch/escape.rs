@@ -190,6 +190,7 @@ impl Signex {
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                     .or_else(|| self.board_3d_popover_escape())
+                    .or_else(|| self.layout_row_menu_escape())
                 {
                     return self.update(dismiss);
                 }

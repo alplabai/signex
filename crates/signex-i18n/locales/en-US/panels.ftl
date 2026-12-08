@@ -1800,3 +1800,51 @@ panels-object-list-footer-unlisted =
         [one] { $total } object
        *[other] { $total } objects
     } · { $selected } selected · { $unlisted } not listed
+# schematic-layout-ui
+# #3666, mockup row m234: the Modules panel.
+panels-kind-modules = Modules
+panels-modules-empty-title = No project
+panels-modules-empty-body = Modules belong to a project. Open a sheet of a project to see its modules.
+panels-modules-find = Find a module or part
+panels-modules-new-from-selection = New module from selection
+# The title a new module starts with. $n is a whole number.
+panels-modules-new-title = Module { $n }
+panels-modules-none = No module yet. Select parts on the sheet and press + to make one.
+panels-modules-unreadable = The project's modules could not be read; they are kept as written.
+# $part is the core part's designator.
+panels-modules-core = core { $part }
+panels-modules-no-core = no core
+# $count is a whole number.
+panels-modules-parts =
+    { $count ->
+        [one] { $count } part
+       *[other] { $count } parts
+    }
+# Under a module's title. $core and $count are the two texts above.
+panels-modules-detail = { $core } · { $count }
+# The core among a module's members. $part is its designator.
+panels-modules-core-member = ★ { $part }
+# $count is a whole number.
+panels-modules-unassigned =
+    { $count ->
+        [one] { $count } part in no module
+       *[other] { $count } parts in no module
+    }
+panels-modules-rename = Rename…
+panels-modules-set-core = Set Core from Selection
+panels-modules-make-core = Make Core
+panels-modules-add-selected = Add Selected Parts
+panels-modules-remove-selected = Remove Selected Parts
+panels-modules-select-members = Select Members
+panels-modules-delete = Delete Module
+panels-modules-no-selection = Select parts on the sheet first.
+panels-modules-no-selected-member = None of the selected parts is a member of this module.
+# Messages, when adding a part to a module took it out of another.
+# $part is its designator, $from and $to the modules' titles.
+panels-modules-moved = { $part } moved from module { $from } to module { $to }.
+# #3666, mockup row m235: a layout policy finding's way to its rule.
+panels-erc-edit-drawing-policy = Edit Drawing Policy…
+panels-erc-edit-sheet-rules = Edit Sheet Rules…
+# The status bar while the Draw Keepout tool is on (#3666).
+panels-status-bar-keepout-first = Draw Keepout: click the first corner
+panels-status-bar-keepout-second = Draw Keepout: click the opposite corner

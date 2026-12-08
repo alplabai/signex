@@ -319,6 +319,7 @@ dialog-rules-group-labels = Labels
 dialog-rules-group-buses = Buses
 dialog-rules-group-hierarchy = Hierarchy
 dialog-rules-group-parts = Parts
+dialog-rules-group-layout-policy = Layout policy
 # Pin connection matrix legend.
 dialog-rules-legend-error = Error
 dialog-rules-legend-warning = Warning
@@ -628,3 +629,60 @@ dialog-net-color-toast-undo = Undo { $undo }
 # find-messages
 # Right of the Pin Connection Matrix heading while its cells take edits.
 dialog-rules-matrix-cycle-hint = Click a cell to cycle severity.
+# schematic-layout-ui
+# #3666, mockup rows m232 and m233: the Electrical Rules Check dialog's top
+# switch and its Layout page.
+dialog-erc-page-rules = Rules and pin matrix
+dialog-erc-page-layout = Layout
+dialog-erc-layout-net-policies = Net drawing policies
+dialog-erc-layout-sheet-rules = Sheet rules
+dialog-erc-layout-default-policy = Default policy
+dialog-erc-layout-default-note = Nets with no row below use this.
+dialog-erc-layout-policy-none = None (not checked)
+dialog-erc-layout-policy-direct = Direct
+dialog-erc-layout-policy-label = Label
+dialog-erc-layout-policy-power = Power
+dialog-erc-layout-policy-port = Port
+dialog-erc-layout-find = Find a net or net class
+dialog-erc-layout-add-class = Add net class…
+dialog-erc-layout-add-net = Add net…
+dialog-erc-layout-col-applies = Applies to
+dialog-erc-layout-col-kind = Kind
+dialog-erc-layout-col-policy = Policy
+dialog-erc-layout-col-checked-by = Checked by
+# The rule a row feeds. $policy is one of the policies above.
+dialog-erc-layout-checked-by-rule = { $policy } policy
+dialog-erc-layout-kind-class = Net class
+dialog-erc-layout-kind-net = Net
+dialog-erc-layout-no-rows = No net or net class has a row of its own.
+dialog-erc-layout-precedence = A net row wins over its net class row; a net class row wins over the default.
+# $id is a frame template's id.
+dialog-erc-layout-applies-template = Template: { $id }
+# $size is a paper size, such as A3.
+dialog-erc-layout-applies-size = Sheet size: { $size }
+dialog-erc-layout-applies-other = All other sheets
+dialog-erc-layout-add-scope = Add sheet size or template…
+dialog-erc-layout-scope-note = A template row wins over a size row; "All other sheets" is the fallback.
+dialog-erc-layout-min-spacing = Minimum spacing between symbol bodies
+dialog-erc-layout-mm = mm
+dialog-erc-layout-keepouts = Keepouts
+dialog-erc-layout-col-name = Name
+dialog-erc-layout-col-x = X
+dialog-erc-layout-col-y = Y
+dialog-erc-layout-col-w = Width
+dialog-erc-layout-col-h = Height
+dialog-erc-layout-keepout-add = Add keepout
+dialog-erc-layout-keepout-draw = Draw on a sheet
+dialog-erc-layout-keepout-note = mm from the top-left corner of the frame's inner border.
+# The name a new keepout gets. $n is a whole number.
+dialog-erc-layout-keepout-name = Keepout { $n }
+dialog-erc-layout-preview = Preview
+dialog-erc-layout-preview-note = Border from the template; keepouts dashed.
+dialog-erc-layout-no-preview = Open a sheet this rule applies to, to see its frame here.
+dialog-erc-layout-reset = Reset to shipped profile
+dialog-erc-layout-no-project = Schematic layout rules belong to a project. Open a sheet of a project first.
+dialog-erc-layout-cell-refused = A sheet rule cell holds a value the rules cannot take. Correct the cell drawn in red, then apply again.
+dialog-erc-layout-draw-no-sheet = Draw Keepout draws on a sheet of a project. Open one first.
+dialog-erc-layout-draw-no-border = This sheet draws no inner border, which keepouts are measured from. Turn its border on in Page Options.
+# A line of Update from profile's list of differences.
+dialog-erc-profile-layout = Layout rules: the profile's net drawing policies and sheet rules replace the project's.

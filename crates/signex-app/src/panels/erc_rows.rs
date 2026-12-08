@@ -57,6 +57,37 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
     group_table(parts, tokens)
 }
 
+/// A layout policy finding's way to its rule (#3666, mockup row m235): Edit
+/// Drawing Policy… on the net's row, or Edit Sheet Rules… on the sheet's.
+pub(super) fn layout_edit(
+    v: &ErcDiagnosticEntry,
+) -> Option<(
+    signex_i18n::MessageId,
+    crate::app::schematic_layout::LayoutRulesMsg,
+)> {
+    use crate::app::schematic_layout::{LayoutFocus, LayoutRulesMsg, LayoutSection};
+    use signex_erc::RuleKind as K;
+    let (label, section, focus) = match v.rule_kind? {
+        K::NetPolicyDirect | K::NetPolicyLabel | K::NetPolicyPower | K::NetPolicyPort => {
+            let net = (v.net.as_ref())
+                .map(|net| net.name.clone())
+                .filter(|name| !name.is_empty());
+            (
+                ids::PANELS_ERC_EDIT_DRAWING_POLICY,
+                LayoutSection::NetPolicies,
+                net.map(LayoutFocus::Net),
+            )
+        }
+        K::SheetMinSpacing | K::SheetKeepout => (
+            ids::PANELS_ERC_EDIT_SHEET_RULES,
+            LayoutSection::SheetRules,
+            Some(LayoutFocus::Sheet(v.sheet_path.clone())),
+        ),
+        _ => return None,
+    };
+    Some((label, LayoutRulesMsg::PageOpened { section, focus }))
+}
+
 /// The sheet's name as the mockup writes it, without the extension.
 fn sheet_label(v: &ErcDiagnosticEntry) -> String {
     v.sheet_path.file_stem().map_or_else(
@@ -127,6 +158,10 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a,
     if let Some(waive) = waive_action(v, tokens, i18n) {
         actions.push(waive);
     }
+    if let Some((label, msg)) = layout_edit(v) {
+        let open = crate::app::schematic_layout::PanelLayoutMsg::RuleOpened(msg);
+        actions.push(row_action(t!(i18n, label), PanelMsg::Layout(open), tokens));
+    }
     finding_table_row(
         FindingRow {
             badge: severity_badge(
@@ -148,6 +183,49 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a,
         },
         tokens,
     )
+    // Right-click: the row's actions as a menu (`finding_menu`).
+    .wrap_with(move |row| {
+        let target = crate::app::schematic_layout::RowMenuTarget::ErcFinding(v.global_index);
+        iced::widget::mouse_area(row)
+            .on_right_press(super::modules::row_menu(target))
+            .boxed()
+    })
+}
+
+/// The right-click menu of a finding (#3666, mockup row m235): Show, then
+/// the row's other actions it offers, then the way to its layout rule.
+pub(crate) fn finding_menu(v: &ErcDiagnosticEntry) -> Vec<(signex_i18n::MessageId, PanelMsg)> {
+    let mut rows = vec![(
+        ids::PANELS_ERC_SHOW,
+        PanelMsg::FocusErcViolation(v.global_index),
+    )];
+    if v.rule_kind == Some(signex_erc::RuleKind::UnusedPin) {
+        rows.push((
+            ids::PANELS_ERC_ADD_NO_CONNECT,
+            PanelMsg::ErcQuickFix(v.global_index),
+        ));
+    }
+    if let Some(net) = v.net.as_ref().filter(|n| !n.name.is_empty()) {
+        let waive = PanelMsg::ErcNetWaiverSet {
+            rule_id: v.rule_id.clone(),
+            net: net.name.clone(),
+            waive: true,
+        };
+        rows.push((ids::PANELS_ERC_WAIVE_NET, waive));
+    }
+    if let Some(key) = v.waiver_key.clone() {
+        let waive = PanelMsg::ErcWaiver(super::ErcWaiverMsg::Started {
+            key,
+            message: v.message.clone(),
+            sheet: v.sheet_path.clone(),
+        });
+        rows.push((ids::PANELS_ERC_WAIVE, waive));
+    }
+    if let Some((label, msg)) = layout_edit(v) {
+        let open = crate::app::schematic_layout::PanelLayoutMsg::RuleOpened(msg);
+        rows.push((label, PanelMsg::Layout(open)));
+    }
+    rows
 }
 
 /// A stored net waiver in the Waived group: rule and net, its status pill

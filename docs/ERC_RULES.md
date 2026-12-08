@@ -373,7 +373,7 @@ Shared rules:
   typo, a deleted file) is checked with no border and no title block, so
   those two rules skip it there while Run ERC checks it on the template it
   draws. Batch says so on stderr, once per sheet, naming the sheet and the
-  template id, so a CI run never skips silently. To confirm with Caner.
+  template id, so a CI run never skips silently. Caner 2026-12-08.
 
 | Rule | Message | When |
 |---|---|---|
@@ -398,3 +398,156 @@ a wire or a label's text, against the frame's inner border. A part whose body
 hangs over the border, or a label whose text runs off it, is only the second;
 a symbol off the paper is both, two findings for one object. Both are kept as
 they are.
+
+## Layout policy rules
+
+Added for #3666 (Caner, 2026-12-08). Six rules that check the project's
+layout rules (`rules.layout` in the `.snxprj`, see
+[`snxprj-format.md`](architecture/snxprj-format.md#project-scoped-rules-1085)),
+in their own group, Layout policy, all Warning by default. They check
+nothing until the project sets a policy or a sheet rule: the default policy
+is `none`, so a project without layout rules has no finding. The shipped
+profile `Signex Default` went to 1.9 for them. The layout rules are part of
+the project's rule set: they enter the rule-set hash a profile records and
+the ERC report's (only when the project has any, so every hash recorded
+before stays valid), Save as profile writes them, and a project seeded from a
+profile takes them. Their `rule_source` is `project`, the only place they
+live.
+
+**Net drawing policies.** A net's policy is its own entry, else its class's,
+else the default (`LayoutRules::policy_for`). The class is the one the
+netlist gives the net (a directive), else the first class of the project's
+net-class table holding one of its names. The net is looked up by its
+exported name, then by every name a member gives it (a label, a power port,
+a sheet pin), so a child net is found by its port name. The four rules read
+the stitched project netlist and its member index, the nets the export
+writes, and run in the project pass only: a sheet checked on its own, or a
+run with no project root, checks no policy. Each finding is filed under the
+sheet it is on, once per sheet however many times it is placed.
+
+A *wire tree* is what wires and junctions join on one sheet, with no label
+or name join (the physical half of `signex_net::SheetConnectivity`). A pin
+is on the tree whose wire end or junction is at its tip, a label on the tree
+whose wire it sits on.
+
+| Rule | Message | When |
+|---|---|---|
+| `net_policy_direct` | "Net {net} is drawn as {n} separate wire trees on sheet {sheet}; its policy is Direct" | The net's wires on one sheet are more than one tree, so some are joined only by a name. At the second tree's first wire (sheet order). |
+| `net_policy_label` | "Pin {pin} on net {net} has no {net} label; its policy is Label" | A pin's own tree holds no label of the net (net, global, hierarchical or power label) and no power port of it, or holds one that an earlier pin (by designator) already takes. At the pin. Caner 2026-12-08. |
+| `net_policy_power` | "Net {net} reaches {pin} by a wire, not a power port; its policy is Power" | A pin's own tree holds no power port of the net (it is joined by a label or a wire), or holds one an earlier pin already takes, so the pin hangs off another pin's wire. At the pin. |
+| `net_policy_port` | "Net {net} crosses to sheet {sheet} without a sheet port; its policy is Port" | The net reaches a sheet from its first sheet other than through sheet ports (a child's hierarchical label meeting a sheet pin of the sheet that places it): by a global label or a power port. On that sheet, at its first global label or power port. |
+
+`{pin}` is `designator.number`; `{net}` is the exported net name. A pin
+counts only once per tree: Label and Power ask for a label or a port *at
+each pin*, so two pins wired together share one, and the second is a
+finding. A power port's own pin is no part's pin.
+
+**Sheet rules.** A project sheet takes the rule of its template, else of its
+paper size (`A4`, `A3 portrait` is `A3`), else the `other` rule
+(`LayoutRules::sheet_rule_for`); a loose sheet (an open tab outside the
+project) takes none. They read the sheet's measured layout, as the layout
+rules above do, so live ERC, `check_erc` and `signex-batch erc` see the same
+bodies.
+
+| Rule | Message | When |
+|---|---|---|
+| `sheet_min_spacing` | "Parts '{a}' and '{b}' are {gap} mm apart; the sheet rule asks {min} mm" | Two part bodies whose shortest distance (the gap between their boxes, diagonal at a corner) is under `min_spacing_mm`, with the 1 µm slack: bodies exactly the spacing apart pass, and touching bodies are 0.00 mm apart. Bodies that overlap are left to `part_overlap`; power ports are not parts. In the middle of the gap; selects the first part, the second is its peer. |
+| `sheet_keepout` | "Part '{part}' lies in keepout '{name}'" | A symbol body (a power port's too) shares area with a keepout, placed at the inner border's top-left corner plus its `x`, `y`, y down. Touching is not overlapping. A sheet with no inner border is not checked. At the part. |
+
+## Layout policy in the app {#layout-policy-in-the-app}
+
+Added for #3666 (mockup rows m232-m235; Caner decided them 2026-12-08). Every
+surface below edits through the path the agent commands take
+(`project_tab/layout/`, `ui_edits.rs`): a press and a command leave the same
+rules or modules, one undo step each. Code: `app/schematic_layout/`.
+
+**The Layout page.** The Electrical Rules Check dialog has a switch at its
+top: *Rules and pin matrix* (the rule list beside the matrix, as before) and
+*Layout*, live while the sheet in view belongs to a project. Design ▸
+Schematic Layout Rules… opens the dialog on Layout; Tools ▸ Electrical Rules
+Check opens it on Rules and pin matrix. The page edits a draft of the
+project's `rules.layout` with the same edits the commands make
+(`LayoutRules::set_net_policy`, `set_min_spacing`, `add_keepout`,
+`remove_keepout`); **Apply** stores the draft as one step of the project's
+rule history, **Cancel** (or closing the dialog) drops it, **Reset to shipped
+profile** puts the shipped profile's layout rules (none) in the draft, and
+**Run ERC** applies, then runs.
+
+- *Net drawing policies*: the Default policy (None (not checked), the shipped
+  default, or Direct, Label, Power, Port), then one row per net class and per
+  net that has a policy of its own, with its kind, its policy, the rule that
+  checks it, and ✕, which takes the row out so the net follows the level
+  above. Find filters the rows. Add net class… lists the project's classes
+  and Add net… the nets the app holds in memory (the open sheets and the last
+  project net index; no file is read), less the ones with a row; a new row
+  starts at the default's policy, Direct while the default checks nothing.
+  Rows are for nets and net classes only.
+- *Sheet rules*: the Applies-to list (Template: id, Sheet size: A3, All
+  other sheets; a template row wins over a size row), Add sheet size or
+  template… (the open sheets' templates and sizes and A4 to A0), then the
+  picked rule's minimum spacing between symbol bodies (text overlaps stay
+  with `text_overlap`) and its keepouts, in mm from the top-left corner of
+  the frame's inner border. A cell keeps what is typed until Apply; a value
+  the rules cannot take is drawn refused and keeps Apply from storing, with a
+  line in Messages. The preview draws the paper and inner border of an open
+  sheet the rule applies to, with its keepouts dashed. Draw on a sheet
+  applies the draft, closes the dialog and arms the keepout tool.
+
+**Draw Keepout.** The tool (Design ▸ Schematic Layout Rules ▸ Draw Keepout,
+the sheet menu's Sheet Rules ▸ Draw Keepout, the page's Draw on a sheet)
+takes two clicks on the sheet in view; the rectangle becomes a keepout of
+the sheet's template rule, else its size rule, named the first free "Keepout
+N", stored to 0.01 mm from the inner border's corner, one undo step. A sheet
+that draws no inner border takes none and says so.
+
+**View ▸ Show Sheet Keepouts** draws the keepouts of the rule each sheet is
+checked with as dashed boxes on the canvas. Keepouts are check data: they
+are not printed or exported. The switch is off at launch and not saved; the
+row shows a check mark while it is on, in the window's menu bar and the
+native one. While the keepout tool is on, the status bar asks for the first
+corner, then the opposite one.
+
+**Drawing Policy on the canvas.** On a net (the project's net index, else a
+selected label) the selection menu's Drawing Policy submenu sets Direct,
+Label, Power or Port at once; Use net class takes the net's row out; Use
+default gives the net a row at the default's policy (or takes it out while
+the default is None); Edit Drawing Policy… opens the page on the net's row.
+Each pick is one undo step. A net class row of the Net Classes panel has
+the same Drawing Policy submenu on its right-click menu (Direct, Label,
+Power, Port, Use default, which takes the class's row out), through the
+path `set_net_drawing_policy target=class:<name>` takes.
+
+**The Modules panel** (View ▸ Modules, mockup row m234) lists the project's
+modules: title, core (or "no core") and part count, the members while the
+module is unfolded (★ on the core, Make Core on the others), and how many
+parts of the open sheets are in no module. Find filters by title or member.
+Its + (and Design ▸ Modules ▸ New Module from Selection, and the sheet
+menu's Module ▸ New Module from Selection) makes a module of the selected
+parts with the part of most pins as core, and opens its title for typing.
+Picking a module selects its parts on the sheet in view; the picked module's
+foot holds Rename… (also a double-click on the title), Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module. The sheet menu's Module submenu adds the selection to a
+module or takes it out of whichever holds it. A part belongs to one module:
+adding it to another moves it, and Messages says "C3 moved from module
+Filter to module Buck". There is no canvas hull. A module's right-click
+menu holds the foot's actions, and F2 renames the picked module while the
+pointer is over the panel.
+
+**Findings.** The six rules' findings sit under a Layout policy heading in
+the ERC panel, after the other rules. A selected or hovered finding of a net
+policy rule offers Edit Drawing Policy… (the page on its net's row); one of
+`sheet_min_spacing` or `sheet_keepout` offers Edit Sheet Rules… (the page on
+the rule its sheet is checked with). They are row actions beside Show and
+Waive, and a finding's right-click menu lists the same actions: Show, Add
+No-Connect, Waive net, Waive and the way to its rule, as the row offers
+them. The three panel row menus share one overlay
+(`view/context_menu/layout_row_menu.rs`); each row closes the menu, then
+runs its button's message.
+
+**Live ERC and profiles.** A change of the project's layout rules (a
+command, Apply, a canvas pick, an undo or redo) has the next live check
+take every open sheet whole, as a template change does. Update from profile
+lists a profile's differing layout rules as one line and adopts them with
+the ERC and DRC rules, so a project that took a profile carrying layout
+rules reads the profile's name, not "(modified)".

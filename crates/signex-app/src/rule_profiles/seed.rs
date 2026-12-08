@@ -55,6 +55,7 @@ pub fn rules_for_new_project(
     let rules = ProjectRules {
         erc: profile.erc.clone(),
         drc: profile.drc.clone(),
+        layout: profile.layout.clone(),
         profile: Some(profile_ref(&profile, source)),
         ..ProjectRules::default()
     };

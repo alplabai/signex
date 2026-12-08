@@ -1,0 +1,81 @@
+{
+  "format": "snxprj/1",
+  "name": "erc_policy",
+  "dir": "",
+  "schematic_root": "top.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "top", "filename": "top.snxsch" },
+    { "name": "child", "filename": "child.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "rules": {
+    "schema": 3,
+    "erc": {
+      "severity": {
+        "ambiguous_label_anchor": "off",
+        "bad_hier_sheet_pin": "off",
+        "bus_bit_width_mismatch": "off",
+        "bus_entry_unlabeled": "off",
+        "bus_label_on_wire": "off",
+        "bus_member_not_in_bus": "off",
+        "bus_name_conflict": "off",
+        "bus_unnamed": "off",
+        "dangling_wire": "off",
+        "diff_pair_partner_missing": "off",
+        "duplicate_ref_designator": "off",
+        "harness_entry_mismatch": "off",
+        "harness_type_conflict": "off",
+        "hier_port_disconnected": "off",
+        "image_file_missing": "off",
+        "labels_only_net": "off",
+        "local_label_name_on_other_sheets": "off",
+        "missing_power_flag": "off",
+        "net_class_conflict": "off",
+        "net_label_conflict": "off",
+        "net_multiple_names": "off",
+        "net_with_no_driver": "off",
+        "object_outside_border": "off",
+        "off_grid": "off",
+        "orphan_label": "off",
+        "part_overlap": "off",
+        "part_without_footprint": "off",
+        "part_without_library_body": "off",
+        "part_without_mpn": "off",
+        "part_without_value": "off",
+        "pin_type_conflict": "off",
+        "pins_touch_not_connected": "off",
+        "power_input_not_driven": "off",
+        "power_port_short": "off",
+        "repeat_entry_needs_bus": "off",
+        "sheet_pin_direction_conflict": "off",
+        "sheet_pin_unconnected": "off",
+        "single_pin_net": "off",
+        "symbol_outside_sheet": "off",
+        "text_overlap": "off",
+        "timing_lane_binding_stale": "off",
+        "timing_lane_unmatched": "off",
+        "title_block_collision": "off",
+        "unannotated_designator": "off",
+        "units_not_placed": "off",
+        "unnamed_label": "off",
+        "unused_pin": "off"
+      }
+    },
+    "layout": {
+      "net_policies": {
+        "nets": { "LBL": "label", "SDA": "direct", "VCC": "power", "XS": "port" }
+      },
+      "sheet": [
+        {
+          "applies": "other",
+          "keepouts": [ { "h": 20.0, "name": "Legend", "w": 40.0, "x": 0.0, "y": 0.0 } ],
+          "min_spacing_mm": 5.08
+        }
+      ]
+    }
+  },
+  "libraries": [],
+  "enable_git": false
+}

@@ -265,6 +265,10 @@ impl Signex {
         {
             self.library.components_panel.row_menu = None;
         }
+        let layout = &mut self.ui_state.schematic_layout;
+        if (layout.row_menu.as_ref()).is_some_and(|menu| menu.window == Some(window)) {
+            layout.row_menu = None;
+        }
         let dock = &mut self.document_view.dock;
         if dock
             .tab_menu

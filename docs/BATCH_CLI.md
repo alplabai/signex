@@ -121,6 +121,11 @@ Which rules run:
   `title_block_collision` skip it, and standard error names the sheet and the
   id (see "Differences from the app"). The rules are in
   [ERC_RULES.md](ERC_RULES.md), "Layout rules".
+- The layout policy rules (#3666), each a Warning by default:
+  `net_policy_direct`, `net_policy_label`, `net_policy_power`,
+  `net_policy_port`, `sheet_min_spacing` and `sheet_keepout`. They check the
+  project's `rules.layout` and nothing without it. The rules are in
+  [ERC_RULES.md](ERC_RULES.md), "Layout policy rules".
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error.
@@ -478,7 +483,8 @@ Not covered yet, because the fixtures use none: rich notes, timing diagrams,
 net classes and frame templates outside the built-ins. A placed image in ERC
 is covered (`erc_image`, #3641), and so is ERC on a project frame template
 and a built-in one (`erc_layout`, #3665: one finding of each layout rule, the
-same report on both sides); a placed image in a job's PDF and PNG, a missing
+same report on both sides), and so are the layout policy rules
+(`erc_policy`, #3666: one finding of each, on a top sheet and its child); a placed image in a job's PDF and PNG, a missing
 one and the port cross references are covered over `JobImage`,
 `JobImageMissing` and `JobPorts` (#3650).
 

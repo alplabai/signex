@@ -197,6 +197,8 @@ impl OpenOverlays {
             | OverlayId::ActiveBarMenu
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::StartRowContextMenu
+            // Its Esc is `layout_row_menu_escape` (`dispatch/escape.rs`).
+            | OverlayId::LayoutRowMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::PanelList
             | OverlayId::DockDragZone

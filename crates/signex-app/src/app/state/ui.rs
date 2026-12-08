@@ -639,6 +639,8 @@ pub struct UiState {
     /// Named unions: hidden per sheet, the panel and the popover (mockup row 158).
     /// Boxed: the `UiState` size ceiling.
     pub unions: Box<crate::app::unions::UnionsState>,
+    /// The ERC dialog's Layout page, the Modules panel, the keepout overlay (#3666).
+    pub schematic_layout: Box<crate::app::schematic_layout::SchematicLayoutState>,
     /// The open Smart Paste dialog (mockup row 155).
     pub smart_paste: Option<Box<crate::smart_paste::SmartPasteState>>,
     /// The open Alternate part picker or Edit value popover of the canvas's

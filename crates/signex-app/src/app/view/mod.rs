@@ -189,6 +189,7 @@ impl Signex {
             i18n: std::sync::Arc::clone(&ui.i18n),
             cross_select: interaction.cross_select.enabled,
             notebook_badges: !ui.annotations.badges_hidden,
+            sheet_keepouts: ui.schematic_layout.keepouts_shown,
             pcb_sync: self.pcb_sync_label(Some(window_id)),
             layouts: self.layouts_menu(),
             tile_previews: self.tile_previews(),

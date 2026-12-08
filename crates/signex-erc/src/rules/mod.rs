@@ -53,6 +53,8 @@ pub(crate) use diff_pair_partner::diff_pair_partner_missing;
 mod layout_objects;
 mod object_outside_border;
 mod part_overlap;
+mod sheet_rules;
+pub(crate) use sheet_rules::{sheet_keepout, sheet_min_spacing};
 mod text_overlap;
 mod title_block_collision;
 mod unnamed_label;

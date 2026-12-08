@@ -64,6 +64,7 @@ use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
 use crate::app::handlers::pcb_tune as tune;
 use crate::app::notebook_references::commands as notebook;
+use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -626,6 +627,17 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "project_set_rail",
         crate::app::project_tab::project_set_rail,
     ),
+    // #3666: the project's layout rules and modules.
+    ("set_net_drawing_policy", project::set_net_drawing_policy),
+    ("set_sheet_rule", project::set_sheet_rule),
+    ("add_sheet_keepout", project::add_sheet_keepout),
+    ("remove_sheet_keepout", project::remove_sheet_keepout),
+    ("create_module", project::create_module),
+    ("rename_module", project::rename_module),
+    ("set_module_core", project::set_module_core),
+    ("add_module_members", project::add_module_members),
+    ("remove_module_members", project::remove_module_members),
+    ("delete_module", project::delete_module),
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
