@@ -3,7 +3,12 @@
 
 use std::collections::HashSet;
 
-use crate::{SheetFilePlacement, SheetFileRefusal, SheetGraph, SheetGraphNode, check_sheet_file};
+use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
+
+use crate::{
+    SheetFilePlacement, SheetFileRefusal, SheetGraph, SheetGraphNode, carries_reaching_name,
+    check_sheet_file,
+};
 
 fn read(name: &str, children: &[&str], in_project: bool) -> SheetGraphNode {
     SheetGraphNode::Read {
@@ -133,4 +138,46 @@ fn a_page_or_a_file_placed_on_another_project_sheet_is_placed_once() {
     // placed-once rule.
     assert!(check_sheet_file(&placement("c", &above, &graph, Some(&pages))).is_ok());
     assert!(check_sheet_file(&placement("b", &above, &graph, None)).is_ok());
+}
+
+fn with_label(text: &str, label_type: LabelType) -> SchematicSheet {
+    let mut sheet = SchematicSheet::default();
+    sheet
+        .labels
+        .push(Label::new(text, Point::new(0.0, 0.0), label_type));
+    sheet
+}
+
+fn with_power_port(value: &str) -> SchematicSheet {
+    let mut sheet = SchematicSheet::default();
+    sheet.symbols.push(Symbol {
+        lib_id: "power:VCC".into(),
+        value: value.into(),
+        is_power: true,
+        ..Symbol::default()
+    });
+    sheet
+}
+
+/// A blank Global or Power label and a blank power port name no net
+/// (`net_label_name`, #3692), so they reach no other sheet.
+#[test]
+fn blank_labels_and_power_ports_carry_no_reaching_name() {
+    for blank in ["", "  ", " \t "] {
+        for kind in [LabelType::Global, LabelType::Power] {
+            let sheet = with_label(blank, kind);
+            assert!(!carries_reaching_name(&sheet), "{kind:?} {blank:?}");
+        }
+        assert!(!carries_reaching_name(&with_power_port(blank)), "{blank:?}");
+    }
+    let global = with_label("VBUS", LabelType::Global);
+    let power = with_label(" GND ", LabelType::Power);
+    assert!(carries_reaching_name(&global));
+    assert!(carries_reaching_name(&power));
+    assert!(carries_reaching_name(&with_power_port("VCC")));
+    // A Net or Hierarchical label stays on its sheet, blank or not.
+    let net = with_label("SDA", LabelType::Net);
+    let hier = with_label("SIG", LabelType::Hierarchical);
+    assert!(!carries_reaching_name(&net));
+    assert!(!carries_reaching_name(&hier));
 }
