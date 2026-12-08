@@ -224,6 +224,7 @@ mod tests {
                 K::ObjectList,
                 K::NetInspector,
                 K::Unions,
+                K::Modules,
             ]
         );
         assert_eq!(
