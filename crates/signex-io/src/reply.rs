@@ -1,10 +1,11 @@
 //! Completion-style replies (ADR-0006, "The effect contract (N10)"). Every
 //! driven-port method takes a `Reply<T>` and returns nothing; the effect gets
 //! at most one completion, its value or `Lost`: exactly one unless the reply
-//! is leaked (`mem::forget`, or kept and never dropped). A write effect will
-//! carry a deadline, so a leaked reply surfaces as an `Overdue` notice
-//! instead of a save that queues forever; the deadline lands with the first
-//! write effect.
+//! is leaked (`mem::forget`, or kept and never dropped) or its post breaks
+//! the contract (a post that panics while a panic unwinds is swallowed and
+//! may have enqueued nothing). A write effect will carry a deadline, so a
+//! leaked reply surfaces as an `Overdue` notice instead of a save that queues
+//! forever; the deadline lands with the first write effect.
 
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -23,7 +24,8 @@ type Post<T> = Box<dyn FnOnce(Result<T, Lost>) + Send>;
 /// unsent posts `Lost`: the reply is its own drop ticket, so it travels with
 /// the work and posts wherever the work is dropped (never sent, a closure
 /// that never ran, a panic that unwound through it). The post runs at most
-/// once, and exactly once unless the reply is leaked.
+/// once, and exactly once unless the reply is leaked; the effect gets its
+/// completion unless the reply is leaked or its post breaks the contract.
 #[must_use = "a reply dropped unsent completes its effect as `Lost`"]
 pub struct Reply<T> {
     post: Option<Post<T>>,
@@ -76,7 +78,8 @@ impl<T> Drop for Reply<T> {
         if std::thread::panicking() {
             // A second panic during an unwind aborts the process and loses
             // unsaved work, so a post that breaks its contract here is
-            // swallowed and the first panic keeps unwinding.
+            // swallowed and the first panic keeps unwinding. Native targets
+            // only: wasm32-unknown-unknown aborts on any panic.
             drop(catch_unwind(AssertUnwindSafe(move || post(Err(Lost)))));
         } else {
             post(Err(Lost));
