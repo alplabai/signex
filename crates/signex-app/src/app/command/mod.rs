@@ -117,6 +117,8 @@ mod no_erc_operand_tests;
 mod notebook_generate_tests;
 mod opened;
 #[cfg(test)]
+mod operand_error_tests;
+#[cfg(test)]
 mod operand_handler_tests;
 mod operand_handlers;
 pub(crate) mod operand_mm;
