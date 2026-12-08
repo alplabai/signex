@@ -19,6 +19,7 @@ mod checklist;
 mod chrome;
 mod command_log;
 mod command_needs;
+mod command_operands;
 mod compare_board;
 mod dialog;
 mod dialog_text;
@@ -130,6 +131,7 @@ pub use checklist::*;
 pub use chrome::*;
 pub use command_log::*;
 pub use command_needs::*;
+pub use command_operands::*;
 pub use compare_board::*;
 pub use dialog::*;
 pub use dialog_text::*;
@@ -243,6 +245,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         chrome::CHROME,
         command_log::COMMAND_LOG,
         command_needs::COMMAND_NEEDS,
+        command_operands::COMMAND_OPERANDS,
         compare_board::COMPARE_BOARD,
         dialog::DIALOG,
         dialog_text::DIALOG_TEXT,
