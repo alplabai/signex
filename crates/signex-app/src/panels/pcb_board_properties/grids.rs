@@ -442,3 +442,7 @@ fn fast_grids<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
     }
     Element::from(chips)
 }
+
+#[cfg(test)]
+#[path = "angle_step_tests.rs"]
+mod angle_step_tests;

@@ -406,6 +406,9 @@ pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
 }
 
 #[cfg(test)]
+#[path = "angle_step_token_tests.rs"]
+mod angle_step_token_tests;
+#[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;
 #[cfg(test)]

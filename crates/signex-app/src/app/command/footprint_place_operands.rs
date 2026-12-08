@@ -291,3 +291,7 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
         component::side_commands(board, &id_set(ids), side).map_err(|refusal| refusal.to_string())
     })
 }
+
+#[cfg(test)]
+#[path = "footprint_rotation_snap_tests.rs"]
+mod rotation_snap_tests;
