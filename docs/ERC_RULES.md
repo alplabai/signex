@@ -373,7 +373,7 @@ Shared rules:
   typo, a deleted file) is checked with no border and no title block, so
   those two rules skip it there while Run ERC checks it on the template it
   draws. Batch says so on stderr, once per sheet, naming the sheet and the
-  template id, so a CI run never skips silently. To confirm with Caner.
+  template id, so a CI run never skips silently. Caner 2026-12-08.
 
 | Rule | Message | When |
 |---|---|---|
@@ -433,7 +433,7 @@ whose wire it sits on.
 | Rule | Message | When |
 |---|---|---|
 | `net_policy_direct` | "Net {net} is drawn as {n} separate wire trees on sheet {sheet}; its policy is Direct" | The net's wires on one sheet are more than one tree, so some are joined only by a name. At the second tree's first wire (sheet order). |
-| `net_policy_label` | "Pin {pin} on net {net} has no {net} label; its policy is Label" | A pin's own tree holds no label of the net (net, global, hierarchical or power label) and no power port of it, or holds one that an earlier pin (by designator) already takes. At the pin. Laptop reading, to confirm by Caner. |
+| `net_policy_label` | "Pin {pin} on net {net} has no {net} label; its policy is Label" | A pin's own tree holds no label of the net (net, global, hierarchical or power label) and no power port of it, or holds one that an earlier pin (by designator) already takes. At the pin. Caner 2026-12-08. |
 | `net_policy_power` | "Net {net} reaches {pin} by a wire, not a power port; its policy is Power" | A pin's own tree holds no power port of the net (it is joined by a label or a wire), or holds one an earlier pin already takes, so the pin hangs off another pin's wire. At the pin. |
 | `net_policy_port` | "Net {net} crosses to sheet {sheet} without a sheet port; its policy is Port" | The net reaches a sheet from its first sheet other than through sheet ports (a child's hierarchical label meeting a sheet pin of the sheet that places it): by a global label or a power port. On that sheet, at its first global label or power port. |
 

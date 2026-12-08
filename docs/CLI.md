@@ -2374,7 +2374,7 @@ nothing. A refused edit changes nothing and says why: a bad `target`,
 member, a keepout name used twice in a rule or one that is not there, or a
 rule set or module list this build could not read.
 
-Known limits (to confirm by Caner):
+Known limits (Caner 2026-12-08):
 
 - Nets, net classes and parts are looked up in memory only: the project's
   open sheets, its net classes and the project net index the app last
