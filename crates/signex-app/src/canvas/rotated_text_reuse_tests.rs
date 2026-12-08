@@ -562,7 +562,7 @@ const ZOOM_SHIFT_SEARCH_PX: i32 = 3;
 /// the same camera's empty sheet, the sum of its three colour channels; a
 /// pixel is inked when that distance passes 2/255 in a channel in either
 /// frame.
-struct ZoomComparison {
+pub(super) struct ZoomComparison {
     over: usize,
     inked: usize,
     zoomed_mass: f64,
@@ -601,7 +601,7 @@ impl ZoomComparison {
     }
 
     /// The measurements, for the test output.
-    fn summary(&self) -> String {
+    pub(super) fn summary(&self) -> String {
         let share = if self.inked == 0 {
             0.0
         } else {
@@ -623,7 +623,7 @@ impl ZoomComparison {
 /// Compare `zoomed` with `fresh` by the zoom pixel criterion, `blank` being
 /// the empty sheet at the same camera. `Err` names every condition that
 /// tripped, with the measurements.
-fn zoom_criterion(
+pub(super) fn zoom_criterion(
     zoomed: &super::gpu_mount_tests::Frame,
     fresh: &super::gpu_mount_tests::Frame,
     blank: &super::gpu_mount_tests::Frame,

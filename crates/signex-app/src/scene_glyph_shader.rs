@@ -5,7 +5,6 @@
 //! texts the glyph primitive draws and which the canvas does. The canvas layer
 //! of the mount asks the same `GlyphMount` with the same scene, generation and
 //! options, so both get one decision, not two that have to agree.
-#![allow(dead_code, reason = "#3590: the next unit mounts it")]
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -137,6 +136,8 @@ pub(crate) struct GlyphMount {
     pipeline_key: u64,
     layouts: GlyphLayouts,
     decision: Option<Decision>,
+    /// The fonts at the last [`Self::take_font_change`].
+    canvas_fonts: Option<Version>,
 }
 
 impl Default for GlyphMount {
@@ -147,11 +148,19 @@ impl Default for GlyphMount {
             pipeline_key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),
             layouts: GlyphLayouts::default(),
             decision: None,
+            canvas_fonts: None,
         }
     }
 }
 
 impl GlyphMount {
+    /// Whether a font was loaded since the last call, for the canvas layer:
+    /// what it retains may hold other texts than it now has to draw.
+    pub(crate) fn take_font_change(&mut self) -> bool {
+        let fonts = Some(font_version());
+        std::mem::replace(&mut self.canvas_fonts, fonts) != fonts
+    }
+
     /// Who draws which text of `scene`, whose generation comes from
     /// [`next_scene_generation`] (`None`: not cached, a new scene every time).
     /// Call it while a widget draws: it may lay text out, see
@@ -162,11 +171,7 @@ impl GlyphMount {
         generation: Option<u64>,
         options: SceneDrawOptions,
     ) -> Arc<TextSplit> {
-        let fonts = iced::advanced::graphics::text::font_system()
-            .read()
-            .expect("iced font system poisoned")
-            .version();
-        self.split_with(fonts, scene, generation, options)
+        self.split_with(font_version(), scene, generation, options)
     }
 
     fn split_with(
@@ -200,16 +205,21 @@ impl GlyphMount {
             .map(|(text, layout)| route(text, options, layout, &mut self.layouts))
             .collect();
 
-        let kept = last_split.filter(|last| {
-            let both_empty = last.meshes.is_empty() && !routes.contains(&TextRoute::GlyphMesh);
-            both_empty || (same_scene && last.same_meshes(&routes))
-        });
-        let (revision, meshes) = match kept {
-            Some(last) => (last.revision, Arc::clone(&last.meshes)),
-            None => (
-                next_scene_generation(),
-                mesh_texts(scene, &routes, &layouts),
-            ),
+        let (revision, meshes) = match last_split {
+            Some(last) if same_scene && last.same_meshes(&routes) => {
+                (last.revision, Arc::clone(&last.meshes))
+            }
+            last => {
+                let meshes = mesh_texts(scene, &routes, &layouts);
+                // A zoom step builds a new scene, mostly of the same texts.
+                let kept = last.filter(|last| {
+                    (generation.is_some() || meshes.is_empty()) && same_texts(&last.meshes, &meshes)
+                });
+                match kept {
+                    Some(last) => (last.revision, Arc::clone(&last.meshes)),
+                    None => (next_scene_generation(), meshes),
+                }
+            }
         };
         let split = Arc::new(TextSplit {
             revision,
@@ -224,6 +234,19 @@ impl GlyphMount {
             split: Arc::clone(&split),
         });
         split
+    }
+
+    /// Whether no layer has asked it anything yet.
+    #[cfg(test)]
+    pub(crate) fn is_unused(&self) -> bool {
+        self.decision.is_none()
+    }
+
+    /// Pretend that only the canvas draws `text` right, until a font loads.
+    #[cfg(test)]
+    pub(crate) fn pin_to_canvas(&mut self, text: &TextItem) {
+        self.layouts.use_fonts(font_version());
+        self.layouts.pin(text, TextLayout::Canvas);
     }
 
     /// One frame of the mount: the texts of `scene` it draws at `transform`.
@@ -247,6 +270,14 @@ impl GlyphMount {
             antialias,
         }
     }
+}
+
+/// Which fonts are loaded.
+fn font_version() -> Version {
+    iced::advanced::graphics::text::font_system()
+        .read()
+        .expect("iced font system poisoned")
+        .version()
 }
 
 /// How `text` is drawn on the mount: its [`text_route`], except that a text
@@ -287,6 +318,13 @@ fn mesh_texts(
         .collect()
 }
 
+/// Whether two lists draw the same. A layout is shared while it is cached, so
+/// its identity stands for the content, the face and the fonts.
+fn same_texts(a: &[MeshText], b: &[MeshText]) -> bool {
+    let same = |a: &MeshText, b: &MeshText| a.text == b.text && Arc::ptr_eq(&a.glyphs, &b.glyphs);
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+}
+
 /// [`GlyphPipeline`] as iced stores it, one per [`GlyphMount`].
 pub(crate) struct SchematicGlyphPipeline(GlyphPipeline<GlyphKey>);
 
@@ -311,6 +349,12 @@ pub(crate) struct GlyphPrimitive {
 }
 
 impl GlyphPrimitive {
+    /// How many texts it draws.
+    #[cfg(test)]
+    pub(crate) fn text_count(&self) -> usize {
+        self.meshes.len()
+    }
+
     /// The frame in physical pixels: `bounds` is logical, `dpi` the target's.
     fn frame(&self, bounds: &Rectangle, dpi: f32, target_px: [u32; 2]) -> GlyphFrame {
         GlyphFrame {

@@ -248,6 +248,41 @@ fn a_new_scene_changes_the_revision() {
     assert_eq!(rig.split(Some(3), 9.0, 1.0).revision, empty.revision);
 }
 
+/// Every zoom step of the app builds a scene of its own; one with the same
+/// rotated texts needs no new upload.
+#[test]
+fn a_new_scene_of_the_same_texts_keeps_the_revision() {
+    let mut rig = Rig::new(vec![
+        item(0, 1.27, FRAC_PI_2),
+        item(1, 1.27, 0.0),
+        item(2, 1.27, 0.61),
+    ]);
+    let mut last = rig.split(Some(1), 3.0, 1.0);
+    for (generation, scale) in [(2, 3.2), (3, 3.4), (4, 9.0)] {
+        // The unrotated text is the atlas's.
+        rig.scene.texts[1].content = format!("atlas {generation}");
+        let split = rig.split(Some(generation), scale, 1.0);
+        assert_eq!(split.revision, last.revision, "{scale}");
+        assert!(Arc::ptr_eq(&split.meshes, &last.meshes), "{scale}");
+    }
+
+    let changes: [fn(&mut Vec<TextItem>); 7] = [
+        |texts| texts[2].content.push('x'),
+        |texts| texts[2].position[1] += 0.1,
+        |texts| texts[2].size_mm += 0.1,
+        |texts| texts[2].rotation += 0.1,
+        |texts| texts[2].color[3] = 0.5,
+        |texts| texts[2].bold = true,
+        |texts| texts.truncate(2),
+    ];
+    for (index, change) in changes.into_iter().enumerate() {
+        change(&mut rig.scene.texts);
+        let split = rig.split(Some(10 + index as u64), 3.0, 1.0);
+        assert_ne!(split.revision, last.revision, "change {index}");
+        last = split;
+    }
+}
+
 #[test]
 fn a_loaded_font_changes_the_revision() {
     let mut rig = Rig::new(vec![item(0, 1.27, FRAC_PI_2)]);

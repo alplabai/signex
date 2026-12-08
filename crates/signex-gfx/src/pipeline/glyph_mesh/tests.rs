@@ -48,8 +48,10 @@ fn triangles(cache: &Cache, mesh: &GlyphMesh) -> Vec<[[f32; 2]; 3]> {
     let indices = &arena.indices[range.start as usize..range.end as usize];
     assert_eq!(indices.len() % 3, 0);
     indices
-        .chunks_exact(3)
-        .map(|t| [t[0], t[1], t[2]].map(|i| arena.vertices[i as usize]))
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|t| t.map(|i| arena.vertices[i as usize]))
         .collect()
 }
 
