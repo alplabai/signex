@@ -66,19 +66,25 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
             WaiverState::Open => findings.push(finding),
         }
     }
-    let said = rule_warnings(&report.rules)
-        .into_iter()
-        .chain(report.skipped_keepouts.iter().map(skipped_keepout_warning))
-        .chain(report.skipped.iter().map(skipped_warning));
     let warnings = warnings
         .into_iter()
-        .chain(said.map(|note| note.render(i18n)))
+        .chain(run_notes(report).iter().map(|note| note.render(i18n)))
         .collect();
     let mut rule_set = rule_set;
     rule_set.insert("clearance_nm".into(), json!(report.rules.clearance));
     rule_set.insert("from_default".into(), json!(report.rules.from_default));
     CheckReport::new(DRC_CHECK, findings, waived, lapsed, warnings)
         .with_rule_set(Value::Object(rule_set))
+}
+
+/// What `report`'s run says beside its findings, in [`check_report`]'s
+/// order: [`rule_warnings`], then each keepout and each item it could not
+/// check. `signex-batch`'s Validate says the same notes (#3675).
+pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
+    let mut out = rule_warnings(&report.rules);
+    out.extend(report.skipped_keepouts.iter().map(skipped_keepout_warning));
+    out.extend(report.skipped.iter().map(skipped_warning));
+    out
 }
 
 /// `v` as a finding; `None` when its rule is switched off.

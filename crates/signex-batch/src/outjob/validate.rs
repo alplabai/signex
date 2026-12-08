@@ -13,7 +13,7 @@ use signex_drc::BodyModels;
 use signex_drc_dsl::hermetic::{
     Layers, body_rules_in_force, compile_rules, drc_layers, hermetic_rule_set, run_compiled,
 };
-use signex_i18n::I18n;
+use signex_i18n::{I18n, RenderTranslatable};
 use signex_types::check::CheckReport;
 use signex_types::output_job::ValidateOutcome;
 use signex_types::project::DrcRuleSet;
@@ -59,7 +59,8 @@ pub(super) fn run(
 }
 
 /// Run the board's DRC into `outcome`: a report is added as a check, a run
-/// that cannot start is the app's "the check could not run" error.
+/// that cannot start is the app's "the check could not run" error. What the
+/// run says beside its findings goes to `notes`, in Run DRC's words (#3675).
 fn drc(
     outcome: &mut ValidateOutcome,
     project: &Project,
@@ -89,6 +90,9 @@ fn drc(
     }
     match run_compiled(&loaded.board, &rules, &BodyModels::default()) {
         Ok((report, names)) => {
+            // The run's notes, in en-US as Run DRC's Messages say them.
+            let said = signex_drc::findings::run_notes(&report);
+            notes.extend(said.iter().map(RenderTranslatable::render_en_us));
             let name = loaded.path.display().to_string();
             let check = signex_drc::findings::check_report(
                 &report,

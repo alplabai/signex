@@ -49,6 +49,14 @@ pub fn item_not_checked(item: &str, error: &str) -> Translatable {
         .arg("error", error)
 }
 
+/// A declared library (by its path) the run does not read the parts' 3D
+/// models from, and why.
+pub fn library_skipped(library: &str, why: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_LIBRARY_SKIPPED)
+        .arg("library", library)
+        .arg("why", why)
+}
+
 /// A written rule scoped to a net class that does not exist.
 pub fn no_class(rule: &str, class: &str) -> Translatable {
     Translatable::new(ids::DRC_NOTE_NO_CLASS)

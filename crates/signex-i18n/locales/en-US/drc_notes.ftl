@@ -15,6 +15,9 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
+# A declared library a run does not read the parts' 3D models from; $library
+# is its path, $why the reason.
+drc-note-library-skipped = DRC: library { $library } skipped, so its parts' 3D models are not read: { $why }
 
 # A written rule whose scope covers no net.
 drc-note-no-class = DRC rule '{ $rule }': there is no net class '{ $class }'; the rule checks nothing
