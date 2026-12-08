@@ -118,27 +118,46 @@ impl TextRoute {
     pub fn canvas_draws(self, glyph_meshes: GlyphMeshDrawer) -> bool {
         self != Self::Skip && !self.gpu_draws(glyph_meshes)
     }
+
+    /// The size half of the route: the angle does not change it.
+    pub fn raster(self) -> TextRaster {
+        match self {
+            Self::Atlas | Self::GlyphMesh => TextRaster::Bitmap,
+            Self::CanvasOutline => TextRaster::Oversize,
+            Self::Skip => TextRaster::Skip,
+        }
+    }
 }
 
-/// The route of a text at `rotation` radians and an em of `device_px`.
-pub fn text_route(_rotation: f32, _device_px: f32, _atlas_limit_device_px: f32) -> TextRoute {
-    TextRoute::Skip
-}
-
-/// The one rule of the CPU canvas and the GPU glyph pipeline for an em of
-/// `device_px`, with `atlas_limit_device_px` the largest em the atlas draws
-/// (iced's `MAX_ATLAS_TEXT_SIZE` times the display scale). It never resizes
-/// text, it only picks how (or whether) to draw.
-pub fn text_raster(device_px: f32, atlas_limit_device_px: f32) -> TextRaster {
+/// The one rule of the CPU canvas and the GPU pipelines for a text at
+/// `rotation` radians and an em of `device_px`, with `atlas_limit_device_px`
+/// the largest em the atlas draws (iced's `MAX_ATLAS_TEXT_SIZE` times the
+/// display scale). It never resizes text, it only picks how (or whether) to
+/// draw.
+pub fn text_route(rotation: f32, device_px: f32, atlas_limit_device_px: f32) -> TextRoute {
     if !device_px.is_finite()
         || !(MIN_VISIBLE_TEXT_DEVICE_PX..=MAX_DRAWN_TEXT_DEVICE_PX).contains(&device_px)
     {
-        TextRaster::Skip
+        TextRoute::Skip
     } else if device_px > atlas_limit_device_px {
-        TextRaster::Oversize
+        TextRoute::CanvasOutline
+    } else if is_unrotated(rotation) {
+        TextRoute::Atlas
     } else {
-        TextRaster::Bitmap
+        TextRoute::GlyphMesh
     }
+}
+
+/// Whether `rotation` (radians) leaves a text axis-aligned. A non-finite angle
+/// does not.
+fn is_unrotated(rotation: f32) -> bool {
+    rotation.abs() < f32::EPSILON
+}
+
+/// The size half of [`text_route`], for a surface that does not care about
+/// the angle.
+pub fn text_raster(device_px: f32, atlas_limit_device_px: f32) -> TextRaster {
+    text_route(0.0, device_px, atlas_limit_device_px).raster()
 }
 
 /// Rendered em size in logical pixels for `size_mm` at `scale_px_per_mm`.
@@ -402,7 +421,7 @@ mod size_tests {
                 let at = format!("{rotation} rad, {px} px");
                 assert_eq!(text_route(rotation, px, ATLAS), expected, "{at}");
             }
-            // No atlas limit (board text): nothing is oversize.
+            // No atlas limit (`TextSizePolicy`'s default): nothing is oversize.
             let unlimited = if aligned {
                 TextRoute::Atlas
             } else {
@@ -519,11 +538,9 @@ pub struct TextItem {
 impl TextItem {
     /// Whether signex's GPU glyph pipeline stages this item, drawn at an em of
     /// `device_px` with `atlas_limit_device_px` the largest the atlas takes:
-    /// axis-aligned, and a size [`text_raster`] draws as a bitmap. The one
-    /// rule the pipeline stages by and the canvas overlay leaves to it.
+    /// its [`text_route`] is the atlas.
     pub fn gpu_stages(&self, device_px: f32, atlas_limit_device_px: f32) -> bool {
-        self.is_axis_aligned()
-            && text_raster(device_px, atlas_limit_device_px) == TextRaster::Bitmap
+        text_route(self.rotation, device_px, atlas_limit_device_px) == TextRoute::Atlas
     }
 
     /// The family this item draws in: its own, else `default`.
@@ -540,8 +557,9 @@ impl TextItem {
     /// under a non scale-translation transform through outline tessellation,
     /// never its atlas, so a rotated label was always vector fill (#645).
     ///
-    /// The one predicate both replays use to decide which side draws an item.
+    /// The angle half of [`text_route`], which decides which side draws an
+    /// item; on its own this only says how to place it.
     pub fn is_axis_aligned(&self) -> bool {
-        self.rotation.abs() < f32::EPSILON
+        is_unrotated(self.rotation)
     }
 }

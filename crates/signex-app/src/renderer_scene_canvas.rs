@@ -174,11 +174,7 @@ impl SceneDrawOptions {
     /// How `text` draws at this scale and display (the one rule the GPU
     /// glyph pipeline reads as well).
     pub(crate) fn text_raster(self, text: &TextItem) -> TextRaster {
-        let dpr = self.device_px_per_logical_px;
-        signex_gfx::primitive::text::text_raster(
-            self.text_px(text.size_mm, text.family.as_deref()) * dpr,
-            ATLAS_TEXT_LIMIT_PX * dpr,
-        )
+        rotated_text::text_route(text, self).raster()
     }
 
     #[cfg(test)]
