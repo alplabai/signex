@@ -112,6 +112,13 @@ pub fn log_info(message: impl AsRef<str>) {
     info!("{}", message.as_ref());
 }
 
+/// An Info line for the log alone: technical detail Messages does not show.
+pub fn log_outside_messages(message: impl AsRef<str>) {
+    if configured_level() >= LevelFilter::Info {
+        eprintln!("[INFO] {}", message.as_ref());
+    }
+}
+
 pub fn log_warning(message: impl AsRef<str>) {
     warn!("{}", message.as_ref());
 }

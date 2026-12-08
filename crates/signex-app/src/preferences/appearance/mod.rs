@@ -4,6 +4,7 @@
 //! the Editing page (mockup row 147).
 
 pub(in crate::preferences) mod grid_preview;
+mod hardware_acceleration;
 
 use super::pages_view::PreviewKind;
 use super::pages_view::controls::{readout, segmented_choice, slider_style, toggle};
@@ -42,7 +43,15 @@ pub(super) fn content_appearance<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         t!(i18n, ids::PREFERENCES_THEME_INTRO),
         t,
     )];
-    items.extend(PAGE_LAYOUT.iter().map(|&item| page_item(v, item)));
+    let shown =
+        |item: &PageItem| *item != PageItem::HardwareAcceleration || v.schematic_gpu.is_offered();
+    items.extend(
+        PAGE_LAYOUT
+            .iter()
+            .copied()
+            .filter(shown)
+            .map(|item| page_item(v, item)),
+    );
     page(items)
 }
 
@@ -80,6 +89,7 @@ enum PageItem {
     SymbolGrid,
     PinSelection,
     LayerSwitcher,
+    HardwareAcceleration,
     GpuRender,
     Antialiasing,
     WheelMode,
@@ -90,7 +100,7 @@ enum PageItem {
 }
 
 /// The page in mockup row 144 order. Layer switcher sits in Canvas, after
-/// Pin selection and before GPU Render.
+/// Pin selection and before Hardware acceleration and GPU Render.
 const PAGE_LAYOUT: &[PageItem] = &[
     PageItem::Heading(Section::Look),
     PageItem::ThemeCards,
@@ -104,6 +114,7 @@ const PAGE_LAYOUT: &[PageItem] = &[
     PageItem::SymbolGrid,
     PageItem::PinSelection,
     PageItem::LayerSwitcher,
+    PageItem::HardwareAcceleration,
     PageItem::GpuRender,
     PageItem::Antialiasing,
     PageItem::Heading(Section::Navigation),
@@ -131,6 +142,7 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
         PageItem::SymbolGrid => symbol_grid_row(v),
         PageItem::PinSelection => pin_selection_row(v),
         PageItem::LayerSwitcher => layer_switcher_row(v),
+        PageItem::HardwareAcceleration => hardware_acceleration::row(v),
         PageItem::GpuRender => gpu_render_row(v),
         PageItem::Antialiasing => antialiasing_row(v),
         PageItem::WheelMode => wheel_mode_row(v),
@@ -653,6 +665,7 @@ mod tests {
                 PageItem::SymbolGrid,
                 PageItem::PinSelection,
                 PageItem::LayerSwitcher,
+                PageItem::HardwareAcceleration,
                 PageItem::GpuRender,
                 PageItem::Antialiasing,
             ]

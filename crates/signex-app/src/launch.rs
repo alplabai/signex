@@ -45,6 +45,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
     };
 
     gpu_backend::prefer_dx12_on_windows();
+    let schematic_gpu_switch = gpu_backend::schematic_gpu_switch();
 
     // The pan/zoom frame bench, a dev/QA mode (#2472, docs/PERFORMANCE.md):
     // it opens its own board instead of the command-line documents.
@@ -101,7 +102,9 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
                 .take()
                 .expect("the extensions are installed into the first boot only");
             (
-                app.with_branding(branding.clone()).with_extensions(host),
+                app.with_branding(branding.clone())
+                    .with_extensions(host)
+                    .with_schematic_gpu_switch(schematic_gpu_switch),
                 task,
             )
         },

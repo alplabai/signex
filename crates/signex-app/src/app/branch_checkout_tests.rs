@@ -551,6 +551,12 @@ fn window_reads_are_held_and_agent_edit_results_are_refused() {
         ))),
         DuringCheckout::Hold
     );
+    assert_eq!(
+        during_checkout(&Message::Window(WindowMsg::GraphicsReported(
+            crate::schematic_gpu::tests::fallen_back()
+        ))),
+        DuringCheckout::Hold
+    );
 }
 
 /// An extension's own task result: the lease state the hook answers from.

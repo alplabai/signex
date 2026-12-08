@@ -544,7 +544,7 @@ impl Signex {
                 ..self.canvas_view_prefs(window_id)
             };
             let marks = self.sheet_mark_layer(window_id);
-            let base: Element<'_, Message> = if crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED {
+            let base: Element<'_, Message> = if self.schematic_on_gpu() {
                 crate::canvas::gpu_mount::view(slot, prefs, marks)
             } else {
                 crate::canvas::SchematicSurface::new(

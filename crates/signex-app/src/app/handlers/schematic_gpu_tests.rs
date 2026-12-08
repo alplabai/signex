@@ -1,0 +1,236 @@
+//! Drawing sheets on the graphics card in the app (#199): when it asks about
+//! the card, what it says in Messages, and the Hardware acceleration
+//! preference. No test reads the environment.
+
+use iced::futures::StreamExt as _;
+use iced::system::{Graphics, GraphicsDevice};
+use iced_runtime::{Action, system};
+
+use crate::app::state::Signex;
+use crate::app::{Message, PreferencesMsg, WindowMsg};
+use crate::diagnostics::{logged_count, said_on_this_thread};
+use crate::preferences::{PrefMsg, PrefNav};
+use crate::schematic_gpu::tests::{fallen_back, report};
+
+/// The app booted from `prefs`, launched with the tester switch on or off.
+fn launched(is_switch_on: bool, prefs: Option<&serde_json::Value>) -> Signex {
+    let (app, _boot) = Signex::new_boxed_from(prefs);
+    app.with_schematic_gpu_switch(is_switch_on)
+}
+
+fn send(app: &mut Signex, msg: PrefMsg) {
+    let _ = app.update(Message::Preferences(PreferencesMsg::Inner(msg)));
+}
+
+fn open_preferences(app: &mut Signex) {
+    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+}
+
+fn reported(app: &mut Signex, report: Graphics) {
+    let _ = app.update(Message::Window(WindowMsg::GraphicsReported(report)));
+}
+
+/// How often the main window's opening asks what draws the windows.
+fn probes_at_open(app: &mut Signex) -> usize {
+    let opened = WindowMsg::MainWindowOpened(iced::window::Id::unique());
+    let task = app.update(Message::Window(opened));
+    let stream = iced_runtime::task::into_stream(task).expect("the window's reads");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    runtime.block_on(
+        stream
+            .filter(|action| {
+                std::future::ready(matches!(
+                    action,
+                    Action::System(system::Action::GetGraphics(_))
+                ))
+            })
+            .count(),
+    )
+}
+
+/// A software driver with a name of its own, so its Messages line is too.
+fn software_named(adapter: &str) -> Graphics {
+    Graphics {
+        adapter: adapter.to_owned(),
+        ..report(GraphicsDevice::Software)
+    }
+}
+
+#[test]
+fn with_the_build_and_the_switch_off_nothing_changes() {
+    let mut app = launched(false, None);
+    assert_eq!(probes_at_open(&mut app), 0);
+
+    for graphics in [fallen_back(), report(GraphicsDevice::Discrete)] {
+        let mut app = launched(false, None);
+        let before = said_on_this_thread();
+        let _ = app.handle_graphics_reported(graphics);
+        assert_eq!(said_on_this_thread(), before, "no Messages line");
+        assert!(!app.schematic_on_gpu());
+    }
+}
+
+#[test]
+fn the_switch_asks_about_the_graphics_card_and_a_headless_run_does_not() {
+    assert_eq!(probes_at_open(&mut launched(true, None)), 1);
+
+    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    assert_eq!(probes_at_open(&mut headless), 0);
+}
+
+#[test]
+fn the_card_is_asked_about_with_the_preference_off_too() {
+    let off = serde_json::json!({ "hardware_acceleration": false });
+    assert_eq!(probes_at_open(&mut launched(true, Some(&off))), 1);
+}
+
+#[test]
+fn sheets_stay_on_the_cpu_until_the_report_names_hardware() {
+    let mut app = launched(true, None);
+    assert!(!app.schematic_on_gpu(), "no report yet");
+    reported(&mut app, report(GraphicsDevice::Integrated));
+    assert!(app.schematic_on_gpu());
+
+    for graphics in [fallen_back(), report(GraphicsDevice::Software)] {
+        let mut app = launched(true, None);
+        reported(&mut app, graphics);
+        assert!(!app.schematic_on_gpu(), "the switch goes through the probe");
+    }
+}
+
+#[test]
+fn a_fallback_is_said_in_messages_once_per_run() {
+    let mut app = launched(true, None);
+    let line = "zq199-once";
+    let before = logged_count(line);
+    reported(&mut app, software_named(line));
+    reported(&mut app, software_named(line));
+    assert_eq!(logged_count(line), before + 1);
+
+    // Nor do the switch's own changes say it again.
+    open_preferences(&mut app);
+    send(&mut app, PrefMsg::DraftHardwareAcceleration(false));
+    send(&mut app, PrefMsg::DraftHardwareAcceleration(true));
+    assert_eq!(logged_count(line), before + 1);
+}
+
+/// The software renderer's line carries the row's text; the technical reason
+/// stays out of Messages.
+#[test]
+fn the_technical_reason_stays_out_of_messages() {
+    let mut app = launched(true, None);
+    let line = "Not in use: no compatible graphics card was found.";
+    let (lines, reasons) = (logged_count(line), logged_count("zq199-reason"));
+    reported(
+        &mut app,
+        Graphics {
+            fallback: Some("zq199-reason".to_owned()),
+            ..fallen_back()
+        },
+    );
+    assert_eq!(logged_count("zq199-reason"), reasons);
+    assert!(logged_count(line) > lines);
+}
+
+#[test]
+fn nothing_is_said_with_the_preference_off_or_on_hardware() {
+    let off = serde_json::json!({ "hardware_acceleration": false });
+    let mut app = launched(true, Some(&off));
+    reported(&mut app, software_named("zq199-off"));
+    assert_eq!(logged_count("zq199-off"), 0);
+
+    let mut app = launched(true, None);
+    reported(
+        &mut app,
+        Graphics {
+            adapter: "zq199-hardware".to_owned(),
+            ..report(GraphicsDevice::Discrete)
+        },
+    );
+    assert_eq!(logged_count("zq199-hardware"), 0);
+}
+
+#[test]
+fn startup_reads_the_saved_preference_and_defaults_to_on() {
+    for (prefs, expected) in [
+        (serde_json::json!({}), true),
+        (serde_json::json!({ "hardware_acceleration": true }), true),
+        (serde_json::json!({ "hardware_acceleration": false }), false),
+    ] {
+        let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+        assert_eq!(app.ui_state.schematic_gpu.saved, expected, "{prefs}");
+        assert_eq!(app.ui_state.schematic_gpu.draft, expected, "{prefs}");
+    }
+}
+
+#[test]
+fn the_switch_applies_at_once_and_discard_brings_it_back() {
+    let mut app = launched(true, None);
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    open_preferences(&mut app);
+
+    send(&mut app, PrefMsg::DraftHardwareAcceleration(false));
+    assert!(!app.schematic_on_gpu(), "live");
+    assert!(app.ui_state.schematic_gpu.saved, "not saved yet");
+    assert_eq!(
+        app.ui_state.preferences_pages.dirty_pages,
+        [PrefNav::Appearance]
+    );
+
+    send(&mut app, PrefMsg::DiscardAndClose);
+    assert!(app.schematic_on_gpu());
+    assert!(!app.ui_state.preferences_dirty);
+}
+
+#[test]
+fn save_keeps_the_choice() {
+    let mut app = launched(true, None);
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    open_preferences(&mut app);
+    send(&mut app, PrefMsg::DraftHardwareAcceleration(false));
+    send(&mut app, PrefMsg::Save);
+    assert!(!app.ui_state.schematic_gpu.saved);
+    assert!(!app.ui_state.preferences_dirty);
+
+    open_preferences(&mut app);
+    assert!(!app.ui_state.schematic_gpu.draft);
+    assert!(!app.schematic_on_gpu());
+}
+
+/// Restore defaults turns the switch on where its row shows, and leaves the
+/// hidden preference alone elsewhere.
+#[test]
+fn restore_defaults_turns_the_shown_switch_on() {
+    let off = serde_json::json!({ "hardware_acceleration": false });
+    for is_switch_on in [false, true] {
+        let mut app = launched(is_switch_on, Some(&off));
+        open_preferences(&mut app);
+        send(&mut app, PrefMsg::RestoreDefaults(PrefNav::Appearance));
+        assert_eq!(app.ui_state.schematic_gpu.draft, is_switch_on);
+        assert!(!app.ui_state.schematic_gpu.saved, "until Save");
+    }
+}
+
+/// The preference is written where its row shows, and only there.
+#[test]
+fn the_preference_is_written_only_where_its_row_shows() {
+    let hidden = launched(false, None).committed_pref_writes().len();
+    let shown = launched(true, None).committed_pref_writes().len();
+    assert_eq!(shown, hidden + 1);
+}
+
+/// Hardware acceleration and the PCB's GPU Render leave each other alone.
+#[test]
+fn the_pcb_gpu_render_preference_is_untouched() {
+    let mut app = launched(true, None);
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    open_preferences(&mut app);
+    let pcb = app.ui_state.preferences_draft_pcb_gpu_render;
+
+    send(&mut app, PrefMsg::DraftHardwareAcceleration(false));
+    assert_eq!(app.ui_state.preferences_draft_pcb_gpu_render, pcb);
+    assert_eq!(app.interaction_state.pcb_canvas.gpu_render, pcb);
+
+    send(&mut app, PrefMsg::DraftPcbGpuRender(!pcb));
+    assert!(!app.ui_state.schematic_gpu.draft);
+}

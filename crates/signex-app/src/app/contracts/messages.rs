@@ -124,6 +124,8 @@ pub enum WindowMsg {
     /// The monitor size was read after a resize; together with the mode it
     /// tells a real fullscreen window from winit's stale flag mid-exit.
     MainWindowMonitorSizeRead(Option<iced::Size>),
+    /// iced said what draws the windows, asked once the main window opened (#199).
+    GraphicsReported(iced::system::Graphics),
     /// View ▸ Window ▸ Tile Horizontally / Tile Vertically (#2247, #2249): show the
     /// main window's documents in tile panes and arrange the main window
     /// with the undocked document windows.

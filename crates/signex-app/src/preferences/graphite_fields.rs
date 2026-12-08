@@ -219,6 +219,17 @@ pub(super) fn nav_matches(i18n: &I18n, item: PrefNav, query: &str) -> bool {
         .any(|name| i18n.fold_for_search(name).contains(&q))
 }
 
+/// [`nav_matches`] for Hardware acceleration, whose row Appearance draws only
+/// where sheets could draw on the graphics card (#199).
+pub(super) fn hardware_acceleration_matches(i18n: &I18n, item: PrefNav, query: &str) -> bool {
+    let q = i18n.fold_for_search(query.trim());
+    let label = ids::PREFERENCES_HARDWARE_ACCELERATION_LABEL;
+    item == PrefNav::Appearance
+        && [t!(i18n, label), t!(I18n::en_us(), label)]
+            .into_iter()
+            .any(|name| i18n.fold_for_search(&name.into_string()).contains(&q))
+}
+
 /// The "Search preferences" field above the nav: a bordered frame around a
 /// transparent input.
 pub(super) fn nav_search<'a>(query: &'a str, t: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
