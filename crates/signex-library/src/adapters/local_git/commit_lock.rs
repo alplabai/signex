@@ -65,7 +65,7 @@ pub(super) fn lock_repo_for_commit(git_dir: &Path) -> Result<Option<CommitLock>,
         )),
         Fair::TimedOut => Err(format!(
             "another Signex process is committing to this repository (lock {} held for \
-             over {} s while this commit was next in line)",
+             over {} s)",
             path.display(),
             WRITE_LOCK_WAIT.as_secs()
         )),
