@@ -6,7 +6,6 @@
 
 use iced::{Subscription, Task};
 use serde_json::Value;
-use signex_i18n::RenderTranslatable;
 
 use super::journal::AccessEntry;
 use super::journal::record::rights_within;
@@ -721,7 +720,7 @@ impl Signex {
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         let args = match CommandArgs::parse_operands(&command, &refs) {
             Ok(args) => args,
-            Err(error) => return (refused(error.reason().render_en_us()), none()),
+            Err(error) => return (refused(error.render_en_us()), none()),
         };
         // The window layout names no document (#2249), but for `view_rotate`,
         // which names the board whose view turns (#2550): the request path
