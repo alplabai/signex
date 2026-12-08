@@ -10,7 +10,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use super::{SP, TS, caption, lm};
-use crate::app::schematic_layout::{LayoutMenu, LayoutPage, LayoutRulesMsg};
+use crate::app::schematic_layout::{LayoutMenu, LayoutPage, LayoutRulesMsg, passes_find};
 use crate::app::view::context_menu::policy_label;
 use crate::app::{Message, Signex};
 use crate::kit::{DropdownItem, DropdownMenu, dropdown_menu};
@@ -108,18 +108,6 @@ fn add_list<'a>(
     container(field).width(Length::Fixed(POLICY_W)).boxed()
 }
 
-/// Whether `name` passes the Find text, ignoring case.
-fn found(find: &str, name: &str) -> bool {
-    let needle = search_key(find.trim());
-    needle.is_empty() || search_key(name).contains(&needle)
-}
-
-/// A search key, never shown, so no language case rules apply.
-fn search_key(text: &str) -> String {
-    // ast-grep-ignore: no-case-in-view
-    text.to_lowercase()
-}
-
 impl Signex {
     pub(super) fn view_net_policies<'a>(
         &'a self,
@@ -197,7 +185,7 @@ impl Signex {
                 (policies.nets.iter())
                     .map(|(name, policy)| (PolicyTarget::Net(name.clone()), name, *policy)),
             )
-            .filter(|(_, name, _)| found(&page.find, name));
+            .filter(|(_, name, _)| passes_find(&page.find, name));
         let mut listed = 0;
         for (target, name, policy) in targets {
             listed += 1;

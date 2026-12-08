@@ -36,10 +36,13 @@ pub struct ModulesPanelView {
 
 /// Whether `find` holds nothing or is in the module's title or a member.
 fn found(find: &str, title: &str, members: &[String]) -> bool {
+    passes_find(find, title) || members.iter().any(|m| passes_find(find, m))
+}
+
+/// Whether `find` holds nothing or is in `text`, ignoring case.
+pub(crate) fn passes_find(find: &str, text: &str) -> bool {
     let needle = find.trim().to_lowercase();
-    needle.is_empty()
-        || title.to_lowercase().contains(&needle)
-        || members.iter().any(|m| m.to_lowercase().contains(&needle))
+    needle.is_empty() || text.to_lowercase().contains(&needle)
 }
 
 /// The panel for `layout` with `state`; `parts` are the parts the app holds

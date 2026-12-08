@@ -27,6 +27,7 @@ mod modules_tests;
 mod page_tests;
 
 pub(crate) use modules::designators_of;
+pub(crate) use panel_view::passes_find;
 pub use panel_view::{ModuleRow, ModulesPanelView};
 pub(crate) use sheet_cells::{cell_takes, cell_text};
 pub use state::{
