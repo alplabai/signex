@@ -57,6 +57,8 @@ mod tests_landing;
 #[cfg(test)]
 mod tests_lane;
 #[cfg(test)]
+mod tests_overdue;
+#[cfg(test)]
 mod tests_page_focus;
 #[cfg(test)]
 mod tests_preview;
@@ -258,6 +260,10 @@ pub enum NotebookMsg {
     Compiled {
         project_id: ProjectId,
         outcome: Arc<CompileOutcome>,
+    },
+    /// The thread of a compile stopped at its limit ended (#3080).
+    OverdueCompileEnded {
+        project_id: ProjectId,
     },
     /// The page navigator: the previous or the next page.
     PageStepped {
@@ -509,6 +515,7 @@ impl NotebookMsg {
             | M::RemeasurePressed { project_id }
             | M::ChangeShown { project_id, .. }
             | M::Compiled { project_id, .. }
+            | M::OverdueCompileEnded { project_id }
             | M::PageStepped { project_id, .. }
             | M::PagePicked { project_id, .. }
             | M::PageDrawn { project_id, .. }

@@ -717,6 +717,7 @@ impl Signex {
                 generated_reports: std::collections::HashMap::new(),
                 output_jobs: Default::default(),
                 image_copies: Vec::new(),
+                save_as_landed_copies: Vec::new(),
             },
             document_view: DocumentViewState {
                 drafts: drafts.clone(),

@@ -8,11 +8,11 @@
 //! never touches the flag and reaches the Messages panel.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use iced::Task;
 
+use crate::app::images::reencode::{Reencode, ReencodedWrite};
 use crate::app::{FileMsg, Message, Signex, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
@@ -110,6 +110,19 @@ impl Signex {
         let bytes = encoded
             .with_context(|| format!("encode schematic {}", source.display()))?
             .into_bytes();
+        // Picked images the sheet places are copied into the target's
+        // project before the write (#1116). A copy renamed to a free name
+        // has the sheet encoded again, so the write names it (#3275).
+        let copies_owed = !self.image_copies_for_save(&source, &target).is_empty();
+        // The copies say which were renamed; the write encodes the sheet
+        // again, or is refused when it cannot.
+        let reencode = if !copies_owed {
+            None
+        } else {
+            let refs_only = refs_only.as_ref();
+            Some(self.reencode_for(engine, new_document, &bytes, refs_only, &target))
+        };
+        let renamed = reencode.as_ref().map(Reencode::renamed);
         // A plain save, or a Save As onto the sheet's own file, is compared
         // with what the file held when the sheet was loaded or last saved; a
         // Save As to another file was confirmed by the dialog.
@@ -131,11 +144,12 @@ impl Signex {
             }
         }
         let hold = self.document_state.autosave.hold_for_save();
-        // Picked images the sheet places are copied into the target's
-        // project before the write (#1116): the write's slot holds the quit
-        // until both landed, and its completion keeps the sheet unsaved
-        // while a copy is still owed (#3249).
+        // The write's slot holds the quit until the copies and the write
+        // landed, and its completion keeps the sheet unsaved while a copy is
+        // still owed (#3249).
+        let job = ReencodedWrite::new(job, reencode);
         let image_copies = self.begin_image_copies(&source, &target);
+        let image_copies = Self::noting_renamed_copies(image_copies, renamed);
         let write = Self::spawn_document_write(job, target, revision, save_as_from, hold);
         Ok(image_copies.chain(write))
     }
@@ -205,33 +219,38 @@ impl Signex {
             .begin(path.clone(), bytes)
             .expecting(expected);
         let hold = self.document_state.autosave.hold_for_save();
+        // A board has no pictures to copy, so nothing is re-encoded.
+        let job = ReencodedWrite::new(job, None);
         Ok(Some(Self::spawn_document_write(
             job, path, revision, None, hold,
         )))
     }
 
+    /// Run `job` off the UI thread. When the save's copies renamed one, the
+    /// job's sheet is encoded again there and written instead (#3275).
     fn spawn_document_write(
-        job: crate::persist::DocumentSaveJob,
+        job: ReencodedWrite,
         target: PathBuf,
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
     ) -> Task<Message> {
-        let bytes = job.bytes();
         let sequence = job.sequence();
+        let handed = job.bytes();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || job.run())
                     .await
-                    .map_err(|join_error| format!("the save task failed: {join_error}"))
-                    .and_then(|result| result)
+                    .unwrap_or_else(|join_error| {
+                        (Err(format!("the save task failed: {join_error}")), handed)
+                    })
             },
-            move |result| {
+            move |(result, bytes)| {
                 Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
                     path: target.clone(),
                     revision,
                     save_as_from: save_as_from.clone(),
-                    bytes: Arc::clone(&bytes),
+                    bytes,
                     sequence,
                     result,
                     recovery_hold: Some(hold.clone()),
@@ -260,6 +279,12 @@ impl Signex {
             recovery_hold: _recovery_hold,
         } = done;
         let saved = crate::app::state::CommitBytes { bytes, sequence };
+        // The copies a Save As landed, released whether or not it wrote.
+        let landed = if save_as_from.is_some() {
+            self.take_save_as_landed(&path)
+        } else {
+            Vec::new()
+        };
         let reason = match result {
             Ok(SaveOutcome::Written) => None,
             // A newer snapshot of this path reached disk first; its own
@@ -301,6 +326,10 @@ impl Signex {
         // The real file is now at least as new as any recovery copy of
         // the document it was saved from (or over).
         let recovery_keys = [Some(path.clone()), save_as_from.clone()];
+        // Where the sheet's pictures belong, judged before a Save As moves
+        // its project's entry (#3275).
+        let source = save_as_from.as_deref().unwrap_or(path.as_path());
+        let picture_root = self.save_image_root(source, &path);
         let mut project_write = Task::none();
         match save_as_from {
             None if is_pcb_path(&path) => self.mark_pcb_saved(&path, revision, saved),
@@ -321,11 +350,14 @@ impl Signex {
                     // (a save refused over a changed file) is not its own now.
                     self.document_state.document_saves.clear_failure(&from);
                     self.adopt_saved_copy_id(&path, &saved, owner);
+                    // A project held since the copies started does not list
+                    // the sheet: its pictures are owed beside it (#3275).
+                    self.owe_landed_copies_at(landed, &picture_root);
                 }
             }
         }
         // A picture the sheet shows whose copy failed (a Save As included).
-        self.keep_unsaved_while_copy_owed(&path);
+        self.keep_unsaved_while_copy_owed_into(&path, &picture_root);
         self.warn_unwritten_spellings(&outcome_path);
         self.refresh_panel_ctx();
         let mut tasks: Vec<Task<Message>> = recovery_keys

@@ -41,7 +41,7 @@ const JOB_FILE: &str = "job.snxout";
 
 /// The app's `run_output_job` over a real copy of `fixture` in `root` with
 /// `job` beside the project, as a headless command: its outcome.
-fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutcome {
+pub(super) fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutcome {
     for (name, bytes) in fixture.files() {
         let path = root.join(name);
         if let Some(parent) = path.parent() {
@@ -61,7 +61,7 @@ fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutcome {
 }
 
 /// `signex_batch::run` of `outjob` over `fixture` and `job` in memory.
-fn batch_runs(fixture: Fixture, job: &[u8]) -> (Outcome, MemFiles) {
+pub(super) fn batch_runs(fixture: Fixture, job: &[u8]) -> (Outcome, MemFiles) {
     let files = MemFiles::of(fixture);
     let job_path = PathBuf::from(Fixture::DIR).join(JOB_FILE);
     files.put(&job_path.to_string_lossy(), job);
@@ -198,7 +198,11 @@ fn assert_same_run(fixture: Fixture) -> BTreeMap<String, Vec<u8>> {
 
 /// `job` over `fixture` run by the app and by the batch: the same files, one
 /// of each of `kinds`, and the same summary. The files of the batch.
-fn assert_same_job(fixture: Fixture, job: &[u8], kinds: &[&str]) -> BTreeMap<String, Vec<u8>> {
+pub(super) fn assert_same_job(
+    fixture: Fixture,
+    job: &[u8],
+    kinds: &[&str],
+) -> BTreeMap<String, Vec<u8>> {
     let project = tempfile::tempdir().expect("a project folder");
     let root = project.path();
 
