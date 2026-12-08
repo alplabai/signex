@@ -61,7 +61,8 @@ impl RuleKind {
             RuleKind::NetLabelConflict
             | RuleKind::OrphanLabel
             | RuleKind::AmbiguousLabelAnchor
-            | RuleKind::LocalLabelNameOnOtherSheets => RuleGroup::Labels,
+            | RuleKind::LocalLabelNameOnOtherSheets
+            | RuleKind::UnnamedLabel => RuleGroup::Labels,
             RuleKind::BusBitWidthMismatch
             | RuleKind::BusEntryUnlabeled
             | RuleKind::BusMemberNotInBus
@@ -88,7 +89,13 @@ impl RuleKind {
             // diagram's lanes (#3522), beside the annotation rules.
             | RuleKind::ImageFileMissing
             | RuleKind::TimingLaneUnmatched
-            | RuleKind::TimingLaneBindingStale => RuleGroup::Parts,
+            | RuleKind::TimingLaneBindingStale
+            // Where things are drawn on the sheet (#3665), beside
+            // `SymbolOutsideSheet`.
+            | RuleKind::PartOverlap
+            | RuleKind::TextOverlap
+            | RuleKind::ObjectOutsideBorder
+            | RuleKind::TitleBlockCollision => RuleGroup::Parts,
         }
     }
 }
@@ -113,7 +120,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 4, 6, 7, 11]);
+        assert_eq!(sizes, [4, 10, 5, 6, 7, 15]);
     }
 
     #[test]
@@ -162,6 +169,11 @@ mod tests {
             (RuleKind::ImageFileMissing, Parts),
             (RuleKind::TimingLaneUnmatched, Parts),
             (RuleKind::TimingLaneBindingStale, Parts),
+            (RuleKind::PartOverlap, Parts),
+            (RuleKind::TextOverlap, Parts),
+            (RuleKind::ObjectOutsideBorder, Parts),
+            (RuleKind::TitleBlockCollision, Parts),
+            (RuleKind::UnnamedLabel, Labels),
         ];
         assert_eq!(expected.len(), RuleKind::ALL.len());
         for (rule, group) in expected {

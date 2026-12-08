@@ -365,6 +365,8 @@ pub struct ErcContext {
     /// The sheet's timing diagrams and the net names their lanes may
     /// link to (#3522).
     pub timing: crate::timing::ErcTiming,
+    /// Bodies, text boxes and frame as drawn (#3665); empty unless given.
+    pub layout: crate::layout::SheetLayout,
 }
 
 impl ErcContext {
@@ -564,6 +566,7 @@ impl ErcContext {
             lone_pairs: signex_net::lone_pair_members(snapshot),
             images: crate::images::ErcImage::of_sheet(&snapshot.drawings),
             timing: crate::timing::ErcTiming::of_sheet(snapshot),
+            layout: crate::layout::SheetLayout::default(),
         }
     }
 }

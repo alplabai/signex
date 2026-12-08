@@ -110,6 +110,17 @@ Which rules run:
   not there, leaves the project folder, fails the image checks or holds other
   content than was placed. The files are read from the project folder, and
   which reads are made is the code Run ERC uses.
+- The layout rules (#3665), each a Warning by default: `part_overlap`,
+  `text_overlap`, `object_outside_border`, `title_block_collision` and
+  `unnamed_label`. Each sheet's layout is measured by the helper Run ERC
+  uses, with the bundled fonts, so the findings match the app's. The border
+  and title block come from the sheet's frame template, read from the
+  project's `templates/frames` or the built-ins; a sheet naming any template
+  id batch can't find (an open library's, a typo, a deleted file) is checked
+  with no border or title block, so `object_outside_border` and
+  `title_block_collision` skip it, and standard error names the sheet and the
+  id (see "Differences from the app"). The rules are in
+  [ERC_RULES.md](ERC_RULES.md), "Layout rules".
 
 A child sheet reference that escapes the project folder is not followed and is
 named on standard error.
@@ -365,6 +376,14 @@ times.
   layers. An image it cannot embed is named on standard error. Frame
   templates are the built-in ones and the project's `templates/frames`;
   templates in open libraries are not read.
+- **ERC layout rules.** Frame templates are the built-in ones and the
+  project's `templates/frames`. A sheet naming any template id batch can't
+  find (an open library's, a typo, a deleted file) gets no border and no
+  title block, so `object_outside_border` and `title_block_collision` skip
+  that sheet, where Run ERC checks it on the template it draws (#3665).
+  Standard error says so once per such sheet, naming the sheet and the
+  template id. The other layout rules check it as the app does. To confirm
+  with Caner.
 - **Symbol bodies.** A sheet that keeps its symbol bodies in the project's
   table reads them from that project's own table only. A sheet that still
   waits for bodies the project does not hold is said on standard error and its
@@ -443,8 +462,10 @@ same words, and neither writes anything.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
 net classes and frame templates outside the built-ins. A placed image in ERC
-is covered (`erc_image`, #3641); a placed image in a job's PDF and PNG, a
-missing one and the port cross references are covered over `JobImage`,
+is covered (`erc_image`, #3641), and so is ERC on a project frame template
+and a built-in one (`erc_layout`, #3665: one finding of each layout rule, the
+same report on both sides); a placed image in a job's PDF and PNG, a missing
+one and the port cross references are covered over `JobImage`,
 `JobImageMissing` and `JobPorts` (#3650).
 
 ## Example: GitHub Actions

@@ -53,6 +53,10 @@ pub(super) enum Fixture {
     ErcError,
     /// One placed image whose file is not there (the ERC parity tests only).
     ErcImage,
+    /// One finding of each layout rule (#3665) on two sheets, one on the
+    /// project's frame template and one on a built-in (the ERC parity tests
+    /// only).
+    ErcLayout,
     /// Parts placed from a library the project declares (the BOM's library
     /// columns, `library.rs`).
     BomLib,
@@ -91,6 +95,7 @@ impl Fixture {
             Self::ErcWaived => "erc_waived",
             Self::ErcError => "erc_error",
             Self::ErcImage => "erc_image",
+            Self::ErcLayout => "erc_layout",
             Self::BomLib => "bom_lib",
             Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
         }
@@ -145,6 +150,18 @@ impl Fixture {
                 ),
                 ("main.snxsch", fixture_file!("erc_image/main.snxsch")),
             ],
+            Self::ErcLayout => vec![
+                (
+                    "erc_layout.snxprj",
+                    fixture_file!("erc_layout/erc_layout.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("erc_layout/main.snxsch")),
+                ("builtin.snxsch", fixture_file!("erc_layout/builtin.snxsch")),
+                (
+                    "templates/frames/acme_a4.snxsht",
+                    fixture_file!("erc_layout/templates/frames/acme_a4.snxsht"),
+                ),
+            ],
             Self::BomLib => vec![
                 ("bom_lib.snxprj", fixture_file!("bom_lib/bom_lib.snxprj")),
                 ("main.snxsch", fixture_file!("bom_lib/main.snxsch")),
@@ -190,6 +207,7 @@ impl Fixture {
             | Self::ErcWaived
             | Self::ErcError
             | Self::ErcImage
+            | Self::ErcLayout
             | Self::BomLib
             | Self::JobImage
             | Self::JobImageMissing
