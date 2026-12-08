@@ -44,18 +44,18 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         None,
     );
     let mut col: Column<Element<'_, PanelMsg>> = Column::new().width(Length::Fill);
-    col = col.push(container(find).padding(SP.m).width(Length::Fill));
+    col = col.push(container(find).padding(SP.m).width(Length::Fill).boxed());
     col = col.push(crate::kit::divider::horizontal(tokens));
-    col = col.push(crate::panels::panel_scrollable(list(ctx)));
+    col = col.push(crate::panels::panel_scrollable(list(ctx)).boxed());
     if let Some(picked) = v.rows.iter().find(|row| row.picked) {
         col = col.push(crate::kit::divider::horizontal(tokens));
         col = col.push(foot(ctx, picked));
     }
     // F2 renames the picked module while the pointer is over the panel.
-    iced::widget::mouse_area(col.height(Length::Fill))
+    iced::widget::mouse_area(col.height(Length::Fill).boxed())
         .on_enter(mm(ModulesMsg::PointerMoved(true)))
         .on_exit(mm(ModulesMsg::PointerMoved(false)))
-        .into()
+        .boxed()
 }
 
 /// The modules, each with its members while unfolded, then the count of
@@ -144,10 +144,10 @@ fn module_row<'a>(ctx: &'a PanelContext, module: &'a ModuleRow) -> Element<'a, P
     let face: Element<'a, PanelMsg> = if renaming.is_some() {
         face.boxed()
     } else {
-        iced::widget::mouse_area(face)
+        iced::widget::mouse_area(face.boxed())
             .on_press(picked.clone())
             .on_double_click(mm(ModulesMsg::RenameStarted(module.id.clone())))
-            .into()
+            .boxed()
     };
     let line = button(face)
         .width(Length::Fill)
@@ -156,9 +156,9 @@ fn module_row<'a>(ctx: &'a PanelContext, module: &'a ModuleRow) -> Element<'a, P
         .style(crate::kit::button::list_row(tokens, module.picked));
     // The module's right-click menu: the foot's actions (`row_menu`).
     let target = RowMenuTarget::Module(module.id.clone());
-    iced::widget::mouse_area(line)
+    iced::widget::mouse_area(line.boxed())
         .on_right_press(row_menu(target))
-        .into()
+        .boxed()
 }
 
 /// The message that opens the slice's right-click menu on `target`.
@@ -179,10 +179,12 @@ fn members<'a>(ctx: &'a PanelContext, module: &'a ModuleRow) -> Element<'a, Pane
         } else {
             UserText::new(part.clone()).into()
         };
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .push(container(text(name).size(TS.body)).width(Length::Fill));
+        let mut line: Row<Element<'a, PanelMsg>> =
+            Row::new().spacing(SP.s).align_y(Alignment::Center).push(
+                container(text(name).size(TS.body))
+                    .width(Length::Fill)
+                    .boxed(),
+            );
         if !is_core {
             line = line.push(glyph_button(
                 tokens,
@@ -195,7 +197,7 @@ fn members<'a>(ctx: &'a PanelContext, module: &'a ModuleRow) -> Element<'a, Pane
                 })),
             ));
         }
-        col = col.push(line);
+        col = col.push(line.boxed());
     }
     container(col)
         .padding(crate::kit::inset::xy(SP.xl, SP.xs))

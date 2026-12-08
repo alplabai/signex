@@ -400,7 +400,8 @@ pub fn view_erc<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     .size(TS.caption)
                     .color(theme_ext::text_secondary(tokens)),
             )
-            .padding([SP.s, SP.m]),
+            .padding([SP.s, SP.m])
+            .boxed(),
         );
     }
     for group in policy {

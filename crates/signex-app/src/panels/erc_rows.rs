@@ -188,7 +188,7 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a,
         let target = crate::app::schematic_layout::RowMenuTarget::ErcFinding(v.global_index);
         iced::widget::mouse_area(row)
             .on_right_press(super::modules::row_menu(target))
-            .into()
+            .boxed()
     })
 }
 
