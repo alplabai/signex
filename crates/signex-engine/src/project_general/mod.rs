@@ -18,7 +18,7 @@
 //! sections (#1689-#1693) edit through the same history; their commands are
 //! in `sections` and each is a step of its own. So do the Requirements
 //! section's edits (#2339, `requirements`), the rails edit (#2943,
-//! `rails`), a BOM line's alternates (#2938, `bom_alternates`), the Design
+//! `rails`), the modules edit (#3666, `modules`), a BOM line's alternates (#2938, `bom_alternates`), the Design
 //! Checklist tab's (#1291, `checklist`), the Fonts section's edits
 //! (#1178, `fonts`) and the To-Do panel's (#3505, `tasks`). An extension's
 //! project data (#3074, `extension_data`)
@@ -29,6 +29,7 @@ mod bom_alternates;
 mod checklist;
 mod extension_data;
 mod fonts;
+mod modules;
 mod rails;
 mod requirements;
 mod sections;
@@ -50,6 +51,7 @@ pub use bom_alternates::ProjectBomCommand;
 pub use checklist::ProjectChecklistCommand;
 pub use extension_data::ProjectExtensionCommand;
 pub use fonts::ProjectFontCommand;
+pub use modules::ProjectModulesCommand;
 pub use rails::ProjectRailCommand;
 pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
@@ -465,6 +467,16 @@ impl ProjectGeneralHistory {
         data: &mut ProjectData,
         command: &ProjectRailCommand,
     ) -> Result<bool, signex_types::project::RailProblem> {
+        self.apply_step(data, |data| command.apply(data))
+    }
+
+    /// Apply one modules edit (#3666) as an undo step of its own, like
+    /// [`Self::apply_section`].
+    pub fn apply_modules(
+        &mut self,
+        data: &mut ProjectData,
+        command: &ProjectModulesCommand,
+    ) -> Result<bool, signex_types::project::LayoutProblem> {
         self.apply_step(data, |data| command.apply(data))
     }
 

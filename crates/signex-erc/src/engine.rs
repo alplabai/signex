@@ -70,6 +70,8 @@ pub fn run_all_with_config(ctx: &ErcContext, config: &ErcConfig) -> Vec<Diagnost
     rules::object_outside_border(ctx, &mut out);
     rules::title_block_collision(ctx, &mut out);
     rules::unnamed_label(ctx, &mut out);
+    rules::sheet_min_spacing(ctx, config.sheet_rule.as_ref(), &mut out);
+    rules::sheet_keepout(ctx, config.sheet_rule.as_ref(), &mut out);
     drop_suppressed(ctx, &mut out);
     out
 }

@@ -76,12 +76,12 @@ impl Signex {
             project_dir: project.map(|p| p.dir().to_path_buf()),
             overrides,
             rule_set: self.rule_set_identity_of(project),
-            config: signex_erc::ErcConfig::with_pin_matrix_overrides(&pin_matrix_overrides)
-                .with_harness_definitions(
-                    project
-                        .map(|p| p.data.schematic_design.harness_definitions.as_slice())
-                        .unwrap_or_default(),
-                ),
+            // The one config builder Run ERC and `signex-batch erc` use, so
+            // the layout rules (#3666) reach `check_erc` too.
+            config: signex_erc::project_rules::config_for(
+                project.map(|p| &p.data),
+                &pin_matrix_overrides,
+            ),
             net_waivers: rules.map(|r| r.erc_net_waivers.clone()).unwrap_or_default(),
             violation_waivers: rules.map(|r| r.erc_waivers.clone()).unwrap_or_default(),
             channel_naming: project

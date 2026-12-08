@@ -91,6 +91,12 @@ pub(crate) enum MarkKind {
     /// A pill under the object's left edge in the soft ink: a device sheet
     /// symbol whose library sheet changed (#3511). Extensions do not draw it.
     Pill(String),
+    /// A dashed box of `w_mm` by `h_mm` from a point anchor, its top-left
+    /// corner, unpadded: a sheet keepout (#3666). Extensions do not draw it.
+    Area {
+        w_mm: f64,
+        h_mm: f64,
+    },
 }
 
 /// A mark ready for a canvas.
@@ -250,6 +256,18 @@ pub(crate) fn place(
                     fill: soft,
                     ink: strong,
                 },
+                (MarkKind::Area { w_mm, h_mm }, _) => {
+                    let MarkAnchor::Point { x_mm, y_mm } = mark.anchor else {
+                        return None;
+                    };
+                    let far = to_screen(x_mm + w_mm, y_mm + h_mm);
+                    let corner = Point::new(at.x.min(far.x), at.y.min(far.y));
+                    let size = Size::new((far.x - at.x).abs(), (far.y - at.y).abs());
+                    ScreenMark::DashedOutline {
+                        rect: Rectangle::new(corner, size),
+                        ink: strong,
+                    }
+                }
             })
         })
         .collect()

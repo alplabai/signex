@@ -376,4 +376,22 @@ define_ids! {
     RULES_PREVIEW_NOTE_CLASS_PAIR = "rules-preview-note-class-pair";
     RULES_PREVIEW_CAP_AT_LEAST = "rules-preview-cap-at-least";
     RULES_PREVIEW_SCALE_LENGTH = "rules-preview-scale-length";
+    // schematic-layout (#3666)
+    LAYOUT_EDIT_REFUSED = "layout-edit-refused";
+    LAYOUT_READ_REFUSED = "layout-read-refused";
+    LAYOUT_EDIT_BAD_TARGET = "layout-edit-bad-target";
+    LAYOUT_EDIT_BAD_POLICY = "layout-edit-bad-policy";
+    LAYOUT_EDIT_BAD_APPLIES = "layout-edit-bad-applies";
+    LAYOUT_EDIT_BAD_NUMBER = "layout-edit-bad-number";
+    LAYOUT_EDIT_NOT_FINITE = "layout-edit-not-finite";
+    LAYOUT_EDIT_NOT_POSITIVE = "layout-edit-not-positive";
+    LAYOUT_EDIT_KEEPOUT_NO_NAME = "layout-edit-keepout-no-name";
+    LAYOUT_EDIT_KEEPOUT_TAKEN = "layout-edit-keepout-taken";
+    LAYOUT_EDIT_KEEPOUT_MISSING = "layout-edit-keepout-missing";
+    LAYOUT_EDIT_UNKNOWN_MODULE = "layout-edit-unknown-module";
+    LAYOUT_EDIT_CORE_NOT_MEMBER = "layout-edit-core-not-member";
+    LAYOUT_EDIT_NOT_MEMBER = "layout-edit-not-member";
+    LAYOUT_EDIT_NO_TITLE = "layout-edit-no-title";
+    LAYOUT_EDIT_NO_MEMBERS = "layout-edit-no-members";
+    LAYOUT_EDIT_MODULES_UNREAD = "layout-edit-modules-unread";
 }

@@ -1068,3 +1068,17 @@ cmd-board-print = Open Board Print / PDF on the board in view
 cmd-menu-board-print = Board Print…
 cmd-export-net-lengths-csv = Export the board's net lengths as a CSV file
 cmd-menu-export-net-lengths-csv = Export Net Lengths (CSV)…
+# schematic-layout
+# #3666: the project's layout rules and modules, for the command line and agents.
+cmd-get-schematic-layout-rules = Show the project's schematic layout rules and modules
+cmd-set-net-drawing-policy = Set how a net, a net class or every net is drawn
+cmd-set-sheet-rule = Set the least part spacing of a kind of sheet
+cmd-add-sheet-keepout = Add a keepout area to a kind of sheet
+cmd-remove-sheet-keepout = Remove a keepout area from a kind of sheet
+cmd-list-modules = List the project's modules
+cmd-create-module = Create a module of parts
+cmd-rename-module = Rename a module
+cmd-set-module-core = Set or clear the core part of a module
+cmd-add-module-members = Add parts to a module
+cmd-remove-module-members = Remove parts from a module
+cmd-delete-module = Delete a module
