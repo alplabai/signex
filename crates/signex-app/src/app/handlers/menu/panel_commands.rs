@@ -49,6 +49,14 @@ impl Signex {
             }
             MenuMessage::OpenLayersPanel => Some(self.show_panel(crate::panels::PanelKind::Layers)),
             MenuMessage::OpenUnionsPanel => Some(self.show_panel(crate::panels::PanelKind::Unions)),
+            // #3666: the Modules panel, the Layout page and its canvas tools.
+            MenuMessage::OpenModulesPanel => {
+                Some(self.show_panel(crate::panels::PanelKind::Modules))
+            }
+            MenuMessage::ToggleSheetKeepouts
+            | MenuMessage::OpenSchematicLayoutRules
+            | MenuMessage::DrawSheetKeepout
+            | MenuMessage::NewModuleFromSelection => Some(self.handle_schematic_layout_menu(msg)),
             MenuMessage::OpenExtensionPanel(kind) => {
                 Some(self.show_panel(crate::panels::PanelKind::Extension(*kind)))
             }

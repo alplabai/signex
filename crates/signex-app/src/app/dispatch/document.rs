@@ -121,6 +121,10 @@ impl Signex {
                 let task = self.handle_unions_message(msg);
                 Task::batch([task, self.finish_update()])
             }
+            EditMsg::Modules(msg) => {
+                let task = self.handle_modules_message(msg);
+                Task::batch([task, self.finish_update()])
+            }
             EditMsg::SmartPasteDialog(msg) => self.handle_smart_paste_message(msg),
         }
     }

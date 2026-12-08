@@ -24,7 +24,7 @@ const TEXT_CHARS: usize = 120;
 const HEADER: &str = "Agent edits since the previous commit:";
 
 /// Commands whose change lands in the project file, whatever sheet they name.
-const PROJECT_WIDE: [&str; 47] = [
+const PROJECT_WIDE: [&str; 57] = [
     "assign_net_class",
     "rules_add",
     "rules_set",
@@ -72,6 +72,16 @@ const PROJECT_WIDE: [&str; 47] = [
     "bom_add_alternate",
     "bom_remove_alternate",
     "bom_set_alternate_order",
+    "set_net_drawing_policy",
+    "set_sheet_rule",
+    "add_sheet_keepout",
+    "remove_sheet_keepout",
+    "create_module",
+    "rename_module",
+    "set_module_core",
+    "add_module_members",
+    "remove_module_members",
+    "delete_module",
 ];
 
 /// How long a commit worker waits for the journal lines still queued.

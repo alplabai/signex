@@ -173,6 +173,30 @@ pub(super) fn add_project_class_conflicts(
     file_project_findings(by_path, graph, found.findings, overrides);
 }
 
+/// The net drawing policies (#3666): judged on the stitched project nets
+/// (`crate::project_net_policies`), so only the project pass reports them;
+/// none without layout rules or a project root.
+pub(super) fn add_project_net_policies(
+    by_path: &mut ViolationsByPath,
+    graph: &AssembledGraph,
+    roots: &[signex_net::ProjectRoot],
+    overrides: &HashMap<RuleKind, Severity>,
+    naming: &ChannelNaming,
+    config: &crate::ErcConfig,
+) {
+    let Some(rules) = config.layout_rules.as_ref() else {
+        return;
+    };
+    let project = signex_net::ProjectGraph {
+        sheets: &graph.sheets,
+        resolved: &graph.resolved,
+        roots,
+    };
+    let found =
+        crate::project_net_policies(&project, naming, &rules.net_policies, &config.net_classes);
+    file_project_findings(by_path, graph, found, overrides);
+}
+
 /// File each project-pass finding under the path the graph read its sheet
 /// from, and re-sort the lists it lands in.
 fn file_project_findings(

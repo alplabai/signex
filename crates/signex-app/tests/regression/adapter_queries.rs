@@ -133,6 +133,7 @@ fn project_data(dir: &Path, board: Option<&str>, rules: &str) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: serde_json::from_value(json!([{ "id": "parts", "kind": "parts_state" }]))

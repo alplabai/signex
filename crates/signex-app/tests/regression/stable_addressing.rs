@@ -127,6 +127,7 @@ fn close_project_with_interleaved_tabs_keeps_the_active_document() {
                 fab_outputs: None,
                 router_tool_diameter: None,
                 bom_alternates: Vec::new(),
+                layout: None,
                 extensions: Default::default(),
                 lib_symbols: Default::default(),
                 requirements: Default::default(),

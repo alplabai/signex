@@ -3,8 +3,8 @@
 
 use super::items::{
     cmd, cmd_item, cmd_item_gated, cmd_item_gated_as, cmd_toggle, cmd_toggle_gated, header, item,
-    item_if, item_if_command, item_named, panel_item, submenu, unavailable, with_icon,
-    with_preview,
+    item_if, item_if_command, item_named, item_toggle_if, panel_item, submenu, unavailable,
+    with_icon, with_preview,
 };
 use super::{MenuEntry, MenuIcon, MenuMessage};
 use crate::app::command::enablement::{new_part_menu_enabled, remove_part_menu_enabled};
@@ -272,6 +272,15 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
         // Mockup row 197: the sheet's Notebook badges, on by default; greyed
         // with no sheet in view.
         cmd_toggle_gated(ctx, cmd("toggle_notebook_badges", "B"), ctx.notebook_badges),
+        // #3666: the dashed sheet keepouts, off at launch, for this session;
+        // greyed with no sheet in view, as Notebook Badges is.
+        item_toggle_if(
+            ctx,
+            menu_ids::MENU_VIEW_SHOW_SHEET_KEEPOUTS,
+            MenuMessage::ToggleSheetKeepouts,
+            ctx.commands.has_schematic,
+            ctx.sheet_keepouts,
+        ),
         SEP,
         // The board view: greyed unless a PCB is open.
         cmd_item_gated(ctx, cmd("toggle_ratsnest", "")),
@@ -366,6 +375,13 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
             ids::PANELS_KIND_UNIONS,
             PanelKind::Unions,
             MenuMessage::OpenUnionsPanel,
+        ),
+        // #3666, mockup row m234: the project's modules.
+        panel_item(
+            ctx,
+            ids::PANELS_KIND_MODULES,
+            PanelKind::Modules,
+            MenuMessage::OpenModulesPanel,
         ),
         // #2416: the Net Inspector panel (docs/MENU_BAR.md#view-net-inspector),
         // and the Active Bar's selection filter of the sheet in view.
@@ -483,6 +499,33 @@ pub(super) fn design(ctx: &MenuContext) -> Vec<MenuEntry> {
         // #2398: the project's design rules as a document tab; greyed with
         // no project open.
         cmd_item_gated(ctx, cmd("open_rules", "")),
+        // #3666: the ERC dialog's Layout page, its keepout tool, modules.
+        item_if(
+            ctx,
+            menu_ids::MENU_DESIGN_SCHEMATIC_LAYOUT_RULES,
+            MenuMessage::OpenSchematicLayoutRules,
+            ctx.commands.has_open_project,
+        ),
+        submenu(
+            ctx,
+            menu_ids::MENU_DESIGN_SCHEMATIC_LAYOUT,
+            vec![item_if(
+                ctx,
+                menu_ids::MENU_DESIGN_DRAW_KEEPOUT,
+                MenuMessage::DrawSheetKeepout,
+                ctx.commands.has_schematic,
+            )],
+        ),
+        submenu(
+            ctx,
+            menu_ids::MENU_DESIGN_MODULES,
+            vec![item_if(
+                ctx,
+                menu_ids::MENU_DESIGN_NEW_MODULE,
+                MenuMessage::NewModuleFromSelection,
+                ctx.commands.has_schematic,
+            )],
+        ),
         SEP,
         // #1276: bottom-up hierarchy; greyed with no sheet in view.
         cmd_item_gated(ctx, cmd("create_sheet_symbol_from_sheet", "")),

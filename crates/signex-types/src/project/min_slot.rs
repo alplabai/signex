@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn a_later_rules_schema_is_still_kept_unapplied() {
-        let json = WITH_MIN_SLOT.replace("\"schema\": 2", "\"schema\": 3");
+        let json = WITH_MIN_SLOT.replace("\"schema\": 2", "\"schema\": 4");
         let data = opened(&json);
         assert!(data.has_unreadable_rules());
         assert_eq!(written(&data), json);

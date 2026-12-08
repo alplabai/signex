@@ -76,6 +76,15 @@ pub fn sheet_layouts(
         .collect()
 }
 
+/// The inner border `template` draws for `sheet`, the corner sheet keepouts
+/// are measured from (#3666); `None` when the sheet draws no border.
+pub fn sheet_inner_border(
+    sheet: &SchematicSheet,
+    template: &Template,
+) -> Option<signex_types::schematic::Aabb> {
+    frame_of(sheet, template).inner_border
+}
+
 /// The border and title block `template` draws for `sheet`, as the sheet's
 /// own frame settings show them on its paper.
 fn frame_of(sheet: &SchematicSheet, template: &Template) -> FrameAreas {

@@ -42,6 +42,8 @@ mod properties;
 mod query;
 mod reuse;
 mod route_operands;
+// #3666: the project's layout rules and modules.
+mod schematic_layout;
 mod search;
 mod selection;
 mod start_screen;
@@ -387,6 +389,7 @@ const TABLES: &[&[CommandMetadata]] = &[
     notebook::NOTEBOOK,
     bom::BOM,
     start_screen::START_SCREEN,
+    schematic_layout::SCHEMATIC_LAYOUT,
 ];
 
 /// Flattened iterator over every command's metadata, across all groups, in
@@ -792,6 +795,7 @@ mod tests {
             ("bom.rs", include_str!("bom.rs")),
             ("start_screen.rs", include_str!("start_screen.rs")),
             ("timing_lanes.rs", include_str!("timing_lanes.rs")),
+            ("schematic_layout.rs", include_str!("schematic_layout.rs")),
         ];
 
         let mut missing: Vec<String> = Vec::new();

@@ -70,6 +70,7 @@ mod components_table;
 mod grid_properties_preview;
 mod key_repeat;
 mod kit_modal;
+mod modules_panel;
 mod symbol_editor_keys;
 mod text_edit_tab;
 
@@ -185,6 +186,8 @@ enum InputConsumer {
     TextEditTab,
     /// ↑ ↓ ← → and the place key over the Components table (mockup row 52).
     ComponentsTable,
+    /// F2 over the Modules panel renames the picked module (#3666).
+    ModulesPanel,
     /// Ctrl/Alt+1-8 — the digit is data the keymap profile cannot
     /// express, which is why these stay hardcoded.
     SelectionSlots,
@@ -201,7 +204,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 18] = [
+const CLAIM_ORDER: [InputConsumer; 19] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -217,6 +220,7 @@ const CLAIM_ORDER: [InputConsumer; 18] = [
     InputConsumer::ShortcutsSheet,
     InputConsumer::TextEditTab,
     InputConsumer::ComponentsTable,
+    InputConsumer::ModulesPanel,
     InputConsumer::SelectionSlots,
     InputConsumer::SymbolEditorKeys,
     InputConsumer::Keymap,
@@ -493,6 +497,9 @@ impl Signex {
             }
             InputConsumer::ComponentsTable => {
                 self.unless_hidden(target, self.claim_components_table(target, event))
+            }
+            InputConsumer::ModulesPanel => {
+                self.unless_hidden(target, self.claim_modules_panel(target, event))
             }
             InputConsumer::SelectionSlots => {
                 self.unless_hidden(target, Self::claim_selection_slots(event))
@@ -1054,6 +1061,9 @@ mod components_row_menu_tests;
 
 #[cfg(test)]
 mod components_table_tests;
+
+#[cfg(test)]
+mod modules_panel_tests;
 
 #[cfg(test)]
 mod key_repeat_tests;

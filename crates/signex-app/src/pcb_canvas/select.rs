@@ -64,6 +64,7 @@ impl MovingItems {
         match item {
             ItemRef::Footprint(id)
             | ItemRef::Pad { footprint: id, .. }
+            | ItemRef::FootprintGraphic { footprint: id, .. }
             | ItemRef::Via(id)
             | ItemRef::Track(id)
             | ItemRef::Arc(id) => self.ids.contains(&id),
@@ -233,7 +234,8 @@ impl PcbSelectionState {
 
     /// Select exactly those of `items` the view lets be picked (a
     /// violation's items #2222, a cross selection #1312): an item on a
-    /// hidden layer, or not on the board, is left out (#2223).
+    /// hidden layer, or not on the board, is left out (#2223). A footprint's
+    /// copper drawing (#2912) is selected as its footprint.
     pub fn select_items(&mut self, board: &PcbBoard, items: &[ItemRef]) -> ItemsSelected {
         self.ensure_index(board);
         let selectable: HashSet<ItemRef> = self
@@ -243,7 +245,10 @@ impl PcbSelectionState {
             .collect();
         let (kept, left_out): (Vec<ItemRef>, Vec<ItemRef>) = items
             .iter()
-            .copied()
+            .map(|&item| match item {
+                ItemRef::FootprintGraphic { footprint, .. } => ItemRef::Footprint(footprint),
+                other => other,
+            })
             .partition(|item| selectable.contains(item));
         let hidden = if left_out.is_empty() {
             0
@@ -733,6 +738,9 @@ fn describe(item: ItemRef) -> String {
             format!("{} of footprint {footprint}", field.id())
         }
         ItemRef::Room(id) => format!("room {id}"),
+        ItemRef::FootprintGraphic { footprint, index } => {
+            format!("copper drawing {index} of footprint {footprint}")
+        }
     }
 }
 

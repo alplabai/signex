@@ -92,7 +92,8 @@ pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
         | PanelKind::Filter
         | PanelKind::ObjectList
         | PanelKind::NetInspector
-        | PanelKind::Unions => PanelGroup::Inspect,
+        | PanelKind::Unions
+        | PanelKind::Modules => PanelGroup::Inspect,
         PanelKind::Messages | PanelKind::Erc | PanelKind::Drc | PanelKind::History => {
             PanelGroup::Verify
         }
@@ -223,6 +224,7 @@ mod tests {
                 K::ObjectList,
                 K::NetInspector,
                 K::Unions,
+                K::Modules,
             ]
         );
         assert_eq!(

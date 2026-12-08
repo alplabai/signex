@@ -195,6 +195,18 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[Settings],
     ),
+    // #3666: the same for a layout rule edit, which stores the machine's
+    // rules first (`seeded_project_rules`) in a project that has none.
+    (
+        &[
+            "set_net_drawing_policy",
+            "set_sheet_rule",
+            "add_sheet_keepout",
+            "remove_sheet_keepout",
+        ],
+        Operand,
+        &[Settings],
+    ),
     // Read: they act on the named document and their operands only. A board
     // edit repaints the board's canvas when that board is in view; the
     // repaint is a projection and reads nothing into the result.
@@ -497,6 +509,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "query_power_tree",
             // #2943: the project's rails and its parts, read off the UI thread.
             "query_rail_budget",
+            // #3666: the named project's layout rules and modules.
+            "get_schematic_layout_rules",
+            "list_modules",
             // #2937, #2462, #2460, #2938, #1297: the footprint list, the board
             // against the schematic, the board's counters, the priced BOM
             // and the part search.

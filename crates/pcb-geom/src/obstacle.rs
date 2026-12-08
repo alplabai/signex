@@ -18,6 +18,7 @@ use signex_types::pcb_sketch::PcbKeepout;
 
 use crate::copper::{layer_bit, layer_mask, pad_pieces, via_pieces};
 use crate::drawn_copper::drawn_copper;
+use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape};
 use crate::pick_filter::PickKind;
@@ -131,8 +132,9 @@ fn inside_ring(shape: &Shape, ring: &[PointNm]) -> bool {
         })
 }
 
-/// Every pad (footprint and free), track, copper arc, via and drawing or
-/// string on copper whose geometry converts, and every copper zone that is
+/// Every pad (footprint and free), track, copper arc, via, drawing or
+/// string on copper and footprint copper drawing (#2912) whose geometry
+/// converts, and every copper zone that is
 /// neither a pour nor a rule area.
 /// A track, arc or zone on no copper layer is not copper and is left out.
 pub(crate) fn copper_obstacles(board: &PcbBoard) -> Vec<Obstacle> {
@@ -186,8 +188,12 @@ pub(crate) fn copper_obstacles(board: &PcbBoard) -> Vec<Obstacle> {
     for via in &board.vias {
         push_pieces(&mut out, ItemRef::Via(via.uuid), via.net, via_pieces(via));
     }
-    // Drawings and strings on copper (#2883), of no net.
-    out.extend(drawn_copper(board).into_iter().map(|drawn| Obstacle {
+    // Drawings and strings on copper (#2883), of no net, and footprints'
+    // copper drawings (#2912), of the net of the own pad each touches.
+    let drawn = drawn_copper(board)
+        .into_iter()
+        .chain(footprint_drawn_copper(board));
+    out.extend(drawn.map(|drawn| Obstacle {
         item: drawn.item,
         net: drawn.net,
         layers: drawn.layers,

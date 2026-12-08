@@ -335,7 +335,14 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   Schematic Apply for the rows named by id, one board undo step and one
   schematic undo group, answered once its reads land), and
   `project_set_rail` (#2943; one undo step of the project's history,
-  [CLI.md](CLI.md), "Rail budgets"), and
+  [CLI.md](CLI.md), "Rail budgets"), and the schematic layout edits
+  `set_net_drawing_policy`, `set_sheet_rule`, `add_sheet_keepout`,
+  `remove_sheet_keepout`, `create_module`, `rename_module`,
+  `set_module_core`, `add_module_members`, `remove_module_members` and
+  `delete_module` with the queries `get_schematic_layout_rules` and
+  `list_modules` (#3666; each edit one undo step of the project, `dry_run`
+  answers without changing it; [CLI.md](CLI.md), "Schematic layout rules
+  and modules"), and
   the footprint editor's `footprint_move_pads` and `footprint_align_pads`
   (#3013; one undo step of the named footprint, answered with its named
   pads as JSON; [CLI.md](CLI.md), "Footprint pads"), and

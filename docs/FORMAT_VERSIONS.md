@@ -207,6 +207,20 @@ it is cleared; `ProjectRules::written_schema`). A build that reads only rules
 schema `1` keeps a `2` section verbatim and does not apply it, so the value
 is never dropped. The `.snxprj` token stays `snxprj/1`.
 
+The project's net drawing policies and sheet rules are stored with the rules,
+`rules.layout` (#3666), and step the section's `schema` to `3` while they hold
+anything, whatever else the section holds; else `2` or `1` as above, byte for
+byte, and removing the last policy or sheet rule writes the lower schema
+again (`ProjectRules::written_schema`, `RULES_SCHEMA_V3`). This build reads
+rules schema `1` to `3`. A build that reads up to `2` keeps a `3` section
+verbatim and does not apply it, so nothing is dropped. The `.snxprj` token
+stays `snxprj/1`.
+
+The project's modules, the top-level `.snxprj` key `layout` (#3666), are a
+declared `ProjectData` field and need no token: a build without the field
+keeps the key in its unknown-key bag and writes it back, and a project with
+no modules writes no `layout` key.
+
 **`snxsch/1.3` and older builds.** A build that reads up to `snxsch/1.2`
 opens a 1.3 sheet read-only and refuses its saves. A build older than the
 new drawing kinds and directive fields may refuse to parse the sheet instead

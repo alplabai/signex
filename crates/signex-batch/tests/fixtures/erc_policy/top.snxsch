@@ -1,0 +1,387 @@
+format = "snxsch/1.1"
+schematic_id = "3a660000-0000-4000-8000-000000000100"
+version = 1
+generator = "signex"
+generator_version = "0.1.0"
+paper_size = "A4"
+root_sheet_page = "1"
+
+
+[sheets.components]
+content = """
+uuid                                  ref     library        pos_x      pos_y      rotation  value   mpn
+3a660000-0000-4000-8000-000000000101  U1      Test:Box       30480000   20320000   0         box     ""
+3a660000-0000-4000-8000-000000000102  U10     Test:Box       60960000   101600000  0         box     ""
+3a660000-0000-4000-8000-000000000103  U11     Test:Box       73660000   101600000  0         box     ""
+3a660000-0000-4000-8000-000000000104  U20     Device:Driver  50800000   127000000  0         driver  ""
+3a660000-0000-4000-8000-000000000105  U21     Device:Driver  71120000   127000000  0         driver  ""
+3a660000-0000-4000-8000-000000000106  U30     Device:Driver  50800000   63500000   0         driver  ""
+3a660000-0000-4000-8000-000000000107  U31     Device:Driver  88900000   63500000   0         driver  ""
+3a660000-0000-4000-8000-000000000108  U40     Device:Driver  50800000   152400000  0         driver  ""
+3a660000-0000-4000-8000-000000000109  U41     Device:Driver  71120000   152400000  0         driver  ""
+3a660000-0000-4000-8000-00000000010a  U50     Device:Driver  101600000  152400000  0         driver  ""
+3a660000-0000-4000-8000-00000000010b  #PWR01  power:VCC      55880000   147320000  0         VCC     ""
+"""
+
+[sheets.wires]
+content = """
+uuid                                  start_x   start_y    end_x      end_y      stroke_width
+3a660000-0000-4000-8000-000000000110  55880000  63500000   63500000   63500000   0
+3a660000-0000-4000-8000-000000000111  93980000  63500000   101600000  63500000   0
+3a660000-0000-4000-8000-000000000112  55880000  127000000  66040000   127000000  0
+3a660000-0000-4000-8000-000000000113  55880000  152400000  55880000   147320000  0
+3a660000-0000-4000-8000-000000000114  55880000  152400000  66040000   152400000  0
+"""
+
+[sheets.junctions]
+content = """
+uuid  pos_x  pos_y  diameter
+"""
+
+[sheets.labels]
+content = """
+uuid                                  text  pos_x      pos_y      rotation  kind    shape  font_size  justify  justify_v
+3a660000-0000-4000-8000-000000000120  SDA   63500000   63500000   0         local   ""     1.27       left     bottom
+3a660000-0000-4000-8000-000000000121  SDA   101600000  63500000   0         local   ""     1.27       left     bottom
+3a660000-0000-4000-8000-000000000122  LBL   60960000   127000000  0         local   ""     1.27       left     bottom
+3a660000-0000-4000-8000-000000000123  XS    106680000  152400000  0         global  ""     1.27       left     bottom
+"""
+
+[extras.symbols.3a660000-0000-4000-8000-000000000101]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000102]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000103]
+footprint = "BOX"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000104]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000105]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = true
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000106]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000107]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000108]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-000000000109]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = true
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-00000000010a]
+footprint = "SOT-23"
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = false
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = true
+on_board = true
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.symbols.3a660000-0000-4000-8000-00000000010b]
+footprint = ""
+datasheet = ""
+mirror_x = false
+mirror_y = false
+unit = 1
+is_power = true
+fields_autoplaced = false
+fields_user_placed = false
+dnp = false
+in_bom = false
+on_board = false
+exclude_from_sim = false
+locked = false
+custom_properties = []
+instances = []
+
+[extras.sheet]
+no_connects = []
+text_notes = []
+buses = []
+bus_entries = []
+drawings = []
+no_erc_directives = []
+
+[[extras.sheet.child_sheets]]
+uuid = "3a660000-0000-4000-8000-000000000130"
+name = "Child"
+filename = "child.snxsch"
+position = { x = 127.0, y = 88.9 }
+size = [25.4, 25.4]
+stroke_width = 0.0
+fill = "background"
+fields_autoplaced = false
+instances = []
+pins = []
+
+[extras.sheet.page]
+template = "iso_a4_landscape"
+
+[extras.sheet.title_block]
+company = "Alp Lab"
+date = "2026-01-01"
+rev = "A"
+title = "ERC layout policy fixture, top"
+
+[extras.sheet.lib_symbols."Test:Box"]
+id = "Test:Box"
+reference = "U"
+value = ""
+footprint = ""
+datasheet = ""
+description = "A pinless box"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Test:Box".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic.start]
+x = -5.08
+y = -2.54
+
+[extras.sheet.lib_symbols."Test:Box".graphics.graphic.end]
+x = 5.08
+y = 2.54
+
+[extras.sheet.lib_symbols."Device:Driver"]
+id = "Device:Driver"
+reference = "U"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Generic single-output driver"
+keywords = ""
+fp_filters = ""
+in_bom = true
+on_board = true
+in_pos_files = true
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = true
+show_pin_names = true
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."Device:Driver".graphics]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic]
+type = "rectangle"
+width = 0.0
+fill = "background"
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic.start]
+x = -2.54
+y = -2.54
+
+[extras.sheet.lib_symbols."Device:Driver".graphics.graphic.end]
+x = 2.54
+y = 2.54
+
+[[extras.sheet.lib_symbols."Device:Driver".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."Device:Driver".pins.pin]
+direction = "output"
+shape_style = "plain"
+rotation = 180.0
+length = 2.54
+name = "OUT"
+number = "1"
+visible = true
+name_visible = true
+number_visible = true
+
+[extras.sheet.lib_symbols."Device:Driver".pins.pin.position]
+x = 5.08
+y = 0.0
+
+[extras.sheet.lib_symbols."power:VCC"]
+id = "power:VCC"
+reference = "#PWR"
+value = ""
+footprint = ""
+datasheet = ""
+description = "Bodiless power port"
+keywords = "power"
+fp_filters = ""
+in_bom = false
+on_board = false
+in_pos_files = false
+duplicate_pin_numbers_are_jumpers = false
+show_pin_numbers = false
+show_pin_names = false
+pin_name_offset = 0.0
+
+[[extras.sheet.lib_symbols."power:VCC".pins]]
+unit = 0
+body_style = 1
+
+[extras.sheet.lib_symbols."power:VCC".pins.pin]
+direction = "power_input"
+shape_style = "plain"
+rotation = 90.0
+length = 1.27
+name = ""
+number = "1"
+visible = true
+name_visible = false
+number_visible = false
+
+[extras.sheet.lib_symbols."power:VCC".pins.pin.position]
+x = 0.0
+y = 0.0

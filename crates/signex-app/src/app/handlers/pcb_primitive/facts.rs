@@ -163,8 +163,12 @@ impl Signex {
                     board, common, &graphics, i18n,
                 ))
             }
-            // A room shows Room Properties (#2457).
-            ItemRef::Footprint(_) | ItemRef::FootprintText { .. } | ItemRef::Room(_) => {
+            // A room shows Room Properties (#2457); a footprint's copper
+            // drawing (#2912) is edited in its footprint.
+            ItemRef::Footprint(_)
+            | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. }
+            | ItemRef::Room(_) => {
                 return None;
             }
         })
@@ -325,6 +329,7 @@ fn item_on_board(board: &PcbBoard, item: ItemRef) -> bool {
         | ItemRef::Zone { .. }
         | ItemRef::Graphic { .. }
         | ItemRef::FootprintText { .. }
+        | ItemRef::FootprintGraphic { .. }
         | ItemRef::Room(_) => false,
     }
 }

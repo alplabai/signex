@@ -60,6 +60,7 @@ pub(crate) mod project_case;
 mod project_extension_data;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod project_modules;
 mod project_task;
 mod reference_policy;
 mod row_retable;
@@ -122,7 +123,7 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
-pub use profile_update::PendingProfileUpdate;
+pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;

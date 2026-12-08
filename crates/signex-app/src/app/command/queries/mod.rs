@@ -139,6 +139,9 @@ const QUERY_IDS: &[&str] = &[
     "render_view",
     // #3067: the applied undo steps since a revision and who made them.
     "query_provenance",
+    // #3666: the project's layout rules and modules.
+    "get_schematic_layout_rules",
+    "list_modules",
 ];
 
 /// The queries that run a check (`check_run`): each says nothing in
@@ -237,6 +240,14 @@ impl Signex {
                 let outcome = match self.rules_matrix_get(args) {
                     Ok(value) => CommandOutcome::Answered(value),
                     Err(reason) => CommandOutcome::disabled(reason),
+                };
+                return Some((outcome, Task::none()));
+            }
+            // The project's layout rules and modules (#3666).
+            "get_schematic_layout_rules" | "list_modules" => {
+                let outcome = match self.schematic_layout_query(id, args) {
+                    Ok(value) => CommandOutcome::Answered(value),
+                    Err(reason) => CommandOutcome::Disabled { reason },
                 };
                 return Some((outcome, Task::none()));
             }

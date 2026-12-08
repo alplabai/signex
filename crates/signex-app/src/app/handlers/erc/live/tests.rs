@@ -440,3 +440,50 @@ fn a_finding_on_a_net_another_sheet_renamed_is_rechecked_there() {
     assert!(scope.objects.is_empty() && scope.points.is_empty());
     assert!(scope.net_names.contains("VCC"));
 }
+
+/// The project's rules with `default` as the default net drawing policy.
+fn rules_with_default_policy(
+    app: &Signex,
+    default: signex_types::project::NetPolicy,
+) -> signex_types::project::ProjectRules {
+    use signex_types::project::{LayoutRules, PolicyTarget};
+    let mut rules = app.seeded_project_rules();
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, default);
+    rules.layout = (!layout.is_empty()).then_some(layout);
+    rules
+}
+
+/// #3666: the project's layout rules decide findings on every sheet with
+/// no sheet edit, so changing them (a layout command, the ERC dialog's
+/// Apply, an undo) has every open sheet checked whole by the next live
+/// check, as a template change does (#3665).
+#[test]
+fn a_layout_rule_change_re_checks_every_open_sheet() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    let id = app.document_state.projects[0].id;
+    let rules = rules_with_default_policy(&app, signex_types::project::NetPolicy::Direct);
+    app.replace_rules_of(id, Some(rules), true)
+        .expect("no extension holds the project");
+    assert!(
+        matches!(app.ui_state.live_erc.baselines.get(&path), Some(None)),
+        "the sheet is checked whole"
+    );
+    assert!(app.ui_state.live_erc.pending().is_some(), "a check is owed");
+}
+
+/// #3666: a rule edit that leaves the layout rules as they were moves no
+/// sheet to a whole check.
+#[test]
+fn a_rule_change_outside_the_layout_rules_re_checks_no_sheet_whole() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    let id = app.document_state.projects[0].id;
+    let rules = rules_with_default_policy(&app, signex_types::project::NetPolicy::None);
+    app.replace_rules_of(id, Some(rules), true)
+        .expect("no extension holds the project");
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
+}

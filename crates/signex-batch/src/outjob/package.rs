@@ -164,6 +164,14 @@ fn put(
         return Err(format!("{} is a folder, not a file", path.display()));
     }
     real_name_writable(files, &path, &item.shown)?;
+    // Narrows the window since the checks before the first write, it does not
+    // close it: a create-new write in the adapter would.
+    if files.has_entry(&path) {
+        return Err(format!(
+            "{} is already there; signex-batch replaces no file",
+            path.display()
+        ));
+    }
     files
         .write_atomic(&path, &item.bytes)
         .map_err(|why| format!("cannot write {}: {why}", path.display()))
@@ -173,6 +181,12 @@ fn put(
 /// Package does.
 fn put_zip(files: &dyn ProjectFiles, zip: &BuiltZip) -> Result<(), String> {
     real_name_writable(files, &zip.path, &zip.name)?;
+    if files.has_entry(&zip.path) {
+        return Err(format!(
+            "the zip {} is already there; signex-batch replaces no file",
+            zip.path.display()
+        ));
+    }
     files
         .write_atomic(&zip.path, &zip.bytes)
         .map_err(|why| format!("cannot write {}: {why}", zip.path.display()))

@@ -447,3 +447,24 @@ rules-why-extra-scoped = A scoped rule applies to whatever its scope matches; it
 rules-preview-note-class-pair = { $a } ↔ { $b } · different nets
 rules-preview-cap-at-least = ≥
 rules-preview-scale-length = { $value } mm
+
+# schematic-layout
+# #3666: why a schematic layout rule or module command changed nothing.
+# $why is a reason in words; $value what was typed.
+layout-edit-refused = The layout edit was refused: { $why }
+layout-read-refused = The layout rules and modules could not be read: { $why }
+layout-edit-bad-target = `target` is net:<name>, class:<name> or default, not { $value }.
+layout-edit-bad-policy = `policy` is none, direct, label, power or port, not { $value }.
+layout-edit-bad-applies = `applies` is template:<id>, size:<paper> or other, not { $value }.
+layout-edit-bad-number = `{ $operand }` is not a number: { $value }.
+layout-edit-not-finite = `{ $operand }` must be a finite number, not { $value }.
+layout-edit-not-positive = `{ $operand }` must be a number above 0, not { $value }.
+layout-edit-keepout-no-name = A keepout needs a name.
+layout-edit-keepout-taken = The { $applies } sheet rule already has a keepout named { $name }.
+layout-edit-keepout-missing = The { $applies } sheet rule has no keepout named { $name }.
+layout-edit-unknown-module = The project has no module { $id }.
+layout-edit-core-not-member = { $core } is not a member of module { $id }.
+layout-edit-not-member = { $part } is not a member of module { $id }.
+layout-edit-no-title = A module needs a title.
+layout-edit-no-members = `members` names no part.
+layout-edit-modules-unread = The project's modules could not be read; an edit would replace them, so they are kept as written.

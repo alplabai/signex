@@ -673,6 +673,19 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #2943: the project's rails and their budget.
                     "project_set_rail",
                     "query_rail_budget",
+                    // #3666: the project's layout rules and modules.
+                    "get_schematic_layout_rules",
+                    "set_net_drawing_policy",
+                    "set_sheet_rule",
+                    "add_sheet_keepout",
+                    "remove_sheet_keepout",
+                    "list_modules",
+                    "create_module",
+                    "rename_module",
+                    "set_module_core",
+                    "add_module_members",
+                    "remove_module_members",
+                    "delete_module",
                     // #3075: the sheet or board it draws.
                     "render_view",
                     // #2394: the board view's layer commands.

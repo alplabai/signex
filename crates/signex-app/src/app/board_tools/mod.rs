@@ -106,9 +106,10 @@ impl Picked {
                         .nets
                         .extend(pads.filter_map(|p| p.net.as_ref().map(|n| n.number)));
                 }
-                // #2373: a copper arc or free pad brings its net; strings and
-                // dimensions carry none.
-                ItemRef::Arc(_) | ItemRef::FreePad(_) => {
+                // #2373: a copper arc or free pad brings its net, as does a
+                // footprint's copper drawing (#2912); strings and dimensions
+                // carry none.
+                ItemRef::Arc(_) | ItemRef::FreePad(_) | ItemRef::FootprintGraphic { .. } => {
                     picked.nets.extend(pcb_geom::item_net(board, *item));
                 }
                 ItemRef::Text(_)

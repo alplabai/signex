@@ -83,6 +83,16 @@ fn every_fixture_exits_as_the_readme_says() {
     }
 }
 
+/// The `erc_policy` row of the same table (#3666): its layout policy
+/// findings warn, so it fails only `--fail-on warning`.
+#[test]
+fn the_layout_policy_fixture_exits_as_the_readme_says() {
+    let (code, stderr) = erc("erc_policy", &["--fail-on", "error"]);
+    assert_eq!(code, 0, "erc_policy --fail-on error: {stderr}");
+    let (code, stderr) = erc("erc_policy", &["--fail-on", "warning"]);
+    assert_eq!(code, 1, "erc_policy --fail-on warning: {stderr}");
+}
+
 #[test]
 fn a_project_that_is_not_there_exits_two() {
     let missing = fixture("none");

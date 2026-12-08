@@ -123,6 +123,16 @@ pub enum MenuMessage {
     OpenLayersPanel,
     /// View ▸ Unions: show the Unions panel (mockup row 158).
     OpenUnionsPanel,
+    /// View ▸ Modules: show the Modules panel (#3666).
+    OpenModulesPanel,
+    /// View ▸ Show Sheet Keepouts: the dashed keepout overlay (#3666).
+    ToggleSheetKeepouts,
+    /// Design ▸ Schematic Layout Rules…: the ERC dialog on its Layout page.
+    OpenSchematicLayoutRules,
+    /// Design ▸ Schematic Layout Rules ▸ Draw Keepout.
+    DrawSheetKeepout,
+    /// Design ▸ Modules ▸ New Module from Selection.
+    NewModuleFromSelection,
     /// View ▸ Extensions ▸ `<panel>`: show an installed extension's panel
     /// (#2495).
     OpenExtensionPanel(crate::extension::points::ExtensionPanelKind),
@@ -209,6 +219,7 @@ impl MenuMessage {
                 | Self::OpenCommandLogPanel
                 | Self::OpenLayersPanel
                 | Self::OpenUnionsPanel
+                | Self::OpenModulesPanel
                 | Self::OpenExtensionPanel(_)
         )
     }
@@ -231,7 +242,9 @@ impl MenuMessage {
             | Self::AnnotateResetDuplicates
             | Self::ToolsNewPart
             | Self::ToolsRemovePart
-            | Self::ToolsDocumentOptions => true,
+            | Self::ToolsDocumentOptions
+            | Self::DrawSheetKeepout
+            | Self::NewModuleFromSelection => true,
             Self::NoOp
             | Self::Command(_)
             | Self::OpenAbout
@@ -271,6 +284,9 @@ impl MenuMessage {
             | Self::OpenCommandLogPanel
             | Self::OpenLayersPanel
             | Self::OpenUnionsPanel
+            | Self::OpenModulesPanel
+            | Self::ToggleSheetKeepouts
+            | Self::OpenSchematicLayoutRules
             | Self::OpenExtensionPanel(_)
             | Self::OpenPassiveCalculator
             | Self::OpenKeyboardShortcuts
@@ -314,6 +330,9 @@ pub struct MenuContext<'a> {
     /// The Notebook badges are shown: View ▸ Notebook Badges shows a check
     /// mark (mockup row 197). On by default, like the badges.
     pub notebook_badges: bool,
+    /// The sheet keepouts are drawn: View ▸ Show Sheet Keepouts shows a
+    /// check mark (#3666). Off by default, like the overlay.
+    pub sheet_keepouts: bool,
     /// What Design ▸ Update PCB Document names: the board a schematic in
     /// view updates, or the project a board imports from (#1312).
     pub(crate) pcb_sync: Option<crate::app::update_pcb::PcbSyncLabel>,
@@ -341,6 +360,7 @@ impl Default for MenuContext<'_> {
             i18n: signex_i18n::I18n::en_us(),
             cross_select: true,
             notebook_badges: true,
+            sheet_keepouts: false,
             pcb_sync: None,
             layouts: Default::default(),
             tile_previews: Default::default(),

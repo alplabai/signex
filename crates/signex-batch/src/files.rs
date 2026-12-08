@@ -7,6 +7,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::ModelsRead;
+use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 /// The largest file read: a project file or a sheet. The same 64 MiB bound
@@ -38,19 +40,33 @@ impl fmt::Display for FileError {
 
 impl std::error::Error for FileError {}
 
-/// The libraries a batch run reads, read-only (#3639).
+/// The libraries a batch run reads, read-only (#3639, #3663).
 ///
-/// The BOM's price, lifecycle and library-name columns come from the libraries
-/// a project declares. A host fills this from its library reader
-/// (`signex_io_fs::read_library` in `main.rs`); the library holds no library IO
-/// and a test answers it from memory. Nothing here reaches a network: a library
-/// that lives on a library server is an error, and its parts stay blank.
+/// The BOM's price, lifecycle and library-name columns, and the 3D models a
+/// DRC rule that measures part bodies reads, come from the libraries a
+/// project declares. A host fills this from its library reader
+/// (`signex_io_fs::read_library` and `read_footprint_models` in `main.rs`);
+/// the library holds no library IO and a test answers it from memory. Nothing
+/// here reaches a network: a library that lives on a library server is an
+/// error or is passed over, and its parts stay blank or are measured by their
+/// stored height.
 pub trait LibrarySource {
     /// The rows, cached prices and symbol names of the library file at
     /// `path`. `symbols` are the `(library uuid, symbol uuid)` pairs whose
     /// names are wanted; pairs of other libraries are passed over.
     fn read_library(&self, path: &Path, symbols: &[(Uuid, Uuid)])
     -> Result<LibraryRows, FileError>;
+
+    /// The 3D models of the library footprints `sources` from the library
+    /// files `libraries`, each library found by its own id, as the app reads
+    /// them for DRC (`signex_library::footprint_model`). A source whose
+    /// library is not among them (a library-server one included) or whose
+    /// model cannot be read is in `failures` with its reason.
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead;
 }
 
 /// The files a batch run touches, and the libraries it reads.

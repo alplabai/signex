@@ -39,8 +39,11 @@ mod layout_fixtures;
 pub mod live;
 pub mod missing_images;
 mod net_finding;
+mod net_policy;
 mod overrides;
 pub mod pin_matrix;
+#[cfg(test)]
+mod policy_fixtures;
 mod project_class_conflicts;
 mod project_names;
 pub mod project_rules;
@@ -64,6 +67,7 @@ pub use hierarchy::HierarchyMemo;
 pub use images::ErcImage;
 pub use layout::{LayoutText, SheetLayout};
 pub use net_finding::{NetFinding, NetFindingPin};
+pub use net_policy::project_net_policies;
 pub use overrides::apply_overrides;
 pub use pin_matrix::{ErcConfig, PinAxis, PinMatrix};
 pub use project_class_conflicts::{ProjectClassFindings, project_net_class_conflicts_named};
@@ -208,6 +212,22 @@ pub enum RuleKind {
     TitleBlockCollision,
     /// A label whose text is empty or only whitespace (#3665).
     UnnamedLabel,
+    /// A net whose policy is Direct is drawn on one sheet as more than one
+    /// wire tree, joined only by name (#3666).
+    NetPolicyDirect,
+    /// A pin of a net whose policy is Label has no label of the net on its
+    /// own wire tree (#3666).
+    NetPolicyLabel,
+    /// A pin of a net whose policy is Power is reached by a wire or a label,
+    /// not by a power port on its own wire tree (#3666).
+    NetPolicyPower,
+    /// A net whose policy is Port reaches a sheet by a global name, not
+    /// through a sheet port (#3666).
+    NetPolicyPort,
+    /// Two part bodies closer than the sheet rule's least spacing (#3666).
+    SheetMinSpacing,
+    /// A symbol body in a keepout of the sheet rule (#3666).
+    SheetKeepout,
 }
 
 impl RuleKind {
@@ -261,6 +281,12 @@ impl RuleKind {
             RuleKind::ObjectOutsideBorder => "Object outside the sheet border",
             RuleKind::TitleBlockCollision => "Object over the title block",
             RuleKind::UnnamedLabel => "Label without a name",
+            RuleKind::NetPolicyDirect => "Net not drawn as one wire tree",
+            RuleKind::NetPolicyLabel => "Pin without its net label",
+            RuleKind::NetPolicyPower => "Pin not on a power port",
+            RuleKind::NetPolicyPort => "Net crosses sheets without a sheet port",
+            RuleKind::SheetMinSpacing => "Parts closer than the sheet spacing",
+            RuleKind::SheetKeepout => "Part in a sheet keepout",
         }
     }
 
@@ -284,7 +310,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 47] = [
+    pub const ALL: [RuleKind; 53] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -332,6 +358,12 @@ impl RuleKind {
         RuleKind::ObjectOutsideBorder,
         RuleKind::TitleBlockCollision,
         RuleKind::UnnamedLabel,
+        RuleKind::NetPolicyDirect,
+        RuleKind::NetPolicyLabel,
+        RuleKind::NetPolicyPower,
+        RuleKind::NetPolicyPort,
+        RuleKind::SheetMinSpacing,
+        RuleKind::SheetKeepout,
     ];
 
     /// The one source of truth for a rule's severity: [`Diagnostic::new`]
@@ -383,7 +415,15 @@ impl RuleKind {
             | RuleKind::TextOverlap
             | RuleKind::ObjectOutsideBorder
             | RuleKind::TitleBlockCollision
-            | RuleKind::UnnamedLabel => Severity::Warning,
+            | RuleKind::UnnamedLabel
+            // The layout policy rules (#3666) warn too, and check nothing
+            // until the project sets a policy or a sheet rule.
+            | RuleKind::NetPolicyDirect
+            | RuleKind::NetPolicyLabel
+            | RuleKind::NetPolicyPower
+            | RuleKind::NetPolicyPort
+            | RuleKind::SheetMinSpacing
+            | RuleKind::SheetKeepout => Severity::Warning,
             RuleKind::NetMultipleNames => Severity::Info,
             RuleKind::TimingLaneUnmatched | RuleKind::TimingLaneBindingStale => Severity::Info,
             RuleKind::MissingPowerFlag | RuleKind::SymbolOutsideSheet => Severity::Info,

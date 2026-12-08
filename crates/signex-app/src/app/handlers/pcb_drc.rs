@@ -251,7 +251,8 @@ impl Signex {
             .iter()
             .filter(|v| DrcCategory::of(v.kind) == DrcCategory::Other)
             .count();
-        panel.skipped = report.skipped.len();
+        // A footprint copper drawing left out (#2912) is an item not checked.
+        panel.skipped = report.skipped.len() + report.skipped_drawings.len();
         panel.skipped_keepouts = report.skipped_keepouts.len();
         panel.hidden = report
             .violations
@@ -348,22 +349,19 @@ pub(super) fn run_check(
 
 /// [`run_check`], the parts' 3D bodies read from the open `libraries` when
 /// a rule measures them (#2939); a model that cannot be read is a note,
-/// and that part's stored height is used.
+/// and that part's stored height is used. The run `signex-batch`'s
+/// Validate makes too (`hermetic::run_reading_bodies`, #3663).
 pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
     libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
-    let mut rules = compile_rules(board, classes, layers)?;
-    let models = if rules.measures_bodies() {
+    let rules = compile_rules(board, classes, layers)?;
+    signex_drc_dsl::hermetic::run_reading_bodies(board, rules, |board| {
         let (models, unread) = super::pcb_drc_bodies::body_models(board, libraries);
-        rules.notes.extend(unread.into_iter().map(notes::english));
-        models
-    } else {
-        signex_drc::BodyModels::new()
-    };
-    signex_drc_dsl::hermetic::run_compiled(board, &rules, &models)
+        (models, unread)
+    })
 }
 
 /// The summary line. Its wording changes only when the run has written
@@ -382,8 +380,8 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
         let n = report.skipped_keepouts.len();
         tail.push_str(&format!("; {n} keepout(s) could not be checked"));
     }
-    if !report.skipped.is_empty() {
-        let n = report.skipped.len();
+    let n = report.skipped.len() + report.skipped_drawings.len();
+    if n > 0 {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
     }
     format!(
@@ -472,6 +470,11 @@ fn log_report(
     }
     for skipped in &report.skipped {
         crate::diagnostics::log_warning(findings::skipped_warning(skipped).render_en_us());
+    }
+    for skipped in &report.skipped_drawings {
+        crate::diagnostics::log_warning(
+            signex_drc::skipped_drawing_warning(skipped).render_en_us(),
+        );
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
