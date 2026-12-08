@@ -177,26 +177,39 @@ impl SheetTemplates {
         self.generation
     }
 
-    /// Take the listing of `generation`, unless a newer one started. The
-    /// problems not said by the last listing are returned, to be said now.
+    /// Take the listing of `generation`, unless a newer one started.
     pub(crate) fn take_listing(
         &mut self,
         generation: u64,
         listing: &FrameListing,
-    ) -> Option<Vec<FrameProblem>> {
+    ) -> Option<TakenListing> {
         if generation != self.generation {
             return None;
         }
-        self.set = TemplateSet::new(listing.templates.clone());
+        let set = TemplateSet::new(listing.templates.clone());
+        let set_changed = set != self.set;
+        self.set = set;
         self.groups = Arc::new(menu_groups(self.set.templates()));
         self.landed = generation;
-        let new = (listing.problems.iter())
+        let new_problems = (listing.problems.iter())
             .filter(|problem| !self.reported.contains(*problem))
             .cloned()
             .collect();
         self.reported = listing.problems.iter().cloned().collect();
-        Some(new)
+        Some(TakenListing {
+            new_problems,
+            set_changed,
+        })
     }
+}
+
+/// What taking a listing changed.
+pub(crate) struct TakenListing {
+    /// The problems the last listing did not have, to be said now.
+    pub new_problems: Vec<FrameProblem>,
+    /// Whether the templates found differ from the last listing's, which
+    /// moves the frames the layout rules read (#3665).
+    pub set_changed: bool,
 }
 
 /// The name a menu row shows: the template's display name, else its id.
