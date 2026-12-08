@@ -188,7 +188,7 @@ mod tests {
 
     /// Every built-in id string is persisted in saved profiles and project
     /// rule sets, so it must never follow a label rewording.
-    const PINNED_IDS: [(RuleKind, &str); 47] = [
+    const PINNED_IDS: [(RuleKind, &str); 53] = [
         (RuleKind::UnusedPin, "builtin::unused_pin"),
         (
             RuleKind::DuplicateRefDesignator,
@@ -311,6 +311,12 @@ mod tests {
             "builtin::title_block_collision",
         ),
         (RuleKind::UnnamedLabel, "builtin::unnamed_label"),
+        (RuleKind::NetPolicyDirect, "builtin::net_policy_direct"),
+        (RuleKind::NetPolicyLabel, "builtin::net_policy_label"),
+        (RuleKind::NetPolicyPower, "builtin::net_policy_power"),
+        (RuleKind::NetPolicyPort, "builtin::net_policy_port"),
+        (RuleKind::SheetMinSpacing, "builtin::sheet_min_spacing"),
+        (RuleKind::SheetKeepout, "builtin::sheet_keepout"),
     ];
 
     #[test]

@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 5, 6, 7, 15]);
+        assert_eq!(sizes, [4, 10, 5, 6, 7, 15, 6]);
     }
 
     #[test]
@@ -223,6 +223,12 @@ mod tests {
             (RuleKind::ObjectOutsideBorder, Parts),
             (RuleKind::TitleBlockCollision, Parts),
             (RuleKind::UnnamedLabel, Labels),
+            (RuleKind::NetPolicyDirect, LayoutPolicy),
+            (RuleKind::NetPolicyLabel, LayoutPolicy),
+            (RuleKind::NetPolicyPower, LayoutPolicy),
+            (RuleKind::NetPolicyPort, LayoutPolicy),
+            (RuleKind::SheetMinSpacing, LayoutPolicy),
+            (RuleKind::SheetKeepout, LayoutPolicy),
         ];
         assert_eq!(expected.len(), RuleKind::ALL.len());
         for (rule, group) in expected {
