@@ -11,6 +11,8 @@ license.workspace = true
 pcb-geom = { path = "../pcb-geom" }
 serde_json.workspace = true
 sha2.workspace = true
+# The run's notes are catalog ids with arguments; callers render them (#3675).
+signex-i18n-ids.workspace = true
 signex-types.workspace = true
 uuid.workspace = true
 

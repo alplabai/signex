@@ -22,6 +22,7 @@ mod command_needs;
 mod compare_board;
 mod dialog;
 mod dialog_text;
+mod drc_notes;
 mod drc_rules;
 mod editors;
 mod fab_outputs;
@@ -133,6 +134,7 @@ pub use command_needs::*;
 pub use compare_board::*;
 pub use dialog::*;
 pub use dialog_text::*;
+pub use drc_notes::*;
 pub use drc_rules::*;
 pub use editors::*;
 pub use fab_outputs::*;
@@ -246,6 +248,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         compare_board::COMPARE_BOARD,
         dialog::DIALOG,
         dialog_text::DIALOG_TEXT,
+        drc_notes::DRC_NOTES,
         drc_rules::DRC_RULES,
         editors::EDITORS,
         fab_outputs::FAB_OUTPUTS,

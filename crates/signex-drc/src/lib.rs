@@ -23,6 +23,7 @@ mod limit_kind;
 mod limits;
 mod mask;
 mod near;
+pub mod notes;
 mod pockets;
 mod pours;
 mod profile;
@@ -153,7 +154,7 @@ pub struct Violation {
 }
 
 /// The result of one run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrcReport {
     /// The rules the run used, so the report says what it checked against.
     pub rules: DrcRules,

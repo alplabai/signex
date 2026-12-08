@@ -6716,6 +6716,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "signex-i18n",
+ "signex-i18n-ids",
  "signex-types",
  "uuid",
 ]

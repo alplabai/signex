@@ -9,6 +9,7 @@ use signex_types::pcb::{PcbBoard, Via};
 use signex_types::violation::Severity;
 
 use pcb_geom::{CopperItem, GeomError, MAX_ABS_NM, mm_to_nm};
+use signex_i18n_ids::Translatable;
 
 use crate::DrcSeverities;
 use crate::user_rules::{self, CopperObject, LimitKind, ScopedRule, UserRule};
@@ -17,7 +18,7 @@ use crate::user_rules::{self, CopperObject, LimitKind, ScopedRule, UserRule};
 pub const DEFAULT_CLEARANCE_MM: f64 = 0.2;
 
 /// Minimum clearances in nm, and the severity of each rule.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrcRules {
     /// Between any two nets.
     pub clearance: i64,
@@ -33,11 +34,13 @@ pub struct DrcRules {
     /// What the rule-language text said that this run does not apply (a
     /// rule that did not compile, names something not checked yet, or a
     /// net class that does not exist) and the net classes a written rule
-    /// lowers. Written to Messages as warnings with the report.
-    pub notes: Vec<String>,
+    /// lowers. Written to Messages as warnings with the report. Catalog
+    /// messages ([`crate::notes`]); the rule language's own messages are
+    /// [`crate::notes::english`].
+    pub notes: Vec<Translatable>,
     /// Written to Messages as info: a rule for a net or pattern no net of
     /// this board has (a shared profile may name nets a board lacks).
-    pub remarks: Vec<String>,
+    pub remarks: Vec<Translatable>,
     /// Written rules not applied (invalid, repeated or not checked yet), and
     /// rule texts with a syntax error (none of their rules applied): shown
     /// beside the results, so a typo never passes as a clean board.
