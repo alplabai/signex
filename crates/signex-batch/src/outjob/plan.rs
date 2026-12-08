@@ -12,17 +12,15 @@ use std::path::{Path, PathBuf};
 use signex_output::context::{UnknownVariant, printed_variant_name};
 use signex_types::lexical_path::lexically_normalize;
 use signex_types::output_job::{
-    MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, RunPlan, RunRequest, expand_naming,
-    folder_below, is_plain_name, parse_output_job, project_revision, release_folder_name,
+    MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, OutputKind, RunPlan, RunRequest,
+    expand_naming, folder_below, is_plain_name, parse_output_job, project_revision,
+    release_folder_name,
 };
 
 use crate::args::OutjobArgs;
 use crate::files::{FileError, ProjectFiles};
 use crate::outcome::Outcome;
 use crate::project::Project;
-
-/// The issue that tracks the kinds `outjob` does not write yet.
-const TRACKING: &str = "#3646";
 
 /// The Export Job and what one run of it does.
 pub(super) struct Job {
@@ -198,9 +196,8 @@ fn release_name(stem: &str, rev: &str, date: &str) -> Result<String, Outcome> {
 
 /// The refusals before anything is made: `clear_folder` (exit 2: it needs the
 /// app's written-list, and this run deletes nothing) and every output of a
-/// kind this run does not write (exit 1), each named. A board output is also
-/// what makes Validate run DRC in the app, so a profile whose Validate needs
-/// DRC is refused with them.
+/// kind this run does not write (exit 1), each named: the STEP model and the
+/// assembly PDF, which need the app's 3D and print code.
 pub(super) fn refuse_unsupported(job: &Job) -> Result<(), Outcome> {
     if job.run.packaging.clear_folder {
         return Err(Outcome::usage(
@@ -212,10 +209,10 @@ pub(super) fn refuse_unsupported(job: &Job) -> Result<(), Outcome> {
         .plan
         .outputs
         .iter()
-        .filter(|output| output.kind.is_board())
+        .filter(|output| matches!(output.kind, OutputKind::Step | OutputKind::AssemblyPdf))
         .map(|output| {
             format!(
-                "signex-batch: output '{}' ({}) is not written by signex-batch yet ({TRACKING})",
+                "signex-batch: output '{}' ({}) is not written by signex-batch yet: it needs the app's 3D and print code",
                 output.name,
                 output.kind.id()
             )
@@ -223,11 +220,6 @@ pub(super) fn refuse_unsupported(job: &Job) -> Result<(), Outcome> {
         .collect();
     if lines.is_empty() {
         return Ok(());
-    }
-    if job.run.validate {
-        lines.push(format!(
-            "signex-batch: Validate would run DRC for the board outputs, which signex-batch does not run yet ({TRACKING})"
-        ));
     }
     lines.push("signex-batch: nothing was written".to_string());
     Err(Outcome::refused(lines))

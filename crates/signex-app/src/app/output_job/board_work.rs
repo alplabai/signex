@@ -9,10 +9,11 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_i18n::I18n;
+use signex_output::fab::{kinds_of, variant_refusal};
 use signex_renderer::board3d::StepSchema;
-use signex_types::output_job::{OutputKind, PlannedOutput};
+use signex_types::output_job::PlannedOutput;
 use signex_types::pcb::PcbBoard;
-use signex_types::project::{BASE_VARIANT, FabOutputKinds, is_base_variant};
+use signex_types::project::{BASE_VARIANT, is_base_variant};
 use uuid::Uuid;
 
 use crate::app::Signex;
@@ -21,49 +22,6 @@ use crate::app::fab_outputs::{
     problem_text, step_file_name,
 };
 use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
-
-/// The writer's kinds for one board output: only `kind` on.
-pub(crate) fn kinds_of(kind: OutputKind, odb_folder: bool) -> FabOutputKinds {
-    let mut kinds = FabOutputKinds {
-        gerber: false,
-        drill: false,
-        centroid: false,
-        test_netlist: false,
-        ipc2581: false,
-        odb: false,
-        odb_folder,
-        assembly_pdf: false,
-        assembly_svg: false,
-        step: false,
-    };
-    match kind {
-        OutputKind::Gerber => kinds.gerber = true,
-        OutputKind::NcDrill => kinds.drill = true,
-        OutputKind::PickAndPlace => kinds.centroid = true,
-        OutputKind::TestPoints => kinds.test_netlist = true,
-        OutputKind::Ipc2581 => kinds.ipc2581 = true,
-        OutputKind::Odb => kinds.odb = true,
-        OutputKind::Step => kinds.step = true,
-        OutputKind::AssemblyPdf => kinds.assembly_pdf = true,
-        OutputKind::SchematicPdf
-        | OutputKind::SchematicPng
-        | OutputKind::Bom
-        | OutputKind::Netlist => {}
-    }
-    kinds
-}
-
-/// Whether the output lists the board's parts, which a variant changes.
-fn lists_parts(kind: OutputKind) -> bool {
-    matches!(
-        kind,
-        OutputKind::PickAndPlace
-            | OutputKind::AssemblyPdf
-            | OutputKind::Ipc2581
-            | OutputKind::Odb
-            | OutputKind::Step
-    )
-}
 
 impl Signex {
     /// The board of the project the open sheet `source` belongs to: its path
@@ -93,11 +51,8 @@ impl Signex {
         output: &PlannedOutput,
         variant: &str,
     ) -> Result<JobWork, String> {
-        if lists_parts(output.kind) && !is_base_variant(variant) {
-            return Err(format!(
-                "{}: the board writer does not apply variants yet, so it cannot write variant {variant}",
-                output.name
-            ));
+        if let Some(refusal) = variant_refusal(output.kind, &output.name, variant) {
+            return Err(refusal);
         }
         let (path, board) = self.job_board(source)?;
         let name = output.file.clone();

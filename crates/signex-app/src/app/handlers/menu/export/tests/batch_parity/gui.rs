@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_output::{Exporter, NetlistExporter, NetlistFormat, NetlistOptions};
-use signex_types::format::SnxSchematic;
+use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::project::parse_project_bytes;
 use signex_types::theme::ThemeId;
 
@@ -76,6 +76,7 @@ pub(super) fn open_at(fixture: Fixture, dir: &Path) -> Signex {
             .sheet;
         open_with(&mut app.document_state, &dir.join(name), sheet);
     }
+    open_declared_board(&mut app, &files, &dir);
     app.document_state.active_path = Some(root);
     mount_declared_libraries(&mut app, fixture, &dir, &declared);
     list_project_frames(&mut app, &files, &dir);
@@ -114,6 +115,17 @@ fn list_project_frames(app: &mut Signex, files: &[(&str, &[u8])], dir: &Path) {
         problems: Vec::new(),
     };
     assert!(listed.take_listing(generation, &listing).is_some());
+}
+
+/// The board tab of a fixture that has a `.snxpcb`, opened as File > Open
+/// opens it: a job's board outputs, its DRC and the BOM's board exclusions
+/// all read the open board, and refuse a project whose board is not open.
+fn open_declared_board(app: &mut Signex, files: &[(&str, &[u8])], dir: &Path) {
+    for (name, bytes) in files.iter().filter(|(name, _)| name.ends_with(".snxpcb")) {
+        let text = std::str::from_utf8(bytes).expect("a board is UTF-8");
+        let board = SnxPcb::parse(text).expect("the fixture board parses").board;
+        app.open_pcb_tab(dir.join(name), (*name).to_string(), board);
+    }
 }
 
 /// Mount each library the project declares, read-only and from the fixture's

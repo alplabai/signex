@@ -23,7 +23,7 @@ const PNG: &str =
 const BOM: &str = "[[outputs]]\nname = \"Parts\"\nkind = \"bom\"\nfile = \"parts.csv\"\n";
 const NET: &str = "[[outputs]]\nname = \"Nets\"\nkind = \"netlist\"\nfile = \"flat.NET\"\n";
 
-/// An output of `kind` named `name`, which this run does not write.
+/// An output of `kind` named `name`, with the kind's default file.
 fn board(name: &str, kind: &str) -> String {
     format!("[[outputs]]\nname = \"{name}\"\nkind = \"{kind}\"\n")
 }
@@ -285,17 +285,8 @@ fn the_job_file_is_never_written_and_keeps_its_bytes() {
 }
 
 #[test]
-fn a_board_kind_is_refused_by_name_and_nothing_is_written() {
-    for kind in [
-        "gerber",
-        "nc_drill",
-        "test_points",
-        "ipc2581",
-        "odb",
-        "pick_and_place",
-        "step",
-        "assembly_pdf",
-    ] {
+fn the_step_model_and_the_assembly_pdf_are_refused_by_name_and_nothing_is_written() {
+    for kind in ["step", "assembly_pdf"] {
         let files = flat_with(&job_text("", &[NET, &board("Fab", kind)], None));
 
         let outcome = run_flat(&files, None);
@@ -304,31 +295,14 @@ fn a_board_kind_is_refused_by_name_and_nothing_is_written() {
         let said = stderr(&outcome);
         assert!(
             said.contains(&format!(
-                "output 'Fab' ({kind}) is not written by signex-batch yet (#3646)"
+                "output 'Fab' ({kind}) is not written by signex-batch yet: it needs the app's 3D and print code"
             )),
             "{kind}: {said}"
         );
+        assert!(!said.contains("#3646"), "{kind}: {said}");
         assert!(outcome.stdout.is_empty(), "{kind}");
         nothing_written(&files);
     }
-}
-
-#[test]
-fn a_profile_whose_validate_needs_drc_is_refused() {
-    let text = job_text(
-        "",
-        &[NET, &board("Gerbers", "gerber")],
-        Some(("\"Nets\", \"Gerbers\"", "validate = true\n")),
-    );
-    let files = flat_with(&text);
-
-    let outcome = run_flat(&files, None);
-
-    assert_eq!(outcome.status, ExitStatus::Failed);
-    let said = stderr(&outcome);
-    assert!(said.contains("output 'Gerbers' (gerber)"), "{said}");
-    assert!(said.contains("Validate would run DRC"), "{said}");
-    nothing_written(&files);
 }
 
 #[test]
@@ -820,3 +794,6 @@ fn a_write_the_port_refuses_is_a_usage_error() {
 
 #[path = "partial_tests.rs"]
 mod partial;
+
+#[path = "board_tests.rs"]
+mod board_outputs;

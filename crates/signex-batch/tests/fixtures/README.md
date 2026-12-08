@@ -1,6 +1,6 @@
 # signex-batch parity fixtures (#1304, U7)
 
-Eight small projects the batch CLI tests read. They check that the GUI export
+Nine small projects the batch CLI tests read. They check that the GUI export
 path and the CLI path write byte-identical BOM, netlist and PDF files, and that
 `erc` exits with the right code.
 
@@ -43,6 +43,8 @@ no runtime file IO in test code.
 | `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
 | `erc_layout/` | `erc_layout.snxprj` | `main.snxsch`, `builtin.snxsch` | The layout rules (#3665), one finding of each kind. `main` draws with the project's frame template `templates/frames/acme_a4.snxsht`, `builtin` with the built-in `iso_a4_landscape`. The project turns every other rule off, so the report holds only these. |
 | `bom_lib/` | `bom_lib.snxprj` | `main.snxsch` | Parts placed from a library the project declares (`libs/Conformance/Conformance.snxlib`): the BOM's price, lifecycle and library-name columns (#3639). No wires. |
+| `board/` | `board.snxprj` | the `flat` sheet (not copied; the app parity test reads `flat/main.snxsch`) | The flat project with a saved board (#3646): `board.snxpcb` has a 40 x 20 mm outline, nets VIN / GND / OUT matching the sheet, J1, C1, R1, J2 with pads, one track and one via. R1 is a mechanical footprint linked to the sheet's R1, so the board leaves it out of the BOM. `crowded.snxpcb` is the same outline with two tracks of different nets 0.05 mm apart (a DRC clearance error); the parity test puts it in place of `board.snxpcb`. The folder holds the project and the two boards only. |
+| `outjob/` (board jobs) | none (job files only) | none | `board.snxout` (Gerber, NC drill, test points, IPC-2581, ODB++, pick and place, BOM; Validate on with ERC and DRC; group folders, release folder, zip) runs over `board`; `drc_stop.snxout` (Gerber and BOM, `on_errors = "stop"`) runs over `board` with `crowded.snxpcb`, so DRC stops the run. App-versus-CLI parity in `batch_parity/board_jobs.rs`: the app side has the board tab open. |
 | `outjob/` | none (job files only) | none | Export Jobs for `outjob` (#3636), run over the `flat` project (`release.snxout`: PDF, PNG, BOM and netlist, Validate on, group folders, a release folder and a zip) and over `erc_error` (`stop.snxout`: Validate stops the run). The `outjob` parity test and the CI step read them. |
 
 The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
@@ -291,3 +293,9 @@ from reading the code.
   boxes come from the bundled faces' glyph widths and the label placement
   in `signex_output::svg`, read, not run. `SDA` lies well inside U3's body;
   `flat`'s `OUT` reaches about 0.7 mm into J2's body.
+- **`board`.** Both boards were written by hand from the corpus boards in
+  `crates/signex-types/tests/corpus/pcb/` (not by the format writer; nothing
+  was run). Pads are in the footprint's frame and carry copper layers only.
+  That `board.snxpcb` passes DRC with no error (so `board.snxout` is not
+  stopped at Validate) and that `crowded.snxpcb` fails it are read from the
+  rules, not observed; the `board/` run also gives unconnected-net warnings.

@@ -14,6 +14,7 @@
 //! [`FabSet::notes`] says so. Text is written in the board stroke font
 //! (#2368).
 
+mod build;
 mod centroid;
 mod collect;
 mod documents;
@@ -28,6 +29,7 @@ mod ipc356;
 mod job;
 mod layers;
 mod marks;
+mod messages;
 mod naming;
 mod notes;
 mod odb;
@@ -37,7 +39,9 @@ mod roles;
 mod text;
 
 #[cfg(test)]
-mod tests;
+mod build_tests;
+#[cfg(test)]
+pub(crate) mod tests;
 
 use pcb_geom::PointNm;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
@@ -46,7 +50,12 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use thiserror::Error;
 
+pub use build::{
+    BuildProblem, BuildRequest, Built, MadeFile, build_files, fab_board, fab_files, fab_options,
+    kinds_of, lists_parts, variant_refusal,
+};
 pub use frame::FabFrame;
+pub use messages::{FabMessage, note_message, panel_refused_message, refused_message};
 pub use notes::{DrawnCopperItem, FabNote};
 pub use pcb_geom::DrawnCopperFault;
 
