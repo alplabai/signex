@@ -1144,6 +1144,23 @@ until you unlock it. Hiding fades the members on the canvas only: printing and
 exporting are unchanged, and hiding is not an undo step. Details:
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
+### Modules
+
+A module names the parts that belong together, such as one regulator and
+its inductor, capacitors and resistors. Modules belong to the project and
+only say who belongs where; they change no net. Select the parts and choose
+**Design ▸ Modules ▸ New Module from Selection** (or the **+** of the
+**Modules** panel, **View ▸ Modules**, or right-click ▸ **Module ▸ New
+Module from Selection**), then type its title. The part with the most pins
+becomes its core (★). The panel lists every module with its core and part
+count, and how many parts are in no module; click a module to select its
+parts on the sheet. Its foot renames the module, sets the core from the
+selection, adds or removes the selected parts, selects the members and
+deletes the module; **Make Core** on a member row makes that part the core.
+A part belongs to one module: adding it to another moves it, and Messages
+says from where. Every action is one **Undo** step. Details:
+[ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
 **Paste array** (from the command palette, `Ctrl+Shift+P`) places many copies
 of what you copied in a row or grid. Set **Copies**, the new copies placed
 beside the original (1 to 999, so Copies 3 gives four in all), and the X and
@@ -1637,6 +1654,26 @@ ends on the lower pin of `R1`, but the upper pin connects to nothing, so the
 **Add No-Connect**.
 
 ![The ERC panel at the bottom of the window listing one unused-pin warning for R1](../assets/screenshots/guide-erc.png)
+
+### Schematic layout rules
+
+**Design ▸ Schematic Layout Rules…** opens the ERC dialog on its **Layout**
+page. Under **Net drawing policies** choose how nets are drawn: a default for
+every net, then a row per net class or net, each **Direct** (one wired tree
+per sheet), **Label** (a net label at each pin), **Power** (power ports) or
+**Port** (sheet ports across sheets). The default is **None (not checked)**.
+A net row wins over its class row, and a class row over the default. Under
+**Sheet rules** choose a template, a sheet size or "All other sheets", then
+its minimum spacing between part bodies and its keepouts, areas no part may
+cover, in mm from the top-left corner of the frame's inner border. **Apply**
+stores the page as one **Undo** step. To draw a keepout instead, choose
+**Draw on a sheet** (or right-click the sheet ▸ **Sheet Rules ▸ Draw
+Keepout**) and click two corners on the sheet; **View ▸ Show Sheet Keepouts**
+shows them dashed. Right-click a wire or label ▸ **Drawing Policy** sets its
+net's policy at once. The findings are listed under **Layout policy** in the
+ERC panel; their **Edit Drawing Policy…** and **Edit Sheet Rules…** buttons
+open the page on their rule. Details:
+[ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
 
 ## 10. Save
 

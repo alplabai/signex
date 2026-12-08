@@ -453,3 +453,91 @@ bodies.
 |---|---|---|
 | `sheet_min_spacing` | "Parts '{a}' and '{b}' are {gap} mm apart; the sheet rule asks {min} mm" | Two part bodies whose shortest distance (the gap between their boxes, diagonal at a corner) is under `min_spacing_mm`, with the 1 µm slack: bodies exactly the spacing apart pass, and touching bodies are 0.00 mm apart. Bodies that overlap are left to `part_overlap`; power ports are not parts. In the middle of the gap; selects the first part, the second is its peer. |
 | `sheet_keepout` | "Part '{part}' lies in keepout '{name}'" | A symbol body (a power port's too) shares area with a keepout, placed at the inner border's top-left corner plus its `x`, `y`, y down. Touching is not overlapping. A sheet with no inner border is not checked. At the part. |
+
+## Layout policy in the app {#layout-policy-in-the-app}
+
+Added for #3666 (mockup rows m232-m235; Caner decided them 2026-12-08). Every
+surface below edits through the path the agent commands take
+(`project_tab/layout/`, `ui_edits.rs`): a press and a command leave the same
+rules or modules, one undo step each. Code: `app/schematic_layout/`.
+
+**The Layout page.** The Electrical Rules Check dialog has a switch at its
+top: *Rules and pin matrix* (the rule list beside the matrix, as before) and
+*Layout*, live while the sheet in view belongs to a project. Design ▸
+Schematic Layout Rules… opens the dialog on Layout; Tools ▸ Electrical Rules
+Check opens it on Rules and pin matrix. The page edits a draft of the
+project's `rules.layout` with the same edits the commands make
+(`LayoutRules::set_net_policy`, `set_min_spacing`, `add_keepout`,
+`remove_keepout`); **Apply** stores the draft as one step of the project's
+rule history, **Cancel** (or closing the dialog) drops it, **Reset to shipped
+profile** puts the shipped profile's layout rules (none) in the draft, and
+**Run ERC** applies, then runs.
+
+- *Net drawing policies*: the Default policy (None (not checked), the shipped
+  default, or Direct, Label, Power, Port), then one row per net class and per
+  net that has a policy of its own, with its kind, its policy, the rule that
+  checks it, and ✕, which takes the row out so the net follows the level
+  above. Find filters the rows. Add net class… lists the project's classes
+  and Add net… the nets the app holds in memory (the open sheets and the last
+  project net index; no file is read), less the ones with a row; a new row
+  starts at the default's policy, Direct while the default checks nothing.
+  Rows are for nets and net classes only.
+- *Sheet rules*: the Applies-to list (Template: id, Sheet size: A3, All
+  other sheets; a template row wins over a size row), Add sheet size or
+  template… (the open sheets' templates and sizes and A4 to A0), then the
+  picked rule's minimum spacing between symbol bodies (text overlaps stay
+  with `text_overlap`) and its keepouts, in mm from the top-left corner of
+  the frame's inner border. A cell keeps what is typed until Apply; a value
+  the rules cannot take is drawn refused and keeps Apply from storing, with a
+  line in Messages. The preview draws the paper and inner border of an open
+  sheet the rule applies to, with its keepouts dashed. Draw on a sheet
+  applies the draft, closes the dialog and arms the keepout tool.
+
+**Draw Keepout.** The tool (Design ▸ Schematic Layout Rules ▸ Draw Keepout,
+the sheet menu's Sheet Rules ▸ Draw Keepout, the page's Draw on a sheet)
+takes two clicks on the sheet in view; the rectangle becomes a keepout of
+the sheet's template rule, else its size rule, named the first free "Keepout
+N", stored to 0.01 mm from the inner border's corner, one undo step. A sheet
+that draws no inner border takes none and says so.
+
+**View ▸ Show Sheet Keepouts** draws the keepouts of the rule each sheet is
+checked with as dashed boxes on the canvas. Keepouts are check data: they
+are not printed or exported. The switch is off at launch and not saved.
+
+**Drawing Policy on the canvas.** On a net (the project's net index, else a
+selected label) the selection menu's Drawing Policy submenu sets Direct,
+Label, Power or Port at once; Use net class takes the net's row out; Use
+default gives the net a row at the default's policy (or takes it out while
+the default is None); Edit Drawing Policy… opens the page on the net's row.
+Each pick is one undo step. The Net Classes panel has no such menu yet; a
+class's policy is set on the page.
+
+**The Modules panel** (View ▸ Modules, mockup row m234) lists the project's
+modules: title, core (or "no core") and part count, the members while the
+module is unfolded (★ on the core, Make Core on the others), and how many
+parts of the open sheets are in no module. Find filters by title or member.
+Its + (and Design ▸ Modules ▸ New Module from Selection, and the sheet
+menu's Module ▸ New Module from Selection) makes a module of the selected
+parts with the part of most pins as core, and opens its title for typing.
+Picking a module selects its parts on the sheet in view; the picked module's
+foot holds Rename… (also a double-click on the title), Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module. The sheet menu's Module submenu adds the selection to a
+module or takes it out of whichever holds it. A part belongs to one module:
+adding it to another moves it, and Messages says "C3 moved from module
+Filter to module Buck". There is no canvas hull. The panel's actions are in
+its foot, not a right-click menu, and F2 does not rename yet.
+
+**Findings.** The six rules' findings sit under a Layout policy heading in
+the ERC panel, after the other rules. A selected or hovered finding of a net
+policy rule offers Edit Drawing Policy… (the page on its net's row); one of
+`sheet_min_spacing` or `sheet_keepout` offers Edit Sheet Rules… (the page on
+the rule its sheet is checked with). They are row actions, beside Show and
+Waive, as the panel has no row menu.
+
+**Live ERC and profiles.** A change of the project's layout rules (a
+command, Apply, a canvas pick, an undo or redo) has the next live check
+take every open sheet whole, as a template change does. Update from profile
+lists a profile's differing layout rules as one line and adopts them with
+the ERC and DRC rules, so a project that took a profile carrying layout
+rules reads the profile's name, not "(modified)".
