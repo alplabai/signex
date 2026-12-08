@@ -287,6 +287,117 @@ fn a_waiting_request_refused_at_the_gate_is_in_the_access_journal() {
     );
 }
 
+/// An `apply_edits` request on `b.snxsch` whose edit reads the disk, sent as
+/// `pid` with the project in `mode`: where its reply arrives and the task
+/// that loads its reads.
+fn send_reading_edit(
+    app: &mut crate::app::Signex,
+    dir: &std::path::Path,
+    pid: u32,
+    mode: crate::keymap::permission::AgentPermissionMode,
+) -> (
+    iced::futures::channel::oneshot::Receiver<String>,
+    iced::Task<Message>,
+) {
+    let project = dir.join("P.snxprj");
+    app.agent.permission.project_modes.insert(project, mode);
+    let doc = dir.join("b.snxsch").display().to_string();
+    let edits = json!([{"id": "place_sheet_symbol", "args": {
+        "start": "100,100", "end": "120,120", "name": "Child", "file": "child.snxsch"
+    }}]);
+    let started = revision_in(app, dir, "b.snxsch");
+    let text = line(
+        app,
+        "apply_edits",
+        json!({"document": doc, "expect_revision": started, "edits": edits}),
+    );
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(pid),
+        input: Input::Line(text),
+        reply,
+    };
+    let task = app.update(Message::Agent(AgentMsg::Request(call)));
+    (answer, task)
+}
+
+fn settled_reply(
+    app: &mut crate::app::Signex,
+    task: iced::Task<Message>,
+    answer: &mut iced::futures::channel::oneshot::Receiver<String>,
+) -> serde_json::Value {
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("the reads land");
+    let reply = answer.try_recv().unwrap().expect("answered");
+    serde_json::from_str(&reply).expect("JSON")
+}
+
+/// #3684: an edit let in by Auto-edit meets the mode again when its reads
+/// land. Set to Plan meanwhile, it is refused as a new request would be, and
+/// nothing applies.
+#[test]
+fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4249, Mode::AutoEdit);
+    let project = dir.path().join("P.snxprj");
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let why = reply["reason"].as_str().unwrap_or_default();
+    assert!(why.contains("Plan"), "{reply}");
+    assert_eq!(revision_in(&app, dir.path(), "b.snxsch"), started);
+}
+
+/// #3684 control: with the mode unchanged, Auto-edit's waiting edit runs when
+/// its reads land.
+#[test]
+fn a_waiting_edit_runs_when_the_mode_is_unchanged() {
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4250, Mode::AutoEdit);
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(revision_in(&app, dir.path(), "b.snxsch") > started);
+}
+
+/// #3684: the person's Allow answers this very request. When it then waits
+/// for its reads under a mode that still asks (Manual), it is not asked
+/// again: it runs once its reads land.
+#[test]
+fn an_approved_edit_waiting_for_its_reads_is_not_asked_again() {
+    use crate::app::agent::ApprovalAnswer;
+    use crate::keymap::permission::AgentPermissionMode as Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    let started = revision_in(&app, dir.path(), "b.snxsch");
+    let (mut answer, _parked) = send_reading_edit(&mut app, dir.path(), 4251, Mode::Manual);
+    let ticket = *app.agent.permission.pending.keys().next().expect("it asks");
+    let answer_given = ApprovalAnswer::Allow;
+    let task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
+        ticket,
+        answer: answer_given,
+    }));
+
+    let reply = settled_reply(&mut app, task, &mut answer);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(app.agent.permission.pending.is_empty(), "not asked twice");
+    assert!(revision_in(&app, dir.path(), "b.snxsch") > started);
+}
+
 fn revision_in(app: &crate::app::Signex, dir: &std::path::Path, file: &str) -> u64 {
     app.document_state.engines[&dir.join(file)].revision()
 }

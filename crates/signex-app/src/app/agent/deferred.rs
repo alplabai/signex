@@ -24,10 +24,11 @@ use crate::keymap::AppCommandId;
 
 /// What the reply to a waiting request needs: the request's id and caller,
 /// the session token it was let in with, and its `if_revision`, checked
-/// again when its work lands.
+/// again when its work lands, as is the mode its connection `peer` meets.
 pub(crate) struct WaitingReply {
     pub(super) id: Option<String>,
     pub(super) pid: Option<u32>,
+    pub(super) peer: super::AgentPeer,
     pub(super) reply: AgentReply,
     pub(super) token: Option<String>,
     pub(super) if_revision: Option<u64>,
@@ -231,8 +232,8 @@ impl Signex {
     }
 
     /// The person allowed the request parked on `ticket` (#2274): it meets
-    /// the gate again (connections on, the same token, its document open,
-    /// its `if_revision`), then runs as `origin` as it would have at once,
+    /// the gate again (connections on, the same token, its document open, a
+    /// mode that does not refuse it (#3684), its `if_revision`), then runs as `origin` as it would have at once,
     /// one undo step and journaled. An edit that now waits for its reads
     /// moves its reply to that ticket. `project` is the named document's
     /// project, whose journal a turned-away line goes to (`None`: every open
@@ -375,9 +376,9 @@ impl Signex {
 
     /// Why a socket request waiting on `ticket` may no longer run: the gate
     /// a new request meets (agent connections on and listening, the session
-    /// token unchanged, the document one of an open project's), checked again
-    /// when its reads land. `None` for a headless run's edit, which has no
-    /// socket.
+    /// token unchanged, the document one of an open project's, a mode that
+    /// does not refuse it), checked again when its reads land or the person
+    /// allowed it. `None` for a headless run's edit, which has no socket.
     fn agent_gate_closed(
         &mut self,
         ticket: u64,
@@ -393,7 +394,11 @@ impl Signex {
         if waiting.token.is_none() || waiting.token != current {
             return Some("the session token is missing or wrong".to_string());
         }
-        self.check_agent_document(command, args).err()
+        let peer = waiting.peer.clone();
+        if let Err(why) = self.check_agent_document(command, args) {
+            return Some(why);
+        }
+        self.owed_mode_refusal(&peer, command, args)
     }
 
     /// The outcome of the edit waiting on `ticket`, once it ran.
