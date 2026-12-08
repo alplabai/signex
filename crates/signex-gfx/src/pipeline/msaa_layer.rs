@@ -129,6 +129,11 @@ impl MsaaLayer {
 
     /// Cover `bounds` (physical pixels) of a target `target_px` big. The
     /// textures are made again only when the covered size changed.
+    ///
+    /// **Precondition.** `bounds` becomes a wgpu viewport, which is not checked
+    /// here: it must be finite, no wider or higher than the device's
+    /// `max_texture_dimension_2d`, and within wgpu's range for the position
+    /// (twice that, either way). iced skips a primitive outside those limits.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -150,7 +155,7 @@ impl MsaaLayer {
         }
     }
 
-    /// Give the textures back, for a layer that is switched off.
+    /// Give the textures back, for a layer that is off or has nothing to draw.
     pub fn release(&mut self) {
         self.targets = None;
     }
@@ -181,11 +186,12 @@ impl MsaaLayer {
         let (Some(targets), Some([x, y, width, height])) = (&self.targets, clip) else {
             return;
         };
+        if targets.size != self.area.size {
+            return;
+        }
         // Not what the composite was built for: skip it, do not fail validation.
-        if targets.size != self.area.size
-            || texture.sample_count() != 1
-            || texture.format() != self.format
-        {
+        if !can_composite(self.format, texture.format(), texture.sample_count()) {
+            warn_target_once(self.format, texture);
             return;
         }
 
@@ -294,12 +300,21 @@ impl MsaaLayer {
 }
 
 /// Whether a layer of `format` can be composited onto such a target.
-fn can_composite(
-    _format: wgpu::TextureFormat,
-    _target: wgpu::TextureFormat,
-    _samples: u32,
-) -> bool {
-    true
+fn can_composite(format: wgpu::TextureFormat, target: wgpu::TextureFormat, samples: u32) -> bool {
+    samples == 1 && target == format
+}
+
+/// Say that the layer is not drawn; once, as this runs every frame.
+fn warn_target_once(format: wgpu::TextureFormat, target: &wgpu::Texture) {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    WARNED.call_once(|| {
+        log::warn!(
+            "signex_gfx: an MSAA layer for a single-sample {format:?} target is \
+             not drawn on a {:?} target with {} samples",
+            target.format(),
+            target.sample_count()
+        );
+    });
 }
 
 fn composite_pipeline(

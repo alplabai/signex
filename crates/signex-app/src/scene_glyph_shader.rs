@@ -141,8 +141,10 @@ pub(crate) struct GlyphMount {
 
 impl Default for GlyphMount {
     fn default() -> Self {
+        // 0 is the key iced shares between primitives.
+        static NEXT_KEY: AtomicU64 = AtomicU64::new(1);
         Self {
-            pipeline_key: 0,
+            pipeline_key: NEXT_KEY.fetch_add(1, Ordering::Relaxed),
             layouts: GlyphLayouts::default(),
             decision: None,
         }
@@ -169,16 +171,59 @@ impl GlyphMount {
 
     fn split_with(
         &mut self,
-        _fonts: Version,
-        _scene: &Scene,
-        _generation: Option<u64>,
-        _options: SceneDrawOptions,
+        fonts: Version,
+        scene: &Scene,
+        generation: Option<u64>,
+        options: SceneDrawOptions,
     ) -> Arc<TextSplit> {
-        Arc::new(TextSplit {
-            revision: 0,
-            meshes: Arc::from([]),
-            routes: Vec::new(),
-        })
+        let view = RouteView::of(options);
+        let mut layouts = Vec::new();
+        let mut last_split = None;
+        let mut same_scene = false;
+        if let Some(last) = &mut self.decision {
+            same_scene = last.is_of(generation, fonts);
+            if same_scene && last.view.is_same(&view) {
+                return Arc::clone(&last.split);
+            }
+            if same_scene {
+                layouts = std::mem::take(&mut last.layouts);
+            }
+            last_split = Some(Arc::clone(&last.split));
+        }
+
+        self.layouts.use_fonts(fonts);
+        layouts.resize(scene.texts.len(), None);
+        let routes: Vec<TextRoute> = scene
+            .texts
+            .iter()
+            .zip(&mut layouts)
+            .map(|(text, layout)| route(text, options, layout, &mut self.layouts))
+            .collect();
+
+        let kept = last_split.filter(|last| {
+            let both_empty = last.meshes.is_empty() && !routes.contains(&TextRoute::GlyphMesh);
+            both_empty || (same_scene && last.same_meshes(&routes))
+        });
+        let (revision, meshes) = match kept {
+            Some(last) => (last.revision, Arc::clone(&last.meshes)),
+            None => (
+                next_scene_generation(),
+                mesh_texts(scene, &routes, &layouts),
+            ),
+        };
+        let split = Arc::new(TextSplit {
+            revision,
+            meshes,
+            routes,
+        });
+        self.decision = Some(Decision {
+            generation,
+            fonts,
+            view,
+            layouts,
+            split: Arc::clone(&split),
+        });
+        split
     }
 
     /// One frame of the mount: the texts of `scene` it draws at `transform`.
@@ -202,6 +247,44 @@ impl GlyphMount {
             antialias,
         }
     }
+}
+
+/// How `text` is drawn on the mount: its [`text_route`], except that a text
+/// the meshes cannot draw right stays on the canvas. `layout` is filled in
+/// from `layouts` when the route needs it.
+fn route(
+    text: &TextItem,
+    options: SceneDrawOptions,
+    layout: &mut Option<TextLayout>,
+    layouts: &mut GlyphLayouts,
+) -> TextRoute {
+    let route = text_route(text, options);
+    if route != TextRoute::GlyphMesh {
+        return route;
+    }
+    match layout.get_or_insert_with(|| layouts.layout(text)) {
+        TextLayout::Meshes(_) => route,
+        TextLayout::Canvas => TextRoute::CanvasOutline,
+    }
+}
+
+/// The texts of `scene` routed to the glyph primitive, in scene order.
+fn mesh_texts(
+    scene: &Scene,
+    routes: &[TextRoute],
+    layouts: &[Option<TextLayout>],
+) -> Arc<[MeshText]> {
+    scene
+        .texts
+        .iter()
+        .zip(routes.iter().zip(layouts))
+        .filter_map(|(text, (route, layout))| match (route, layout) {
+            (TextRoute::GlyphMesh, Some(TextLayout::Meshes(glyphs))) => {
+                Some(MeshText::new(text, Arc::clone(glyphs)))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// [`GlyphPipeline`] as iced stores it, one per [`GlyphMount`].
@@ -229,18 +312,18 @@ pub(crate) struct GlyphPrimitive {
 
 impl GlyphPrimitive {
     /// The frame in physical pixels: `bounds` is logical, `dpi` the target's.
-    fn frame(&self, _bounds: &Rectangle, _dpi: f32, target_px: [u32; 2]) -> GlyphFrame {
+    fn frame(&self, bounds: &Rectangle, dpi: f32, target_px: [u32; 2]) -> GlyphFrame {
         GlyphFrame {
             bounds: PixelRect {
-                x: 0.0,
-                y: 0.0,
-                width: 0.0,
-                height: 0.0,
+                x: bounds.x * dpi,
+                y: bounds.y * dpi,
+                width: bounds.width * dpi,
+                height: bounds.height * dpi,
             },
             target_px,
-            offset_px: self.offset_px,
-            scale_px_per_mm: self.scale_px_per_mm,
-            size: self.size,
+            offset_px: self.offset_px.map(|v| v * dpi),
+            scale_px_per_mm: self.scale_px_per_mm * dpi,
+            size: TextSizePolicy::new(self.size.min_px * dpi, self.size.max_px * dpi),
             antialias: self.antialias,
         }
     }
