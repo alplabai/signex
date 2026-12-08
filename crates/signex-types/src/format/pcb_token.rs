@@ -281,8 +281,22 @@ fn needs_1_20(board: &PcbBoard) -> bool {
 /// token, byte for byte.
 pub const SNXPCB_FORMAT_V1_21: &str = "snxpcb/1.21";
 
+/// Written while the board angle step is on
+/// ([`crate::pcb_options::AngleStep`], `[board_options] angle_step`, #3672;
+/// DECISIONS 2026-12-08). A build that knows only 1.21 would drop the step
+/// on save, so it opens the board read-only. A board with the step Off
+/// keeps its token, byte for byte. Code and tests name the token only
+/// through this constant, so a renumber is this line and the docs.
+pub const SNXPCB_FORMAT_V1_22: &str = "snxpcb/1.22";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_22`] carries.
+fn needs_1_22(board: &PcbBoard) -> bool {
+    board.options.angle_step.is_on()
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a removed via or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
+/// first: a board angle step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
+/// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
 /// pour clearance on the board needs [`SNXPCB_FORMAT_V1_19`]; a
 /// counter-clockwise pattern sweep needs [`SNXPCB_FORMAT_V1_18`]; a
@@ -315,7 +329,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if crate::pcb_pad_rings::board_has_removed_rings(board) {
+    if needs_1_22(board) {
+        SNXPCB_FORMAT_V1_22
+    } else if crate::pcb_pad_rings::board_has_removed_rings(board) {
         SNXPCB_FORMAT_V1_21
     } else if needs_1_20(board) {
         SNXPCB_FORMAT_V1_20
@@ -361,7 +377,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_21,
+    current: SNXPCB_FORMAT_V1_22,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -385,6 +401,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_19,
         SNXPCB_FORMAT_V1_20,
         SNXPCB_FORMAT_V1_21,
+        SNXPCB_FORMAT_V1_22,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

@@ -17,13 +17,14 @@ use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{Localized, ids, t};
 use signex_types::measure::length_field_text;
-use signex_types::pcb_options::BoardGrid;
+use signex_types::pcb_options::{AngleStep, BoardGrid};
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
 use uuid::Uuid;
 
 use super::chrome::{Form, Head, Shown};
 use super::drawing::{SNAP_STEP, VISIBLE_GRID, grid_field};
 use super::info::shown_unit;
+use super::fields::Choice;
 use super::{BoardField, GridCard, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP, cards, fields};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, TypeScale, ti};
@@ -56,6 +57,7 @@ pub(super) fn section<'a>(
 
     let fast = form.t(ids::PCB_BOARD_GRID_FAST);
     rows.push(form.row(&[&fast], form.field(&fast, fast_grids(form, board))));
+    rows.extend(angle_step_rows(form, board));
 
     let add = form.t(ids::PCB_BOARD_GRID_ADD);
     let press = (!board.read_only)
@@ -441,6 +443,42 @@ fn fast_grids<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         chips = chips.push(form.chip(label, in_use, press, why));
     }
     Element::from(chips)
+}
+
+/// Angle step (#3672): a dropdown of the presets, and under it, while a
+/// step is on, the hint saying what it does.
+fn angle_step_rows<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Shown<'a>> {
+    let label = form.t(ids::PCB_BOARD_ANGLE_STEP);
+    let steps = AngleStep::ALL
+        .into_iter()
+        .map(|value| Choice {
+            value,
+            label: angle_step_label(form, value),
+        })
+        .collect();
+    let current = board.options.angle_step;
+    let pick = fields::dropdown(
+        steps,
+        Some(current),
+        label.clone(),
+        PcbBoardMsg::AngleStepPicked,
+    );
+    let mut rows = vec![form.row(&[&label], form.field(&label, pick))];
+    if current.is_on() {
+        let hint = form.t(ids::PCB_BOARD_ANGLE_STEP_HINT);
+        rows.push(form.row(&[&label, &hint], form.caption(hint.clone())));
+    }
+    rows
+}
+
+/// A preset as the dropdown names it: Off, or its degrees.
+fn angle_step_label(form: &Form<'_>, step: AngleStep) -> String {
+    match step.whole_degrees() {
+        None => form.t(ids::PCB_BOARD_ANGLE_STEP_OFF).into_string(),
+        Some(degrees) => {
+            t!(form.i18n, ids::PCB_BOARD_ANGLE_STEP_DEGREES, "degrees" => degrees).into_string()
+        }
+    }
 }
 
 #[cfg(test)]

@@ -87,6 +87,85 @@ pub struct BoardOptions {
     /// `[board_options.mask_expansion]` (`snxpcb/1.17`) when not none.
     #[serde(default, skip_serializing_if = "MaskExpansionRule::is_default")]
     pub mask_expansion: MaskExpansionRule,
+    /// The step a typed footprint rotation rounds to (#3672). Saved as
+    /// `[board_options] angle_step` (`snxpcb/1.22`) when not Off.
+    #[serde(default, skip_serializing_if = "AngleStep::is_off")]
+    pub angle_step: AngleStep,
+}
+
+/// The board angle step (#3672): a typed footprint rotation, and
+/// `set_footprint_rotation snap=true`, land on a multiple of it. Every step
+/// divides 90, so the quarter turns stay on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AngleStep {
+    #[default]
+    Off,
+    Deg1,
+    Deg5,
+    Deg15,
+    Deg30,
+    Deg45,
+    Deg90,
+}
+
+impl AngleStep {
+    pub const ALL: [AngleStep; 7] = [
+        AngleStep::Off,
+        AngleStep::Deg1,
+        AngleStep::Deg5,
+        AngleStep::Deg15,
+        AngleStep::Deg30,
+        AngleStep::Deg45,
+        AngleStep::Deg90,
+    ];
+
+    /// The step in whole degrees; `None` when Off.
+    pub const fn whole_degrees(self) -> Option<u32> {
+        match self {
+            AngleStep::Off => None,
+            AngleStep::Deg1 => Some(1),
+            AngleStep::Deg5 => Some(5),
+            AngleStep::Deg15 => Some(15),
+            AngleStep::Deg30 => Some(30),
+            AngleStep::Deg45 => Some(45),
+            AngleStep::Deg90 => Some(90),
+        }
+    }
+
+    /// The step in degrees; `None` when Off.
+    pub fn degrees(self) -> Option<f64> {
+        self.whole_degrees().map(f64::from)
+    }
+
+    /// The step of `degrees` whole degrees; `None` for one not offered
+    /// (Off has none).
+    pub fn from_whole_degrees(degrees: u32) -> Option<AngleStep> {
+        Self::ALL
+            .into_iter()
+            .find(|step| step.whole_degrees() == Some(degrees))
+    }
+
+    pub fn is_off(&self) -> bool {
+        *self == AngleStep::Off
+    }
+
+    pub fn is_on(&self) -> bool {
+        !self.is_off()
+    }
+
+    /// `degrees` as a stored rotation, in `[0, 360)`, on this step: taken
+    /// into one turn first, then rounded to the nearest multiple, a tie
+    /// going to the larger angle (`f64::round`, half away from zero), and
+    /// 360 kept as 0. Off keeps the angle exact.
+    pub fn snap(self, degrees: f64) -> f64 {
+        // `+ 0.0` turns a -0.0 remainder into 0.0.
+        let turn = degrees.rem_euclid(360.0) + 0.0;
+        match self.degrees() {
+            None => turn,
+            Some(step) => ((turn / step).round() * step).rem_euclid(360.0) + 0.0,
+        }
+    }
 }
 
 /// A colour the user gave one board layer: the canvas, the layer tabs and

@@ -58,6 +58,15 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
   (`BoardCommand::AddItems`) with the next designator of its prefix on the
   board, and the part stays on the cursor for the next copy. Esc, a
   right-click, a tab switch or a newer pick ends it.
+- **Rotation.** A placed footprint's Rotation row in the Component view
+  takes any angle and stores it in 0..360. While the board's Angle step is
+  on (Board Properties ▸ Grid Manager, Off, 1°, 5°, 15°, 30°, 45° or 90°,
+  #3672), a typed angle lands on the nearest multiple of it, a tie going to
+  the larger angle (37° on a 15° step is 30°, 359° is 0°); with the step
+  Off it is exact. `set_footprint_rotation` rounds the same way only with
+  `snap=true`. Space / Shift+Space, the Active Bar's Rotate and the part on
+  the cursor stay quarter turns, which every step divides. See
+  `docs/PCB_BOARD_OPTIONS.md`, "Which grid snaps what".
 - **Schematic link.** The placed footprint has no schematic part
   (`Footprint::schematic_link` is none) and keeps its library link
   (`library_ref`). The next Update PCB lists it as kept unlinked

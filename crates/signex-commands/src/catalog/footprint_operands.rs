@@ -20,12 +20,15 @@ pub const FOOTPRINT_POSITION: &[Operand] = &[
 ];
 /// `set_footprint_rotation`: each named footprint turned to `degrees`
 /// about its own origin, any angle in degrees within ±360 (#3027).
+/// `snap=true` rounds it to the board angle step (#3672); left out, or
+/// with the step Off, the angle is exact.
 pub const FOOTPRINT_ROTATION: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("id", OperandKind::Text),
     optional("designator", OperandKind::Text),
     optional("ids", OperandKind::Targets),
     required("degrees", OperandKind::Turn),
+    optional("snap", OperandKind::Bool),
 ];
 /// `set_footprint_side`: each named footprint on `side`, `top` or `bottom`.
 pub const FOOTPRINT_SIDE: &[Operand] = &[

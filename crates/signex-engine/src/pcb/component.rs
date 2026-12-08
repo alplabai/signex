@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use signex_types::numeric::parse_finite_f64;
 use signex_types::pcb::{Footprint, PcbBoard, Point};
 use signex_types::pcb_layer::BoardSide;
+use signex_types::pcb_options::AngleStep;
 use signex_types::property::PcbProperty;
 use uuid::Uuid;
 
@@ -74,19 +75,46 @@ pub fn parse_location(field: LocationField, text: &str) -> Result<f64, Component
     parse_finite_f64(number).map_err(|_| ComponentRefusal::NotANumber(text.to_string()))
 }
 
+/// Whether a Rotation lands on the board angle step (#3672).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RotationSnap {
+    /// The angle as given.
+    Exact,
+    /// The nearest multiple of the board's `angle_step`
+    /// ([`signex_types::pcb_options::AngleStep::snap`]); exact while the
+    /// step is Off.
+    BoardStep,
+}
+
 /// Set `field` of every footprint in `ids` to `value`. X or Y moves each
 /// footprint's origin to that coordinate and keeps the other; a rotation is
-/// stored in `[0, 360)`.
+/// stored in `[0, 360)`, exact.
 pub fn location_commands(
     board: &PcbBoard,
     ids: &BTreeSet<Uuid>,
     field: LocationField,
     value: f64,
 ) -> Result<Vec<BoardCommand>, ComponentRefusal> {
+    location_commands_snapped(board, ids, field, value, RotationSnap::Exact)
+}
+
+/// [`location_commands`] with a Rotation landing as `snap` says: the one
+/// place a typed or scripted footprint angle meets the board angle step.
+pub fn location_commands_snapped(
+    board: &PcbBoard,
+    ids: &BTreeSet<Uuid>,
+    field: LocationField,
+    value: f64,
+    snap: RotationSnap,
+) -> Result<Vec<BoardCommand>, ComponentRefusal> {
     if !value.is_finite() {
         return Err(ComponentRefusal::NotANumber(value.to_string()));
     }
     let footprints = placement::editable_footprints(board, ids)?;
+    let step = match snap {
+        RotationSnap::Exact => AngleStep::Off,
+        RotationSnap::BoardStep => board.options.angle_step,
+    };
     let commands = footprints
         .into_iter()
         .filter_map(|fp| {
@@ -102,8 +130,7 @@ pub fn location_commands(
                     to: Point::new(at.x, value),
                 }),
                 LocationField::Rotation => {
-                    // `+ 0.0` turns a -0.0 remainder into 0.0.
-                    let degrees = value.rem_euclid(360.0) + 0.0;
+                    let degrees = step.snap(value);
                     (fp.rotation != degrees).then_some(BoardCommand::Rotate { footprint, degrees })
                 }
             }

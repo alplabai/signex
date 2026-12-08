@@ -2,8 +2,8 @@
 //! extra snap grids, the sheet, the polygon naming scheme, the
 //! designator display, the board origin (#2384), the panel (#2410,
 //! `board_panel`), the layer colours (2026-11-18), the length-matching
-//! groups (#2797, `length_groups`), the teardrop rule (`board_teardrops`)
-//! and the layout plan (#2942, `board_layout_plan`).
+//! groups (#2797, `length_groups`), the teardrop rule (`board_teardrops`),
+//! the layout plan (#2942, `board_layout_plan`) and the angle step (#3672).
 //!
 //! Written only when the options differ from the default, so a board
 //! without any re-saves byte-identical and a file from before the section
@@ -19,8 +19,8 @@ use super::FormatError;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::{PcbBoard, Point};
 use crate::pcb_options::{
-    BoardGrid, BoardGuide, BoardOptions, BoardOrigin, BoardSheet, DesignatorDisplay, DrcWaiver,
-    GuideKind, LayerColor, PolygonNaming,
+    AngleStep, BoardGrid, BoardGuide, BoardOptions, BoardOrigin, BoardSheet, DesignatorDisplay,
+    DrcWaiver, GuideKind, LayerColor, PolygonNaming,
 };
 use crate::theme::Color;
 
@@ -37,6 +37,10 @@ pub(in crate::format) struct BoardOptionsRaw {
     polygon_naming: PolygonNaming,
     #[serde(default)]
     designator_display: DesignatorDisplay,
+    /// The angle step in whole degrees (#3672, only in `snxpcb/1.22`),
+    /// absent while Off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    angle_step: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sheet: Option<SheetRaw>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -195,6 +199,21 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
         teardrops: super::board_teardrops::read(raw.teardrops)?,
         layout_plan: super::board_layout_plan::read(raw.layout_plan)?,
         mask_expansion: super::board_mask_expansion::read(raw.mask_expansion)?,
+        angle_step: angle_step(raw.angle_step)?,
+    })
+}
+
+/// The angle step of `degrees`; Off when absent. A value this build does
+/// not offer (0 included: Off is written as no key) refuses the file.
+fn angle_step(degrees: Option<u32>) -> Result<AngleStep, FormatError> {
+    let Some(degrees) = degrees else {
+        return Ok(AngleStep::Off);
+    };
+    AngleStep::from_whole_degrees(degrees).ok_or_else(|| FormatError::TsvFieldParse {
+        block: "board_options".to_string(),
+        row: 0,
+        field: "angle_step".to_string(),
+        message: format!("{degrees} is not an angle step (1, 5, 15, 30, 45 or 90)"),
     })
 }
 
@@ -287,6 +306,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         board_options: BoardOptionsRaw {
             polygon_naming: options.polygon_naming,
             designator_display: options.designator_display,
+            angle_step: options.angle_step.whole_degrees(),
             sheet,
             guides,
             grids,
