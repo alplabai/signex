@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, net_label_name};
 
 /// One sheet of a [`SheetGraph`], by its folded key.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,7 +66,7 @@ pub fn carries_reaching_name(sheet: &SchematicSheet) -> bool {
         || sheet
             .symbols
             .iter()
-            .any(|s| s.is_power && !s.value.is_empty())
+            .any(|s| s.is_power && net_label_name(&s.value).is_some())
 }
 
 /// The walk down a file's child references.

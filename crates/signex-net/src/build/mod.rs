@@ -451,8 +451,10 @@ impl SheetConnectivity {
                 }
             }
         }
-        let ports: Vec<(Point, &'a str)> =
-            ports.into_iter().filter(|(_, v)| net_label_name(v).is_some()).collect();
+        let ports: Vec<(Point, &'a str)> = ports
+            .into_iter()
+            .filter(|(_, v)| net_label_name(v).is_some())
+            .collect();
         let conflicted = touching_port_conflicts(&ports, segments, junctions, &label_points);
         for (pos, value) in ports {
             let key = pt_key(&pos);

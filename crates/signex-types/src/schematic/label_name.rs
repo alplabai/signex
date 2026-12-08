@@ -3,8 +3,11 @@
 /// The net name `text` gives, or `None` when it is empty or only whitespace:
 /// such a label names no net and joins nothing (#3676). A non-blank name is
 /// returned unchanged, padding included, so `" VCC "` and `"VCC"` stay two
-/// names. Connectivity (`signex-net`) and the ERC `unnamed_label` check both
-/// decide with this one predicate.
+/// names. The one predicate for: `signex-net` joins and net names, the wire
+/// and placement intent check, and the ERC rules NetMultipleNames,
+/// MissingPowerFlag, PowerPortShort, NetLabelConflict,
+/// SheetPinDirectionConflict, PinsTouchNotConnected and the net summary. The
+/// ERC blank-label check (#3665) will use it too.
 pub fn net_label_name(text: &str) -> Option<&str> {
     (!text.trim().is_empty()).then_some(text)
 }

@@ -40,15 +40,17 @@ pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let (mut conn, _) =
         crate::context::merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
     let port_symbols = || {
-        ctx.symbols
-            .iter()
-            .filter(|s| {
-                s.is_power && net_label_name(&s.value).is_some() && !is_power_flag(&s.lib_id)
-            })
+        ctx.symbols.iter().filter(|s| {
+            s.is_power && net_label_name(&s.value).is_some() && !is_power_flag(&s.lib_id)
+        })
     };
 
     let mut by_root: HashMap<(i64, i64), Vec<NameSource>> = HashMap::new();
-    for l in ctx.labels.iter().filter(|l| net_label_name(&l.text).is_some()) {
+    for l in ctx
+        .labels
+        .iter()
+        .filter(|l| net_label_name(&l.text).is_some())
+    {
         by_root
             .entry(conn.root_of(&l.position))
             .or_default()
