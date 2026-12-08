@@ -159,17 +159,19 @@ fn layout_answer(data: &ProjectData) -> Value {
 
 impl Signex {
     /// `get_schematic_layout_rules` and `list_modules`, `document` naming
-    /// the project.
+    /// the project; the refusal is a catalog message.
     pub(crate) fn schematic_layout_query(
         &mut self,
         id: &str,
         args: &CommandArgs,
-    ) -> Result<Value, String> {
-        let project = self.rules_project_named(args)?;
+    ) -> Result<Value, Translatable> {
+        let read_refused =
+            |why: String| Translatable::new(ids::LAYOUT_READ_REFUSED).arg("why", why);
+        let project = self.rules_project_named(args).map_err(read_refused)?;
         let data = &self
             .document_state
             .project_by_id(project)
-            .ok_or("the project is no longer open")?
+            .ok_or_else(|| read_refused("the project is no longer open".to_string()))?
             .data;
         if id != "list_modules" {
             return Ok(layout_answer(data));
