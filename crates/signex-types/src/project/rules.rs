@@ -310,3 +310,6 @@ fn canonical_sha256(value: &impl Serialize) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod layout_hash_tests;

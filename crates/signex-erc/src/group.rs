@@ -117,6 +117,45 @@ mod tests {
         }
     }
 
+    /// #3666: the six layout policy rules, and only they, are listed last
+    /// under their own group.
+    #[test]
+    fn the_layout_policy_group_holds_the_six_policy_rules() {
+        assert_eq!(RuleGroup::ALL.last(), Some(&RuleGroup::LayoutPolicy));
+        let held: Vec<RuleKind> = RuleGroup::LayoutPolicy.rules().collect();
+        assert_eq!(
+            held,
+            [
+                RuleKind::NetPolicyDirect,
+                RuleKind::NetPolicyLabel,
+                RuleKind::NetPolicyPower,
+                RuleKind::NetPolicyPort,
+                RuleKind::SheetMinSpacing,
+                RuleKind::SheetKeepout,
+            ]
+        );
+        let keys = [
+            "net_policy_direct",
+            "net_policy_label",
+            "net_policy_power",
+            "net_policy_port",
+            "sheet_min_spacing",
+            "sheet_keepout",
+        ];
+        for (rule, key) in held.into_iter().zip(keys) {
+            assert_eq!(
+                rule.default_severity(),
+                crate::Severity::Warning,
+                "{rule:?}"
+            );
+            assert_eq!(rule.key(), key);
+            assert_eq!(
+                crate::RuleId::builtin(rule).as_str(),
+                format!("builtin::{key}")
+            );
+        }
+    }
+
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();

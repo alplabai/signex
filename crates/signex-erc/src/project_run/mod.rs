@@ -23,6 +23,8 @@ mod passes;
 #[cfg(test)]
 mod net_names_tests;
 #[cfg(test)]
+mod policy_tests;
+#[cfg(test)]
 mod tests;
 
 /// Findings by the file path of the sheet they are filed under.

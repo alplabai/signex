@@ -189,3 +189,6 @@ mod router_tests;
 
 #[cfg(test)]
 mod min_slot_tests;
+
+#[cfg(test)]
+mod layout_tests;

@@ -56,6 +56,9 @@ pub(super) enum Fixture {
     /// project's frame template and one on a built-in (the ERC parity tests
     /// only).
     ErcLayout,
+    /// One finding of each layout policy rule (#3666) on a top sheet and the
+    /// child it places (the ERC parity tests only).
+    ErcPolicy,
     /// Parts placed from a library the project declares (the BOM's library
     /// columns, `library.rs`).
     BomLib,
@@ -92,6 +95,7 @@ impl Fixture {
             Self::ErcError => "erc_error",
             Self::ErcImage => "erc_image",
             Self::ErcLayout => "erc_layout",
+            Self::ErcPolicy => "erc_policy",
             Self::BomLib => "bom_lib",
             Self::Board | Self::BoardCrowded => "board",
         }
@@ -158,6 +162,14 @@ impl Fixture {
                     fixture_file!("erc_layout/templates/frames/acme_a4.snxsht"),
                 ),
             ],
+            Self::ErcPolicy => vec![
+                (
+                    "erc_policy.snxprj",
+                    fixture_file!("erc_policy/erc_policy.snxprj"),
+                ),
+                ("top.snxsch", fixture_file!("erc_policy/top.snxsch")),
+                ("child.snxsch", fixture_file!("erc_policy/child.snxsch")),
+            ],
             Self::BomLib => vec![
                 ("bom_lib.snxprj", fixture_file!("bom_lib/bom_lib.snxprj")),
                 ("main.snxsch", fixture_file!("bom_lib/main.snxsch")),
@@ -199,6 +211,7 @@ impl Fixture {
             | Self::ErcError
             | Self::ErcImage
             | Self::ErcLayout
+            | Self::ErcPolicy
             | Self::BomLib
             | Self::JobImage
             | Self::JobImageMissing
