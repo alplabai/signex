@@ -1030,4 +1030,6 @@ fn a_padded_mount_keeps_the_gpu_label_on_the_cpu_text() {
 }
 
 #[cfg(test)]
+mod glyphs;
+#[cfg(test)]
 mod order;

@@ -20,6 +20,12 @@ impl<'a> SchematicStaticTextLayer<'a> {
     pub(crate) fn new(slot: &'a CanvasSlot, prefs: CanvasViewPrefs<'a>) -> Self {
         Self(SchematicCanvas::new(slot, prefs).gpu_overlay())
     }
+
+    /// The layer above the glyph meshes (#3590): only what they do not draw.
+    pub(crate) fn above_glyph_meshes(mut self) -> Self {
+        self.0.glyph_meshes = signex_gfx::primitive::text::GlyphMeshDrawer::Gpu;
+        self
+    }
 }
 
 impl widget::Meta for SchematicStaticTextLayer<'_> {}

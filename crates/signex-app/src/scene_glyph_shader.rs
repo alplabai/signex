@@ -162,11 +162,7 @@ impl GlyphMount {
         generation: Option<u64>,
         options: SceneDrawOptions,
     ) -> Arc<TextSplit> {
-        let fonts = iced::advanced::graphics::text::font_system()
-            .read()
-            .expect("iced font system poisoned")
-            .version();
-        self.split_with(fonts, scene, generation, options)
+        self.split_with(font_version(), scene, generation, options)
     }
 
     fn split_with(
@@ -226,6 +222,19 @@ impl GlyphMount {
         split
     }
 
+    /// Whether no layer has asked it anything yet.
+    #[cfg(test)]
+    pub(crate) fn is_unused(&self) -> bool {
+        self.decision.is_none()
+    }
+
+    /// Pretend that only the canvas draws `text` right, until a font loads.
+    #[cfg(test)]
+    pub(crate) fn pin_to_canvas(&mut self, text: &TextItem) {
+        self.layouts.use_fonts(font_version());
+        self.layouts.pin(text, TextLayout::Canvas);
+    }
+
     /// One frame of the mount: the texts of `scene` it draws at `transform`.
     /// The canvas layer must be drawn for the same scene and transform.
     pub(crate) fn primitive(
@@ -247,6 +256,14 @@ impl GlyphMount {
             antialias,
         }
     }
+}
+
+/// Which fonts are loaded.
+fn font_version() -> Version {
+    iced::advanced::graphics::text::font_system()
+        .read()
+        .expect("iced font system poisoned")
+        .version()
 }
 
 /// How `text` is drawn on the mount: its [`text_route`], except that a text
@@ -311,6 +328,12 @@ pub(crate) struct GlyphPrimitive {
 }
 
 impl GlyphPrimitive {
+    /// How many texts it draws.
+    #[cfg(test)]
+    pub(crate) fn text_count(&self) -> usize {
+        self.meshes.len()
+    }
+
     /// The frame in physical pixels: `bounds` is logical, `dpi` the target's.
     fn frame(&self, bounds: &Rectangle, dpi: f32, target_px: [u32; 2]) -> GlyphFrame {
         GlyphFrame {

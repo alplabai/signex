@@ -7,11 +7,13 @@ use std::sync::Arc;
 
 use iced::widget::{shader, stack};
 use iced::{Element, Length, Widget as _};
+use signex_gfx::primitive::text::GlyphMeshDrawer;
 use signex_gfx::scene::Scene;
 
 use super::gpu_drag::SchematicDragShaderProgram;
 use super::gpu_text_layer::SchematicStaticTextLayer;
 use super::*;
+use crate::scene_glyph_shader::{GlyphPrimitive, TextSplit};
 use crate::scene_shader::{ScenePrimitive, SchematicSurface};
 
 /// What a [`SchematicCanvas`] draws for the sheet content.
@@ -30,6 +32,21 @@ pub(crate) fn view<'a>(
     slot: &'a CanvasSlot,
     prefs: CanvasViewPrefs<'a>,
     marks: Option<crate::canvas_marks::MarkLayer>,
+) -> Element<'a, Message> {
+    let glyph_meshes = if crate::feature_flags::SCHEMATIC_GPU_GLYPHS_ENABLED {
+        GlyphMeshDrawer::Gpu
+    } else {
+        GlyphMeshDrawer::Canvas
+    };
+    view_with(slot, prefs, marks, glyph_meshes)
+}
+
+/// [`view`], with who draws the rotated texts of what is not moving.
+pub(super) fn view_with<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+    marks: Option<crate::canvas_marks::MarkLayer>,
+    _glyph_meshes: GlyphMeshDrawer,
 ) -> Element<'a, Message> {
     stack![
         canvas(SchematicBackdrop::new(slot, prefs))
@@ -78,7 +95,7 @@ impl SchematicCanvas<'_> {
     /// overlay's rotated-text pass reads the same scene.
     ///
     /// [`ContentSceneCache`]: crate::schematic_runtime::ContentSceneCache
-    fn gpu_scene(&self, bounds: Rectangle) -> (Arc<Scene>, Option<u64>) {
+    pub(super) fn gpu_scene(&self, bounds: Rectangle) -> (Arc<Scene>, Option<u64>) {
         let Some(snapshot) = self.active_snapshot() else {
             return (empty_scene(), None);
         };
@@ -104,6 +121,29 @@ impl SchematicCanvas<'_> {
             Some(scene) => (scene, cache.generation()),
             None => (empty_scene(), None),
         }
+    }
+
+    /// The rotated texts of [`Self::gpu_scene`] as glyph meshes (#3590).
+    pub(super) fn glyph_primitive(&self, bounds: Rectangle) -> GlyphPrimitive {
+        let (scene, generation) = self.gpu_scene(bounds);
+        self.glyph_mount.borrow_mut().primitive(
+            &scene,
+            generation,
+            &self.screen_transform(),
+            self.prefs.antialiasing,
+        )
+    }
+
+    /// Which texts of `scene` this text layer leaves to the glyph meshes;
+    /// `None` where none are mounted. The same decision as
+    /// [`Self::glyph_primitive`]'s for the same scene and view.
+    pub(super) fn text_split(
+        &self,
+        _scene: &Scene,
+        _generation: Option<u64>,
+        _transform: &crate::schematic_runtime::ScreenTransform,
+    ) -> Option<Arc<TextSplit>> {
+        None
     }
 }
 
