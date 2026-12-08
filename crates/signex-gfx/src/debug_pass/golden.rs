@@ -3,7 +3,9 @@
 //! [`GOLDEN_SIZE_PX`] square target; text shapes with only the faces the
 //! caller supplies, never system fonts.
 
+use super::glyph::{letter_outline, letters_frame, stage_rotated_letters};
 use super::*;
+use crate::pipeline::glyph::GlyphPipeline;
 
 /// Edge length of the square golden target. `128 * 4` bytes is a multiple of
 /// `wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`, so readback rows need no padding.
@@ -16,6 +18,10 @@ pub enum GoldenScene {
     Polygon,
     Text,
     Grid,
+    /// Rotated letters from glyph meshes, single-sample.
+    Glyph,
+    /// The same, antialiased.
+    GlyphMsaa,
 }
 
 /// One readback: tightly packed RGBA8 rows plus the adapter that drew them.
@@ -77,6 +83,7 @@ pub async fn render_golden_scene(
     let mut polygon = PolygonPipeline::new(&device, format, layout);
     let grid = GridPipeline::new(&device, format, layout);
     let mut text = GlyphonTextPipeline::new(&device, &queue, format);
+    let mut glyphs = GlyphPipeline::<char>::new(&device, format);
 
     match scene {
         GoldenScene::LineCircle => {
@@ -110,6 +117,14 @@ pub async fn render_golden_scene(
             .map_err(|err| format!("failed to prepare text: {err}"))?;
         }
         GoldenScene::Grid => {}
+        GoldenScene::Glyph | GoldenScene::GlyphMsaa => {
+            let font = fonts.first().ok_or("the glyph scenes need a font")?;
+            let outline = letter_outline(font)?;
+            let frame = letters_frame(size, scale, scene == GoldenScene::GlyphMsaa);
+            glyphs.prepare(&device, &queue, &frame, 1, |stage| {
+                stage_rotated_letters(stage, &outline);
+            });
+        }
     }
 
     let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -130,6 +145,7 @@ pub async fn render_golden_scene(
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("signex_gfx_golden_encoder"),
     });
+    let mut drawn = true;
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("signex_gfx_golden_render_pass"),
@@ -159,7 +175,11 @@ pub async fn render_golden_scene(
             GoldenScene::Text => text
                 .draw(&mut pass)
                 .map_err(|err| format!("failed to draw text: {err}"))?,
+            GoldenScene::Glyph | GoldenScene::GlyphMsaa => drawn = glyphs.draw(&mut pass),
         }
+    }
+    if !drawn {
+        glyphs.render(&mut encoder, &view, [0, 0, size, size]);
     }
 
     let bytes_per_row = size * 4;

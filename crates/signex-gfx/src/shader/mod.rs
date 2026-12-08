@@ -10,3 +10,5 @@ pub const ARC_WGSL: &str = include_str!("arc.wgsl");
 pub const POLYGON_WGSL: &str = include_str!("polygon.wgsl");
 pub const GRID_WGSL: &str = include_str!("grid.wgsl");
 pub const MESH_WGSL: &str = include_str!("mesh.wgsl");
+pub const GLYPH_WGSL: &str = include_str!("glyph.wgsl");
+pub const MSAA_COMPOSITE_WGSL: &str = include_str!("msaa_composite.wgsl");

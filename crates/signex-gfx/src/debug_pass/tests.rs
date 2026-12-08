@@ -1,4 +1,6 @@
 //! Tests for GPU smoke passes.
+mod glyph;
+
 use super::composite::run_grid_overlay_text_composite_smoke_pass_with;
 use super::{
     ARC_READBACK_PX, ARC_READBACK_SCALE, CompositeStage, POLYGON_SQUARE_PX, POLYGON_SQUARE_SCALE,
