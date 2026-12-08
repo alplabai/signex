@@ -29,12 +29,13 @@
 //! 1. the write queue (this module): held only while waiting for 2;
 //! 2. the library write lock (this module): reload, edit, write, commit;
 //! 3. the adapter's `git_lock` (in-process commit mutex);
-//! 4. the repository commit lock (`commit_lock`): held for one commit only
+//! 4. the commit queue (`commit_lock`): held only while waiting for 5;
+//! 5. the repository commit lock (`commit_lock`): held for one commit only
 //!    and the last lock taken, so nothing waits on anything while it is held.
 //!
 //! The commit paths that hold no write lock (`commit_external_change`, the
 //! project adapter) start at 3, which is why nothing can wait on 2 while
-//! holding 3 or 4. `tests/integration/local_git_lock_order.rs` pins this.
+//! holding 3, 4 or 5. `tests/integration/local_git_lock_order.rs` pins this.
 //!
 //! # Fairness
 //!
@@ -46,7 +47,9 @@
 //! takes the write queue, then waits for the write lock, then lets the queue
 //! go. A holder that comes back for another turn waits behind the writer
 //! already queued, so each writer waits for one holder, not for a streak.
-//! The repository commit lock (`commit_lock`) queues the same way (#3671).
+//! The queue is itself a polled lock, so this order holds between two
+//! writers only; a third still races for the queue. The repository commit
+//! lock (`commit_lock`) queues the same way, through `take_fair` (#3671).
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
@@ -190,23 +193,8 @@ pub fn enclosing_library_file(path: &Path) -> Option<PathBuf> {
 
 fn acquire(file_path: &Path, warned: &AtomicBool) -> Result<Option<WriteLock>, LibraryError> {
     let path = write_lock_path(file_path);
-    let file = match open_lock_file(&path) {
-        Ok(file) => file,
-        Err(e) => return Ok(unlocked(file_path, &path, &e, warned)),
-    };
-    // Queue first (see the module doc, "Fairness"), and let it go as soon as
-    // the lock is ours, so the writer behind us is the next to wait.
-    let queue = match open_lock_file(&queue_path(&path)) {
-        Ok(queue) => match wait_for(&queue) {
-            Waited::Locked => Some(queue),
-            Waited::TimedOut => return Err(held_too_long(file_path, &queue_path(&path))),
-            Waited::Unsupported(_) => None,
-        },
-        Err(_) => None,
-    };
-    match wait_for(&file) {
-        Waited::Locked => {
-            drop(queue);
+    match take_fair(path.clone()) {
+        Fair::Locked(file) => {
             // A sidecar from before version control was enabled is no
             // longer the lock anyone takes.
             if path != sidecar_path(file_path) {
@@ -215,13 +203,56 @@ fn acquire(file_path: &Path, warned: &AtomicBool) -> Result<Option<WriteLock>, L
             }
             Ok(Some(WriteLock { _file: file }))
         }
-        Waited::TimedOut => Err(held_too_long(file_path, &path)),
-        Waited::Unsupported(e) => Ok(unlocked(file_path, &path, &e, warned)),
+        Fair::Unopened(e) | Fair::Unsupported(e) => Ok(unlocked(file_path, &path, &e, warned)),
+        Fair::QueueTimedOut => Err(held_too_long(file_path, &queue_path(&path))),
+        Fair::TimedOut => Err(held_too_long(file_path, &path)),
+    }
+}
+
+/// How taking a lock through its queue ended (see the module doc,
+/// "Fairness").
+pub(super) enum Fair {
+    Locked(File),
+    /// The lock file cannot be opened or created.
+    Unopened(std::io::Error),
+    /// The queue was held for the whole wait.
+    QueueTimedOut,
+    /// The lock was held for the whole wait, which began once the queue was
+    /// ours: up to twice [`WRITE_LOCK_WAIT`] in all.
+    TimedOut,
+    /// The filesystem cannot lock.
+    Unsupported(std::io::Error),
+}
+
+/// Take the exclusive lock on the file at `path` in turn: queue first, wait
+/// for the lock, and let the queue go as soon as the lock is ours, so the
+/// waiter behind us is the next to take it. Each wait is up to
+/// [`WRITE_LOCK_WAIT`]. A filesystem that cannot lock the queue skips it.
+pub(super) fn take_fair(path: PathBuf) -> Fair {
+    let file = match open_lock_file(&path) {
+        Ok(file) => file,
+        Err(e) => return Fair::Unopened(e),
+    };
+    let queue = match open_lock_file(&queue_path(&path)) {
+        Ok(queue) => match wait_for(&queue) {
+            Waited::Locked => Some(queue),
+            Waited::TimedOut => return Fair::QueueTimedOut,
+            Waited::Unsupported(_) => None,
+        },
+        Err(_) => None,
+    };
+    match wait_for(&file) {
+        Waited::Locked => {
+            drop(queue);
+            Fair::Locked(file)
+        }
+        Waited::TimedOut => Fair::TimedOut,
+        Waited::Unsupported(e) => Fair::Unsupported(e),
     }
 }
 
 /// How waiting for an advisory lock ended.
-pub(super) enum Waited {
+enum Waited {
     Locked,
     TimedOut,
     /// The filesystem cannot lock.
@@ -229,12 +260,14 @@ pub(super) enum Waited {
 }
 
 /// Take the exclusive lock on `file`, polling for up to [`WRITE_LOCK_WAIT`].
-pub(super) fn wait_for(file: &File) -> Waited {
+fn wait_for(file: &File) -> Waited {
     let deadline = Instant::now() + WRITE_LOCK_WAIT;
     loop {
         match file.try_lock() {
             Ok(()) => return Waited::Locked,
             Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                #[cfg(test)]
+                blocked_probe::record();
                 thread::sleep(RETRY_EVERY);
             }
             Err(TryLockError::WouldBlock) => return Waited::TimedOut,
@@ -272,7 +305,7 @@ fn unlocked(
     None
 }
 
-pub(super) fn open_lock_file(path: &Path) -> std::io::Result<File> {
+fn open_lock_file(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -281,4 +314,25 @@ pub(super) fn open_lock_file(path: &Path) -> std::io::Result<File> {
         .truncate(false)
         .write(true)
         .open(path)
+}
+
+/// Which named threads found a lock held and began to poll, so a test can
+/// wait for a waiter to be in line without timing it.
+#[cfg(test)]
+pub(super) mod blocked_probe {
+    use std::sync::Mutex;
+
+    static BLOCKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub(in super::super) fn record() {
+        if let Some(name) = std::thread::current().name() {
+            let mut blocked = BLOCKED.lock().unwrap_or_else(|e| e.into_inner());
+            blocked.push(name.to_owned());
+        }
+    }
+
+    pub(in super::super) fn has_blocked(name: &str) -> bool {
+        let blocked = BLOCKED.lock().unwrap_or_else(|e| e.into_inner());
+        blocked.iter().any(|n| n == name)
+    }
 }
