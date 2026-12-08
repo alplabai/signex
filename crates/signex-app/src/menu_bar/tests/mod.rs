@@ -317,6 +317,8 @@ pub(super) struct Probe {
     pub save_layout: bool,
     pub manage_layouts: bool,
     pub layout_active: Option<String>,
+    /// View ▸ Show Sheet Keepouts switches the keepout overlay (#3666).
+    pub sheet_keepouts: bool,
 }
 
 pub(super) fn probe(app: &Signex) -> Probe {
@@ -410,6 +412,7 @@ pub(super) fn probe(app: &Signex) -> Probe {
             .layouts
             .active()
             .map(|id| id.key().to_string()),
+        sheet_keepouts: app.ui_state.schematic_layout.keepouts_shown,
     }
 }
 

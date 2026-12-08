@@ -968,7 +968,8 @@ command id or a key. The panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the
 
 Show Sheet Keepouts carries a check mark while the overlay is on
 (`MenuContext::sheet_keepouts`, and `MenuInputs::with_sheet_keepouts` for the
-native bar), as Notebook Badges does.
+native bar), as Notebook Badges does, and like it is greyed with no sheet in
+view.
 
 Panel row menus (#3666): a module of the Modules panel, a class of the Net
 Classes panel and a finding of the ERC panel open a right-click menu
