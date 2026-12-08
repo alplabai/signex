@@ -248,6 +248,70 @@ fn the_old_rotation_operand_is_refused() {
     );
 }
 
+/// #3027: a `degrees` that is not a finite number within ±360 is refused
+/// at the operand, so the command never runs: the board is as it was and no
+/// undo step is made (one undo of an earlier turn lands on the original).
+#[test]
+fn a_degrees_operand_that_is_not_a_finite_angle_within_a_turn_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let original = board(&app, &path);
+    let turned = answered(headless(
+        &mut app,
+        "set_footprint_rotation",
+        &[&document, "designator=R1", "degrees=45"],
+    ));
+    assert_eq!(turned["rotation"], 45.0);
+    let after_turn = board(&app, &path);
+
+    let command = AppCommandId::new("set_footprint_rotation").unwrap();
+    for bad in ["nan", "NaN", "inf", "-inf", "abc", "370", "-370", "360.5"] {
+        let given = format!("degrees={bad}");
+        let err = CommandArgs::parse_operands(&command, &[&document, "designator=R1", &given])
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!("operand `degrees` must be degrees within ±360, got `{bad}`"),
+        );
+        assert_eq!(
+            board(&app, &path).footprints,
+            after_turn.footprints,
+            "{bad} changed the board"
+        );
+    }
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(
+        board(&app, &path).footprints,
+        original.footprints,
+        "the refusals made no undo step"
+    );
+}
+
+/// #3027: a full turn either way is taken and stored in 0..360, as the
+/// Rotation row stores it.
+#[test]
+fn a_full_turn_either_way_is_stored_as_zero() {
+    for text in ["degrees=360", "degrees=-360"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = app_with_board(dir.path());
+        let document = format!("document={}", path.display());
+        let _ = answered(headless(
+            &mut app,
+            "set_footprint_rotation",
+            &[&document, "designator=R1", "degrees=30"],
+        ));
+        let answer = answered(headless(
+            &mut app,
+            "set_footprint_rotation",
+            &[&document, "designator=R1", text],
+        ));
+        assert_eq!(answer["rotation"], 0.0, "{text}");
+        assert_eq!(footprint(&board(&app, &path), R1).rotation, 0.0, "{text}");
+    }
+}
+
 #[test]
 fn a_side_by_id_is_the_layer_row_of_the_component_view() {
     let dir = tempfile::tempdir().unwrap();

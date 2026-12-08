@@ -179,6 +179,7 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         violations,
         skipped: Vec::new(),
         skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
     }
 }
 

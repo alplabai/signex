@@ -191,6 +191,7 @@ fn symbol_msg_is_view_only(msg: &SymbolEditorMsg) -> bool {
             | S::ToggleSelectionFilter(_)
             | S::AllFiltersPicked
             | S::NoFiltersPicked
+            | S::SnapTargetToggled(_)
             | S::ShowContextMenu { .. }
             | S::CloseContextMenu
             | S::ContextMenuOpenSubmenu(_)

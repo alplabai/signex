@@ -155,6 +155,7 @@ mod tests {
             violations: Vec::new(),
             skipped: Vec::new(),
             skipped_keepouts: Vec::new(),
+            skipped_drawings: Vec::new(),
         }
     }
 

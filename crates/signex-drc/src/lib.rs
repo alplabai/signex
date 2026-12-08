@@ -11,6 +11,7 @@ pub mod bodies;
 mod check;
 mod checklist;
 mod courtyard;
+mod drawings;
 mod edge;
 mod explain;
 mod fab_floor;
@@ -43,6 +44,7 @@ use signex_types::violation::Severity;
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{run, run_with_bodies};
 pub use checklist::RuleResult;
+pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use flags::{FlaggedRule, RuleFlag};
@@ -164,6 +166,9 @@ pub struct DrcReport {
     pub skipped: Vec<Rejected>,
     /// Keepouts left unchecked because their boundary did not convert.
     pub skipped_keepouts: Vec<SkippedKeepout>,
+    /// Footprint drawings on copper left unchecked because they give no
+    /// copper (#2912); the Gerber leaves them out too.
+    pub skipped_drawings: Vec<SkippedDrawing>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -180,7 +185,10 @@ impl DrcReport {
     }
 
     pub fn is_clean(&self) -> bool {
-        self.violations.is_empty() && self.skipped.is_empty() && self.skipped_keepouts.is_empty()
+        self.violations.is_empty()
+            && self.skipped.is_empty()
+            && self.skipped_keepouts.is_empty()
+            && self.skipped_drawings.is_empty()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -205,6 +213,8 @@ mod edge_clearance_tests;
 mod explain_tests;
 #[cfg(test)]
 mod findings_tests;
+#[cfg(test)]
+mod footprint_copper_tests;
 #[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]

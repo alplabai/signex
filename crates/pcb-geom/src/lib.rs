@@ -23,6 +23,7 @@ mod end_cap;
 mod extent;
 mod fill_index;
 mod flip;
+mod footprint_copper;
 mod free;
 #[cfg(test)]
 mod free_tests;
@@ -84,6 +85,10 @@ pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
 pub use flip::flip_footprint;
+pub use footprint_copper::{
+    FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
+    footprint_copper_faults, footprint_drawn_copper, footprint_graphic, footprint_graphic_copper,
+};
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
     free_pad_shape, text_shape,

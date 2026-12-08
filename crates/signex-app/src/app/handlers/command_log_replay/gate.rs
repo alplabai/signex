@@ -31,6 +31,7 @@ fn board_item_of(item: ItemRef) -> Option<BoardItemId> {
     Some(match item {
         ItemRef::Pad { footprint, .. }
         | ItemRef::FootprintText { footprint, .. }
+        | ItemRef::FootprintGraphic { footprint, .. }
         | ItemRef::Footprint(footprint) => BoardItemId::Footprint(footprint),
         ItemRef::Track(id) => BoardItemId::Segment(id),
         ItemRef::Via(id) => BoardItemId::Via(id),

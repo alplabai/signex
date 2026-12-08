@@ -134,7 +134,7 @@ pub(crate) fn outcome_notes(written: &FabWritten, i18n: &I18n) -> Vec<(NoteSever
     let mut notes: Vec<(NoteSeverity, Localized)> = written
         .notes
         .iter()
-        .map(|n| (NoteSeverity::Warning, note_text(*n, i18n)))
+        .map(|n| (NoteSeverity::Warning, note_text(n.clone(), i18n)))
         .collect();
     notes.extend(
         written
@@ -155,7 +155,7 @@ pub(crate) fn written_message(written: &FabWritten, i18n: &I18n) -> (String, boo
         written
             .notes
             .iter()
-            .map(|n| note_text(*n, i18n).into_string()),
+            .map(|n| note_text(n.clone(), i18n).into_string()),
     );
     parts.extend(
         written
