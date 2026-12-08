@@ -11,14 +11,13 @@
 
 use signex_types::schematic::{Aabb, SelectedItem, SelectedKind};
 
-use super::layout_objects::{
-    TextKey, part_name, shared_area, text_anchor, text_item, text_object, text_subject, text_tag,
-};
+use super::layout_objects::{Owners, TextKey, shared_area, text_item, text_tag};
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
 pub(crate) fn text_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    let owners = Owners::of(ctx);
     let texts: Vec<(TextKey, &Aabb)> = ctx
         .layout
         .text_boxes
@@ -30,31 +29,31 @@ pub(crate) fn text_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
             if body_id == key.0 || shared_area(text_box, body).is_none() {
                 continue;
             }
-            let other = format!("the body of '{}'", part_name(ctx, body_id));
+            let other = format!("the body of '{}'", owners.part_name(body_id));
             let peer = sel(body_id, SelectedKind::Symbol);
-            out.push(finding(ctx, key, text_box, other, peer, "body"));
+            out.push(finding(&owners, key, text_box, other, peer, "body"));
         }
         for &(other_key, other_box) in &texts[i + 1..] {
             if other_key.0 == key.0 || shared_area(text_box, other_box).is_none() {
                 continue;
             }
-            let other = text_object(ctx, other_key);
+            let other = owners.text_object(other_key);
             let peer = text_item(other_key);
-            out.push(finding(ctx, key, text_box, other, peer, text_tag(other_key.1)));
+            out.push(finding(&owners, key, text_box, other, peer, text_tag(other_key.1)));
         }
     }
 }
 
 fn finding(
-    ctx: &ErcContext,
+    owners: &Owners,
     key: TextKey,
     text_box: &Aabb,
     other: String,
     peer: SelectedItem,
     other_tag: &str,
 ) -> Diagnostic {
-    let message = format!("{} overlaps {other}", text_subject(ctx, key));
-    let at = text_anchor(ctx, key, text_box);
+    let message = format!("{} overlaps {other}", owners.text_subject(key));
+    let at = owners.text_anchor(key, text_box);
     Diagnostic::new(RuleKind::TextOverlap, message, at)
         .with_primary(text_item(key))
         .with_peer(peer)
