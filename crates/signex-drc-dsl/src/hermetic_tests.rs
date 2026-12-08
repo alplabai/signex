@@ -1,5 +1,6 @@
 use signex_drc::BodyModels;
 use signex_erc::rule_source;
+use signex_i18n::{I18n, RenderTranslatable, ids};
 use signex_types::project::{DrcRuleSet, ProjectRules};
 
 use super::*;
@@ -47,7 +48,7 @@ fn a_project_that_stores_rules_uses_its_own_layer_alone() {
 #[test]
 fn stored_rules_win_in_the_rule_set() {
     let rules = stored(WIDTH);
-    let set = hermetic_rule_set(Some(&rules), false);
+    let set = hermetic_rule_set(Some(&rules), false, &*I18n::en_us());
     let map = &set.rule_set;
     assert_eq!(map["source"], "project");
     assert_eq!(map["rule_source"], RuleSource::Project.as_str());
@@ -58,11 +59,14 @@ fn stored_rules_win_in_the_rule_set() {
 
 #[test]
 fn no_stored_rules_run_the_built_in_defaults_and_say_so() {
-    let set = hermetic_rule_set(None, false);
+    let set = hermetic_rule_set(None, false, &*I18n::en_us());
     let map = &set.rule_set;
     assert_eq!(map["source"], "machine");
     assert_eq!(map["rule_source"], "built_in_defaults");
-    assert_eq!(map["rule_source_note"], rule_source::NO_PROFILE_NAMED_NOTE);
+    assert_eq!(
+        map["rule_source_note"],
+        rule_source::no_profile_named().render_en_us()
+    );
     assert_eq!(map["sha256"], DrcRuleSet::default().sha256_hex());
     assert!(map["profile"].is_null());
     assert!(set.warnings.is_empty());
@@ -70,15 +74,48 @@ fn no_stored_rules_run_the_built_in_defaults_and_say_so() {
 
 #[test]
 fn unreadable_stored_rules_warn_with_the_hermetic_note() {
-    let set = hermetic_rule_set(None, true);
+    let set = hermetic_rule_set(None, true, &*I18n::en_us());
     assert_eq!(
         set.warnings,
-        [rule_source::unreadable_rules_hermetic_note()]
+        [rule_source::unreadable_rules_hermetic().render_en_us()]
     );
     assert_eq!(set.rule_set["rule_source"], "built_in_defaults");
     assert_eq!(
         set.rule_set["rule_source_note"],
-        rule_source::NO_PROFILE_NAMED_NOTE
+        rule_source::no_profile_named().render_en_us()
+    );
+}
+
+/// #3681: what the rule text says reaches the run's notes as a catalog line,
+/// not as legacy English, in the words it always had.
+#[test]
+fn the_rule_text_messages_reach_the_notes_as_catalog_lines() {
+    let rules = compiled("rule a on via require drill >= 2in then error");
+    let note = &rules.notes[0];
+    assert_eq!(note.id(), Some(ids::DRC_DSL_RULE_SKIPPED), "{note:?}");
+    assert_eq!(
+        note.render_en_us(),
+        "DRC DSL (project): line 1, column 33: rule 'a': unknown unit 'in' (mm, mil, um or nm); the rule is skipped"
+    );
+}
+
+/// #3689: the hermetic rule set's notes are rendered with the renderer the
+/// caller gives, from the shared rule-source catalog lines.
+#[test]
+fn the_hermetic_notes_render_with_the_renderer_given() {
+    let pseudo = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
+    let set = hermetic_rule_set(None, true, &pseudo);
+    assert_eq!(
+        set.rule_set["rule_source_note"],
+        rule_source::no_profile_named().render(&pseudo)
+    );
+    assert_ne!(
+        set.rule_set["rule_source_note"],
+        rule_source::no_profile_named().render_en_us()
+    );
+    assert_eq!(
+        set.warnings,
+        [rule_source::unreadable_rules_hermetic().render(&pseudo)]
     );
 }
 

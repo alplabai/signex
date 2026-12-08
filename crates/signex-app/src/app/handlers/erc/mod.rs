@@ -72,6 +72,8 @@ mod net_waivers_tests;
 #[cfg(test)]
 mod rule_profile_dialog_tests;
 mod rule_profiles;
+#[cfg(test)]
+mod rule_source_note_tests;
 mod violation_waivers;
 #[cfg(test)]
 mod violation_waivers_tests;

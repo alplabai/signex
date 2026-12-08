@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_erc::{ErcConfig, RuleKind, Severity};
+use signex_i18n::{I18n, RenderTranslatable};
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRuleSet, Exporter,
 };
@@ -148,7 +149,7 @@ fn the_json_says_why_the_built_in_defaults_ran() {
     let (set, _) = rule_set_of(&clean_project());
     assert_eq!(
         set["rule_source_note"],
-        signex_erc::rule_source::NO_PROFILE_NAMED_NOTE,
+        signex_erc::rule_source::no_profile_named().render_en_us(),
         "{set}"
     );
     assert!(
@@ -176,13 +177,41 @@ fn an_unreadable_stored_rule_set_is_said_with_the_shared_text() {
 
     assert_eq!(
         stderr,
-        [signex_erc::rule_source::unreadable_rules_hermetic_note()]
+        [signex_erc::rule_source::unreadable_rules_hermetic().render_en_us()]
     );
     assert_eq!(set["rule_source"], "built_in_defaults", "{set}");
     assert_eq!(
         set["rule_source_note"],
-        signex_erc::rule_source::NO_PROFILE_NAMED_NOTE,
+        signex_erc::rule_source::no_profile_named().render_en_us(),
         "{set}"
+    );
+}
+
+/// #3689: `erc` and the hermetic DRC (the batch Validate's) say the same
+/// rule-source catalog lines in en-US, word for word.
+#[test]
+fn the_erc_and_drc_runs_say_the_same_rule_source_notes() {
+    let files = clean_project().with(
+        "/work/p/p.snxprj",
+        project_file(&["root.snxsch"], Some(json!({"schema": 99, "erc": {}}))),
+    );
+    let (erc_set, erc_notes) = rule_set_of(&files);
+    let drc = signex_drc_dsl::hermetic::hermetic_rule_set(None, true, &*I18n::en_us());
+
+    assert_eq!(
+        erc_set["rule_source_note"],
+        drc.rule_set["rule_source_note"]
+    );
+    assert_eq!(erc_notes, drc.warnings);
+    assert_eq!(
+        drc.rule_set["rule_source_note"],
+        "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
+    );
+    assert_eq!(
+        drc.warnings,
+        [
+            "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and the built-in defaults are used (no rule profile was named with --rules)."
+        ]
     );
 }
 
@@ -297,7 +326,7 @@ fn the_json_of_a_clean_project_is_what_the_report_writer_gives() {
             profile_name: None,
             sha256: defaults.sha256_hex(),
             rule_source: Some("built_in_defaults"),
-            rule_source_note: Some(signex_erc::rule_source::NO_PROFILE_NAMED_NOTE.to_string()),
+            rule_source_note: Some(signex_erc::rule_source::no_profile_named().render_en_us()),
         },
     );
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);

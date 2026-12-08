@@ -230,4 +230,6 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
 #[cfg(test)]
 mod base_rules_tests;
 #[cfg(test)]
+mod messages_tests;
+#[cfg(test)]
 mod tests;
