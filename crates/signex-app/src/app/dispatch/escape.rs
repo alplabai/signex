@@ -120,9 +120,9 @@ impl Signex {
             // the inline Component Preview tab has no Esc, so giving only
             // the detached form a dismissal is the asymmetry
             // `detached_modal_escape_message` argues against.
-            // The one exception: the part ⋯ menu a detached Properties
-            // window shows is that window's to close (#3251).
-            InputTarget::DetachedPanel => match self.part_menu_escape_in(window) {
+            // The one exception: a menu the detached panel's window paints
+            // is that window's to close (#3251, #3693).
+            InputTarget::DetachedPanel => match self.detached_panel_menu_escape(window) {
                 Some(dismiss) => self.update(dismiss),
                 None => Task::none(),
             },
@@ -321,7 +321,7 @@ impl Signex {
     }
 
     /// Esc closes an open Components panel row menu.
-    fn components_row_menu_escape(&self) -> Option<Message> {
+    pub(super) fn components_row_menu_escape(&self) -> Option<Message> {
         self.library
             .components_panel
             .row_menu

@@ -84,6 +84,27 @@ impl Signex {
         }
         task
     }
+
+    /// Esc typed in the detached panel window `window`: the close of the
+    /// menu that window paints, if it paints one. A menu another window
+    /// paints stays.
+    pub(super) fn detached_panel_menu_escape(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> Option<Message> {
+        let paints = |owner: Option<iced::window::Id>| owner.is_some() && owner == window;
+        let row_menu = self.library.components_panel.row_menu.as_ref();
+        if row_menu.is_some_and(|menu| paints(menu.window)) {
+            return self.components_row_menu_escape();
+        }
+        let tree_menu = self.interaction_state.project_tree_context_menu.as_ref();
+        if tree_menu.is_some_and(|menu| paints(menu.window)) {
+            return Some(Message::ContextMenu(
+                crate::app::ContextMenuMsg::CloseProjectTree,
+            ));
+        }
+        self.part_menu_escape_in(window)
+    }
 }
 
 #[cfg(test)]

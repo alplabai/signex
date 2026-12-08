@@ -1551,8 +1551,8 @@ part's ⋯ menu in Properties. The menu records that window, so only that
 window paints it, at its own pointer; the main window does not. A pick acts on
 the document the panel follows, the main window's (a detached Properties that
 follows an undocked window's paused tool acts on that window's). The menu
-closes when the window closes or the panel docks back. The panel's title-bar
-⋯ menu is still not drawn in a detached window.
+closes when the window closes or the panel docks back, and on Esc typed in that
+window. The panel's title-bar ⋯ menu is still not drawn in a detached window.
 
 ## Native macOS menu {#native-macos-menu}
 
