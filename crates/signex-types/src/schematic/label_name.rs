@@ -6,8 +6,8 @@
 /// names. The one predicate for: `signex-net` joins and net names, the wire
 /// and placement intent check, and the ERC rules NetMultipleNames,
 /// MissingPowerFlag, PowerPortShort, NetLabelConflict,
-/// SheetPinDirectionConflict, PinsTouchNotConnected and the net summary. The
-/// ERC blank-label check (#3665) will use it too.
+/// SheetPinDirectionConflict, PinsTouchNotConnected, the net summary and the
+/// ERC blank-label check (`unnamed_label`, #3665).
 pub fn net_label_name(text: &str) -> Option<&str> {
     (!text.trim().is_empty()).then_some(text)
 }
