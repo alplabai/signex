@@ -153,6 +153,51 @@ fn an_out_that_climbs_past_the_root_to_the_project_is_refused() {
     assert_refused("erc p/p.snxprj --out ../../../work/p/root.snxsch");
 }
 
+/// The same on a Windows drive: `C:\..\x` is `C:\x`, for the project file, a
+/// sheet and a refused page, and another drive's file is another file.
+#[cfg(windows)]
+#[test]
+fn an_out_that_climbs_past_a_drive_root_is_refused() {
+    let files = || {
+        MemoryFiles::new()
+            .with(
+                r"C:\work\p\p.snxprj",
+                project_file(&["root.snxsch", "../../../x.snxsch"], None),
+            )
+            .with(
+                r"C:\work\p\root.snxsch",
+                sheet_file(&SchematicSheet::default()),
+            )
+            .with(r"C:\x.snxsch", sheet_file(&SchematicSheet::default()))
+    };
+    for out in [
+        r"C:\..\work\p\p.snxprj",
+        r"C:\..\..\work\p\root.snxsch",
+        r"C:\work\p\..\..\..\x.snxsch",
+        r"C:\..\x.snxsch",
+        r"C:\x.snxsch",
+    ] {
+        let files = files();
+        let outcome = run(
+            &command(&format!(r"erc C:\work\p\p.snxprj --out {out}")),
+            &files,
+        );
+        let said = outcome.stderr.join("\n");
+        assert_eq!(outcome.status, ExitStatus::Usage, "{out}: {said}");
+        assert!(said.contains("refusing to replace"), "{out}: {said}");
+        assert!(files.written().is_empty(), "{out}");
+    }
+
+    let files = files();
+    let outcome = run(
+        &command(r"erc C:\work\p\p.snxprj --out D:\..\x.snxsch"),
+        &files,
+    );
+    let said = outcome.stderr.join("\n");
+    assert!(!said.contains("refusing to replace"), "{said}");
+    assert_eq!(files.written().len(), 1, "{said}");
+}
+
 #[test]
 fn a_blank_declared_page_does_not_protect_the_project_folder() {
     let files = MemoryFiles::new()
