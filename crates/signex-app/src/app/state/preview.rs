@@ -131,6 +131,10 @@ pub struct PreviewState {
     /// Outcome of the last PDF export started from this window, shown in its
     /// footer: where the file went, or why it was not written (#1766).
     pub export_status: Option<String>,
+    /// The layout generation whose drawn pages already said in Messages
+    /// that rich notes show as their source: once per layout, not per
+    /// lazily drawn page (#3275).
+    pub unfinished_notes_said: Option<u64>,
 }
 
 impl PreviewState {

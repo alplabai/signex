@@ -121,6 +121,7 @@ mod lexer;
 mod links;
 mod location;
 mod outline;
+mod overdue;
 mod page_flow;
 mod page_map;
 mod preview;
@@ -146,7 +147,7 @@ pub use card::{
 pub use card_spot::{Area, card_spot};
 pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
-    PageImage, PageInfo, compile, compile_with_inputs,
+    PageImage, PageInfo, compile, compile_with_inputs, compile_with_inputs_watched,
 };
 pub use completion::{
     BlockCompletion, BlockCompletionKind, COMPLETION_MIN_PREFIX, block_completions,
@@ -179,6 +180,7 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
+pub use overdue::{CompileThreadEnd, OverdueCompile, ThreadEnded};
 pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,

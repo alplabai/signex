@@ -5,9 +5,11 @@
 
 use std::path::{Path, PathBuf};
 
-use super::plan::{Listed, listed};
+use super::plan::{Listed, OpenSheetPictures, listed};
 use crate::app::Signex;
+use signex_types::image_asset::PendingImageCopy;
 use signex_types::project::ProjectData;
+use signex_types::schematic::SchDrawing;
 
 /// One edited document as the copy writes it: its path below the project
 /// folder and its bytes.
@@ -60,6 +62,62 @@ impl Signex {
         out.sort();
         out.dedup();
         out
+    }
+
+    /// The pictures still waiting for their copy into the project (#3275)
+    /// that an open sheet of the copy names: the copy writes them into its
+    /// own folder, so it holds every picture its sheets show. The waiting
+    /// list is not changed; the original still owes them.
+    pub(crate) fn pictures_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PendingImageCopy> {
+        self.image_copies_named_by(&self.open_sheets_in_copy(data, dir))
+    }
+
+    /// The pictures each open sheet the copy encodes from memory (`unsaved`)
+    /// places, from its engine (#3660): the writer takes them in place of
+    /// reading those bytes. A clean open sheet is copied as its file is on
+    /// disk, which may have changed since it was loaded, so its pictures are
+    /// read from the bytes written, as a closed sheet's are.
+    pub(crate) fn open_sheet_pictures(
+        &self,
+        data: &ProjectData,
+        dir: &Path,
+        unsaved: &[UnsavedCopy],
+    ) -> Vec<OpenSheetPictures> {
+        let engines = &self.document_state.engines;
+        let open = self.open_sheets_in_copy(data, dir);
+        let with_engine = open
+            .iter()
+            .filter_map(|path| Some((path, engines.get(path)?)));
+        with_engine
+            .filter_map(|(path, engine)| {
+                let rel = path.strip_prefix(dir).ok()?.to_path_buf();
+                if !unsaved.iter().any(|(encoded, _)| *encoded == rel) {
+                    return None;
+                }
+                let placed = (engine.document().drawings.iter())
+                    .filter_map(|drawing| match drawing {
+                        SchDrawing::Image(image) => Some((image.file.clone(), image.hash.clone())),
+                        _ => None,
+                    })
+                    .collect();
+                Some((rel, placed))
+            })
+            .collect()
+    }
+
+    /// The open sheets the copy takes, by their paths, sorted.
+    fn open_sheets_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PathBuf> {
+        let Ok(items) = listed(data) else {
+            return Vec::new();
+        };
+        let in_copy = |path: &&PathBuf| {
+            let rel = path.strip_prefix(dir);
+            rel.is_ok_and(|rel| items.contains(&Listed::File(rel.to_path_buf())))
+        };
+        let engines = &self.document_state.engines;
+        let mut sheets: Vec<PathBuf> = engines.keys().filter(in_copy).cloned().collect();
+        sheets.sort();
+        sheets
     }
 
     /// The bytes of each document [`Self::unsaved_in_copy`] lists, encoded as

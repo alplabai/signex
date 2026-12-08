@@ -693,6 +693,9 @@ pub struct DocumentState {
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
+    /// The copies a Save As landed, by its target, until its write lands:
+    /// owed again there when the project no longer lists the target (#3275).
+    pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,
 }
 
 /// A project folder a rename moved from `old` to `new`.

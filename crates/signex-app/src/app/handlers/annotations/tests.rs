@@ -400,6 +400,69 @@ fn a_confined_read_does_not_follow_a_link_out_of_the_project() {
     );
 }
 
+/// The scan of the notebook files of `project_dir` (`list_annotations` and
+/// the reference verbs), confined to it, on a thread of its own so a read
+/// that hangs fails the test.
+fn confined_scan_in_time(project_dir: &Path) -> NotebookScan {
+    let project = project_dir.to_path_buf();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _gone = answer.send(read_notebook_files(&project, Some(&project)));
+    });
+    answered
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the scan returns, not hangs")
+        .expect("read")
+}
+
+/// #3080: a headless read of the notebook files skips a FIFO named like
+/// one (a read of it would block for good) and reads the others. Pins
+/// existing behaviour.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn a_confined_read_does_not_read_a_fifo() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join(NOTEBOOK_DIR);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("design.snxnbk"), "#note(id: \"NOTE-001\")[A]\n").unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(folder.join("x.snxnbk"))
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success());
+    let scan = confined_scan_in_time(dir.path());
+    let labels: Vec<&str> = scan.files.iter().map(|f| f.label.as_str()).collect();
+    assert_eq!(labels, ["notebook/design.snxnbk"]);
+    assert_eq!(scan.files[0].annotations.len(), 1);
+}
+
+/// #3080: a headless read of the notebook files does not read one larger
+/// than the headless cap; the file is listed as unreadable and says why.
+/// Pins existing behaviour.
+#[test]
+fn a_confined_read_does_not_read_an_oversized_notebook_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join(NOTEBOOK_DIR);
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = std::fs::File::create(folder.join("x.snxnbk")).unwrap();
+    file.set_len(crate::headless::MAX_FILE_BYTES + 1).unwrap();
+    let scan = confined_scan_in_time(dir.path());
+    assert_eq!(scan.files.len(), 1);
+    assert!(scan.files[0].annotations.is_empty(), "nothing read");
+    assert!(
+        matches!(
+            &scan.files[0].read_error,
+            Some(crate::panels::annotations::FileReadError::Io(why)) if why.contains("larger than")
+        ),
+        "{:?}",
+        scan.files[0].read_error
+    );
+}
+
 /// #3080: a headless read does not list a `notebook` folder linked out of
 /// the project, so not even the names in it are read.
 #[cfg(unix)]

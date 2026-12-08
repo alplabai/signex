@@ -148,6 +148,9 @@ impl Signex {
                 // A block landed on before the first compile: its page.
                 Task::batch([landed, self.page_to_ring(project_id)])
             }
+            M::OverdueCompileEnded { project_id } => {
+                self.notebook_overdue_compile_ended(project_id)
+            }
             M::PageStepped {
                 project_id,
                 forward,
