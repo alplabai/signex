@@ -582,6 +582,18 @@ define_ids! {
     EDITORS_SYMBOL_BAR_ROTATE_ONE = "editors-symbol-bar-rotate-one";
     EDITORS_SYMBOL_BAR_DRAG_IS_MOVE = "editors-symbol-bar-drag-is-move";
     EDITORS_SYMBOL_BAR_UNAVAILABLE = "editors-symbol-bar-unavailable";
+    // symbol editor Snap menu and snap tag (#3506)
+    EDITORS_SYMBOL_SNAP_HEADER = "editors-symbol-snap-header";
+    EDITORS_SYMBOL_SNAP_PIN_TIPS = "editors-symbol-snap-pin-tips";
+    EDITORS_SYMBOL_SNAP_LINE_ENDS = "editors-symbol-snap-line-ends";
+    EDITORS_SYMBOL_SNAP_ARC_CENTRES = "editors-symbol-snap-arc-centres";
+    EDITORS_SYMBOL_SNAP_TEXT_ORIGINS = "editors-symbol-snap-text-origins";
+    EDITORS_SYMBOL_SNAP_SESSION_NOTE = "editors-symbol-snap-session-note";
+    EDITORS_SYMBOL_SNAP_TAG_PIN = "editors-symbol-snap-tag-pin";
+    EDITORS_SYMBOL_SNAP_TAG_PIN_UNNAMED = "editors-symbol-snap-tag-pin-unnamed";
+    EDITORS_SYMBOL_SNAP_TAG_LINE_END = "editors-symbol-snap-tag-line-end";
+    EDITORS_SYMBOL_SNAP_TAG_ARC_CENTRE = "editors-symbol-snap-tag-arc-centre";
+    EDITORS_SYMBOL_SNAP_TAG_TEXT_ORIGIN = "editors-symbol-snap-tag-text-origin";
     // symbol commands (#2817, #2838)
     EDITORS_SYMBOL_FILE_NOT_OPEN = "editors-symbol-file-not-open";
     EDITORS_SYMBOL_NOT_OPEN = "editors-symbol-not-open";

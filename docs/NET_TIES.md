@@ -56,6 +56,10 @@ sorted. A design with no tie lists exactly what it listed before.
   they may overlap or sit closer than the clearance. A tie's pad against any
   other copper, a pad of another tie included, is checked as every pad is
   (`docs/architecture/pcb-drc.md`).
+- A bridge drawn in copper in the tie's footprint is copper too (#2912): it
+  takes the net of the first of the tie's pads it touches, and DRC never
+  pairs it with the tie's own pads or drawings. Against any other copper it
+  is checked as every pad is, and the Gerber writes it as conductor.
 - `query_net_ties document=<board>` lists each net-tie footprint with the
   nets its pads bridge.
 

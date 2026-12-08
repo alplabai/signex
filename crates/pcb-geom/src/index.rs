@@ -74,12 +74,18 @@ pub enum ItemRef {
     /// capsule per outline edge and the box of its name, plus its area for
     /// a click inside it, which picks it only when nothing else is there.
     Room(Uuid),
+    /// A footprint's drawing on copper by its place in `graphics` (#2912,
+    /// `crate::footprint_copper`); in the copper index only.
+    FootprintGraphic {
+        footprint: Uuid,
+        index: u32,
+    },
 }
 
 impl ItemRef {
     /// Whether the index holds the item as several entries that share its
     /// identity: a drawn area's, drawing's or room's edges, an arc's chords,
-    /// a dimension's strokes.
+    /// a dimension's strokes, the pieces of a footprint's copper drawing.
     pub fn is_multi_part(self) -> bool {
         matches!(
             self,
@@ -88,6 +94,7 @@ impl ItemRef {
                 | Self::Arc(_)
                 | Self::Dimension(_)
                 | Self::Room(_)
+                | Self::FootprintGraphic { .. }
         )
     }
 }
@@ -285,6 +292,14 @@ pub(crate) fn entries(board: &PcbBoard, bodies: bool, want: &dyn Fn(Uuid) -> boo
     for arc in board.free.arcs.iter().filter(|a| want(a.uuid)) {
         if bodies || arc_is_copper(arc) {
             parts(ItemRef::Arc(arc.uuid), arc_shapes(arc));
+        }
+    }
+    // A footprint's copper drawings (#2912): copper only, never picked.
+    if !bodies {
+        for drawn in crate::footprint_drawn_copper(board) {
+            if drawn.item.owner_footprint().is_some_and(want) {
+                parts(drawn.item, Ok(vec![drawn.shape]));
+            }
         }
     }
     if bodies {

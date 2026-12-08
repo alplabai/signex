@@ -15,6 +15,7 @@ use signex_types::format::pcb_layer_token;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::PcbLayer;
 
+use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, waiver_json, waiver_key, waiver_state};
 use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
@@ -79,11 +80,13 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
 
 /// What `report`'s run says beside its findings, in [`check_report`]'s
 /// order: [`rule_warnings`], then each keepout and each item it could not
-/// check. `signex-batch`'s Validate says the same notes (#3675).
+/// check, then each footprint copper drawing left out (#2912).
+/// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     let mut out = rule_warnings(&report.rules);
     out.extend(report.skipped_keepouts.iter().map(skipped_keepout_warning));
     out.extend(report.skipped.iter().map(skipped_warning));
+    out.extend(report.skipped_drawings.iter().map(skipped_drawing_warning));
     out
 }
 
@@ -289,7 +292,9 @@ fn rule_source(rules: &DrcRules, v: &Violation) -> Option<&'static str> {
 }
 
 /// An item's id: its uuid, or `<footprint>/<pad>` for a pad (a pad's own
-/// uuid repeats across placements of one footprint).
+/// uuid repeats across placements of one footprint), and
+/// `<footprint>/graphic/<n>` for a footprint's copper drawing (#2912), its
+/// n-th drawing counted from 0.
 pub fn item_id(item: &ItemRef) -> String {
     match item {
         ItemRef::Pad { footprint, pad } => format!("{footprint}/{pad}"),
@@ -304,6 +309,7 @@ pub fn item_id(item: &ItemRef) -> String {
         | ItemRef::Graphic { graphic: id, .. }
         | ItemRef::Room(id) => id.to_string(),
         ItemRef::FootprintText { footprint, field } => format!("{footprint}/{}", field.id()),
+        ItemRef::FootprintGraphic { footprint, index } => format!("{footprint}/graphic/{index}"),
     }
 }
 
@@ -320,6 +326,7 @@ pub(crate) fn item_label(item: &ItemRef) -> String {
         ItemRef::Graphic { .. } => "drawing",
         ItemRef::FootprintText { .. } => "text",
         ItemRef::Room(_) => "room",
+        ItemRef::FootprintGraphic { .. } => "footprint drawing",
     };
     format!("{kind} {}", item_id(item))
 }

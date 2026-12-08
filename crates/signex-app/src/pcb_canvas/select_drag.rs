@@ -42,7 +42,8 @@ impl DraggedItems {
             ItemRef::Pad { .. }
             | ItemRef::Via(_)
             | ItemRef::Footprint(_)
-            | ItemRef::FootprintText { .. } => {}
+            | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. } => {}
         }
     }
 }

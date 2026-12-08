@@ -47,6 +47,7 @@ mod graphite;
 mod input;
 mod pins;
 mod press;
+mod snap;
 mod types;
 
 pub use types::{CanvasAction, CanvasState, SymbolTool};
@@ -149,6 +150,8 @@ pub struct SymbolCanvas<'a> {
     pub tool_epoch: u64,
     /// The editor's edge pan link (#2872). Set with [`Self::with_edge_pan`].
     pub edge_pan: Option<&'a crate::canvas::EdgePanLink>,
+    /// Snap ▾ targets and the snap mark (#3506). Set with `with_snap_targets`.
+    snap: snap::CanvasSnap<'a>,
 }
 
 impl<'a> SymbolCanvas<'a> {
@@ -215,6 +218,7 @@ impl<'a> SymbolCanvas<'a> {
                 crate::canvas::Camera::ZOOM_STEP_PERCENT_DEFAULT,
             ),
             edge_pan: None,
+            snap: snap::CanvasSnap::default(),
         }
     }
 
@@ -545,6 +549,7 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
         if gesture_is_current {
             self.draw_curve_preview(&mut frame, state);
         }
+        self.draw_snap_mark(&mut frame, state);
 
         vec![frame.into_geometry()]
     }
@@ -897,6 +902,8 @@ fn symbol_draw_options(
 mod layout_keys_tests;
 #[cfg(test)]
 mod middle_zoom_tests;
+#[cfg(test)]
+mod snap_tests;
 #[cfg(test)]
 mod stroke_law_tests;
 #[cfg(test)]

@@ -4,10 +4,10 @@
 //! on the image of its layer, placed as the canvas places it.
 
 use pcb_geom::{GeomError, GraphicShape, PointNm, TextPlacement, mm_to_nm};
-use signex_types::pcb::{PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
+use signex_types::pcb::{Footprint, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
 use signex_types::schematic::HAlign;
 
-use super::collect::{Images, board_drawing_function, graphic_function};
+use super::collect::{Images, board_drawing_function, graphic_function, net_name};
 use super::frame::FabFrame;
 use super::layers::FabLayer;
 use super::marks::{Attributes, Function, Mark, Step};
@@ -22,8 +22,11 @@ struct Line<'a> {
     /// The longest the line may be, mm: a text frame line is condensed to
     /// its box.
     room_mm: Option<f64>,
-    /// A board string or text frame line: conductor on copper (#2883).
-    on_board: bool,
+    /// A board string or text frame line (#2883), or a footprint's text
+    /// drawing (#2912): conductor on copper.
+    conducts: bool,
+    /// The net its conductor is on: a footprint text's own pad's (#2912).
+    net: Option<String>,
 }
 
 /// Every text of `board` on a fabrication layer, as strokes on its image.
@@ -45,36 +48,12 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
                 size_mm: text.size_mm,
                 justify: text.justify,
                 room_mm: None,
-                on_board: false,
+                conducts: false,
+                net: None,
             };
             write(images, FabLayer::of(text.layer), &line, frame, tally);
         }
-        for graphic in footprint
-            .graphics
-            .iter()
-            .filter(|g| g.graphic_type == "text")
-        {
-            let Some(layer) = FabLayer::of_token(&graphic.layer) else {
-                continue;
-            };
-            match pcb_geom::footprint_graphic_placement(footprint, graphic) {
-                Ok(Some(placed)) => {
-                    if let GraphicShape::Text(at) = placed.shape {
-                        let line = Line {
-                            content: &graphic.text,
-                            at,
-                            size_mm: size_or_default(graphic.font_size),
-                            justify: HAlign::Center,
-                            room_mm: None,
-                            on_board: false,
-                        };
-                        write(images, Some(layer), &line, frame, tally);
-                    }
-                }
-                Ok(None) => {}
-                Err(_) => tally.skipped += 1,
-            }
-        }
+        footprint_text_drawings(images, board, footprint, frame, tally);
     }
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -97,7 +76,8 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
                 size_mm,
                 justify: HAlign::Center,
                 room_mm: Some(frame_line.width_mm),
-                on_board: true,
+                conducts: true,
+                net: None,
             };
             write(images, Some(layer), &line, frame, tally);
         }
@@ -121,10 +101,59 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
                     size_mm: size_or_default(text.font_size),
                     justify: HAlign::Center,
                     room_mm: None,
-                    on_board: true,
+                    conducts: true,
+                    net: None,
                 };
                 write(images, Some(layer), &line, frame, tally);
             }
+            Err(_) => tally.skipped += 1,
+        }
+    }
+}
+
+/// A footprint's text drawings, on the image of each one's layer. On
+/// copper a text is conductor of the net of the own pad it touches
+/// (#2912), as the design rule check reads it; one that gives no copper is
+/// left out whole.
+fn footprint_text_drawings(
+    images: &mut Images,
+    board: &PcbBoard,
+    footprint: &Footprint,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
+    let copper = pcb_geom::footprint_copper_drawings(footprint);
+    let graphics = footprint.graphics.iter().enumerate();
+    for (index, graphic) in graphics.filter(|(_, g)| g.graphic_type == "text") {
+        let Some(layer) = FabLayer::of_token(&graphic.layer) else {
+            continue;
+        };
+        let net = match layer {
+            FabLayer::Copper(on) => match copper.iter().find(|d| d.index == index) {
+                Some(drawing) => net_name(board, drawing.net),
+                None => {
+                    tally.skip_footprint_copper((footprint, index), (on, &board.copper_order()));
+                    continue;
+                }
+            },
+            _ => None,
+        };
+        match pcb_geom::footprint_graphic_placement(footprint, graphic) {
+            Ok(Some(placed)) => {
+                if let GraphicShape::Text(at) = placed.shape {
+                    let line = Line {
+                        content: &graphic.text,
+                        at,
+                        size_mm: size_or_default(graphic.font_size),
+                        justify: HAlign::Center,
+                        room_mm: None,
+                        conducts: true,
+                        net,
+                    };
+                    write(images, Some(layer), &line, frame, tally);
+                }
+            }
+            Ok(None) => {}
             Err(_) => tally.skipped += 1,
         }
     }
@@ -168,19 +197,25 @@ fn marks(line: &Line<'_>, layer: FabLayer, frame: FabFrame) -> Result<Vec<Mark>,
         }
         None => pcb_geom::text_strokes(line.content, &line.at, line.size_mm, line.justify)?,
     };
-    let function = if line.on_board {
+    let function = if line.conducts {
         board_drawing_function(layer)
     } else {
         graphic_function(layer)
     };
+    let attributes = Attributes::net(line.net.clone());
     Ok(strokes
         .into_iter()
-        .filter_map(|points| stroke(&points, width, function, frame))
+        .filter_map(|points| stroke(&points, width, (function, &attributes), frame))
         .collect())
 }
 
 /// One polyline as a stroke; a lone point is a dot, a stroke of no length.
-fn stroke(points: &[PointNm], width: i64, function: Function, frame: FabFrame) -> Option<Mark> {
+fn stroke(
+    points: &[PointNm],
+    width: i64,
+    (function, attributes): (Function, &Attributes),
+    frame: FabFrame,
+) -> Option<Mark> {
     let (&first, rest) = points.split_first()?;
     let start = frame.point(first);
     let steps = if rest.is_empty() {
@@ -193,6 +228,6 @@ fn stroke(points: &[PointNm], width: i64, function: Function, frame: FabFrame) -
         function,
         start,
         steps,
-        attributes: Attributes::default(),
+        attributes: attributes.clone(),
     })
 }

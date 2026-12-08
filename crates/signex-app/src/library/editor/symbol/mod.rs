@@ -29,6 +29,8 @@ pub(crate) use canvas::SymbolTool;
 /// `symbol_draw_*` commands' commit.
 pub(crate) use updates::place_shape;
 
+/// The Snap ▾ targets the editor document keeps for the session (#3506).
+pub use state::SymbolSnapTargets;
 /// The Properties panel's state and messages for a symbol editor (mockup
 /// rows 122 and 123), and the rectangle Width / Height rule its form and the graphic
 /// edit share: the slice's surface for the panel and the dock handler.

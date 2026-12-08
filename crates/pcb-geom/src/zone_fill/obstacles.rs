@@ -1,6 +1,7 @@
 //! What a pour's fill keeps clear of (#2216): other nets' copper on its
 //! layer grown by the clearance (drawings and strings on copper, of no net,
-//! included: #2883), keepouts and pour cutouts (#2871), and the fills of
+//! included: #2883; footprints' copper drawings, of their pad's net:
+//! #2912), keepouts and pour cutouts (#2871), and the fills of
 //! other nets' pours filled before it, and the pockets that cut into its
 //! layer (#3206).
 
@@ -11,6 +12,7 @@ use signex_types::pcb_layer::PcbLayer;
 use super::{ZoneFill, ring_nm, zone_area};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
+use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
 use crate::index::track_shape;
 use crate::pocket_copper::pocket_copper;
@@ -97,8 +99,11 @@ impl Obstacles<'_> {
                 out.extend(shapes.into_iter().filter_map(|s| self.grown(s)));
             }
         }
-        // Drawings and strings on copper (#2883): copper of no net.
-        for drawn in drawn_copper(self.board) {
+        // Drawings and strings on copper (#2883): copper of no net. A
+        // footprint's copper drawing (#2912) has the net of the own pad it
+        // touches, and a pour of that net runs over it.
+        let footprints = footprint_drawn_copper(self.board);
+        for drawn in drawn_copper(self.board).into_iter().chain(footprints) {
             if drawn.layers & self.layers != 0 && self.clears(drawn.net) {
                 out.extend(self.grown(drawn.shape));
             }
