@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use signex_erc::{ErcConfig, RuleKind, Severity};
-use signex_i18n::{I18n, RenderTranslatable};
+use signex_i18n::I18n;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ErcReportRuleSet, Exporter,
 };
@@ -149,7 +149,7 @@ fn the_json_says_why_the_built_in_defaults_ran() {
     let (set, _) = rule_set_of(&clean_project());
     assert_eq!(
         set["rule_source_note"],
-        signex_erc::rule_source::no_profile_named().render_en_us(),
+        "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used",
         "{set}"
     );
     assert!(
@@ -177,12 +177,14 @@ fn an_unreadable_stored_rule_set_is_said_with_the_shared_text() {
 
     assert_eq!(
         stderr,
-        [signex_erc::rule_source::unreadable_rules_hermetic().render_en_us()]
+        [
+            "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and the built-in defaults are used (no rule profile was named with --rules)."
+        ]
     );
     assert_eq!(set["rule_source"], "built_in_defaults", "{set}");
     assert_eq!(
         set["rule_source_note"],
-        signex_erc::rule_source::no_profile_named().render_en_us(),
+        "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used",
         "{set}"
     );
 }
@@ -326,7 +328,9 @@ fn the_json_of_a_clean_project_is_what_the_report_writer_gives() {
             profile_name: None,
             sha256: defaults.sha256_hex(),
             rule_source: Some("built_in_defaults"),
-            rule_source_note: Some(signex_erc::rule_source::no_profile_named().render_en_us()),
+            rule_source_note: Some(
+                "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used".to_string(),
+            ),
         },
     );
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);

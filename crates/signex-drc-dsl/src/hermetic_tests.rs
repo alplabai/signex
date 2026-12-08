@@ -65,7 +65,7 @@ fn no_stored_rules_run_the_built_in_defaults_and_say_so() {
     assert_eq!(map["rule_source"], "built_in_defaults");
     assert_eq!(
         map["rule_source_note"],
-        rule_source::no_profile_named().render_en_us()
+        "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
     );
     assert_eq!(map["sha256"], DrcRuleSet::default().sha256_hex());
     assert!(map["profile"].is_null());
@@ -77,12 +77,14 @@ fn unreadable_stored_rules_warn_with_the_hermetic_note() {
     let set = hermetic_rule_set(None, true, &*I18n::en_us());
     assert_eq!(
         set.warnings,
-        [rule_source::unreadable_rules_hermetic().render_en_us()]
+        [
+            "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and the built-in defaults are used (no rule profile was named with --rules)."
+        ]
     );
     assert_eq!(set.rule_set["rule_source"], "built_in_defaults");
     assert_eq!(
         set.rule_set["rule_source_note"],
-        rule_source::no_profile_named().render_en_us()
+        "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
     );
 }
 
