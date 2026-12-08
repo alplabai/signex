@@ -1,70 +1,83 @@
-//! The names a layout edit is checked against: the project's part
-//! designators and net names over every sheet, the open ones as edited.
-//! Blocking: the closed sheets are read now, as the Variant Manager's part
-//! edits read them (`read_variant_parts_now`).
+//! The names a layout edit is looked up against, from memory only: the
+//! project's open sheets (labels, power ports and part designators), its net
+//! classes and the project net index the app last built, if any. No sheet
+//! file is read. A name not found here is still taken; the answer lists it
+//! as `not_found_in_open_sheets` and ERC flags a stale one.
 
 use std::collections::BTreeSet;
 
+use signex_types::schematic::SchematicSheet;
+
 use crate::app::Signex;
-use crate::app::project_sheets::{
-    ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot, project_pages,
-    project_root_sheet_path,
-};
 use crate::app::state::ProjectId;
 
-impl Signex {
-    /// The project's sheets, assembled from its root.
-    fn layout_sheet_set(&self, id: ProjectId) -> Result<ProjectSheetSet, String> {
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or("the project is no longer open")?;
-        let pages = project_pages(Some(project));
-        let root = project_root_sheet_path(project)
-            .or_else(|| pages.first().cloned())
-            .ok_or("the project lists no sheet")?;
-        let fold = crate::app::state::project_case::fold_of(Some(project));
-        let open = open_sheets_snapshot(&self.document_state);
-        Ok(assemble_project_sheets_quiet_from(
-            &open, &pages, &root, fold,
-        ))
-    }
+/// The nets, net classes and parts the app holds for one project.
+pub(super) struct KnownNames {
+    pub(super) nets: BTreeSet<String>,
+    pub(super) classes: BTreeSet<String>,
+    pub(super) parts: BTreeSet<String>,
+}
 
-    /// The designators of the project's parts (power symbols are not
-    /// parts), each placement of a repeated sheet's part counted.
-    pub(super) fn layout_part_names(&self, id: ProjectId) -> Result<BTreeSet<String>, String> {
-        let set = self.layout_sheet_set(id)?;
-        let mut parts = BTreeSet::new();
-        for symbol in set.sheets.values().flat_map(|sheet| &sheet.symbols) {
-            if symbol.is_power {
-                continue;
-            }
-            parts.insert(symbol.reference.clone());
-            parts.extend(
-                symbol
-                    .valid_instance_entries()
-                    .map(|(_, reference)| reference.to_string()),
-            );
-        }
-        Ok(parts)
+impl KnownNames {
+    /// The names of `wanted` not found in `known`, in the order asked.
+    pub(super) fn missing<'a>(
+        known: &BTreeSet<String>,
+        wanted: impl IntoIterator<Item = &'a String>,
+    ) -> Vec<String> {
+        wanted
+            .into_iter()
+            .filter(|name| !known.contains(*name))
+            .cloned()
+            .collect()
     }
+}
 
-    /// The names of the project's nets, as its stitched netlist names them.
-    pub(super) fn layout_net_names(&self, id: ProjectId) -> Result<BTreeSet<String>, String> {
-        let set = self.layout_sheet_set(id)?;
-        let project = self
-            .document_state
-            .project_by_id(id)
-            .ok_or("the project is no longer open")?;
-        let naming = &project.data.schematic_design.channel_naming;
-        let stitched = crate::app::stitched_netlist::netlist_of_set_quiet(
-            &set,
-            Some(project.dir().to_path_buf()),
-            naming,
+fn add_sheet(names: &mut KnownNames, sheet: &SchematicSheet) {
+    names
+        .nets
+        .extend(signex_net::sheet_net_names(sheet).map(str::to_string));
+    for symbol in sheet.symbols.iter().filter(|symbol| !symbol.is_power) {
+        names.parts.insert(symbol.reference.trim().to_string());
+        names.parts.extend(
+            symbol
+                .valid_instance_entries()
+                .map(|(_, reference)| reference.trim().to_string()),
         );
-        let netlist = stitched
-            .netlist
-            .ok_or("the project's sheets did not assemble into a netlist")?;
-        Ok(netlist.nets.into_iter().map(|net| net.name).collect())
+    }
+}
+
+impl Signex {
+    /// What the app holds of project `id`'s names, without reading a file.
+    pub(super) fn layout_known_names(&self, id: ProjectId) -> KnownNames {
+        let docs = &self.document_state;
+        let mut names = KnownNames {
+            nets: BTreeSet::new(),
+            classes: BTreeSet::new(),
+            parts: BTreeSet::new(),
+        };
+        if let Some(project) = docs.project_by_id(id) {
+            let classes = project.data.net_classes.iter();
+            names.classes = classes.map(|class| class.name.clone()).collect();
+        }
+        for (path, engine) in &docs.engines {
+            if docs.document_project(path).is_some_and(|p| p.id == id) {
+                add_sheet(&mut names, engine.document());
+            }
+        }
+        // The last index built for the project, however old: a hint for the
+        // note, never a reason to refuse.
+        if let Some(data) = self.document_view.net_nav.index.latest(id) {
+            let index = &data.index;
+            let nets = (0..index.net_count()).filter_map(|i| index.net(i));
+            names.nets.extend(
+                nets.map(|net| net.name.clone())
+                    .filter(|name| !name.is_empty()),
+            );
+            let placed = index.placed_symbols().iter();
+            names
+                .parts
+                .extend(placed.map(|symbol| symbol.designator.clone()));
+        }
+        names
     }
 }

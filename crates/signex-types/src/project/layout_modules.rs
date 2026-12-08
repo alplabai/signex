@@ -38,20 +38,20 @@ impl ProjectLayout {
     }
 
     /// Add a module titled `title` holding `members`, with `core` one of
-    /// them. Every member must be a part of the project (`parts`); one in
-    /// another module moves. Answers the new id and the parts that moved.
+    /// them; a member in another module moves. Whether each is a part of the
+    /// project is the caller's note, not a refusal. Answers the new id and
+    /// the parts that moved.
     pub fn create_module(
         &mut self,
         title: &str,
         members: &[String],
         core: Option<&str>,
-        parts: &BTreeSet<String>,
     ) -> Result<(String, Vec<MovedPart>), LayoutEditProblem> {
         let title = title.trim();
         if title.is_empty() {
             return Err(LayoutEditProblem::NoTitle);
         }
-        let members = checked_members(members, parts)?;
+        let members = checked_members(members)?;
         let id = self.fresh_id(title);
         let core = core.map(str::trim).filter(|core| !core.is_empty());
         if let Some(core) = core
@@ -108,10 +108,9 @@ impl ProjectLayout {
         &mut self,
         id: &str,
         members: &[String],
-        parts: &BTreeSet<String>,
     ) -> Result<Vec<MovedPart>, LayoutEditProblem> {
         self.module_mut(id)?;
-        let members = checked_members(members, parts)?;
+        let members = checked_members(members)?;
         let moved = self.take_parts(&members, id);
         let module = self.module_mut(id)?;
         for member in members {
@@ -210,17 +209,10 @@ impl ProjectLayout {
     }
 }
 
-/// `members` when it names at least one part and every one is a part of
-/// the project.
-fn checked_members(
-    members: &[String],
-    parts: &BTreeSet<String>,
-) -> Result<Vec<String>, LayoutEditProblem> {
+/// `members` when it names at least one part.
+fn checked_members(members: &[String]) -> Result<Vec<String>, LayoutEditProblem> {
     if members.is_empty() {
         return Err(LayoutEditProblem::NoMembers);
-    }
-    if let Some(part) = members.iter().find(|part| !parts.contains(*part)) {
-        return Err(LayoutEditProblem::UnknownPart { part: part.clone() });
     }
     Ok(members.to_vec())
 }

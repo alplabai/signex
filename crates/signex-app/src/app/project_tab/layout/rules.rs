@@ -10,6 +10,7 @@ use signex_types::project::{
     Keepout, LayoutEditProblem, LayoutRules, NetPolicy, PolicyTarget, SheetRuleScope, UnknownJson,
 };
 
+use super::names::KnownNames;
 use super::{
     Ran, declined, dry_run, edit_answer, named_project, policies_json, problem, refused_why,
     sheet_rules_json, text,
@@ -84,9 +85,7 @@ pub(crate) fn set_net_drawing_policy(app: &mut Signex, args: &CommandArgs) -> Ra
         let reason = Translatable::new(ids::LAYOUT_EDIT_BAD_POLICY).arg("value", typed.to_string());
         return declined(reason);
     };
-    if let Err(ran) = check_target(app, id, &target, policy) {
-        return ran;
-    }
+    let not_found = target_not_found(app, id, &target, policy);
     let dry_run = dry_run(args);
     match commit_layout_rules(app, id, dry_run, |rules| {
         rules.set_net_policy(&target, policy);
@@ -95,20 +94,24 @@ pub(crate) fn set_net_drawing_policy(app: &mut Signex, args: &CommandArgs) -> Ra
         Ok((changed, rules)) => edit_answer(
             changed,
             dry_run,
-            json!({ "net_policies": policies_json(&rules) }),
+            json!({
+                "net_policies": policies_json(&rules),
+                "not_found_in_open_sheets": not_found,
+            }),
         ),
         Err(ran) => ran,
     }
 }
 
-/// A net or a class must exist in the project, unless `none` takes out the
-/// row it still has (a renamed net's row can always be removed).
-fn check_target(
+/// The net or class `target` names when the app holds no such name (the
+/// open sheets, the project's classes, its last net index). It is set all
+/// the same; taking out a row with `none` notes nothing.
+fn target_not_found(
     app: &Signex,
     id: ProjectId,
     target: &PolicyTarget,
     policy: NetPolicy,
-) -> Result<(), Ran> {
+) -> Vec<String> {
     let has_row = app
         .document_state
         .project_by_id(id)
@@ -116,33 +119,13 @@ fn check_target(
         .and_then(|rules| rules.layout.as_ref())
         .is_some_and(|layout| layout.has_policy_row(target));
     if policy == NetPolicy::None && has_row {
-        return Ok(());
+        return Vec::new();
     }
+    let known = app.layout_known_names(id);
     match target {
-        PolicyTarget::Default => Ok(()),
-        PolicyTarget::Class(name) => {
-            let known = app.document_state.project_by_id(id).is_some_and(|project| {
-                project
-                    .data
-                    .net_classes
-                    .iter()
-                    .any(|class| class.name == *name)
-            });
-            if known {
-                return Ok(());
-            }
-            let reason =
-                Translatable::new(ids::LAYOUT_EDIT_UNKNOWN_CLASS).arg("class", name.clone());
-            Err(declined(reason))
-        }
-        PolicyTarget::Net(name) => {
-            let nets = app.layout_net_names(id).map_err(refused_why)?;
-            if nets.contains(name) {
-                return Ok(());
-            }
-            let reason = Translatable::new(ids::LAYOUT_EDIT_UNKNOWN_NET).arg("net", name.clone());
-            Err(declined(reason))
-        }
+        PolicyTarget::Default => Vec::new(),
+        PolicyTarget::Class(name) => KnownNames::missing(&known.classes, [name]),
+        PolicyTarget::Net(name) => KnownNames::missing(&known.nets, [name]),
     }
 }
 

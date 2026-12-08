@@ -5,8 +5,9 @@
 //! documents). A rule edit is one step of the project's rule history, as a
 //! Rules tab edit; a module edit one step of its General history. Each marks
 //! the `.snxprj` dirty and writes nothing until Save; `dry_run=true` answers
-//! the same change and makes none. Shapes: `docs/CLI.md`, "Schematic layout
-//! rules and modules".
+//! the same change and makes none. Nets, classes and parts are looked up in
+//! memory only and never refused for not being found (`names`). Shapes:
+//! `docs/CLI.md`, "Schematic layout rules and modules".
 
 mod modules;
 mod names;
@@ -59,9 +60,6 @@ fn problem(problem: LayoutEditProblem) -> Ran {
             .arg("applies", scope)
             .arg("name", name),
         P::UnknownModule { id } => Translatable::new(ids::LAYOUT_EDIT_UNKNOWN_MODULE).arg("id", id),
-        P::UnknownPart { part } => {
-            Translatable::new(ids::LAYOUT_EDIT_UNKNOWN_PART).arg("part", part)
-        }
         P::CoreNotMember { id, core } => Translatable::new(ids::LAYOUT_EDIT_CORE_NOT_MEMBER)
             .arg("core", core)
             .arg("id", id),

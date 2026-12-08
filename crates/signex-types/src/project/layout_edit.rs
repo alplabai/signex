@@ -100,8 +100,6 @@ pub enum LayoutEditProblem {
     MissingKeepout { scope: String, name: String },
     #[error("the project has no module {id}")]
     UnknownModule { id: String },
-    #[error("no sheet of the project has a part {part}")]
-    UnknownPart { part: String },
     #[error("{core} is not a member of module {id}")]
     CoreNotMember { id: String, core: String },
     #[error("{part} is not a member of module {id}")]

@@ -2338,11 +2338,9 @@ part the others serve. The stored shapes are in
   `list_modules` answers `{"modules", "unreadable"}`. Both change nothing
   and need only `read`.
 - `set_net_drawing_policy` sets the policy of a net, a net class or the
-  default. A net must be a net of the project's sheets (the closed ones are
-  read too) and a class one of its net classes. `none` on a net or a class
-  takes its row out, so it follows the level above again (a row of a net
-  that no longer exists can still be taken out); the default may be `none`
-  (not checked). It answers `{"changed", "dry_run", "net_policies"}`.
+  default. `none` on a net or a class takes its row out, so it follows the
+  level above again; the default may be `none` (not checked). It answers
+  `{"changed", "dry_run", "net_policies", "not_found_in_open_sheets"}`.
 - `set_sheet_rule` sets the least part spacing of the sheets `applies`
   names: those drawn on a sheet template, those of a paper size, or every
   other sheet. `none` clears it; a rule left with no spacing and no keepout
@@ -2351,7 +2349,7 @@ part the others serve. The stored shapes are in
   `h` above 0, its `name` unique in the rule. `remove_sheet_keepout` takes
   one out by name. Each answers `{"changed", "dry_run", "sheet"}`.
 - `create_module` makes a module of `members` (designators, comma
-  separated, each a part of the project's sheets), with `core` one of them.
+  separated), with `core` one of them.
   Its id is made from the title: lower-case letters and digits with `_`
   between words (`Power supply` is `power_supply`), `_2`, `_3`, ... when
   taken, `module` when the title has no letter or digit. A rename keeps the
@@ -2361,7 +2359,9 @@ part the others serve. The stored shapes are in
   members (each must be one); taking out the core clears it.
   `set_module_core` takes a member, or `none`. Each answers `{"changed",
   "dry_run", "module", "moved": [{"part", "from", "was_core"}],
-  "modules"}`; `delete_module` answers the module as it was.
+  "modules"}`, and `create_module` and `add_module_members` add
+  `"not_found_in_open_sheets"`; `delete_module` answers the module as it
+  was.
 
 Every edit is one undo step of the project: a rule edit on the rule history
 the Rules tab and the ERC dialog share (a project that stores no rules has
@@ -2370,13 +2370,18 @@ Project tab's history. It marks the project unsaved and writes nothing until
 it is saved, and needs the `edit` capability. `dry_run=true` answers what the
 edit would leave, the same answer with `"dry_run": true`, and changes
 nothing. A refused edit changes nothing and says why: a bad `target`,
-`policy`, `applies` or number, an unknown net, class, module or part, a core
-that is not a member, a keepout name used twice in a rule or one that is not
-there, or a rule set or module list this build could not read.
+`policy`, `applies` or number, an unknown module, a core that is not a
+member, a keepout name used twice in a rule or one that is not there, or a
+rule set or module list this build could not read.
 
-Known limits: the checks that read the parts and nets read the project's
-closed sheets inside the command, as the Variant Manager's part commands do;
-no Project tab section edits these values yet.
+Known limits (to confirm by Caner):
+
+- Nets, net classes and parts are looked up in memory only: the project's
+  open sheets, its net classes and the project net index the app last
+  built, if any. No sheet file is read. A name not found there is taken all
+  the same and listed in `not_found_in_open_sheets` (a dry run lists it
+  too); ERC flags a policy row or a module member that names nothing.
+- No Project tab section edits these values yet.
 
 ## Board queries
 

@@ -384,13 +384,10 @@ define_ids! {
     LAYOUT_EDIT_BAD_NUMBER = "layout-edit-bad-number";
     LAYOUT_EDIT_NOT_FINITE = "layout-edit-not-finite";
     LAYOUT_EDIT_NOT_POSITIVE = "layout-edit-not-positive";
-    LAYOUT_EDIT_UNKNOWN_NET = "layout-edit-unknown-net";
-    LAYOUT_EDIT_UNKNOWN_CLASS = "layout-edit-unknown-class";
     LAYOUT_EDIT_KEEPOUT_NO_NAME = "layout-edit-keepout-no-name";
     LAYOUT_EDIT_KEEPOUT_TAKEN = "layout-edit-keepout-taken";
     LAYOUT_EDIT_KEEPOUT_MISSING = "layout-edit-keepout-missing";
     LAYOUT_EDIT_UNKNOWN_MODULE = "layout-edit-unknown-module";
-    LAYOUT_EDIT_UNKNOWN_PART = "layout-edit-unknown-part";
     LAYOUT_EDIT_CORE_NOT_MEMBER = "layout-edit-core-not-member";
     LAYOUT_EDIT_NOT_MEMBER = "layout-edit-not-member";
     LAYOUT_EDIT_NO_TITLE = "layout-edit-no-title";

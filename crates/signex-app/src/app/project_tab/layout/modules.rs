@@ -2,13 +2,16 @@
 //! `set_module_core`, `add_module_members`, `remove_module_members` and
 //! `delete_module`. Each is one step of the project's General history. A
 //! part belongs to one module: adding it elsewhere moves it, and the answer
-//! lists each part that moved and the module it left.
+//! lists each part that moved and the module it left. The parts an edit
+//! names are looked up in memory only (`names`); one not found is taken, and
+//! listed as `not_found_in_open_sheets`.
 
 use serde_json::{Value, json};
 use signex_engine::ProjectModulesCommand;
 use signex_i18n::{Translatable, ids};
 use signex_types::project::{LayoutEditProblem, MovedPart, ProjectLayout, member_list};
 
+use super::names::KnownNames;
 use super::{
     Ran, declined, dry_run, edit_answer, module_json, modules_json, named_project, problem,
     refused_why, text,
@@ -36,10 +39,12 @@ impl Edited {
 /// Apply `edit` to the project's modules: one step of its General history
 /// unless `dry_run` or nothing changed. A module set the file holds but this
 /// build could not read is never replaced.
+/// `not_found` is the note of an edit that names parts, `None` otherwise.
 fn commit_modules(
     app: &mut Signex,
     id: ProjectId,
     args: &CommandArgs,
+    not_found: Option<Vec<String>>,
     edit: impl FnOnce(&mut ProjectLayout) -> Result<Edited, LayoutEditProblem>,
 ) -> Ran {
     let Some(project) = app.document_state.project_by_id(id) else {
@@ -72,20 +77,20 @@ fn commit_modules(
             .map(module_json)
             .or_else(|| was(module))
     });
-    edit_answer(
-        changed,
-        dry_run,
-        json!({
-            "module": module.unwrap_or(Value::Null),
-            "moved": edited.moved,
-            "modules": modules_json(&layout.modules),
-        }),
-    )
+    let mut fields = json!({
+        "module": module.unwrap_or(Value::Null),
+        "moved": edited.moved,
+        "modules": modules_json(&layout.modules),
+    });
+    if let (Some(not_found), Value::Object(map)) = (not_found, &mut fields) {
+        map.insert("not_found_in_open_sheets".into(), json!(not_found));
+    }
+    edit_answer(changed, dry_run, fields)
 }
 
-/// The project's parts, or the refusal when its sheets could not be read.
-fn project_parts(app: &Signex, id: ProjectId) -> Result<std::collections::BTreeSet<String>, Ran> {
-    app.layout_part_names(id).map_err(refused_why)
+/// The parts of `members` the app holds no part for (`names`).
+fn parts_not_found(app: &Signex, id: ProjectId, members: &[String]) -> Vec<String> {
+    KnownNames::missing(&app.layout_known_names(id).parts, members)
 }
 
 /// `create_module {document, title, members, core?, dry_run?}`.
@@ -94,14 +99,11 @@ pub(crate) fn create_module(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(id) => id,
         Err(ran) => return ran,
     };
-    let parts = match project_parts(app, id) {
-        Ok(parts) => parts,
-        Err(ran) => return ran,
-    };
     let members = member_list(text(args, "members"));
+    let not_found = parts_not_found(app, id, &members);
     let core = Some(text(args, "core")).filter(|core| !core.is_empty() && *core != "none");
-    commit_modules(app, id, args, |layout| {
-        let (module, moved) = layout.create_module(text(args, "title"), &members, core, &parts)?;
+    commit_modules(app, id, args, Some(not_found), |layout| {
+        let (module, moved) = layout.create_module(text(args, "title"), &members, core)?;
         Ok(Edited {
             module: Some(module),
             moved,
@@ -116,7 +118,7 @@ pub(crate) fn rename_module(app: &mut Signex, args: &CommandArgs) -> Ran {
         Err(ran) => return ran,
     };
     let module = text(args, "id");
-    commit_modules(app, id, args, |layout| {
+    commit_modules(app, id, args, None, |layout| {
         layout.rename_module(module, text(args, "title"))?;
         Ok(Edited::module(module))
     })
@@ -130,7 +132,7 @@ pub(crate) fn set_module_core(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let module = text(args, "id");
     let core = Some(text(args, "core")).filter(|core| !core.is_empty() && *core != "none");
-    commit_modules(app, id, args, |layout| {
+    commit_modules(app, id, args, None, |layout| {
         layout.set_module_core(module, core)?;
         Ok(Edited::module(module))
     })
@@ -143,14 +145,11 @@ pub(crate) fn add_module_members(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(id) => id,
         Err(ran) => return ran,
     };
-    let parts = match project_parts(app, id) {
-        Ok(parts) => parts,
-        Err(ran) => return ran,
-    };
     let module = text(args, "id");
     let members = member_list(text(args, "members"));
-    commit_modules(app, id, args, |layout| {
-        let moved = layout.add_module_members(module, &members, &parts)?;
+    let not_found = parts_not_found(app, id, &members);
+    commit_modules(app, id, args, Some(not_found), |layout| {
+        let moved = layout.add_module_members(module, &members)?;
         Ok(Edited {
             module: Some(module.to_string()),
             moved,
@@ -166,7 +165,7 @@ pub(crate) fn remove_module_members(app: &mut Signex, args: &CommandArgs) -> Ran
     };
     let module = text(args, "id");
     let members = member_list(text(args, "members"));
-    commit_modules(app, id, args, |layout| {
+    commit_modules(app, id, args, None, |layout| {
         layout.remove_module_members(module, &members)?;
         Ok(Edited::module(module))
     })
@@ -179,7 +178,7 @@ pub(crate) fn delete_module(app: &mut Signex, args: &CommandArgs) -> Ran {
         Err(ran) => return ran,
     };
     let module = text(args, "id");
-    commit_modules(app, id, args, |layout| {
+    commit_modules(app, id, args, None, |layout| {
         layout.delete_module(module)?;
         Ok(Edited::module(module))
     })
