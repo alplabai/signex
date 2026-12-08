@@ -40,7 +40,9 @@ fn blank_local_labels_of_the_same_text_do_not_join() {
 fn blank_local_labels_of_different_blank_text_do_not_join() {
     let mut sheet = two_groups();
     sheet.labels.push(label(" ", pt(0.0, 0.0), LabelType::Net));
-    sheet.labels.push(label("  ", pt(50.0, 0.0), LabelType::Net));
+    sheet
+        .labels
+        .push(label("  ", pt(50.0, 0.0), LabelType::Net));
     let netlist = build_netlist(&sheet);
     assert_eq!(netlist.nets.len(), 2, "blank Net labels join nothing");
     assert!(
@@ -73,7 +75,9 @@ fn power_ports_of_blank_value_do_not_join() {
 #[test]
 fn a_blank_label_never_names_a_net() {
     let mut sheet = two_groups();
-    sheet.labels.push(label(" ", pt(0.0, 0.0), LabelType::Power));
+    sheet
+        .labels
+        .push(label(" ", pt(0.0, 0.0), LabelType::Power));
     let netlist = build_netlist(&sheet);
     let net = netlist
         .nets
@@ -86,8 +90,12 @@ fn a_blank_label_never_names_a_net() {
 #[test]
 fn a_blank_label_loses_the_name_to_a_real_one() {
     let mut sheet = two_groups();
-    sheet.labels.push(label(" ", pt(0.0, 0.0), LabelType::Power));
-    sheet.labels.push(label("SDA", pt(10.0, 0.0), LabelType::Net));
+    sheet
+        .labels
+        .push(label(" ", pt(0.0, 0.0), LabelType::Power));
+    sheet
+        .labels
+        .push(label("SDA", pt(10.0, 0.0), LabelType::Net));
     let netlist = build_netlist(&sheet);
     let net = netlist
         .nets
@@ -118,4 +126,53 @@ fn the_incremental_derive_matches_the_full_derive_on_blank_labels() {
     assert_eq!(base.derive(&cand), full, "incremental vs full");
     assert_eq!(full.len(), 2, "blank labels join nothing");
     assert!(full.iter().all(|n| n.name.is_empty()), "{full:?}");
+}
+
+#[test]
+fn the_incremental_derive_matches_the_full_derive_on_blank_power_names() {
+    // Blank Power labels and a blank port name nothing; beside a real VCC
+    // port the net is VCC. Names go through the incremental `signatures()`.
+    let mut before = two_groups();
+    place_power(&mut before, "#PWR1", "P", "  ", pt(10.0, 0.0));
+    place_power(&mut before, "#PWR2", "P", "VCC", pt(60.0, 0.0));
+    let mut cand = before.clone();
+    for x in [0.0, 50.0] {
+        cand.labels
+            .push(Label::new(" ", pt(x, 0.0), LabelType::Power));
+    }
+    let base = NetBase::new(&before);
+    assert_eq!(base.derive(&before), net_signatures(&before), "the base");
+    assert!(
+        base.derives_incrementally(&cand),
+        "fell back to the full derive"
+    );
+    let full = net_signatures(&cand);
+    assert_eq!(base.derive(&cand), full, "incremental vs full");
+    let mut names: Vec<&str> = full.iter().map(|n| n.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["", "VCC"], "{full:?}");
+}
+
+#[test]
+fn a_wire_from_a_blank_labelled_net_into_vcc_needs_no_allow_merge() {
+    let mut before = two_groups();
+    before
+        .labels
+        .push(label(" ", pt(10.0, 0.0), LabelType::Net));
+    before
+        .labels
+        .push(label("VCC", pt(60.0, 0.0), LabelType::Net));
+    let mut after = before.clone();
+    after.wires.push(Wire {
+        uuid: Uuid::now_v7(),
+        ..wire(pt(10.0, 0.0), pt(50.0, 0.0))
+    });
+    let got = crate::build::wire_intent(
+        &before,
+        &after,
+        crate::build::EndSpec::at(pt(10.0, 0.0)),
+        crate::build::EndSpec::at(pt(50.0, 0.0)),
+    );
+    assert!(!got.short(), "a blank label is no own name: {got:?}");
+    assert_eq!(got.merged_names(), ["VCC"], "{got:?}");
 }
