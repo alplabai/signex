@@ -42,7 +42,9 @@ use signex_engine::pcb::snap::SnapObject;
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_options::{BoardOptions, DesignatorDisplay, GuideKind, PolygonNaming};
+use signex_types::pcb_options::{
+    AngleStep, BoardOptions, DesignatorDisplay, GuideKind, PolygonNaming,
+};
 use signex_types::pcb_panel::{PanelField, PanelSeparation};
 use signex_widgets::property_illustration::{IllustrationHover, IllustrationMsg};
 use uuid::Uuid;
@@ -242,6 +244,8 @@ pub enum PcbBoardMsg {
     DesignatorDisplayPicked(DesignatorDisplay),
     /// A Fast Grids button: set the board's snap step to that fast grid.
     FastGridApplied(usize),
+    /// The Grid Manager's Angle step dropdown (#3672).
+    AngleStepPicked(AngleStep),
     /// Get Size From Sheet Layer.
     SheetFromBoardToggled,
     /// The Panel section's Remove Panel (#2410): runs `remove_board_panel`.
@@ -281,6 +285,7 @@ impl PcbBoardMsg {
             | Self::PolygonNamingPicked(_)
             | Self::DesignatorDisplayPicked(_)
             | Self::FastGridApplied(_)
+            | Self::AngleStepPicked(_)
             | Self::SheetFromBoardToggled
             | Self::PanelRemoveClicked
             | Self::PanelSeparationPicked(_) => true,

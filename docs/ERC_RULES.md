@@ -381,7 +381,7 @@ Shared rules:
 | `text_overlap` | "{text} overlaps {other}", e.g. "Label 'SDA' overlaps the body of 'U3'", "Value of 'R1' overlaps label 'SDA'" | A label's, reference's or value's text box shares area with a symbol body, or with another label's, reference's or value's box. At the label's anchor, or the field's part's. |
 | `object_outside_border` | "Part '{part}' extends outside the sheet border", "Wire from (x, y) to (x, y) mm extends outside the sheet border", "Label '{text}' extends outside the sheet border" | A symbol body, a wire or a label's text box is not wholly inside the inner border, even partly. A wire's finding sits at its end outside. |
 | `title_block_collision` | "{object} overlaps the title block" | A symbol body, a wire, a label's text or a part's reference or value shares area with the title block. |
-| `unnamed_label` | "{Net / Global / Hierarchical / Power} label at (x, y) mm has blank text" | A label whose text is empty or only whitespace. The message does not say the label names no net: two whitespace-only global labels still join in the netlist today (#3676). |
+| `unnamed_label` | "{Net / Global / Hierarchical / Power} label at (x, y) mm has blank text" | A label whose text is empty or only whitespace. Connectivity uses the same test (`net_label_name`, #3676): such a label names no net and joins nothing. |
 
 `text_overlap` scope: a part's own reference and value are not checked
 against its own body, nor against each other; autoplace sets them on or beside

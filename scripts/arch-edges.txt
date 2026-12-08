@@ -57,6 +57,7 @@ signex-cli -> signex-types
 signex-commands -> signex-i18n-ids
 signex-commands -> signex-types
 signex-drc -> pcb-geom
+signex-drc -> signex-i18n-ids
 signex-drc -> signex-types
 signex-drc-dsl -> pcb-geom
 signex-drc-dsl -> signex-drc

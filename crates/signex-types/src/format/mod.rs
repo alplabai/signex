@@ -233,8 +233,8 @@ pub use pcb_token::{
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
     SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21, SNXPCB_VERSION,
-    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
+    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21, SNXPCB_FORMAT_V1_22,
+    SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
@@ -1014,7 +1014,7 @@ impl SnxPcb {
             sketch,
             stackup: stack,
             rooms: pcb_rooms::read(raw.rooms)?,
-            options: board_options::read(raw.board_options)?,
+            options: board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?,
             unknown: BoardUnknown {
                 manifest: raw.unknown,
                 stackup: stackup_unknown,

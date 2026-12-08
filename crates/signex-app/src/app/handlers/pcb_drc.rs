@@ -7,7 +7,8 @@
 use std::sync::Arc;
 
 use iced::Task;
-use signex_drc::{DrcRules, ViolationKind, findings};
+use signex_drc::{DrcRules, ViolationKind, findings, notes};
+use signex_i18n::RenderTranslatable;
 #[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
@@ -357,7 +358,7 @@ pub(super) fn run_check_with(
     let mut rules = compile_rules(board, classes, layers)?;
     let models = if rules.measures_bodies() {
         let (models, unread) = super::pcb_drc_bodies::body_models(board, libraries);
-        rules.notes.extend(unread);
+        rules.notes.extend(unread.into_iter().map(notes::english));
         models
     } else {
         signex_drc::BodyModels::new()
@@ -399,19 +400,17 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
 /// it off a long summary.
 fn log_rule_text(report: &signex_drc::DrcReport) {
     for note in &report.rules.notes {
-        crate::diagnostics::log_warning(note.clone());
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     for remark in &report.rules.remarks {
-        crate::diagnostics::log_info(remark.clone());
+        crate::diagnostics::log_info(remark.render_en_us());
     }
     if report.rules.texts_not_applied > 0 {
-        crate::diagnostics::log_warning("DRC rules: the rule text was not applied (syntax error)");
+        crate::diagnostics::log_warning(notes::rule_text_not_applied().render_en_us());
     }
     if report.rules.rules_not_applied > 0 {
-        crate::diagnostics::log_warning(format!(
-            "DRC rules: {} written rule(s) not applied",
-            report.rules.rules_not_applied
-        ));
+        let note = notes::rules_not_applied(report.rules.rules_not_applied);
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     let written = report.rules.user_rules().count();
     if written > 0 {
@@ -456,11 +455,11 @@ fn log_report(
 ) {
     let summary = summary_line(report);
     for entry in &report.rules.severities.unrecognised {
-        crate::diagnostics::log_info(format!("DRC rules: ignoring unrecognised entry ({entry})"));
+        crate::diagnostics::log_info(notes::unrecognised_entry(entry).render_en_us());
     }
     log_rule_text(report);
     if let Some(note) = findings::default_clearance_note(&report.rules) {
-        crate::diagnostics::log_info(note);
+        crate::diagnostics::log_info(note.render_en_us());
     }
     let unapplied = report.rules.rules_not_applied + report.rules.texts_not_applied > 0;
     if report.is_clean() && !unapplied {
@@ -469,10 +468,10 @@ fn log_report(
     }
     crate::diagnostics::log_warning(summary);
     for skipped in &report.skipped_keepouts {
-        crate::diagnostics::log_warning(findings::skipped_keepout_warning(skipped));
+        crate::diagnostics::log_warning(findings::skipped_keepout_warning(skipped).render_en_us());
     }
     for skipped in &report.skipped {
-        crate::diagnostics::log_warning(findings::skipped_warning(skipped));
+        crate::diagnostics::log_warning(findings::skipped_warning(skipped).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

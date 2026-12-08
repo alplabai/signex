@@ -997,6 +997,7 @@ fn width_rule(ctx: &ErcContext, out: &mut Vec<crate::diagnostic::Diagnostic>) {
     bus_bit_width_mismatch(ctx, &bus_analysis(ctx), out);
 }
 
+mod blank_labels;
 mod bus_hier_tests;
 mod bus_runs_tests;
 mod bus_tests;

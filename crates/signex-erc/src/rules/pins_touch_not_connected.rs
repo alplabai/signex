@@ -10,7 +10,8 @@
 //!
 //! Not flagged:
 //! - stacked pins of one symbol — a part's own geometry, not a user contact;
-//! - two power ports — same value joins by name, so nothing is missing;
+//! - two power ports with non-blank values — same value joins by name, so
+//!   nothing is missing;
 //!   different values are `PowerPortShort`'s business (one touch, one
 //!   diagnostic);
 //! - a point where a wire, junction, label or no-connect sits — that anchor
@@ -19,7 +20,7 @@
 use std::collections::HashMap;
 
 use signex_net::{ConnectedPoints, pt_key};
-use signex_types::schematic::SelectedKind;
+use signex_types::schematic::{SelectedKind, net_label_name};
 
 use crate::context::{ErcContext, ErcPin, ErcSymbol};
 use crate::diagnostic::Diagnostic;
@@ -28,7 +29,7 @@ use crate::{RuleKind, sel};
 /// `designator.pin`, with a placeholder for an unannotated symbol. A power
 /// port is named by its value instead ("GND power port").
 fn pin_label(symbol: &ErcSymbol, pin: &ErcPin) -> String {
-    if symbol.is_power && !symbol.value.is_empty() {
+    if symbol.is_power && net_label_name(&symbol.value).is_some() {
         return format!("{} power port", symbol.value);
     }
     let reference = if symbol.reference.is_empty() {
@@ -40,9 +41,10 @@ fn pin_label(symbol: &ErcSymbol, pin: &ErcPin) -> String {
 }
 
 /// A port-to-port pair is never this rule's business: same value joins by
-/// name, so nothing is missing; different values are `PowerPortShort`'s.
+/// name, so nothing is missing; different values are `PowerPortShort`'s. A
+/// blank-valued port names nothing, so it touches like any pin (#3676).
 fn port_pair(a: &ErcSymbol, b: &ErcSymbol) -> bool {
-    let named_port = |s: &ErcSymbol| s.is_power && !s.value.is_empty();
+    let named_port = |s: &ErcSymbol| s.is_power && net_label_name(&s.value).is_some();
     named_port(a) && named_port(b)
 }
 

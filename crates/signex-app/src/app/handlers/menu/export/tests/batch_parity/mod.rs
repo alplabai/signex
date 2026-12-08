@@ -19,6 +19,7 @@ use signex_batch::{BomFormat, NetlistFormat};
 mod board_jobs;
 mod cli;
 mod disk;
+mod drc_notes;
 mod erc;
 mod gui;
 mod job_image;
@@ -78,6 +79,9 @@ pub(super) enum Fixture {
     /// [`Self::Board`] with two tracks of different nets 0.05 mm apart: a DRC
     /// clearance error.
     BoardCrowded,
+    /// [`Self::Board`] whose project stores DRC rules that make run notes
+    /// and no finding (the DRC note parity test, #3675).
+    BoardNotes,
 }
 
 impl Fixture {
@@ -97,7 +101,7 @@ impl Fixture {
             Self::ErcLayout => "erc_layout",
             Self::ErcPolicy => "erc_policy",
             Self::BomLib => "bom_lib",
-            Self::Board | Self::BoardCrowded => "board",
+            Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
         }
     }
 
@@ -198,6 +202,11 @@ impl Fixture {
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
                 ("board.snxpcb", fixture_file!("board/crowded.snxpcb")),
             ],
+            Self::BoardNotes => vec![
+                ("board.snxprj", drc_notes::project()),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board/board.snxpcb")),
+            ],
         }
     }
 
@@ -217,7 +226,8 @@ impl Fixture {
             | Self::JobImageMissing
             | Self::JobPorts
             | Self::Board
-            | Self::BoardCrowded => vec![None],
+            | Self::BoardCrowded
+            | Self::BoardNotes => vec![None],
         }
     }
 }
