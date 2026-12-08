@@ -106,8 +106,10 @@ fn a_class_policy_applies_unless_the_net_names_its_own() {
     let found = run(vec![("root.snxsch", d.sheet)], &own, &[fast]);
     assert!(found.is_empty(), "{found:#?}");
 
-    let mut by_default = NetPolicies::default();
-    by_default.default = NetPolicy::Direct;
+    let by_default = NetPolicies {
+        default: NetPolicy::Direct,
+        ..NetPolicies::default()
+    };
     let (d, _) = sda_in_two_trees();
     let found = run(vec![("root.snxsch", d.sheet)], &by_default, &[]);
     assert_eq!(

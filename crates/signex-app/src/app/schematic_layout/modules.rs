@@ -284,8 +284,8 @@ impl Signex {
         }
     }
 
-    /// + / New Module from Selection: the selected parts, the one with the
-    /// most pins as core, a fresh title typed over in place.
+    /// The + button and New Module from Selection: the selected parts, the one
+    /// with the most pins as core, a fresh title typed over in place.
     fn new_module_from_selection(&mut self) {
         let Some(parts) = self.selected_parts_or_say() else {
             return;

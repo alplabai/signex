@@ -110,8 +110,14 @@ fn add_list<'a>(
 
 /// Whether `name` passes the Find text, ignoring case.
 fn found(find: &str, name: &str) -> bool {
-    let needle = find.trim().to_lowercase();
-    needle.is_empty() || name.to_lowercase().contains(&needle)
+    let needle = search_key(find.trim());
+    needle.is_empty() || search_key(name).contains(&needle)
+}
+
+/// A search key, never shown, so no language case rules apply.
+fn search_key(text: &str) -> String {
+    // ast-grep-ignore: no-case-in-view
+    text.to_lowercase()
 }
 
 impl Signex {
