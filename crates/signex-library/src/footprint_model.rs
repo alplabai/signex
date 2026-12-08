@@ -1,17 +1,30 @@
 //! The 3D model of a library footprint, read without a window: what the
-//! board 3D view draws and a DRC run measures. UI-free; blocking IO, so a
-//! worker's job, never the update thread's.
+//! board 3D view draws and a DRC run measures. UI-free; the read
+//! (`read_footprint_models`, feature `local-git`) is blocking IO, so a
+//! worker's job, never the update thread's. The models' types and what DRC
+//! measures of them ([`body_models`]) need no feature: a host that reads through a
+//! port (`signex-batch`, #3663) builds the bodies with the same code as the
+//! app.
 
+#[cfg(feature = "local-git")]
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_3d_model_importer::placement::point_on_footprint;
+#[cfg(feature = "local-git")]
 use signex_3d_model_importer::vrml::VrmlMesh;
+#[cfg(feature = "local-git")]
 use signex_3d_model_importer::{step, vrml};
+use signex_drc::{BodyModel, BodyModels};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::part::FootprintSourceRef;
+use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
+#[cfg(feature = "local-git")]
 use crate::adapter::LibraryAdapter;
+#[cfg(feature = "local-git")]
 use crate::adapters::local_git::LocalGitAdapter;
 
 /// One mesh of a model: positions in the model's own frame (mm, z up),
@@ -96,9 +109,72 @@ pub struct ModelsRead {
     pub failures: Vec<(String, String)>,
 }
 
+/// The library footprints `board`'s parts came from, each once, in board
+/// order: the models a DRC run that measures bodies reads. The app (from its
+/// open libraries) and `signex-batch` (from the project's declared ones,
+/// through its port) both read these and build with [`body_models`] (#3663).
+pub fn board_model_sources(board: &PcbBoard) -> Vec<FootprintSourceRef> {
+    let mut seen = HashSet::new();
+    board
+        .footprints
+        .iter()
+        .filter_map(|f| f.library_ref.clone())
+        .filter(|source| seen.insert(source.clone()))
+        .collect()
+}
+
+/// What DRC measures of the models `read`: a body per model read, and a
+/// note per model that could not be ([`unread_model_note`]), whose part is
+/// then measured by its stored height. The app and `signex-batch` both
+/// build their bodies here (#3663).
+pub fn body_models(read: &ModelsRead) -> (BodyModels, Vec<Translatable>) {
+    let models = read
+        .models
+        .iter()
+        .map(|(source, model)| (source.clone(), body_model(model)))
+        .collect();
+    let unread = read
+        .failures
+        .iter()
+        .map(|(source, why)| unread_model_note(source, why))
+        .collect();
+    (models, unread)
+}
+
+/// The note a DRC run gives for the model of `source` it could not read
+/// (`why`): that part's stored height is used instead. A catalog message
+/// (`drc-model-unread`) with its arguments; the app and `signex-batch` each
+/// render it in en-US with `render_en_us`, so the text is the same bytes on
+/// both sides and has no bidi isolation marks.
+pub fn unread_model_note(source: &str, why: &str) -> Translatable {
+    Translatable::new(ids::DRC_MODEL_UNREAD)
+        .arg("source", source)
+        .arg("why", why)
+}
+
+/// A model as the 3D view reads it, as DRC measures it.
+pub fn body_model(model: &FootprintModel) -> BodyModel {
+    match model {
+        FootprintModel::Model(attached) => BodyModel::Points(
+            attached
+                .meshes
+                .iter()
+                .flat_map(|mesh| mesh.positions.iter())
+                .map(|&p| attached.point_on_footprint(p))
+                .collect(),
+        ),
+        FootprintModel::Body(body) => BodyModel::Extrusion {
+            outline: body.outline.clone(),
+            offset_z_mm: body.offset_z_mm,
+            height_mm: body.height_mm,
+        },
+    }
+}
+
 /// Read the model of each of `sources` from `roots`, each library opened
 /// once. With `may_read`, a footprint or model file it refuses is not read
 /// and its part is a failure. Blocking IO.
+#[cfg(feature = "local-git")]
 pub fn read_footprint_models(
     sources: &[FootprintSourceRef],
     roots: &[LibraryRoot],
@@ -124,6 +200,7 @@ pub fn read_footprint_models(
 }
 
 /// The library `library` of `roots`, opened to read as a local library.
+#[cfg(feature = "local-git")]
 fn open_library(
     library: Uuid,
     roots: &[LibraryRoot],
@@ -151,6 +228,7 @@ fn open_library(
 /// turn; else its 3D Body. The model is the one its footprint file embeds
 /// (#3107), else `step/<hash>.step` beside the library, where libraries
 /// written before #3107 keep it.
+#[cfg(feature = "local-git")]
 fn read_model(
     source: &FootprintSourceRef,
     adapter: &LocalGitAdapter,
@@ -200,6 +278,7 @@ fn read_model(
 /// `step/<hash>.step` beside the library file `file`. The hash names a
 /// file; only a hex digest may, so a hostile footprint file cannot point the
 /// read elsewhere.
+#[cfg(feature = "local-git")]
 fn legacy_model_path(hash: &str, file: &Path) -> Result<PathBuf, String> {
     if hash.is_empty() || hash.len() > 128 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(format!("its model name {hash} is not a hex digest"));
@@ -214,6 +293,7 @@ fn legacy_model_path(hash: &str, file: &Path) -> Result<PathBuf, String> {
 /// `name` is the file's name as the user attached it: a `.wrl` or `.vrml`
 /// name reads VRML, any other STEP, since the library stores every
 /// attachment under its content hash.
+#[cfg(feature = "local-git")]
 fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> {
     let extension = Path::new(name)
         .extension()
@@ -230,12 +310,14 @@ fn model_file_meshes(path: &Path, name: &str) -> Result<Vec<ModelMesh>, String> 
 
 /// The meshes of a STEP model held in memory: one a footprint file embeds
 /// (#3107). Embedded models are STEP only.
+#[cfg(feature = "local-git")]
 fn step_meshes(bytes: &[u8]) -> Result<Vec<ModelMesh>, String> {
     let source = std::str::from_utf8(bytes).map_err(|e| format!("not STEP text: {e}"))?;
     let result = step::p21::parse_to_meshes(source).map_err(|e| e.to_string())?;
     Ok(result.meshes.into_iter().filter_map(model_mesh).collect())
 }
 
+#[cfg(feature = "local-git")]
 fn model_mesh(mesh: VrmlMesh) -> Option<ModelMesh> {
     let positions: Vec<[f32; 3]> = mesh
         .positions
@@ -258,6 +340,6 @@ fn model_mesh(mesh: VrmlMesh) -> Option<ModelMesh> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "local-git"))]
 #[path = "footprint_model_tests.rs"]
 mod tests;

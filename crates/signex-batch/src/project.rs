@@ -54,7 +54,7 @@ pub(crate) enum LoadError {
     NoFolder(PathBuf),
     /// The project names no root sheet and lists no page.
     NoRoot(PathBuf),
-    /// The root sheet (or, with none declared, the only page) is outside the
+    /// The root sheet (or, with none declared, the first page) is outside the
     /// project folder, so there is nothing of the project to check.
     RootRefused(DeclaredPageRefusal),
 }
@@ -120,11 +120,14 @@ pub(crate) fn load_project(files: &dyn ProjectFiles, path: &Path) -> Result<Proj
             Err(refusal) => refused_pages.push(refusal),
         }
     }
-    let root = match (&data.schematic_root, pages.first(), refused_pages.first()) {
-        (Some(root), _, _) => resolve_declared_page(&dir, root).map_err(LoadError::RootRefused)?,
-        (None, Some(first), _) => first.clone(),
-        (None, None, Some(refusal)) => return Err(LoadError::RootRefused(refusal.clone())),
-        (None, None, None) => return Err(LoadError::NoRoot(path)),
+    // With no declared root, the first declared page is the root, as in the
+    // app: a refused first page refuses the run, it does not pass the root on.
+    let root = match (&data.schematic_root, data.sheets.first()) {
+        (Some(root), _) => resolve_declared_page(&dir, root).map_err(LoadError::RootRefused)?,
+        (None, Some(first)) => {
+            resolve_declared_page(&dir, &first.filename).map_err(LoadError::RootRefused)?
+        }
+        (None, None) => return Err(LoadError::NoRoot(path)),
     };
     Ok(Project {
         dir,

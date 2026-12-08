@@ -1,9 +1,9 @@
 //! The DRC run both the app and a headless caller (`signex-batch`'s
 //! Validate) make (#3646, #3633, ADR-0006 N11): which rule layers a board is
 //! checked with, the rule text compiled, the run itself and where the rules
-//! came from. Pure: no file is read here. A caller builds the parts' 3D
-//! bodies (the app reads its libraries; a headless run passes none) and
-//! hands them in.
+//! came from. Pure: no file is read here. A caller reads the parts' 3D
+//! bodies (the app from its open libraries, `signex-batch` from the
+//! project's declared ones through its port, #3663) and hands them in.
 //!
 //! A hermetic run uses the project's stored rules, else the built-in
 //! defaults, never this machine's preferences; its `rule_set` and notes are
@@ -78,6 +78,28 @@ pub fn run_compiled(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> 
         .map(|n| (n.number, n.name.clone()))
         .collect();
     Ok((report, names))
+}
+
+/// [`run_compiled`] with the parts' 3D bodies from `read_bodies`, asked
+/// only when an active rule measures them ([`DrcRules::measures_bodies`]);
+/// its lines (a model that could not be read, that part's stored height
+/// used) join the rules' notes, so the report says them. The app's Run DRC
+/// and `signex-batch`'s Validate both run this (#3663).
+pub fn run_reading_bodies(
+    board: &PcbBoard,
+    mut rules: DrcRules,
+    read_bodies: impl FnOnce(&PcbBoard) -> (BodyModels, Vec<String>),
+) -> RunResult {
+    let models = if rules.measures_bodies() {
+        let (models, unread) = read_bodies(board);
+        rules
+            .notes
+            .extend(unread.into_iter().map(signex_drc::notes::english));
+        models
+    } else {
+        BodyModels::new()
+    };
+    run_compiled(board, &rules, &models)
 }
 
 /// The whole check: [`compile_rules`] then [`run_compiled`]. `bodies` are

@@ -349,22 +349,19 @@ pub(super) fn run_check(
 
 /// [`run_check`], the parts' 3D bodies read from the open `libraries` when
 /// a rule measures them (#2939); a model that cannot be read is a note,
-/// and that part's stored height is used.
+/// and that part's stored height is used. The run `signex-batch`'s
+/// Validate makes too (`hermetic::run_reading_bodies`, #3663).
 pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
     libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
-    let mut rules = compile_rules(board, classes, layers)?;
-    let models = if rules.measures_bodies() {
+    let rules = compile_rules(board, classes, layers)?;
+    signex_drc_dsl::hermetic::run_reading_bodies(board, rules, |board| {
         let (models, unread) = super::pcb_drc_bodies::body_models(board, libraries);
-        rules.notes.extend(unread.into_iter().map(notes::english));
-        models
-    } else {
-        signex_drc::BodyModels::new()
-    };
-    signex_drc_dsl::hermetic::run_compiled(board, &rules, &models)
+        (models, unread)
+    })
 }
 
 /// The summary line. Its wording changes only when the run has written

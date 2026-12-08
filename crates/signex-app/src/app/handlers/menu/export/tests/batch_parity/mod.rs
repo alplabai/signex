@@ -4,7 +4,9 @@
 //! fixtures in `crates/signex-batch/tests/fixtures` (flat; hierarchical with a
 //! sheet placed twice; one with the variant `Lite`), and, for the BOM's
 //! library columns (#3639), over `bom_lib`, whose project declares a library
-//! the app mounts and the CLI reads. They sit under `export` so the private
+//! the app mounts and the CLI reads; the DRC of a rule that measures part
+//! bodies (#3663) is compared over `board_models`, whose declared library
+//! holds a 3D model. They sit under `export` so the private
 //! scope builder is in reach; signex-batch is a dev-dependency. Where the CLI
 //! differs on purpose (clock pinned to noon on [`DAY`], PDF palette and 300
 //! dpi, the listing on the handler's scope, xlsx `created`/`modified` stamps
@@ -79,6 +81,10 @@ pub(super) enum Fixture {
     /// [`Self::Board`] with two tracks of different nets 0.05 mm apart: a DRC
     /// clearance error.
     BoardCrowded,
+    /// [`Self::Board`] whose C1 came from a library the project declares,
+    /// whose footprint embeds a 6 mm tall 3D model, and whose project stores
+    /// a rule capping part height at 5 mm (the DRC body parity, #3663).
+    BoardModels,
     /// [`Self::Board`] whose project stores DRC rules that make run notes
     /// and no finding (the DRC note parity test, #3675).
     BoardNotes,
@@ -102,6 +108,7 @@ impl Fixture {
             Self::ErcPolicy => "erc_policy",
             Self::BomLib => "bom_lib",
             Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
+            Self::BoardModels => "board_models",
         }
     }
 
@@ -202,6 +209,14 @@ impl Fixture {
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
                 ("board.snxpcb", fixture_file!("board/crowded.snxpcb")),
             ],
+            Self::BoardModels => vec![
+                (
+                    "board_models.snxprj",
+                    fixture_file!("board_models/board_models.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board_models/board.snxpcb")),
+            ],
             Self::BoardNotes => vec![
                 ("board.snxprj", drc_notes::project()),
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
@@ -227,6 +242,7 @@ impl Fixture {
             | Self::JobPorts
             | Self::Board
             | Self::BoardCrowded
+            | Self::BoardModels
             | Self::BoardNotes => vec![None],
         }
     }

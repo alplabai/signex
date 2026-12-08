@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use signex_batch::{FileError, LibrarySource, ProjectFiles};
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::ModelsRead;
+use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 /// `main.rs`'s `DiskFiles`, but for the clock.
@@ -30,6 +32,14 @@ impl LibrarySource for DiskPort {
         symbols: &[(Uuid, Uuid)],
     ) -> Result<LibraryRows, FileError> {
         signex_io_fs::read_library(path, symbols).map_err(port_error)
+    }
+
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        signex_io_fs::read_footprint_models(sources, libraries)
     }
 }
 
