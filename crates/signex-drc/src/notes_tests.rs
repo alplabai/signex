@@ -72,6 +72,57 @@ fn an_item_not_checked_names_the_item_and_why() {
     );
 }
 
+/// A library the run does not read for the parts' 3D models (a headless
+/// run that refuses a declared library's path).
+#[test]
+fn a_skipped_library_names_the_library_and_why() {
+    assert_eq!(
+        en_us(notes::library_skipped(
+            "libs/parts.snxlib",
+            "the path climbs out of the project folder"
+        )),
+        "DRC: library libs/parts.snxlib skipped, so its parts' 3D models are not read: \
+         the path climbs out of the project folder"
+    );
+}
+
+/// The notes a run says besides its findings, in `check_report`'s order:
+/// what the rules said, then each keepout and item the run could not check.
+#[test]
+fn a_run_says_its_rule_notes_then_what_it_could_not_check() {
+    let mut rules = DrcRules::new(200_000);
+    rules.from_default = true;
+    rules.texts_not_applied = 1;
+    let mut bad = super::tests::track(1, (0.0, 0.0), (1.0, 0.0), 1, "TopCopper");
+    bad.start = signex_types::pcb::Point::new(f64::NAN, 0.0);
+    let b = board(vec![], vec![bad], vec![]);
+    let report = crate::run(&b, &rules);
+    let said: Vec<String> = super::findings::run_notes(&report)
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert_eq!(
+        said[0],
+        "DRC rules: the rule text was not applied (syntax error)"
+    );
+    assert_eq!(
+        said[1],
+        "DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup."
+    );
+    assert!(said[2].starts_with("DRC: track "), "{said:?}");
+    let checked = check_report(
+        &report,
+        &b,
+        &BTreeMap::new(),
+        "b",
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    );
+    assert_eq!(checked.warnings, said);
+}
+
 #[test]
 fn a_rule_scope_that_covers_no_net_names_the_rule_and_the_scope() {
     let cases = [
