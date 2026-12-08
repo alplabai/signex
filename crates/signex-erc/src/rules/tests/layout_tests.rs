@@ -222,10 +222,7 @@ fn a_sheet_with_no_title_block_is_not_checked_against_one() {
 #[test]
 fn a_whitespace_label_is_one_finding_naming_where_it_is() {
     let (ctx, v) = only_finding(RuleKind::UnnamedLabel, "builtin::unnamed_label");
-    assert_eq!(
-        v.message,
-        "Net label at (30.000, 30.000) mm has no text, so it names no net"
-    );
+    assert_eq!(v.message, "Net label at (30.000, 30.000) mm has blank text");
     assert_eq!(v.primary, Some(sel(ctx.labels[0].uuid, SelectedKind::Label)));
     assert_eq!(v.location, pt(30.0, 30.0));
 }
@@ -237,6 +234,23 @@ fn an_empty_label_is_unnamed_and_a_named_one_is_not() {
     ctx.labels.push(label("SDA", pt(40.0, 30.0), LabelType::Net));
     assert_eq!(
         messages(&ctx, RuleKind::UnnamedLabel),
-        ["Global label at (30.000, 30.000) mm has no text, so it names no net"]
+        ["Global label at (30.000, 30.000) mm has blank text"]
+    );
+}
+
+/// Two whitespace-only global labels are each flagged. The message says only
+/// that the text is blank: the netlist still joins two `" "` global labels
+/// (#3676), so it does not claim they name no net.
+#[test]
+fn two_whitespace_global_labels_are_each_flagged_as_blank() {
+    let mut ctx = framed();
+    ctx.labels.push(label(" ", pt(30.0, 30.0), LabelType::Global));
+    ctx.labels.push(label(" ", pt(50.0, 30.0), LabelType::Global));
+    assert_eq!(
+        messages(&ctx, RuleKind::UnnamedLabel),
+        [
+            "Global label at (30.000, 30.000) mm has blank text",
+            "Global label at (50.000, 30.000) mm has blank text",
+        ]
     );
 }
