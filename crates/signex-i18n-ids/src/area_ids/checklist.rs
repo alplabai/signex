@@ -181,6 +181,7 @@ define_ids! {
     CHECKLIST_REFUSAL_IMPORT_FAILED = "checklist-refusal-import-failed";
     CHECKLIST_REFUSAL_NO_LINK = "checklist-refusal-no-link";
     CHECKLIST_REFUSAL_PROJECT_CLOSED = "checklist-refusal-project-closed";
+    CHECKLIST_REFUSAL_LINK_NOT_OPENED = "checklist-refusal-link-not-opened";
     CHECKLIST_REFUSAL_COMMAND = "checklist-refusal-command";
     CHECKLIST_OPERAND_TEMPLATE = "checklist-operand-template";
     CHECKLIST_OPERAND_STAGE = "checklist-operand-stage";

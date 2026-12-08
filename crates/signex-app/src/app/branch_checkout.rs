@@ -320,6 +320,11 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         ProjectMsg::SheetNumbering(numbering) => sheet_numbering_during_checkout(numbering),
         ProjectMsg::AssignFootprints(assign) => assign_footprints_during_checkout(assign),
         ProjectMsg::Notebook(notebook) => notebook_during_checkout(notebook),
+        // A checklist link's held read is followed by its command's answer.
+        ProjectMsg::Tab(crate::app::ProjectTabMsg::Checklist {
+            msg: crate::app::project_tab::ChecklistMsg::LinkOpenLanded(_),
+            ..
+        }) => Hold,
         ProjectMsg::Setup { .. }
         | ProjectMsg::DocumentSetup { .. }
         | ProjectMsg::SaveAs { .. }
@@ -393,6 +398,7 @@ fn notebook_during_checkout(message: &crate::app::NotebookMsg) -> DuringCheckout
     match message {
         M::Read { .. }
         | M::Compiled { .. }
+        | M::OverdueCompileEnded { .. }
         | M::PageDrawn { .. }
         | M::Saved { .. }
         | M::ImportRead { .. }
@@ -712,6 +718,14 @@ fn library_during_checkout(message: &LibraryMessage) -> DuringCheckout {
 }
 
 impl Signex {
+    /// Why a running checkout refuses `message`; `None` when none runs or it
+    /// runs or is held.
+    pub(crate) fn checkout_refusal(&self, message: &Message) -> Option<Translatable> {
+        self.interaction_state.branch_checkout.as_ref()?;
+        (during_checkout(message) == DuringCheckout::Refuse)
+            .then(|| Translatable::new(ids::PROJECT_VCS_SWITCHING_REFUSED))
+    }
+
     /// The one choke point (`Signex::update`): `message` back when it runs
     /// now, `None` when a checkout holds or refuses it.
     pub(crate) fn admit_during_checkout(&mut self, message: Message) -> Option<Message> {

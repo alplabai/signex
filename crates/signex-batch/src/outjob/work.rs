@@ -5,13 +5,18 @@
 //! are the ones `signex-batch pdf`, `bom` and `netlist` write with, so an
 //! output of a job is the file the subcommand writes. As in the app, the BOM
 //! and the netlist are built first (their checks feed Validate) and the pages
-//! are drawn after Validate has let the run go on.
+//! and the board's files (`board_work`) are made after Validate has let the
+//! run go on.
 
+use signex_output::bom::board_left_out;
 use signex_output::job::{NetlistGaps, bom_file, netlist_file, pdf_file, png_files};
 use signex_output::{BomOptions, ExportContext, NetlistFormat, PdfOptions, PreviewOptions};
 use signex_types::output_job::{OutputKind, PlannedOutput};
+use signex_types::pcb::PcbBoard;
 
+use super::board_work::{self, BoardWork};
 use super::plan::Job;
+use crate::board::LoadedBoard;
 use crate::files::ProjectFiles;
 use crate::library_columns::{LibraryColumns, read_library_columns};
 use crate::outcome::Outcome;
@@ -44,6 +49,8 @@ pub(super) enum Work {
         options: Box<PreviewOptions>,
         left_out: Vec<String>,
     },
+    /// The files of a board output, made after Validate.
+    Board(Box<BoardWork>),
 }
 
 /// One file of the run: the output it belongs to and its name in the folder.
@@ -62,12 +69,14 @@ pub(super) struct Built {
     pub(super) bom_warnings: usize,
 }
 
-/// Build the work of every planned output from `scope`. `Err` is a refusal
-/// (exit 1) that wrote nothing: `notes` are the lines before its reason.
+/// Build the work of every planned output from `scope` and the project's
+/// `board`. `Err` is a refusal (exit 1) that wrote nothing: `notes` are the
+/// lines before its reason.
 pub(super) fn build(
     files: &dyn ProjectFiles,
     scope: &Scope,
     job: &Job,
+    board: Option<&LoadedBoard>,
     notes: &mut Vec<String>,
 ) -> Result<Built, Outcome> {
     let mut built = Built {
@@ -89,11 +98,16 @@ pub(super) fn build(
         let made = match output.kind {
             OutputKind::SchematicPdf => pages(files, scope, job, output, false),
             OutputKind::SchematicPng => pages(files, scope, job, output, true),
-            OutputKind::Bom => bom(scope, job, output, libraries.as_ref(), &mut built),
+            OutputKind::Bom => bom(scope, job, output, board, libraries.as_ref(), &mut built),
             OutputKind::Netlist => netlist(scope, output),
-            // `plan::refuse_unsupported` took the board kinds.
+            // `plan::refuse_unsupported` took the STEP model and the assembly
+            // PDF.
+            kind if kind.is_board() => {
+                board_work::plan(&scope.project, board, output, &job.variant)
+                    .map(|work| (Work::Board(Box::new(work)), Vec::new()))
+            }
             other => Err(format!(
-                "{}: {} is not a schematic output",
+                "{}: {} is not written by this run",
                 output.name,
                 other.id()
             )),
@@ -151,13 +165,13 @@ fn pages(
 }
 
 /// The options the app's job run starts a BOM with (`job_bom`): the variant
-/// and nothing else. No alternates, and `board_left_out` stays empty: the app
-/// reads it from the board, which this run does not read, so the parts the
-/// board leaves out are not applied yet (#3646). The price and lifecycle books
-/// are filled by the caller.
-pub(super) fn job_bom_options(variant: &str) -> BomOptions {
+/// and the parts the project's `board` leaves out (`board_left_out`, as the
+/// app reads them from the board); no alternates. A project with no board
+/// leaves nothing out. The price and lifecycle books are filled by the caller.
+pub(super) fn job_bom_options(variant: &str, board: Option<&PcbBoard>) -> BomOptions {
     BomOptions {
         active_variant: named_variant(variant),
+        board_left_out: board.map(board_left_out).unwrap_or_default(),
         ..BomOptions::default()
     }
 }
@@ -169,10 +183,11 @@ fn bom(
     scope: &Scope,
     job: &Job,
     output: &PlannedOutput,
+    board: Option<&LoadedBoard>,
     libraries: Option<&LibraryColumns>,
     built: &mut Built,
 ) -> Result<(Work, Vec<String>), String> {
-    let mut options = job_bom_options(&job.variant);
+    let mut options = job_bom_options(&job.variant, board.map(|loaded| &loaded.board));
     let no_names = std::collections::HashMap::new();
     let names = match libraries {
         Some(libraries) => {
@@ -282,6 +297,11 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                     bytes: page.bytes,
                 }));
             }
+            Work::Board(work) => {
+                let (files, said) = board_work::make(*work)?;
+                made.extend(files);
+                warnings.extend(said);
+            }
         }
     }
     Ok((made, warnings))
@@ -289,20 +309,33 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
 
 #[cfg(test)]
 mod tests {
+    use signex_types::pcb::SymbolLink;
+    use signex_types::pcb_component::ComponentType;
+    use signex_types::schematic::InstancePath;
+    use uuid::Uuid;
+
+    use super::super::board_fixture::fab_board;
     use super::*;
 
-    /// The app's job BOM (`job_bom`) sets the variant and nothing else of the
-    /// project's: no alternates and no parts the board leaves out.
+    /// The app's job BOM (`job_bom`) sets the variant and the parts the
+    /// board leaves out, and no alternates; a project with no board leaves
+    /// nothing out.
     #[test]
-    fn the_job_bom_has_the_variant_and_no_alternates_or_board_exclusions() {
-        let base = job_bom_options("Base");
+    fn the_job_bom_has_the_variant_the_boards_exclusions_and_no_alternates() {
+        let base = job_bom_options("Base", None);
         assert_eq!(base.active_variant, None);
         assert!(base.alternates.is_empty());
         assert!(base.board_left_out.is_empty());
 
-        let lite = job_bom_options("Lite");
+        let link = SymbolLink::new(InstancePath::root(), [Uuid::from_u128(1)]);
+        let mut board = fab_board();
+        board.footprints[0].schematic_link = Some(link.clone());
+        board.footprints[0].component.component_type = ComponentType::Mechanical;
+        board.footprints[1].schematic_link =
+            Some(SymbolLink::new(InstancePath::root(), [Uuid::from_u128(2)]));
+        let lite = job_bom_options("Lite", Some(&board));
         assert_eq!(lite.active_variant.as_deref(), Some("Lite"));
         assert!(lite.alternates.is_empty());
-        assert!(lite.board_left_out.is_empty());
+        assert_eq!(lite.board_left_out, [link]);
     }
 }

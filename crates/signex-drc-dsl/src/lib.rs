@@ -10,6 +10,7 @@ pub mod ast;
 mod compile;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixture;
+pub mod hermetic;
 pub mod parser;
 pub mod schematic_rules;
 pub mod table;

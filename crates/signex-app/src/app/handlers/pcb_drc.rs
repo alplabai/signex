@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_drc::{DrcRules, ViolationKind, findings};
+#[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
 use crate::app::state::DrcInput;
@@ -330,25 +331,9 @@ pub(crate) fn drc_severities(
     signex_drc::resolve_severities(profile, project)
 }
 
-/// The `(profile, project)` rule layers a DRC run reads, severities and
-/// rule text alike, as ERC picks its rules: a project that stores a rule
-/// set uses its `rules.drc` alone, so it checks the same on every machine;
-/// otherwise the machine's `User Default` profile layer.
-pub(crate) fn drc_layers<'a>(
-    project: Option<&'a signex_types::project::ProjectRules>,
-    machine: &'a DrcRuleSet,
-) -> (Option<&'a DrcRuleSet>, Option<&'a DrcRuleSet>) {
-    match project {
-        Some(rules) => (None, Some(&rules.drc)),
-        None => (Some(machine), None),
-    }
-}
-
-/// The rule layers, owned, for the background run.
-pub(super) struct Layers {
-    pub(super) profile: Option<DrcRuleSet>,
-    pub(super) project: Option<DrcRuleSet>,
-}
+// The layer choice, rule compile and run are shared with headless runs
+// (#3646); the app passes its machine layer and its library-built bodies.
+pub(crate) use signex_drc_dsl::hermetic::{Layers, compile_rules, drc_layers};
 
 /// The run itself, off the UI thread: the rule text is compiled here too.
 /// No library model is read: a part's 3D body is its stored height.
@@ -378,36 +363,7 @@ pub(super) fn run_check_with(
     } else {
         signex_drc::BodyModels::new()
     };
-    let report = signex_drc::run_with_bodies(board, &rules, &models);
-    let names = board
-        .nets
-        .iter()
-        .map(|n| (n.number, n.name.clone()))
-        .collect();
-    Ok((report, names))
-}
-
-/// The rules a check of `board` applies, the rule text compiled: shared
-/// by the check and Interactive Routing (#2389), so a route keeps exactly
-/// the clearances the check asks.
-pub(super) fn compile_rules(
-    board: &signex_types::pcb::PcbBoard,
-    classes: &[signex_types::net_class::NetClass],
-    layers: &Layers,
-) -> Result<DrcRules, String> {
-    let (profile, project) = (layers.profile.as_ref(), layers.project.as_ref());
-    let written = signex_drc_dsl::compile_layers(profile, project);
-    let mut rules = DrcRules::for_board(board, classes)
-        .map_err(|e| format!("the board's clearance rules are not usable: {e}"))?
-        .with_user_rules(board, classes, written.rules.iter().cloned());
-    rules.severities = signex_drc::resolve_severities_with(profile, project, &written.rules);
-    // The text's own messages first, then what the rules lower.
-    let lowered = std::mem::take(&mut rules.notes);
-    rules.notes = written.messages;
-    rules.notes.extend(lowered);
-    rules.rules_not_applied = written.not_applied;
-    rules.texts_not_applied = written.unparsed;
-    Ok(rules)
+    signex_drc_dsl::hermetic::run_compiled(board, &rules, &models)
 }
 
 /// The summary line. Its wording changes only when the run has written

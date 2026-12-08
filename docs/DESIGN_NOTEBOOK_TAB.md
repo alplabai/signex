@@ -156,6 +156,14 @@ is today's date in the preview. The preview compiles with the preview style
 of references (`docs/NOTEBOOK_PDF.md`, "What the export passes to the
 page"): the stale names come from the References report.
 
+A compile still running after 60 s is reported as stopped, but Typst cannot
+be interrupted, so its thread runs on until its loop ends. While that thread
+runs the tab starts no other compile: an edit meanwhile is owed, as while a
+compile runs, and the owed compile starts when the thread ends. So a looping
+notebook holds one core per tab, not one more per edit (#3080). Stopping the
+loop itself (a compile in a child process that can be killed) is not done;
+an agent's `notebook_compile` is not held this way.
+
 ## Preview zoom and the page map
 
 The preview's readout shows the zoom as a percentage of the printed size

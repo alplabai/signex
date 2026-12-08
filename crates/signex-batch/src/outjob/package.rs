@@ -309,7 +309,7 @@ fn place(
                 ),
             })?;
         if !names.insert(shown.to_lowercase()) {
-            return Err(format!("two files of the run are named {shown}"));
+            return Err(format!("two outputs write the file {shown}"));
         }
         placed.push(Placed {
             relative,

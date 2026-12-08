@@ -16,7 +16,7 @@ use crate::library::stock_copy::StockCopyMsg;
 impl Signex {
     /// Why `msg` cannot run now, or `None` when it can. The cause leads: the
     /// Messages panel clips a record near 160 characters.
-    pub(super) fn library_write_refusal(
+    pub(crate) fn library_write_refusal(
         &self,
         msg: &LibraryMessage,
     ) -> Option<signex_i18n::Translatable> {

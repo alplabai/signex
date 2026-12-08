@@ -29,14 +29,7 @@ pub(crate) struct DocumentsJob {
     pub not_fitted: HashSet<Uuid>,
 }
 
-/// One made file: its name in the output folder, its kind as the
-/// `fabrication_outputs` answer names it (`gerber`, `assembly_pdf`, ...)
-/// and its bytes.
-pub(crate) struct MadeFile {
-    pub name: String,
-    pub kind: &'static str,
-    pub bytes: Vec<u8>,
-}
+pub(crate) use signex_output::fab::MadeFile;
 
 /// The assembly PDF's options: both sides' drawings, a page each, on the
 /// page Board Print / PDF was last used with.

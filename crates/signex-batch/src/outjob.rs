@@ -2,31 +2,38 @@
 //!
 //! The run is the app's Run of a job with nobody to ask (a command or an
 //! agent's run): the plan is `OutputJob::run_plan`, the schematic outputs are
-//! `signex_output::job`'s files over the scope the other subcommands use,
-//! Validate (ERC and the BOM checks) is read by `validate_decision` with
-//! `headless`, so a policy that asks stops, and Package places the files by
-//! the shared name rules. The summary is the shared `JobReport`.
+//! `signex_output::job`'s files over the scope the other subcommands use, the
+//! board outputs (`gerber`, `nc_drill`, `test_points`, `ipc2581`, `odb`,
+//! `pick_and_place`) are `signex_output::fab::build_files` over the project's
+//! saved board, Validate (ERC, DRC when the run makes a board output, and the
+//! BOM checks) is read by `validate_decision` with `headless`, so a policy
+//! that asks stops, and Package places the files by the shared name rules. The
+//! summary is the shared `JobReport`.
 //!
-//! What it does not do: write a kind that needs the board (`gerber`,
-//! `nc_drill`, `test_points`, `ipc2581`, `odb`, `pick_and_place`, `step`,
-//! `assembly_pdf`, or a Validate that runs DRC), which is refused by name
-//! before anything is written (#3646); clear a folder (the app's written-list
-//! is not here and the run deletes nothing); keep a history record or touch
-//! the job file; write into a folder that already holds files.
+//! What it does not do: write the STEP model or the assembly PDF (`step`,
+//! `assembly_pdf`), which are refused by name before anything is written;
+//! run a DRC rule that measures part bodies (the 3D models are not read), which
+//! refuses the run; clear a folder (the app's written-list is not here and the
+//! run deletes nothing); keep a history record or touch the job file; write
+//! into a folder that already holds files.
 //!
 //! Exit codes: 0 written; 1 a refusal that wrote nothing (a kind not written,
-//! Validate stopping, an output that cannot be made); 2 a job or project that
-//! cannot be read, a target the run will not write to, or a write that fails
+//! a body rule, Validate stopping, an output that cannot be made); 2 a job or
+//! project that cannot be read (its board included), a target the run will not
+//! write to, or a write that fails
 //! part way (the files written stay, are listed, and the folder is said to be
 //! left partly written; `--format json` adds `stopped`). Docs:
 //! docs/BATCH_CLI.md, "outjob".
 
+mod board_work;
 mod package;
 mod plan;
 mod report;
 mod validate;
 mod work;
 
+#[cfg(test)]
+mod board_fixture;
 #[cfg(test)]
 mod tests;
 
@@ -65,21 +72,26 @@ fn execute(args: &OutjobArgs, files: &dyn ProjectFiles) -> Result<Outcome, Outco
     if let Some(reason) = channel_naming_refusal(&scope) {
         return Err(refused(notes, format!("Export Job refused: {reason}")));
     }
+    let board = board_work::load(files, &scope.project, &job, &mut notes)?;
     let work::Built {
         work,
         mut warnings,
         bom_errors,
         bom_warnings,
-    } = work::build(files, &scope, &job, &mut notes)?;
+    } = work::build(files, &scope, &job, board.as_ref(), &mut notes)?;
 
-    let checks = job.run.validate.then(|| {
-        validate::run(
+    // The app runs DRC in Validate only for a run that makes a board output.
+    let drc_board = board.as_ref().filter(|_| board_work::runs_drc(&job));
+    let checks = match job.run.validate {
+        true => Some(validate::run(
             files,
             &scope.project,
+            drc_board,
             (bom_errors, bom_warnings),
             &mut notes,
-        )
-    });
+        )?),
+        false => None,
+    };
     if let Some(found) = &checks {
         notes.extend(found.lines.iter().cloned());
         let decision = validate_decision(

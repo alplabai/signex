@@ -24,6 +24,7 @@ define_ids! {
     IMAGES_COPY_FAILED = "images-copy-failed";
     IMAGES_COPY_EXISTS = "images-copy-exists";
     IMAGES_COPY_RENAMED = "images-copy-renamed";
+    IMAGES_SHEET_NOT_REENCODED = "images-sheet-not-reencoded";
     IMAGES_PDF_BLANK = "images-pdf-blank";
     IMAGES_PDF_LEFT_OUT = "images-pdf-left-out";
     IMAGES_MISSING = "images-missing";
