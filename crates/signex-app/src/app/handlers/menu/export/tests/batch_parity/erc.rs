@@ -122,7 +122,7 @@ fn the_layout_findings_are_the_same_on_a_project_and_a_built_in_frame() {
         "Label 'SDA' overlaps the body of 'U3'",
         "Part 'U4' extends outside the sheet border",
         "Part 'U5' overlaps the title block",
-        "Net label at (127.000, 127.000) mm has no text, so it names no net",
+        "Net label at (127.000, 127.000) mm has blank text",
         "Wire from (5.080, 50.800) to (30.480, 50.800) mm extends outside the sheet border",
         "Wire from (200.660, 165.100) to (200.660, 180.340) mm overlaps the title block",
     ];
