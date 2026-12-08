@@ -1845,3 +1845,6 @@ panels-modules-moved = { $part } moved from module { $from } to module { $to }.
 # #3666, mockup row m235: a layout policy finding's way to its rule.
 panels-erc-edit-drawing-policy = Edit Drawing Policy…
 panels-erc-edit-sheet-rules = Edit Sheet Rules…
+# The status bar while the Draw Keepout tool is on (#3666).
+panels-status-bar-keepout-first = Draw Keepout: click the first corner
+panels-status-bar-keepout-second = Draw Keepout: click the opposite corner

@@ -29,6 +29,7 @@ impl Signex {
         .with_keymap(Arc::clone(&self.ui_state.active_keymap))
         .with_cross_select(self.interaction_state.cross_select.enabled)
         .with_notebook_badges(!self.ui_state.annotations.badges_hidden)
+        .with_sheet_keepouts(self.ui_state.schematic_layout.keepouts_shown)
         .with_pcb_sync(self.pcb_sync_label(self.native_menu_window()))
         .with_layouts(self.layouts_menu())
         .with_extension_rows(self.extensions.menu_rows())

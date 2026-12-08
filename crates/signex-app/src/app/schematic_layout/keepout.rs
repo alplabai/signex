@@ -62,6 +62,20 @@ impl Signex {
         self.update(Message::Tool(ToolMessage::SelectTool(Tool::SheetKeepout)))
     }
 
+    /// The status-bar prompt while the keepout tool is on, as the Measure
+    /// tool's: the first corner, then the opposite one.
+    pub(crate) fn keepout_status(&self, window_id: iced::window::Id) -> Option<String> {
+        if self.interaction_state.current_tool != Tool::SheetKeepout {
+            return None;
+        }
+        let canvas = self.interaction_state.canvas_for_window(window_id);
+        let id = match canvas.shape_anchor {
+            Some(_) => ids::PANELS_STATUS_BAR_KEEPOUT_SECOND,
+            None => ids::PANELS_STATUS_BAR_KEEPOUT_FIRST,
+        };
+        Some(self.ui_state.i18n.message_plain(id, &[]))
+    }
+
     /// One snapped click of the keepout tool: the first anchors a corner,
     /// the second the opposite one, and the keepout is added.
     pub(crate) fn keepout_tool_click(&mut self, world_x: f64, world_y: f64) {

@@ -183,6 +183,49 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a,
         },
         tokens,
     )
+    // Right-click: the row's actions as a menu (`finding_menu`).
+    .wrap_with(move |row| {
+        let target = crate::app::schematic_layout::RowMenuTarget::ErcFinding(v.global_index);
+        iced::widget::mouse_area(row)
+            .on_right_press(super::modules::row_menu(target))
+            .into()
+    })
+}
+
+/// The right-click menu of a finding (#3666, mockup row m235): Show, then
+/// the row's other actions it offers, then the way to its layout rule.
+pub(crate) fn finding_menu(v: &ErcDiagnosticEntry) -> Vec<(signex_i18n::MessageId, PanelMsg)> {
+    let mut rows = vec![(
+        ids::PANELS_ERC_SHOW,
+        PanelMsg::FocusErcViolation(v.global_index),
+    )];
+    if v.rule_kind == Some(signex_erc::RuleKind::UnusedPin) {
+        rows.push((
+            ids::PANELS_ERC_ADD_NO_CONNECT,
+            PanelMsg::ErcQuickFix(v.global_index),
+        ));
+    }
+    if let Some(net) = v.net.as_ref().filter(|n| !n.name.is_empty()) {
+        let waive = PanelMsg::ErcNetWaiverSet {
+            rule_id: v.rule_id.clone(),
+            net: net.name.clone(),
+            waive: true,
+        };
+        rows.push((ids::PANELS_ERC_WAIVE_NET, waive));
+    }
+    if let Some(key) = v.waiver_key.clone() {
+        let waive = PanelMsg::ErcWaiver(super::ErcWaiverMsg::Started {
+            key,
+            message: v.message.clone(),
+            sheet: v.sheet_path.clone(),
+        });
+        rows.push((ids::PANELS_ERC_WAIVE, waive));
+    }
+    if let Some((label, msg)) = layout_edit(v) {
+        let open = crate::app::schematic_layout::PanelLayoutMsg::RuleOpened(msg);
+        rows.push((label, PanelMsg::Layout(open)));
+    }
+    rows
 }
 
 /// A stored net waiver in the Waived group: rule and net, its status pill

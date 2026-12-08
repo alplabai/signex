@@ -11,7 +11,9 @@ use signex_i18n::{UserText, ids, t};
 use signex_widgets::{button, text};
 
 use super::{PanelContext, PanelMsg, empty_state_card};
-use crate::app::schematic_layout::{ModuleRow, ModulesMsg, PanelLayoutMsg};
+use crate::app::schematic_layout::{
+    LayoutRulesMsg, ModuleRow, ModulesMsg, PanelLayoutMsg, RowMenuTarget,
+};
 use crate::kit::{GlyphButtonKind, glyph_button};
 use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
@@ -49,7 +51,11 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         col = col.push(crate::kit::divider::horizontal(tokens));
         col = col.push(foot(ctx, picked));
     }
-    col.height(Length::Fill).boxed()
+    // F2 renames the picked module while the pointer is over the panel.
+    iced::widget::mouse_area(col.height(Length::Fill))
+        .on_enter(mm(ModulesMsg::PointerMoved(true)))
+        .on_exit(mm(ModulesMsg::PointerMoved(false)))
+        .into()
 }
 
 /// The modules, each with its members while unfolded, then the count of
@@ -143,12 +149,23 @@ fn module_row<'a>(ctx: &'a PanelContext, module: &'a ModuleRow) -> Element<'a, P
             .on_double_click(mm(ModulesMsg::RenameStarted(module.id.clone())))
             .into()
     };
-    button(face)
+    let line = button(face)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
         .on_press(picked)
-        .style(crate::kit::button::list_row(tokens, module.picked))
-        .boxed()
+        .style(crate::kit::button::list_row(tokens, module.picked));
+    // The module's right-click menu: the foot's actions (`row_menu`).
+    let target = RowMenuTarget::Module(module.id.clone());
+    iced::widget::mouse_area(line)
+        .on_right_press(row_menu(target))
+        .into()
+}
+
+/// The message that opens the slice's right-click menu on `target`.
+pub(crate) fn row_menu(target: RowMenuTarget) -> PanelMsg {
+    PanelMsg::Layout(PanelLayoutMsg::RuleOpened(LayoutRulesMsg::RowMenuOpened(
+        target,
+    )))
 }
 
 /// A module's members: ★ on the core; Make Core on the others.

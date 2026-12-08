@@ -82,6 +82,7 @@ pub(super) use erc_panel::view_erc;
 pub use erc_panel::{
     ErcChecked, ErcDiagnosticEntry, ErcPanelMsg, ErcPanelView, ErcSeverityLite, ErcWaiverEntry,
 };
+pub(crate) use erc_rows::finding_menu;
 mod erc_waivers;
 mod messages_view;
 pub use messages_row::{MessageSource, MissingFontAction};

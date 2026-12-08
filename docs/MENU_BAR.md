@@ -966,6 +966,21 @@ the keepouts of the rule each sheet is checked with. It is a view setting of
 the session: off at launch, never saved, not an undo step. Neither row has a
 command id or a key. The panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
 
+Show Sheet Keepouts carries a check mark while the overlay is on
+(`MenuContext::sheet_keepouts`, and `MenuInputs::with_sheet_keepouts` for the
+native bar), as Notebook Badges does.
+
+Panel row menus (#3666): a module of the Modules panel, a class of the Net
+Classes panel and a finding of the ERC panel open a right-click menu
+(`OverlayId::LayoutRowMenu`, painted after the Start screen row menu, closed
+by a press outside it or Esc). A module's holds Rename…, Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module; a class's holds Drawing Policy ▸ Direct, Label, Power, Port,
+Use default; a finding's holds Show and whichever of Add No-Connect, Waive
+net, Waive, Edit Drawing Policy… and Edit Sheet Rules… its row offers. Each
+row sends its button's message. F2 over the Modules panel renames the picked
+module.
+
 ## View ▸ Compiled Design {#view-compiled-design}
 
 Runs `open_compiled_design` (#1308), which opens (or reveals) the Compiled

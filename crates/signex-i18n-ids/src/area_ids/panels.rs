@@ -715,4 +715,6 @@ define_ids! {
     PANELS_MODULES_MOVED = "panels-modules-moved";
     PANELS_ERC_EDIT_DRAWING_POLICY = "panels-erc-edit-drawing-policy";
     PANELS_ERC_EDIT_SHEET_RULES = "panels-erc-edit-sheet-rules";
+    PANELS_STATUS_BAR_KEEPOUT_FIRST = "panels-status-bar-keepout-first";
+    PANELS_STATUS_BAR_KEEPOUT_SECOND = "panels-status-bar-keepout-second";
 }

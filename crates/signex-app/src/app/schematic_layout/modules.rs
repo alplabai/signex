@@ -65,10 +65,16 @@ fn fresh_title(layout: &ProjectLayout, named: impl Fn(usize) -> String) -> Strin
 
 impl Signex {
     pub(crate) fn handle_modules_message(&mut self, msg: ModulesMsg) -> Task<Message> {
+        // The pointer crossing the panel changes nothing else.
+        if let ModulesMsg::PointerMoved(inside) = msg {
+            self.ui_state.schematic_layout.modules.pointer_inside = inside;
+            return Task::none();
+        }
         self.interaction_state.context_menu = None;
         self.interaction_state.context_submenu = None;
         let state = &mut self.ui_state.schematic_layout.modules;
         match msg {
+            ModulesMsg::PointerMoved(_) => {}
             ModulesMsg::FindEdited(text) => state.find = text,
             ModulesMsg::ModuleToggled(id) => {
                 if !state.expanded.remove(&id) {

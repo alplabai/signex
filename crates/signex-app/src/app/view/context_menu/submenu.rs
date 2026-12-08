@@ -671,6 +671,10 @@ impl Signex {
                 .sheet_path_for_window(window_id, &self.ui_state)
                 .map(|path| super::layout_rows::sheet_rules_entries(i18n, path.clone()))
                 .unwrap_or_default(),
+            ContextSubmenu::ClassPolicy => self
+                .row_menu_class()
+                .map(|class| super::layout_row_menu::class_policy_entries(i18n, class))
+                .unwrap_or_default(),
             ContextSubmenu::AddNewToProject => {
                 // The right-clicked project lives at `tree_path[0]` —
                 // resolve it off the captured menu state so the action

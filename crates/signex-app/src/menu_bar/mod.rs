@@ -330,6 +330,9 @@ pub struct MenuContext<'a> {
     /// The Notebook badges are shown: View ▸ Notebook Badges shows a check
     /// mark (mockup row 197). On by default, like the badges.
     pub notebook_badges: bool,
+    /// The sheet keepouts are drawn: View ▸ Show Sheet Keepouts shows a
+    /// check mark (#3666). Off by default, like the overlay.
+    pub sheet_keepouts: bool,
     /// What Design ▸ Update PCB Document names: the board a schematic in
     /// view updates, or the project a board imports from (#1312).
     pub(crate) pcb_sync: Option<crate::app::update_pcb::PcbSyncLabel>,
@@ -357,6 +360,7 @@ impl Default for MenuContext<'_> {
             i18n: signex_i18n::I18n::en_us(),
             cross_select: true,
             notebook_badges: true,
+            sheet_keepouts: false,
             pcb_sync: None,
             layouts: Default::default(),
             tile_previews: Default::default(),

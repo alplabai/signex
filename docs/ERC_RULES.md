@@ -502,15 +502,20 @@ that draws no inner border takes none and says so.
 
 **View ▸ Show Sheet Keepouts** draws the keepouts of the rule each sheet is
 checked with as dashed boxes on the canvas. Keepouts are check data: they
-are not printed or exported. The switch is off at launch and not saved.
+are not printed or exported. The switch is off at launch and not saved; the
+row shows a check mark while it is on, in the window's menu bar and the
+native one. While the keepout tool is on, the status bar asks for the first
+corner, then the opposite one.
 
 **Drawing Policy on the canvas.** On a net (the project's net index, else a
 selected label) the selection menu's Drawing Policy submenu sets Direct,
 Label, Power or Port at once; Use net class takes the net's row out; Use
 default gives the net a row at the default's policy (or takes it out while
 the default is None); Edit Drawing Policy… opens the page on the net's row.
-Each pick is one undo step. The Net Classes panel has no such menu yet; a
-class's policy is set on the page.
+Each pick is one undo step. A net class row of the Net Classes panel has
+the same Drawing Policy submenu on its right-click menu (Direct, Label,
+Power, Port, Use default, which takes the class's row out), through the
+path `set_net_drawing_policy target=class:<name>` takes.
 
 **The Modules panel** (View ▸ Modules, mockup row m234) lists the project's
 modules: title, core (or "no core") and part count, the members while the
@@ -525,15 +530,20 @@ Selection, Add Selected Parts, Remove Selected Parts, Select Members and
 Delete Module. The sheet menu's Module submenu adds the selection to a
 module or takes it out of whichever holds it. A part belongs to one module:
 adding it to another moves it, and Messages says "C3 moved from module
-Filter to module Buck". There is no canvas hull. The panel's actions are in
-its foot, not a right-click menu, and F2 does not rename yet.
+Filter to module Buck". There is no canvas hull. A module's right-click
+menu holds the foot's actions, and F2 renames the picked module while the
+pointer is over the panel.
 
 **Findings.** The six rules' findings sit under a Layout policy heading in
 the ERC panel, after the other rules. A selected or hovered finding of a net
 policy rule offers Edit Drawing Policy… (the page on its net's row); one of
 `sheet_min_spacing` or `sheet_keepout` offers Edit Sheet Rules… (the page on
-the rule its sheet is checked with). They are row actions, beside Show and
-Waive, as the panel has no row menu.
+the rule its sheet is checked with). They are row actions beside Show and
+Waive, and a finding's right-click menu lists the same actions: Show, Add
+No-Connect, Waive net, Waive and the way to its rule, as the row offers
+them. The three panel row menus share one overlay
+(`view/context_menu/layout_row_menu.rs`); each row closes the menu, then
+runs its button's message.
 
 **Live ERC and profiles.** A change of the project's layout rules (a
 command, Apply, a canvas pick, an undo or redo) has the next live check

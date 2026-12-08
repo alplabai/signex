@@ -1028,6 +1028,7 @@ impl Signex {
         interaction.submenu_unhovered_since = None;
         self.document_view.dock.tab_menu = None;
         self.library.components_panel.row_menu = None;
+        self.ui_state.schematic_layout.row_menu = None;
         self.ui_state.tab_overflow_menu_open = false;
     }
 }

@@ -31,5 +31,6 @@ pub use panel_view::{ModuleRow, ModulesPanelView};
 pub(crate) use sheet_cells::{cell_takes, cell_text};
 pub use state::{
     ErcPage, KeepoutField, LayoutFocus, LayoutMenu, LayoutPage, LayoutRulesMsg, LayoutSection,
-    ModulesMsg, ModulesPanelState, PanelLayoutMsg, PolicyChoice, SchematicLayoutState, SheetCell,
+    ModulesMsg, ModulesPanelState, PanelLayoutMsg, PolicyChoice, RowMenu, RowMenuTarget,
+    SchematicLayoutState, SheetCell,
 };

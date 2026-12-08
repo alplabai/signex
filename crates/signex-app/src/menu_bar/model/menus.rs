@@ -3,7 +3,7 @@
 
 use super::items::{
     cmd, cmd_item, cmd_item_gated, cmd_item_gated_as, cmd_toggle, cmd_toggle_gated, header, item,
-    item_if, item_if_command, item_named, panel_item, submenu, unavailable, with_icon,
+    item_if, item_if_command, item_named, item_toggle, panel_item, submenu, unavailable, with_icon,
     with_preview,
 };
 use super::{MenuEntry, MenuIcon, MenuMessage};
@@ -273,10 +273,11 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
         // with no sheet in view.
         cmd_toggle_gated(ctx, cmd("toggle_notebook_badges", "B"), ctx.notebook_badges),
         // #3666: the dashed sheet keepouts, off at launch, for this session.
-        item(
+        item_toggle(
             ctx,
             menu_ids::MENU_VIEW_SHOW_SHEET_KEEPOUTS,
             MenuMessage::ToggleSheetKeepouts,
+            ctx.sheet_keepouts,
         ),
         SEP,
         // The board view: greyed unless a PCB is open.

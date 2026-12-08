@@ -91,6 +91,8 @@ pub enum ContextSubmenu {
     /// "Sheet Rules ›": Draw Keepout and Edit Sheet Rules… (#3666). Shown on
     /// a sheet of a project.
     SheetRules,
+    /// "Drawing Policy ›" of a Net Classes panel row's menu (#3666).
+    ClassPolicy,
     /// The greyed "Planned (N) ›" launcher of the sheet menu: the features
     /// not built yet, each row with what it will do (Graphite mockup #62).
     Planned,

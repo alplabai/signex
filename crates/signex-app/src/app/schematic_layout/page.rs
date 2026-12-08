@@ -9,7 +9,9 @@ use signex_i18n::{ids, t};
 use signex_types::project::{LayoutRules, NetPolicy, PolicyTarget, SheetRuleScope};
 
 use super::sheet_cells::{fold_cells, next_keepout_name};
-use super::state::{ErcPage, LayoutFocus, LayoutPage, LayoutRulesMsg, LayoutSection, PolicyChoice};
+use super::state::{
+    ErcPage, LayoutFocus, LayoutPage, LayoutRulesMsg, LayoutSection, PolicyChoice, RowMenu,
+};
 use crate::app::state::ProjectId;
 use crate::app::{ErcMsg, Message, Signex};
 
@@ -54,6 +56,17 @@ impl Signex {
                     .clear_overlay_cache();
             }
             LayoutRulesMsg::DrawKeepoutRequested => return self.start_keepout_tool(),
+            LayoutRulesMsg::RowMenuOpened(target) => {
+                // One menu is open at a time; this one opens at the press.
+                self.close_all_context_menus();
+                let at = self.interaction_state.last_mouse_pos;
+                self.ui_state.schematic_layout.row_menu = Some(RowMenu { target, at });
+            }
+            LayoutRulesMsg::RowMenuPicked(message) => {
+                self.ui_state.schematic_layout.row_menu = None;
+                return self.update(*message);
+            }
+            LayoutRulesMsg::RowMenuDismissed => self.ui_state.schematic_layout.row_menu = None,
             LayoutRulesMsg::PolicyChosen { target, choice } => {
                 self.set_policy_from_menu(&target, choice);
             }
@@ -180,6 +193,9 @@ impl Signex {
             | LayoutRulesMsg::ErcPagePicked(_)
             | LayoutRulesMsg::KeepoutsToggled
             | LayoutRulesMsg::DrawKeepoutRequested
+            | LayoutRulesMsg::RowMenuOpened(_)
+            | LayoutRulesMsg::RowMenuPicked(_)
+            | LayoutRulesMsg::RowMenuDismissed
             | LayoutRulesMsg::PolicyChosen { .. }
             | LayoutRulesMsg::Applied
             | LayoutRulesMsg::Cancelled

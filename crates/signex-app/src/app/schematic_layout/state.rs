@@ -165,6 +165,26 @@ pub struct ModulesPanelState {
     pub picked: Option<String>,
     /// The title field while a module is renamed: its id and the text.
     pub rename: Option<(String, String)>,
+    /// The pointer is over the panel: F2 renames the picked module.
+    pub pointer_inside: bool,
+}
+
+/// The dock panel row a right-click menu of the slice opened on.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowMenuTarget {
+    /// A module of the Modules panel, by id.
+    Module(String),
+    /// A net class row of the Net Classes panel, by name.
+    NetClass(String),
+    /// An ERC panel finding, by its global index.
+    ErcFinding(usize),
+}
+
+/// An open row menu: what it is on and the window point it opened at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowMenu {
+    pub target: RowMenuTarget,
+    pub at: (f32, f32),
 }
 
 /// What the schematic layout slice keeps. Lives in `UiState`.
@@ -178,6 +198,8 @@ pub struct SchematicLayoutState {
     /// View ▸ Show Sheet Keepouts: the dashed keepout overlay on the
     /// canvas. A session setting, off at launch, never saved.
     pub keepouts_shown: bool,
+    /// The right-click menu of a Modules, Net Classes or ERC panel row.
+    pub row_menu: Option<RowMenu>,
 }
 
 /// What happened on the ERC dialog's Layout page, the canvas menus that set
@@ -229,6 +251,12 @@ pub enum LayoutRulesMsg {
     /// Design ▸ Schematic Layout Rules ▸ Draw Keepout, Sheet Rules ▸ Draw
     /// Keepout: the keepout tool starts on the sheet in view.
     DrawKeepoutRequested,
+    /// A panel row was right-clicked: its menu opens at the pointer.
+    RowMenuOpened(RowMenuTarget),
+    /// A row menu's row: the menu closes, then the row's message runs.
+    RowMenuPicked(Box<crate::app::Message>),
+    /// A press outside the row menu, or Esc.
+    RowMenuDismissed,
 }
 
 /// What the dock panels send the slice: the Modules panel's actions, and an
@@ -269,4 +297,6 @@ pub enum ModulesMsg {
     SelectedRemoved,
     MembersSelected(String),
     DeleteRequested(String),
+    /// The pointer entered or left the panel (F2 renames while inside).
+    PointerMoved(bool),
 }

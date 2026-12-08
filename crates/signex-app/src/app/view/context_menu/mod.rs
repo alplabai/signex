@@ -18,6 +18,7 @@ mod grid_preview;
 mod items;
 mod layer_set;
 mod layer_tab;
+mod layout_row_menu;
 mod layout_rows;
 #[cfg(test)]
 mod layout_rows_tests;
