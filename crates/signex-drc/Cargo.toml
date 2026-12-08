@@ -14,6 +14,10 @@ sha2.workspace = true
 signex-types.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+# The en-US catalog renders the run's notes in tests (#3675).
+signex-i18n.workspace = true
+
 [lints]
 workspace = true
 
