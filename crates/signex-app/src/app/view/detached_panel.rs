@@ -145,6 +145,10 @@ impl Signex {
 }
 
 #[cfg(test)]
+#[path = "detached_panel_menu_tests.rs"]
+mod menu_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::kit::metrics::{PANEL_CLOSE_WIDTH, PANEL_TITLE_HEIGHT};
