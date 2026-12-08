@@ -543,7 +543,8 @@ mod tests {
         let outline = [one_page_info(), one_page_info()];
         let before = crate::diagnostics::said_on_this_thread();
         let first_page = Arc::new(vec![(0, drawn_page(first))]);
-        let _task = app.handle_print_preview_rasterized(generation, &outline, first_page, None, &[]);
+        let _task =
+            app.handle_print_preview_rasterized(generation, &outline, first_page, None, &[]);
         let second_page = Arc::new(vec![(1, drawn_page(second))]);
         app.handle_print_preview_pages_rasterized(generation, second_page);
         crate::diagnostics::said_on_this_thread() - before

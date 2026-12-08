@@ -206,8 +206,7 @@ fn an_open_sheet_gives_its_pictures_even_when_its_file_does_not_read() {
     list_sheet(&mut data, "open-3660.snxsch");
     let out = tmp.path().join("out");
     fs::create_dir(&out).expect("out");
-    let mut plan =
-        plan_copy(&data, &dir.join("P.snxprj"), "Copy", &out, Vec::new()).expect("plan");
+    let mut plan = plan_copy(&data, &dir.join("P.snxprj"), "Copy", &out, Vec::new()).expect("plan");
     let placed = vec![("assets/images/logo.png".to_string(), content_hash(&picture))];
     plan.open_sheet_pictures = vec![(PathBuf::from("open-3660.snxsch"), placed)];
 

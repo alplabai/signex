@@ -203,7 +203,10 @@ fn document_options_during_a_checkout_are_refused_with_the_checkouts_reason() {
         "not refused with the checkout's reason: {outcome:?}"
     );
     assert_eq!(display(&app, &root), before, "nothing applied");
-    assert!(app.library.document_options.is_none(), "no dialog left open");
+    assert!(
+        app.library.document_options.is_none(),
+        "no dialog left open"
+    );
 }
 
 #[test]

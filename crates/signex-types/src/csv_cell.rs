@@ -84,7 +84,12 @@ mod tests {
     }
 
     fn row(cells: &[&str]) -> String {
-        cells.iter().copied().map(encode).collect::<Vec<_>>().join(",")
+        cells
+            .iter()
+            .copied()
+            .map(encode)
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     #[test]

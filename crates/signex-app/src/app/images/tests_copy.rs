@@ -326,7 +326,9 @@ fn a_save_as_whose_project_is_held_when_it_lands_owes_the_picture_to_the_sheets_
     let (host, book) = holder_host();
     let mut app = app.with_extensions(host);
     let target = dir.join("sheets").join("main2.snxsch");
-    let task = app.begin_schematic_save(target.clone(), Some(sheet)).unwrap();
+    let task = app
+        .begin_schematic_save(target.clone(), Some(sheet))
+        .unwrap();
     let mut driver = TaskDriver::new();
     let messages = driver.outputs(task).expect("the save runs");
     // Held after the copies went to the project folder, before the write's

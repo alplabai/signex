@@ -477,7 +477,9 @@ fn save_copy_writes_a_picture_still_waiting_for_its_copy_into_the_copy() {
         hash.clone(),
     )));
     let engine = signex_engine::Engine::new(sheet).expect("engine");
-    app.document_state.engines.insert(sheet_path.clone(), engine);
+    app.document_state
+        .engines
+        .insert(sheet_path.clone(), engine);
     app.document_state.mark_document_dirty(&sheet_path);
     app.document_state.image_copies.push(PendingImageCopy {
         root: dir.clone(),

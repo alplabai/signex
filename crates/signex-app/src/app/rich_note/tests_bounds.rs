@@ -95,7 +95,12 @@ fn busy_lines(dir: &std::path::Path) -> usize {
     let _ = crate::diagnostics::logged_count("");
     crate::diagnostics::recent_entries()
         .iter()
-        .filter(|entry| entry.document.as_deref().is_some_and(|d| d.starts_with(dir)))
+        .filter(|entry| {
+            entry
+                .document
+                .as_deref()
+                .is_some_and(|d| d.starts_with(dir))
+        })
         .filter(|entry| entry.message.contains("is not drawn yet"))
         .count()
 }

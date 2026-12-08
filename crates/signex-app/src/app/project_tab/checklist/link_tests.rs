@@ -13,8 +13,8 @@ use signex_types::project::{ChecklistTemplate, RequirementEntry, SheetEntry};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 
 use super::library_tests::{app_as_jberg, click, shows};
-use super::tests::{answer, items, refusal, run, send, settle, tab};
 use super::links::answered_when_read;
+use super::tests::{answer, items, refusal, run, send, settle, tab};
 use super::{ChecklistMsg, ChecklistNotice, LinkLanded};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
@@ -189,9 +189,7 @@ fn list_sheet(app: &mut Signex, file: &str, written: bool) -> std::path::PathBuf
             paper_size: "A4".to_string(),
             ..Default::default()
         };
-        let text = SnxSchematic::new(sheet)
-            .write_string()
-            .expect("a sheet");
+        let text = SnxSchematic::new(sheet).write_string().expect("a sheet");
         std::fs::write(&path, text).expect("written");
     }
     app.document_state.projects[0].data.sheets.push(SheetEntry {

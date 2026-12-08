@@ -13,7 +13,9 @@ use std::time::Instant;
 
 use iced::Task;
 use signex_notebook::note::{NoteCompiler, NoteInput, NoteKey, note_key};
-use signex_types::schematic::{HAlign, Point, SelectedItem, SelectedKind, TextNote, TextNoteFormat};
+use signex_types::schematic::{
+    HAlign, Point, SelectedItem, SelectedKind, TextNote, TextNoteFormat,
+};
 
 use super::{NoteOutcome, RichNoteMsg};
 use crate::app::{Message, Signex};
@@ -146,8 +148,7 @@ impl Signex {
         rich.busy
             .retain(|key, _| seen.iter().any(|(_, shown)| shown == key));
         let busy = &rich.busy;
-        (rich.busy_reported)
-            .retain(|said| busy.contains_key(&said.1) && seen.contains(said));
+        (rich.busy_reported).retain(|said| busy.contains_key(&said.1) && seen.contains(said));
         // What the open sheets show is never evicted (#3248).
         (rich.compiled).set_in_use(seen.iter().map(|(_, key)| *key).collect());
         let mut changed = false;

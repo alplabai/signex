@@ -101,7 +101,11 @@ fn write_all(
             };
             let pictures = sheets.read(&plan.source_dir, &plan.pictures, files);
             let source = plan.source_dir.as_path();
-            queue.extend(pictures.into_iter().map(|(rel, bytes)| (source, rel, Some(bytes))));
+            queue.extend(
+                pictures
+                    .into_iter()
+                    .map(|(rel, bytes)| (source, rel, Some(bytes))),
+            );
             continue;
         };
         let to = folder.join(&rel);

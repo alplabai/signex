@@ -134,7 +134,9 @@ fn undock_a_document(app: &mut Signex) -> iced::window::Id {
 }
 
 fn window_menu_for(app: &Signex, window: iced::window::Id) -> Option<uuid::Uuid> {
-    app.document_view.window_panel_ctx[&window].part_panel.menu_for
+    app.document_view.window_panel_ctx[&window]
+        .part_panel
+        .menu_for
 }
 
 /// #3275: Esc in the main window does not close the part menu an undocked

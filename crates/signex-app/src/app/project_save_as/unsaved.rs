@@ -68,11 +68,7 @@ impl Signex {
     /// that an open sheet of the copy names: the copy writes them into its
     /// own folder, so it holds every picture its sheets show. The waiting
     /// list is not changed; the original still owes them.
-    pub(crate) fn pictures_in_copy(
-        &self,
-        data: &ProjectData,
-        dir: &Path,
-    ) -> Vec<PendingImageCopy> {
+    pub(crate) fn pictures_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PendingImageCopy> {
         self.image_copies_named_by(&self.open_sheets_in_copy(data, dir))
     }
 
@@ -89,7 +85,9 @@ impl Signex {
     ) -> Vec<OpenSheetPictures> {
         let engines = &self.document_state.engines;
         let open = self.open_sheets_in_copy(data, dir);
-        let with_engine = open.iter().filter_map(|path| Some((path, engines.get(path)?)));
+        let with_engine = open
+            .iter()
+            .filter_map(|path| Some((path, engines.get(path)?)));
         with_engine
             .filter_map(|(path, engine)| {
                 let rel = path.strip_prefix(dir).ok()?.to_path_buf();

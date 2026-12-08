@@ -148,8 +148,7 @@ impl Signex {
         // landed, and its completion keeps the sheet unsaved while a copy is
         // still owed (#3249).
         let image_copies = Self::begin_image_copies(&source, &target, copies, renamed);
-        let write =
-            Self::spawn_document_write(job, target, revision, save_as_from, hold, reencode);
+        let write = Self::spawn_document_write(job, target, revision, save_as_from, hold, reencode);
         Ok(image_copies.chain(write))
     }
 

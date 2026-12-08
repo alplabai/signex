@@ -154,7 +154,10 @@ impl Signex {
         }
         // A held project file is not re-pointed (#3076): the new file is a
         // copy outside the project.
-        if self.lease_refusal_line(&project.path, EditKind::Edit).is_some() {
+        if self
+            .lease_refusal_line(&project.path, EditKind::Edit)
+            .is_some()
+        {
             return SaveAsListing::Held;
         }
         SaveAsListing::Lists

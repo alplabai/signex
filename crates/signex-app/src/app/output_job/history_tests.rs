@@ -75,7 +75,11 @@ fn a_run_ending_on_a_dirty_tab_writes_nothing_until_save() {
     assert!(app.document_state.is_document_dirty(&job));
     let task = validated(&mut app, run, 1);
     settle(&mut app, task);
-    assert_eq!(read_output_job(&job).unwrap(), content, "the file as it was");
+    assert_eq!(
+        read_output_job(&job).unwrap(),
+        content,
+        "the file as it was"
+    );
     let draft = &app.document_state.output_jobs[&job];
     assert_eq!(draft.history.len(), 1, "the draft holds the record");
     assert!(!draft.outputs[0].enabled, "and the edit");

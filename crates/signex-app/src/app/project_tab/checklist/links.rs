@@ -357,11 +357,7 @@ impl Signex {
 
     /// Show what item `item`'s link names and say where it led; refused
     /// when the item has no link, or when the open of its document is.
-    pub(crate) fn open_checklist_link(
-        &mut self,
-        project_id: ProjectId,
-        item: &str,
-    ) -> LinkOpening {
+    pub(crate) fn open_checklist_link(&mut self, project_id: ProjectId, item: &str) -> LinkOpening {
         let link = self
             .document_state
             .project_by_id(project_id)

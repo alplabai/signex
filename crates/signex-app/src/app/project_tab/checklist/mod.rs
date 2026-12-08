@@ -339,7 +339,9 @@ impl Signex {
                 Some(read) => self.checklist_import_read(project_id, read, waiting),
                 None => Task::none(),
             },
-            ChecklistMsg::LinkOpenPressed { item } => self.open_checklist_link(project_id, &item).task,
+            ChecklistMsg::LinkOpenPressed { item } => {
+                self.open_checklist_link(project_id, &item).task
+            }
             ChecklistMsg::LinkOpenLanded(landed) => self.checklist_link_landed(*landed),
             ChecklistMsg::LinkPickerToggled { item } => {
                 let tab = self.checklist_tab(project_id);
