@@ -56,6 +56,9 @@
 /dylint.toml                                     @hkngln @alpCaner
 # The adapter crates are out of the census; a new one is a maintainer's call.
 /crates/signex-io-*/                             @hkngln @alpCaner
+# The IO contract crate and its dependency allowlist (ADR-0006, IO-1).
+/crates/signex-io/                               @hkngln @alpCaner
+/scripts/check_io_contract_deps.sh               @hkngln @alpCaner
 /scripts/check_domain_io.sh                      @hkngln @alpCaner
 /scripts/test_check_domain_io.sh                 @hkngln @alpCaner
 /scripts/domain-clippy/                          @hkngln @alpCaner

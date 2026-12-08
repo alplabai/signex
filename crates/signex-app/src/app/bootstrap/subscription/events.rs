@@ -245,6 +245,8 @@ impl Signex {
             self.live_erc_subscription(),
             // A notebook block's two-second ring (#3092); none while unrung.
             self.notebook_ring_subscription(),
+            // The disk poll of the closed sheets a lane scope read (#3626).
+            self.timing_closed_nets_subscription(),
             library_poll,
             row_lock_tick,
             autosave_tick,

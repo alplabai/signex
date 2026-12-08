@@ -7,6 +7,10 @@ use std::path::{Path, PathBuf};
 
 use signex_types::image_asset::{self, ImageFormat, ImageReadError, ImageRefusal};
 
+/// The reason a placed image's file is absent, the same on every platform and
+/// in the app and in `signex-batch`, so a job names it in one way (#3650).
+pub const FILE_NOT_THERE: &str = "the file is not there";
+
 /// The path of the image `file` in the project at `root`; refused when `file`
 /// is absolute, steps out of the project or is not a path the project may
 /// hold. A link in the path is the caller's to check.

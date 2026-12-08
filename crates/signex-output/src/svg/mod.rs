@@ -42,7 +42,7 @@ mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
 pub use images::{ExportImages, SvgPicture};
-pub use placed_image::{placed_image_path, verify_placed_image};
+pub use placed_image::{FILE_NOT_THERE, placed_image_path, verify_placed_image};
 #[cfg(test)]
 mod annotation_drawing_tests;
 #[cfg(test)]

@@ -231,6 +231,11 @@ are variant-free.
 - The pages print on the first page's paper in the default print palette, so
   two runs on the same project write the same bytes on any machine. A
   netlist with a hole in it stops the run.
+- The pages draw the placed images and print the port cross references, as
+  File ▸ Export ▸ PDF does (#3650). An image file that is missing, leaves the
+  project folder, fails the image checks or holds other content is left out,
+  prints as an empty box and is a warning of the run; the output is still
+  written.
 
 ## The Export Job tab
 

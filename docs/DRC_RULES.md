@@ -3,7 +3,7 @@
 The design rule check (Run DRC) checks a board against its rules. Without any
 rule text it checks what it always has: the board setup clearance (or 0.2 mm
 when the board sets none), raised by net-class clearances, plus shorts,
-unconnected links and keepouts. Rule text adds scoped rules on top. How the
+unconnected links, keepouts and pour clearance. Rule text adds scoped rules on top. How the
 check works and how rules are resolved: [`architecture/pcb-drc.md`](architecture/pcb-drc.md).
 
 ## Where rules live
@@ -183,6 +183,18 @@ copper, naming the part (for a part's own pocket) and the copper. Inner
 layers a deep pocket reaches are not checked yet, and two board sketch
 cutouts are not checked against each other (a board sketch cutout has no
 item to name). A board without pockets gets the report it got before.
+
+**Pour clearance** (#3616) is always checked and needs no rule text: a
+pour's fill against every other net's copper on its layer (tracks, arcs,
+pads, vias and their bare barrels, drawings and strings on copper) and
+against the fills of other nets' pours. It reports under Clearance and
+Short, naming the pour, and asks the gap the fill keeps: the pour's own
+clearance, else the board's pour clearance (Pour – Any), else its clearance;
+between two pours, that of the pour that fills second. Clearance rule text
+and net classes do not change it. A fill is never stored: Run DRC fills the
+pours of the board as it is, so a fill cannot be stale, and a finding here
+is a fault in the fill itself. How it is measured:
+[`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
 
 ## Component height and 3D body clearance
 

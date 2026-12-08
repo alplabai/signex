@@ -62,6 +62,7 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         Message::BlockDiagram(diagram) => block_diagram_during_checkout(diagram),
         Message::Export(export) => export_during_checkout(export),
         Message::Preferences(preferences) => preferences_during_checkout(preferences),
+        Message::Edit(crate::app::EditMsg::Timing(timing)) => timing.during_checkout(),
         // A person's actions: edits, tools, menus, the palette, keys, the
         // pointer, drags, renames, removals and in-place text.
         Message::Menu(_)
@@ -774,6 +775,7 @@ impl Signex {
             held: Vec::new(),
             refusal_said: false,
         }));
+        self.forget_closed_lane_nets();
     }
 
     /// The checkout reported back: the app is no longer modal, and the

@@ -21,9 +21,9 @@ use signex_types::schematic::{LaneBinding, SchematicSheet, parse_bus_name};
 pub struct NetNames {
     pub sheet: Vec<String>,
     pub project: Vec<String>,
-    /// How many sheets of the project the names were not read from (the
-    /// app reads its open sheets only). Zero: the names are the whole
-    /// design's, so a net they lack is missing.
+    /// How many sheets of the project the names were not read from (in the
+    /// app, a closed sheet whose read has not landed). Zero: the names are
+    /// the whole design's, so a net they lack is missing.
     pub closed_sheets: usize,
 }
 

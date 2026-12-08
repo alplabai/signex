@@ -265,6 +265,8 @@ impl Signex {
     /// is queued here, after the file is on disk.
     pub(crate) fn handle_document_saved(&mut self, done: DocumentSaveDone) -> Task<Message> {
         self.document_state.document_saves.finish(&done.path);
+        // A lane scope's read of this file is read again (#3626).
+        self.forget_saved_closed_sheet(&done.path);
         let outcome_path = done.path.clone();
         let DocumentSaveDone {
             path,

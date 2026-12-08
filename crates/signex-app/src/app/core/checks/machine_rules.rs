@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use signex_erc::rule_source::RuleSource;
 use signex_erc::{RuleKind, Severity};
 use signex_types::project::DrcRuleSet;
 
@@ -67,17 +68,18 @@ impl MachineRules {
     /// `built_in_defaults`.
     pub fn rule_source(&self, project_stores_rules: bool) -> &'static str {
         if project_stores_rules {
-            return "project";
+            return RuleSource::Project.as_str();
         }
         match &self.origin {
             MachineRulesOrigin::UserDefault
             | MachineRulesOrigin::Named {
                 is_user_default: true,
                 ..
-            } => "user_default",
-            MachineRulesOrigin::Named { .. } => "named_profile",
-            _ => "built_in_defaults",
+            } => RuleSource::UserDefault,
+            MachineRulesOrigin::Named { .. } => RuleSource::NamedProfile,
+            _ => RuleSource::BuiltInDefaults,
         }
+        .as_str()
     }
 
     /// The name of the profile a run named with `--rules` (#3625), if any.

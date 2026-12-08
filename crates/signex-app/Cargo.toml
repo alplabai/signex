@@ -19,6 +19,7 @@ signex-types = { workspace = true }
 signex-engine = { workspace = true }
 signex-history = { workspace = true }
 signex-commands = { workspace = true }
+signex-io = { workspace = true }
 signex-renderer = { workspace = true }
 signex-gfx = { workspace = true }
 iced = { workspace = true }
