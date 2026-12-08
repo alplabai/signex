@@ -19,7 +19,9 @@ use std::collections::{HashMap, HashSet};
 
 use signex_types::designator::compare_references;
 use signex_types::net::{Net, NetId, Netlist, Terminal};
-use signex_types::schematic::{InstancePath, Label, LabelType, Point, SchematicSheet, pin_tips};
+use signex_types::schematic::{
+    InstancePath, Label, LabelType, Point, SchematicSheet, net_label_name, pin_tips,
+};
 use uuid::Uuid;
 
 mod connected_items;
@@ -182,7 +184,7 @@ pub fn best_net_name_of<'a>(
     let power = power_values.iter().map(|v| (POWER_PORT_PRIORITY, *v));
     let labelled = labels.into_iter().map(|(k, t)| (label_priority(k), t));
     for (p, text) in labelled.chain(power) {
-        if !text.is_empty() && name_outranks(p, text, best) {
+        if net_label_name(text).is_some() && name_outranks(p, text, best) {
             best = Some((p, text));
         }
     }
@@ -204,7 +206,7 @@ pub fn is_power_flag(lib_id: &str) -> bool {
     lib_id.rsplit(':').next() == Some("PWR_FLAG")
 }
 
-/// Every pin of every power-port symbol (`is_power && !value.is_empty()`) as
+/// Every pin of every power-port symbol with a non-blank value as
 /// `(world tip, port value)` — the port's global net name. Power flags are
 /// included only when `with_flags`: they touch like any port, but must not
 /// name or join a net.
@@ -220,7 +222,8 @@ fn power_port_pins(sheet: &SchematicSheet, with_flags: bool) -> Vec<(Point, &str
 fn power_port_pins_of(sheet: &SchematicSheet, with_flags: bool) -> Vec<(Point, &str, Uuid)> {
     let mut ports = Vec::new();
     for sym in &sheet.symbols {
-        if !sym.is_power || sym.value.is_empty() || (!with_flags && is_power_flag(&sym.lib_id)) {
+        let blank = net_label_name(&sym.value).is_none();
+        if !sym.is_power || blank || (!with_flags && is_power_flag(&sym.lib_id)) {
             continue;
         }
         let Some(lib_sym) = sheet.resolve_lib_symbol(sym) else {
@@ -272,7 +275,7 @@ pub fn name_carrying_tips(sheet: &SchematicSheet) -> Vec<(Point, &str)> {
         .collect()
 }
 
-/// For each power-port symbol (`is_power && !value.is_empty()`) on the sheet,
+/// For each power-port symbol with a non-blank value on the sheet,
 /// the net root each connected pin lands on, tagged with the port's `value`
 /// (its global net name). Power ports are implicit global name carriers — ERC
 /// already reads them so, while `build_netlist` used to ignore them; cross-sheet
@@ -399,7 +402,7 @@ impl SheetConnectivity {
         let mut name_root: HashMap<&'a str, Key> = HashMap::new();
         for (pos, kind, text) in labels {
             let root = self.root_of_anchored_in(&pos, &index);
-            if text.is_empty()
+            if net_label_name(text).is_none()
                 || !matches!(kind, LabelType::Global | LabelType::Power | LabelType::Net)
             {
                 continue;
@@ -435,7 +438,9 @@ impl SheetConnectivity {
         let index = SegmentIndex::new(segments);
         let mut name_root: HashMap<&'a str, Key> = HashMap::new();
         for (pos, kind, text) in labels {
-            if text.is_empty() || !matches!(kind, LabelType::Global | LabelType::Power) {
+            if net_label_name(text).is_none()
+                || !matches!(kind, LabelType::Global | LabelType::Power)
+            {
                 continue;
             }
             let root = self.root_of_anchored_in(&pos, &index);
@@ -447,7 +452,7 @@ impl SheetConnectivity {
             }
         }
         let ports: Vec<(Point, &'a str)> =
-            ports.into_iter().filter(|(_, v)| !v.is_empty()).collect();
+            ports.into_iter().filter(|(_, v)| net_label_name(v).is_some()).collect();
         let conflicted = touching_port_conflicts(&ports, segments, junctions, &label_points);
         for (pos, value) in ports {
             let key = pt_key(&pos);

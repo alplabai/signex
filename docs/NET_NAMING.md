@@ -24,6 +24,11 @@ An existing project can export different net names after this rule: Power now
 beats Global, equal names tie-break on the full name, and hierarchical names
 are qualified by the sheet that wins.
 
+A label whose text is empty or only whitespace, or a power port whose value is,
+is no name at all: it names no net and joins nothing, and a net with no other
+name gets the auto `N$<id>` name (#3676). A padded name such as `" VCC "` is
+kept as written.
+
 ## Aliases still join
 
 Every name stays a member of the net. A sheet that uses any of the names still

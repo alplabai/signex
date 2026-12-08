@@ -55,8 +55,8 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::{SegmentIndex, SheetConnectivity, pt_key, uf::Key};
 use signex_types::schematic::{
-    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, normalized_lib_id,
-    sheet_entry_port,
+    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, net_label_name,
+    normalized_lib_id, sheet_entry_port,
 };
 
 use crate::context::ErcContext;
@@ -670,7 +670,7 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let mut conn = wire_connectivity(ctx);
     let wires = wire_pairs(ctx);
     let named_labels: Vec<&crate::context::ErcLabel> =
-        ctx.labels.iter().filter(|l| !l.text.is_empty()).collect();
+        ctx.labels.iter().filter(|l| net_label_name(&l.text).is_some()).collect();
 
     // Two passes, matching `merged_sheet_parent`'s invariant: every union
     // completes before any root is sampled. Anchor every label to its wire
@@ -704,10 +704,9 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         if !symbol.is_power {
             continue;
         }
-        let name = symbol.value.as_str();
-        if name.is_empty() {
+        let Some(name) = net_label_name(&symbol.value) else {
             continue;
-        }
+        };
         // A port connects at its pin tips, not at its origin — the same points
         // `build_netlist` names the net from (issue #675). Look each tip up
         // unanchored, like any other pin: a port only taps a wire interior

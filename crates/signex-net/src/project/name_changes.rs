@@ -8,7 +8,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use signex_types::project::ChannelNaming;
-use signex_types::schematic::{InstancePath, LabelType};
+use signex_types::schematic::{InstancePath, LabelType, net_label_name};
 use uuid::Uuid;
 
 use super::channels::ChannelNetNames;
@@ -79,7 +79,7 @@ fn named_nets(
                 names: NetNames::default(),
                 shown: NetNames::default(),
             };
-            for member in net.members.iter().filter(|m| !m.text.is_empty()) {
+            for member in net.members.iter().filter(|m| net_label_name(&m.text).is_some()) {
                 let in_channel = || channels.label_text(&member.occurrence, &member.text);
                 let (side, shown_side, shown) = match member.kind {
                     NetMemberKind::Label(LabelType::Hierarchical) => {

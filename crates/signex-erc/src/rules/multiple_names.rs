@@ -18,7 +18,7 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_net::{best_net_name_of, is_power_flag, pt_key};
-use signex_types::schematic::{LabelType, Point, SelectedKind};
+use signex_types::schematic::{LabelType, Point, SelectedKind, net_label_name};
 
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
@@ -42,11 +42,13 @@ pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let port_symbols = || {
         ctx.symbols
             .iter()
-            .filter(|s| s.is_power && !s.value.is_empty() && !is_power_flag(&s.lib_id))
+            .filter(|s| {
+                s.is_power && net_label_name(&s.value).is_some() && !is_power_flag(&s.lib_id)
+            })
     };
 
     let mut by_root: HashMap<(i64, i64), Vec<NameSource>> = HashMap::new();
-    for l in ctx.labels.iter().filter(|l| !l.text.is_empty()) {
+    for l in ctx.labels.iter().filter(|l| net_label_name(&l.text).is_some()) {
         by_root
             .entry(conn.root_of(&l.position))
             .or_default()
