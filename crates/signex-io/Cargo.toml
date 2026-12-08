@@ -1,0 +1,24 @@
+[package]
+name = "signex-io"
+description = "The IO contracts the Signex core drives: Reply with its Lost and Unsupported outcomes, and ContentHash (ADR-0006). No IO, no clock, no thread, no runtime."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io"
+path = "src/lib.rs"
+
+# ADR-0006, "Crates of the IO path": serde and sha2 only (plus
+# unicode-normalization once a key fold lives here). Any other normal
+# dependency fails scripts/check_io_contract_deps.sh. The crate builds for
+# wasm32-unknown-unknown (ci.yml).
+[dependencies]
+sha2 = { workspace = true }
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "domain"

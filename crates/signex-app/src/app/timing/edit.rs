@@ -60,9 +60,7 @@ pub fn edited(diagram: &SchTimingDiagram, edit: &TimingEdit, text_mm: f64) -> Sc
     if let Some(position) = edit.position {
         next.position = position;
     }
-    if let Ok(size) = signex_output::timing::timing_size_mm(&next.source, text_mm) {
-        next.size_mm = size;
-    }
+    next.size_mm = signex_output::timing::timing_frame_mm(&next, text_mm);
     next
 }
 

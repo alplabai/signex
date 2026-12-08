@@ -1,0 +1,96 @@
+//! Completion-style replies (ADR-0006, "The effect contract (N10)"). Every
+//! driven-port method takes a `Reply<T>` and returns nothing; the effect gets
+//! at most one completion, its value or `Lost`: exactly one unless the reply
+//! is leaked (`mem::forget`, or kept and never dropped). A write effect will
+//! carry a deadline, so a leaked reply surfaces as an `Overdue` notice
+//! instead of a save that queues forever; the deadline lands with the first
+//! write effect.
+
+use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+/// The effect's reply was dropped unsent: the work never answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lost;
+
+/// The effect names an optional port the shell did not install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unsupported;
+
+type Post<T> = Box<dyn FnOnce(Result<T, Lost>) + Send>;
+
+/// The one answer to one port call. `send` posts the value. A reply dropped
+/// unsent posts `Lost`: the reply is its own drop ticket, so it travels with
+/// the work and posts wherever the work is dropped (never sent, a closure
+/// that never ran, a panic that unwound through it). The post runs at most
+/// once, and exactly once unless the reply is leaked.
+#[must_use = "a reply dropped unsent completes its effect as `Lost`"]
+pub struct Reply<T> {
+    post: Option<Post<T>>,
+}
+
+/// A reply moves to whichever thread does the work, whatever its `T`.
+const fn assert_send<S: Send>() {}
+const _: () = assert_send::<Reply<std::rc::Rc<()>>>();
+
+impl<T> Reply<T> {
+    /// `post` receives the completion; the runner hands it on to `complete`.
+    ///
+    /// The post only enqueues the completion for the runner, which drains its
+    /// queue in a loop. It never blocks, never calls into the core, never
+    /// panics, and ignores a receiver that is already closed. A post that
+    /// calls into the core deadlocks a runner that holds the core, and
+    /// follow-up work started from inside a post grows the stack.
+    pub fn new(post: impl FnOnce(Result<T, Lost>) + Send + 'static) -> Self {
+        Self {
+            post: Some(Box::new(post)),
+        }
+    }
+
+    pub fn send(mut self, value: T) {
+        if let Some(post) = self.post.take() {
+            post(Ok(value));
+        }
+    }
+
+    /// A reply for a port that answers `U`: its value goes through `f` into
+    /// this reply, and dropping it unsent posts `Lost` here.
+    pub fn map<U>(self, f: impl FnOnce(U) -> T + Send + 'static) -> Reply<U>
+    where
+        T: 'static,
+    {
+        Reply::new(move |answer| {
+            // On `Lost`, `self` drops unsent and posts `Lost` itself.
+            if let Ok(value) = answer {
+                self.send(f(value));
+            }
+        })
+    }
+}
+
+impl<T> Drop for Reply<T> {
+    fn drop(&mut self) {
+        let Some(post) = self.post.take() else {
+            return;
+        };
+        if std::thread::panicking() {
+            // A second panic during an unwind aborts the process and loses
+            // unsaved work, so a post that breaks its contract here is
+            // swallowed and the first panic keeps unwinding.
+            drop(catch_unwind(AssertUnwindSafe(move || post(Err(Lost)))));
+        } else {
+            post(Err(Lost));
+        }
+    }
+}
+
+impl<T> fmt::Debug for Reply<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Reply")
+            .field("pending", &self.post.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests;

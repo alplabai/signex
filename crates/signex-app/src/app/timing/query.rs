@@ -46,11 +46,12 @@ impl Signex {
             .get(path)
             .ok_or_else(|| format!("{} is not open", path.display()))?;
         let nets = self.lane_net_names(path);
+        let text_mm = self.timing_text_mm(path);
         let diagrams: Vec<Value> = engine
             .document()
             .timing_diagrams()
             .enumerate()
-            .map(|(index, diagram)| diagram_json(diagram, index, &nets))
+            .map(|(index, diagram)| diagram_json(diagram, index, &nets, text_mm))
             .collect();
         Ok(json!({
             "document": path.display().to_string(),
@@ -60,7 +61,9 @@ impl Signex {
     }
 }
 
-fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &NetNames) -> Value {
+/// `diagram`, the `index`-th of its sheet, its frame laid out with the text
+/// em `text_mm` (#3623).
+fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &NetNames, text_mm: f64) -> Value {
     let parsed = signex_wavedrom::parse(&diagram.source);
     let (kind, head, error, warnings) = match &parsed {
         Ok(document) => (
@@ -84,7 +87,7 @@ fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &NetNames) -> Va
         "position": [diagram.position.x, diagram.position.y],
         "rotation": u16::from(diagram.rotation % 4) * 90,
         "scale_percent": diagram.scale_percent,
-        "size_mm": diagram.size_mm,
+        "size_mm": signex_output::timing::timing_frame_mm(diagram, text_mm),
         "locked": diagram.locked,
         "error": error,
         "warnings": warnings,

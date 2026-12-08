@@ -7,6 +7,8 @@
 
 mod draw;
 pub(crate) mod export;
+// #3623: the stored frame follows the source and the text size.
+mod frames;
 mod palette;
 mod scale;
 mod state;
@@ -20,6 +22,9 @@ mod panel;
 pub(crate) mod place;
 // #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
 mod bind;
+// #3626: the closed project sheets' nets, read in a task.
+mod closed_nets;
+mod closed_nets_sync;
 mod lanes;
 mod lanes_view;
 mod probe;
@@ -50,7 +55,11 @@ mod tests_draft_review;
 #[cfg(test)]
 mod tests_draft_wait;
 #[cfg(test)]
+mod tests_frame;
+#[cfg(test)]
 mod tests_lanes;
+#[cfg(test)]
+mod tests_lanes_closed;
 #[cfg(test)]
 mod tests_lanes_scope;
 #[cfg(test)]
@@ -72,6 +81,7 @@ pub use state::{
     SheetTimings, ShownTiming, TimingDiagrams, TimingKey, TimingOutcome, TimingRenders,
 };
 
+use crate::app::branch_checkout::DuringCheckout;
 use crate::app::{EditMsg, Message, Signex};
 
 /// What happened to the sheets' timing diagrams. Namespaced under
@@ -86,6 +96,31 @@ pub enum TimingMsg {
     ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
     /// Place ▸ Timing Diagram: the skeleton goes on the cursor (#3522 W5).
     PlaceRequested,
+    /// Closed sheets of the lane scope were read, each with the token its
+    /// read started with (#3626).
+    ClosedNetsRead {
+        reads: Arc<Vec<closed_nets_sync::LandedSheet>>,
+    },
+    /// The disk poll of the closed sheets read ticked.
+    ClosedNetsPollTicked,
+    /// The poll's stat landed: the read sheets whose file changed.
+    ClosedNetsChanged {
+        changed: Arc<Vec<closed_nets_sync::ChangedSheet>>,
+    },
+}
+
+impl TimingMsg {
+    /// While a branch switch's checkout runs: a task's result and the
+    /// disk poll's tick are held, a person's action is refused (#3626).
+    pub(crate) fn during_checkout(&self) -> DuringCheckout {
+        match self {
+            TimingMsg::Drawn { .. }
+            | TimingMsg::ClosedNetsRead { .. }
+            | TimingMsg::ClosedNetsPollTicked
+            | TimingMsg::ClosedNetsChanged { .. } => DuringCheckout::Hold,
+            TimingMsg::ScaleDropped { .. } | TimingMsg::PlaceRequested => DuringCheckout::Refuse,
+        }
+    }
 }
 
 impl From<TimingMsg> for Message {
@@ -125,6 +160,18 @@ impl Signex {
             TimingMsg::PlaceRequested => {
                 self.timing_place_requested();
                 self.finish_update()
+            }
+            TimingMsg::ClosedNetsRead { reads } => {
+                self.closed_nets_read(&reads);
+                self.finish_update()
+            }
+            TimingMsg::ClosedNetsPollTicked => self.closed_nets_poll_ticked(),
+            TimingMsg::ClosedNetsChanged { changed } => {
+                if self.closed_nets_changed(&changed) {
+                    self.finish_update()
+                } else {
+                    Task::none()
+                }
             }
         }
     }
