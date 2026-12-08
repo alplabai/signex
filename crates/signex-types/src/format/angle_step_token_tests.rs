@@ -7,7 +7,7 @@ use super::SNXPCB_FORMAT_V1_22;
 use crate::format::tests::empty_board;
 use crate::format::*;
 use crate::format_version::FormatVersion;
-use crate::pcb::PcbBoard;
+use crate::pcb::{PcbBoard, Point, Via, ViaType};
 use crate::pcb_layer::{CopperLayer, PcbLayer};
 use crate::pcb_options::{AngleStep, MARK_COLORS};
 
@@ -15,6 +15,24 @@ fn with_step(step: AngleStep) -> PcbBoard {
     let mut board = empty_board();
     board.options.angle_step = step;
     board
+}
+
+/// A through via with its Inner1Copper ring removed: 1.21 content.
+fn via_without_a_ring() -> Via {
+    Via {
+        uuid: uuid::Uuid::from_u128(0x31),
+        position: Point::new(1.0, 2.0),
+        diameter: 0.6,
+        drill: 0.3,
+        layers: vec!["TopCopper".into(), "BottomCopper".into()],
+        net: 0,
+        via_type: ViaType::Through,
+        locked: false,
+        layer_sizes: None,
+        removed_rings: vec!["Inner1Copper".into()],
+        attributes: Default::default(),
+        unknown_columns: Default::default(),
+    }
 }
 
 fn save(board: &PcbBoard) -> String {
@@ -91,7 +109,43 @@ fn the_step_outranks_every_lower_need_and_keeps_the_other_options() {
     let back = SnxPcb::parse(&text).expect("parse").board;
     assert_eq!(back.options, board.options);
     board.options.angle_step = AngleStep::Off;
-    assert_eq!(snxpcb_token(&board), SNXPCB_FORMAT_LAYER_COLORS, "back to 1.5");
+    assert_eq!(
+        snxpcb_token(&board),
+        SNXPCB_FORMAT_LAYER_COLORS,
+        "back to 1.5"
+    );
+}
+
+#[test]
+fn the_step_outranks_1_21_content_and_off_leaves_1_21() {
+    let mut board = with_step(AngleStep::Deg30);
+    board.vias.push(via_without_a_ring());
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_V1_22);
+    board.options.angle_step = AngleStep::Off;
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_V1_21);
+}
+
+/// A later build that adds a preset also raises the token, so a step this
+/// build does not offer under a newer minor loads as Off: the board opens
+/// read-only with the rest of it intact, and its save is refused.
+#[test]
+fn an_unknown_step_from_a_newer_minor_opens_read_only_as_off() {
+    let mut board = with_step(AngleStep::Deg15);
+    let top = PcbLayer::Copper(CopperLayer::Top);
+    assert!(board.options.set_layer_color(top, Some(MARK_COLORS[0])));
+    let text = save(&board);
+    let newer = text
+        .replacen(SNXPCB_FORMAT_V1_22, "snxpcb/1.99", 1)
+        .replace("angle_step = 15\n", "angle_step = 10\n");
+    assert!(newer.contains("angle_step = 10\n"), "{newer}");
+    let file = SnxPcb::parse(&newer).expect("a newer minor's step loads");
+    assert!(file.is_from_newer_minor(), "it opens read-only");
+    assert_eq!(file.board.options.angle_step, AngleStep::Off);
+    assert_eq!(file.board.options.layer_color(top), Some(MARK_COLORS[0]));
+    let Err(err) = file.write_string() else {
+        panic!("a newer minor's board saved");
+    };
+    assert!(err.to_string().contains("snxpcb/1.99"), "{err}");
 }
 
 #[test]
