@@ -55,6 +55,13 @@ pub fn decide(
     }
 }
 
+/// Whether to ask iced what draws the windows: only a run launched in a window
+/// (`launched` holds its tester switch), where `flag` or that switch offers
+/// the GPU path, until the `report` has arrived. A headless run never asks.
+pub fn should_probe(flag: bool, launched: Option<bool>, report: Option<&Graphics>) -> bool {
+    launched.is_some_and(|tester_switch| flag || tester_switch) && report.is_none()
+}
+
 impl SheetDrawing<'_> {
     pub fn is_on_gpu(&self) -> bool {
         matches!(self, Self::OnGpu(_))
@@ -144,7 +151,11 @@ impl SchematicGpu {
 
     /// Whether to ask iced what draws the windows.
     pub fn should_probe(&self) -> bool {
-        self.launched.is_some() && self.is_offered() && self.report.is_none()
+        should_probe(
+            crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED,
+            self.launched,
+            self.report.as_ref(),
+        )
     }
 }
 

@@ -155,13 +155,35 @@ fn each_state_has_its_status_line() {
     }
 }
 
-/// A run with no window of its own never asks about the graphics card, even
-/// in a build that offers the GPU path; a window asks until it has its answer.
+/// Even a build that offers the GPU path does not ask about the graphics card
+/// without a window.
 #[test]
-fn a_window_asks_once_and_a_headless_run_never() {
-    let mut gpu = SchematicGpu::new(true);
-    assert!(!gpu.should_probe(), "no window");
+fn a_headless_run_never_asks_whatever_the_build() {
+    for flag in [false, true] {
+        for report in every_report() {
+            assert!(!should_probe(flag, None, report.as_ref()), "flag {flag}");
+        }
+    }
+}
 
+#[test]
+fn a_window_asks_where_the_gpu_path_is_offered_until_it_is_answered() {
+    for flag in [false, true] {
+        for switch in [false, true] {
+            for report in every_report() {
+                assert_eq!(
+                    should_probe(flag, Some(switch), report.as_ref()),
+                    (flag || switch) && report.is_none(),
+                    "flag {flag}, switch {switch}, {report:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_first_report_stands() {
+    let mut gpu = SchematicGpu::new(true);
     gpu.launch(true);
     assert!(gpu.should_probe());
     assert!(gpu.keep_report(report(GraphicsDevice::Software)));

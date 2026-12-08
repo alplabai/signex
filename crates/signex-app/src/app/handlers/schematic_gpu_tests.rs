@@ -2,7 +2,7 @@
 //! the card, what it says in Messages, and the Hardware acceleration
 //! preference. No test reads the environment.
 
-use iced::futures::StreamExt as _;
+use iced::futures::{FutureExt as _, StreamExt as _};
 use iced::system::{Graphics, GraphicsDevice};
 use iced_runtime::{Action, system};
 
@@ -30,22 +30,33 @@ fn reported(app: &mut Signex, report: Graphics) {
     let _ = app.update(Message::Window(WindowMsg::GraphicsReported(report)));
 }
 
-/// How often the main window's opening asks what draws the windows.
+/// How often the main window's opening asks what draws the windows. A task
+/// sends its request when first polled, so this polls without waiting: the
+/// opening's timers and file reads are not run out. The tests that expect one
+/// probe show that it sees them.
 fn probes_at_open(app: &mut Signex) -> usize {
+    /// Enough for every task in the batch to be polled.
+    const POLLS: usize = 200;
     let opened = WindowMsg::MainWindowOpened(iced::window::Id::unique());
     let task = app.update(Message::Window(opened));
-    let stream = iced_runtime::task::into_stream(task).expect("the window's reads");
+    let mut stream = iced_runtime::task::into_stream(task).expect("the window's reads");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
-    runtime.block_on(
-        stream
-            .filter(|action| {
-                std::future::ready(matches!(
-                    action,
-                    Action::System(system::Action::GetGraphics(_))
-                ))
-            })
-            .count(),
-    )
+    let mut probes = 0;
+    {
+        let _in_runtime = runtime.enter();
+        for _ in 0..POLLS {
+            match stream.next().now_or_never() {
+                Some(Some(Action::System(system::Action::GetGraphics(_)))) => probes += 1,
+                // Nothing left.
+                Some(None) => break,
+                // Another request, or a task still waiting.
+                Some(Some(_)) | None => {}
+            }
+        }
+        drop(stream);
+    }
+    runtime.shutdown_background();
+    probes
 }
 
 /// A software driver with a name of its own, so its Messages line is too.
