@@ -5,7 +5,7 @@
 use super::*;
 use iced::advanced::text as advanced_text;
 use iced::alignment;
-use signex_gfx::primitive::text::{TextHAlign, TextVAlign};
+use signex_gfx::primitive::text::{GlyphMeshDrawer, TextHAlign, TextRoute, TextVAlign};
 
 /// Which texts of the text bucket one replay draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,20 +233,38 @@ pub(crate) fn start_above_atlas_texts(frame: &mut canvas::Frame) {
     });
 }
 
-/// Whether signex's GPU glyph pipeline stages `text`: axis-aligned (the atlas
-/// cannot rotate) and within the atlas limit.
-pub(crate) fn gpu_stages_text(text: &TextItem, options: SceneDrawOptions) -> bool {
+/// How `text` is drawn at this scale and display.
+pub(crate) fn text_route(text: &TextItem, options: SceneDrawOptions) -> TextRoute {
     let dpr = options.device_px_per_logical_px;
-    text.gpu_stages(
+    signex_gfx::primitive::text::text_route(
+        text.rotation,
         options.text_px(text.size_mm, text.family.as_deref()) * dpr,
         ATLAS_TEXT_LIMIT_PX * dpr,
     )
 }
 
-/// Whether the canvas draws `text` of a GPU-mounted scene: everything that is
-/// drawn at all and not staged on the GPU, so each text is drawn exactly once.
+/// Whether signex's GPU glyph pipeline stages `text`: axis-aligned (the atlas
+/// cannot rotate) and within the atlas limit.
+pub(crate) fn gpu_stages_text(text: &TextItem, options: SceneDrawOptions) -> bool {
+    text_route(text, options) == TextRoute::Atlas
+}
+
+/// Whether the canvas draws `text` beside the atlas: everything that is drawn
+/// at all and not staged on the GPU, so each text is drawn exactly once. The
+/// CPU canvas's own outline layer reads this too, so a GPU-mounted layer that
+/// hands its glyph meshes to the GPU needs [`canvas_draws_text`] instead.
 pub(crate) fn cpu_draws_beside_gpu(text: &TextItem, options: SceneDrawOptions) -> bool {
-    options.text_raster(text) != TextRaster::Skip && !gpu_stages_text(text, options)
+    canvas_draws_text(text, options, GlyphMeshDrawer::Canvas)
+}
+
+/// [`cpu_draws_beside_gpu`], with who draws the rotated texts of the layer
+/// (#3590).
+pub(crate) fn canvas_draws_text(
+    text: &TextItem,
+    options: SceneDrawOptions,
+    glyph_meshes: GlyphMeshDrawer,
+) -> bool {
+    text_route(text, options).canvas_draws(glyph_meshes)
 }
 
 fn draw_text_items<'a, F>(
@@ -265,7 +283,7 @@ where
     let oversize: Vec<_> = texts
         .iter()
         .map(|text| {
-            if options.text_raster(text) != TextRaster::Oversize {
+            if text_route(text, options) != TextRoute::CanvasOutline {
                 return None;
             }
             let size_px = options.text_px(text.size_mm, text.family.as_deref());
@@ -279,15 +297,16 @@ where
     for (text, admitted) in texts.into_iter().zip(admitted) {
         let size_px = options.text_px(text.size_mm, text.family.as_deref());
         let position = world_to_screen(text.position);
-        let content = match options.text_raster(text) {
-            TextRaster::Skip => continue,
-            TextRaster::Oversize => match admitted {
+        let route = text_route(text, options);
+        let content = match route {
+            TextRoute::Skip => continue,
+            TextRoute::CanvasOutline => match admitted {
                 Some(content) => content.to_string(),
                 None => continue,
             },
-            TextRaster::Bitmap => text.content.clone(),
+            TextRoute::Atlas | TextRoute::GlyphMesh => text.content.clone(),
         };
-        counts.count(|| gpu_stages_text(text, options));
+        counts.count(|| route == TextRoute::Atlas);
         let draw_text = canvas::Text {
             content,
             position: Point::ORIGIN,
