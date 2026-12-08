@@ -114,6 +114,17 @@ fab-outputs-note-drawn-copper = { $kind ->
     [unrepresentable] { $field } is not a finite length within 1 km of the origin.
    *[other] { $why }.
 }
+# A footprint's own drawing on copper left out of the copper images whole
+# (#2912): the design rule check sees no copper there either. $designator
+# is the footprint's designator, $index the drawing's place among its
+# drawings from 0, $id the footprint drawing id (<footprint>/graphic/<n>);
+# $fault and its arguments are as for fab-outputs-note-drawn-copper.
+fab-outputs-note-footprint-copper = Copper drawing { $index } of footprint { $designator } ({ $id }) on { $layer } was left out of the copper: { $fault ->
+    [unknown-kind] its kind is not one this build draws.
+    [missing-points] it lacks the points its shape needs.
+    [unrepresentable] { $field } is not a finite length within 1 km of the origin.
+   *[other] { $why }.
+}
 fab-outputs-note-unnamed-parts = { $count ->
     [one] One part has no designator and has no pick-and-place row.
    *[other] { $count } parts have no designator and have no pick-and-place row.

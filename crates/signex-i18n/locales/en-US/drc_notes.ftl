@@ -15,6 +15,14 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
+# A footprint's copper drawing (#2912) left out of the check; $index is its
+# place among the footprint's drawings (digits), $id its
+# `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.
+drc-note-drawing-not-checked = DRC: copper drawing { $index } of footprint { $designator } ({ $id }) was left out of the check: { $fault ->
+    [unknown-kind] its kind is not one this build draws
+    [missing-points] it lacks the points its shape needs
+   *[other] { $why }
+}
 # A declared library a run does not read the parts' 3D models from; $library
 # is its path, $why the reason.
 drc-note-library-skipped = DRC: library { $library } skipped, so its parts' 3D models are not read: { $why }

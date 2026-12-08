@@ -413,6 +413,8 @@ pub struct SymbolEditorView {
     /// gate which entities the canvas hit-tester considers. Mirrors
     /// the footprint editor's `selection_filter`.
     pub selection_filter: crate::library::editor::symbol::state::SymbolSelectionFilter,
+    /// The Snap ▾ targets (#3506): session state, never saved; all on.
+    pub snap_targets: crate::library::editor::symbol::SymbolSnapTargets,
     /// v0.13 — Open active-bar dropdown menu. `None` = no menu open.
     pub active_bar_menu: Option<crate::library::editor::symbol::state::SymActiveBarMenu>,
     /// v0.13 — Pause flag for placement (TAB during Place Pin / etc.).
@@ -569,6 +571,7 @@ impl SymbolEditorView {
             viewport: iced::Size::ZERO,
             fitted: None,
             selection_filter: Default::default(),
+            snap_targets: Default::default(),
             active_bar_menu: None,
             placement_paused: false,
             pin_type: None,

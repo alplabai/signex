@@ -31,6 +31,8 @@ mod panel_preview;
 mod part_ghost;
 mod rooms;
 mod select;
+#[cfg(test)]
+mod select_items_tests;
 mod snap_options;
 mod tessellate;
 mod viewport_resize;

@@ -180,6 +180,15 @@ fn item_geometry(board: &PcbBoard, item: &ItemRef) -> Value {
                 |r| json!({"outline": r.outline, "margin_mm": r.margin_mm, "source": r.source}),
             )
         }
+        // A footprint's copper drawing (#2912): where its part sits, the
+        // drawing in its frame and the net it takes from the pad it touches.
+        ItemRef::FootprintGraphic { footprint, index } => {
+            pcb_geom::footprint_graphic(board, footprint, index).map(|(fp, g)| {
+                let net = pcb_geom::footprint_copper_drawing(board, footprint, index)
+                    .map_or(0, |drawing| drawing.net);
+                json!({"placement": placement(fp), "graphic": g, "net": net_name(board, net)})
+            })
+        }
     };
     found.unwrap_or_else(|| json!(format!("missing:{}", item_id(item))))
 }

@@ -5,6 +5,7 @@
 //! `check_drc`'s warnings and `signex-batch` say the same words. The en-US
 //! text is `signex-i18n`'s `locales/en-US/drc_notes.ftl`.
 
+use pcb_geom::DrawnCopperFault;
 use signex_i18n_ids::{Translatable, ids};
 
 /// A severity entry no rule has, as `severity <id> = <severity>`.
@@ -47,6 +48,29 @@ pub fn item_not_checked(item: &str, error: &str) -> Translatable {
     Translatable::new(ids::DRC_NOTE_ITEM_NOT_CHECKED)
         .arg("item", item)
         .arg("error", error)
+}
+
+/// A footprint's copper drawing (#2912) left out of the check: its place
+/// `index` among the footprint's drawings (text, no digit grouping), the
+/// footprint's `designator`, the drawing's `id` and why. A geometry error
+/// is its own text, as [`item_not_checked`]'s error is.
+pub fn drawing_not_checked(
+    index: u32,
+    designator: &str,
+    id: &str,
+    fault: DrawnCopperFault,
+) -> Translatable {
+    let (fault, why) = match fault {
+        DrawnCopperFault::UnknownKind => ("unknown-kind", String::new()),
+        DrawnCopperFault::MissingPoints => ("missing-points", String::new()),
+        DrawnCopperFault::Geometry(error) => ("other", error.to_string()),
+    };
+    Translatable::new(ids::DRC_NOTE_DRAWING_NOT_CHECKED)
+        .arg("index", index.to_string())
+        .arg("designator", designator)
+        .arg("id", id)
+        .arg("fault", fault)
+        .arg("why", why)
 }
 
 /// A declared library (by its path) the run does not read the parts' 3D
