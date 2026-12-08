@@ -950,10 +950,11 @@ compile_rich_note id=<uuid>
   address, or a document or picture under the project folder (by extension:
   `pdf`, `png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`, `txt`,
   `md`, `csv`); anything else, a program or a shortcut included, is refused.
-  It answers `{"id", "target", "opens": "web"|"file"}`; the launch task then
-  refuses a symbolic link, a path that resolves outside the project folder, a
-  folder, a file marked executable and a PDF or picture whose first bytes are
-  another type, in Messages. A headless run launches nothing.
+  It answers `{"id", "target", "opens": "web"|"file"}` once the launch ran
+  (#3275). A symbolic link, a path that resolves outside the project folder,
+  a folder, a file marked executable, a PDF or picture whose first bytes are
+  another type, or a launch that failed is refused with why, and said in
+  Messages too. A headless run launches nothing, so it is refused.
 - `compile_rich_note` and every other note compile stop after 20 s and report
   the stop as the note's error. At most two note compiles run at once; while
   both slots are held by stopped compiles, `compile_rich_note` answers
@@ -1109,7 +1110,9 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
 - `set_library_document_options` is Document Options' Apply (row 132). A
   setting left out keeps its value. The settings live in memory for the
   session, as the dialog's do; it needs the `read` capability. The answer
-  is the library's settings after it.
+  is the library's settings after it. While a branch switch or a library
+  rename or delete runs, it is refused in that operation's words and nothing
+  is applied (#3250).
 - `apply_library_updates` is Library Updates' Update Selected Components
   (row 135) for the updates waiting for the sheet. `designators` ticks the
   parts named (a part ticks the parts that share its embedded symbol, as

@@ -48,6 +48,9 @@ pub mod project_run;
 mod project_units;
 pub mod report_facts;
 pub mod rule;
+pub mod rule_source;
+#[cfg(test)]
+mod rule_source_tests;
 mod rules;
 mod timing;
 #[cfg(test)]

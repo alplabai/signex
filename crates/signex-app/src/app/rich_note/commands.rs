@@ -12,19 +12,22 @@
 //! Apply and the Frame and Size sections are document edits:
 //! `app/command/rich_note_operands.rs`. Answers: `docs/CLI.md`.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_i18n::{Translatable, ids};
 use signex_notebook::note::NoteKey;
 use signex_types::schematic::TextNoteFormat;
 
 use super::compile::NoteJob;
-use super::link::{LinkTarget, resolve_link};
+use super::link::{LinkFailure, LinkTarget, resolve_link};
 use super::{NoteOutcome, RichNoteMsg, Wrap};
+use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::notebook_project::{because, refusal};
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, TextEditMsg};
 use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -170,7 +173,8 @@ pub(crate) fn wrap_rich_note_selection(app: &mut Signex, args: &CommandArgs) -> 
     }
 }
 
-/// `open_rich_note_link id=.. target=..`: a link the note's source makes.
+/// `open_rich_note_link id=.. target=..`: a link the note's source makes,
+/// answered once its launch ran, or refused with why it did not open.
 pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     let (note, source) = match rich_note(app, args) {
         Ok(found) => found,
@@ -190,13 +194,71 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
         Some(Err(why)) => return refusal(why.reason(&target)),
         None => return refused("no sheet is in view"),
     };
+    let Some(sheet) = app.document_state.active_path.clone() else {
+        return refused("no sheet is in view");
+    };
+    let command = match AppCommandId::new("open_rich_note_link") {
+        Ok(command) => command,
+        Err(why) => return refused(why.to_string()),
+    };
+    let answer = json!({ "id": note.to_string(), "target": target, "opens": kind });
     match app.launch_note_link(&target) {
         Ok(task) => {
-            let answer = json!({ "id": note.to_string(), "target": target, "opens": kind });
-            (CommandOutcome::Answered(answer), task)
+            // The disk checks and the launch run in the task: answered once
+            // it ran (#3275).
+            let waiting = app.wait_for_command(&command, args);
+            let ticket = waiting.ticket;
+            let task = answered_when_launched(task, waiting, sheet, answer);
+            (CommandOutcome::Deferred { ticket }, task)
         }
         Err(why) => refusal(why),
     }
+}
+
+/// `task` with `open_rich_note_link` answered once the launch in it ran:
+/// `answer`, or why the link did not open. The launch's own message still
+/// runs, for its Messages line.
+fn answered_when_launched(
+    task: Task<Message>,
+    waiting: WaitingCommand,
+    sheet: PathBuf,
+    answer: Value,
+) -> Task<Message> {
+    task.then(move |message| {
+        let launched = match &message {
+            Message::TextEdit(TextEditMsg::RichNote(RichNoteMsg::LinkOpened {
+                target,
+                failure,
+            })) => Some(link_opened_answer(target, failure.as_ref(), &answer)),
+            _ => None,
+        };
+        let Some(answer) = launched else {
+            return Task::done(message);
+        };
+        let answered = QueryAnswered {
+            waiting: waiting.clone(),
+            document: sheet.clone(),
+            answer,
+        };
+        let answered = Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)));
+        Task::batch([Task::done(message), Task::done(answered)])
+    })
+}
+
+/// What `open_rich_note_link` answers once the launch of `target` ran:
+/// `answer`, or why the link did not open.
+pub(super) fn link_opened_answer(
+    target: &str,
+    failure: Option<&LinkFailure>,
+    answer: &Value,
+) -> Result<Value, Translatable> {
+    let why = match failure {
+        None => return Ok(answer.clone()),
+        Some(LinkFailure::Refused(link)) => return Err(link.reason(target)),
+        Some(LinkFailure::Launch(why)) => why.clone(),
+    };
+    let failed = Translatable::new(ids::OVERLAY_RICH_NOTE_LINK_FAILED);
+    Err(failed.arg("target", target.to_string()).arg("why", why))
 }
 
 /// The answer of a compile of `note` from `key`.

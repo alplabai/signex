@@ -131,35 +131,89 @@ fn first_difference(left: &[u8], right: &[u8]) -> Option<usize> {
 
 #[test]
 fn a_job_run_writes_the_same_files_and_the_same_report_in_the_app_and_the_batch() {
-    assert_same_run(Fixture::Flat);
+    let _ = assert_same_run(Fixture::Flat);
 }
 
-/// A job's PDF and PNG draw no placed image in the app (#3650), and the batch
-/// does not read the image file, so the two sides still write the same bytes
-/// for a project that places one whose file is there.
+/// A job's PDF and PNG draw a placed image whose file is there, as the Export
+/// dialog does (#3650): the two sides write the same bytes, and the picture
+/// changes the pages against the same project with no image.
 #[test]
-fn a_placed_image_is_left_out_of_the_job_pdf_and_png_on_both_sides() {
-    assert_same_run(Fixture::JobImage);
+fn a_placed_image_is_drawn_in_the_job_pdf_and_png_on_both_sides() {
+    let drawn = assert_same_run(Fixture::JobImage);
+    let plain = assert_same_run(Fixture::Flat);
+    for kind in [".pdf", ".png"] {
+        let page = |tree: &BTreeMap<String, Vec<u8>>| {
+            tree.iter()
+                .find(|(name, _)| name.ends_with(kind))
+                .map(|(_, bytes)| bytes.clone())
+                .expect("a page file")
+        };
+        assert_ne!(page(&drawn), page(&plain), "the {kind} shows no image");
+    }
 }
+
+/// A placed image whose file is not there is said, in one text on both sides,
+/// and the job still writes its files (#3650).
+#[test]
+fn a_missing_placed_image_is_said_the_same_and_the_job_still_writes_on_both_sides() {
+    let project = tempfile::tempdir().expect("a project folder");
+    let root = project.path();
+    let answered = match app_runs(Fixture::JobImageMissing, RELEASE_JOB, root) {
+        CommandOutcome::Answered(report) => report,
+        other => panic!("the app did not answer with a report: {other:?}"),
+    };
+    assert_same_run(Fixture::JobImageMissing);
+
+    let said = answered.to_string();
+    for output in ["Schematic PDF", "Schematic PNG"] {
+        let line = format!(
+            "{output}: PDF export: assets/images/logo.svg was not embedded (the file could \
+             not be read (the file is not there)); its image prints as an empty box."
+        );
+        assert!(said.contains(&line), "{line} is not in {said}");
+    }
+}
+
+/// A job's PDF and PNG print the port cross references of the sheet numbering,
+/// as the Export dialog does (#3650): the same bytes on both sides.
+#[test]
+fn the_port_cross_references_are_printed_in_the_job_pdf_and_png_on_both_sides() {
+    assert_same_job(Fixture::JobPorts, PAGES_JOB, &[".pdf", ".png"]);
+}
+
+/// A job of the PDF and the PNG only, with no profile and so no Validate.
+const PAGES_JOB: &[u8] = b"format = \"snxout/1\"\nfolder = \"out\"\n\n\
+    [[outputs]]\nname = \"Schematic PDF\"\nkind = \"schematic_pdf\"\n\n\
+    [[outputs]]\nname = \"Schematic PNG\"\nkind = \"schematic_png\"\ndpi = 36\n";
 
 /// The release job over `fixture` run by the app and by the batch: the same
-/// files and the same summary.
-fn assert_same_run(fixture: Fixture) {
+/// files and the same summary. The files of the batch.
+fn assert_same_run(fixture: Fixture) -> BTreeMap<String, Vec<u8>> {
+    assert_same_job(
+        fixture,
+        RELEASE_JOB,
+        &[".pdf", ".png", ".csv", ".NET", ".zip"],
+    )
+}
+
+/// `job` over `fixture` run by the app and by the batch: the same files, one
+/// of each of `kinds`, and the same summary. The files of the batch.
+fn assert_same_job(fixture: Fixture, job: &[u8], kinds: &[&str]) -> BTreeMap<String, Vec<u8>> {
     let project = tempfile::tempdir().expect("a project folder");
     let root = project.path();
 
-    let answered = match app_runs(fixture, RELEASE_JOB, root) {
+    let answered = match app_runs(fixture, job, root) {
         CommandOutcome::Answered(report) => report,
         other => panic!("the app did not answer with a report: {other:?}"),
     };
     let from_app = tree_on_disk(&root.join("out"));
-    let (outcome, files) = batch_runs(fixture, RELEASE_JOB);
+    let (outcome, files) = batch_runs(fixture, job);
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     let from_batch = files.tree(&format!("{}/out", Fixture::DIR));
 
     let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
     assert_eq!(names(&from_app), names(&from_batch), "the same files");
-    for kind in [".pdf", ".png", ".csv", ".NET", ".zip"] {
+    for kind in kinds {
         assert!(
             from_app.keys().any(|name| name.ends_with(kind)),
             "no {kind} file in {:?}",
@@ -184,6 +238,7 @@ fn assert_same_run(fixture: Fixture) {
         normalised(report, Path::new(Fixture::DIR)),
         "the same summary"
     );
+    from_batch
 }
 
 #[test]

@@ -33,8 +33,9 @@ fn lane_index(args: &CommandArgs) -> Result<u32, String> {
 
 /// The refusal of a `net` that no net name in scope of the edit sheet
 /// holds (`Signex::lane_net_names`): bound, the lane would stand for no
-/// net. Only while every sheet of the project is open, as a closed one may
-/// name it (#3575 S4). `None` for an empty `net`, which unbinds.
+/// net. Only once every closed sheet of the project is read, as one not
+/// read yet may name it (#3575 S4, #3626). `None` for an empty `net`,
+/// which unbinds.
 fn unknown_net(app: &Signex, net: Option<&str>) -> Option<CommandOutcome> {
     let net = net.map(str::trim).filter(|n| !n.is_empty())?;
     let path = app.document_state.edit_path()?;

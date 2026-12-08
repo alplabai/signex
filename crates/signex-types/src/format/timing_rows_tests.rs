@@ -163,6 +163,28 @@ fn net_parameters_and_a_diagram_write_1_12() {
     );
 }
 
+/// #3623: `size_mm` is a cache the app lays out again from the source on
+/// read, but the file keeps whatever it holds: a stored size, stale or not,
+/// reads back as written and a save writes the same bytes, with no token
+/// change.
+#[test]
+fn a_stored_size_round_trips_byte_for_byte_whatever_it_holds() {
+    for size in [[61.5, 22.75], [0.0, 0.0], [40.0, 10.0], [0.001, 9999.125]] {
+        let mut sheet = empty_sheet();
+        let mut t = diagram();
+        t.size_mm = size;
+        sheet.drawings.push(SchDrawing::TimingDiagram(t));
+        let text = save(&sheet);
+        assert_eq!(token_of(&text), SNXSCH_FORMAT_TIMING_DIAGRAMS, "{text}");
+        let back = load(&text);
+        let SchDrawing::TimingDiagram(read) = &back.drawings[0] else {
+            panic!("a timing diagram");
+        };
+        assert_eq!(read.size_mm, size);
+        assert_eq!(save(&back), text, "{size:?}");
+    }
+}
+
 /// The WaveJSON is kept byte for byte, whatever it holds.
 #[test]
 fn the_source_round_trips_byte_for_byte() {

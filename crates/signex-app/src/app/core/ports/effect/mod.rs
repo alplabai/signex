@@ -36,21 +36,23 @@ pub(crate) struct InstalledPorts {
     probe: Option<Box<dyn tests::ProbePort>>,
 }
 
+/// Effects and results cross to the runner's thread, and the installed ports
+/// are shared by every runner thread, so a port trait needs `Send + Sync`.
+const fn assert_send<T: Send>() {}
+const fn assert_send_sync<T: Send + Sync>() {}
+const _: () = {
+    assert_send::<Effect>();
+    assert_send::<EffectResult>();
+    assert_send_sync::<InstalledPorts>();
+};
+
 /// Turns one effect into one port call and hands the port a reply that
 /// completes `reply`. Takes no `&AppCore` and touches no core state.
 pub(crate) fn perform(ports: &InstalledPorts, effect: Effect, reply: Reply<EffectResult>) {
     match effect {
         #[cfg(test)]
         Effect::Probe(input) => match &ports.probe {
-            Some(port) => port.probe(
-                input,
-                Reply::new(move |answer| {
-                    // A lost port reply drops `reply` unsent, which posts `Lost`.
-                    if let Ok(value) = answer {
-                        reply.send(EffectResult::Probe(value));
-                    }
-                }),
-            ),
+            Some(port) => port.probe(input, reply.map(EffectResult::Probe)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
     }

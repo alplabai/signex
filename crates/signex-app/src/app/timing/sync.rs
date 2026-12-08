@@ -35,6 +35,8 @@ impl Signex {
     /// the missing ones in a task. Run after every update; nothing is
     /// drawn here.
     pub(crate) fn sync_timing_diagrams(&mut self) -> Task<Message> {
+        // The stored frames first, so this update's boxes are the new ones.
+        self.sync_timing_frames();
         let palette = self.live_timing_palette();
         // A Source draft is drawn in place of the stored source (Q-S8).
         let drafts = self.timing_draft_texts();
@@ -75,14 +77,15 @@ impl Signex {
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
         self.sync_lane_net_cache();
+        let closed_reads = self.sync_closed_lane_nets();
         changed |= self.sync_timing_lane_marks();
         if changed {
             self.repaint_timing();
         }
         if jobs.is_empty() {
-            Task::none()
+            closed_reads
         } else {
-            draw_task(jobs)
+            Task::batch([draw_task(jobs), closed_reads])
         }
     }
 

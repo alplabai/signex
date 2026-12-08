@@ -41,6 +41,7 @@ fn options(format: ErcReportFormat) -> ErcReportOptions {
             profile_name: Some("Signex Default".into()),
             sha256: "abc".into(),
             rule_source: None,
+            rule_source_note: None,
         }),
         waivers: vec![ErcReportWaiver {
             kind: ErcReportWaiverKind::PerFinding,
@@ -131,6 +132,25 @@ fn json_writes_the_rule_source_only_when_it_is_recorded() {
     let unrecorded = json_of(None);
     let set = unrecorded["rule_set"].as_object().expect("a rule_set");
     assert!(!set.contains_key("rule_source"), "{unrecorded}");
+}
+
+#[test]
+fn json_writes_the_rule_source_note_only_when_it_is_recorded() {
+    let json_of = |note: Option<&str>| -> serde_json::Value {
+        let mut opts = options(ErcReportFormat::Json);
+        if let Some(set) = opts.rule_set.as_mut() {
+            set.rule_source_note = note.map(str::to_string);
+        }
+        serde_json::from_slice(&export(&opts)).expect("valid json")
+    };
+    let recorded = json_of(Some("built-in defaults used"));
+    assert_eq!(
+        recorded["rule_set"]["rule_source_note"],
+        "built-in defaults used"
+    );
+    let unrecorded = json_of(None);
+    let set = unrecorded["rule_set"].as_object().expect("a rule_set");
+    assert!(!set.contains_key("rule_source_note"), "{unrecorded}");
 }
 
 #[test]

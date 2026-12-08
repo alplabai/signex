@@ -196,6 +196,7 @@ checklist-refusal-nothing-to-import = { $project } has no design checklist
 checklist-refusal-import-failed = the project could not be read: { $reason }
 checklist-refusal-no-link = item `{ $id }` links to nothing
 checklist-refusal-project-closed = the project was closed
+checklist-refusal-link-not-opened = { $path } was not opened
 checklist-refusal-command = the command could not wait for its files: { $reason }
 checklist-operand-template = release_review, prototype_build, blank or user:<name>
 checklist-operand-stage = schematic, layout or fabrication

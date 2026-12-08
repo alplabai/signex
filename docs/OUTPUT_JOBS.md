@@ -218,7 +218,9 @@ are variant-free.
   never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
   and a command's edit of a job file each read, change and write it under
   one lock, so neither loses the other's change. The history record keeps
-  the rest of the file as it is, comments too.
+  the rest of the file as it is, comments too, with the job's tab open or
+  closed. A tab with unsaved edits holds the record until Save writes it
+  with them.
 - **Summary**: the tab shows outputs, files, warnings, errors and time, where
   the files went, Open folder, Copy path and View in Gerber Viewer. A run
   from the window (a person's, or a trigger's) is kept in the job's history;
@@ -229,6 +231,11 @@ are variant-free.
 - The pages print on the first page's paper in the default print palette, so
   two runs on the same project write the same bytes on any machine. A
   netlist with a hole in it stops the run.
+- The pages draw the placed images and print the port cross references, as
+  File ▸ Export ▸ PDF does (#3650). An image file that is missing, leaves the
+  project folder, fails the image checks or holds other content is left out,
+  prints as an empty box and is a warning of the run; the output is still
+  written.
 
 ## The Export Job tab
 

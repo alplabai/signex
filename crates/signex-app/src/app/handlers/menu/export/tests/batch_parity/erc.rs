@@ -1,6 +1,7 @@
 //! The ERC report: the file Tools > Reports > ERC Report writes after Run ERC
 //! and the one `signex-batch erc` prints are the same: text byte for byte,
-//! JSON as the same value once the CLI's `rule_set.rule_source` is dropped,
+//! JSON as the same value once the CLI's `rule_set.rule_source` and
+//! `rule_source_note` are dropped,
 //! on the project with a waived finding, the one with an error, the one
 //! with a placed image whose file is missing (#3641) and the one with a
 //! finding of each layout rule on a project and a built-in frame (#3665).
@@ -46,15 +47,21 @@ fn from_cli_failing_on(
     (outcome.status, outcome.stdout)
 }
 
-/// The JSON as a value, minus `rule_set.rule_source`: the command line names
-/// where its rules came from and the app does not yet (docs/BATCH_CLI.md,
-/// "Parity tests"; #3633).
+/// The JSON as a value, minus `rule_set.rule_source` and
+/// `rule_set.rule_source_note`: the command line names where its rules came
+/// from and why, and the app's export does not (docs/BATCH_CLI.md, "Parity
+/// tests"; #3633, #3648).
 fn json_without_rule_source(bytes: &[u8]) -> serde_json::Value {
     let mut report: serde_json::Value = serde_json::from_slice(bytes).expect("the report is JSON");
     let set = report["rule_set"].as_object_mut().expect("a rule_set");
-    assert!(
-        set.remove("rule_source").is_some(),
-        "the CLI names a source"
+    let source = set.remove("rule_source");
+    assert!(source.is_some(), "the CLI names a source");
+    let note = set.remove("rule_source_note");
+    // The note says why the built-in defaults ran, and only then.
+    assert_eq!(
+        note.is_some(),
+        source.as_ref().is_some_and(|s| s == "built_in_defaults"),
+        "the note goes with the built-in defaults"
     );
     report
 }
@@ -77,10 +84,14 @@ fn the_erc_report_is_the_same_file_as_json_and_text() {
             if extension == "json" {
                 let gui_json: serde_json::Value =
                     serde_json::from_slice(&gui).expect("the GUI report is JSON");
-                assert!(
-                    gui_json["rule_set"].get("rule_source").is_none(),
-                    "{what}: the app records no rule source yet"
-                );
+                // Decided 2026-12-07 (#3648): the app's export keeps no rule
+                // source; the command line's keys are dropped below.
+                for key in ["rule_source", "rule_source_note"] {
+                    assert!(
+                        gui_json["rule_set"].get(key).is_none(),
+                        "{what}: the app's export records no {key}"
+                    );
+                }
                 assert_eq!(gui_json, json_without_rule_source(&cli), "{what}");
                 continue;
             }

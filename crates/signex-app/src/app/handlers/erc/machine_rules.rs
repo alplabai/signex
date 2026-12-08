@@ -279,23 +279,15 @@ impl Signex {
     /// (#3625): `User Default`, the profile a run named with `--rules`, or
     /// the built-in defaults.
     pub(crate) fn unreadable_rules_note(&self) -> String {
-        const KEPT: &str = "This project's rule set cannot be read by this version of Signex; \
-                            it is kept unchanged";
+        use signex_erc::rule_source as note;
         match &self.document_state.machine_rules.origin {
-            MachineRulesOrigin::UserDefault => super::erc_run::UNREADABLE_RULES_NOTE.to_string(),
-            MachineRulesOrigin::Named { name, .. } => {
-                format!("{KEPT}, and the rule profile \"{name}\" that --rules names is used.")
-            }
-            MachineRulesOrigin::Hermetic => format!(
-                "{KEPT}, and the built-in defaults are used (no rule profile was named with \
-                 --rules)."
-            ),
+            MachineRulesOrigin::UserDefault => note::UNREADABLE_RULES_USER_DEFAULT_NOTE.to_string(),
+            MachineRulesOrigin::Named { name, .. } => note::unreadable_rules_named_note(name),
+            MachineRulesOrigin::Hermetic => note::unreadable_rules_hermetic_note(),
             MachineRulesOrigin::NotRead
             | MachineRulesOrigin::NoProfile
             | MachineRulesOrigin::NoConfigFolder
-            | MachineRulesOrigin::Unreadable(_) => {
-                format!("{KEPT}, and the built-in defaults are used.")
-            }
+            | MachineRulesOrigin::Unreadable(_) => note::unreadable_rules_built_in_note(),
         }
     }
 
@@ -303,40 +295,21 @@ impl Signex {
     /// defaults, or why a profile the run named did not run, in en-US (the
     /// check report's language); `None` otherwise.
     pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
+        use signex_erc::rule_source as note;
         let origin = &self.document_state.machine_rules.origin;
         if project_stores_rules {
             let name = self.document_state.machine_rules.named_profile()?;
-            return Some(format!(
-                "the project stores its own rules, so the rule profile \"{name}\" was not used"
-            ));
+            return Some(note::profile_not_used_note(name));
         }
         match origin {
             MachineRulesOrigin::UserDefault | MachineRulesOrigin::Named { .. } => None,
-            MachineRulesOrigin::NotRead => Some(
-                "the User Default rule profile has not been read yet; built-in defaults used"
-                    .into(),
-            ),
+            MachineRulesOrigin::NotRead => Some(note::PROFILE_NOT_READ_YET_NOTE.into()),
             // A hermetic headless run (#3625) reads a profile only when the
             // run names one with `--rules`.
-            MachineRulesOrigin::Hermetic => Some(
-                "no rule profile was named (--rules user_default or --rules <name>), so none \
-                 was read; built-in defaults used"
-                    .into(),
-            ),
-            MachineRulesOrigin::NoProfile => Some(
-                "the User Default rule profile does not exist on this machine; built-in \
-                 defaults used"
-                    .into(),
-            ),
-            MachineRulesOrigin::NoConfigFolder => Some(
-                "this machine has no config folder for rule profiles, so no User Default \
-                 rule profile is read; built-in defaults used"
-                    .into(),
-            ),
-            MachineRulesOrigin::Unreadable(why) => Some(format!(
-                "the User Default rule profile could not be read, so built-in defaults were \
-                 used: {why}"
-            )),
+            MachineRulesOrigin::Hermetic => Some(note::NO_PROFILE_NAMED_NOTE.into()),
+            MachineRulesOrigin::NoProfile => Some(note::NO_USER_DEFAULT_NOTE.into()),
+            MachineRulesOrigin::NoConfigFolder => Some(note::NO_CONFIG_FOLDER_NOTE.into()),
+            MachineRulesOrigin::Unreadable(why) => Some(note::profile_unreadable_note(why)),
         }
     }
 

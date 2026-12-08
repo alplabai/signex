@@ -16,6 +16,7 @@ fn outcome_for(path: &str) -> ErcRunOutcome {
             profile_name: None,
             sha256: "outcome-set".into(),
             rule_source: None,
+            rule_source_note: None,
         },
         waived_hidden: Default::default(),
         waived_findings: Vec::new(),

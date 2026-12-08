@@ -102,7 +102,9 @@ Which rules run:
   refusals.
 - The project's own rules from `erc.dsl` (or `signex.erc.dsl`) in the project
   folder, first found. A file that cannot be read or compiled is said on
-  standard error and the run goes on without those rules.
+  standard error and the run goes on without those rules. A rule file that is
+  a link leading out of the project is not read: `ERC DSL: <path> leads out of
+  the project; not read` (#3649).
 - The project's waivers, per finding and per net.
 - `image_file_missing` (a Warning by default): a placed image whose file is
   not there, leaves the project folder, fails the image checks or holds other
@@ -133,7 +135,12 @@ ERC Report writes; the full schema is in [ERC_REPORT.md](ERC_REPORT.md).
 {
   "schema_version": 1,
   "generator": "signex",
-  "rule_set": { "profile": null, "sha256": "...", "rule_source": "built_in_defaults" },
+  "rule_set": {
+    "profile": null,
+    "sha256": "...",
+    "rule_source": "built_in_defaults",
+    "rule_source_note": "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
+  },
   "summary": { "errors": 0, "warnings": 1, "info": 0, "total": 1, "waived": 0 },
   "groups": [
     {
@@ -160,8 +167,17 @@ ERC Report writes; the full schema is in [ERC_REPORT.md](ERC_REPORT.md).
   reproduced. A project that stores no rules reports the built-in defaults.
   `rule_source` says which: `"project"` when the project stores its rules,
   `"built_in_defaults"` when it stores none. The command line reads no profile
-  store, so it never reports `"user_default"` or `"named_profile"` (the names
-  `signex-cli` uses, #3633).
+  store and has no `--rules` yet (it needs the profile-store port, #3629), so
+  it never reports `"user_default"` or `"named_profile"`. The tokens and the
+  texts below are `signex_erc::rule_source`'s, the same ones `signex-cli` and
+  the app use (#3633, #3648). `rule_source_note` is written with
+  `"built_in_defaults"` only, and reads `no rule profile was named (--rules
+  user_default or --rules <name>), so none was read; built-in defaults used`,
+  as `signex-cli` says for a run that named no profile. A project whose stored
+  rule set this build cannot read runs the built-in defaults too, and says so
+  on stderr: `This project's rule set cannot be read by this version of
+  Signex; it is kept unchanged, and the built-in defaults are used (no rule
+  profile was named with --rules).`
 - `summary`: counts of the unwaived findings by severity, their `total`, and
   `waived`, the findings the listed waivers hid.
 - `groups`: severity groups in the order Error, Warning, Info (a group with no
@@ -221,11 +237,16 @@ size an Export Job reads, and never written: the run keeps no history record.
   `signex_output::job` over the scope the other subcommands use, so a BOM or
   netlist is the one `bom` or `netlist` writes (a BOM's format follows its
   file's extension). A PDF or PNG is drawn with the options the app's job run
-  uses, not the `pdf` subcommand's: the print palette, 96 dpi and no port
-  cross references, where `pdf` takes the default theme's palette, 300 dpi and
-  the cross references the Export dialog sets. The job's `dpi` is the PNG's.
-  No placed image is drawn and no image file is read, as in the app's job
-  (#3650). Both build the page options in one function,
+  uses, not the `pdf` subcommand's: the print palette and 96 dpi, where `pdf`
+  takes the default theme's palette and 300 dpi. The job's `dpi` is the PNG's.
+  As in the Export dialog, the pages draw the placed images (read from the
+  project folder through the port, by the checks `pdf` uses) and print the
+  port cross references of the sheet numbering. An image whose file is not
+  there, leaves the project folder, fails the image checks or holds other
+  content is left out, prints as an empty box and is a warning of the run, in
+  the app's words, `<output>: PDF export: <file> was not embedded (<reason>);
+  its image prints as an empty box.`; the files are still written (#3650).
+  Both build the page options in one function,
   `signex_output::job::job_pdf_options`, so a scope with no sheet is refused
   with one message, `the project has no page to print`.
   A BOM has the options of the app job's BOM: the variant, no alternates, and
@@ -370,9 +391,10 @@ is given the command line's inputs, so the comparison covers the shared code:
   `docProps/core.xml`, so workbooks are compared part by part with only the
   `created` and `modified` stamps blanked. A PDF carries no date of its own
   and is compared as written.
-- **ERC rule source.** The command line's JSON has `rule_set.rule_source`; the
-  app reports no rule source until it records its rules' origin (#3633), so
-  the comparison removes that one key from the command line's report.
+- **ERC rule source.** The command line's JSON has `rule_set.rule_source` and
+  `rule_set.rule_source_note`; the app's own ERC export records neither (a
+  decision of 2026-12-07 to confirm, #3648), so the comparison removes those
+  two keys from the command line's report.
 
 The folders and names an Export Job may write are covered by a table in
 `batch_parity/package.rs`: each case (`.git`, the project-owned folders in any
@@ -394,10 +416,12 @@ stops: the app answers `stopped at validate` and the command exits 1 with the
 same words, and neither writes anything.
 
 Not covered yet, because the fixtures use none: rich notes, timing diagrams,
-placed images in the PDF, net classes and frame templates outside the
-built-ins. A placed image in ERC is covered (`erc_image`, #3641), and so is
-ERC on a project frame template and a built-in one (`erc_layout`, #3665: one
-finding of each layout rule, the same report on both sides).
+net classes and frame templates outside the built-ins. A placed image in ERC
+is covered (`erc_image`, #3641), and so is ERC on a project frame template
+and a built-in one (`erc_layout`, #3665: one finding of each layout rule, the
+same report on both sides); a placed image in a job's PDF and PNG, a missing
+one and the port cross references are covered over `JobImage`,
+`JobImageMissing` and `JobPorts` (#3650).
 
 ## Example: GitHub Actions
 

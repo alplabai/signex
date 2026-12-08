@@ -246,7 +246,10 @@ fn a_draft_that_does_not_read_is_still_committed() {
     panel(&mut app, TimingPanelMsg::SourceCommitted);
     assert_eq!(stored_on(&app, &path), BROKEN);
     let size = diagram_on(&app, &path).size_mm;
-    assert_eq!(size, [40.0, 10.0], "the last good size");
+    // The stored [40, 10] was laid out again from STORED on open (#3623).
+    let text_mm = app.timing_text_mm(&path);
+    let good = signex_output::timing::timing_size_mm(STORED, text_mm).expect("it reads");
+    assert_eq!(size, good, "the last good size");
 }
 
 /// Q-S5: a template pick replaces the source as one undo step; a typed

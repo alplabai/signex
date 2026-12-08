@@ -115,6 +115,19 @@ impl Ids {
     }
 }
 
+/// The width and height [`render_document`] gives `document`, from the
+/// layout alone, with no SVG built. A register diagram's size comes from
+/// its drawn ink, so it is drawn.
+pub(crate) fn rendered_size(document: &Document, theme: &Theme) -> (f64, f64) {
+    if let Some(reg) = &document.reg {
+        let drawn = crate::reg::render(reg, theme, Vec::new());
+        return (drawn.width, drawn.height);
+    }
+    let layout = layout(document, theme);
+    let width = layout.width + threshold::extra_width(document, &layout, theme);
+    (width, layout.height)
+}
+
 /// Draws `document`.
 pub(crate) fn render_document(
     document: &Document,

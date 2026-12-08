@@ -240,12 +240,20 @@ fn open_rich_note_link_opens_only_a_link_the_note_makes() {
     let mut app = app_with(dir.path(), rich_note(text));
     // Nothing is launched from a test.
     app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
-    let answer = answered(run_headless(
+    // The note's own link passes the name checks and reaches the disk, where
+    // the missing file refuses it: the command is answered by the launch
+    // task, not before it (#3275).
+    let outcome = run_headless(
         &mut app,
         "open_rich_note_link",
         &["target=assets/docs/guide.pdf"],
-    ));
-    assert_eq!(answer["opens"], "file");
+    );
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { .. }),
+        "answered before the disk check: {outcome:?}"
+    );
+    let reason = refusal(outcome);
+    assert!(reason.contains("is not in the project folder"), "{reason}");
     let reason = refusal(run(&mut app, "open_rich_note_link", &["target=other.pdf"]));
     assert!(reason.contains("has no link"), "{reason}");
     let reason = refusal(run(&mut app, "open_rich_note_link", &["target=../x"]));

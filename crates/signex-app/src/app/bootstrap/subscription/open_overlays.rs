@@ -188,17 +188,10 @@ impl Signex {
                 .popover
                 .as_ref()
                 .is_some_and(|p| self.status_board_target(p.window).is_some()),
-            // A menu shown in a detached Properties window is that window's
-            // Esc, never this ladder's (#3251).
-            part_menu: self
-                .part_menu_site()
-                .filter(|site| {
-                    !matches!(
-                        self.ui_state.windows.get(&site.window),
-                        Some(crate::app::state::WindowKind::DetachedPanel(_))
-                    )
-                })
-                .map(|site| self.part_menu_dismissed(site.owner)),
+            // The main window's menu only: one shown in a detached Properties
+            // or an undocked document window is that window's Esc (#3251,
+            // #3275).
+            part_menu: self.part_menu_escape_in(self.ui_state.main_window_id),
             // Painted only while its pane is drawn.
             pane_menu_open: self
                 .ui_state
