@@ -6860,6 +6860,8 @@ version = "26.11.1"
 name = "signex-io"
 version = "26.11.1"
 dependencies = [
+ "serde",
+ "serde_json",
  "sha2 0.10.9",
 ]
 
