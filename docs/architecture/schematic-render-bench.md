@@ -201,8 +201,10 @@ names, and post the same table in #2128 and #199.
 
 With #3590 the `gpu` path draws rotated text from glyph meshes
 (`schematic-gpu-mount.md`, "Text"). `gpu-cpu` is the same mount with that text
-on its CPU layer, as before, and `glyphs` and `texts` are the two text layers
-alone:
+on its CPU layer, as before, run at each MSAA setting so each `gpu` row has its
+baseline, and `glyphs` and `texts` are the two text layers alone. The numbers
+are due before the GPU mount becomes the default (#199), not with #3590 (Caner,
+2026-12-08):
 
 ```text
 SIGNEX_BENCH_VARIANT=full SIGNEX_BENCH_AAS="off msaa4" SIGNEX_BENCH_AUX=1 bash scripts/bench_schematic_render_table.sh bench-out
