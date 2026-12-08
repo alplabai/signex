@@ -418,6 +418,12 @@ fn the_project_file_and_a_sheet_are_never_the_target() {
         let outcome = run_flat(&files, Some(out));
 
         assert_eq!(outcome.status, ExitStatus::Usage, "{out}");
+        let said = stderr(&outcome);
+        assert!(said.contains("is not a folder"), "{out}: {said}");
+        assert!(
+            said.contains(&shown(&format!("/work/{out}"))),
+            "{out}: {said}"
+        );
     }
     nothing_written(&files);
 }
