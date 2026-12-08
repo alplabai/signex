@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use signex_net::ProjectRoot;
 use signex_net::assemble::{AssembledGraph, ChildReferenceRefusal};
 use signex_types::path_key::CaseFold;
-use signex_types::project::{ChannelNaming, ErcWaiver, SheetRule};
-use signex_types::schematic::{SchematicSheet, SheetOrientation, SheetSize};
+use signex_types::project::{ChannelNaming, ErcWaiver, SheetRule, SheetRuleScope};
+use signex_types::schematic::SchematicSheet;
 
 use crate::{ErcConfig, ErcContext, HierarchyMemo, RuleKind, Severity, SheetLayout, Violation};
 
@@ -313,7 +313,6 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
 /// the `other` rule (`LayoutRules::sheet_rule_for`).
 fn sheet_rule_of(config: &ErcConfig, sheet: &SchematicSheet) -> Option<SheetRule> {
     let rules = config.layout_rules.as_ref()?;
-    let (size, _) = SheetSize::parse(&sheet.paper_size);
-    let size = size.token(SheetOrientation::Landscape);
+    let size = SheetRuleScope::size_token(&sheet.paper_size);
     (rules.sheet_rule_for(sheet.page_template.as_deref(), &size)).cloned()
 }

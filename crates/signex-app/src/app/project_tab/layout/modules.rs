@@ -22,9 +22,53 @@ use crate::app::state::ProjectId;
 
 /// What a module edit answers besides the modules: the module it made or
 /// edited (or deleted) and the parts it moved.
-struct Edited {
-    module: Option<String>,
-    moved: Vec<MovedPart>,
+pub(super) struct Edited {
+    pub(super) module: Option<String>,
+    pub(super) moved: Vec<MovedPart>,
+}
+
+/// A module edit applied (or, on a dry run, only worked out): whether it
+/// changed the modules, the modules before and after, and what it edited.
+pub(super) struct ModulesEdit {
+    pub(super) changed: bool,
+    pub(super) before: ProjectLayout,
+    pub(super) after: ProjectLayout,
+    pub(super) edited: Edited,
+}
+
+/// Apply `edit` to the project's modules: one step of its General history
+/// unless `dry_run` or nothing changed. A module set the file holds but this
+/// build could not read is never replaced. The commands and the GUI
+/// surfaces (`ui_edits`) edit through it.
+pub(super) fn edit_modules(
+    app: &mut Signex,
+    id: ProjectId,
+    dry_run: bool,
+    edit: impl FnOnce(&mut ProjectLayout) -> Result<Edited, LayoutEditProblem>,
+) -> Result<ModulesEdit, Ran> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Err(refused_why("the project is no longer open"));
+    };
+    if project.data.has_unreadable_layout() {
+        return Err(declined(Translatable::new(ids::LAYOUT_EDIT_MODULES_UNREAD)));
+    }
+    let before = project.data.layout.clone().unwrap_or_default();
+    let mut after = before.clone();
+    let edited = edit(&mut after).map_err(problem)?;
+    let changed = after != before;
+    if changed && !dry_run {
+        let command = ProjectModulesCommand {
+            layout: after.clone(),
+        };
+        app.apply_project_modules(id, &command)
+            .map_err(refused_why)?;
+    }
+    Ok(ModulesEdit {
+        changed,
+        before,
+        after,
+        edited,
+    })
 }
 
 impl Edited {
@@ -36,9 +80,7 @@ impl Edited {
     }
 }
 
-/// Apply `edit` to the project's modules: one step of its General history
-/// unless `dry_run` or nothing changed. A module set the file holds but this
-/// build could not read is never replaced.
+/// [`edit_modules`], answered as a command answers.
 /// `not_found` is the note of an edit that names parts, `None` otherwise.
 fn commit_modules(
     app: &mut Signex,
@@ -47,30 +89,18 @@ fn commit_modules(
     not_found: Option<Vec<String>>,
     edit: impl FnOnce(&mut ProjectLayout) -> Result<Edited, LayoutEditProblem>,
 ) -> Ran {
-    let Some(project) = app.document_state.project_by_id(id) else {
-        return refused_why("the project is no longer open");
+    let dry_run = dry_run(args);
+    let ModulesEdit {
+        changed,
+        before,
+        after: layout,
+        edited,
+    } = match edit_modules(app, id, dry_run, edit) {
+        Ok(done) => done,
+        Err(ran) => return ran,
     };
-    if project.data.has_unreadable_layout() {
-        return declined(Translatable::new(ids::LAYOUT_EDIT_MODULES_UNREAD));
-    }
-    let before = project.data.layout.clone().unwrap_or_default();
     // A deleted module is answered as it was.
     let was = |module: &str| before.module(module).map(module_json);
-    let mut layout = before.clone();
-    let edited = match edit(&mut layout) {
-        Ok(edited) => edited,
-        Err(why) => return problem(why),
-    };
-    let changed = layout != before;
-    let dry_run = dry_run(args);
-    if changed && !dry_run {
-        let command = ProjectModulesCommand {
-            layout: layout.clone(),
-        };
-        if let Err(why) = app.apply_project_modules(id, &command) {
-            return refused_why(why);
-        }
-    }
     let module = edited.module.as_deref().and_then(|module| {
         layout
             .module(module)

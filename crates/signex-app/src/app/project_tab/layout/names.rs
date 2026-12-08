@@ -12,10 +12,10 @@ use crate::app::Signex;
 use crate::app::state::ProjectId;
 
 /// The nets, net classes and parts the app holds for one project.
-pub(super) struct KnownNames {
-    pub(super) nets: BTreeSet<String>,
-    pub(super) classes: BTreeSet<String>,
-    pub(super) parts: BTreeSet<String>,
+pub(crate) struct KnownNames {
+    pub(crate) nets: BTreeSet<String>,
+    pub(crate) classes: BTreeSet<String>,
+    pub(crate) parts: BTreeSet<String>,
 }
 
 impl KnownNames {
@@ -48,7 +48,9 @@ fn add_sheet(names: &mut KnownNames, sheet: &SchematicSheet) {
 
 impl Signex {
     /// What the app holds of project `id`'s names, without reading a file.
-    pub(super) fn layout_known_names(&self, id: ProjectId) -> KnownNames {
+    /// Also what the Layout page's Add lists and the Modules panel's
+    /// unassigned count read.
+    pub(crate) fn layout_known_names(&self, id: ProjectId) -> KnownNames {
         let docs = &self.document_state;
         let mut names = KnownNames {
             nets: BTreeSet::new(),

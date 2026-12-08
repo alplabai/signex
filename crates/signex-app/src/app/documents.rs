@@ -1100,6 +1100,8 @@ pub enum Tool {
     EllipticalArc,
     /// Two opposite corners, as the Rectangle (#1267).
     RoundRectangle,
+    /// Two opposite corners draw a keepout of the sheet's rule (#3666).
+    SheetKeepout,
 }
 
 impl std::fmt::Display for Tool {
@@ -1139,6 +1141,7 @@ impl std::fmt::Display for Tool {
             Tool::Ellipse => write!(f, "Draw Ellipse"),
             Tool::EllipticalArc => write!(f, "Draw Elliptical Arc"),
             Tool::RoundRectangle => write!(f, "Draw Round Rectangle"),
+            Tool::SheetKeepout => write!(f, "Draw Sheet Keepout"),
         }
     }
 }

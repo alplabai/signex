@@ -54,7 +54,8 @@ impl SchematicCanvas<'_> {
             | Tool::NetParameters
             | Tool::Ellipse
             | Tool::EllipticalArc
-            | Tool::RoundRectangle => true,
+            | Tool::RoundRectangle
+            | Tool::SheetKeepout => true,
         }
     }
 

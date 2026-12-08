@@ -147,6 +147,7 @@ mod selection_filter;
 pub use selection_filter::{
     FilterEditor, KindCounts, SchFilterMsg, SelectionFilterFacts, board_counts,
 };
+pub(crate) mod modules;
 pub(crate) mod rotation_steps;
 pub(crate) mod snippets;
 mod symbol_context;
@@ -364,6 +365,9 @@ pub enum PanelKind {
     CompiledDesign,
     /// Named unions of the sheet in view or the project (mockup row 158).
     Unions,
+    /// The project's modules: which parts belong together (#3666, mockup
+    /// row m234).
+    Modules,
     /// Every annotation block of the project's Design Notebook files,
     /// filterable; a reference chip goes to its part or net (mockup row 165).
     Annotations,
@@ -406,6 +410,7 @@ pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::NetInspector,
     PanelKind::CompiledDesign,
     PanelKind::Unions,
+    PanelKind::Modules,
 ];
 
 impl PanelKind {
@@ -489,6 +494,7 @@ impl PanelKind {
             PanelKind::NetInspector => ids::PANELS_KIND_NET_INSPECTOR,
             PanelKind::CompiledDesign => ids::PANELS_KIND_COMPILED_DESIGN,
             PanelKind::Unions => ids::PANELS_KIND_UNIONS,
+            PanelKind::Modules => ids::PANELS_KIND_MODULES,
             PanelKind::Annotations => ids::PANELS_KIND_ANNOTATIONS,
             PanelKind::Extension(panel) => panel.title(),
         }
@@ -533,6 +539,7 @@ impl PanelKind {
             PanelKind::NetInspector => "Net Inspector",
             PanelKind::CompiledDesign => "Compiled Design",
             PanelKind::Unions => "Unions",
+            PanelKind::Modules => "Modules",
             PanelKind::Annotations => "Annotations",
             // No English name of its own: the layout key names it.
             PanelKind::Extension(panel) => panel.key(),
@@ -615,6 +622,15 @@ pub fn title_actions(kind: PanelKind, ctx: &PanelContext) -> Vec<TitleAction> {
                 on_press: Some(PanelMsg::Annotations(AnnotationsMsg::RefreshRequested)),
             }]
         }
+        PanelKind::Modules if ctx.modules.has_project => vec![TitleAction {
+            icon: crate::icons::icon_plus(tid),
+            tip: t!(ctx.i18n, ids::PANELS_MODULES_NEW_FROM_SELECTION),
+            on_press: Some(PanelMsg::Layout(
+                crate::app::schematic_layout::PanelLayoutMsg::Modules(
+                    crate::app::schematic_layout::ModulesMsg::NewFromSelectionRequested,
+                ),
+            )),
+        }],
         PanelKind::Unions if ctx.unions.has_sheet => vec![TitleAction {
             icon: crate::icons::icon_plus(tid),
             tip: t!(ctx.i18n, ids::UNIONS_PANEL_CREATE),
@@ -714,6 +730,7 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         PanelKind::NetInspector => return PanelBody::Own(net_inspector::view(ctx)),
         PanelKind::CompiledDesign => return PanelBody::Own(compiled_design::view(ctx)),
         PanelKind::Unions => return PanelBody::Own(unions::view(ctx)),
+        PanelKind::Modules => return PanelBody::Own(modules::view(ctx)),
         PanelKind::Annotations => return PanelBody::Own(annotations::view(ctx)),
         // The dock and the detached window draw it with the extension's
         // view hook; this arm is only reached by a surface that does not.

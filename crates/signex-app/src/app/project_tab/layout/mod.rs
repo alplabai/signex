@@ -12,6 +12,7 @@
 mod modules;
 mod names;
 mod rules;
+mod ui_edits;
 
 use iced::Task;
 use serde_json::{Value, json};

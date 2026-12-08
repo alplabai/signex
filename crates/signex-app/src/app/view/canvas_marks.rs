@@ -18,6 +18,7 @@ impl Signex {
         let path = path?;
         let mut host = self.substituted_font_marks(path);
         host.extend(self.device_sheet_marks(path));
+        host.extend(self.sheet_keepout_marks(path));
         let extension = if self.extensions.is_empty() {
             None
         } else {

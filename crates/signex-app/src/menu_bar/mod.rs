@@ -123,6 +123,16 @@ pub enum MenuMessage {
     OpenLayersPanel,
     /// View ▸ Unions: show the Unions panel (mockup row 158).
     OpenUnionsPanel,
+    /// View ▸ Modules: show the Modules panel (#3666).
+    OpenModulesPanel,
+    /// View ▸ Show Sheet Keepouts: the dashed keepout overlay (#3666).
+    ToggleSheetKeepouts,
+    /// Design ▸ Schematic Layout Rules…: the ERC dialog on its Layout page.
+    OpenSchematicLayoutRules,
+    /// Design ▸ Schematic Layout Rules ▸ Draw Keepout.
+    DrawSheetKeepout,
+    /// Design ▸ Modules ▸ New Module from Selection.
+    NewModuleFromSelection,
     /// View ▸ Extensions ▸ `<panel>`: show an installed extension's panel
     /// (#2495).
     OpenExtensionPanel(crate::extension::points::ExtensionPanelKind),
@@ -209,6 +219,7 @@ impl MenuMessage {
                 | Self::OpenCommandLogPanel
                 | Self::OpenLayersPanel
                 | Self::OpenUnionsPanel
+                | Self::OpenModulesPanel
                 | Self::OpenExtensionPanel(_)
         )
     }
@@ -231,7 +242,9 @@ impl MenuMessage {
             | Self::AnnotateResetDuplicates
             | Self::ToolsNewPart
             | Self::ToolsRemovePart
-            | Self::ToolsDocumentOptions => true,
+            | Self::ToolsDocumentOptions
+            | Self::DrawSheetKeepout
+            | Self::NewModuleFromSelection => true,
             Self::NoOp
             | Self::Command(_)
             | Self::OpenAbout
@@ -271,6 +284,9 @@ impl MenuMessage {
             | Self::OpenCommandLogPanel
             | Self::OpenLayersPanel
             | Self::OpenUnionsPanel
+            | Self::OpenModulesPanel
+            | Self::ToggleSheetKeepouts
+            | Self::OpenSchematicLayoutRules
             | Self::OpenExtensionPanel(_)
             | Self::OpenPassiveCalculator
             | Self::OpenKeyboardShortcuts

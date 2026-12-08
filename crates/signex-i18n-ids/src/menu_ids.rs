@@ -277,5 +277,23 @@ define_ids! {
         CTX_TREE_SHOW_HISTORY = "ctx-tree-show-history";
         // project-sheet-templates (mockup row 216)
         CTX_ADD_SCHEMATIC_FROM_TEMPLATE = "ctx-add-schematic-from-template";
+        // schematic-layout-ui (#3666)
+        MENU_VIEW_SHOW_SHEET_KEEPOUTS = "menu-view-show-sheet-keepouts";
+        MENU_DESIGN_SCHEMATIC_LAYOUT_RULES = "menu-design-schematic-layout-rules";
+        MENU_DESIGN_SCHEMATIC_LAYOUT = "menu-design-schematic-layout";
+        MENU_DESIGN_DRAW_KEEPOUT = "menu-design-draw-keepout";
+        MENU_DESIGN_MODULES = "menu-design-modules";
+        MENU_DESIGN_NEW_MODULE = "menu-design-new-module";
+        CTX_DRAWING_POLICY = "ctx-drawing-policy";
+        CTX_POLICY_USE_CLASS = "ctx-policy-use-class";
+        CTX_POLICY_USE_DEFAULT = "ctx-policy-use-default";
+        CTX_EDIT_DRAWING_POLICY = "ctx-edit-drawing-policy";
+        CTX_MODULE = "ctx-module";
+        CTX_MODULE_ADD_TO = "ctx-module-add-to";
+        CTX_MODULE_REMOVE = "ctx-module-remove";
+        CTX_MODULE_NEW = "ctx-module-new";
+        CTX_SHEET_RULES = "ctx-sheet-rules";
+        CTX_SHEET_DRAW_KEEPOUT = "ctx-sheet-draw-keepout";
+        CTX_EDIT_SHEET_RULES = "ctx-edit-sheet-rules";
     }
 }

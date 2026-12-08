@@ -787,6 +787,7 @@ impl Signex {
                 self.ui_state.erc_profile_menu_open = false;
                 self.dispatch_erc_message(action.message())
             }
+            ErcMsg::Layout(msg) => self.handle_layout_rules_message(msg),
         }
     }
 

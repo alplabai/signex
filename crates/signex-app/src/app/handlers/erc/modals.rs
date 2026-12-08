@@ -22,6 +22,10 @@ impl Signex {
         self.ui_state.erc_profile_menu_open = false;
         self.ui_state.pending_profile_update = None;
         self.ui_state.save_profile_dialog = None;
+        // The Layout page's draft goes with the dialog, which opens on Rules
+        // next time unless a layout row opens it (#3666).
+        self.ui_state.schematic_layout.page = None;
+        self.ui_state.schematic_layout.erc_page = Default::default();
         self.close_detached_modal(super::super::super::state::ModalId::ErcDialog)
     }
 

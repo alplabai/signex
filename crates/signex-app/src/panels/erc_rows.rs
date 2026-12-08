@@ -57,6 +57,37 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
     group_table(parts, tokens)
 }
 
+/// A layout policy finding's way to its rule (#3666, mockup row m235): Edit
+/// Drawing Policy… on the net's row, or Edit Sheet Rules… on the sheet's.
+pub(super) fn layout_edit(
+    v: &ErcDiagnosticEntry,
+) -> Option<(
+    signex_i18n::MessageId,
+    crate::app::schematic_layout::LayoutRulesMsg,
+)> {
+    use crate::app::schematic_layout::{LayoutFocus, LayoutRulesMsg, LayoutSection};
+    use signex_erc::RuleKind as K;
+    let (label, section, focus) = match v.rule_kind? {
+        K::NetPolicyDirect | K::NetPolicyLabel | K::NetPolicyPower | K::NetPolicyPort => {
+            let net = (v.net.as_ref())
+                .map(|net| net.name.clone())
+                .filter(|name| !name.is_empty());
+            (
+                ids::PANELS_ERC_EDIT_DRAWING_POLICY,
+                LayoutSection::NetPolicies,
+                net.map(LayoutFocus::Net),
+            )
+        }
+        K::SheetMinSpacing | K::SheetKeepout => (
+            ids::PANELS_ERC_EDIT_SHEET_RULES,
+            LayoutSection::SheetRules,
+            Some(LayoutFocus::Sheet(v.sheet_path.clone())),
+        ),
+        _ => return None,
+    };
+    Some((label, LayoutRulesMsg::PageOpened { section, focus }))
+}
+
 /// The sheet's name as the mockup writes it, without the extension.
 fn sheet_label(v: &ErcDiagnosticEntry) -> String {
     v.sheet_path.file_stem().map_or_else(
@@ -126,6 +157,10 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a,
     }
     if let Some(waive) = waive_action(v, tokens, i18n) {
         actions.push(waive);
+    }
+    if let Some((label, msg)) = layout_edit(v) {
+        let open = crate::app::schematic_layout::PanelLayoutMsg::RuleOpened(msg);
+        actions.push(row_action(t!(i18n, label), PanelMsg::Layout(open), tokens));
     }
     finding_table_row(
         FindingRow {

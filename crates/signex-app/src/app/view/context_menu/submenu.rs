@@ -657,6 +657,20 @@ impl Signex {
             ContextSubmenu::Unions => {
                 super::menus::unions_entries(i18n, self.canvas_menu_inputs(window_id).0, &hint)
             }
+            // #3666: the schematic layout flyouts.
+            ContextSubmenu::DrawingPolicy => self
+                .policy_net_of_selection(window_id)
+                .map(|net| super::layout_rows::drawing_policy_entries(i18n, &net))
+                .unwrap_or_default(),
+            ContextSubmenu::Module => {
+                let (modules, in_a_module) = self.module_menu_rows(window_id);
+                super::layout_rows::module_entries(i18n, &modules, in_a_module)
+            }
+            ContextSubmenu::SheetRules => self
+                .document_state
+                .sheet_path_for_window(window_id, &self.ui_state)
+                .map(|path| super::layout_rows::sheet_rules_entries(i18n, path.clone()))
+                .unwrap_or_default(),
             ContextSubmenu::AddNewToProject => {
                 // The right-clicked project lives at `tree_path[0]` —
                 // resolve it off the captured menu state so the action

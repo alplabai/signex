@@ -672,10 +672,8 @@ pub enum PanelMsg {
     ClearErc,
     /// Focus a specific ERC diagnostic row from the global flattened list.
     FocusErcViolation(usize),
-    /// User clicked the Quick Fix chip on an ERC violation row. Routes
-    /// to a per-rule handler — UnusedPin places a NoConnect at the
-    /// pin, every other rule falls back to "zoom + select" (same as
-    /// clicking the row body).
+    /// The Quick Fix chip of an ERC row: UnusedPin places a NoConnect at the
+    /// pin; every other rule zooms and selects, as a click on the row does.
     ErcQuickFix(usize),
     /// Waive (`waive`) or restore a net-level finding's (rule id, net) pair
     /// (#1581). Stored in the project's rule set; one undo step.
@@ -762,6 +760,8 @@ pub enum PanelMsg {
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
+    /// The Modules panel and the ERC panel's way to a layout rule (#3666).
+    Layout(crate::app::schematic_layout::PanelLayoutMsg),
     /// The Variants panel (#3153).
     Variants(super::VariantsPanelMsg),
     /// The PCB panel (mockup row 106).

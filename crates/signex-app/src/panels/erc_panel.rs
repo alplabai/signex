@@ -384,11 +384,36 @@ pub fn view_erc<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     let mut col: Column<Element<'a, PanelMsg>> =
         Column::new().width(Length::Fill).push(top.boxed());
-    for group in erc_groups(&ctx.erc_diagnostics, ctx.validation.erc.only) {
+    // The layout policy rules (#3666) gather under their own heading after
+    // the other rules, as the rule editor groups them.
+    let (policy, others): (Vec<_>, Vec<_>) =
+        erc_groups(&ctx.erc_diagnostics, ctx.validation.erc.only)
+            .into_iter()
+            .partition(is_layout_policy);
+    for group in others {
+        col = col.push(super::erc_rows::group(ctx, group));
+    }
+    if !policy.is_empty() {
+        col = col.push(
+            container(
+                text(t!(i18n, ids::DIALOG_RULES_GROUP_LAYOUT_POLICY))
+                    .size(TS.caption)
+                    .color(theme_ext::text_secondary(tokens)),
+            )
+            .padding([SP.s, SP.m]),
+        );
+    }
+    for group in policy {
         col = col.push(super::erc_rows::group(ctx, group));
     }
     col = col.push(super::erc_rows::waived_group(ctx, has_findings));
     col.boxed()
+}
+
+/// Whether `group` holds findings of a layout policy rule (#3666).
+pub(crate) fn is_layout_policy(group: &ErcGroup<'_>) -> bool {
+    let kind = group.rows.first().and_then(|row| row.rule_kind);
+    kind.is_some_and(|kind| kind.group() == signex_erc::RuleGroup::LayoutPolicy)
 }
 
 #[cfg(test)]

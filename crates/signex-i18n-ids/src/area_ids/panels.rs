@@ -688,4 +688,31 @@ define_ids! {
     PANELS_VARIANTS_HINT = "panels-variants-hint";
     PANELS_VARIANTS_PART_NOT_FOUND = "panels-variants-part-not-found";
     PANELS_OBJECT_LIST_FOOTER_UNLISTED = "panels-object-list-footer-unlisted";
+    // schematic-layout-ui (#3666)
+    PANELS_KIND_MODULES = "panels-kind-modules";
+    PANELS_MODULES_EMPTY_TITLE = "panels-modules-empty-title";
+    PANELS_MODULES_EMPTY_BODY = "panels-modules-empty-body";
+    PANELS_MODULES_FIND = "panels-modules-find";
+    PANELS_MODULES_NEW_FROM_SELECTION = "panels-modules-new-from-selection";
+    PANELS_MODULES_NEW_TITLE = "panels-modules-new-title";
+    PANELS_MODULES_NONE = "panels-modules-none";
+    PANELS_MODULES_UNREADABLE = "panels-modules-unreadable";
+    PANELS_MODULES_CORE = "panels-modules-core";
+    PANELS_MODULES_NO_CORE = "panels-modules-no-core";
+    PANELS_MODULES_PARTS = "panels-modules-parts";
+    PANELS_MODULES_DETAIL = "panels-modules-detail";
+    PANELS_MODULES_CORE_MEMBER = "panels-modules-core-member";
+    PANELS_MODULES_UNASSIGNED = "panels-modules-unassigned";
+    PANELS_MODULES_RENAME = "panels-modules-rename";
+    PANELS_MODULES_SET_CORE = "panels-modules-set-core";
+    PANELS_MODULES_MAKE_CORE = "panels-modules-make-core";
+    PANELS_MODULES_ADD_SELECTED = "panels-modules-add-selected";
+    PANELS_MODULES_REMOVE_SELECTED = "panels-modules-remove-selected";
+    PANELS_MODULES_SELECT_MEMBERS = "panels-modules-select-members";
+    PANELS_MODULES_DELETE = "panels-modules-delete";
+    PANELS_MODULES_NO_SELECTION = "panels-modules-no-selection";
+    PANELS_MODULES_NO_SELECTED_MEMBER = "panels-modules-no-selected-member";
+    PANELS_MODULES_MOVED = "panels-modules-moved";
+    PANELS_ERC_EDIT_DRAWING_POLICY = "panels-erc-edit-drawing-policy";
+    PANELS_ERC_EDIT_SHEET_RULES = "panels-erc-edit-sheet-rules";
 }
