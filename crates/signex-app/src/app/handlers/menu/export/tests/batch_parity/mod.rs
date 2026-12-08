@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 use signex_batch::{BomFormat, NetlistFormat};
 
+mod board_jobs;
 mod cli;
 mod disk;
 mod erc;
@@ -64,6 +65,12 @@ pub(super) enum Fixture {
     /// label the top sheet has too (the job parity test: the pages print
     /// the cross references, #3650).
     JobPorts,
+    /// The flat sheet over a saved board with an outline, parts (one not in
+    /// the BOM), a track and a via (the board job parity tests).
+    Board,
+    /// [`Self::Board`] with two tracks of different nets 0.05 mm apart: a DRC
+    /// clearance error.
+    BoardCrowded,
 }
 
 impl Fixture {
@@ -81,6 +88,7 @@ impl Fixture {
             Self::ErcError => "erc_error",
             Self::ErcImage => "erc_image",
             Self::BomLib => "bom_lib",
+            Self::Board | Self::BoardCrowded => "board",
         }
     }
 
@@ -151,6 +159,16 @@ impl Fixture {
                 ("top.snxsch", fixture_file!("hier/top.snxsch")),
                 ("stage.snxsch", job_ports::stage()),
             ],
+            Self::Board => vec![
+                ("board.snxprj", fixture_file!("board/board.snxprj")),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board/board.snxpcb")),
+            ],
+            Self::BoardCrowded => vec![
+                ("board.snxprj", fixture_file!("board/board.snxprj")),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board/crowded.snxpcb")),
+            ],
         }
     }
 
@@ -166,7 +184,9 @@ impl Fixture {
             | Self::BomLib
             | Self::JobImage
             | Self::JobImageMissing
-            | Self::JobPorts => vec![None],
+            | Self::JobPorts
+            | Self::Board
+            | Self::BoardCrowded => vec![None],
         }
     }
 }

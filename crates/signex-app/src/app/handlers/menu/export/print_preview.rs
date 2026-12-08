@@ -109,6 +109,7 @@ impl Signex {
             // has moved to by then.
             source_path: self.document_state.active_path.clone(),
             export_status: None,
+            unfinished_notes_said: None,
         };
         // The first render runs in the background like every later one; the
         // modal opens at once with an empty page area.

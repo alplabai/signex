@@ -559,6 +559,7 @@ mod tests {
             raster_generation: 0,
             source_path: None,
             export_status: None,
+            unfinished_notes_said: None,
         }
     }
 

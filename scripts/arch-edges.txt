@@ -37,6 +37,8 @@ signex-bake -> signex-expr
 signex-bake -> signex-library
 signex-bake -> signex-sketch
 signex-bake -> signex-types
+signex-batch -> signex-drc  # Validate's DRC report and the run's body models (#3646)
+signex-batch -> signex-drc-dsl  # the DRC run the app shares: rule layers, compile, run, body rules (#3646)
 signex-batch -> signex-erc
 signex-batch -> signex-erc-dsl
 signex-batch -> signex-i18n
@@ -59,6 +61,7 @@ signex-drc -> signex-i18n-ids
 signex-drc -> signex-types
 signex-drc-dsl -> pcb-geom
 signex-drc-dsl -> signex-drc
+signex-drc-dsl -> signex-erc  # the hermetic DRC runner's rule_source tokens and notes (#3646)
 signex-drc-dsl -> signex-net
 signex-drc-dsl -> signex-types
 signex-engine -> pcb-geom
@@ -91,6 +94,7 @@ signex-notebook -> signex-wavedrom  # timing blocks drawn in the notebook (#3522
 signex-output -> pcb-geom
 signex-output -> signex-bom
 signex-output -> signex-erc  # the ERC report's rows and waivers from a run's findings (#1304)
+signex-output -> signex-i18n-ids  # fabrication notes and refusals as message ids + arguments, rendered by the app and signex-batch (#3646)
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
 signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types

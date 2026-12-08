@@ -45,6 +45,7 @@ define_ids! {
     OVERLAY_RICH_NOTE_WRAP_LINK = "overlay-rich-note-wrap-link";
     OVERLAY_RICH_NOTE_WRAP_TABLE = "overlay-rich-note-wrap-table";
     OVERLAY_RICH_NOTE_COMPILE_ERROR = "overlay-rich-note-compile-error";
+    OVERLAY_RICH_NOTE_COMPILE_BUSY = "overlay-rich-note-compile-busy";
     OVERLAY_RICH_NOTE_LINK_FAILED = "overlay-rich-note-link-failed";
     // Why a note's link is not opened (#3248).
     OVERLAY_RICH_NOTE_LINK_NOT_A_LINK = "overlay-rich-note-link-not-a-link";
@@ -59,6 +60,8 @@ define_ids! {
     OVERLAY_RICH_NOTE_NEEDS_SOURCE = "overlay-rich-note-needs-source";
     // A PDF export printed notes whose compile did not finish (#3248).
     OVERLAY_RICH_NOTE_EXPORT_UNFINISHED = "overlay-rich-note-export-unfinished";
+    // Print Preview shows notes whose compile did not finish (#3275).
+    OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED = "overlay-rich-note-preview-unfinished";
     // The Undo of the shell's toasts (#3350).
     OVERLAY_TOAST_UNDO = "overlay-toast-undo";
     // A shell toast's link to the project's rules (#3475).
