@@ -1,0 +1,19 @@
+format = "snxlib/2"
+library_id = "01940000-0000-7000-8000-000000000b01"
+
+[library]
+name = "Bodies"
+description = "One footprint carrying a 6 mm tall 3D model, for the DRC body parity of signex-batch (#3663)."
+
+[mode]
+kind = "local_git"
+
+[workflow]
+mode = "personal"
+review_required = false
+reviewers_required = 1
+auto_lifecycle_promote = "Released"
+
+[users]
+default_role = "Designer"
+allow_self_signup = false

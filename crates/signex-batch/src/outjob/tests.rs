@@ -414,10 +414,17 @@ fn a_target_that_is_a_link_out_of_the_project_is_refused() {
 fn the_project_file_and_a_sheet_are_never_the_target() {
     let files = flat_with(&job_text("", &[NET], None));
 
-    for out in ["p/flat.snxprj", "p/main.snxsch"] {
+    // The `--out` guard answers before outjob plans anything.
+    for (out, what) in [
+        ("p/flat.snxprj", "the project file"),
+        ("p/main.snxsch", "a sheet of the project"),
+    ] {
         let outcome = run_flat(&files, Some(out));
 
         assert_eq!(outcome.status, ExitStatus::Usage, "{out}");
+        let said = stderr(&outcome);
+        let reason = format!("--out {out} is {what}; refusing to replace it");
+        assert!(said.contains(&reason), "{out}: {said}");
     }
     nothing_written(&files);
 }
@@ -797,3 +804,6 @@ mod partial;
 
 #[path = "board_tests.rs"]
 mod board_outputs;
+
+#[path = "race_tests.rs"]
+mod race;

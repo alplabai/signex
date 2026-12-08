@@ -149,3 +149,33 @@ fn a_run_with_no_bodies_equals_the_plain_run_when_no_body_rule_is_active() {
     let (report, _) = run_check(&board, &[], &layers, &BodyModels::new()).unwrap();
     assert_eq!(report, signex_drc::run(&board, &rules));
 }
+
+/// The bodies are read only for a run with a body rule, and what could not
+/// be read is among the report's rule notes (#3663).
+#[test]
+fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
+    let board = BaseRule::Clearance.board(true);
+    let note = "DRC: the 3D model of lib:U1 could not be read (gone); its stored height is used";
+    let rules_of = |text: &str| {
+        let layers = Layers {
+            profile: None,
+            project: Some(dsl(text)),
+        };
+        compile_rules(&board, &[], &layers).unwrap()
+    };
+    let read = |_: &PcbBoard| (BodyModels::new(), vec![note.to_string()]);
+    let said = signex_drc::notes::english(note);
+
+    let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read).unwrap();
+    assert!(
+        report.rules.notes.contains(&said),
+        "{:?}",
+        report.rules.notes
+    );
+
+    let unread = |_: &PcbBoard| -> (BodyModels, Vec<String>) {
+        panic!("no rule measures a body, so nothing is read")
+    };
+    let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread).unwrap();
+    assert!(!report.rules.notes.contains(&said));
+}

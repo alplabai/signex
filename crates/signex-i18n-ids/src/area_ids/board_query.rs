@@ -38,4 +38,5 @@ define_ids! {
     PART_HEIGHTS_NOT_A_BOARD = "part-heights-not-a-board";
     PART_HEIGHTS_NOT_OPEN = "part-heights-not-open";
     DRC_LIBRARY_OUTSIDE = "drc-library-outside";
+    DRC_MODEL_UNREAD = "drc-model-unread";
 }

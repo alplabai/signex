@@ -80,8 +80,9 @@ teardrops and gloss) and the Gerber read.
 - Keepouts do not test footprint copper drawings yet, as they do not test
   board drawings on copper (see "Keepouts").
 
-Existing libraries with copper art in their footprints may show new
-findings: the art was ignored before.
+Existing boards whose footprints hold copper drawings may show new findings:
+the drawings were ignored before. A Signex library footprint cannot hold a
+copper drawing yet.
 
 A gap equal to the rule passes; one nm under fails. The comparison is exact
 (`Separation::is_under` compares squared nm) for every pad shape:
