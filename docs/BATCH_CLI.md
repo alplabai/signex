@@ -289,7 +289,11 @@ size an Export Job reads, and never written: the run keeps no history record.
   '<name>' measures part bodies; signex-batch does not read 3D models yet, and
   a follow-up will add it`. With Validate off, DRC does not run, so body rules
   are not checked and the outputs are written. A DRC that cannot start is the
-  app's `DRC: the check could not run: ...` error.
+  app's `DRC: the check could not run: ...` error. What the DRC run says
+  beside its findings (a written rule that checks nothing, rule text not
+  applied, the default clearance, an item it could not check) goes to
+  standard error in the words of the app's Run DRC Messages lines, the same
+  catalog messages rendered in en-US (#3675).
 - **Package.** The files go into the job's folder (the profile's `folder`
   when it has one), or `--out DIR`, below the project folder; into a release
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)

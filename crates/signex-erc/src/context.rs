@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use signex_net::{ConnectedPoints, SheetConnectivity, best_net_name_of, pt_key};
 use signex_types::schematic::{InstancePath, SchematicSheet};
-use signex_types::schematic::{LabelType, PinDirection, Point, no_erc_rules_suppress, pin_tips};
+use signex_types::schematic::{
+    LabelType, PinDirection, Point, net_label_name, no_erc_rules_suppress, pin_tips,
+};
 use uuid::Uuid;
 
 pub use crate::harness_snapshot::ErcHarness;
@@ -666,7 +668,11 @@ pub(crate) fn merged_connectivity<'a>(
     conn.merge_named_labels(label_iter(), &segments);
     let power_pins: Vec<(Point, &str)> = symbols
         .iter()
-        .filter(|s| s.is_power && !s.value.is_empty() && !signex_net::is_power_flag(&s.lib_id))
+        .filter(|s| {
+            s.is_power
+                && net_label_name(&s.value).is_some()
+                && !signex_net::is_power_flag(&s.lib_id)
+        })
         .flat_map(|s| s.pins.iter().map(|p| (p.world_pos, s.value.as_str())))
         .collect();
     conn.merge_power_ports(
@@ -770,7 +776,7 @@ fn summarize_nets(
                 .iter()
                 .map(|l| l.text.as_str())
                 .chain(power_values.iter().copied())
-                .filter(|t| !t.is_empty())
+                .filter(|t| net_label_name(t).is_some())
                 .map(str::to_string)
                 .collect();
             names.sort();

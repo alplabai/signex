@@ -141,6 +141,12 @@ pcb-board-grid-global = Global Snap Grid
 pcb-board-grid-step = Step
 pcb-board-grid-visible = Visible Grid
 pcb-board-grid-fast = Fast Grids
+# The board angle step a typed footprint rotation rounds to (#3672).
+pcb-board-angle-step = Angle step
+pcb-board-angle-step-off = Off
+# One preset of the angle step; $degrees is a whole number.
+pcb-board-angle-step-degrees = { $degrees }°
+pcb-board-angle-step-hint = Footprint rotation lands on multiples of this angle.
 pcb-board-grid-no-setup = This board has no setup to hold a grid step.
 pcb-board-grid-invalid = Type a length above zero.
 # $why says why the grid step was not set.

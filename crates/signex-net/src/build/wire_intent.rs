@@ -9,7 +9,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_types::schematic::{InstancePath, LabelType, Point, SchematicSheet, pin_tips};
+use signex_types::schematic::{
+    InstancePath, LabelType, Point, SchematicSheet, net_label_name, pin_tips,
+};
 use uuid::Uuid;
 
 use super::{
@@ -343,7 +345,7 @@ pub(super) fn names_of_root(
         .map(|l| l.text.clone())
         .chain(power.iter().map(|v| (*v).to_string()));
     for name in all {
-        if !name.is_empty() && !names.contains(&name) {
+        if net_label_name(&name).is_some() && !names.contains(&name) {
             names.push(name);
         }
     }
@@ -361,17 +363,19 @@ pub(super) fn net_names_of_root(
     let mut names = NetNames::default();
     let labels = collect_net_labels(sheet, parent);
     for label in labels.get(&root).into_iter().flatten() {
+        if net_label_name(&label.text).is_none() {
+            continue;
+        }
         let side = match label.label_type {
             LabelType::Hierarchical => &mut names.aliases,
             _ => &mut names.own,
         };
         side.insert(label.text.clone());
     }
+    // The carriers are already non-blank (`power_port_pins_of`).
     let carriers = power_name_carriers(sheet, parent);
     let power = carriers.into_iter().filter(|(r, ..)| *r == root);
     names.own.extend(power.map(|(_, value, ..)| value));
-    names.own.remove("");
-    names.aliases.remove("");
     names
 }
 

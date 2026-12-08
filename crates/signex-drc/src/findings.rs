@@ -9,12 +9,14 @@ use std::collections::BTreeMap;
 use pcb_geom::{ItemRef, NM_PER_MM, Rejected, copper_layers};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use signex_i18n_ids::{MessageRenderer, Translatable};
 use signex_types::check::{CheckReport, Finding, WaivedFinding};
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::PcbLayer;
 
 use crate::drawings::skipped_drawing_warning;
+use crate::notes;
 use crate::waiver::{WaiverState, waiver_json, waiver_key, waiver_state};
 use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
 
@@ -27,18 +29,20 @@ const KEY_HEX_DIGITS: usize = 32;
 /// `report`, a run over `pcb`, the board file `board`, as a check report.
 /// `net_names` names the board's nets by number. The warnings are
 /// `warnings`, then what the rule text and the setup said, then one per item
-/// the run could not check (keepouts, then items). `rule_set` gets the clearance the run used.
+/// the run could not check (keepouts, then items), the run's own rendered
+/// by `i18n` (#3675). `rule_set` gets the clearance the run used.
 /// The board's own waivers (`options.drc_waivers`, #2307) move a waived
 /// finding to `waived`; a lapsed one stays a finding and its waiver goes to
 /// `lapsed`. A finding of a rule switched off is not listed, and its waiver
 /// is neither.
-pub fn check_report(
+pub fn check_report<R: MessageRenderer + ?Sized>(
     report: &DrcReport,
     pcb: &PcbBoard,
     net_names: &BTreeMap<u32, String>,
     board: &str,
     warnings: Vec<String>,
     rule_set: Map<String, Value>,
+    i18n: &R,
 ) -> CheckReport {
     let waivers = &pcb.options.drc_waivers;
     let mut findings = Vec::new();
@@ -65,16 +69,25 @@ pub fn check_report(
     }
     let warnings = warnings
         .into_iter()
-        .chain(rule_warnings(&report.rules))
-        .chain(report.skipped_keepouts.iter().map(skipped_keepout_warning))
-        .chain(report.skipped.iter().map(skipped_warning))
-        .chain(report.skipped_drawings.iter().map(skipped_drawing_warning))
+        .chain(run_notes(report).iter().map(|note| note.render(i18n)))
         .collect();
     let mut rule_set = rule_set;
     rule_set.insert("clearance_nm".into(), json!(report.rules.clearance));
     rule_set.insert("from_default".into(), json!(report.rules.from_default));
     CheckReport::new(DRC_CHECK, findings, waived, lapsed, warnings)
         .with_rule_set(Value::Object(rule_set))
+}
+
+/// What `report`'s run says beside its findings, in [`check_report`]'s
+/// order: [`rule_warnings`], then each keepout and each item it could not
+/// check, then each footprint copper drawing left out (#2912).
+/// `signex-batch`'s Validate says the same notes (#3675).
+pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
+    let mut out = rule_warnings(&report.rules);
+    out.extend(report.skipped_keepouts.iter().map(skipped_keepout_warning));
+    out.extend(report.skipped.iter().map(skipped_warning));
+    out.extend(report.skipped_drawings.iter().map(skipped_drawing_warning));
+    out
 }
 
 /// `v` as a finding; `None` when its rule is switched off.
@@ -352,26 +365,23 @@ fn key(v: &Violation, board: &str, message: &str) -> String {
     hex
 }
 
-/// What Run DRC says in Messages about the rules, in its words (numbers in
-/// [`mm`]), in its order: unrecognised entries, the rule text's notes and
-/// remarks, what was not applied, and a clearance taken from the default.
-pub fn rule_warnings(rules: &DrcRules) -> Vec<String> {
-    let mut out: Vec<String> = rules
+/// What Run DRC says in Messages about the rules ([`crate::notes`]), in
+/// its order: unrecognised entries, the rule text's notes and remarks,
+/// what was not applied, and a clearance taken from the default.
+pub fn rule_warnings(rules: &DrcRules) -> Vec<Translatable> {
+    let mut out: Vec<Translatable> = rules
         .severities
         .unrecognised
         .iter()
-        .map(|entry| format!("DRC rules: ignoring unrecognised entry ({entry})"))
+        .map(|entry| notes::unrecognised_entry(entry))
         .collect();
     out.extend(rules.notes.iter().cloned());
     out.extend(rules.remarks.iter().cloned());
     if rules.texts_not_applied > 0 {
-        out.push("DRC rules: the rule text was not applied (syntax error)".to_string());
+        out.push(notes::rule_text_not_applied());
     }
     if rules.rules_not_applied > 0 {
-        out.push(format!(
-            "DRC rules: {} written rule(s) not applied",
-            rules.rules_not_applied
-        ));
+        out.push(notes::rules_not_applied(rules.rules_not_applied));
     }
     out.extend(default_clearance_note(rules));
     out
@@ -379,37 +389,25 @@ pub fn rule_warnings(rules: &DrcRules) -> Vec<String> {
 
 /// The note that the clearance came from the default, `None` when the
 /// board sets one; shared with Run DRC's Messages (#2334).
-pub fn default_clearance_note(rules: &DrcRules) -> Option<String> {
+pub fn default_clearance_note(rules: &DrcRules) -> Option<Translatable> {
     if !rules.from_default {
         return None;
     }
     let value = mm(rules.clearance);
-    Some(if rules.sets_written_clearance() {
-        format!(
-            "DRC: No clearance rule set on this board; {value} mm applies where no written rule does. Set it in Board Setup."
-        )
-    } else {
-        format!(
-            "DRC: No clearance rule set on this board; checked with {value} mm. Set it in Board Setup."
-        )
-    })
+    Some(notes::default_clearance(
+        value,
+        rules.sets_written_clearance(),
+    ))
 }
 
 /// A keepout whose boundary did not convert (#2300); shared with Run DRC's
 /// Messages.
-pub fn skipped_keepout_warning(skipped: &SkippedKeepout) -> String {
-    format!(
-        "DRC: keepout {} could not be checked: {}",
-        skipped.keepout, skipped.error
-    )
+pub fn skipped_keepout_warning(skipped: &SkippedKeepout) -> Translatable {
+    notes::keepout_not_checked(&skipped.keepout.to_string(), &skipped.error.to_string())
 }
 
 /// An item (a track, via, pad or footprint body) that did not convert;
 /// shared with Run DRC's Messages.
-pub fn skipped_warning(rejected: &Rejected) -> String {
-    format!(
-        "DRC: {} could not be checked: {}",
-        item_label(&rejected.item),
-        rejected.error
-    )
+pub fn skipped_warning(rejected: &Rejected) -> Translatable {
+    notes::item_not_checked(&item_label(&rejected.item), &rejected.error.to_string())
 }

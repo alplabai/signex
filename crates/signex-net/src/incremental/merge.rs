@@ -10,7 +10,7 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, net_label_name};
 use uuid::Uuid;
 
 use super::level1::Cluster;
@@ -92,7 +92,7 @@ pub(super) enum GroupKey {
 pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
     let mut groups = Vec::new();
     for label in &cluster.labels {
-        if label.text.is_empty() {
+        if net_label_name(&label.text).is_none() {
             continue;
         }
         if matches!(
@@ -106,7 +106,7 @@ pub(super) fn name_groups(cluster: &Cluster) -> Vec<GroupKey> {
         }
     }
     for (_, value) in &cluster.ports {
-        if !value.is_empty() {
+        if net_label_name(value).is_some() {
             groups.push(GroupKey::Power(value.clone()));
         }
     }
