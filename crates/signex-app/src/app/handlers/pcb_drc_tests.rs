@@ -163,7 +163,11 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
     let (report, _) = super::pcb_drc::run_check(&board, &[hv.clone()], &layers).unwrap();
     // A syntax error drops the whole text: nothing is lowered.
     assert_eq!(report.rules.notes.len(), 1, "{:?}", report.rules.notes);
-    assert!(report.rules.notes[0].render_en_us().starts_with("DRC DSL (profile): "));
+    assert!(
+        report.rules.notes[0]
+            .render_en_us()
+            .starts_with("DRC DSL (profile): ")
+    );
 
     let layers = super::pcb_drc::Layers {
         profile: Some(DrcRuleSet {

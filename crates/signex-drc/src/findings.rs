@@ -381,7 +381,10 @@ pub fn default_clearance_note(rules: &DrcRules) -> Option<Translatable> {
         return None;
     }
     let value = mm(rules.clearance);
-    Some(notes::default_clearance(value, rules.sets_written_clearance()))
+    Some(notes::default_clearance(
+        value,
+        rules.sets_written_clearance(),
+    ))
 }
 
 /// A keepout whose boundary did not convert (#2300); shared with Run DRC's

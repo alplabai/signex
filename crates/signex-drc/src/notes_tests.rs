@@ -116,7 +116,13 @@ fn a_lowering_names_the_rule_the_class_and_both_values() {
 #[test]
 fn a_rule_below_the_fab_floor_names_both_rules_and_values() {
     assert_eq!(
-        en_us(notes::below_fab_floor("tight", "min_clearance", 0.1, "fab_clearance", 0.15)),
+        en_us(notes::below_fab_floor(
+            "tight",
+            "min_clearance",
+            0.1,
+            "fab_clearance",
+            0.15
+        )),
         "DRC rule 'tight' asks min_clearance 0.1 mm, past the fab floor 'fab_clearance' of 0.15 mm"
     );
 }
