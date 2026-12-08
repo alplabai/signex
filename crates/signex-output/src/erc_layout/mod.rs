@@ -51,7 +51,9 @@ pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> Shee
     }
     for label in &sheet.labels {
         let text = crate::svg::label_box(sheet, label);
-        layout.text_boxes.insert((label.uuid, LayoutText::Label), text);
+        layout
+            .text_boxes
+            .insert((label.uuid, LayoutText::Label), text);
     }
     let frame = template.map_or_else(FrameAreas::default, |t| frame_of(sheet, t));
     layout.inner_border = frame.inner_border;

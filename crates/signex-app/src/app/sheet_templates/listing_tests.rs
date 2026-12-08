@@ -249,7 +249,6 @@ fn a_listing_says_whether_it_changed_the_templates_found() {
     let taken = templates.take_listing(again, &listing).expect("the newest");
     assert!(!taken.set_changed);
     let emptied = templates.begin_listing(Vec::new());
-    let taken = (templates.take_listing(emptied, &FrameListing::default()))
-        .expect("the newest");
+    let taken = (templates.take_listing(emptied, &FrameListing::default())).expect("the newest");
     assert!(taken.set_changed);
 }

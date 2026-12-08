@@ -31,8 +31,14 @@ fn a4(template: Option<&str>) -> SchematicSheet {
 #[test]
 fn the_frame_is_read_on_the_projects_templates() {
     let files = MemoryFiles::new()
-        .with("/work/p/templates/frames/acme_wide.snxsht", wide_file("acme_wide"))
-        .with("/work/p/templates/frames/copy.snxsht", wide_file("acme_wide"));
+        .with(
+            "/work/p/templates/frames/acme_wide.snxsht",
+            wide_file("acme_wide"),
+        )
+        .with(
+            "/work/p/templates/frames/copy.snxsht",
+            wide_file("acme_wide"),
+        );
     let sheets = HashMap::from([
         (PathBuf::from("/work/p/wide.snxsch"), a4(Some("acme_wide"))),
         (PathBuf::from("/work/p/plain.snxsch"), a4(None)),
@@ -82,7 +88,12 @@ fn an_unresolved_template_leaves_only_the_frame_out() {
     let sheets = HashMap::from([(path.clone(), sheet)]);
     let mut notes = Vec::new();
 
-    let layouts = erc_layouts(&MemoryFiles::new(), Path::new("/work/p"), &sheets, &mut notes);
+    let layouts = erc_layouts(
+        &MemoryFiles::new(),
+        Path::new("/work/p"),
+        &sheets,
+        &mut notes,
+    );
 
     let layout = &layouts[&path];
     assert_eq!(layout.inner_border, None);
@@ -102,10 +113,15 @@ fn an_unresolved_template_leaves_only_the_frame_out() {
 /// or on none, is not.
 #[test]
 fn each_skipped_sheet_is_said_once_with_its_template_id() {
-    let files = MemoryFiles::new()
-        .with("/work/p/templates/frames/acme_wide.snxsht", wide_file("acme_wide"));
+    let files = MemoryFiles::new().with(
+        "/work/p/templates/frames/acme_wide.snxsht",
+        wide_file("acme_wide"),
+    );
     let sheets = HashMap::from([
-        (PathBuf::from("/work/p/b_typo.snxsch"), a4(Some("acme_wdie"))),
+        (
+            PathBuf::from("/work/p/b_typo.snxsch"),
+            a4(Some("acme_wdie")),
+        ),
         (PathBuf::from("/work/p/a_lib.snxsch"), a4(Some("lib_frame"))),
         (PathBuf::from("/work/p/wide.snxsch"), a4(Some("acme_wide"))),
         (PathBuf::from("/work/p/plain.snxsch"), a4(None)),

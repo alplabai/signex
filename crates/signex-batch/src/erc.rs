@@ -19,10 +19,10 @@ use signex_erc::{ErcConfig, Severity};
 use signex_erc_dsl::project_file;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
-use signex_types::schematic::SchematicSheet;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
+use signex_types::schematic::SchematicSheet;
 
 use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::erc_report;

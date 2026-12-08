@@ -39,7 +39,14 @@ pub(crate) fn text_overlap(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
             }
             let other = owners.text_object(other_key);
             let peer = text_item(other_key);
-            out.push(finding(&owners, key, text_box, other, peer, text_tag(other_key.1)));
+            out.push(finding(
+                &owners,
+                key,
+                text_box,
+                other,
+                peer,
+                text_tag(other_key.1),
+            ));
         }
     }
 }

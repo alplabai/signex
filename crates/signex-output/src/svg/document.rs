@@ -420,12 +420,8 @@ impl SvgRenderContext {
                 Some(table) => table as &dyn Resolver,
                 None => &local_refdes,
             };
-            let symbol_eval_ctx = symbol_eval_ctx(
-                sym,
-                &part_table,
-                refdes_table,
-                eval_inputs.map(|e| e.cell),
-            );
+            let symbol_eval_ctx =
+                symbol_eval_ctx(sym, &part_table, refdes_table, eval_inputs.map(|e| e.cell));
 
             let symbol_pin_nets = eval_inputs.and_then(|e| {
                 e.net_name_by_symbol_pin

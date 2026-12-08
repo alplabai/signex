@@ -57,19 +57,49 @@ fn two_overlapping_bodies_are_one_finding_naming_both_parts() {
 #[test]
 fn bodies_that_only_touch_do_not_overlap() {
     let mut ctx = framed();
-    part(&mut ctx, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-    part(&mut ctx, "U2", pt(60.0, 50.0), Aabb::new(55.0, 45.0, 65.0, 55.0));
+    part(
+        &mut ctx,
+        "U1",
+        pt(50.0, 50.0),
+        Aabb::new(45.0, 45.0, 55.0, 55.0),
+    );
+    part(
+        &mut ctx,
+        "U2",
+        pt(60.0, 50.0),
+        Aabb::new(55.0, 45.0, 65.0, 55.0),
+    );
     // Float noise on a shared edge is still touching.
-    part(&mut ctx, "U3", pt(50.0, 60.0), Aabb::new(45.0, 55.0 - 1e-7, 55.0, 65.0));
+    part(
+        &mut ctx,
+        "U3",
+        pt(50.0, 60.0),
+        Aabb::new(45.0, 55.0 - 1e-7, 55.0, 65.0),
+    );
     assert!(messages(&ctx, RuleKind::PartOverlap).is_empty());
 }
 
 #[test]
 fn each_overlapping_pair_is_reported_once_in_a_stable_order() {
     let mut ctx = framed();
-    part(&mut ctx, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-    part(&mut ctx, "U2", pt(52.0, 50.0), Aabb::new(47.0, 45.0, 57.0, 55.0));
-    part(&mut ctx, "U3", pt(54.0, 50.0), Aabb::new(49.0, 45.0, 59.0, 55.0));
+    part(
+        &mut ctx,
+        "U1",
+        pt(50.0, 50.0),
+        Aabb::new(45.0, 45.0, 55.0, 55.0),
+    );
+    part(
+        &mut ctx,
+        "U2",
+        pt(52.0, 50.0),
+        Aabb::new(47.0, 45.0, 57.0, 55.0),
+    );
+    part(
+        &mut ctx,
+        "U3",
+        pt(54.0, 50.0),
+        Aabb::new(49.0, 45.0, 59.0, 55.0),
+    );
     let want = [
         "Parts 'U1' and 'U2' overlap",
         "Parts 'U1' and 'U3' overlap",
@@ -85,7 +115,10 @@ fn each_overlapping_pair_is_reported_once_in_a_stable_order() {
 fn a_label_over_a_body_is_one_finding_naming_both() {
     let (ctx, v) = only_finding(RuleKind::TextOverlap, "builtin::text_overlap");
     assert_eq!(v.message, "Label 'SDA' overlaps the body of 'U1'");
-    assert_eq!(v.primary, Some(sel(ctx.labels[0].uuid, SelectedKind::Label)));
+    assert_eq!(
+        v.primary,
+        Some(sel(ctx.labels[0].uuid, SelectedKind::Label))
+    );
     assert_eq!(v.peer, Some(symbol_item(&ctx, "U1")));
     assert_eq!(v.location, ctx.labels[0].position);
 }
@@ -93,21 +126,50 @@ fn a_label_over_a_body_is_one_finding_naming_both() {
 #[test]
 fn text_that_only_touches_a_body_or_a_label_does_not_overlap() {
     let mut ctx = framed();
-    part(&mut ctx, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-    boxed_label(&mut ctx, "A", pt(40.0, 50.0), Aabb::new(40.0, 48.0, 45.0, 50.0));
-    boxed_label(&mut ctx, "B", pt(35.0, 50.0), Aabb::new(35.0, 48.0, 40.0, 50.0));
+    part(
+        &mut ctx,
+        "U1",
+        pt(50.0, 50.0),
+        Aabb::new(45.0, 45.0, 55.0, 55.0),
+    );
+    boxed_label(
+        &mut ctx,
+        "A",
+        pt(40.0, 50.0),
+        Aabb::new(40.0, 48.0, 45.0, 50.0),
+    );
+    boxed_label(
+        &mut ctx,
+        "B",
+        pt(35.0, 50.0),
+        Aabb::new(35.0, 48.0, 40.0, 50.0),
+    );
     assert!(messages(&ctx, RuleKind::TextOverlap).is_empty());
 }
 
 #[test]
 fn a_parts_own_fields_on_its_body_are_not_an_overlap_but_on_another_part_they_are() {
     let mut ctx = framed();
-    let u1 = part(&mut ctx, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-    part(&mut ctx, "U2", pt(70.0, 50.0), Aabb::new(65.0, 45.0, 75.0, 55.0));
+    let u1 = part(
+        &mut ctx,
+        "U1",
+        pt(50.0, 50.0),
+        Aabb::new(45.0, 45.0, 55.0, 55.0),
+    );
+    part(
+        &mut ctx,
+        "U2",
+        pt(70.0, 50.0),
+        Aabb::new(65.0, 45.0, 75.0, 55.0),
+    );
     let own = Aabb::new(46.0, 46.0, 50.0, 48.0);
-    ctx.layout.text_boxes.insert((u1, LayoutText::Reference), own);
+    ctx.layout
+        .text_boxes
+        .insert((u1, LayoutText::Reference), own);
     let over_u2 = Aabb::new(66.0, 46.0, 70.0, 48.0);
-    ctx.layout.text_boxes.insert((u1, LayoutText::Value), over_u2);
+    ctx.layout
+        .text_boxes
+        .insert((u1, LayoutText::Value), over_u2);
 
     let list = found(&ctx, RuleKind::TextOverlap);
     assert_eq!(list.len(), 1, "{list:?}");
@@ -118,8 +180,18 @@ fn a_parts_own_fields_on_its_body_are_not_an_overlap_but_on_another_part_they_ar
 #[test]
 fn two_overlapping_labels_are_one_finding() {
     let mut ctx = framed();
-    boxed_label(&mut ctx, "A", pt(40.0, 50.0), Aabb::new(40.0, 48.0, 45.0, 50.0));
-    boxed_label(&mut ctx, "B", pt(43.0, 50.0), Aabb::new(43.0, 48.0, 48.0, 50.0));
+    boxed_label(
+        &mut ctx,
+        "A",
+        pt(40.0, 50.0),
+        Aabb::new(40.0, 48.0, 45.0, 50.0),
+    );
+    boxed_label(
+        &mut ctx,
+        "B",
+        pt(43.0, 50.0),
+        Aabb::new(43.0, 48.0, 48.0, 50.0),
+    );
     assert_eq!(
         messages(&ctx, RuleKind::TextOverlap),
         ["Label 'A' overlaps label 'B'"]
@@ -143,7 +215,12 @@ fn a_part_across_the_border_is_one_finding_naming_it() {
 fn a_wire_end_or_a_label_outside_the_border_is_a_finding() {
     let mut ctx = framed();
     ctx.wires.push(wire(pt(5.0, 50.0), pt(30.0, 50.0)));
-    boxed_label(&mut ctx, "SCL", pt(12.0, 42.0), Aabb::new(8.0, 40.0, 14.0, 42.0));
+    boxed_label(
+        &mut ctx,
+        "SCL",
+        pt(12.0, 42.0),
+        Aabb::new(8.0, 40.0, 14.0, 42.0),
+    );
     assert_eq!(
         messages(&ctx, RuleKind::ObjectOutsideBorder),
         [
@@ -156,9 +233,19 @@ fn a_wire_end_or_a_label_outside_the_border_is_a_finding() {
 #[test]
 fn an_object_on_the_border_line_is_inside() {
     let mut ctx = framed();
-    part(&mut ctx, "U1", pt(15.0, 55.0), Aabb::new(10.0, 50.0, 20.0, 60.0));
+    part(
+        &mut ctx,
+        "U1",
+        pt(15.0, 55.0),
+        Aabb::new(10.0, 50.0, 20.0, 60.0),
+    );
     ctx.wires.push(wire(pt(10.0, 70.0), pt(30.0, 70.0)));
-    boxed_label(&mut ctx, "SCL", pt(281.0, 42.0), Aabb::new(281.0, 40.0, 287.0, 42.0));
+    boxed_label(
+        &mut ctx,
+        "SCL",
+        pt(281.0, 42.0),
+        Aabb::new(281.0, 40.0, 287.0, 42.0),
+    );
     assert!(messages(&ctx, RuleKind::ObjectOutsideBorder).is_empty());
 }
 
@@ -185,10 +272,22 @@ fn a_part_on_the_title_block_is_one_finding_naming_it() {
 fn a_wire_a_label_or_a_part_field_on_the_title_block_is_a_finding() {
     let mut ctx = framed();
     ctx.wires.push(wire(pt(200.0, 160.0), pt(200.0, 180.0)));
-    boxed_label(&mut ctx, "RST", pt(178.0, 175.0), Aabb::new(178.0, 173.0, 184.0, 175.0));
-    let u1 = part(&mut ctx, "U1", pt(150.0, 150.0), Aabb::new(145.0, 145.0, 155.0, 155.0));
+    boxed_label(
+        &mut ctx,
+        "RST",
+        pt(178.0, 175.0),
+        Aabb::new(178.0, 173.0, 184.0, 175.0),
+    );
+    let u1 = part(
+        &mut ctx,
+        "U1",
+        pt(150.0, 150.0),
+        Aabb::new(145.0, 145.0, 155.0, 155.0),
+    );
     let reference = Aabb::new(180.0, 180.0, 184.0, 182.0);
-    ctx.layout.text_boxes.insert((u1, LayoutText::Reference), reference);
+    ctx.layout
+        .text_boxes
+        .insert((u1, LayoutText::Reference), reference);
     assert_eq!(
         messages(&ctx, RuleKind::TitleBlockCollision),
         [
@@ -202,11 +301,21 @@ fn a_wire_a_label_or_a_part_field_on_the_title_block_is_a_finding() {
 #[test]
 fn an_object_that_only_touches_the_title_block_does_not_overlap_it() {
     let mut ctx = framed();
-    part(&mut ctx, "U1", pt(172.0, 167.0), Aabb::new(167.0, 162.0, 177.0, 172.0));
+    part(
+        &mut ctx,
+        "U1",
+        pt(172.0, 167.0),
+        Aabb::new(167.0, 162.0, 177.0, 172.0),
+    );
     // Along the block's top edge, and ending on it.
     ctx.wires.push(wire(pt(180.0, 172.0), pt(200.0, 172.0)));
     ctx.wires.push(wire(pt(210.0, 150.0), pt(210.0, 172.0)));
-    boxed_label(&mut ctx, "RST", pt(171.0, 175.0), Aabb::new(171.0, 173.0, 177.0, 175.0));
+    boxed_label(
+        &mut ctx,
+        "RST",
+        pt(171.0, 175.0),
+        Aabb::new(171.0, 173.0, 177.0, 175.0),
+    );
     assert!(messages(&ctx, RuleKind::TitleBlockCollision).is_empty());
 }
 
@@ -223,15 +332,20 @@ fn a_sheet_with_no_title_block_is_not_checked_against_one() {
 fn a_whitespace_label_is_one_finding_naming_where_it_is() {
     let (ctx, v) = only_finding(RuleKind::UnnamedLabel, "builtin::unnamed_label");
     assert_eq!(v.message, "Net label at (30.000, 30.000) mm has blank text");
-    assert_eq!(v.primary, Some(sel(ctx.labels[0].uuid, SelectedKind::Label)));
+    assert_eq!(
+        v.primary,
+        Some(sel(ctx.labels[0].uuid, SelectedKind::Label))
+    );
     assert_eq!(v.location, pt(30.0, 30.0));
 }
 
 #[test]
 fn an_empty_label_is_unnamed_and_a_named_one_is_not() {
     let mut ctx = framed();
-    ctx.labels.push(label("", pt(30.0, 30.0), LabelType::Global));
-    ctx.labels.push(label("SDA", pt(40.0, 30.0), LabelType::Net));
+    ctx.labels
+        .push(label("", pt(30.0, 30.0), LabelType::Global));
+    ctx.labels
+        .push(label("SDA", pt(40.0, 30.0), LabelType::Net));
     assert_eq!(
         messages(&ctx, RuleKind::UnnamedLabel),
         ["Global label at (30.000, 30.000) mm has blank text"]
@@ -244,8 +358,10 @@ fn an_empty_label_is_unnamed_and_a_named_one_is_not() {
 #[test]
 fn two_whitespace_global_labels_are_each_flagged_as_blank() {
     let mut ctx = framed();
-    ctx.labels.push(label(" ", pt(30.0, 30.0), LabelType::Global));
-    ctx.labels.push(label(" ", pt(50.0, 30.0), LabelType::Global));
+    ctx.labels
+        .push(label(" ", pt(30.0, 30.0), LabelType::Global));
+    ctx.labels
+        .push(label(" ", pt(50.0, 30.0), LabelType::Global));
     assert_eq!(
         messages(&ctx, RuleKind::UnnamedLabel),
         [

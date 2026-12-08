@@ -53,7 +53,9 @@ pub(crate) fn boxed_label(c: &mut ErcContext, text: &str, at: Point, text_box: A
         uuid: id,
         ..label(text, at, LabelType::Net)
     });
-    c.layout.text_boxes.insert((id, LayoutText::Label), text_box);
+    c.layout
+        .text_boxes
+        .insert((id, LayoutText::Label), text_box);
     id
 }
 
@@ -70,18 +72,48 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
     let mut c = framed();
     match kind {
         RuleKind::PartOverlap => {
-            part(&mut c, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-            part(&mut c, "U2", pt(58.0, 50.0), Aabb::new(53.0, 45.0, 63.0, 55.0));
+            part(
+                &mut c,
+                "U1",
+                pt(50.0, 50.0),
+                Aabb::new(45.0, 45.0, 55.0, 55.0),
+            );
+            part(
+                &mut c,
+                "U2",
+                pt(58.0, 50.0),
+                Aabb::new(53.0, 45.0, 63.0, 55.0),
+            );
         }
         RuleKind::TextOverlap => {
-            part(&mut c, "U1", pt(50.0, 50.0), Aabb::new(45.0, 45.0, 55.0, 55.0));
-            boxed_label(&mut c, "SDA", pt(42.0, 50.0), Aabb::new(42.0, 48.0, 47.0, 50.0));
+            part(
+                &mut c,
+                "U1",
+                pt(50.0, 50.0),
+                Aabb::new(45.0, 45.0, 55.0, 55.0),
+            );
+            boxed_label(
+                &mut c,
+                "SDA",
+                pt(42.0, 50.0),
+                Aabb::new(42.0, 48.0, 47.0, 50.0),
+            );
         }
         RuleKind::ObjectOutsideBorder => {
-            part(&mut c, "U1", pt(10.0, 55.0), Aabb::new(5.0, 50.0, 15.0, 60.0));
+            part(
+                &mut c,
+                "U1",
+                pt(10.0, 55.0),
+                Aabb::new(5.0, 50.0, 15.0, 60.0),
+            );
         }
         RuleKind::TitleBlockCollision => {
-            part(&mut c, "U1", pt(175.0, 170.0), Aabb::new(170.0, 165.0, 180.0, 175.0));
+            part(
+                &mut c,
+                "U1",
+                pt(175.0, 170.0),
+                Aabb::new(170.0, 165.0, 180.0, 175.0),
+            );
         }
         RuleKind::UnnamedLabel => {
             c.wires.push(wire(pt(30.0, 30.0), pt(40.0, 30.0)));
