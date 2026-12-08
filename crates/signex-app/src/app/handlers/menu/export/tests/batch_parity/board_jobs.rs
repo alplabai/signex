@@ -7,8 +7,10 @@
 //! The app side has the project's board open as a tab, as a person with the
 //! project open has: the job refuses a board that is not open, and the BOM's
 //! board exclusions read the open board. The batch side reads the saved file.
-//! A rule that measures part bodies is not compared: the CLI refuses it (no
-//! library bodies), see `signex-batch` `outjob/board_tests.rs`.
+//! A rule that measures part bodies (#3663) is compared over `board_models`:
+//! the app reads the 3D model from the library it has mounted, the batch
+//! from the library the project declares, and both find the same parts too
+//! tall and stop the same way.
 
 use std::path::PathBuf;
 
@@ -32,6 +34,76 @@ const DRC_STOP_JOB: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../signex-batch/tests/fixtures/outjob/drc_stop.snxout"
 ));
+
+/// The Export Job of a Gerber whose Validate stops on errors, run over
+/// `board_models`, whose part is taller than its project's rule allows.
+const BODY_JOB: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../signex-batch/tests/fixtures/outjob/board_models.snxout"
+));
+
+/// The DRC finding lines the app's check of the open `board_models` board
+/// gives, reading the parts' models from its mounted libraries, as Validate
+/// words them (`DRC: <message>`, errors and warnings).
+fn app_drc_lines() -> Vec<String> {
+    let app = super::gui::open(Fixture::BoardModels);
+    let board = PathBuf::from(Fixture::DIR).join("board.snxpcb");
+    let project = app.document_state.board_project(&board, None);
+    let job = app.drc_check_job_with(&board, project, app.session_library_roots());
+    let report = job().expect("the app's DRC runs");
+    report
+        .findings
+        .iter()
+        .filter(|f| f.severity != signex_types::check::Severity::Info)
+        .map(|f| format!("DRC: {}", f.message))
+        .collect()
+}
+
+/// The 3D model in the declared library makes C1 6 mm tall, over the
+/// project's 5 mm rule: the app finds it, every DRC line the app gives is a
+/// line of the batch's stopped run, and both stop at Validate with the same
+/// summary (the same error and warning counts), writing nothing.
+#[test]
+fn a_body_rule_measures_the_library_model_and_stops_the_same_in_the_app_and_the_batch() {
+    let lines = app_drc_lines();
+    let tall = "DRC: C1 is 6 mm tall, needs at most 5 mm";
+    assert!(lines.iter().any(|line| line == tall), "{lines:?}");
+
+    let project = tempfile::tempdir().expect("a project folder");
+    let root = project.path();
+    let from_app = match app_runs(Fixture::BoardModels, BODY_JOB, root) {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("the app did not stop the run: {other:?}"),
+    };
+    let (outcome, files) = batch_runs(Fixture::BoardModels, BODY_JOB);
+
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    for line in &lines {
+        assert!(
+            outcome.stderr.contains(line),
+            "{line} not in {:?}",
+            outcome.stderr
+        );
+    }
+    let stopped = (outcome.stderr.iter())
+        .find(|line| line.starts_with("stopped at validate: "))
+        .unwrap_or_else(|| panic!("no stop line in {:?}", outcome.stderr));
+    assert!(stopped.contains("DRC"), "{stopped}");
+    assert!(
+        from_app.contains(stopped.as_str()),
+        "{stopped} is not in {from_app}"
+    );
+    assert!(
+        !outcome
+            .stderr
+            .iter()
+            .any(|line| line.contains("could not be read")),
+        "{:?}",
+        outcome.stderr
+    );
+    let out = PathBuf::from(Fixture::DIR).join("out");
+    assert!(!files.has_entry(&out), "the batch made a folder");
+}
 
 #[test]
 fn board_outputs_and_the_bom_are_the_same_files_and_summary_in_the_app_and_the_batch() {

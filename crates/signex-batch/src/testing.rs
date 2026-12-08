@@ -12,7 +12,9 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Value, json};
 use signex_erc::{RuleKind, Severity};
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::{FootprintModel, ModelsRead};
 use signex_types::format::SnxSchematic;
+use signex_types::part::FootprintSourceRef;
 use signex_types::schematic::{Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
@@ -48,6 +50,11 @@ pub(crate) struct MemoryFiles {
     libraries: BTreeMap<PathBuf, Result<LibraryRows, FileError>>,
     /// Every library file the run asked the port to read.
     asked_libraries: RefCell<Vec<PathBuf>>,
+    /// What the model port answers: per library file, a footprint's model
+    /// or why it cannot be read.
+    models: Vec<(PathBuf, FootprintSourceRef, Result<FootprintModel, String>)>,
+    /// The library files of each model read the run asked for.
+    asked_models: RefCell<Vec<Vec<PathBuf>>>,
     /// Folders that are there with nothing in them (a folder with a file
     /// below it is there without being listed).
     folders: RefCell<BTreeSet<PathBuf>>,
@@ -77,6 +84,23 @@ impl MemoryFiles {
     /// The library files the run asked the port to read, in order.
     pub(crate) fn asked_libraries(&self) -> Vec<PathBuf> {
         self.asked_libraries.borrow().clone()
+    }
+
+    /// The library file at `library` holds the footprint `source`, whose 3D
+    /// model reads as `model` (`Err`: why it cannot be read).
+    pub(crate) fn with_model(
+        mut self,
+        library: &str,
+        source: FootprintSourceRef,
+        model: Result<FootprintModel, String>,
+    ) -> Self {
+        self.models.push((PathBuf::from(library), source, model));
+        self
+    }
+
+    /// The library files of each model read the run asked for, in order.
+    pub(crate) fn asked_models(&self) -> Vec<Vec<PathBuf>> {
+        self.asked_models.borrow().clone()
     }
 
     /// Every write is refused, as a read-only target is.
@@ -178,6 +202,32 @@ impl LibrarySource for MemoryFiles {
             .get(path)
             .cloned()
             .unwrap_or(Err(FileError::NotFound))
+    }
+
+    /// A source is read from the first of `libraries` that holds it; one
+    /// none of them holds fails as the real reader words it.
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        self.asked_models.borrow_mut().push(libraries.to_vec());
+        let mut read = ModelsRead::default();
+        for source in sources {
+            let held = self
+                .models
+                .iter()
+                .find(|(file, held, _)| held == source && libraries.contains(file));
+            let model = match held {
+                Some((_, _, model)) => model.clone(),
+                None => Err(format!("its library {} is not open", source.library)),
+            };
+            match model {
+                Ok(model) => read.models.push((source.clone(), model)),
+                Err(why) => read.failures.push((source.to_string(), why)),
+            }
+        }
+        read
     }
 }
 
