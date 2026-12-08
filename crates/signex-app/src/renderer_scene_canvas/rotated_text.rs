@@ -5,7 +5,7 @@
 use super::*;
 use iced::advanced::text as advanced_text;
 use iced::alignment;
-use signex_gfx::primitive::text::{TextHAlign, TextVAlign};
+use signex_gfx::primitive::text::{TextHAlign, TextRoute, TextVAlign};
 
 /// Which texts of the text bucket one replay draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -231,6 +231,16 @@ pub(crate) fn start_above_atlas_texts(frame: &mut canvas::Frame) {
         content: String::new(),
         ..canvas::Text::default()
     });
+}
+
+/// How `text` is drawn at this scale and display.
+pub(crate) fn text_route(text: &TextItem, options: SceneDrawOptions) -> TextRoute {
+    let dpr = options.device_px_per_logical_px;
+    signex_gfx::primitive::text::text_route(
+        text.rotation,
+        options.text_px(text.size_mm, text.family.as_deref()) * dpr,
+        ATLAS_TEXT_LIMIT_PX * dpr,
+    )
 }
 
 /// Whether signex's GPU glyph pipeline stages `text`: axis-aligned (the atlas
