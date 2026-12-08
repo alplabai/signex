@@ -17,6 +17,7 @@ pub(crate) static EN_US_SOURCES: [&str; 81] = [
     include_str!("../locales/en-US/board-checks.ftl"),
     include_str!("../locales/en-US/cross_probe.ftl"),
     include_str!("../locales/en-US/drc.ftl"),
+    include_str!("../locales/en-US/drc_notes.ftl"),
     include_str!("../locales/en-US/drc_rules.ftl"),
     include_str!("../locales/en-US/menu.ftl"),
     include_str!("../locales/en-US/commands.ftl"),
