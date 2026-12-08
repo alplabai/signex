@@ -51,6 +51,18 @@ enum Waited {
     Request(RequestOutcome),
 }
 
+/// Whether the owed work behind a waiting request has had an effect yet.
+/// Only work that has not meets the permission mode again (#3684): an
+/// export's worker may already have written its files, and its reply must
+/// say what happened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwedWork {
+    /// Nothing ran yet: the request runs in full once the gate lets it.
+    NotStarted,
+    /// The work ran off the UI thread; what is left reports it.
+    Done,
+}
+
 /// A command run with operands that waits on its own off-thread work (a file
 /// read): what answering it once the work lands needs.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,7 +131,10 @@ impl Signex {
         } = waiting;
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
-        let (outcome, task) = self.run_waiting(ticket, &command, &args, target, |app| {
+        // The worker may already have written (an export): the reply says
+        // what happened, whatever the mode is now.
+        let owed = OwedWork::Done;
+        let (outcome, task) = self.run_waiting(ticket, &command, &args, target, owed, |app| {
             app.with_origin(origin, |app| {
                 app.stamped_by_origin(&command, &args, |app| {
                     app.journaled(&command, &args, |app| (run(app), Task::none()))
@@ -144,7 +159,9 @@ impl Signex {
         let (command, args) = (loaded.command.clone(), loaded.args.clone());
         let target = loaded.target.clone();
         // A socket or headless edit is journaled as one that did not wait.
-        let (outcome, task) = self.run_waiting(ticket, &command, &args, &target, |app| {
+        // Only its reads ran: the edit itself runs now.
+        let owed = OwedWork::NotStarted;
+        let (outcome, task) = self.run_waiting(ticket, &command, &args, &target, owed, |app| {
             app.with_origin(loaded.origin.clone(), |app| {
                 app.stamped_by_origin(&command, &args, |app| {
                     app.journaled(&command, &args, |app| app.run_with_reads(loaded))
@@ -181,6 +198,7 @@ impl Signex {
             &request.command,
             &request.args,
             &request.document,
+            OwedWork::Done,
             |app| (app.check_answer(finished), Task::none()),
         );
         let id = request.command.as_str().to_string();
@@ -203,7 +221,9 @@ impl Signex {
     ) -> Task<Message> {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
-        let (outcome, task) = self.run_waiting(ticket, command, args, document, |app| {
+        // Nothing of the command ran before its read: it runs in full now.
+        let owed = OwedWork::NotStarted;
+        let (outcome, task) = self.run_waiting(ticket, command, args, document, owed, |app| {
             app.with_origin(origin, |app| {
                 let serving = std::mem::replace(&mut app.agent.serving, serving);
                 let ran = app.stamped_by_origin(command, args, |app| {
@@ -233,8 +253,8 @@ impl Signex {
 
     /// The person allowed the request parked on `ticket` (#2274): it meets
     /// the gate again (connections on, the same token, its document open, a
-    /// mode that does not refuse it (#3684), its `if_revision`), then runs as `origin` as it would have at once,
-    /// one undo step and journaled. An edit that now waits for its reads
+    /// mode that does not refuse it (#3684), its `if_revision`), then runs as
+    /// `origin` as it would have at once, one undo step and journaled. An edit that now waits for its reads
     /// moves its reply to that ticket. `project` is the named document's
     /// project, whose journal a turned-away line goes to (`None`: every open
     /// project's).
@@ -249,7 +269,8 @@ impl Signex {
         let before = self.change_snapshot();
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
-        if let Some(reason) = self.agent_gate_closed(ticket, &command, &args) {
+        let gate = self.agent_gate_closed(ticket, &command, &args, OwedWork::NotStarted);
+        if let Some(reason) = gate {
             let (outcome, task) = self.turned_away_in(ticket, project, reason);
             self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
             return task;
@@ -278,16 +299,18 @@ impl Signex {
     /// The gate a waiting request meets again when its work lands: turned
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
-    /// is written), else `run`.
+    /// is written), else `run`. `owed` says whether its work has had an
+    /// effect yet.
     fn run_waiting(
         &mut self,
         ticket: u64,
         command: &AppCommandId,
         args: &CommandArgs,
         target: &Path,
+        owed: OwedWork,
         run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
     ) -> (Waited, Task<Message>) {
-        if let Some(reason) = self.agent_gate_closed(ticket, command, args) {
+        if let Some(reason) = self.agent_gate_closed(ticket, command, args, owed) {
             let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
             return (Waited::Ran(outcome), task);
         }
@@ -376,14 +399,16 @@ impl Signex {
 
     /// Why a socket request waiting on `ticket` may no longer run: the gate
     /// a new request meets (agent connections on and listening, the session
-    /// token unchanged, the document one of an open project's, a mode that
-    /// does not refuse it), checked again when its reads land or the person
-    /// allowed it. `None` for a headless run's edit, which has no socket.
+    /// token unchanged, the document one of an open project's), checked again
+    /// when its work lands or the person allowed it, and for `owed` work that
+    /// has not started, a mode that does not refuse it (#3684). `None` for a
+    /// headless run's edit, which has no socket.
     fn agent_gate_closed(
         &mut self,
         ticket: u64,
         command: &AppCommandId,
         args: &CommandArgs,
+        owed: OwedWork,
     ) -> Option<String> {
         let waiting = self.agent.waiting.get(&ticket)?;
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
@@ -398,7 +423,10 @@ impl Signex {
         if let Err(why) = self.check_agent_document(command, args) {
             return Some(why);
         }
-        self.owed_mode_refusal(&peer, command, args)
+        match owed {
+            OwedWork::NotStarted => self.owed_mode_refusal(&peer, command, args),
+            OwedWork::Done => None,
+        }
     }
 
     /// The outcome of the edit waiting on `ticket`, once it ran.

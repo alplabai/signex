@@ -334,13 +334,15 @@ fn settled_reply(
 }
 
 /// #3684: an edit let in by Auto-edit meets the mode again when its reads
-/// land. Set to Plan meanwhile, it is refused as a new request would be, and
-/// nothing applies.
+/// land. Set to Plan meanwhile, it is refused as a new request would be, an
+/// access line and no edit line, and nothing applies.
 #[test]
 fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
+    use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
     use crate::keymap::permission::AgentPermissionMode as Mode;
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
+    app.agent.journals_on = true;
     let started = revision_in(&app, dir.path(), "b.snxsch");
     let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4249, Mode::AutoEdit);
     let project = dir.path().join("P.snxprj");
@@ -352,9 +354,26 @@ fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
     let reply = settled_reply(&mut app, task, &mut answer);
 
     assert_eq!(reply["status"], "refused", "{reply}");
-    let why = reply["reason"].as_str().unwrap_or_default();
-    assert!(why.contains("Plan"), "{reply}");
     assert_eq!(revision_in(&app, dir.path(), "b.snxsch"), started);
+    let (mut fresh, task) = send_reading_edit(&mut app, dir.path(), 4252, Mode::Plan);
+    let fresh = settled_reply(&mut app, task, &mut fresh);
+    assert_eq!(fresh["status"], "refused", "{fresh}");
+    assert_eq!(reply["reason"], fresh["reason"], "as a new request is");
+
+    let signex = dir.path().join(".signex");
+    let access: Report<AccessEntry> =
+        read_journal(&signex.join(Journal::Access.file_name())).expect("the access journal");
+    let refused: Vec<_> = access
+        .entries
+        .iter()
+        .filter(|e| e.event == "refused" && e.mode == "socket" && e.pid == Some(4249))
+        .collect();
+    assert_eq!(refused.len(), 1, "{:?}", access.entries);
+    assert_eq!(refused[0].reason.as_deref(), reply["reason"].as_str());
+    assert!(
+        !signex.join(Journal::Edits.file_name()).exists(),
+        "an edit that never ran has no edit line"
+    );
 }
 
 /// #3684 control: with the mode unchanged, Auto-edit's waiting edit runs when
