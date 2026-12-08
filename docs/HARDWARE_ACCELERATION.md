@@ -1,0 +1,52 @@
+# Hardware acceleration of schematic sheets
+
+Schematic sheets can draw on the graphics card instead of the CPU canvas
+(#199). No build does so by default yet:
+`feature_flags::SCHEMATIC_GPU_RENDER_ENABLED` is off, so the preference is
+hidden and every sheet draws on the CPU canvas. The boards' GPU Render
+preference is separate.
+
+How the sheet is mounted on the GPU: `docs/architecture/schematic-gpu-mount.md`.
+
+## The decision
+
+`crate::schematic_gpu::decide` is the one place that chooses. A sheet draws on
+the graphics card only when all of these hold:
+
+- the build flag or the tester switch is on;
+- the Hardware acceleration preference is on (its Preferences draft, so a
+  change shows at once);
+- iced has reported what draws the windows (`iced::system::graphics`, asked
+  once the main window is open);
+- the report names graphics hardware. A software driver (llvmpipe, WARP) does
+  not count, nor does the software renderer, which cannot draw the GPU sheet
+  at all. A virtual or unknown device counts.
+
+Everything else is the CPU canvas. When the machine rules the graphics card
+out, Messages says why once per run, in the words of the preference's status
+line; the technical reason goes to standard error only. The preference keeps
+the user's choice.
+
+Documents side by side in tile panes always draw on the CPU canvas, since a
+shader surface keeps one pipeline slot per kind of surface
+(`app/view/tiled_panes.rs`). Exports, thumbnails and the agents' rendered
+views never draw through either canvas.
+
+## Tester switch
+
+`SIGNEX_SCHEMATIC_GPU=1` offers the GPU path in a build whose flag is off, for
+testing it without a rebuild. It is read once at launch, and only exactly `1`
+turns it on. The Hardware acceleration row then shows in **Preferences ▸
+Appearance**, and the decision above still applies: on a software driver the
+sheet stays on the CPU canvas.
+
+On Windows, in PowerShell:
+
+```powershell
+$env:SIGNEX_SCHEMATIC_GPU = "1"
+.\signex.exe
+```
+
+On Linux or macOS: `SIGNEX_SCHEMATIC_GPU=1 ./signex`.
+
+The switch goes away when the build flag is turned on.
