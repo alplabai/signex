@@ -3,8 +3,9 @@
 //! `add_module_members`, `remove_module_members` and `delete_module` edit
 //! them as one step of the project's General history, mark it dirty and
 //! write nothing. A part belongs to one module: adding it elsewhere moves
-//! it, and the answer says from where. Parts are checked against the
-//! project's sheets, the closed ones too.
+//! it, and the answer says from where. Parts are looked up in memory only
+//! (the open sheets, a cached project index); one not found there is taken
+//! with a note, and no sheet file is read.
 
 use serde_json::json;
 
@@ -33,7 +34,7 @@ fn a_module_is_created_with_an_id_from_its_title_and_listed() {
     assert_eq!(
         created,
         json!({"changed": true, "dry_run": false, "module": module, "moved": [],
-               "modules": [module]})
+               "modules": [module], "not_found_in_open_sheets": ["U1", "U2"]})
     );
     assert_eq!(
         answer(&mut app, "list_modules", &[]),
@@ -85,11 +86,9 @@ fn a_part_added_to_another_module_moves_and_the_answer_says_from_where() {
 }
 
 #[test]
-fn module_edits_refuse_unknown_parts_modules_and_members_and_a_core_outside() {
+fn module_edits_refuse_unknown_modules_and_members_and_a_core_outside() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = layout_app(&dir);
-    let why = refusal(&mut app, "create_module", &["title=IO", "members=U1,U9"]);
-    assert!(why.contains("has a part U9"), "{why}");
     let why = refusal(
         &mut app,
         "create_module",
@@ -170,4 +169,25 @@ fn removing_members_and_deleting_answer_the_module_as_it_was() {
         app.document_state.projects[0].data.layout, None,
         "no module left: the project saves without a layout key"
     );
+}
+
+/// A part not in the open sheets is taken with a note, in the dry run too,
+/// and the command reads no sheet file: the closed child is gone from disk
+/// and the edit still answers.
+#[test]
+fn a_part_not_in_the_open_sheets_is_taken_with_a_note_and_no_file_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    std::fs::remove_file(dir.path().join("child.snxsch")).expect("remove the closed sheet");
+    let dry = answer(
+        &mut app,
+        "create_module",
+        &["title=IO", "members=U1,U9", "dry_run=true"],
+    );
+    assert_eq!(dry["not_found_in_open_sheets"], json!(["U1", "U9"]));
+    let created = answer(&mut app, "create_module", &["title=IO", "members=U1,U9"]);
+    assert_eq!(without_dry_run(dry), without_dry_run(created));
+    let added = answer(&mut app, "add_module_members", &["id=io", "members=U7"]);
+    assert_eq!(added["not_found_in_open_sheets"], json!(["U7"]));
+    assert_eq!(modules(&app)[0].members, ["U1", "U9", "U7"]);
 }

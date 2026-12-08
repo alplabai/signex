@@ -137,7 +137,8 @@ fn net_drawing_policies_are_set_per_net_class_and_default_and_none_removes_a_row
     assert_eq!(
         set,
         json!({"changed": true, "dry_run": false,
-               "net_policies": {"default": "label", "classes": {}, "nets": {}}})
+               "net_policies": {"default": "label", "classes": {}, "nets": {}},
+               "not_found_in_open_sheets": []})
     );
     let _ = answer(
         &mut app,
@@ -152,6 +153,11 @@ fn net_drawing_policies_are_set_per_net_class_and_default_and_none_removes_a_row
     assert_eq!(
         net["net_policies"],
         json!({"default": "label", "classes": {"Power": "power"}, "nets": {"X": "direct"}})
+    );
+    assert_eq!(
+        net["not_found_in_open_sheets"],
+        json!([]),
+        "X is a label of the open top sheet"
     );
     let got = answer(&mut app, "get_schematic_layout_rules", &[]);
     assert_eq!(got["net_policies"], net["net_policies"]);
@@ -176,7 +182,7 @@ fn net_drawing_policies_are_set_per_net_class_and_default_and_none_removes_a_row
 }
 
 #[test]
-fn a_policy_edit_refuses_a_bad_target_or_policy_and_an_unknown_net_or_class() {
+fn a_policy_edit_refuses_a_bad_target_or_policy() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = layout_app(&dir);
     let why = refusal(
@@ -191,20 +197,33 @@ fn a_policy_edit_refuses_a_bad_target_or_policy_and_an_unknown_net_or_class() {
         &["target=net:X", "policy=wire"],
     );
     assert!(why.contains("`policy`") && why.contains("wire"), "{why}");
-    let why = refusal(
-        &mut app,
-        "set_net_drawing_policy",
-        &["target=net:NOPE", "policy=label"],
-    );
-    assert!(why.contains("has a net named NOPE"), "{why}");
-    let why = refusal(
-        &mut app,
-        "set_net_drawing_policy",
-        &["target=class:Nope", "policy=label"],
-    );
-    assert!(why.contains("no net class named Nope"), "{why}");
     assert_eq!(stored_layout(&app), None, "a refusal changes nothing");
     assert!(app.document_state.projects[0].data.rules.is_none());
+}
+
+/// A net or a class not found in memory (the open sheets, the project's
+/// classes, a cached project index) is set all the same, with a note; the
+/// dry run gives the same note. ERC flags a stale row.
+#[test]
+fn a_policy_for_a_name_not_in_the_open_sheets_is_set_with_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let operands = ["target=net:NOPE", "policy=label"];
+    let mut dry_operands = operands.to_vec();
+    dry_operands.push("dry_run=true");
+    let dry = answer(&mut app, "set_net_drawing_policy", &dry_operands);
+    assert_eq!(dry["not_found_in_open_sheets"], json!(["NOPE"]));
+    assert_eq!(stored_layout(&app), None, "a dry run stores nothing");
+    let set = answer(&mut app, "set_net_drawing_policy", &operands);
+    assert_eq!(without_dry_run(dry), without_dry_run(set.clone()));
+    assert_eq!(set["net_policies"]["nets"], json!({"NOPE": "label"}));
+    let class = answer(
+        &mut app,
+        "set_net_drawing_policy",
+        &["target=class:Nope", "policy=power"],
+    );
+    assert_eq!(class["not_found_in_open_sheets"], json!(["Nope"]));
+    assert_eq!(class["net_policies"]["classes"], json!({"Nope": "power"}));
 }
 
 #[test]

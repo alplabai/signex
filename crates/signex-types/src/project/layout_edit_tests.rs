@@ -2,13 +2,7 @@
 //! module id comes from its title and stays unique; a part belongs to one
 //! module; an emptied sheet rule is dropped; a refused edit names why.
 
-use std::collections::BTreeSet;
-
 use super::*;
-
-fn parts() -> BTreeSet<String> {
-    ["U1", "U2", "U3"].into_iter().map(String::from).collect()
-}
 
 fn list(text: &str) -> Vec<String> {
     member_list(text)
@@ -18,14 +12,12 @@ fn list(text: &str) -> Vec<String> {
 fn a_module_id_is_a_slug_of_its_title_made_unique() {
     let mut layout = ProjectLayout::default();
     let (first, _) = layout
-        .create_module(" Power -- supply! ", &list("U1"), None, &parts())
+        .create_module(" Power -- supply! ", &list("U1"), None)
         .unwrap();
     let (second, moved) = layout
-        .create_module("Power supply", &list("U1,U2"), Some("U1"), &parts())
+        .create_module("Power supply", &list("U1,U2"), Some("U1"))
         .unwrap();
-    let (third, _) = layout
-        .create_module("**", &list("U3"), None, &parts())
-        .unwrap();
+    let (third, _) = layout.create_module("**", &list("U3"), None).unwrap();
     assert_eq!(
         (first.as_str(), second.as_str(), third.as_str()),
         ("power_supply", "power_supply_2", "module")
@@ -47,27 +39,23 @@ fn a_module_id_is_a_slug_of_its_title_made_unique() {
 fn a_module_edit_refuses_what_ownership_cannot_hold() {
     let mut layout = ProjectLayout::default();
     assert_eq!(
-        layout.create_module("IO", &list("U1,U7"), None, &parts()),
-        Err(LayoutEditProblem::UnknownPart { part: "U7".into() })
-    );
-    assert_eq!(
-        layout.create_module("IO", &list("U1"), Some("U2"), &parts()),
+        layout.create_module("IO", &list("U1"), Some("U2")),
         Err(LayoutEditProblem::CoreNotMember {
             id: "io".into(),
             core: "U2".into(),
         })
     );
     assert_eq!(
-        layout.create_module(" ", &list("U1"), None, &parts()),
+        layout.create_module(" ", &list("U1"), None),
         Err(LayoutEditProblem::NoTitle)
     );
     assert_eq!(
-        layout.create_module("IO", &list(" , "), None, &parts()),
+        layout.create_module("IO", &list(" , "), None),
         Err(LayoutEditProblem::NoMembers)
     );
     assert!(layout.modules.is_empty(), "a refused edit changes nothing");
     layout
-        .create_module("IO", &list("U1,U2"), Some("U1"), &parts())
+        .create_module("IO", &list("U1,U2"), Some("U1"))
         .unwrap();
     assert_eq!(
         layout.remove_module_members("io", &list("U3")),
