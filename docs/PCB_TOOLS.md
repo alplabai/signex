@@ -855,9 +855,11 @@ geometry cannot hold, is not drawn: the pour is listed as not filled
 (`Unfilled::Hatch`) and Properties says why.
 
 Every reader of the fill (the canvas, Gerber and the fabrication outputs,
-the PDF, the 3D view, the ratsnest, via stitching and the Copper card) takes
-the copper from `pcb_geom::zone_fills`, so each shows the same corners and
-hatch. The design rule check reads no pour copper either way.
+the PDF, the 3D view, the ratsnest, via stitching, the Copper card and the
+design rule check) takes the copper from `pcb_geom::zone_fills`, so each
+shows the same corners and hatch. The design rule check measures the fill
+against other nets' copper and other pours at the pour's clearance (#3616,
+`docs/architecture/pcb-drc.md`, "Zones").
 
 The keys (`corners`, `corner_size`, `fill_mode`, `hatch_width`,
 `hatch_gap`) are written only when they differ from Sharp, 0, Solid, 0 and
@@ -920,7 +922,7 @@ A shelved pour (`Zone::shelved`, #2523) keeps its outline and every setting
 but holds no copper: `pcb_geom::zone_fills` gives it no fill, so it clears no
 other pour, and the canvas, the fabrication and PDF outputs, the ratsnest
 and via stitching read no copper for it, since each takes a pour's copper
-from the fills. The design rule check reads no pour copper either way. The
+from the fills; the design rule check checks no copper for it either. The
 canvas draws a shelved pour's outline dashed. The flag is the zone key
 `shelved = true`, written only when on, so a board with no shelved pour
 saves as before. A board with one writes `snxpcb/1.9` (#2738, DECISIONS

@@ -59,9 +59,8 @@ struct crates/signex-app/src/app/footprint_history.rs FootprintHistorySnapshot
 struct crates/signex-app/src/library/state/row_draft.rs RowDraft
 struct crates/signex-app/src/library/state/preview_history.rs RowHistory
 # Dirty state, and the disk facts a document's dirty and changed-on-disk
-# answers rest on.
+# answers rest on. ContentHash lives in signex-io, a DOMAIN crate (IO-1, #3655).
 struct crates/signex-app/src/app/core/dirty_documents.rs DirtyDocuments
-struct crates/signex-app/src/persist/disk_baseline.rs ContentHash
 enum crates/signex-app/src/persist/disk_baseline.rs DiskDrift
 struct crates/signex-app/src/app/handlers/document_files/disk_poll.rs DiskPoll
 # Histories: project rules and undo groups. The project General history is

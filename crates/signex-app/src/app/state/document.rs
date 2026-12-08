@@ -295,6 +295,17 @@ impl DocumentState {
         self.engines.get_mut(&path)
     }
 
+    /// Set the stored frame of every timing diagram on the sheet open at
+    /// `path` (#3623), outside its history and revision. The stamp the
+    /// canvases take, `None` when no frame moved or no sheet is open there.
+    pub(crate) fn refresh_timing_frames(
+        &mut self,
+        path: &std::path::Path,
+        frame: impl FnMut(&signex_types::schematic::SchTimingDiagram) -> [f64; 2],
+    ) -> Option<u64> {
+        self.engines.get_mut(path)?.refresh_timing_frames(frame)
+    }
+
     /// Drop the engine for the active path. Used when closing the
     /// active tab — the tab's engine is gone, and `active_path` follows
     /// to whichever tab becomes active next.
