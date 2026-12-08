@@ -114,8 +114,8 @@ fn closing_the_detached_panel_window_drops_its_projects_menu() {
     assert!(!has(&f.app, f.main, PROJECT_ROW), "moved to main");
 }
 
-/// + Add New, pressed in the detached window's title bar and, where the OS
-/// decorates the window, in the action row over the body.
+/// The + Add New action, pressed in the detached window's title bar and, where
+/// the OS decorates the window, in the action row over the body.
 #[test]
 fn the_title_add_new_in_a_detached_panel_records_its_window() {
     use crate::kit::metrics::{ICON_BUTTON_SIZE, PANEL_CLOSE_WIDTH, PANEL_TITLE_HEIGHT};
