@@ -233,6 +233,7 @@ mod tests {
             "board.snxpcb",
             Vec::new(),
             serde_json::Map::new(),
+            &*signex_i18n::I18n::en_us(),
         );
         let messages: Vec<&str> = report
             .findings

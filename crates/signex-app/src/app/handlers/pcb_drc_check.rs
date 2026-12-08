@@ -84,8 +84,10 @@ impl Signex {
             };
             let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
             let name = path.display().to_string();
+            // An agent's answer: the run's notes in en-US, as Messages says them.
+            let en_us = signex_i18n::I18n::en_us();
             Ok(signex_drc::findings::check_report(
-                &report, &board, &names, &name, warnings, rule_set,
+                &report, &board, &names, &name, warnings, rule_set, &*en_us,
             ))
         }
     }

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, json};
+use signex_i18n::I18n;
 use signex_types::check::{CheckReport, Severity};
 use signex_types::pcb::{PadType, PcbBoard, PcbSetup, Point};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -36,7 +37,15 @@ fn pair(x: f64, pitch: f64) -> PcbBoard {
 }
 
 fn checked_with(b: &PcbBoard, rules: &DrcRules) -> CheckReport {
-    check_report(&run(b, rules), b, &names(), BOARD, Vec::new(), Map::new())
+    check_report(
+        &run(b, rules),
+        b,
+        &names(),
+        BOARD,
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    )
 }
 
 fn checked(b: &PcbBoard) -> CheckReport {
@@ -211,6 +220,7 @@ fn a_finding_keeps_its_key_when_its_items_move() {
         "/p/other.snxpcb",
         Vec::new(),
         Map::new(),
+        &*I18n::en_us(),
     );
     assert_ne!(here.keys(), elsewhere.keys());
     // Another rule over the same items, another key.
@@ -331,7 +341,15 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         skipped_keepouts: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);
-    let checked = check_report(&report, &empty, &names(), BOARD, Vec::new(), Map::new());
+    let checked = check_report(
+        &report,
+        &empty,
+        &names(),
+        BOARD,
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    );
     let keys = checked.keys();
     assert_eq!(keys.len(), 2, "{checked:?}");
     assert!(keys.iter().all(|k| is_own_key(k)), "{keys:?}");
@@ -350,6 +368,7 @@ fn an_item_that_could_not_be_checked_is_a_warning() {
         BOARD,
         vec!["first".into()],
         Map::new(),
+        &*I18n::en_us(),
     );
     assert_eq!(report.warnings.len(), 2, "{:?}", report.warnings);
     assert_eq!(report.warnings[0], "first");
@@ -363,8 +382,8 @@ fn an_item_that_could_not_be_checked_is_a_warning() {
 #[test]
 fn what_the_rule_text_said_is_a_warning() {
     let mut rules = DrcRules::new(RULE);
-    rules.notes = vec!["note one".into()];
-    rules.remarks = vec!["remark one".into()];
+    rules.notes = vec![crate::notes::english("note one")];
+    rules.remarks = vec![crate::notes::english("remark one")];
     rules.texts_not_applied = 1;
     rules.rules_not_applied = 2;
     rules.severities = resolve_severities(
@@ -406,7 +425,15 @@ fn the_rule_set_says_the_clearance_the_run_used() {
     let rules = DrcRules::for_board(&b, &[]).unwrap();
     let mut given = Map::new();
     given.insert("source".into(), json!("machine"));
-    let report = check_report(&run(&b, &rules), &b, &names(), BOARD, Vec::new(), given);
+    let report = check_report(
+        &run(&b, &rules),
+        &b,
+        &names(),
+        BOARD,
+        Vec::new(),
+        given,
+        &*I18n::en_us(),
+    );
     assert_eq!(
         report.rule_set,
         Some(json!({"source": "machine", "clearance_nm": 300_000, "from_default": false}))

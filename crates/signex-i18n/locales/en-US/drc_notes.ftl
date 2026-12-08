@@ -1,0 +1,36 @@
+# What a DRC run says beside its findings (#3675): Run DRC's Messages
+# lines, check_drc's warnings and signex-batch say the same words.
+
+# A severity entry no rule has; $entry is `severity <id> = <severity>`.
+drc-note-unrecognised-entry = DRC rules: ignoring unrecognised entry ({ $entry })
+drc-note-text-not-applied = DRC rules: the rule text was not applied (syntax error)
+# $count is digits, not a locale number.
+drc-note-rules-not-applied = DRC rules: { $count } written rule(s) not applied
+
+# The board sets no clearance; $value is in mm.
+drc-note-default-clearance = DRC: No clearance rule set on this board; checked with { $value } mm. Set it in Board Setup.
+drc-note-default-clearance-written = DRC: No clearance rule set on this board; { $value } mm applies where no written rule does. Set it in Board Setup.
+
+# An object the run could not check, and why; $item is its kind and id
+# (`track <id>`).
+drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
+drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
+# A declared library a run does not read the parts' 3D models from; $library
+# is its path, $why the reason.
+drc-note-library-skipped = DRC: library { $library } skipped, so its parts' 3D models are not read: { $why }
+
+# A written rule whose scope covers no net.
+drc-note-no-class = DRC rule '{ $rule }': there is no net class '{ $class }'; the rule checks nothing
+drc-note-class-without-nets = DRC rule '{ $rule }': net class '{ $class }' has no net on this board; the rule checks nothing
+drc-note-no-such-net = DRC rule '{ $rule }': no net of this board is '{ $net }'; the rule checks nothing
+drc-note-no-matching-net = DRC rule '{ $rule }': no net of this board matches '{ $glob }'; the rule checks nothing
+drc-note-class-pair-without-nets = DRC rule '{ $rule }': net class '{ $first }' or '{ $second }' has no net on this board; the rule checks nothing
+
+# A written clearance below what a class's nets would need; $from and $to
+# are in mm.
+drc-note-lowers-class = DRC rule '{ $rule }' lowers net class '{ $class }' clearance { $from } → { $to } mm
+drc-note-lowers-setup = DRC rule '{ $rule }' lowers the board setup clearance for net class '{ $class }' { $from } → { $to } mm
+
+# A written rule looser than the fab floor; $limit is the limit's answer
+# name (`min_clearance`), $value and $floor_value are in mm.
+drc-note-below-fab-floor = DRC rule '{ $rule }' asks { $limit } { $value } mm, past the fab floor '{ $floor }' of { $floor_value } mm

@@ -12,6 +12,7 @@ changed only through `BoardCommand::SetBoardOptions`, one undo step per edit.
 | Sheet | The rectangle drawn behind the board area. With Size From Board on (the default) it is the box around the board shape: a board has no separate sheet layer. Turned off, the stored X, Y, Width and Height are used; turning it off keeps the current box, so nothing jumps. |
 | Pour Names | How a polygon pour is named: `NET NAME_LXX_PXXX` (default), `LXX_NET NAME_PXXX`, `Board Layer_NET NAME_PXXX` or `NET NAME_Board Layer_PXXX`. `PolygonNaming::name` builds the name; pours are named by the pour tool (#2373). |
 | Designators | Physical or Logical. Stored for multi-channel designs; boards have one designator per part today, so both show the same text. |
+| Angle step | Off (the default), 1°, 5°, 15°, 30°, 45° or 90° (`AngleStep`, #3672). While on, a rotation typed in the Component view's Rotation row, and `set_footprint_rotation ... snap=true`, lands on the nearest multiple of it (see "Which grid snaps what"). |
 
 ## Panel layout (#2523)
 
@@ -57,7 +58,11 @@ Origin X and Y), Move Up, Move Down and Delete; the board's own grid has
 Properties only. Dragging a card by its handle onto another puts it in that
 place of the order (#2600). The order is the priority, top is highest, and the
 caption under the cards says so. A drop is one undo step on the board, and the
-canvas draws the grids by that priority.
+canvas draws the grids by that priority. After Fast Grids comes Angle step
+(#3672), a dropdown of Off, 1°, 5°, 15°, 30°, 45° and 90°; while a step is on,
+the line 'Footprint rotation lands on multiples of this angle.' sits under it.
+A pick is one Board options undo step and marks the board changed. '+ Add
+Grid' ends the section.
 
 Every Grid Manager field (the Global Snap Grid's step, in its card header
 and in its Properties, and an extra grid's step, Name and Origin X and Y)
@@ -98,6 +103,17 @@ footprint, a placed library part and a paste holding a footprint use
 Place, use `GridUse::NonComponents`. The first extra grid that applies wins;
 with none, the board's own step counted from the board origin. Extra grids have no extents: a
 grid that applies to components governs every component carry on the board.
+
+Angles have one step, the board's Angle step (#3672), and one place that
+applies it: `signex_engine::pcb::component::location_commands_snapped` with
+`RotationSnap::BoardStep`, through `AngleStep::snap`. The angle is rounded to
+the nearest multiple of the step; after the angle is taken into 0..360, a tie
+goes to the larger multiple, and 360 is stored as 0 (359° on a 15° step is
+0°, -7.5° is 0°, 7.5° is 15°). The Component view's typed
+Rotation always asks for it; `set_footprint_rotation` asks only with
+`snap=true`, and is exact without it. With the step Off both are exact.
+Space / Shift+Space, the Active Bar's Rotate and the part on the cursor stay
+quarter turns: every preset divides 90, so they stay on the step.
 
 ## Snapping order while footprints are carried
 
@@ -147,11 +163,19 @@ to carry over: a new session starts on the defaults.
 `[board_options]`, written after `[board_sketch]` and only when the options
 differ from the default, so a board without any re-saves byte-identical. The
 section did not change the format token (it was `snxpcb/1.3` then). Lengths are integer nm, colours `#rrggbbaa`.
+`angle_step` is whole degrees (1, 5, 15, 30, 45 or 90), written only while a
+step is on, and a board that has it writes `snxpcb/1.22` (#3672,
+`docs/FORMAT_VERSIONS.md`). A value this build does not offer, in a file of a
+newer minor token, loads as Off: such a board opens read-only and its save is
+refused, so the step is never dropped. In a file of this build's token or an
+older one it is damage (this build writes only its presets, and Off as no
+key), and the file is refused with a load error naming the key.
 
 ```toml
 [board_options]
 polygon_naming = "layer_net_pour"
 designator_display = "logical"
+angle_step = 15          # absent while Off
 
 [board_options.sheet]
 from_board = false

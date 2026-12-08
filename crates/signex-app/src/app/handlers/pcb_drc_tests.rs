@@ -1,6 +1,7 @@
 //! #2307 step 2a - which rule layers a DRC run takes its severities from.
 
 use signex_drc::{DrcSeverities, ViolationKind};
+use signex_i18n::RenderTranslatable;
 use signex_types::project::{DrcRuleSet, ProjectRules};
 use signex_types::violation::Severity;
 
@@ -162,7 +163,11 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
     let (report, _) = super::pcb_drc::run_check(&board, &[hv.clone()], &layers).unwrap();
     // A syntax error drops the whole text: nothing is lowered.
     assert_eq!(report.rules.notes.len(), 1, "{:?}", report.rules.notes);
-    assert!(report.rules.notes[0].starts_with("DRC DSL (profile): "));
+    assert!(
+        report.rules.notes[0]
+            .render_en_us()
+            .starts_with("DRC DSL (profile): ")
+    );
 
     let layers = super::pcb_drc::Layers {
         profile: Some(DrcRuleSet {
@@ -177,7 +182,12 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
     };
     let (report, _) = super::pcb_drc::run_check(&board, &[hv], &layers).unwrap();
     assert_eq!(
-        report.rules.notes,
+        report
+            .rules
+            .notes
+            .iter()
+            .map(RenderTranslatable::render_en_us)
+            .collect::<Vec<_>>(),
         [
             "DRC DSL (profile): line 2, column 34: rule 'z': a limit of 0 checks nothing for this rule's scope",
             "DRC rule 'base' lowers net class 'HV' clearance 0.5 \u{2192} 0.15 mm",

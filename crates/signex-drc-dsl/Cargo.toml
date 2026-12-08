@@ -21,6 +21,8 @@ serde_json.workspace = true
 uuid = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The run's notes in en-US, as the page quotes them (#3675).
+signex-i18n.workspace = true
 uuid.workspace = true
 
 [features]

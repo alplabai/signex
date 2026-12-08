@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use signex_net::SegmentIndex;
-use signex_types::schematic::SelectedKind;
+use signex_types::schematic::{SelectedKind, net_label_name};
 
 use super::{on_any_bus_endpoint, wire_connectivity, wire_pairs};
 use crate::context::{ErcChildSheet, ErcContext, ErcSheetPin};
@@ -66,7 +66,7 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
     conn.merge_named_labels(
         ctx.labels
             .iter()
-            .filter(|l| !l.text.is_empty())
+            .filter(|l| net_label_name(&l.text).is_some())
             .map(|l| (l.position, l.label_type, l.text.as_str())),
         &pairs,
     );
@@ -74,7 +74,11 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
     let power_pins: Vec<_> = ctx
         .symbols
         .iter()
-        .filter(|s| s.is_power && !s.value.is_empty() && !signex_net::is_power_flag(&s.lib_id))
+        .filter(|s| {
+            s.is_power
+                && net_label_name(&s.value).is_some()
+                && !signex_net::is_power_flag(&s.lib_id)
+        })
         .flat_map(|s| s.pins.iter().map(|p| (p.world_pos, s.value.as_str())))
         .collect();
     conn.merge_power_ports(

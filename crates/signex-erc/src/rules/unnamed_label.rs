@@ -1,16 +1,21 @@
 //! Rule: UnnamedLabel (#3665). A label whose text is empty or only
-//! whitespace has blank text. The finding says only that: two whitespace-only
-//! global labels still join in the netlist (#3676). One finding per label, at
-//! its anchor; it needs no layout, so it also runs where none was measured.
+//! whitespace has blank text: the same test connectivity uses
+//! (`net_label_name`, #3676), so such a label names no net and joins nothing.
+//! One finding per label, at its anchor; it needs no layout, so it also runs
+//! where none was measured.
 
-use signex_types::schematic::{LabelType, SelectedKind};
+use signex_types::schematic::{LabelType, SelectedKind, net_label_name};
 
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
 pub(crate) fn unnamed_label(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
-    for label in ctx.labels.iter().filter(|l| l.text.trim().is_empty()) {
+    for label in ctx
+        .labels
+        .iter()
+        .filter(|l| net_label_name(&l.text).is_none())
+    {
         let kind = match label.label_type {
             LabelType::Net => "Net",
             LabelType::Global => "Global",

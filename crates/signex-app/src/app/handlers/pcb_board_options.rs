@@ -395,5 +395,8 @@ fn shape_box(outline: &[Point]) -> Option<(Point, Point)> {
 }
 
 #[cfg(test)]
+#[path = "pcb_angle_step_tests.rs"]
+mod angle_step_tests;
+#[cfg(test)]
 #[path = "pcb_board_options_tests.rs"]
 mod tests;

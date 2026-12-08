@@ -66,8 +66,8 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::{SegmentIndex, SheetConnectivity, pt_key, uf::Key};
 use signex_types::schematic::{
-    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, normalized_lib_id,
-    sheet_entry_port,
+    LabelType, PartKey, PinDirection, Point, SelectedKind, group_into_parts, net_label_name,
+    normalized_lib_id, sheet_entry_port,
 };
 
 use crate::context::ErcContext;
@@ -422,11 +422,12 @@ pub(crate) fn label_conflict_groups(ctx: &ErcContext) -> Vec<Vec<&crate::context
     );
 
     let mut by_root: HashMap<(i64, i64), Vec<&crate::context::ErcLabel>> = HashMap::new();
+    // A blank label names nothing, so it is no second name (#3676).
     for lbl in ctx.labels.iter().filter(|l| {
         matches!(
             l.label_type,
             LabelType::Net | LabelType::Global | LabelType::Power
-        )
+        ) && net_label_name(&l.text).is_some()
     }) {
         // `merge_named_labels` already anchored every label, so a plain
         // `root_of` reads the final class.
@@ -680,8 +681,11 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     use std::collections::HashMap;
     let mut conn = wire_connectivity(ctx);
     let wires = wire_pairs(ctx);
-    let named_labels: Vec<&crate::context::ErcLabel> =
-        ctx.labels.iter().filter(|l| !l.text.is_empty()).collect();
+    let named_labels: Vec<&crate::context::ErcLabel> = ctx
+        .labels
+        .iter()
+        .filter(|l| net_label_name(&l.text).is_some())
+        .collect();
 
     // Two passes, matching `merged_sheet_parent`'s invariant: every union
     // completes before any root is sampled. Anchor every label to its wire
@@ -715,10 +719,9 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         if !symbol.is_power {
             continue;
         }
-        let name = symbol.value.as_str();
-        if name.is_empty() {
+        let Some(name) = net_label_name(&symbol.value) else {
             continue;
-        }
+        };
         // A port connects at its pin tips, not at its origin — the same points
         // `build_netlist` names the net from (issue #675). Look each tip up
         // unanchored, like any other pin: a port only taps a wire interior
@@ -784,7 +787,11 @@ pub(crate) fn power_port_short(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let mut ports_by_id: Vec<&crate::context::ErcSymbol> = ctx
         .symbols
         .iter()
-        .filter(|s| s.is_power && !s.value.is_empty() && !signex_net::is_power_flag(&s.lib_id))
+        .filter(|s| {
+            s.is_power
+                && net_label_name(&s.value).is_some()
+                && !signex_net::is_power_flag(&s.lib_id)
+        })
         .collect();
     ports_by_id.sort_by_key(|s| s.uuid);
     for symbol in ports_by_id {

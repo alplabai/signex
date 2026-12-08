@@ -15,6 +15,12 @@ pub(super) fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
+/// `notes` in en-US, as Messages and `check_drc` say them (#3675).
+pub(super) fn en_us(notes: &[signex_i18n::Translatable]) -> Vec<String> {
+    use signex_i18n::RenderTranslatable;
+    notes.iter().map(RenderTranslatable::render_en_us).collect()
+}
+
 pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32, layer: &str) -> Segment {
     Segment {
         locked: false,
