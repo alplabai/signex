@@ -321,12 +321,17 @@ impl Signex {
 
     /// Run a dock message against the sheet `window` shows. A window that has
     /// closed since the click drops the action rather than let it fall
-    /// through to the main window.
+    /// through to the main window. A detached panel window runs it against
+    /// the document its panel follows (#3693).
     pub(crate) fn handle_dock_message_in_window(
         &mut self,
         window: iced::window::Id,
         message: crate::dock::DockMessage,
     ) -> Task<Message> {
+        if let Some(WindowKind::DetachedPanel(kind)) = self.ui_state.windows.get(&window) {
+            let kind = *kind;
+            return self.handle_dock_message_in_detached_panel(window, kind, message);
+        }
         if !self.is_document_window(window) {
             crate::diagnostics::log_warning(
                 "A panel action for a window that has closed was dropped; repeat it in the window that shows the sheet.",

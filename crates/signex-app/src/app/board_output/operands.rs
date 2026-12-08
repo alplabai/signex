@@ -259,7 +259,7 @@ impl Signex {
             warnings,
             preview_source: None,
         });
-        let answered = self.finish_waiting_command(waiting, &board, move |_| match result {
+        let answered = self.finish_completed_command(waiting, &board, move |_| match result {
             Ok(()) => CommandOutcome::Answered(answer),
             Err(why) => CommandOutcome::Disabled {
                 reason: because(why),

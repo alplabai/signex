@@ -35,8 +35,7 @@ pub struct DrcRules {
     /// rule that did not compile, names something not checked yet, or a
     /// net class that does not exist) and the net classes a written rule
     /// lowers. Written to Messages as warnings with the report. Catalog
-    /// messages ([`crate::notes`]); the rule language's own messages are
-    /// [`crate::notes::english`].
+    /// messages ([`crate::notes`], and the rule language's own).
     pub notes: Vec<Translatable>,
     /// Written to Messages as info: a rule for a net or pattern no net of
     /// this board has (a shared profile may name nets a board lacks).

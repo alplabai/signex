@@ -6,7 +6,6 @@
 
 use iced::{Subscription, Task};
 use serde_json::Value;
-use signex_i18n::RenderTranslatable;
 
 use super::journal::AccessEntry;
 use super::journal::record::rights_within;
@@ -491,7 +490,11 @@ impl Signex {
         let before = self.change_snapshot();
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
-        let (id, verdict, task) = self.with_origin(origin, |app| app.agent_verdict(&call.input));
+        // The peer as the request named itself, for a re-check of its mode.
+        let (id, verdict, task, peer) = self.with_origin(origin, |app| {
+            let (id, verdict, task) = app.agent_verdict(&call.input);
+            (id, verdict, task, app.agent_peer())
+        });
         let (status, reason, _) = &verdict;
         let (status, reason) = (*status, reason.clone());
         // A request turned away before its command was looked at is an access
@@ -524,6 +527,7 @@ impl Signex {
             let waiting = super::deferred::WaitingReply {
                 id,
                 pid: call.pid,
+                peer,
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,
@@ -721,7 +725,7 @@ impl Signex {
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         let args = match CommandArgs::parse_operands(&command, &refs) {
             Ok(args) => args,
-            Err(error) => return (refused(error.reason().render_en_us()), none()),
+            Err(error) => return (refused(error.render_en_us()), none()),
         };
         // The window layout names no document (#2249), but for `view_rotate`,
         // which names the board whose view turns (#2550): the request path

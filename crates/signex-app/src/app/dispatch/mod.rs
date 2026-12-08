@@ -5,6 +5,7 @@ use super::*;
 mod board_status;
 pub(crate) mod chord;
 mod command_palette;
+pub(in crate::app) mod detached_panel_menu;
 mod document;
 mod escape;
 #[cfg(test)]

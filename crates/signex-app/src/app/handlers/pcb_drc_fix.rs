@@ -289,4 +289,4 @@ fn remaining_json(report: &DrcReport, board: &PcbBoard) -> Value {
 
 #[cfg(test)]
 #[path = "pcb_drc_fix_tests.rs"]
-mod tests;
+pub(crate) mod tests;

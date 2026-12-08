@@ -14,6 +14,8 @@ pcb-geom = { path = "../pcb-geom" }
 signex-drc.workspace = true
 # The hermetic runner's rule_source tokens, notes and rule-set identity.
 signex-erc.workspace = true
+# Compile messages as catalog ids + arguments; callers render them (#3681).
+signex-i18n-ids.workspace = true
 signex-net.workspace = true
 signex-types.workspace = true
 chumsky.workspace = true

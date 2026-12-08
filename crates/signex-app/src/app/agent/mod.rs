@@ -43,7 +43,7 @@ pub(crate) use crate::app::core::origin::Origin;
 pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
-pub(crate) use deferred::WaitingCommand;
+pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label};
 pub use reply::{

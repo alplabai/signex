@@ -269,6 +269,31 @@ fn plan_refuses_edits_and_answers_reads() {
     assert_eq!(read["status"], "answered", "{read}");
 }
 
+/// #3684: a request parked in Manual meets the mode again when the person
+/// allows it. Set to Plan meanwhile, it is refused as a new request would be,
+/// with no undo step.
+#[test]
+fn an_approved_request_is_refused_when_the_mode_became_plan_meanwhile() {
+    let mut app = app_in_mode(Mode::Manual);
+    let depth = undo_position(&app, "b.snxsch");
+    let mut sent = send(&mut app, PID, "color_net", color("b.snxsch"));
+    assert!(sent.reply().is_none(), "it waits for the person");
+    let project = app.document_state.projects[0].path.clone();
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+
+    let _ = answer(&mut app, ApprovalAnswer::Allow);
+
+    let reply = sent.reply().expect("answered on Allow");
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let fresh = call_as(&mut app, PID, "color_net", color("b.snxsch"));
+    assert_eq!(reply["reason"], fresh["reason"], "as a new request is");
+    assert_eq!(net_colors(&app, "b.snxsch"), 0);
+    assert_eq!(undo_position(&app, "b.snxsch"), depth, "no undo step");
+}
+
 /// Auto-edit runs an edit at once and asks before a save.
 #[test]
 fn auto_edit_runs_edits_and_asks_before_a_save() {

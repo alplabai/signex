@@ -18,7 +18,7 @@ use signex_types::project::{ChecklistProblem, NewChecklistItem, parse_project};
 use super::commands::{Ran, edit_in_tab, named_project, refused};
 use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, message};
-use crate::app::agent::{AgentMsg, QueryAnswered, WaitingCommand};
+use crate::app::agent::{AgentMsg, OwedWork, QueryAnswered, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::notebook_project::{because, export_target, overwrite};
@@ -299,7 +299,9 @@ impl Signex {
         read: Result<Imported, ChecklistNotice>,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
-        self.answer_checklist_wait(project_id, waiting, move |app| match read {
+        // The import changes the checklist now, once the file is read.
+        let owed = OwedWork::NotStarted;
+        self.answer_checklist_wait(project_id, waiting, owed, move |app| match read {
             Ok(imported) => {
                 let command = ProjectChecklistCommand::Import {
                     from: imported.from,
