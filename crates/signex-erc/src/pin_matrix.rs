@@ -175,9 +175,37 @@ pub struct ErcConfig {
     /// project's sheets, the scope `signex_net::lane_net_scope` gives the
     /// app. Empty checks lanes against their sheet alone.
     pub project_net_names: std::sync::Arc<Vec<String>>,
+    /// The project's layout rules (#3666): its net drawing policies and
+    /// sheet rules. `None` checks no policy and no sheet rule.
+    pub layout_rules: Option<std::sync::Arc<signex_types::project::LayoutRules>>,
+    /// The project's net classes, for a net's class policy (#3666).
+    pub net_classes: std::sync::Arc<Vec<signex_types::net_class::NetClass>>,
+    /// The sheet rule of the sheet being checked (#3666), chosen from
+    /// `layout_rules` by the project run; `None` checks no spacing or
+    /// keepout.
+    pub sheet_rule: Option<signex_types::project::SheetRule>,
 }
 
 impl ErcConfig {
+    /// This config with the project's layout rules and net classes.
+    #[must_use]
+    pub fn with_layout_rules(
+        mut self,
+        rules: Option<signex_types::project::LayoutRules>,
+        classes: &[signex_types::net_class::NetClass],
+    ) -> Self {
+        self.layout_rules = rules.map(std::sync::Arc::new);
+        self.net_classes = std::sync::Arc::new(classes.to_vec());
+        self
+    }
+
+    /// This config with the rule of the sheet being checked.
+    #[must_use]
+    pub fn with_sheet_rule(mut self, rule: Option<signex_types::project::SheetRule>) -> Self {
+        self.sheet_rule = rule;
+        self
+    }
+
     /// This config with the project's lane net names.
     #[must_use]
     pub fn with_project_net_names(mut self, names: std::sync::Arc<Vec<String>>) -> Self {

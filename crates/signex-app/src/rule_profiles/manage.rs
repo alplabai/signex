@@ -241,10 +241,12 @@ pub fn save_named_profile(
 }
 
 /// What "Save as profile" writes for a project: its `erc` and `drc` rule
-/// sets (#2307 step 2b); waivers and other project keys stay in the project.
+/// sets (#2307 step 2b) and its layout rules (#3666); waivers and other
+/// project keys stay in the project.
 pub fn profile_of_project_rules(rules: &ProjectRules) -> RuleProfile {
     RuleProfile {
         drc: rules.drc.clone(),
+        layout: rules.layout.clone(),
         ..RuleProfile::new(String::new(), String::new(), rules.erc.clone())
     }
 }

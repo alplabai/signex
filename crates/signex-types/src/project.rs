@@ -115,7 +115,7 @@ pub use rule_profile::{
 };
 pub use rules::{
     DrcRuleSet, ErcRules, NamedRuleSet, ProjectRules, RULES_SCHEMA_V1, RULES_SCHEMA_V2,
-    RuleProfileRef, RuleSetUse, rule_set_sha256,
+    RuleProfileRef, RuleSetUse, rule_set_sha256, rules_sha256,
 };
 pub use schematic_defaults::{
     MAX_BUS_WIDTH_MM, MAX_DEFAULT_WIDTH_MM, MIN_TEXT_SIZE_PT, SchematicDefaultField,

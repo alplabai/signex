@@ -19,17 +19,21 @@ pub enum RuleGroup {
     Hierarchy,
     /// Parts: designators, fields, units and placement on the sheet.
     Parts,
+    /// The project's layout rules (#3666): how each net is drawn, and the
+    /// spacing and keepouts of each kind of sheet.
+    LayoutPolicy,
 }
 
 impl RuleGroup {
     /// Every group, in the order the rule editor lists them.
-    pub const ALL: [RuleGroup; 6] = [
+    pub const ALL: [RuleGroup; 7] = [
         RuleGroup::Pins,
         RuleGroup::Nets,
         RuleGroup::Labels,
         RuleGroup::Buses,
         RuleGroup::Hierarchy,
         RuleGroup::Parts,
+        RuleGroup::LayoutPolicy,
     ];
 
     /// The built-in rules of this group, in [`RuleKind::ALL`] order.
@@ -96,6 +100,12 @@ impl RuleKind {
             | RuleKind::TextOverlap
             | RuleKind::ObjectOutsideBorder
             | RuleKind::TitleBlockCollision => RuleGroup::Parts,
+            RuleKind::NetPolicyDirect
+            | RuleKind::NetPolicyLabel
+            | RuleKind::NetPolicyPower
+            | RuleKind::NetPolicyPort
+            | RuleKind::SheetMinSpacing
+            | RuleKind::SheetKeepout => RuleGroup::LayoutPolicy,
         }
     }
 }

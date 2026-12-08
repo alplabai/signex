@@ -8,7 +8,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
-use signex_types::project::{ErcWaiver, ProjectRules, RuleProfileRef, rule_set_sha256};
+use signex_types::project::{DrcRuleSet, ErcWaiver, ProjectRules, RuleProfileRef, rules_sha256};
 
 use crate::project_run::WaivedFinding;
 use crate::{LocationSpace, RuleKind, Severity, Violation};
@@ -110,18 +110,21 @@ pub fn rule_set_identity(
                 .sha256_hex(),
         };
     };
-    let rule_set = rule_set_sha256(&rules.erc, &rules.drc);
+    let layout = rules.layout.as_ref();
+    let rule_set = rules_sha256(&rules.erc, &rules.drc, layout);
     let profile_name = (rules.profile.as_ref())
         .filter(|r| !r.name.is_empty())
         .map(|r| profile_label(r, &rule_set));
+    // The ERC hash, with the layout rules (#3666) when the project has any:
+    // every hash a project without them recorded stays as it was.
     RuleSetIdentity {
         profile_name,
-        sha256: rules.erc.sha256_hex(),
+        sha256: rules_sha256(&rules.erc, &DrcRuleSet::default(), layout),
     }
 }
 
 /// The record names where the rules came from; only a matching rule-set hash
-/// (ERC and DRC) says they still are that profile.
+/// (ERC, DRC and layout) says they still are that profile.
 fn profile_label(profile: &RuleProfileRef, rule_set: &str) -> String {
     if profile.sha256.is_empty() || profile.sha256 == rule_set {
         profile.name.clone()
