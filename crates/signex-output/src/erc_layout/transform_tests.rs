@@ -47,8 +47,9 @@ fn part(n: u128, reference: &str, at: Point) -> Symbol {
 /// `R1` at (100, 80), turned and mirrored as given; `R2` at (108, 80) beside
 /// it, which only its mirrored box reaches; `R3` at (100, 88) below it, which
 /// only its turned box reaches. `R2` shows a long value at (120, 60), turned
-/// as given, and a net label `SDA` at (119, 55) sits where only the upright
-/// value reaches.
+/// as given: upright it runs down the sheet from there (x 120..122,
+/// y 60..78), flat it runs right just above it (y up to 60). A net label
+/// `SDA` at (119, 65) sits where only the upright value reaches.
 fn sheet(rotation: f64, mirror: bool, value_rotation: f64) -> SchematicSheet {
     let mut r1 = part(0x3665_0301, "R1", Point::new(100.0, 80.0));
     r1.rotation = rotation;
@@ -68,7 +69,7 @@ fn sheet(rotation: f64, mirror: bool, value_rotation: f64) -> SchematicSheet {
     let label = Label::with_id(
         Uuid::from_u128(0x3665_0310),
         "SDA",
-        Point::new(119.0, 55.0),
+        Point::new(119.0, 65.0),
         LabelType::Net,
     );
     let lib = box_lib();
