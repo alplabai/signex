@@ -23,6 +23,7 @@ use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
 use super::read::{CopyFailure, CopyLanded, write_image_copy};
+use super::reencode::Reencoded;
 use crate::app::sheet_write::SheetWrite;
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -83,6 +84,19 @@ fn follow_commands(sheet: &SchematicSheet, from: &str, hash: &str, to: &str) -> 
 }
 
 impl Signex {
+    /// The folder the pictures of a save of `source` to `target` belong to:
+    /// that of the project listing `target` once the save landed. A Save As
+    /// of a listed sheet beside itself is listed only after its write, so
+    /// its project's folder is taken before it lists the new file (#3275).
+    pub(crate) fn save_image_root(&self, source: &Path, target: &Path) -> PathBuf {
+        if source != target
+            && let Some(dir) = self.project_dir_after_save_as(source, target)
+        {
+            return dir;
+        }
+        self.image_root(target)
+    }
+
     /// The copies a save of the sheet at `source` to `target` makes: every
     /// waiting pick whose path and content an image of the sheet names,
     /// written under `target`'s project (its folder for a loose sheet). The
@@ -96,7 +110,7 @@ impl Signex {
             return Vec::new();
         };
         let named = named_images(engine.document());
-        let root = self.image_root(target);
+        let root = self.save_image_root(source, target);
         let mut out: Vec<PendingImageCopy> = Vec::new();
         for copy in &self.document_state.image_copies {
             if !named.contains(&(copy.file.as_str(), copy.hash.as_str())) {
@@ -148,6 +162,28 @@ impl Signex {
         )
     }
 
+    /// `copies` with the ones renamed to a free name noted in `renamed` as
+    /// their results are mapped, before a chained write starts, which
+    /// encodes the sheet again on its own blocking thread (#3275).
+    pub(crate) fn noting_renamed_copies(
+        copies: Task<Message>,
+        renamed: Option<Reencoded>,
+    ) -> Task<Message> {
+        let Some(renamed) = renamed else {
+            return copies;
+        };
+        copies.map(move |message| {
+            if let Message::Edit(crate::app::EditMsg::Images(ImagesMsg::CopiesWritten {
+                results,
+                ..
+            })) = &message
+            {
+                renamed.note(results);
+            }
+            message
+        })
+    }
+
     /// The copies a save of `path` makes, written now on the calling
     /// thread: for a save that already blocks (Exclude from Project's Save).
     pub(crate) fn write_image_copies_blocking(&mut self, path: &Path) {
@@ -165,6 +201,11 @@ impl Signex {
     /// Whether the open sheet at `path` shows a picture whose copy into its
     /// project has not landed: until it has, the sheet is unsaved work.
     pub(crate) fn sheet_owes_image_copy(&self, path: &Path) -> bool {
+        self.sheet_owes_image_copy_into(path, &self.image_root(path))
+    }
+
+    /// [`Self::sheet_owes_image_copy`] for pictures that belong to `root`.
+    fn sheet_owes_image_copy_into(&self, path: &Path, root: &Path) -> bool {
         let docs = &self.document_state;
         if docs.image_copies.is_empty() {
             return false;
@@ -173,7 +214,6 @@ impl Signex {
             return false;
         };
         let named = named_images(engine.document());
-        let root = self.image_root(path);
         docs.image_copies.iter().any(|copy| {
             copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str()))
         })
@@ -183,9 +223,35 @@ impl Signex {
     /// still owes its copy, the sheet stays unsaved, so the close and quit
     /// gates keep it and ask (#3249).
     pub(crate) fn keep_unsaved_while_copy_owed(&mut self, path: &Path) {
-        if self.sheet_owes_image_copy(path) {
+        let root = self.image_root(path);
+        self.keep_unsaved_while_copy_owed_into(path, &root);
+    }
+
+    /// [`Self::keep_unsaved_while_copy_owed`] for pictures that belong to
+    /// `root`: a Save As whose project lists the new file only later passes
+    /// that project's folder ([`Self::save_image_root`]).
+    pub(crate) fn keep_unsaved_while_copy_owed_into(&mut self, path: &Path, root: &Path) {
+        if self.sheet_owes_image_copy_into(path, root) {
             self.document_state.mark_document_dirty_display_only(path);
         }
+    }
+
+    /// Every waiting copy an open sheet of `sheets` names, once, as it
+    /// waits: what a copy of the project writes into its own folder.
+    pub(crate) fn image_copies_named_by(&self, sheets: &[PathBuf]) -> Vec<PendingImageCopy> {
+        let docs = &self.document_state;
+        let mut taken: HashSet<(&str, &str)> = HashSet::new();
+        let mut out: Vec<PendingImageCopy> = Vec::new();
+        for engine in sheets.iter().filter_map(|path| docs.engines.get(path)) {
+            let named = named_images(engine.document());
+            for copy in &docs.image_copies {
+                let key = (copy.file.as_str(), copy.hash.as_str());
+                if named.contains(&key) && taken.insert(key) {
+                    out.push(copy.clone());
+                }
+            }
+        }
+        out
     }
 
     /// The copies landed: say each in the Messages panel, take a landed one
@@ -206,6 +272,7 @@ impl Signex {
                     crate::diagnostics::log_info(
                         t!(i18n, ids::IMAGES_COPIED, "file" => file).into_string(),
                     );
+                    self.note_save_as_landed(save, &copy, &copy.file);
                     self.forget_image_copy(&copy);
                 }
                 Ok(CopyLanded::Renamed(to)) => {
@@ -214,6 +281,7 @@ impl Signex {
                         t!(i18n, ids::IMAGES_COPY_RENAMED, "file" => file, "to" => to.as_str())
                             .into_string(),
                     );
+                    self.note_save_as_landed(save, &copy, &to);
                     self.images_follow_copy(save, copy, &to);
                 }
                 Err(failure) => {
@@ -239,6 +307,40 @@ impl Signex {
         }
     }
 
+    /// A Save As landed `copy` at `file` of its root: kept until the write
+    /// lands, so it is owed again should the project not list the target
+    /// then (a project file held meanwhile, #3275).
+    fn note_save_as_landed(&mut self, save: &CopiesFor, copy: &PendingImageCopy, file: &str) {
+        if save.source != save.target {
+            let landed = PendingImageCopy {
+                file: file.to_string(),
+                ..copy.clone()
+            };
+            let target = save.target.clone();
+            self.document_state.keep_save_as_landed_copy(target, landed);
+        }
+    }
+
+    /// The copies a Save As to `target` landed, taken off the list: its
+    /// write finished, landed or not.
+    pub(crate) fn take_save_as_landed(&mut self, target: &Path) -> Vec<PendingImageCopy> {
+        self.document_state.take_save_as_landed_copies(target)
+    }
+
+    /// A Save As landed and its sheet's pictures belong to `root`: each of
+    /// its copies that went to another root is owed there again, so the
+    /// sheet never reads saved while a picture is missing beside it.
+    pub(crate) fn owe_landed_copies_at(&mut self, landed: Vec<PendingImageCopy>, root: &Path) {
+        for copy in landed {
+            if copy.root != root {
+                self.wait_for_copy(PendingImageCopy {
+                    root: root.to_path_buf(),
+                    ..copy
+                });
+            }
+        }
+    }
+
     /// Take the copy that landed off the waiting list.
     fn forget_image_copy(&mut self, landed: &PendingImageCopy) {
         self.document_state
@@ -250,7 +352,7 @@ impl Signex {
     /// `save` lands: the sheet being saved belongs to its target's.
     fn copy_root_of(&self, path: &Path, save: &CopiesFor) -> PathBuf {
         if path == save.source {
-            self.image_root(&save.target)
+            self.save_image_root(&save.source, &save.target)
         } else {
             self.image_root(path)
         }

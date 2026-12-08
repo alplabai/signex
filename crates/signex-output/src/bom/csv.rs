@@ -2,14 +2,12 @@
 //!
 //! Emits with UTF-8 BOM prefix and CRLF line endings for Windows compatibility.
 //!
-//! Spreadsheet formula injection (OWASP "CSV Injection"): a cell whose first
-//! character is `=`, `+`, `-`, `@`, TAB or CR is run as a formula by Excel and
-//! friends, and component fields are user data. [`write_csv_row`] prefixes
-//! such a cell with a single quote (`'`, which spreadsheets hide) and quotes
-//! it, on the header row too. A leading `+`/`-` stays untouched when what
-//! follows is a plain number with an optional alphabetic unit (`-5V`,
-//! `+3.3V`, `-12`), because that cannot form a formula and the quote would
-//! corrupt legitimate rail names.
+//! Spreadsheet formula injection (OWASP "CSV Injection"): [`write_csv_row`]
+//! writes every cell, the header row too, through
+//! [`signex_types::csv_cell::encode`], which neutralises a formula lead and
+//! keeps signed values such as `-5V` as written (see that module's docs).
+
+pub(crate) use signex_types::csv_cell::is_formula_lead;
 
 use super::{BomColumn, BomError, BomTable};
 
@@ -52,53 +50,13 @@ pub fn emit(table: &BomTable, columns: &[BomColumn]) -> Result<Vec<u8>, BomError
     Ok(output)
 }
 
-/// Whether a spreadsheet would read `s` as a formula (see the module docs).
-pub(crate) fn is_formula_lead(s: &str) -> bool {
-    match s.chars().next() {
-        Some('=' | '@' | '\t' | '\r') => true,
-        Some('+' | '-') => !is_signed_number_with_unit(s),
-        _ => false,
-    }
-}
-
-/// `[+-]digits[.digits]` followed only by letters / `%` (`-5V`, `+3.3V`).
-fn is_signed_number_with_unit(s: &str) -> bool {
-    let body = s[1..].trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-    let digits = s.len() - 1 - body.len();
-    digits > 0 && body.chars().all(|c| c.is_alphabetic() || c == '%')
-}
-
 /// Write a single CSV row with proper quoting and escaping per RFC 4180.
 pub(crate) fn write_csv_row(
     output: &mut Vec<u8>,
     fields: &[impl AsRef<str>],
 ) -> Result<(), BomError> {
     for (i, field) in fields.iter().enumerate() {
-        let raw = field.as_ref();
-        let neutralised = is_formula_lead(raw);
-        let prefixed;
-        let s = if neutralised {
-            prefixed = format!("'{raw}");
-            prefixed.as_str()
-        } else {
-            raw
-        };
-
-        // Quote if field contains comma, quote, or newline, or was neutralised
-        if neutralised || s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r')
-        {
-            output.push(b'"');
-            for (n, part) in s.split('"').enumerate() {
-                if n > 0 {
-                    output.extend_from_slice(b"\"\"");
-                }
-                output.extend_from_slice(part.as_bytes());
-            }
-            output.push(b'"');
-        } else {
-            output.extend_from_slice(s.as_bytes());
-        }
-
+        output.extend_from_slice(signex_types::csv_cell::encode(field.as_ref()).as_bytes());
         // Add comma separator, except after last field
         if i < fields.len() - 1 {
             output.push(b',');

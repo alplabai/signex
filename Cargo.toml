@@ -21,6 +21,7 @@ members = [
     "crates/signex-net",
     "crates/signex-history",
     "crates/signex-commands",
+    "crates/signex-io",
     "crates/signex-output",
     "crates/chrome-catalog",
     "crates/signex-library",
@@ -53,6 +54,7 @@ default-members = [
     "crates/signex-net",
     "crates/signex-history",
     "crates/signex-commands",
+    "crates/signex-io",
     "crates/signex-output",
     "crates/signex-library",
     "crates/signex-expr",
@@ -150,6 +152,7 @@ signex-req = { path = "crates/signex-req" }
 signex-net = { path = "crates/signex-net" }
 signex-history = { path = "crates/signex-history" }
 signex-commands = { path = "crates/signex-commands" }
+signex-io = { path = "crates/signex-io" }
 signex-output = { path = "crates/signex-output" }
 signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }

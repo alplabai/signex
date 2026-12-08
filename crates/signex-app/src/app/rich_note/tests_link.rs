@@ -6,13 +6,16 @@
 
 use std::path::Path;
 
+use signex_i18n::RenderTranslatable;
 use signex_notebook::note::PlacedNote;
 use signex_types::schematic::{NoteSize, RichNoteLayout, TextNote};
 
+use super::commands::link_opened_answer;
 use super::tests::{app_with, note_id, rich_note, send};
 use super::tests_commands::{refusal, run};
-use super::{LinkRefusal, LinkTarget, checked_project_file, resolve_link};
+use super::{LinkFailure, LinkRefusal, LinkTarget, checked_project_file, resolve_link};
 use crate::app::Message;
+use crate::app::command::CommandOutcome;
 
 fn write(path: &Path, bytes: &[u8]) {
     std::fs::create_dir_all(path.parent().expect("a parent")).expect("folder");
@@ -143,6 +146,57 @@ fn open_rich_note_link_refuses_a_program_the_note_links_to() {
         &["target=tools/setup.command"],
     ));
     assert!(reason.contains("not a document or picture"), "{reason}");
+}
+
+/// #3275: `open_rich_note_link` is answered once its launch ran, not when
+/// the launch task is built. A file the disk refuses, or a launch that
+/// fails (a test launches nothing), is refused with why.
+#[test]
+fn open_rich_note_link_is_answered_only_once_the_launch_ran() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write(&dir.path().join("docs/real.pdf"), b"%PDF-1.7\n");
+    let text = "#link(\"docs/real.pdf\")[a] #link(\"docs/gone.pdf\")[b] \
+                #link(\"https://example.com/a\")[c]";
+    let mut app = app_with(dir.path(), rich_note(text));
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    for (target, needle) in [
+        ("docs/gone.pdf", "is not in the project folder"),
+        ("docs/real.pdf", "does not launch"),
+        ("https://example.com/a", "does not launch"),
+    ] {
+        let operand = format!("target={target}");
+        let outcome = run(&mut app, "open_rich_note_link", &[operand.as_str()]);
+        let reason = match &outcome {
+            CommandOutcome::Disabled { reason } => reason.render_en_us(),
+            _ => String::new(),
+        };
+        assert!(
+            reason.contains(needle),
+            "{target}: answered before the launch ran: {outcome:?}"
+        );
+    }
+}
+
+/// A launch that ran answers what the command said it opens; one that
+/// failed is refused with the link's reason.
+#[test]
+fn a_launch_that_ran_answers_and_one_that_failed_is_refused() {
+    let answer = serde_json::json!({ "target": "docs/h.pdf", "opens": "file" });
+    assert_eq!(
+        link_opened_answer("docs/h.pdf", None, &answer),
+        Ok(answer.clone())
+    );
+    let refused = LinkFailure::Refused(LinkRefusal::Symlink);
+    let reason = link_opened_answer("docs/h.pdf", Some(&refused), &answer)
+        .map_or_else(|why| why.render_en_us(), |_| String::new());
+    assert!(
+        reason.contains("a link to another file"),
+        "answered: {reason:?}"
+    );
+    let failed = LinkFailure::Launch("no viewer".into());
+    let reason = link_opened_answer("docs/h.pdf", Some(&failed), &answer)
+        .map_or_else(|why| why.render_en_us(), |_| String::new());
+    assert!(reason.contains("no viewer"), "answered: {reason:?}");
 }
 
 /// A Fixed box note whose link is past its bottom edge: the link is not

@@ -20,7 +20,7 @@ One `[[extras.sheet.timing_diagrams]]` row per diagram, in drawing order
 | `position` | `{ x, y }` mm | (required) | Top-left corner of the drawn box |
 | `rotation` | integer | `0` | Quarter turns clockwise on screen, 0 to 3 |
 | `scale_percent` | integer | `100` | 10 to 1000; at 100 % the diagram's text em is the sheet's default text size |
-| `size_mm` | `[w, h]` mm | `[0, 0]` | The drawn size at 100 % and upright |
+| `size_mm` | `[w, h]` mm | `[0, 0]` | The drawn size at 100 % and upright: a cache, laid out again from `source` on read (below) |
 | `locked` | bool | `false` | The object lock (`snxsch-object-lock.md`) |
 | `source` | string | (required) | The WaveJSON, byte for byte |
 | `bindings` | array of tables | empty | Lane bindings, below |
@@ -33,10 +33,46 @@ never moves to another lane on its own. Any key this build does not know, in
 a row or a binding, is kept and written back.
 
 The drawn box is `size_mm` scaled by `scale_percent`, its sides swapped on an
-odd turn (`SchTimingDiagram::drawn_size`). The size is stored so hit-testing,
-selection and export layout need no rendering; the renderer refreshes it
-when the source or the scale changes. A size that is not a finite positive
-number counts as 0.
+odd turn (`SchTimingDiagram::drawn_size`). A size that is not a finite
+positive number counts as 0.
+
+`size_mm` is a cache of the frame, not a source of truth (#3623, DECISIONS
+2026-12-07). The frame depends on the source and the project's placed-text
+size, so a stored size goes stale when that text size changes or a sheet
+comes from another project or build. `signex_output::timing::timing_frame_mm`
+is the one answer: the source laid out by `timing_size_mm` at the text em,
+and the stored size only while the source does not read (the size of its
+last good drawing, `timing_frame_or_stored`). `timing_size_mm` reads the
+size from the layout (`signex_wavedrom::rendered_size`) and builds no SVG; a
+register diagram, whose size comes from its drawn ink, is still drawn.
+Where the frame is read:
+
+- The app, after every update, sets each open sheet's stored sizes to that
+  frame at the sheet's project text size (`app/timing/frames.rs`, before the
+  drawings sync). The write goes through `Engine::refresh_timing_frames`: it
+  is not an edit, so no undo step, no dirty mark, and neither the engine
+  revision nor the connectivity revision moves. A save in flight, an
+  agent's edit list and the lane-net cache, which all compare revisions,
+  read the sheet as unchanged. The engine answers a fresh stamp instead, and
+  every canvas showing the sheet takes a new snapshot under it, so the
+  canvas, its cached hit index, the selection box and placement read the new
+  box at once. A text size change moves every open sheet's diagrams in the
+  same update; a closed sheet moves when it opens; an undo that brings an
+  older size back is laid out again in the same update. Layouts are cached
+  by source and text em (a source that does not read as none), so a source
+  is laid out once per text size, not once per update or per diagram.
+  Caches keyed on the engine revision alone (the Object List's centres, live
+  ERC's lane points) take the new box at the sheet's next edit.
+- The export lays the frame out at `PdfOptions::schematic_defaults`
+  (`pdf/layout.rs`, `schematic_bbox`), so a closed sheet read from disk
+  prints at the right frame without being opened.
+- `query_timing_diagrams` answers the laid-out frame.
+
+The file still stores the size, so a build that reads the row but cannot lay
+the source out has a box, and a save writes the cache as it stands in
+memory. The format is unchanged: no token, and a file round-trips byte for
+byte (`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`).
+A sheet opened and saved after a text size change writes the new size.
 
 ## Placement, turn and mirror
 
@@ -154,30 +190,57 @@ net the sheet's netlist names (auto `N$k` names left out), every label and
 power-port name, and every member of a bus label (`D[0..7]` gives `D0` to
 `D7`, as the netlist names them). The project scope is the same builder
 over the project's other sheets (`project_lane_nets`, together
-`lane_net_scope`): the ERC run reads every project sheet, the app every
-open one, kept per sheet by its revision so the panel and the probe build
-no netlist twice. A diagram is never a netlist input: `build_netlist`
-ignores it (`a_timing_diagram_adds_no_net`).
+`lane_net_scope`): the ERC run reads every project sheet, and so does the
+app, an open sheet from its engine, kept per sheet by its revision so the
+panel and the probe build no netlist twice, and a closed sheet from disk
+(#3626). A diagram is never a netlist input: `build_netlist` ignores it
+(`a_timing_diagram_adds_no_net`).
 
-Because the app reads open sheets only, its scope is the whole design only
-when every sheet of the project has an engine (#3575 S4). The app counts
-the closed ones without reading a file (`app/timing/lanes.rs`,
-`closed_sheets`): the pages the `.snxprj` lists and the children its open
-sheets name, by folded key, less the open ones. A closed sheet's own
-children are not known, so the count can be low, but it is zero only when
-every sheet is open. While it is above zero, closing a sheet never flips a
-binding: a lane bound to a net no open sheet names stays bound in
-Properties, the cross-probe and `query_timing_diagrams`, which say "Not
-checked: 1 project sheet is closed" (`timing-lanes-not-checked`; the query
-in each lane's `not_checked`, with `closed_project_sheets` on the answer),
-and `bind_timing_lane` binds such a net instead of refusing it. ERC reads
-every sheet, so it is unchanged (`tests_lanes_scope`).
+The app's closed sheets (`app/timing/closed_nets.rs`, #3626) are the pages
+the `.snxprj` lists, the children its open sheets name and the children of
+each closed sheet read, by folded key, less every sheet with an engine.
+After every update the sync (`closed_nets_sync.rs`) reads, off the update
+thread and one job per sheet, each closed sheet the scope of an open
+diagram with a bound lane reaches and no read holds: its `sheet_lane_nets`,
+its child references and the file's stamp taken just before the read. Only
+a bound net is checked against the closed sheets, so a project whose open
+diagrams bind no lane, or that has no closed sheet, reads nothing and the
+disk poll does not run (maintainer, #3626); a lane matched by its name
+alone sees the open sheets' nets only. `lane_net_names`, the one
+scope Properties, the cross-probe, `query_timing_diagrams` and
+`bind_timing_lane` all read, adds the nets of the closed sheets read. Each
+project's walk is kept under a key of its inputs (`scope_key`: the
+projects, the open sheets with their child references and revisions, the
+closed reads), so an update that changes none of them, a pointer move,
+walks nothing and starts nothing. A
+read is dropped, and made again by the next update, when the sheet is
+saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
+read is kept) finds the file's stamp changed, when the sheet opens (its
+engine counts instead), when no scope reaches it, and when a branch
+switch's checkout begins. During the checkout nothing is read and the poll
+does not tick; a read's or a stat's result that lands then is the app's
+own task, so it is held, not refused with "Not done", and a read started
+before the checkout is dropped when it lands (`TimingMsg::during_checkout`).
+A file that is not there gives no nets, as in ERC, and the poll sees it
+appear. The stat and the read go through the existing stamped reads, so
+the change adds no IO site to the IO census
+(`docs/architecture/io-census.md`): `sheet_sync::read_child` reads a sheet
+with its stamp, `library::closed_sheets::changed_since_read` stats the
+read ones. A sheet that does not read (or whose read panics, failing its
+own job only) lands without a stamp and the poll leaves it out, since it would read as changed on every
+tick; a save, a reopen, a change of scope or a checkout reads it again.
 
-A `.snxprj` page or child reference that names no file, or a path reached
-through a symlink or joined another way, never matches an open sheet, so it
-counts as closed and the scope stays incomplete: bindings stay "Not checked"
-and a bind to an unknown net is not refused. ERC still reports the dangling
-reference. Reading the closed sheets' nets, as ERC does, is #3626.
+While a closed sheet is not read yet, or does not read, the scope is not
+the whole design (#3575 S4): a lane bound to a net no sheet read names
+stays bound in Properties, the cross-probe and `query_timing_diagrams`,
+which say "Not checked: 1 project sheet is closed"
+(`timing-lanes-not-checked`; the query in each lane's `not_checked`, with
+`closed_project_sheets` on the answer, the count of sheets not read), and
+`bind_timing_lane` binds such a net instead of refusing it. Closing a
+sheet therefore never flips a binding on a partial scope; once every
+closed sheet is read the scope is the design ERC reads, so a binding to a
+net no sheet names is unmatched and `bind_timing_lane` refuses it, whether
+its sheet is open or not (`tests_lanes_scope`, `tests_lanes_closed`).
 
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
@@ -217,18 +280,18 @@ Scale, Template, Source and Locked; every row but Source is one
 `UpdateSchDrawing` through `Signex::edit_timing_diagram`
 (`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
 
-Every edit that can change the source stores `size_mm` from it in the same
-command: `signex_output::timing::timing_size_mm` lays the source out
-without lowering it and gives exactly the frame `draw_timing` draws, so
-the selection box is the drawn box. A source that does not read keeps the
-stored size, which is the size of its last good drawing, the one the
-canvas shows greyed; a new diagram whose source does not read takes the
-skeleton's size, so it still has a box to pick. The size is computed in
-`update`: it is the parse and
-layout half of a render, bounded by the renderer's input cap and limits,
-and runs once per commit, never per keystroke, so no follow-up edit and no
-unrecorded size write is needed. A sheet whose stored size drifted from a
-newer renderer's layout is corrected at its next edit.
+Every edit stores `size_mm` from the source it ends with in the same
+command (`timing_frame_mm`): `signex_output::timing::timing_size_mm` lays
+the source out without lowering it and gives exactly the frame
+`draw_timing` draws, so the selection box is the drawn box. A source that
+does not read keeps the stored size, which is the size of its last good
+drawing, the one the canvas shows greyed; a new diagram whose source does
+not read takes the skeleton's size, so it still has a box to pick. The size
+is computed in `update`: it is the parse and layout half of a render,
+bounded by the renderer's input cap and limits, and runs once per commit,
+never per keystroke. A stored size that no edit set (a text size change, a
+file from another build, an undo) is laid out again outside the history,
+in the update after it appears ("Stored fields", #3623).
 
 The Source field types a draft (`app/timing/draft.rs`). The canvas draws
 the draft in place of the stored source, so there is no thumbnail. One
@@ -324,3 +387,11 @@ selection leaves the draft drawn and owed until one of the moments above.
 `app::timing::tests_draft_requeue::*`,
 `app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.
+
+The stored frame as a cache (#3623): `signex-app` `app::timing::tests_frame::*`;
+`signex-engine` `timing_frames::tests::*`; `signex-output`
+`pdf::layout::tests::a_timing_frame_is_laid_out_at_the_text_size_not_the_stored_size`,
+`timing::tests::the_frame_is_laid_out_and_the_stored_size_is_the_fallback`;
+`signex-types`
+`format::timing_rows::tests::a_stored_size_round_trips_byte_for_byte_whatever_it_holds`;
+`signex-wavedrom` `rendered_size::*` (one ignored timing run).

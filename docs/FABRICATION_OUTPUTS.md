@@ -319,8 +319,10 @@ as an option name. The names `IPC-4761`, `ipc_4761`, `POCKET_DEPTH` and
 ## Pick and place
 
 CSV with a header: `Designator,Value,Footprint,X (mm),Y (mm),Rotation,Side`.
-One row per footprint with a designator whose component type is listed in
-the BOM, sorted by designator. A part the BOM lists with no designator has
+A cell a spreadsheet would run as a formula is written as text behind a
+`'`, by the BOM export's rule (`signex_types::csv_cell`, #3250). One row
+per footprint with a designator whose component type is listed in the BOM,
+sorted by designator. A part the BOM lists with no designator has
 no row; the dialog and Messages note how many. X and Y are the footprint origin in the
 frame above, in mm to three decimals; the rotation is counter-clockwise in
 that frame, the turn its pads are flashed with, so a bottom-side part's row

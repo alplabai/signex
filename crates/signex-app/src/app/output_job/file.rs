@@ -103,7 +103,9 @@ pub(crate) fn edit_output_job<T>(
 }
 
 /// Add `record` to the history of the job file at `path` under `lock`,
-/// keeping the rest of the file, comments too, as it is on disk.
+/// keeping the rest of the file, comments too, as it is on disk. A file
+/// whose newest record is `record` already (a Save of the open draft that
+/// carries it landed first) is written back as it is (`with_run_record`).
 pub(crate) fn append_run_record(
     lock: &JobFileLock,
     path: &Path,

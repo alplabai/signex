@@ -150,6 +150,32 @@ impl PreviewRasterJob {
     }
 }
 
+/// The rich notes `pages` print as their source (#3275).
+fn unfinished_notes_on(pages: &[(usize, signex_output::PreviewPage)]) -> usize {
+    pages.iter().map(|(_, page)| page.unfinished_notes).sum()
+}
+
+/// Say in Messages that `count` rich notes on the pages of layout
+/// `generation` just drawn show as their source: once per layout, so pages
+/// drawn later for it say nothing more, and a new layout says it again
+/// (#3275). The count is what the drawn pages hold so far.
+fn warn_unfinished_notes(
+    preview: &mut crate::app::state::PreviewState,
+    i18n: &signex_i18n::I18n,
+    generation: u64,
+    count: usize,
+) {
+    if count == 0 || preview.unfinished_notes_said == Some(generation) {
+        return;
+    }
+    preview.unfinished_notes_said = Some(generation);
+    let warning = i18n.message_plain(
+        signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED,
+        &[("count", signex_i18n::Arg::from(count))],
+    );
+    crate::diagnostics::log_warning(warning);
+}
+
 fn worker_failure(generation: u64, error: tokio::task::JoinError) -> PrintPreviewMsg {
     if error.is_cancelled() {
         return PrintPreviewMsg::Rasterized {
@@ -223,6 +249,7 @@ impl Signex {
             source.options.pdf.images = Arc::unwrap_or_clone(images);
         }
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
+        let unfinished = unfinished_notes_on(&pages);
         let outcome = preview.apply_raster(generation, outline, pages);
         if outcome == crate::app::state::RasterOutcome::Applied {
             log::info!(
@@ -233,6 +260,7 @@ impl Signex {
             for warning in image_warnings {
                 crate::diagnostics::log_warning(warning);
             }
+            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
         }
         if outcome == crate::app::state::RasterOutcome::Empty {
             // Only a real empty range reaches here; a crashed render is
@@ -256,7 +284,10 @@ impl Signex {
             return;
         };
         let pages = Arc::try_unwrap(pages).unwrap_or_else(|shared| (*shared).clone());
-        if !preview.apply_pages(generation, pages) {
+        let unfinished = unfinished_notes_on(&pages);
+        if preview.apply_pages(generation, pages) {
+            warn_unfinished_notes(preview, &self.ui_state.i18n, generation, unfinished);
+        } else {
             log::debug!("Print preview: dropped a superseded page render");
         }
     }
@@ -386,6 +417,184 @@ mod tests {
             crate::diagnostics::logged_count(reason),
             before,
             "nothing reaches Messages"
+        );
+    }
+
+    /// How many lines applying a one-page layout whose page prints
+    /// `unfinished` notes as their source says on this thread.
+    fn lines_said_by_a_layout(unfinished: usize) -> u64 {
+        let mut app = app_with_preview_at(3);
+        let outline = [signex_output::PreviewPageInfo {
+            page_number: 1,
+            sheet_count: 1,
+            width_px: 1,
+            height_px: 1,
+        }];
+        let page = signex_output::PreviewPage {
+            page_number: 1,
+            sheet_count: 1,
+            width_px: 1,
+            height_px: 1,
+            rgba: vec![0, 0, 0, 255],
+            unfinished_notes: unfinished,
+        };
+        let before = crate::diagnostics::said_on_this_thread();
+        let _task =
+            app.handle_print_preview_rasterized(3, &outline, Arc::new(vec![(0, page)]), None, &[]);
+        crate::diagnostics::said_on_this_thread() - before
+    }
+
+    /// How many Messages lines hold `words`, Fluent's isolation marks taken
+    /// out and whitespace folded as Messages folds it. Each test below uses
+    /// its own count, so its words are its own.
+    fn lines_saying(words: &str) -> usize {
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        let words = words.as_str();
+        let _ = crate::diagnostics::logged_count("");
+        crate::diagnostics::recent_entries()
+            .iter()
+            .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+            .filter(|message| message.contains(words))
+            .count()
+    }
+
+    /// The Print Preview line for `count` unfinished notes, in `app`'s
+    /// language, as Messages shows it.
+    fn preview_line(app: &crate::app::Signex, count: usize) -> String {
+        app.ui_state.i18n.message_plain(
+            signex_i18n::ids::OVERLAY_RICH_NOTE_PREVIEW_UNFINISHED,
+            &[("count", signex_i18n::Arg::from(count))],
+        )
+    }
+
+    /// #3275: a preview page that prints a stopped or busy rich note as its
+    /// source says so once in Messages, in the preview's own words.
+    #[test]
+    fn a_layout_printing_an_unfinished_note_warns_once() {
+        let words = preview_line(&app_with_preview_at(0), 2);
+        let words = words.as_str();
+        assert_eq!(
+            words,
+            "Print Preview: 2 rich text notes are shown as their source because they did not \
+             finish compiling",
+            "the en-US wording"
+        );
+        let before = lines_saying(words);
+        let quiet = lines_said_by_a_layout(0);
+        assert_eq!(
+            lines_said_by_a_layout(2),
+            quiet + 1,
+            "one warning for the unfinished notes"
+        );
+        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+    }
+
+    fn one_page_info() -> signex_output::PreviewPageInfo {
+        signex_output::PreviewPageInfo {
+            page_number: 1,
+            sheet_count: 2,
+            width_px: 1,
+            height_px: 1,
+        }
+    }
+
+    fn drawn_page(unfinished: usize) -> signex_output::PreviewPage {
+        signex_output::PreviewPage {
+            page_number: 1,
+            sheet_count: 2,
+            width_px: 1,
+            height_px: 1,
+            rgba: vec![0, 0, 0, 255],
+            unfinished_notes: unfinished,
+        }
+    }
+
+    /// Begin the layout `generation` of `app`'s preview with a source, as
+    /// opening the preview or changing its options does, so pages drawn
+    /// later for it are applied.
+    fn begin_layout(app: &mut crate::app::Signex, generation: u64) {
+        let preview = app.document_view.preview.as_mut().expect("a preview");
+        preview.begin_raster(generation);
+        let ctx = signex_output::ExportContext {
+            sheets: Vec::new(),
+            metadata: Default::default(),
+            netlist: None,
+            netlist_sheets: Vec::new(),
+            netlist_placements: Vec::new(),
+            current_sheet: None,
+        };
+        preview.raster_source = Some(crate::app::state::RasterSource::new(
+            generation,
+            Arc::new(ctx),
+            signex_output::PreviewOptions::default(),
+        ));
+    }
+
+    /// Lay out two pages for `generation`, drawing the first with
+    /// `first` unfinished notes, then draw the second with `second`; the
+    /// lines this thread said.
+    fn lines_said_by_two_pages(
+        app: &mut crate::app::Signex,
+        generation: u64,
+        first: usize,
+        second: usize,
+    ) -> u64 {
+        begin_layout(app, generation);
+        let outline = [one_page_info(), one_page_info()];
+        let before = crate::diagnostics::said_on_this_thread();
+        let first_page = Arc::new(vec![(0, drawn_page(first))]);
+        let _task =
+            app.handle_print_preview_rasterized(generation, &outline, first_page, None, &[]);
+        let second_page = Arc::new(vec![(1, drawn_page(second))]);
+        app.handle_print_preview_pages_rasterized(generation, second_page);
+        crate::diagnostics::said_on_this_thread() - before
+    }
+
+    /// #3275: lazily drawn pages do not each warn. Two drawn pages with
+    /// unfinished notes say it once per layout, with the count known when
+    /// it is said; a new layout says it again.
+    #[test]
+    fn two_drawn_pages_with_unfinished_notes_warn_once_per_layout() {
+        let mut app = app_with_preview_at(1);
+        let words = preview_line(&app, 1);
+        let words = words.as_str();
+        let before = lines_saying(words);
+        let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
+        assert_eq!(
+            lines_said_by_two_pages(&mut app, 2, 1, 1),
+            quiet + 1,
+            "one warning for both pages"
+        );
+        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+        assert_eq!(
+            lines_said_by_two_pages(&mut app, 3, 1, 1),
+            quiet + 1,
+            "a new layout warns again"
+        );
+    }
+
+    /// #3275: a page drawn on demand is the first to print an unfinished
+    /// note: the page path says it, once.
+    #[test]
+    fn a_page_drawn_later_warns_when_the_layout_did_not() {
+        let mut app = app_with_preview_at(1);
+        let words = preview_line(&app, 3);
+        let words = words.as_str();
+        let before = lines_saying(words);
+        let quiet = lines_said_by_two_pages(&mut app, 1, 0, 0);
+        assert_eq!(
+            lines_said_by_two_pages(&mut app, 2, 0, 3),
+            quiet + 1,
+            "the page drawn later warns"
+        );
+        assert_eq!(lines_saying(words), before + 1, "the preview's own words");
+        let more = Arc::new(vec![(1, drawn_page(3))]);
+        let said = crate::diagnostics::said_on_this_thread();
+        app.handle_print_preview_pages_rasterized(2, more);
+        assert_eq!(
+            crate::diagnostics::said_on_this_thread(),
+            said,
+            "said once per layout"
         );
     }
 }

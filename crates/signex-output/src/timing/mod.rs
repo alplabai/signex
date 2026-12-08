@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 pub use drawn::{
     CAPTION_BAND_EM, FRAME_LINE_EM, TimingDrawError, TimingDrawing, TimingLaneBand, draw_timing,
-    lane_bands, timing_size_mm, timing_unit_mm,
+    lane_bands, timing_frame_mm, timing_frame_or_stored, timing_size_mm, timing_unit_mm,
 };
 pub use placement::TimingPlacement;
 pub use theme::{Rgba, TimingPalette, mix, opaque, timing_theme};

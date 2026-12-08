@@ -223,6 +223,7 @@ field owed_work project_folder_renames
 field owed_work project_writes
 field owed_work moved_project_dirs
 field owed_work image_copies
+field owed_work save_as_landed_copies
 field owed_work branch_switch
 field owed_work projects_behind_disk
 field owed_work save_all_probes

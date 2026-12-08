@@ -410,6 +410,8 @@ impl Signex {
                 let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
                 (waiting, CommandOutcome::Disabled { reason })
             }
+            // The document a link opened does not need its project.
+            ChecklistMsg::LinkOpenLanded(landed) => return self.checklist_link_landed(*landed),
             ChecklistMsg::TemplatePicked(_)
             | ChecklistMsg::StartPressed
             | ChecklistMsg::AddPressed

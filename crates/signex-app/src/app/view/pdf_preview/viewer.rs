@@ -406,6 +406,7 @@ mod tests {
             width_px,
             height_px,
             rgba,
+            unfinished_notes: 0,
         };
         preview.begin_raster(1);
         let outcome = preview.apply_raster(1, &[info], vec![(0, page)]);
