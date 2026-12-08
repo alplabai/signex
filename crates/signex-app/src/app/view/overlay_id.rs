@@ -694,7 +694,7 @@ impl Signex {
             }
             OverlayId::LayoutRowMenu => layers.extend(scoped_to_window(
                 self.layout_row_menu_overlay(window_id),
-                self.overlay_owner(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
             )),
             OverlayId::LayerTabContextMenu => layers.extend(self.layer_tab_menu_overlay(window_id)),
             OverlayId::GridPicker => layers.extend(self.grid_picker_overlay(window_id)),

@@ -1611,8 +1611,9 @@ Lighting (`cycle_board_3d_lighting`); the palette has them as well. View ▸ Fit
 
 A panel detached into its own window paints the menus opened in it, as an
 undocked document window does (#3693): the Projects menu (a right-click on a
-row or the card, or the + Add New), the Components row menu and the placed
-part's ⋯ menu in Properties. The menu records that window, so only that
+row or the card, or the + Add New), the Components row menu, the row menus of
+the Modules, Net Classes and ERC panels, and the placed part's ⋯ menu in
+Properties. The menu records that window, so only that
 window paints it, at its own pointer; the main window does not. A pick acts on
 the document the panel follows, the main window's (a detached Properties that
 follows an undocked window's paused tool acts on that window's). The menu

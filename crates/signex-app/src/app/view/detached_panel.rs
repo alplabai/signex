@@ -159,16 +159,18 @@ impl Signex {
     }
 
     /// `body` with the menus opened in the detached panel window `window`
-    /// over it: the Projects menu, the Components row menu and the placed
-    /// part's ⋯ menu. Each builder paints only in the window that opened it.
+    /// over it: the Projects menu, the Components row menu, the layout row
+    /// menu and the placed part's ⋯ menu. Each builder paints only in the
+    /// window that opened it.
     pub(super) fn with_detached_panel_menus<'a>(
         &'a self,
         window: iced::window::Id,
         body: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        const MENUS: [OverlayId; 3] = [
+        const MENUS: [OverlayId; 4] = [
             OverlayId::ProjectTreeContextMenu,
             OverlayId::ComponentsRowContextMenu,
+            OverlayId::LayoutRowMenu,
             OverlayId::PartMenu,
         ];
         let mut layers = Vec::new();

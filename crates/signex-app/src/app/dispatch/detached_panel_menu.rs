@@ -18,11 +18,14 @@ enum DetachedPanelMenu {
     ComponentsRow,
     /// The Projects panel's menu: a right-click, or its + (Add New).
     ProjectTree,
+    /// A row menu of the Modules, Net Classes or ERC panel (#3666).
+    LayoutRow,
 }
 
 impl DetachedPanelMenu {
     /// The menu `message` opens, if it opens one.
     fn opened_by(message: &DockMessage) -> Option<Self> {
+        use crate::app::schematic_layout::{LayoutRulesMsg, PanelLayoutMsg};
         use crate::library::LibraryMessage;
         use crate::panels::{PanelMsg, ProjectsMsg};
         use signex_widgets::tree_view::TreeMsg;
@@ -34,6 +37,9 @@ impl DetachedPanelMenu {
                 PanelMsg::Tree(TreeMsg::ContextMenu(_) | TreeMsg::BackgroundContextMenu)
                 | PanelMsg::Projects(ProjectsMsg::AddNewPressed),
             ) => Some(Self::ProjectTree),
+            DockMessage::Panel(PanelMsg::Layout(PanelLayoutMsg::RuleOpened(
+                LayoutRulesMsg::RowMenuOpened(_),
+            ))) => Some(Self::LayoutRow),
             _ => None,
         }
     }
@@ -80,6 +86,11 @@ impl Signex {
                     menu.window = Some(window);
                 }
             }
+            Some(DetachedPanelMenu::LayoutRow) => {
+                if let Some(menu) = self.ui_state.schematic_layout.row_menu.as_mut() {
+                    menu.window = Some(window);
+                }
+            }
             None => {}
         }
         task
@@ -102,6 +113,10 @@ impl Signex {
             return Some(Message::ContextMenu(
                 crate::app::ContextMenuMsg::CloseProjectTree,
             ));
+        }
+        let layout_menu = self.ui_state.schematic_layout.row_menu.as_ref();
+        if layout_menu.is_some_and(|menu| paints(menu.window)) {
+            return self.layout_row_menu_escape();
         }
         self.part_menu_escape_in(window)
     }
