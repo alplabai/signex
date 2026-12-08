@@ -375,7 +375,7 @@ fn operands_for(approved: &Approved) -> Result<CommandArgs, String> {
         .map(|(name, text)| format!("{name}={text}"))
         .collect();
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-    CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.reason().render_en_us())
+    CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.render_en_us())
 }
 
 /// A command whose only effect was a window the task driver dropped, or a
