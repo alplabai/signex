@@ -467,6 +467,10 @@ mod description_tests;
 #[cfg(test)]
 mod document_id_tests;
 #[cfg(test)]
+mod layout_rules_tests;
+#[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
 mod legacy_listing_tests;
 #[cfg(test)]
 mod net_class_tests;
