@@ -90,7 +90,7 @@ impl Signex {
         let answered = match waiting {
             Some(waiting) => {
                 let document = saved.document.clone();
-                self.finish_waiting_command(waiting, &document, |_| outcome)
+                self.finish_completed_command(waiting, &document, |_| outcome)
             }
             None => Task::none(),
         };

@@ -1,6 +1,6 @@
 # signex-batch parity fixtures (#1304, U7)
 
-Nine small projects the batch CLI tests read. They check that the GUI export
+Small projects the batch CLI tests read. They check that the GUI export
 path and the CLI path write byte-identical BOM, netlist and PDF files, and that
 `erc` exits with the right code.
 
@@ -9,7 +9,8 @@ its input copies the folder to a temp dir first; nothing here is ever rewritten.
 
 Each project is self-contained: the parts embed their library bodies in the
 sheet (`[extras.sheet.lib_symbols]`), and the `.snxprj` lists no libraries,
-except `bom_lib`, which declares the one library it holds. The BOM reads the
+except `bom_lib` and `board_models`, which each declare the one library they
+hold. The BOM reads the
 placed symbols (value, footprint, library id, fit state); the library state
 only adds price, lifecycle and library-name columns, which are blank in every
 project but `bom_lib`. No board file.
@@ -42,9 +43,11 @@ no runtime file IO in test code.
 | `erc_waived/` | `erc_waived.snxprj` | `main.snxsch` | The same sheet, the error waived in the project. Exit code 0. |
 | `erc_image/` | `erc_image.snxprj` | `main.snxsch` | One placed image, `assets/images/logo.svg`, whose file is not there (the folder holds no `assets/`). One missing-image Warning (#3641). |
 | `erc_layout/` | `erc_layout.snxprj` | `main.snxsch`, `builtin.snxsch` | The layout rules (#3665), one finding of each kind. `main` draws with the project's frame template `templates/frames/acme_a4.snxsht`, `builtin` with the built-in `iso_a4_landscape`. The project turns every other rule off, so the report holds only these. |
+| `erc_policy/` | `erc_policy.snxprj` | `top.snxsch`, `child.snxsch` | The layout policy rules (#3666), one finding of each kind: the four net drawing policies and the sheet rule's spacing and keepout. Both pages draw with the built-in `iso_a4_landscape`; `top` places `child` once. The project turns every other rule off. |
 | `bom_lib/` | `bom_lib.snxprj` | `main.snxsch` | Parts placed from a library the project declares (`libs/Conformance/Conformance.snxlib`): the BOM's price, lifecycle and library-name columns (#3639). No wires. |
 | `board/` | `board.snxprj` | the `flat` sheet (not copied; the app parity test reads `flat/main.snxsch`) | The flat project with a saved board (#3646): `board.snxpcb` has a 40 x 20 mm outline, nets VIN / GND / OUT matching the sheet, J1, C1, R1, J2 with pads, one track and one via. R1 is a mechanical footprint linked to the sheet's R1, so the board leaves it out of the BOM. `crowded.snxpcb` is the same outline with two tracks of different nets 0.05 mm apart (a DRC clearance error); the parity test puts it in place of `board.snxpcb`. The folder holds the project and the two boards only. |
-| `outjob/` (board jobs) | none (job files only) | none | `board.snxout` (Gerber, NC drill, test points, IPC-2581, ODB++, pick and place, BOM; Validate on with ERC and DRC; group folders, release folder, zip) runs over `board`; `drc_stop.snxout` (Gerber and BOM, `on_errors = "stop"`) runs over `board` with `crowded.snxpcb`, so DRC stops the run. App-versus-CLI parity in `batch_parity/board_jobs.rs`: the app side has the board tab open. |
+| `board_models/` | `board_models.snxprj` | the `flat` sheet (not copied, as for `board/`) | The DRC of a rule that measures part bodies (#3663). `board.snxpcb` is `board/board.snxpcb` with a `lib_ref` column: C1 came from footprint `01940000-0000-7000-8000-000000000b21` (`Tall`) of the library `libs/Bodies/Bodies.snxlib` (id `01940000-0000-7000-8000-000000000b01`), which the project declares (project-local). That footprint embeds (`snxfpt/1.4`, `[[models]]`) a 413-byte STEP of one triangle, (-0.5, -0.4, 0), (0.5, -0.4, 0), (0, 0.4, 6) mm, so C1's model is 6 mm tall. The project stores one DRC rule, `rule tall on component require height <= 5mm then error`, so C1 is one height error (`C1 is 6 mm tall, needs at most 5 mm`); no other part has a library footprint or a stored height. The library holds no table, symbol or other footprint. `outjob/board_models.snxout` runs a Gerber over it with Validate stopping on errors; the app parity test (`batch_parity/board_jobs.rs`) and `signex-io-fs`'s `model_tests.rs` read it. |
+| `outjob/` (board jobs) | none (job files only) | none | `board.snxout` (Gerber, NC drill, test points, IPC-2581, ODB++, pick and place, BOM; Validate on with ERC and DRC; group folders, release folder, zip) runs over `board`; `drc_stop.snxout` (Gerber and BOM, `on_errors = "stop"`) runs over `board` with `crowded.snxpcb`, so DRC stops the run; `board_models.snxout` (Gerber, Validate stopping on errors) runs over `board_models`, so its body rule stops the run. App-versus-CLI parity in `batch_parity/board_jobs.rs`: the app side has the board tab open. |
 | `outjob/` | none (job files only) | none | Export Jobs for `outjob` (#3636), run over the `flat` project (`release.snxout`: PDF, PNG, BOM and netlist, Validate on, group folders, a release folder and a zip) and over `erc_error` (`stop.snxout`: Validate stops the run). The `outjob` parity test and the CI step read them. |
 
 The ERC pair needs two folders because the waiver lives in the `.snxprj`; the
@@ -98,6 +101,25 @@ and 110 x 28 mm block, (10, 10)-(287, 200) and (177, 172)-(287, 200).
 | `builtin` | wire | (5.08, 50.8)-(30.48, 50.8) | outside the border: it starts left of x 10 |
 | `builtin` | wire | (200.66, 165.1)-(200.66, 180.34) | title-block collision: it runs into the block at y 172 |
 
+`erc_policy/` (A4, two pages, `iso_a4_landscape`, so the inner border is
+(10, 10)-(287, 200) mm). `Test:Box` is the pinless box of `erc_layout`;
+`Device:Driver` the one-output part of `erc_error` (body 5.08 mm square, pin
+tip 5.08 mm right of the anchor, left when mirrored); `power:VCC` a power
+port with no body, its pin tip at its anchor. The project's
+`rules.layout` sets `SDA` direct, `LBL` label, `VCC` power and `XS` port, and
+one sheet rule for every sheet (`other`): parts at least 5.08 mm apart and
+the keepout `Legend`, 40 x 20 mm at the inner border's top-left corner, so
+(10, 10)-(50, 30).
+
+| Sheet | Objects | Seeds |
+|---|---|---|
+| `top` | U1 (box) at (30.48, 20.32) | keepout: its body lies in `Legend` |
+| `top` | U10, U11 (boxes) at (60.96, 101.6), (73.66, 101.6) | spacing: the bodies are 2.54 mm apart |
+| `top` | U30, U31 at (50.8, 63.5), (88.9, 63.5), each wired to a local `SDA` label | direct: `SDA` is two wire trees joined by name |
+| `top` | U20, U21 (mirrored) at (50.8, 127), (71.12, 127), one wire between their pins, local `LBL` on it | label: U20 is the first pin of the labelled tree, U21 has no label of its own |
+| `top` | U40, U41 (mirrored) at (50.8, 152.4), (71.12, 152.4), one wire between their pins, a stub up to `VCC` at (55.88, 147.32) | power: U41 reaches the port through U40's wire |
+| `top`, `child` | U50 at (101.6, 152.4) and U60 at (50.8, 63.5), each with a global `XS` on its pin | port: `XS` reaches `child` by its global name; the sheet symbol has no pin |
+
 `bom_lib/main.snxsch` places four parts. `libs/Conformance/` is a copy of the
 format conformance library (`docs/fixtures/library-format/library/`), minus its
 footprints and STEP file: the `.snxlib` and `symbols/conformance-symbols.snxsym`.
@@ -126,7 +148,8 @@ Counts are the project run's `ErcSummary` (`signex_erc::run_project`): findings
 no waiver hid (`unwaived`) and findings a waiver hid (`waived`). Default
 rule set and severities; the fixtures set none (`rules.erc` is absent), but
 `erc_layout`, which turns every rule but the five layout rules off and leaves
-those at their default, Warning.
+those at their default, Warning, and `erc_policy`, which does the same for the
+six layout policy rules.
 
 | Fixture | unwaived error / warning / info | waived error / warning / info | Finding |
 |---|---|---|---|
@@ -137,6 +160,7 @@ those at their default, Warning.
 | `erc_waived` | 0 / 0 / 0 | 1 / 0 / 0 | the same finding, hidden by the net waiver `(builtin::pin_type_conflict, SIG)` in `rules.erc_net_waivers`. |
 | `erc_image` | 0 / 1 / 0 | 0 / 0 / 0 | `builtin::image_file_missing`, Warning, "Image file missing: assets/images/logo.svg. The image keeps its place and draws a placeholder.", at the image's centre (35.4, 30.4) mm. The sheet has nothing else to find. |
 | `erc_layout` | 0 / 7 / 0 | 0 / 0 / 0 | All Warning. `main`: `builtin::part_overlap` "Parts 'U1' and 'U2' overlap" at (63.5, 62.23); `builtin::text_overlap` "Label 'SDA' overlaps the body of 'U3'" at (101.6, 60.96); `builtin::object_outside_border` "Part 'U4' extends outside the sheet border" at (20.32, 101.6); `builtin::title_block_collision` "Part 'U5' overlaps the title block" at (165.1, 165.1); `builtin::unnamed_label` "Net label at (127.000, 127.000) mm has blank text" at (127, 127). `builtin`: `builtin::object_outside_border` "Wire from (5.080, 50.800) to (30.480, 50.800) mm extends outside the sheet border" at (5.08, 50.8); `builtin::title_block_collision` "Wire from (200.660, 165.100) to (200.660, 180.340) mm overlaps the title block" at (200.66, 172.72). |
+| `erc_policy` | 0 / 6 / 0 | 0 / 0 / 0 | All Warning. `top`: `builtin::net_policy_direct` "Net SDA is drawn as 2 separate wire trees on sheet top.snxsch; its policy is Direct" at U31's wire (97.79, 63.5); `builtin::net_policy_label` "Pin U21.1 on net LBL has no LBL label; its policy is Label" at (66.04, 127); `builtin::net_policy_power` "Net VCC reaches U41.1 by a wire, not a power port; its policy is Power" at (66.04, 152.4); `builtin::sheet_min_spacing` "Parts 'U10' and 'U11' are 2.54 mm apart; the sheet rule asks 5.08 mm" at (67.31, 101.6); `builtin::sheet_keepout` "Part 'U1' lies in keepout 'Legend'" at (30.48, 20.32). `child`: `builtin::net_policy_port` "Net XS crosses to sheet child.snxsch without a sheet port; its policy is Port" at U60's `XS` label (55.88, 63.5). |
 
 Exit codes the `erc` subcommand must give (plan U5): 0 clean, 1 unwaived finding
 at or above `--fail-on` (default `error`), 2 usage or unreadable project.
@@ -150,6 +174,7 @@ at or above `--fail-on` (default `error`), 2 usage or unreadable project.
 | `erc_waived` | 0 | 0 |
 | `erc_image` | 0 | 1 |
 | `erc_layout` | 0 | 1 |
+| `erc_policy` | 0 | 1 |
 
 Why a net waiver and not a per-finding waiver (`rules.erc_waivers`): that one
 needs a content fingerprint of the involved objects, which cannot be written by
@@ -299,3 +324,11 @@ from reading the code.
   That `board.snxpcb` passes DRC with no error (so `board.snxout` is not
   stopped at Validate) and that `crowded.snxpcb` fails it are read from the
   rules, not observed; the `board/` run also gives unconnected-net warnings.
+- **`board_models`.** Written by hand (#3663): the board is `board/`'s with a
+  `lib_ref` cell, the library manifest follows `bom_lib`'s, and the footprint
+  follows the conformance library's `R_0805` with a `[[models]]` entry whose
+  `data` is the raw-deflate + base64 of the STEP text (made outside Signex;
+  its SHA-256, size and inflated bytes were checked, but it was not deflated
+  by Signex's own level-6 writer, which the format does not require). That
+  the importer reads the triangle 6 mm tall, and that C1's height is the only
+  DRC error, are read from the code, not observed.

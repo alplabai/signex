@@ -19,8 +19,8 @@ pub(crate) use operands::{
 };
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_confine;
 #[cfg(test)]
-mod tests_tab;
+pub(crate) mod tests_tab;

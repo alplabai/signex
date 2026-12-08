@@ -452,7 +452,7 @@ impl Signex {
                 reason: not_opened(&document),
             },
         };
-        self.finish_waiting_command(waiting, &project, move |_| outcome)
+        self.finish_completed_command(waiting, &project, move |_| outcome)
     }
 
     /// Whether a read of the document at `path` is claimed, under the

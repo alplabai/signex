@@ -72,6 +72,7 @@ fn project(dir: &str, pages: &[(&str, &str)]) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         lib_symbols: Default::default(),
         extensions: Default::default(),
         requirements: Default::default(),

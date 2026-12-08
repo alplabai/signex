@@ -424,3 +424,24 @@ ctx-tree-show-history = Show History
 # Add New to Project row that opens New Schematic with the sheet template
 # cards (mockup row 216).
 ctx-add-schematic-from-template = Schematic from template…
+# schematic-layout-ui
+# #3666, mockup rows m232-m234: the layout rules and modules rows of the
+# menu bar and the canvas menu.
+menu-view-show-sheet-keepouts = Show Sheet Keepouts
+menu-design-schematic-layout-rules = Schematic Layout Rules…
+menu-design-schematic-layout = Schematic Layout Rules
+menu-design-draw-keepout = Draw Keepout
+menu-design-modules = Modules
+menu-design-new-module = New Module from Selection
+ctx-drawing-policy = Drawing Policy
+ctx-policy-use-class = Use net class
+ctx-policy-use-default = Use default
+ctx-edit-drawing-policy = Edit Drawing Policy…
+ctx-module = Module
+# $module is a module's title.
+ctx-module-add-to = Add to { $module }
+ctx-module-remove = Remove from Module
+ctx-module-new = New Module from Selection
+ctx-sheet-rules = Sheet Rules
+ctx-sheet-draw-keepout = Draw Keepout
+ctx-edit-sheet-rules = Edit Sheet Rules…

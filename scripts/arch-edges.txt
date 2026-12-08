@@ -84,6 +84,8 @@ signex-io-fs -> signex-library  # the read-only local library reader of the batc
 signex-io-fs -> signex-types
 signex-library -> signex-3d-model-importer
 signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
+signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills, for the app and the batch (#3663)
+signex-library -> signex-i18n-ids  # the unread-model DRC note as a message id + arguments, rendered by the app and signex-batch (#3663)
 signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library

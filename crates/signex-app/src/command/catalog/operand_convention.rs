@@ -398,6 +398,18 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("lane", OperandKind::Text),
     // #3499: Remove Unused Pad Shapes takes a via's outer rings too.
     ("include_outer", OperandKind::Bool),
+    // #3666: a net drawing policy, the sheets a sheet rule applies to, its
+    // least spacing, a keepout's place and size in mm, and a module's title
+    // and core part.
+    ("policy", OperandKind::Text),
+    ("applies", OperandKind::Text),
+    ("min_spacing", OperandKind::Text),
+    ("x", OperandKind::Text),
+    ("y", OperandKind::Text),
+    ("w", OperandKind::Text),
+    ("h", OperandKind::Text),
+    ("title", OperandKind::Text),
+    ("core", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

@@ -22,7 +22,7 @@ use super::commands::{Ran, edit, edit_in_tab, named_project, refused, required};
 use super::library_file::{read_library_file, save_into_library_file};
 use super::words::problem_refusal;
 use super::{ChecklistMsg, ChecklistNotice, SavedTemplates, message};
-use crate::app::agent::WaitingCommand;
+use crate::app::agent::{OwedWork, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -379,7 +379,8 @@ impl Signex {
                 not_saved(why)
             }
         };
-        self.answer_checklist_wait(project_id, waiting, move |_| outcome)
+        // The library was written on the worker: the answer reports it.
+        self.answer_checklist_wait(project_id, waiting, OwedWork::Done, move |_| outcome)
     }
 
     /// A late `msg` for a project closed meanwhile (#3250): the command
@@ -450,7 +451,7 @@ impl Signex {
         let Some(waiting) = waiting else {
             return Task::none();
         };
-        self.finish_waiting_command(waiting, std::path::Path::new(""), move |_| outcome)
+        self.finish_completed_command(waiting, std::path::Path::new(""), move |_| outcome)
     }
 
     /// The library was read: the tab's list, then what the read was for.
@@ -472,24 +473,32 @@ impl Signex {
                 self.checklist_failed(project_id, ChecklistNotice::LibraryUnreadable(why.clone()));
                 let reason =
                     Translatable::new(ids::CHECKLIST_REFUSAL_LIBRARY_UNREADABLE).arg("reason", why);
-                return self.answer_checklist_wait(project_id, waiting, move |_| {
-                    CommandOutcome::Disabled { reason }
-                });
+                return self.answer_checklist_wait(
+                    project_id,
+                    waiting,
+                    OwedWork::Done,
+                    move |_| CommandOutcome::Disabled { reason },
+                );
             }
         };
         let (name, reset) = match then {
             LibraryUse::Show => return Task::none(),
             LibraryUse::List => {
                 let answer = templates_json(&list);
-                return self.answer_checklist_wait(project_id, waiting, move |_| {
-                    CommandOutcome::Answered(answer)
-                });
+                return self.answer_checklist_wait(
+                    project_id,
+                    waiting,
+                    OwedWork::Done,
+                    move |_| CommandOutcome::Answered(answer),
+                );
             }
             LibraryUse::Start(name) => (name, false),
             LibraryUse::Reset(name) => (name, true),
         };
         let found = list.into_iter().find(|template| template.name == name);
-        self.answer_checklist_wait(project_id, waiting, move |app| {
+        // Starting or resetting from the template changes the checklist now.
+        let owed = OwedWork::NotStarted;
+        self.answer_checklist_wait(project_id, waiting, owed, move |app| {
             let Some(template) = found else {
                 let problem = ChecklistProblem::UnknownSavedTemplate(name);
                 let reason = problem_refusal(&problem);
@@ -558,11 +567,13 @@ impl Signex {
     }
 
     /// Run `run` for the command `waiting` stands for and answer it; from the
-    /// tab (no command waits) just run it.
+    /// tab (no command waits) just run it. `owed` says whether `run` still
+    /// makes the change, so the mode is met again first (#3684).
     pub(super) fn answer_checklist_wait(
         &mut self,
         project_id: ProjectId,
         waiting: Option<WaitingCommand>,
+        owed: OwedWork,
         run: impl FnOnce(&mut Self) -> CommandOutcome,
     ) -> Task<Message> {
         match waiting {
@@ -572,7 +583,7 @@ impl Signex {
                     .project_by_id(project_id)
                     .map(|project| project.path.clone())
                     .unwrap_or_default();
-                self.finish_waiting_command(waiting, &target, run)
+                self.finish_owed_command(waiting, &target, owed, run)
             }
             None => {
                 let _ = run(self);

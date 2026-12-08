@@ -65,6 +65,12 @@ impl RuleKind {
             RuleKind::ObjectOutsideBorder => "object_outside_border",
             RuleKind::TitleBlockCollision => "title_block_collision",
             RuleKind::UnnamedLabel => "unnamed_label",
+            RuleKind::NetPolicyDirect => "net_policy_direct",
+            RuleKind::NetPolicyLabel => "net_policy_label",
+            RuleKind::NetPolicyPower => "net_policy_power",
+            RuleKind::NetPolicyPort => "net_policy_port",
+            RuleKind::SheetMinSpacing => "sheet_min_spacing",
+            RuleKind::SheetKeepout => "sheet_keepout",
         }
     }
 
@@ -174,9 +180,10 @@ pub fn resolve(rules: &ErcRules) -> ResolvedRules {
 }
 
 /// The config an ERC run over `data` uses: the pin matrix `pin_matrix` (the
-/// project's resolved overrides, or the machine's when it stores none) and
-/// the harness definitions its design saves. Run ERC and `signex-batch erc`
-/// both build it here. `None` is no project: no harness definitions.
+/// project's resolved overrides, or the machine's when it stores none), the
+/// harness definitions its design saves, and its layout rules and net
+/// classes (#3666). Run ERC, `check_erc` and `signex-batch erc` all build it
+/// here. `None` is no project: none of these.
 pub fn config_for(
     data: Option<&ProjectData>,
     pin_matrix: &HashMap<(u8, u8), Severity>,
@@ -184,7 +191,13 @@ pub fn config_for(
     let harness = data
         .map(|d| d.schematic_design.harness_definitions.as_slice())
         .unwrap_or_default();
-    ErcConfig::with_pin_matrix_overrides(pin_matrix).with_harness_definitions(harness)
+    let layout = data
+        .and_then(|d| d.rules.as_ref())
+        .and_then(|rules| rules.layout.clone());
+    let classes = data.map(|d| d.net_classes.as_slice()).unwrap_or_default();
+    ErcConfig::with_pin_matrix_overrides(pin_matrix)
+        .with_harness_definitions(harness)
+        .with_layout_rules(layout, classes)
 }
 
 /// How many built-in rules run at each severity under `overrides` (a rule

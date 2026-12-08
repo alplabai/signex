@@ -18,9 +18,10 @@ use super::handler::Verdict;
 use super::journal::AccessEntry;
 use super::reply::Status;
 use super::{AgentMsg, Origin};
-use crate::app::command::{CommandRequest, OperandValue};
+use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
 use crate::app::{Message, Signex};
 use crate::command::catalog::metadata_for;
+use crate::keymap::AppCommandId;
 use crate::keymap::capability::capability_of;
 use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict, verdict};
 
@@ -179,9 +180,22 @@ fn refusal(reason: Translatable) -> Verdict {
     (Status::Refused, Some(reason.render_en_us()), None)
 }
 
+/// Why a mode refuses `command` (Plan, or a stricter one the client asked).
+fn plan_mode_refusal(command: &str) -> Translatable {
+    Translatable::new(ids::COMMAND_NEEDS_AGENT_PLAN_MODE).arg("command", command)
+}
+
+/// What the mode says about a request that is not a read.
+struct ModeCheck {
+    class: PermissionClass,
+    verdict: PermissionVerdict,
+    /// The named document's name and its project's file.
+    named: Option<(String, Option<PathBuf>)>,
+}
+
 impl Signex {
     /// The connection the request running now comes from.
-    fn agent_peer(&self) -> AgentPeer {
+    pub(super) fn agent_peer(&self) -> AgentPeer {
         match &self.agent.origin {
             Origin::Agent { pid, client } => (*pid, client.clone()),
             Origin::Person => (None, None),
@@ -190,15 +204,53 @@ impl Signex {
 
     /// The `document` a request names: its name and its project's file. A
     /// document with no file of its own (a component row) still resolves.
-    fn agent_named_document(
-        &mut self,
-        request: &CommandRequest,
-    ) -> Option<(String, Option<PathBuf>)> {
-        let Some(OperandValue::Document(target)) = request.args.operand("document") else {
+    fn agent_named_document(&mut self, args: &CommandArgs) -> Option<(String, Option<PathBuf>)> {
+        let Some(OperandValue::Document(target)) = args.operand("document") else {
             return None;
         };
         let entry = self.resolve_document_target(target).ok()?;
         Some((entry.name, entry.project.map(|p| p.path)))
+    }
+
+    /// What the mode `peer` meets on the project `args` names says about
+    /// `command`; `None` for a read, which always runs. `asked` is the mode
+    /// the client sent for itself.
+    fn mode_check(
+        &mut self,
+        peer: &AgentPeer,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        asked: Option<AgentPermissionMode>,
+    ) -> Option<ModeCheck> {
+        let class = capability_of(metadata_for(command)?).permission_class();
+        if class == PermissionClass::Read {
+            return None;
+        }
+        let named = self.agent_named_document(args);
+        let project = named.as_ref().and_then(|(_, project)| project.as_deref());
+        let mode = self.agent.permission.mode_for(peer, project, asked);
+        Some(ModeCheck {
+            class,
+            verdict: verdict(mode, class),
+            named,
+        })
+    }
+
+    /// Owed work of `peer` meets the mode again before it runs (#3684;
+    /// ADR-0006, "Owed non-Person work passes admission again"): the reason a
+    /// new request gets when the mode now refuses it. A mode that now asks
+    /// lets it run: the person's Allow answered this very request, or the
+    /// mode let it in. The client's own `mode` was met on arrival and can only
+    /// have refused then, so it is not needed here.
+    pub(super) fn owed_mode_refusal(
+        &mut self,
+        peer: &AgentPeer,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Option<String> {
+        let check = self.mode_check(peer, command, args, None)?;
+        (check.verdict == PermissionVerdict::Refuse)
+            .then(|| plan_mode_refusal(command.as_str()).render_en_us())
     }
 
     /// The permission mode's gate (#2274), after the allowlist and the
@@ -210,26 +262,16 @@ impl Signex {
         request: &CommandRequest,
         asked: Option<AgentPermissionMode>,
     ) -> Option<(Verdict, Task<Message>)> {
-        let class = capability_of(metadata_for(&request.command)?).permission_class();
-        if class == PermissionClass::Read {
-            return None;
-        }
         let peer = self.agent_peer();
-        let named = self.agent_named_document(request);
-        let project = named.as_ref().and_then(|(_, project)| project.clone());
-        let mode = self
-            .agent
-            .permission
-            .mode_for(&peer, project.as_deref(), asked);
+        let ModeCheck {
+            class,
+            verdict,
+            named,
+        } = self.mode_check(&peer, &request.command, &request.args, asked)?;
         let command = request.command.as_str();
-        match verdict(mode, class) {
+        match verdict {
             PermissionVerdict::Allow => None,
-            PermissionVerdict::Refuse => Some((
-                refusal(
-                    Translatable::new(ids::COMMAND_NEEDS_AGENT_PLAN_MODE).arg("command", command),
-                ),
-                Task::none(),
-            )),
+            PermissionVerdict::Refuse => Some((refusal(plan_mode_refusal(command)), Task::none())),
             PermissionVerdict::Ask
                 if self
                     .agent

@@ -324,6 +324,7 @@ fn group_heading(group: RuleGroup) -> MessageId {
         RuleGroup::Buses => ids::DIALOG_RULES_GROUP_BUSES,
         RuleGroup::Hierarchy => ids::DIALOG_RULES_GROUP_HIERARCHY,
         RuleGroup::Parts => ids::DIALOG_RULES_GROUP_PARTS,
+        RuleGroup::LayoutPolicy => ids::DIALOG_RULES_GROUP_LAYOUT_POLICY,
     }
 }
 

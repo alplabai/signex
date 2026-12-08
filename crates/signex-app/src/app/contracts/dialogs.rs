@@ -331,6 +331,9 @@ pub enum ErcMsg {
     /// A row of the "Profile" menu was chosen. The menu closes and the row's
     /// action runs as its own message ([`ErcProfileAction::message`]).
     ProfileMenuRowChosen(ErcProfileAction),
+    /// The Layout page, the canvas policy and keepout rows, and View ▸ Show
+    /// Sheet Keepouts (#3666).
+    Layout(crate::app::schematic_layout::LayoutRulesMsg),
 }
 
 /// The rows of the ERC dialog's "Profile" menu (#2413). Each runs the
@@ -763,6 +766,8 @@ pub enum EditMsg {
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),
+    /// The Modules panel and the canvas Module menu (#3666).
+    Modules(crate::app::schematic_layout::ModulesMsg),
     /// A Smart Paste dialog event (mockup row 155).
     SmartPasteDialog(crate::smart_paste::SmartPasteMsg),
 }

@@ -228,6 +228,7 @@ pub(crate) fn panel_kind_key(k: crate::panels::PanelKind) -> &'static str {
         History => "history",
         NetInspector => "net_inspector",
         Unions => "unions",
+        Modules => "modules",
         CompiledDesign => "compiled_design",
         Annotations => "annotations",
         // Its registered `ext.<name>.<local>` key (#2495).
@@ -267,6 +268,7 @@ pub(crate) fn parse_panel_kind(s: &str) -> Option<crate::panels::PanelKind> {
         "history" => History,
         "net_inspector" => NetInspector,
         "unions" => Unions,
+        "modules" => Modules,
         "compiled_design" => CompiledDesign,
         "annotations" => Annotations,
         _ => return None,

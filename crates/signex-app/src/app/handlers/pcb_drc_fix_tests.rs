@@ -17,7 +17,7 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
 const BOARD: &str = "board.snxpcb";
-const GND_TRACK: Uuid = Uuid::from_u128(0x2001);
+pub(crate) const GND_TRACK: Uuid = Uuid::from_u128(0x2001);
 const VCC_TRACK: Uuid = Uuid::from_u128(0x2002);
 
 fn track(id: Uuid, net: u32, y: f64, locked: bool) -> Segment {
@@ -35,7 +35,7 @@ fn track(id: Uuid, net: u32, y: f64, locked: bool) -> Segment {
 }
 
 /// GND and VCC 0.1 mm apart on the Standard setup's 0.15 mm clearance.
-fn board(locked: bool) -> PcbBoard {
+pub(crate) fn board(locked: bool) -> PcbBoard {
     let mut board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();

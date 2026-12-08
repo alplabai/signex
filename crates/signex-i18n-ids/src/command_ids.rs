@@ -1001,5 +1001,18 @@ define_ids! {
         CMD_ATTACH_NOTEBOOK_FILE = "cmd-attach-notebook-file";
         // notebook timing blocks (#3522)
         CMD_NOTEBOOK_TIMING_SVG = "cmd-notebook-timing-svg";
+        // schematic layout rules and modules (#3666)
+        CMD_GET_SCHEMATIC_LAYOUT_RULES = "cmd-get-schematic-layout-rules";
+        CMD_SET_NET_DRAWING_POLICY = "cmd-set-net-drawing-policy";
+        CMD_SET_SHEET_RULE = "cmd-set-sheet-rule";
+        CMD_ADD_SHEET_KEEPOUT = "cmd-add-sheet-keepout";
+        CMD_REMOVE_SHEET_KEEPOUT = "cmd-remove-sheet-keepout";
+        CMD_LIST_MODULES = "cmd-list-modules";
+        CMD_CREATE_MODULE = "cmd-create-module";
+        CMD_RENAME_MODULE = "cmd-rename-module";
+        CMD_SET_MODULE_CORE = "cmd-set-module-core";
+        CMD_ADD_MODULE_MEMBERS = "cmd-add-module-members";
+        CMD_REMOVE_MODULE_MEMBERS = "cmd-remove-module-members";
+        CMD_DELETE_MODULE = "cmd-delete-module";
     }
 }

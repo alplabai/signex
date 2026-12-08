@@ -491,7 +491,11 @@ impl Signex {
         let before = self.change_snapshot();
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
-        let (id, verdict, task) = self.with_origin(origin, |app| app.agent_verdict(&call.input));
+        // The peer as the request named itself, for a re-check of its mode.
+        let (id, verdict, task, peer) = self.with_origin(origin, |app| {
+            let (id, verdict, task) = app.agent_verdict(&call.input);
+            (id, verdict, task, app.agent_peer())
+        });
         let (status, reason, _) = &verdict;
         let (status, reason) = (*status, reason.clone());
         // A request turned away before its command was looked at is an access
@@ -524,6 +528,7 @@ impl Signex {
             let waiting = super::deferred::WaitingReply {
                 id,
                 pid: call.pid,
+                peer,
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,

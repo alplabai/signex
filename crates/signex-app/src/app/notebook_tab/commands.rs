@@ -182,7 +182,7 @@ impl Signex {
                 reason: why.clone(),
             },
         };
-        self.finish_waiting_command(waiting, path, |_| outcome)
+        self.finish_completed_command(waiting, path, |_| outcome)
     }
 }
 

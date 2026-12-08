@@ -35,6 +35,9 @@ pub(crate) struct MenuInputs {
     /// The Notebook badges are shown: their View row shows a check mark
     /// (mockup row 197).
     notebook_badges: bool,
+    /// The sheet keepouts are drawn: their View row shows a check mark
+    /// (#3666).
+    sheet_keepouts: bool,
     /// What Design ▸ Update PCB Document names (#1312).
     pcb_sync: Option<crate::app::update_pcb::PcbSyncLabel>,
     /// What View ▸ Window ▸ Layouts lists (mockup row 166).
@@ -53,6 +56,7 @@ impl PartialEq for MenuInputs {
             && self.open_panels == other.open_panels
             && self.cross_select == other.cross_select
             && self.notebook_badges == other.notebook_badges
+            && self.sheet_keepouts == other.sheet_keepouts
             && self.pcb_sync == other.pcb_sync
             && self.layouts == other.layouts
             && self.extension_rows == other.extension_rows
@@ -85,6 +89,7 @@ impl MenuInputs {
             i18n,
             cross_select: true,
             notebook_badges: true,
+            sheet_keepouts: false,
             pcb_sync: None,
             layouts: Default::default(),
             extension_rows: Vec::new(),
@@ -99,6 +104,15 @@ impl MenuInputs {
 
     pub(crate) fn notebook_badges(&self) -> bool {
         self.notebook_badges
+    }
+
+    pub(crate) fn with_sheet_keepouts(mut self, shown: bool) -> Self {
+        self.sheet_keepouts = shown;
+        self
+    }
+
+    pub(crate) fn sheet_keepouts(&self) -> bool {
+        self.sheet_keepouts
     }
 
     pub(crate) fn with_layouts(mut self, layouts: crate::workspace_layouts::LayoutsMenu) -> Self {

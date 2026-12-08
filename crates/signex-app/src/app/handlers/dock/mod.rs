@@ -121,6 +121,14 @@ impl Signex {
                 let task = self.handle_unions_message(unions_msg.clone());
                 return Task::batch([task, self.finish_update()]);
             }
+            if let crate::panels::PanelMsg::Layout(layout_msg) = panel_msg {
+                use crate::app::schematic_layout::PanelLayoutMsg;
+                let task = match layout_msg.clone() {
+                    PanelLayoutMsg::Modules(msg) => self.handle_modules_message(msg),
+                    PanelLayoutMsg::RuleOpened(msg) => self.handle_layout_rules_message(msg),
+                };
+                return Task::batch([task, self.finish_update()]);
+            }
             if let crate::panels::PanelMsg::Variants(variants_msg) = panel_msg {
                 let task = self.handle_variants_panel_message(variants_msg.clone());
                 return Task::batch([task, self.finish_update()]);

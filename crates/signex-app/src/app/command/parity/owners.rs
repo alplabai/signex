@@ -983,4 +983,15 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "unwaive_drc_violation",
     "update_pcb_from_schematic",
     "waive_drc_violation",
+    // #3666: the project's layout rules and modules.
+    "set_net_drawing_policy",
+    "set_sheet_rule",
+    "add_sheet_keepout",
+    "remove_sheet_keepout",
+    "create_module",
+    "rename_module",
+    "set_module_core",
+    "add_module_members",
+    "remove_module_members",
+    "delete_module",
 ];
