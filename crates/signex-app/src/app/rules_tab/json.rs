@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use signex_drc::{Effective, FlaggedRule, RuleFlag, Source};
 use signex_drc_dsl::table::{RuleRow, scope_text};
 use signex_drc_dsl::{Diagnostic, Level};
+use signex_i18n::RenderTranslatable;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
@@ -33,7 +34,7 @@ fn diagnostic_json(d: &Diagnostic, src: &str) -> Value {
     };
     json!({
         "level": level,
-        "message": d.message,
+        "message": d.message.render_en_us(),
         "line": line,
         "column": column,
     })

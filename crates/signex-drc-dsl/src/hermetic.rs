@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::{Map, Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
 use signex_erc::rule_source::{self, RuleSource};
+use signex_i18n_ids::MessageRenderer;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -58,11 +59,7 @@ pub fn compile_rules(
     rules.severities = signex_drc::resolve_severities_with(profile, project, &written.rules);
     // The text's own messages first, then what the rules lower.
     let lowered = std::mem::take(&mut rules.notes);
-    rules.notes = written
-        .messages
-        .into_iter()
-        .map(signex_drc::notes::english)
-        .collect();
+    rules.notes = written.messages;
     rules.notes.extend(lowered);
     rules.rules_not_applied = written.not_applied;
     rules.texts_not_applied = written.unparsed;
@@ -119,10 +116,15 @@ pub struct HermeticRuleSet {
 /// Where a hermetic run's rules came from, as `check_drc` reports it
 /// (a run that names no profile): the project's stored rules
 /// (`source` `project`, `rule_source` `project`), else the built-in defaults
-/// (`built_in_defaults`, with `NO_PROFILE_NAMED_NOTE`). `unreadable` says
-/// the project holds a rule set this build cannot read (`ProjectData::
+/// (`built_in_defaults`, with the `no_profile_named` note). `unreadable`
+/// says the project holds a rule set this build cannot read (`ProjectData::
 /// has_unreadable_rules`): the report then warns, with the hermetic note.
-pub fn hermetic_rule_set(stored: Option<&ProjectRules>, unreadable: bool) -> HermeticRuleSet {
+/// The notes are rendered with `i18n` (#3689).
+pub fn hermetic_rule_set<R: MessageRenderer + ?Sized>(
+    stored: Option<&ProjectRules>,
+    unreadable: bool,
+    i18n: &R,
+) -> HermeticRuleSet {
     let identity =
         signex_erc::report_facts::rule_set_identity(stored, &HashMap::new(), &HashMap::new());
     // `source`/`sha256` as the app's `drc_rule_set` writes them: with no
@@ -132,7 +134,7 @@ pub fn hermetic_rule_set(stored: Option<&ProjectRules>, unreadable: bool) -> Her
         None => (
             "machine",
             DrcRuleSet::default(),
-            Some(rule_source::NO_PROFILE_NAMED_NOTE),
+            Some(rule_source::no_profile_named().render(i18n)),
         ),
     };
     let mut rule_set = Map::new();
@@ -148,7 +150,7 @@ pub fn hermetic_rule_set(stored: Option<&ProjectRules>, unreadable: bool) -> Her
         rule_set.insert("rule_source_note".into(), note.into());
     }
     let warnings = (unreadable && stored.is_none())
-        .then(rule_source::unreadable_rules_hermetic_note)
+        .then(|| rule_source::unreadable_rules_hermetic().render(i18n))
         .into_iter()
         .collect();
     HermeticRuleSet { rule_set, warnings }

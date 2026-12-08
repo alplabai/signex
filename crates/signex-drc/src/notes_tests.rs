@@ -260,14 +260,16 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
     assert_ne!(pseudo.warnings, english.warnings);
 }
 
-/// Text that is not a DRC note (the rule language's own messages) is kept
-/// as it was written.
+/// Text that is not a DRC note (the app's line about a part's 3D model) is
+/// kept as it was written.
 #[test]
 fn foreign_text_is_kept_verbatim() {
-    let note = notes::english("DRC DSL (profile): line 2, column 34: rule 'z'");
+    let note = notes::english(
+        "DRC: the 3D model of u1.step could not be read (not found); its stored height is used",
+    );
     assert_eq!(note.id(), None);
     assert_eq!(
         note.render_en_us(),
-        "DRC DSL (profile): line 2, column 34: rule 'z'"
+        "DRC: the 3D model of u1.step could not be read (not found); its stored height is used"
     );
 }

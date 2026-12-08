@@ -23,6 +23,7 @@ mod command_operands;
 mod compare_board;
 mod dialog;
 mod dialog_text;
+mod drc_dsl;
 mod drc_notes;
 mod drc_rules;
 mod editors;
@@ -64,6 +65,7 @@ mod render_view;
 mod requirements;
 mod rooms;
 mod route_page;
+mod rule_source;
 mod rules;
 mod sheet_sync;
 mod sketch_bake;
@@ -136,6 +138,7 @@ pub use command_operands::*;
 pub use compare_board::*;
 pub use dialog::*;
 pub use dialog_text::*;
+pub use drc_dsl::*;
 pub use drc_notes::*;
 pub use drc_rules::*;
 pub use editors::*;
@@ -177,6 +180,7 @@ pub use render_view::*;
 pub use requirements::*;
 pub use rooms::*;
 pub use route_page::*;
+pub use rule_source::*;
 pub use rules::*;
 pub use sheet_sync::*;
 pub use sketch_bake::*;
@@ -251,6 +255,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         compare_board::COMPARE_BOARD,
         dialog::DIALOG,
         dialog_text::DIALOG_TEXT,
+        drc_dsl::DRC_DSL,
         drc_notes::DRC_NOTES,
         drc_rules::DRC_RULES,
         editors::EDITORS,
@@ -292,6 +297,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         requirements::REQUIREMENTS,
         rooms::ROOMS,
         route_page::ROUTE_PAGE,
+        rule_source::RULE_SOURCE,
         rules::RULES,
         sheet_sync::SHEET_SYNC,
         sketch_snap::SKETCH_SNAP,

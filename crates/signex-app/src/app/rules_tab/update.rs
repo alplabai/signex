@@ -257,7 +257,7 @@ impl Signex {
             return;
         };
         let result = table::add_rule(&src, &draft)
-            .map_err(|error| error.to_string())
+            .map_err(|error| super::edit_refusal(&error))
             .and_then(|(text, name)| {
                 // A stale entry for the name must not speak for the new rule.
                 let follows = [WrittenRuleEdit::Dropped(&name)];
@@ -307,7 +307,7 @@ impl Signex {
             return false;
         };
         let result = edit(&src)
-            .map_err(|error| error.to_string())
+            .map_err(|error| super::edit_refusal(&error))
             .and_then(|text| self.commit_rules_text(id, text, follows));
         self.note_rules_result(id, result).is_some()
     }
