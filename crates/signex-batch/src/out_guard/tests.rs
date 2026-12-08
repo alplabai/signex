@@ -139,3 +139,26 @@ fn an_absolute_declared_page_is_protected_though_never_read() {
         "/home/u/lib/x.snxsch",
     );
 }
+
+#[test]
+fn a_declared_page_that_climbs_past_the_root_is_protected_as_the_os_resolves_it() {
+    assert_refused_page_is_protected("../../../x.snxsch", "/x.snxsch", "/x.snxsch");
+}
+
+#[test]
+fn a_blank_declared_page_does_not_protect_the_project_folder() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", " "], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+
+    let outcome = run(&command("erc p/p.snxprj --out p"), &files);
+
+    let said = outcome.stderr.join("\n");
+    assert!(!said.contains("is a sheet of the project"), "{said}");
+}

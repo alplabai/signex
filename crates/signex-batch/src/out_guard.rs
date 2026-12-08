@@ -11,7 +11,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use signex_types::lexical_path::lexically_normalize;
+use signex_net::assemble::DeclaredPageRefusalKind;
+use signex_types::lexical_path::{lexically_normalize, normalize_clamped};
 use signex_types::path_key::{CaseFold, fold_key};
 
 use crate::files::ProjectFiles;
@@ -56,11 +57,14 @@ pub(crate) fn refuse_overwrite(
         .map(|path| key(path))
         .chain(
             // A refused page is never read, but the app still opens it as a
-            // sheet: its lexical target is protected all the same.
+            // sheet: its lexical target is protected all the same. A blank
+            // entry names no file; a climb past the root is clamped as the
+            // OS resolves it, so it matches the same file typed absolutely.
             loaded
                 .refused_pages
                 .iter()
-                .map(|refused| key(&loaded.dir.join(&refused.entry))),
+                .filter(|refused| refused.kind != DeclaredPageRefusalKind::Blank)
+                .map(|refused| key(&normalize_clamped(&loaded.dir.join(&refused.entry)))),
         )
         .collect();
     sheets
