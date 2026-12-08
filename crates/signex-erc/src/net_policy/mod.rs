@@ -21,6 +21,7 @@ use signex_net::{NetMemberKind, NetMembers, ProjectGraph, SheetKey};
 use signex_types::net::NetId;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::project::{ChannelNaming, NetPolicies, NetPolicy};
+use signex_types::schematic::net_label_name;
 use uuid::Uuid;
 
 use crate::context::no_erc_directive_at;
@@ -84,7 +85,8 @@ fn sets_a_policy(policies: &NetPolicies) -> bool {
 }
 
 /// The net's exported name, then every other name its members give it,
-/// sorted. The first is the name a finding says.
+/// sorted. The first is the name a finding says. A blank member text names
+/// nothing (`net_label_name`, #3676); a name is looked up trimmed.
 fn names_of(net: &NetMembers) -> Vec<&str> {
     let mut others: BTreeSet<&str> = (net.members.iter())
         .filter(|m| {
@@ -93,8 +95,7 @@ fn names_of(net: &NetMembers) -> Vec<&str> {
                 NetMemberKind::Label(_) | NetMemberKind::PowerPort | NetMemberKind::SheetPin { .. }
             )
         })
-        .map(|m| m.text.trim())
-        .filter(|t| !t.is_empty())
+        .filter_map(|m| net_label_name(&m.text).map(str::trim))
         .collect();
     let exported = net.name.trim();
     others.remove(exported);
