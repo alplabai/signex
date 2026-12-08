@@ -7,7 +7,9 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_drc::{LimitKind, WrittenRuleEdit};
 use signex_drc_dsl::table::{self, RuleDraft, RuleField, RuleKind};
+use signex_i18n::RenderTranslatable;
 
+use super::edit_refusal;
 use super::json::{effective_json, flag_json, row_json};
 use super::source::{field_follow, rule_name};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
@@ -86,11 +88,11 @@ pub(crate) fn rules_add(app: &mut Signex, args: &CommandArgs) -> Ran {
         if let Some(value) = text(args, name)
             && let Err(error) = draft.set(field, value)
         {
-            return refused(error.to_string());
+            return refused(edit_refusal(&error));
         }
     }
     if let Err(error) = draft.set_values(text(args, "values").unwrap_or_default()) {
-        return refused(error.to_string());
+        return refused(edit_refusal(&error));
     }
     match table::add_rule(&src, &draft) {
         Ok((edited, name)) => {
@@ -98,7 +100,7 @@ pub(crate) fn rules_add(app: &mut Signex, args: &CommandArgs) -> Ran {
             // A stale entry for the name must not speak for the new rule.
             commit(app, id, edited, &[WrittenRuleEdit::Dropped(&name)], value)
         }
-        Err(error) => refused(error.to_string()),
+        Err(error) => refused(edit_refusal(&error)),
     }
 }
 
@@ -118,7 +120,7 @@ pub(crate) fn rules_set(app: &mut Signex, args: &CommandArgs) -> Ran {
     let value = text(args, "value").unwrap_or_default();
     let edited = match table::set_field(&src, rule, field, value) {
         Ok(edited) => edited,
-        Err(error) => return refused(error.to_string()),
+        Err(error) => return refused(edit_refusal(&error)),
     };
     let follows: Vec<_> = field_follow(rule, field, value).into_iter().collect();
     if let Err(reason) = app.commit_rules_text(id, edited.clone(), &follows) {
@@ -148,7 +150,7 @@ pub(crate) fn rules_remove(app: &mut Signex, args: &CommandArgs) -> Ran {
             let follows = [WrittenRuleEdit::Dropped(rule_name(rule))];
             commit(app, id, edited, &follows, json!({ "removed": rule }))
         }
-        Err(error) => refused(error.to_string()),
+        Err(error) => refused(edit_refusal(&error)),
     }
 }
 
@@ -171,7 +173,7 @@ pub(crate) fn rules_enable(app: &mut Signex, args: &CommandArgs) -> Ran {
             let value = json!({ "id": rule, "enabled": on });
             commit(app, id, edited, &follows, value)
         }
-        Err(error) => refused(error.to_string()),
+        Err(error) => refused(edit_refusal(&error)),
     }
 }
 
@@ -200,7 +202,9 @@ impl Signex {
             .filter(|r| enabled.is_none_or(|on| r.enabled == on))
             .map(|r| row_json(r, src, layer))
             .collect();
-        let syntax: Vec<String> = rows.syntax.iter().map(|d| d.render(src)).collect();
+        let syntax: Vec<String> = (rows.syntax.iter())
+            .map(|d| d.render(src).render_en_us())
+            .collect();
         let origin = self
             .rules_text_of(project)
             .map(|(_, origin)| origin.as_str());

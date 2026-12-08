@@ -11,7 +11,7 @@ use signex_drc_dsl::table::catalog::Domain;
 use signex_drc_dsl::table::{self, RuleTable};
 use uuid::Uuid;
 
-use crate::app::rules_tab::RulesOrigin;
+use crate::app::rules_tab::{RulesOrigin, edit_refusal};
 use crate::app::state::pcb_query::BoardNetHighlight;
 use crate::app::{Message, Signex, TabKind};
 
@@ -114,7 +114,7 @@ impl Signex {
         if origin != RulesOrigin::Project {
             return Err(format!("the project stores no rule {rule}"));
         }
-        let edited = table::remove_rule(&text, rule).map_err(|e| e.to_string())?;
+        let edited = table::remove_rule(&text, rule).map_err(|e| edit_refusal(&e))?;
         self.commit_rules_text(project, edited, &[WrittenRuleEdit::Dropped(rule)])
     }
 }

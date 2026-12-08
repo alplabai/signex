@@ -62,6 +62,7 @@ signex-drc -> signex-types
 signex-drc-dsl -> pcb-geom
 signex-drc-dsl -> signex-drc
 signex-drc-dsl -> signex-erc  # the hermetic DRC runner's rule_source tokens and notes (#3646)
+signex-drc-dsl -> signex-i18n-ids  # compile messages as message ids + arguments, rendered by callers (#3681)
 signex-drc-dsl -> signex-net
 signex-drc-dsl -> signex-types
 signex-engine -> pcb-geom
@@ -69,6 +70,7 @@ signex-engine -> signex-drc
 signex-engine -> signex-history
 signex-engine -> signex-net
 signex-engine -> signex-types
+signex-erc -> signex-i18n-ids  # rule-source notes as message ids + arguments, rendered by callers (#3689)
 signex-erc -> signex-net
 signex-erc -> signex-types
 signex-erc -> signex-wavedrom  # timing lane rules read lane names and bands (#3522)
