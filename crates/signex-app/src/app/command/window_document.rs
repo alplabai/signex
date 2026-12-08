@@ -314,6 +314,20 @@ impl Signex {
         owner == self.overlay_owner(window)
     }
 
+    /// The window whose document a pick from an overlay `owner` opened acts
+    /// on: a detached panel's is the document the panel follows (`None`, the
+    /// main window's, unless Properties follows an undocked pause); any
+    /// other owner is its own (#3693).
+    pub(crate) fn overlay_document(
+        &self,
+        owner: Option<iced::window::Id>,
+    ) -> Option<iced::window::Id> {
+        match owner.and_then(|w| self.ui_state.windows.get(&w)) {
+            Some(WindowKind::DetachedPanel(kind)) => self.detached_properties_owner(*kind),
+            _ => owner,
+        }
+    }
+
     /// [`Self::run_in_window`] for a command that reads the active tab and
     /// path (Save, Save As, Print): the one retarget-and-restore rule, with
     /// its unwind guard, then the panels and History show the main window's
