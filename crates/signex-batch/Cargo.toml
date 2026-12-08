@@ -20,6 +20,12 @@ path = "src/main.rs"
 # The BOM's price and lifecycle ages are read against the run's clock
 # (`SOURCE_DATE_EPOCH` pins it).
 chrono.workspace = true
+# Validate's DRC: the run's `BodyModels` and the check report
+# (`findings::check_report`) the app's Validate reads.
+signex-drc.workspace = true
+# The DRC run the app and the batch share (`hermetic`): rule layers, compiled
+# rules, the run and the body rules a run without 3D models refuses.
+signex-drc-dsl.workspace = true
 signex-erc.workspace = true
 signex-erc-dsl.workspace = true
 # Renders the app's message keys in en-US (as signex-cli does), so the notes the

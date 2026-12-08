@@ -1,0 +1,155 @@
+//! The DRC run both the app and a headless caller (`signex-batch`'s
+//! Validate) make (#3646, #3633, ADR-0006 N11): which rule layers a board is
+//! checked with, the rule text compiled, the run itself and where the rules
+//! came from. Pure: no file is read here. A caller builds the parts' 3D
+//! bodies (the app reads its libraries; a headless run passes none) and
+//! hands them in.
+//!
+//! A hermetic run uses the project's stored rules, else the built-in
+//! defaults, never this machine's preferences; its `rule_set` and notes are
+//! the ones `signex-cli`'s `check_drc` reports (`signex_erc::rule_source`).
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde_json::{Map, Value, json};
+use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
+use signex_erc::rule_source::{self, RuleSource};
+use signex_types::net_class::NetClass;
+use signex_types::pcb::PcbBoard;
+use signex_types::project::{DrcRuleSet, ProjectRules};
+
+/// A run's result: the report and the net names its rows show.
+pub type RunResult = Result<(DrcReport, BTreeMap<u32, String>), String>;
+
+/// The rule layers, owned, for a background run.
+pub struct Layers {
+    pub profile: Option<DrcRuleSet>,
+    pub project: Option<DrcRuleSet>,
+}
+
+/// The `(profile, project)` rule layers a DRC run reads, severities and
+/// rule text alike, as ERC picks its rules: a project that stores a rule
+/// set uses its `rules.drc` alone, so it checks the same on every machine;
+/// otherwise the `machine` layer (the app's `User Default` profile; a
+/// hermetic run passes the built-in defaults).
+pub fn drc_layers<'a>(
+    project: Option<&'a ProjectRules>,
+    machine: &'a DrcRuleSet,
+) -> (Option<&'a DrcRuleSet>, Option<&'a DrcRuleSet>) {
+    match project {
+        Some(rules) => (None, Some(&rules.drc)),
+        None => (Some(machine), None),
+    }
+}
+
+/// The rules a check of `board` applies, the rule text compiled: shared
+/// by the check and Interactive Routing (#2389), so a route keeps exactly
+/// the clearances the check asks.
+pub fn compile_rules(
+    board: &PcbBoard,
+    classes: &[NetClass],
+    layers: &Layers,
+) -> Result<DrcRules, String> {
+    let (profile, project) = (layers.profile.as_ref(), layers.project.as_ref());
+    let written = crate::compile_layers(profile, project);
+    let mut rules = DrcRules::for_board(board, classes)
+        .map_err(|e| format!("the board's clearance rules are not usable: {e}"))?
+        .with_user_rules(board, classes, written.rules.iter().cloned());
+    rules.severities = signex_drc::resolve_severities_with(profile, project, &written.rules);
+    // The text's own messages first, then what the rules lower.
+    let lowered = std::mem::take(&mut rules.notes);
+    rules.notes = written.messages;
+    rules.notes.extend(lowered);
+    rules.rules_not_applied = written.not_applied;
+    rules.texts_not_applied = written.unparsed;
+    Ok(rules)
+}
+
+/// The run of already compiled `rules`, the parts' 3D bodies from `bodies`.
+pub fn run_compiled(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> RunResult {
+    let report = signex_drc::run_with_bodies(board, rules, bodies);
+    let names = board
+        .nets
+        .iter()
+        .map(|n| (n.number, n.name.clone()))
+        .collect();
+    Ok((report, names))
+}
+
+/// The whole check: [`compile_rules`] then [`run_compiled`]. `bodies` are
+/// the models already read; empty, a part's 3D body is its stored height.
+pub fn run_check(
+    board: &PcbBoard,
+    classes: &[NetClass],
+    layers: &Layers,
+    bodies: &BodyModels,
+) -> RunResult {
+    let rules = compile_rules(board, classes, layers)?;
+    run_compiled(board, &rules, bodies)
+}
+
+/// The names of the active rules that measure a part's 3D body, which a
+/// run without the library models cannot do faithfully: those setting a
+/// component height or a 3D clearance limit (the rules
+/// [`DrcRules::measures_bodies`] looks for). Empty when none does.
+pub fn body_rules_in_force(rules: &DrcRules) -> Vec<String> {
+    let measures = |kind| {
+        matches!(
+            kind,
+            LimitKind::MaxComponentHeight | LimitKind::MinBodyClearance
+        )
+    };
+    rules
+        .user_rules()
+        .filter(|rule| rule.limits.iter().any(|l| measures(l.split().0)))
+        .map(|rule| rule.name.clone())
+        .collect()
+}
+
+/// A hermetic run's `rule_set` for the report, and the warnings it adds.
+pub struct HermeticRuleSet {
+    pub rule_set: Map<String, Value>,
+    pub warnings: Vec<String>,
+}
+
+/// Where a hermetic run's rules came from, as `check_drc` reports it
+/// (a run that names no profile): the project's stored rules
+/// (`source` `project`, `rule_source` `project`), else the built-in defaults
+/// (`built_in_defaults`, with `NO_PROFILE_NAMED_NOTE`). `unreadable` says
+/// the project holds a rule set this build cannot read (`ProjectData::
+/// has_unreadable_rules`): the report then warns, with the hermetic note.
+pub fn hermetic_rule_set(stored: Option<&ProjectRules>, unreadable: bool) -> HermeticRuleSet {
+    let identity =
+        signex_erc::report_facts::rule_set_identity(stored, &HashMap::new(), &HashMap::new());
+    // `source`/`sha256` as the app's `drc_rule_set` writes them: with no
+    // stored rules the machine layer, here the built-in defaults.
+    let (source, section, note) = match stored {
+        Some(rules) => ("project", rules.drc.clone(), None),
+        None => (
+            "machine",
+            DrcRuleSet::default(),
+            Some(rule_source::NO_PROFILE_NAMED_NOTE),
+        ),
+    };
+    let mut rule_set = Map::new();
+    rule_set.insert("source".into(), json!(source));
+    rule_set.insert("profile".into(), json!(identity.profile_name));
+    rule_set.insert("sha256".into(), json!(section.sha256_hex()));
+    let token = match stored {
+        Some(_) => RuleSource::Project,
+        None => RuleSource::BuiltInDefaults,
+    };
+    rule_set.insert("rule_source".into(), token.as_str().into());
+    if let Some(note) = note {
+        rule_set.insert("rule_source_note".into(), note.into());
+    }
+    let warnings = (unreadable && stored.is_none())
+        .then(rule_source::unreadable_rules_hermetic_note)
+        .into_iter()
+        .collect();
+    HermeticRuleSet { rule_set, warnings }
+}
+
+#[cfg(test)]
+#[path = "hermetic_tests.rs"]
+mod tests;
