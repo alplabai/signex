@@ -7,6 +7,8 @@ use iced::advanced::text as advanced_text;
 use iced::alignment;
 use signex_gfx::primitive::text::{GlyphMeshDrawer, TextHAlign, TextRoute, TextVAlign};
 
+use crate::scene_glyph_shader::TextSplit;
+
 /// Which texts of the text bucket one replay draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TextPass {
@@ -159,15 +161,17 @@ pub fn draw_canvas_texts<F>(
 ) where
     F: Fn([f32; 2]) -> Point + Copy,
 {
-    draw_outline_texts(frame, scene, world_to_screen, options);
+    draw_outline_texts(frame, scene, world_to_screen, options, None);
 }
 
-/// [`draw_canvas_texts`], with what it laid out.
+/// [`draw_canvas_texts`], with what it laid out; only the texts
+/// [`outline_layer_draws`] with `split`.
 pub(crate) fn draw_outline_texts<F>(
     frame: &mut canvas::Frame,
     scene: &Scene,
     world_to_screen: F,
     options: SceneDrawOptions,
+    split: Option<&TextSplit>,
 ) -> TextPassCounts
 where
     F: Fn([f32; 2]) -> Point + Copy,
@@ -177,7 +181,9 @@ where
     let cpu_texts = scene
         .texts
         .iter()
-        .filter(|text| cpu_draws_beside_gpu(text, options));
+        .enumerate()
+        .filter(|(index, text)| outline_layer_draws(*index, text, options, split))
+        .map(|(_, text)| text);
     draw_text_items(frame, cpu_texts, world_to_screen, options)
 }
 
@@ -265,6 +271,21 @@ pub(crate) fn canvas_draws_text(
     glyph_meshes: GlyphMeshDrawer,
 ) -> bool {
     text_route(text, options).canvas_draws(glyph_meshes)
+}
+
+/// Whether a layer of outline texts draws `text`, the scene's `index`th: by
+/// `split` where the glyph meshes of #3590 are mounted under it, else whenever
+/// the atlas does not ([`cpu_draws_beside_gpu`]).
+pub(crate) fn outline_layer_draws(
+    index: usize,
+    text: &TextItem,
+    options: SceneDrawOptions,
+    split: Option<&TextSplit>,
+) -> bool {
+    match split {
+        Some(split) => split.canvas_draws(index),
+        None => cpu_draws_beside_gpu(text, options),
+    }
 }
 
 /// `text` as iced lays it out at an em of `size_px`, anchored at the origin

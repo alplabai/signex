@@ -1,5 +1,6 @@
 //! The rotated and oversize texts of a GPU-mounted sheet, which the glyph
-//! atlas cannot draw, on a layer of their own between the content shader and
+//! atlas cannot draw (above the glyph meshes of #3590, what those do not draw
+//! either), on a layer of their own between the content shader and
 //! the drag shader. A widget rather than a `canvas`, so the idle layer can be
 //! drawn under a translation and a pan moves it instead of rebuilding it
 //! (#2128), the same way `surface` draws the CPU content layer. A zoom inside

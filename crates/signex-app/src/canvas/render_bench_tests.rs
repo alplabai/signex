@@ -298,6 +298,8 @@ pub(crate) struct Rig {
     pub(crate) renderer: iced::Renderer,
     pub(crate) adapter: String,
     dpr: f32,
+    /// The antialiasing preference, as the engine has it.
+    antialiasing: bool,
 }
 
 pub(crate) fn rig(aa: Option<Antialiasing>, dpr: f32) -> Rig {
@@ -354,6 +356,7 @@ pub(crate) fn rig(aa: Option<Antialiasing>, dpr: f32) -> Rig {
         )),
         adapter: format!("{} ({:?})", info.name, info.backend),
         dpr,
+        antialiasing: aa.is_some(),
     }
 }
 
@@ -439,14 +442,19 @@ fn rss_mb() -> f64 {
 enum Path {
     /// The CPU canvas as the app mounts it today.
     Canvas,
-    /// The GPU mount: backdrop, content shader, texts, drag shader, overlay.
+    /// The GPU mount: backdrop, content shader, glyph meshes, texts, drag
+    /// shader, overlay.
     Gpu,
+    /// The GPU mount with its rotated text on the CPU, as before #3590.
+    GpuCpuText,
     /// The backdrop canvas alone (paper, grid, frame): common to both paths.
     Backdrop,
     /// The two shader layers alone: the GPU content with no CPU layer.
     Shaders,
-    /// The rotated and oversize texts the GPU mount draws on the CPU.
+    /// The rotated and oversize texts of the GPU mount, all on the CPU.
     Texts,
+    /// The rotated texts of the GPU mount from glyph meshes (#3590).
+    Glyphs,
     /// The interactive overlay of the GPU mount (selection, HUD, previews).
     Overlay,
 }
@@ -456,16 +464,18 @@ impl Path {
         match self {
             Path::Canvas => "canvas",
             Path::Gpu => "gpu",
+            Path::GpuCpuText => "gpu-cpu",
             Path::Backdrop => "backdrop",
             Path::Shaders => "shaders",
             Path::Texts => "texts",
+            Path::Glyphs => "glyphs",
             Path::Overlay => "overlay",
         }
     }
 
     /// Whether the mounted widgets take mouse events (a drag needs them).
     fn is_interactive(self) -> bool {
-        matches!(self, Path::Canvas | Path::Gpu)
+        matches!(self, Path::Canvas | Path::Gpu | Path::GpuCpuText)
     }
 }
 
@@ -508,9 +518,20 @@ fn frame(
     cursor: mouse::Cursor,
 ) -> [Duration; 5] {
     let whole = Instant::now();
+    let prefs = CanvasViewPrefs {
+        antialiasing: rig.antialiasing,
+        ..prefs
+    };
     let element: Element<'_, crate::app::Message> = match path {
         Path::Canvas => SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed(),
         Path::Gpu => super::gpu_mount::view(slot, prefs, None),
+        Path::GpuCpuText => super::gpu_mount::view_with(
+            slot,
+            prefs,
+            None,
+            signex_gfx::primitive::text::GlyphMeshDrawer::Canvas,
+        ),
+        Path::Glyphs => super::gpu_mount::glyph_layer(slot, prefs),
         Path::Backdrop => canvas(super::gpu_mount::SchematicBackdrop::new(slot, prefs))
             .width(iced::Length::Fill)
             .height(iced::Length::Fill)
@@ -975,7 +996,7 @@ fn render_bench() {
     };
     let paths = list(
         "SIGNEX_BENCH_PATHS",
-        "canvas,gpu,backdrop,shaders,texts,overlay",
+        "canvas,gpu,gpu-cpu,backdrop,shaders,texts,glyphs,overlay",
     );
     let aas = list("SIGNEX_BENCH_AA", "off,msaa4");
     let views = list("SIGNEX_BENCH_VIEWS", "fit,work");
@@ -985,9 +1006,11 @@ fn render_bench() {
         for path in [
             Path::Canvas,
             Path::Gpu,
+            Path::GpuCpuText,
             Path::Backdrop,
             Path::Shaders,
             Path::Texts,
+            Path::Glyphs,
             Path::Overlay,
         ] {
             if !paths.iter().any(|p| p == path.name()) {

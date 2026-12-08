@@ -38,7 +38,8 @@ for view in fit work; do
         for path in canvas gpu; do run "$path" "$aa" "$view"; done
     done
     if [ "${SIGNEX_BENCH_AUX:-1}" = 1 ]; then
-        for path in backdrop shaders texts overlay; do run "$path" off "$view"; done
+        # gpu-cpu is the GPU mount with its rotated text on the CPU (#3590).
+        for path in gpu-cpu backdrop shaders texts glyphs overlay; do run "$path" off "$view"; done
     fi
 done
 

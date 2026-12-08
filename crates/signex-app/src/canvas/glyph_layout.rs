@@ -4,7 +4,6 @@
 //! **Font lock.** A layout takes iced's global font-system write lock. It runs
 //! while a widget draws, where the canvas lays its own text out and nothing
 //! holds the lock; never in another text's layout or a primitive's `prepare`.
-#![allow(dead_code, reason = "#3590: the next unit mounts it")]
 
 use std::collections::HashMap;
 use std::sync::Arc;

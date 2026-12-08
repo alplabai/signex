@@ -1,11 +1,11 @@
-//! The schematic on the GPU path (#199): a five-layer `stack!`, mounted only
+//! The schematic on the GPU path (#199): a stack of layers, mounted only
 //! when [`crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED`] is on. Layer
 //! order, the move-drag split and the reasons are in
 //! `docs/architecture/schematic-gpu-mount.md`.
 
 use std::sync::Arc;
 
-use iced::widget::{shader, stack};
+use iced::widget::{Stack, shader};
 use iced::{Element, Length, Widget as _};
 use signex_gfx::primitive::text::GlyphMeshDrawer;
 use signex_gfx::scene::Scene;
@@ -13,7 +13,7 @@ use signex_gfx::scene::Scene;
 use super::gpu_drag::SchematicDragShaderProgram;
 use super::gpu_text_layer::SchematicStaticTextLayer;
 use super::*;
-use crate::scene_glyph_shader::{GlyphPrimitive, TextSplit};
+use crate::scene_glyph_shader::{GlyphPrimitive, GlyphProgram, TextSplit};
 use crate::scene_shader::{ScenePrimitive, SchematicSurface};
 
 /// What a [`SchematicCanvas`] draws for the sheet content.
@@ -46,27 +46,51 @@ pub(super) fn view_with<'a>(
     slot: &'a CanvasSlot,
     prefs: CanvasViewPrefs<'a>,
     marks: Option<crate::canvas_marks::MarkLayer>,
-    _glyph_meshes: GlyphMeshDrawer,
+    glyph_meshes: GlyphMeshDrawer,
 ) -> Element<'a, Message> {
-    stack![
-        canvas(SchematicBackdrop::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        shader(SchematicShaderProgram::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        SchematicStaticTextLayer::new(slot, prefs).boxed(),
-        shader(SchematicDragShaderProgram::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        canvas(
-            SchematicCanvas::new(slot, prefs)
-                .gpu_overlay()
-                .with_marks(marks)
-        )
+    let backdrop = canvas(SchematicBackdrop::new(slot, prefs))
         .width(Length::Fill)
-        .height(Length::Fill),
-    ]
+        .height(Length::Fill)
+        .boxed();
+    let content = shader(SchematicShaderProgram::new(slot, prefs))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed();
+    let texts = SchematicStaticTextLayer::new(slot, prefs);
+    let drag = shader(SchematicDragShaderProgram::new(slot, prefs))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed();
+    let overlay = canvas(
+        SchematicCanvas::new(slot, prefs)
+            .gpu_overlay()
+            .with_marks(marks),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed();
+    let layers: Vec<Element<'a, Message>> = match glyph_meshes {
+        GlyphMeshDrawer::Canvas => vec![backdrop, content, texts.boxed(), drag, overlay],
+        GlyphMeshDrawer::Gpu => {
+            let meshes = glyph_layer(slot, prefs);
+            let texts = texts.above_glyph_meshes().boxed();
+            vec![backdrop, content, meshes, texts, drag, overlay]
+        }
+    };
+    Stack::with_children(layers).boxed()
+}
+
+/// The rotated texts of what is not moving, from glyph meshes (#3590).
+pub(super) fn glyph_layer<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+) -> Element<'a, Message> {
+    let canvas = SchematicCanvas::new(slot, prefs);
+    shader(GlyphProgram(move |bounds: Rectangle| {
+        canvas.glyph_primitive(bounds)
+    }))
+    .width(Length::Fill)
+    .height(Length::Fill)
     .boxed()
 }
 
@@ -139,11 +163,16 @@ impl SchematicCanvas<'_> {
     /// [`Self::glyph_primitive`]'s for the same scene and view.
     pub(super) fn text_split(
         &self,
-        _scene: &Scene,
-        _generation: Option<u64>,
-        _transform: &crate::schematic_runtime::ScreenTransform,
+        scene: &Scene,
+        generation: Option<u64>,
+        transform: &crate::schematic_runtime::ScreenTransform,
     ) -> Option<Arc<TextSplit>> {
-        None
+        (self.glyph_meshes == GlyphMeshDrawer::Gpu).then(|| {
+            let options = crate::schematic_runtime::schematic_draw_options(transform);
+            self.glyph_mount
+                .borrow_mut()
+                .split(scene, generation, options)
+        })
     }
 }
 

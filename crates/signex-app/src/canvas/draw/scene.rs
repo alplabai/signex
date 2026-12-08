@@ -203,25 +203,32 @@ impl SchematicCanvas<'_> {
         pass: ContentPass,
     ) -> TextPassCounts {
         let mut cache = self.content_scene.borrow_mut();
-        let Some(scene) = cache.scene_for(
-            view.snapshot,
-            view.transform,
-            &self.prefs.canvas_colors,
-            view.bounds,
-            view.focus_set,
-            self.scene_overrides(),
-        ) else {
+        let Some(scene) = cache
+            .scene_for(
+                view.snapshot,
+                view.transform,
+                &self.prefs.canvas_colors,
+                view.bounds,
+                view.focus_set,
+                self.scene_overrides(),
+            )
+            .cloned()
+        else {
             return TextPassCounts::default();
         };
+        let generation = cache.generation();
+        drop(cache);
+        let scene = &*scene;
         let (options, to_screen) =
             crate::schematic_runtime::scene_replay(view.transform, frame_origin);
         // The outline texts have their own layer only where nothing is drawn
         // after them; otherwise the content layer keeps them.
         let split = rotated_text::scene_ends_with_texts(scene);
         match (self.mode, pass) {
-            // The GPU shader beneath draws everything else.
+            // The GPU shaders beneath draw everything else.
             (ContentMode::GpuOverlay, _) => {
-                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
+                let split = self.text_split(scene, generation, view.transform);
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options, split.as_deref())
             }
             #[cfg(test)]
             (ContentMode::Cpu, ContentPass::Full) => {
@@ -240,7 +247,7 @@ impl SchematicCanvas<'_> {
                     return TextPassCounts::default();
                 }
                 rotated_text::start_above_atlas_texts(frame);
-                rotated_text::draw_outline_texts(frame, scene, to_screen, options)
+                rotated_text::draw_outline_texts(frame, scene, to_screen, options, None)
             }
         }
     }
