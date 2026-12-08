@@ -512,6 +512,18 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "project_set_rail",
         "it writes the project's settings, which no sheet's undo step covers",
     ),
+    // #3666: the layout rules are the project's rule set, the modules its
+    // settings.
+    ("set_net_drawing_policy", LAYOUT_RULE_EDIT),
+    ("set_sheet_rule", LAYOUT_RULE_EDIT),
+    ("add_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("remove_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("create_module", MODULE_EDIT),
+    ("rename_module", MODULE_EDIT),
+    ("set_module_core", MODULE_EDIT),
+    ("add_module_members", MODULE_EDIT),
+    ("remove_module_members", MODULE_EDIT),
+    ("delete_module", MODULE_EDIT),
     // #2938: a BOM line's alternates are project settings.
     (
         "bom_add_alternate",
@@ -535,6 +547,11 @@ const SYMBOL_EDIT: &str =
 
 const FOOTPRINT_EDIT: &str =
     "it edits a footprint, which no sheet's undo step covers; run it as its own command";
+
+const LAYOUT_RULE_EDIT: &str =
+    "it writes the project's rule set, which no sheet's undo step covers";
+
+const MODULE_EDIT: &str = "it writes the project's settings, which no sheet's undo step covers";
 
 /// Commands an agent runs as their own labelled step but an edit list does
 /// not carry yet: whether a list may carry them is not decided

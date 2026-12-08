@@ -1,7 +1,9 @@
 # id	gate	enablement over the sampled contexts (FNV-1a)
 add_board_graphic	Pcb	0cb63c9a2aad9cbf
 add_job_output	-	f2929686b07ef725
+add_module_members	-	4e7c417219dca1bf
 add_net_class	-	4e7c417219dca1bf
+add_sheet_keepout	-	4e7c417219dca1bf
 add_table_of_contents	Sheets	dbabab24e3cbbb45
 add_teardrops	Pcb	0cb63c9a2aad9cbf
 add_to_union	Schematic	8e09f593453af6e9
@@ -93,6 +95,7 @@ copy_attributes_or_add_vertex	-	4e7c417219dca1bf
 copy_board_3d_screenshot	Board3dView	67f23fb7bfc76e84
 copy_project_path	-	f2929686b07ef725
 copy_stock_to_library	-	f2929686b07ef725
+create_module	-	4e7c417219dca1bf
 create_rooms_from_sheets	PcbInProject	c643cadf6f4ab87d
 create_sheet_from_sheet_symbol	-	f2929686b07ef725
 create_sheet_symbol_from_sheet	Schematic	8e09f593453af6e9
@@ -111,6 +114,7 @@ cycle_unit	-	f2929686b07ef725
 cycle_wire_bus_graphic_mode	-	f2929686b07ef725
 cycle_wiring_mode	-	f2929686b07ef725
 delete_layer_set	Pcb	119d310e454dd5e4
+delete_module	-	4e7c417219dca1bf
 delete_net_class	-	4e7c417219dca1bf
 delete_selection	DeleteTarget	c32fe7014858ad26
 distribute_horizontally	-	4e7c417219dca1bf
@@ -189,6 +193,7 @@ footprint_renumber_pads	-	f2929686b07ef725
 force_annotate_all_schematics	ActiveSheet	53ed14af06de5133
 generate_block_diagram	ProjectSheet	b9cf07c7e6ca1a9f
 generate_design_notebook	OpenProject	ee0317ecaf5bfb5b
+get_schematic_layout_rules	-	f2929686b07ef725
 gloss_selected_routes	PcbSelection	002f10a3036e32f8
 go_to_net_partner	-	f2929686b07ef725
 hide_layer	Pcb	119d310e454dd5e4
@@ -225,6 +230,7 @@ list_annotations	-	f2929686b07ef725
 list_diff_pairs	-	f2929686b07ef725
 list_documents	-	f2929686b07ef725
 list_image_assets	-	f2929686b07ef725
+list_modules	-	f2929686b07ef725
 list_snippets	-	f2929686b07ef725
 list_templates	-	f2929686b07ef725
 locate_project	-	f2929686b07ef725
@@ -446,9 +452,12 @@ remove_board_panel	Pcb	0cb63c9a2aad9cbf
 remove_from_union	Schematic	8e09f593453af6e9
 remove_last_vertex	VertexTarget	ababbac020415415
 remove_length_group	Pcb	0cb63c9a2aad9cbf
+remove_module_members	-	4e7c417219dca1bf
 remove_recent_project	-	f2929686b07ef725
+remove_sheet_keepout	-	4e7c417219dca1bf
 remove_teardrops	Pcb	0cb63c9a2aad9cbf
 remove_unused_pad_shapes	Pcb	0cb63c9a2aad9cbf
+rename_module	-	4e7c417219dca1bf
 rename_net_class	-	4e7c417219dca1bf
 render_view	-	f2929686b07ef725
 repair_pin_junctions	Schematic	8e09f593453af6e9
@@ -536,7 +545,9 @@ set_layer_tab_names	Pcb	119d310e454dd5e4
 set_layer_visible	Pcb	119d310e454dd5e4
 set_length_group	Pcb	0cb63c9a2aad9cbf
 set_library_document_options	-	f2929686b07ef725
+set_module_core	-	4e7c417219dca1bf
 set_net_class_rules	-	4e7c417219dca1bf
+set_net_drawing_policy	-	4e7c417219dca1bf
 set_net_tie	-	4e7c417219dca1bf
 set_object_position	-	4e7c417219dca1bf
 set_object_rotation	-	4e7c417219dca1bf
@@ -551,6 +562,7 @@ set_pour_fill	Pcb	0cb63c9a2aad9cbf
 set_pour_properties	Pcb	0cb63c9a2aad9cbf
 set_pour_thermal_relief	Pcb	0cb63c9a2aad9cbf
 set_selection_filters	-	f2929686b07ef725
+set_sheet_rule	-	4e7c417219dca1bf
 set_sheet_symbol_size	-	4e7c417219dca1bf
 set_sheet_variable	-	4e7c417219dca1bf
 set_symbol_parameter	-	4e7c417219dca1bf

@@ -10,8 +10,18 @@
     "category": "design"
   },
   {
+    "id": "add_module_members",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "add_net_class",
     "group": "Pcb",
+    "category": "design"
+  },
+  {
+    "id": "add_sheet_keepout",
+    "group": "General",
     "category": "design"
   },
   {
@@ -470,6 +480,11 @@
     "category": "file"
   },
   {
+    "id": "create_module",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "create_rooms_from_sheets",
     "group": "Pcb",
     "category": "design"
@@ -558,6 +573,11 @@
     "id": "delete_layer_set",
     "group": "Pcb",
     "category": "view"
+  },
+  {
+    "id": "delete_module",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "delete_net_class",
@@ -950,6 +970,11 @@
     "category": "design"
   },
   {
+    "id": "get_schematic_layout_rules",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "gloss_selected_routes",
     "group": "Pcb",
     "category": "pcb"
@@ -1128,6 +1153,11 @@
     "id": "list_image_assets",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "list_modules",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "list_snippets",
@@ -2235,9 +2265,19 @@
     "category": "pcb"
   },
   {
+    "id": "remove_module_members",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "remove_recent_project",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "remove_sheet_keepout",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "remove_teardrops",
@@ -2248,6 +2288,11 @@
     "id": "remove_unused_pad_shapes",
     "group": "Pcb",
     "category": "pcb"
+  },
+  {
+    "id": "rename_module",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "rename_net_class",
@@ -2685,8 +2730,18 @@
     "category": "view"
   },
   {
+    "id": "set_module_core",
+    "group": "General",
+    "category": "design"
+  },
+  {
     "id": "set_net_class_rules",
     "group": "Pcb",
+    "category": "design"
+  },
+  {
+    "id": "set_net_drawing_policy",
+    "group": "General",
     "category": "design"
   },
   {
@@ -2758,6 +2813,11 @@
     "id": "set_selection_filters",
     "group": "Schematic",
     "category": "select"
+  },
+  {
+    "id": "set_sheet_rule",
+    "group": "General",
+    "category": "design"
   },
   {
     "id": "set_sheet_symbol_size",
