@@ -123,8 +123,8 @@ byte-identical to before.
 the `snxprj/1` token: the key is optional with a default, a file without it
 loads as `None` and is written back without a `rules` key, and an older build
 that sees the key keeps it in its unknown-key bag. The section has its own
-`schema` number (1, or 2 while it holds a `min_slot`), independent of the
-file token.
+`schema` number (1; 2 while it holds a `min_slot`; 3 while it holds layout
+rules), independent of the file token.
 
 ```json
 "rules": {
@@ -203,8 +203,53 @@ file token.
   ```json
   "rules": { "schema": 2, "min_slot": 0.8 }
   ```
+- `layout` (#3666) holds the net drawing policies and the sheet rules, typed
+  as `LayoutRules`. While it holds anything the section is written at
+  `schema` 3 (`ProjectRules::written_schema`), whatever else it holds;
+  removing the last policy and sheet rule writes 2 or 1 again, so a section
+  without it re-saves byte-identical. A build that reads up to schema 2
+  keeps a schema 3 section verbatim and unapplied.
+  - `net_policies`: `default` for every net, then `classes` (net class name)
+    and `nets` (net name) override it; a net's own entry wins over its
+    class's (`LayoutRules::policy_for`). A policy is `none` (not checked,
+    the default), `direct` (wires), `label` (net labels), `power` (power
+    ports) or `port` (sheet ports). There are rows for nets and net classes
+    only, not for bus members. A `none` default and empty maps are not
+    written.
+  - `sheet`: rules for kinds of sheet. `applies` is `{"template": "<name>"}`,
+    `{"size": "<size>"}` or `"other"`; a sheet takes its template's rule, else
+    its size's, else the `other` rule, the first of each kind
+    (`LayoutRules::sheet_rule_for`). `min_spacing_mm` is the least gap
+    between two part bodies, in mm. Each keepout is an area no part may cover:
+    `x`, `y`, `w`, `h` in mm from the top-left corner of the frame's inner
+    border, y down, and a `name`.
+  - On load every coordinate must be a finite number and every `w`, `h` and
+    `min_spacing_mm` above 0; a value that is not makes the whole section
+    unreadable as below (`LayoutRules::check` names the field, e.g.
+    `rules.layout.sheet[0].keepouts[1].w`).
+  ```json
+  "rules": {
+    "layout": {
+      "net_policies": {
+        "classes": { "Power": "power" },
+        "default": "label",
+        "nets": { "SDA": "direct", "USB_DP": "port" }
+      },
+      "sheet": [
+        {
+          "applies": { "template": "acme_a4" },
+          "keepouts": [ { "h": 20.0, "name": "Legend", "w": 60.0, "x": 0.0, "y": 0.0 } ],
+          "min_spacing_mm": 2.54
+        },
+        { "applies": { "size": "A4" }, "min_spacing_mm": 5.08 },
+        { "applies": "other" }
+      ]
+    },
+    "schema": 3
+  }
+  ```
 - A section this build cannot interpret never stops the project from opening
-  (#1180). A `schema` above 2, or a value whose shape changed (a severity that
+  (#1180). A `schema` above 3, or a value whose shape changed (a severity that
   is an object, say), makes the whole section opaque: it is kept verbatim in
   the project's unknown-key bag, written back untouched, and not applied; ERC
   uses the machine preferences and says so once per open. A later build may
@@ -221,6 +266,37 @@ file token.
   the same meaning as an absent one and is dropped on re-save. A section
   that already held a `drc` object before #2307 re-saves with equal values,
   but `drc` may move among the section's keys.
+
+## Modules (`layout`, #3666)
+
+`ProjectData.layout` is an optional top-level `layout` object holding the
+project's modules: which parts belong together on the sheet. Ownership only;
+it says nothing about where the parts are drawn. It is added without bumping
+the `snxprj/1` token: a build without the field keeps the key in its
+unknown-key bag and writes it back, and a project with no modules writes no
+`layout` key. It is not part of `rules`, so it is not in the rule-set hash or
+a rule profile.
+
+```json
+"layout": {
+  "modules": [
+    { "core": "U1", "id": "psu", "members": ["U1", "C1", "C2"], "title": "Power supply" },
+    { "id": "io", "members": ["J1"], "title": "Connectors" }
+  ]
+}
+```
+
+- `id` names the module and is unique in the project. `title` is free text,
+  `core` is the designator of the part the others serve, and `members` are
+  the designators of the module's parts. `title`, `core` and `members` are
+  omitted when empty; keys this build does not know stay in each object's
+  unknown-key bag.
+- A part belongs to at most one module, and `core` is one of `members`. A
+  module set that breaks either rule, or holds two modules with one id, does
+  not stop the project from opening: the whole `layout` value is kept
+  verbatim, written back untouched and not applied (`ProjectLayout::check`
+  names the designator and both module ids). Modules set in the session
+  replace a kept value on save.
 
 ## Annotation settings (#1232)
 

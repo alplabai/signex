@@ -465,6 +465,7 @@ fn save_all_ignores_a_project_with_an_empty_dir() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
