@@ -29,6 +29,8 @@ mod fonts;
 #[cfg(test)]
 mod fonts_tests;
 mod layout;
+mod layout_edit;
+mod layout_modules;
 mod layout_rules;
 mod lib_symbols;
 mod min_slot;
@@ -91,6 +93,8 @@ pub use fonts::{
     project_font_extension,
 };
 pub use layout::{LayoutProblem, Module, ProjectLayout};
+pub use layout_edit::{LayoutEditProblem, PolicyTarget};
+pub use layout_modules::{MovedPart, member_list};
 pub use layout_rules::{
     Keepout, LayoutRuleProblem, LayoutRules, NetPolicies, NetPolicy, RULES_SCHEMA_V3, SheetRule,
     SheetRuleScope,
@@ -477,6 +481,8 @@ mod bom_alternates_tests;
 mod description_tests;
 #[cfg(test)]
 mod document_id_tests;
+#[cfg(test)]
+mod layout_edit_tests;
 #[cfg(test)]
 mod layout_rules_tests;
 #[cfg(test)]

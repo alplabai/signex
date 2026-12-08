@@ -2306,6 +2306,83 @@ Known limits:
   not checked.
 - A rail has one source; parallel sources are a finding, not summed.
 
+## Schematic layout rules and modules
+
+```text
+get_schematic_layout_rules document=<project, or one of its documents>
+set_net_drawing_policy document=<..> target=<net:NAME|class:NAME|default> policy=<none|direct|label|power|port> [dry_run=true]
+set_sheet_rule document=<..> applies=<template:ID|size:PAPER|other> min_spacing=<mm|none> [dry_run=true]
+add_sheet_keepout document=<..> applies=<..> name=<name> x=<mm> y=<mm> w=<mm> h=<mm> [dry_run=true]
+remove_sheet_keepout document=<..> applies=<..> name=<name> [dry_run=true]
+list_modules document=<..>
+create_module document=<..> title=<title> members=<refdes,..> [core=<refdes>] [dry_run=true]
+rename_module document=<..> id=<module> title=<title> [dry_run=true]
+set_module_core document=<..> id=<module> core=<refdes|none> [dry_run=true]
+add_module_members document=<..> id=<module> members=<refdes,..> [dry_run=true]
+remove_module_members document=<..> id=<module> members=<refdes,..> [dry_run=true]
+delete_module document=<..> id=<module> [dry_run=true]
+```
+
+The project's layout rules (#3666) are the `layout` block of its `rules`
+section: how each net is drawn (a policy for every net, overridden by a net
+class's and then by the net's own) and, per kind of sheet, the least gap
+between two part bodies and the keepout areas no part may cover. Its modules
+are the top-level `layout` key: groups of parts, each with an optional core
+part the others serve. The stored shapes are in
+`docs/architecture/snxprj-format.md`.
+
+- `get_schematic_layout_rules` answers `{"net_policies": {"default",
+  "classes", "nets"}, "sheet": [{"applies", "min_spacing_mm", "keepouts":
+  [{"name", "x", "y", "w", "h"}]}], "modules": [{"id", "title", "core",
+  "members"}], "unreadable": {"rules": bool, "modules": bool}}`.
+  `list_modules` answers `{"modules", "unreadable"}`. Both change nothing
+  and need only `read`.
+- `set_net_drawing_policy` sets the policy of a net, a net class or the
+  default. `none` on a net or a class takes its row out, so it follows the
+  level above again; the default may be `none` (not checked). It answers
+  `{"changed", "dry_run", "net_policies", "not_found_in_open_sheets"}`.
+- `set_sheet_rule` sets the least part spacing of the sheets `applies`
+  names: those drawn on a sheet template, those of a paper size, or every
+  other sheet. `none` clears it; a rule left with no spacing and no keepout
+  is dropped. `add_sheet_keepout` adds a keepout, in mm from the top-left
+  corner of the frame's inner border, y down: `x` and `y` finite, `w` and
+  `h` above 0, its `name` unique in the rule. `remove_sheet_keepout` takes
+  one out by name. Each answers `{"changed", "dry_run", "sheet"}`.
+- `create_module` makes a module of `members` (designators, comma
+  separated), with `core` one of them.
+  Its id is made from the title: lower-case letters and digits with `_`
+  between words (`Power supply` is `power_supply`), `_2`, `_3`, ... when
+  taken, `module` when the title has no letter or digit. A rename keeps the
+  id. A part belongs to one module: one named by `create_module` or
+  `add_module_members` that is in another module moves, and that module's
+  core is cleared when it was the core. `remove_module_members` takes out
+  members (each must be one); taking out the core clears it.
+  `set_module_core` takes a member, or `none`. Each answers `{"changed",
+  "dry_run", "module", "moved": [{"part", "from", "was_core"}],
+  "modules"}`, and `create_module` and `add_module_members` add
+  `"not_found_in_open_sheets"`; `delete_module` answers the module as it
+  was.
+
+Every edit is one undo step of the project: a rule edit on the rule history
+the Rules tab and the ERC dialog share (a project that stores no rules has
+this machine's stored first, in the same step), a module edit on the
+Project tab's history. It marks the project unsaved and writes nothing until
+it is saved, and needs the `edit` capability. `dry_run=true` answers what the
+edit would leave, the same answer with `"dry_run": true`, and changes
+nothing. A refused edit changes nothing and says why: a bad `target`,
+`policy`, `applies` or number, an unknown module, a core that is not a
+member, a keepout name used twice in a rule or one that is not there, or a
+rule set or module list this build could not read.
+
+Known limits (to confirm by Caner):
+
+- Nets, net classes and parts are looked up in memory only: the project's
+  open sheets, its net classes and the project net index the app last
+  built, if any. No sheet file is read. A name not found there is taken all
+  the same and listed in `not_found_in_open_sheets` (a dry run lists it
+  too); ERC flags a policy row or a module member that names nothing.
+- No Project tab section edits these values yet.
+
 ## Board queries
 
 Three queries read one open board (#2403), through the same domain code as

@@ -645,3 +645,15 @@ show_project_in_folder	file	Show a recent or pinned project in its folder	-	Gene
 copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path
 remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path
 locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?
+get_schematic_layout_rules	design	Show the project's schematic layout rules and modules	-	General	-	-	Always	-	document:document
+set_net_drawing_policy	design	Set how a net, a net class or every net is drawn	-	General	-	-	Always	mutates_doc,undoable	document:document,target:text,policy:text,dry_run:bool?
+set_sheet_rule	design	Set the least part spacing of a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,min_spacing:text,dry_run:bool?
+add_sheet_keepout	design	Add a keepout area to a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,x:text,y:text,w:text,h:text,dry_run:bool?
+remove_sheet_keepout	design	Remove a keepout area from a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,dry_run:bool?
+list_modules	design	List the project's modules	-	General	-	-	Always	-	document:document
+create_module	design	Create a module of parts	-	General	-	-	Always	mutates_doc,undoable	document:document,title:text,members:text,core:text?,dry_run:bool?
+rename_module	design	Rename a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,title:text,dry_run:bool?
+set_module_core	design	Set or clear the core part of a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,core:text,dry_run:bool?
+add_module_members	design	Add parts to a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?
+remove_module_members	design	Remove parts from a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?
+delete_module	design	Delete a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,dry_run:bool?

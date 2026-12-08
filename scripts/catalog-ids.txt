@@ -3,7 +3,9 @@
 # removing a line removes a command and needs a maintainer decision.
 add_board_graphic
 add_job_output
+add_module_members
 add_net_class
+add_sheet_keepout
 add_table_of_contents
 add_teardrops
 add_to_union
@@ -95,6 +97,7 @@ copy_attributes_or_add_vertex
 copy_board_3d_screenshot
 copy_project_path
 copy_stock_to_library
+create_module
 create_rooms_from_sheets
 create_sheet_from_sheet_symbol
 create_sheet_symbol_from_sheet
@@ -113,6 +116,7 @@ cycle_unit
 cycle_wire_bus_graphic_mode
 cycle_wiring_mode
 delete_layer_set
+delete_module
 delete_net_class
 delete_selection
 distribute_horizontally
@@ -191,6 +195,7 @@ footprint_renumber_pads
 force_annotate_all_schematics
 generate_block_diagram
 generate_design_notebook
+get_schematic_layout_rules
 gloss_selected_routes
 go_to_net_partner
 hide_layer
@@ -227,6 +232,7 @@ list_annotations
 list_diff_pairs
 list_documents
 list_image_assets
+list_modules
 list_snippets
 list_templates
 locate_project
@@ -448,9 +454,12 @@ remove_board_panel
 remove_from_union
 remove_last_vertex
 remove_length_group
+remove_module_members
 remove_recent_project
+remove_sheet_keepout
 remove_teardrops
 remove_unused_pad_shapes
+rename_module
 rename_net_class
 render_view
 repair_pin_junctions
@@ -538,7 +547,9 @@ set_layer_tab_names
 set_layer_visible
 set_length_group
 set_library_document_options
+set_module_core
 set_net_class_rules
+set_net_drawing_policy
 set_net_tie
 set_object_position
 set_object_rotation
@@ -553,6 +564,7 @@ set_pour_fill
 set_pour_properties
 set_pour_thermal_relief
 set_selection_filters
+set_sheet_rule
 set_sheet_symbol_size
 set_sheet_variable
 set_symbol_parameter

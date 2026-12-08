@@ -459,6 +459,20 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the `bom_*` alternate edits need their operands, `document` first — \
              `query_bom` answers each line's `key`",
         ),
+        // #3666: no panel edits the layout rules or the modules yet.
+        "set_net_drawing_policy"
+        | "set_sheet_rule"
+        | "add_sheet_keepout"
+        | "remove_sheet_keepout"
+        | "create_module"
+        | "rename_module"
+        | "set_module_core"
+        | "add_module_members"
+        | "remove_module_members"
+        | "delete_module" => Some(
+            "the schematic layout edits need their operands, `document` first — \
+             `get_schematic_layout_rules` answers what the project holds",
+        ),
         _ => None,
     }
 }
