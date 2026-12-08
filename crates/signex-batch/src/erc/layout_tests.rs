@@ -57,8 +57,17 @@ fn the_frame_is_read_on_the_projects_templates() {
     );
 }
 
+/// What batch says for a sheet whose template it cannot find.
+fn skipped(path: &str, id: &str) -> String {
+    format!(
+        "ERC: sheet {path} names frame template '{id}', which batch cannot find; \
+         its border and title-block checks were skipped"
+    )
+}
+
 /// A template neither the project nor the built-ins hold (an open library's
-/// in the app) is not guessed: no border or title block, the rest measured.
+/// in the app) is not guessed: no border or title block, the rest measured,
+/// and the skip is said.
 #[test]
 fn an_unresolved_template_leaves_only_the_frame_out() {
     let mut sheet = a4(Some("a_library_frame"));
@@ -84,5 +93,32 @@ fn an_unresolved_template_leaves_only_the_frame_out() {
             .contains_key(&(label.uuid, LayoutText::Label)),
         "the label is still measured"
     );
-    assert!(notes.is_empty(), "{notes:?}");
+    assert_eq!(notes, [skipped("/work/p/lib.snxsch", "a_library_frame")]);
+}
+
+/// A CI run never skips the frame checks silently: each sheet whose template
+/// batch cannot find (a library's, a typo, a deleted file) is named once,
+/// with its template id, in path order; a sheet on a template batch knows,
+/// or on none, is not.
+#[test]
+fn each_skipped_sheet_is_said_once_with_its_template_id() {
+    let files = MemoryFiles::new()
+        .with("/work/p/templates/frames/acme_wide.snxsht", wide_file("acme_wide"));
+    let sheets = HashMap::from([
+        (PathBuf::from("/work/p/b_typo.snxsch"), a4(Some("acme_wdie"))),
+        (PathBuf::from("/work/p/a_lib.snxsch"), a4(Some("lib_frame"))),
+        (PathBuf::from("/work/p/wide.snxsch"), a4(Some("acme_wide"))),
+        (PathBuf::from("/work/p/plain.snxsch"), a4(None)),
+    ]);
+    let mut notes = Vec::new();
+
+    erc_layouts(&files, Path::new("/work/p"), &sheets, &mut notes);
+
+    assert_eq!(
+        notes,
+        [
+            skipped("/work/p/a_lib.snxsch", "lib_frame"),
+            skipped("/work/p/b_typo.snxsch", "acme_wdie"),
+        ]
+    );
 }
