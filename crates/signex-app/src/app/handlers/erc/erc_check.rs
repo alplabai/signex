@@ -89,6 +89,7 @@ impl Signex {
                 .unwrap_or_default(),
             fold: crate::app::state::project_case::fold_of(project),
             images: self.erc_images(),
+            templates: self.ui_state.sheet_templates.set().clone(),
         };
         (inputs, notes)
     }

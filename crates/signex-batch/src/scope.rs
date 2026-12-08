@@ -54,7 +54,8 @@ pub(crate) fn build_scope(
     }
     let sheets = &set.assembled.sheets;
     let frames = if wants_frames {
-        read_project_frames(files, &project.dir, sheets, &mut notes)
+        // The frames are the PDF's, also in an Export Job.
+        read_project_frames(files, &project.dir, sheets, "PDF", &mut notes)
     } else {
         FrameSet::default()
     };

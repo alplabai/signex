@@ -79,7 +79,42 @@ pub(super) fn open_at(fixture: Fixture, dir: &Path) -> Signex {
     open_declared_board(&mut app, &files, &dir);
     app.document_state.active_path = Some(root);
     mount_declared_libraries(&mut app, fixture, &dir, &declared);
+    list_project_frames(&mut app, &files, &dir);
     app
+}
+
+/// The frame templates in the project's `templates/frames`, landed as the
+/// app's listing of the project folder lands them (#3665), so Run ERC and
+/// the canvas draw the sheets on them as the CLI's port reads them.
+fn list_project_frames(app: &mut Signex, files: &[(&str, &[u8])], dir: &Path) {
+    use crate::app::sheet_templates::{FrameListing, FrameRoot, TemplateOrigin, UserTemplate};
+    let templates: Vec<UserTemplate> = (files.iter())
+        .filter_map(|(name, bytes)| {
+            let stem = name.strip_prefix("templates/frames/")?;
+            let stem = stem.strip_suffix(".snxsht")?;
+            let template = signex_output::template::template_from_bytes(bytes.to_vec(), stem)
+                .expect("the fixture's frame template reads");
+            Some(UserTemplate {
+                origin: TemplateOrigin::Project,
+                file: dir.join(name),
+                template,
+            })
+        })
+        .collect();
+    if templates.is_empty() {
+        return;
+    }
+    let root = FrameRoot {
+        origin: TemplateOrigin::Project,
+        dir: dir.to_path_buf(),
+    };
+    let listed = &mut app.ui_state.sheet_templates;
+    let generation = listed.begin_listing(vec![root]);
+    let listing = FrameListing {
+        templates,
+        problems: Vec::new(),
+    };
+    assert!(listed.take_listing(generation, &listing).is_some());
 }
 
 /// The board tab of a fixture that has a `.snxpcb`, opened as File > Open

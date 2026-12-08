@@ -355,6 +355,77 @@ fn the_toggle_message_flips_the_preference_and_saves_it() {
     );
 }
 
+/// Land a frame template listing holding `ids` as project templates, as the
+/// listing task's message lands it.
+fn land_templates(app: &mut Signex, ids: &[&str]) {
+    use crate::app::sheet_templates::{
+        FrameListing, FrameRoot, SheetTemplatesMsg, TemplateOrigin, UserTemplate,
+    };
+    let templates = ids
+        .iter()
+        .map(|id| {
+            let mut template = signex_output::template::Template::standard();
+            template.id = signex_output::template::TemplateId::from(*id);
+            UserTemplate {
+                origin: TemplateOrigin::Project,
+                file: PathBuf::from(format!("/w/live/templates/frames/{id}.snxsht")),
+                template,
+            }
+        })
+        .collect();
+    let root = FrameRoot {
+        origin: TemplateOrigin::Project,
+        dir: PathBuf::from("/w/live"),
+    };
+    let generation = app.ui_state.sheet_templates.begin_listing(vec![root]);
+    let listing = std::sync::Arc::new(FrameListing {
+        templates,
+        problems: Vec::new(),
+    });
+    let _ = app.dispatch_sheet_templates_message(SheetTemplatesMsg::Listed {
+        generation,
+        listing,
+    });
+}
+
+/// #3665: a template file edited on disk moves the frame the layout rules
+/// read with no sheet edit, so when its listing lands with another set,
+/// every open sheet is checked whole by the next live check.
+#[test]
+fn a_changed_template_listing_re_checks_every_open_sheet() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
+
+    land_templates(&mut app, &["acme_a4"]);
+
+    assert!(
+        matches!(app.ui_state.live_erc.baselines.get(&path), Some(None)),
+        "the sheet is checked whole"
+    );
+    assert!(app.ui_state.live_erc.pending().is_some(), "a check is owed");
+}
+
+#[test]
+fn the_same_template_listing_again_re_checks_nothing() {
+    let (mut app, path, _old) = app_with_a_dangling_wire();
+    land_templates(&mut app, &["acme_a4"]);
+    assert!(app.run_live_erc_blocking());
+    let owed = app.ui_state.live_erc.pending().unwrap_or_default();
+    let _ = app.ui_state.live_erc.take_elapsed(owed);
+
+    land_templates(&mut app, &["acme_a4"]);
+
+    assert!(matches!(
+        app.ui_state.live_erc.baselines.get(&path),
+        Some(Some(_))
+    ));
+    assert!(app.ui_state.live_erc.pending().is_none());
+}
+
 #[test]
 fn a_finding_on_a_net_another_sheet_renamed_is_rechecked_there() {
     let outcome = super::LiveErcOutcome {

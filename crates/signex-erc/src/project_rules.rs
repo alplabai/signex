@@ -60,6 +60,11 @@ impl RuleKind {
             RuleKind::DiffPairPartnerMissing => "diff_pair_partner_missing",
             RuleKind::TimingLaneUnmatched => "timing_lane_unmatched",
             RuleKind::TimingLaneBindingStale => "timing_lane_binding_stale",
+            RuleKind::PartOverlap => "part_overlap",
+            RuleKind::TextOverlap => "text_overlap",
+            RuleKind::ObjectOutsideBorder => "object_outside_border",
+            RuleKind::TitleBlockCollision => "title_block_collision",
+            RuleKind::UnnamedLabel => "unnamed_label",
         }
     }
 
