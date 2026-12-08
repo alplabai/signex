@@ -98,6 +98,7 @@ pub mod scene_generation;
 pub mod scene_gpu_upload;
 mod scene_line_snap;
 pub mod scene_shader;
+pub mod schematic_gpu;
 pub mod schematic_runtime;
 #[cfg(test)]
 mod selection_guard_tests;

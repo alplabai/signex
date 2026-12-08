@@ -36,7 +36,8 @@ crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 # evidence: each file reads or writes one UI key (board view state, the dock
 #   layout, fast grids, the language, the layer strip, the PCB bar's last
 #   rows, the Components panel views, the Favorites panel's starred
-#   components, filter presets, the recent and pinned projects list);
+#   components, whether sheets may draw on the graphics card, filter presets,
+#   the recent and pinned projects list);
 #   bundled.rs registers the built-in fonts with iced.
 # principle: UI preference values and UI fonts are shell-own. Counted:
 #   the shared prefs.json read and write (fonts/mod.rs, prefs_file.rs,
@@ -55,6 +56,7 @@ crates/signex-app/src/fonts/components_views.rs
 crates/signex-app/src/fonts/dock_layout.rs
 crates/signex-app/src/fonts/fast_grids.rs
 crates/signex-app/src/fonts/favorites.rs
+crates/signex-app/src/fonts/hardware_acceleration.rs
 crates/signex-app/src/fonts/language.rs
 crates/signex-app/src/fonts/layer_strip.rs
 crates/signex-app/src/fonts/pcb_bar.rs
@@ -104,7 +106,8 @@ crates/signex-app/src/frame_probe.rs
 # what: process launch, launch arguments and the GPU back end.
 # evidence: launch.rs starts the app (standard streams, relaunch processes);
 #   startup_args.rs reads launch arguments from the environment;
-#   gpu_backend.rs picks the GPU back end from the environment.
+#   gpu_backend.rs picks the GPU back end from the environment and reads the
+#   tester switch for drawing sheets on the graphics card.
 # principle: launch arguments, standard streams and the GPU are shell-own.
 crates/signex-app/src/launch.rs
 crates/signex-app/src/startup_args.rs
