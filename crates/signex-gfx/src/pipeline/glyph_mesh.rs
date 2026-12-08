@@ -255,6 +255,9 @@ impl<K: Hash + Eq + Clone> GlyphMeshCache<K> {
     }
 
     /// The id of the glyph `key`. `outline` is asked for only the first time.
+    ///
+    /// `key` must not vary with the zoom or the text size: lay glyphs out at
+    /// [`REF_EM_PX`] only. Ids and outlines are kept for the life of the cache.
     pub fn intern(&mut self, key: &K, outline: impl FnOnce() -> Arc<[OutlineCommand]>) -> GlyphId {
         if let Some(id) = self.ids.get(key) {
             return *id;
