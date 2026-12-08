@@ -133,6 +133,7 @@ define_ids! {
     DIALOG_RULES_GROUP_BUSES = "dialog-rules-group-buses";
     DIALOG_RULES_GROUP_HIERARCHY = "dialog-rules-group-hierarchy";
     DIALOG_RULES_GROUP_PARTS = "dialog-rules-group-parts";
+    DIALOG_RULES_GROUP_LAYOUT_POLICY = "dialog-rules-group-layout-policy";
     DIALOG_RULES_LEGEND_ERROR = "dialog-rules-legend-error";
     DIALOG_RULES_LEGEND_WARNING = "dialog-rules-legend-warning";
     DIALOG_RULES_LEGEND_INFO = "dialog-rules-legend-info";

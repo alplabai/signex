@@ -398,3 +398,58 @@ a wire or a label's text, against the frame's inner border. A part whose body
 hangs over the border, or a label whose text runs off it, is only the second;
 a symbol off the paper is both, two findings for one object. Both are kept as
 they are.
+
+## Layout policy rules
+
+Added for #3666 (Caner, 2026-12-08). Six rules that check the project's
+layout rules (`rules.layout` in the `.snxprj`, see
+[`snxprj-format.md`](architecture/snxprj-format.md#project-scoped-rules-1085)),
+in their own group, Layout policy, all Warning by default. They check
+nothing until the project sets a policy or a sheet rule: the default policy
+is `none`, so a project without layout rules has no finding. The shipped
+profile `Signex Default` went to 1.9 for them. The layout rules are part of
+the project's rule set: they enter the rule-set hash a profile records and
+the ERC report's (only when the project has any, so every hash recorded
+before stays valid), Save as profile writes them, and a project seeded from a
+profile takes them. Their `rule_source` is `project`, the only place they
+live.
+
+**Net drawing policies.** A net's policy is its own entry, else its class's,
+else the default (`LayoutRules::policy_for`). The class is the one the
+netlist gives the net (a directive), else the first class of the project's
+net-class table holding one of its names. The net is looked up by its
+exported name, then by every name a member gives it (a label, a power port,
+a sheet pin), so a child net is found by its port name. The four rules read
+the stitched project netlist and its member index, the nets the export
+writes, and run in the project pass only: a sheet checked on its own, or a
+run with no project root, checks no policy. Each finding is filed under the
+sheet it is on, once per sheet however many times it is placed.
+
+A *wire tree* is what wires and junctions join on one sheet, with no label
+or name join (the physical half of `signex_net::SheetConnectivity`). A pin
+is on the tree whose wire end or junction is at its tip, a label on the tree
+whose wire it sits on.
+
+| Rule | Message | When |
+|---|---|---|
+| `net_policy_direct` | "Net {net} is drawn as {n} separate wire trees on sheet {sheet}; its policy is Direct" | The net's wires on one sheet are more than one tree, so some are joined only by a name. At the second tree's first wire (sheet order). |
+| `net_policy_label` | "Pin {pin} on net {net} has no {net} label; its policy is Label" | A pin's own tree holds no label of the net (net, global, hierarchical or power label) and no power port of it, or holds one that an earlier pin (by designator) already takes. At the pin. Laptop reading, to confirm by Caner. |
+| `net_policy_power` | "Net {net} reaches {pin} by a wire, not a power port; its policy is Power" | A pin's own tree holds no power port of the net (it is joined by a label or a wire), or holds one an earlier pin already takes, so the pin hangs off another pin's wire. At the pin. |
+| `net_policy_port` | "Net {net} crosses to sheet {sheet} without a sheet port; its policy is Port" | The net reaches a sheet from its first sheet other than through sheet ports (a child's hierarchical label meeting a sheet pin of the sheet that places it): by a global label or a power port. On that sheet, at its first global label or power port. |
+
+`{pin}` is `designator.number`; `{net}` is the exported net name. A pin
+counts only once per tree: Label and Power ask for a label or a port *at
+each pin*, so two pins wired together share one, and the second is a
+finding. A power port's own pin is no part's pin.
+
+**Sheet rules.** A project sheet takes the rule of its template, else of its
+paper size (`A4`, `A3 portrait` is `A3`), else the `other` rule
+(`LayoutRules::sheet_rule_for`); a loose sheet (an open tab outside the
+project) takes none. They read the sheet's measured layout, as the layout
+rules above do, so live ERC, `check_erc` and `signex-batch erc` see the same
+bodies.
+
+| Rule | Message | When |
+|---|---|---|
+| `sheet_min_spacing` | "Parts '{a}' and '{b}' are {gap} mm apart; the sheet rule asks {min} mm" | Two part bodies whose shortest distance (the gap between their boxes, diagonal at a corner) is under `min_spacing_mm`, with the 1 µm slack: bodies exactly the spacing apart pass, and touching bodies are 0.00 mm apart. Bodies that overlap are left to `part_overlap`; power ports are not parts. In the middle of the gap; selects the first part, the second is its peer. |
+| `sheet_keepout` | "Part '{part}' lies in keepout '{name}'" | A symbol body (a power port's too) shares area with a keepout, placed at the inner border's top-left corner plus its `x`, `y`, y down. Touching is not overlapping. A sheet with no inner border is not checked. At the part. |

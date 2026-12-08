@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use signex_net::ProjectRoot;
 use signex_net::assemble::{AssembledGraph, ChildReferenceRefusal};
 use signex_types::path_key::CaseFold;
-use signex_types::project::{ChannelNaming, ErcWaiver};
-use signex_types::schematic::SchematicSheet;
+use signex_types::project::{ChannelNaming, ErcWaiver, SheetRule};
+use signex_types::schematic::{SchematicSheet, SheetOrientation, SheetSize};
 
 use crate::{ErcConfig, ErcContext, HierarchyMemo, RuleKind, Severity, SheetLayout, Violation};
 
@@ -22,6 +22,8 @@ mod passes;
 
 #[cfg(test)]
 mod net_names_tests;
+#[cfg(test)]
+mod policy_tests;
 #[cfg(test)]
 mod tests;
 
@@ -206,13 +208,19 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
     // from several sheets' runs) is projected once (#998).
     let mut hierarchy_memo = HierarchyMemo::new();
     for (path, snapshot) in sheets {
+        let missing = missing_images.get(path);
+        // A loose sheet (an open tab outside the project) takes no sheet rule.
+        let sheet_rule = (project_paths.contains(path))
+            .then(|| sheet_rule_of(&run_config, snapshot))
+            .flatten();
         let sheet_config;
-        let config = match missing_images.get(path) {
-            Some(missing) => {
-                sheet_config = run_config.clone().with_missing_images(missing.clone());
-                &sheet_config
-            }
-            None => &run_config,
+        let config = if missing.is_none() && sheet_rule.is_none() {
+            &run_config
+        } else {
+            sheet_config = (run_config.clone())
+                .with_missing_images(missing.cloned().unwrap_or_default())
+                .with_sheet_rule(sheet_rule);
+            &sheet_config
         };
         let key = signex_net::assemble::sheet_key_with(path, base_dir, fold);
         let ctx = sheet_context(
@@ -251,6 +259,16 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
             naming,
         );
     }
+    // A net's policy (#3666) needs no exported name, only its names.
+    let default_naming = ChannelNaming::default();
+    passes::add_project_net_policies(
+        &mut by_path,
+        graph,
+        roots,
+        overrides,
+        channel_naming.unwrap_or(&default_naming),
+        config,
+    );
     passes::add_project_units_not_placed(&mut by_path, sheets, project_paths, overrides);
     let refused_references = passes::refile_child_sheet_violations(&mut by_path);
     passes::dedupe_descendant_clashes(&mut by_path);
@@ -268,7 +286,6 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
     }
 
     // A name never changes how many nets there are.
-    let default_naming = ChannelNaming::default();
     let counted_with = channel_naming.unwrap_or(&default_naming);
     let checked = passes::checked_counts(sheets, graph, roots, counted_with);
     let summary = ErcSummary {
@@ -289,4 +306,14 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         projected_sheets: hierarchy_memo.projected_count(),
         summary,
     }
+}
+
+/// The sheet rule a project sheet is checked with (#3666): its template's,
+/// else its paper size's (the size's name, whatever its orientation), else
+/// the `other` rule (`LayoutRules::sheet_rule_for`).
+fn sheet_rule_of(config: &ErcConfig, sheet: &SchematicSheet) -> Option<SheetRule> {
+    let rules = config.layout_rules.as_ref()?;
+    let (size, _) = SheetSize::parse(&sheet.paper_size);
+    let size = size.token(SheetOrientation::Landscape);
+    (rules.sheet_rule_for(sheet.page_template.as_deref(), &size)).cloned()
 }

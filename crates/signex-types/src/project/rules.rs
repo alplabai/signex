@@ -289,15 +289,30 @@ impl DrcRuleSet {
 /// existed stays valid; otherwise the hash of `{"erc": .., "drc": ..}`.
 /// See `docs/architecture/snxrules-format.md`, "What the hash covers".
 pub fn rule_set_sha256(erc: &ErcRules, drc: &DrcRuleSet) -> String {
+    rules_sha256(erc, drc, None)
+}
+
+/// [`rule_set_sha256`] with the layout rules (#3666): a block that holds
+/// nothing, or none, leaves the hash as it was; one that holds a policy or
+/// a sheet rule joins the hashed object as `layout`, after `drc` when it has
+/// one (`{"erc": .., "drc": .., "layout": ..}`).
+pub fn rules_sha256(erc: &ErcRules, drc: &DrcRuleSet, layout: Option<&LayoutRules>) -> String {
     #[derive(Serialize)]
     struct RuleSet<'a> {
         erc: &'a ErcRules,
+        #[serde(skip_serializing_if = "no_drc")]
         drc: &'a DrcRuleSet,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        layout: Option<&'a LayoutRules>,
     }
-    if drc.is_empty() {
+    fn no_drc(drc: &&DrcRuleSet) -> bool {
+        drc.is_empty()
+    }
+    let layout = layout.filter(|l| !l.is_empty());
+    if drc.is_empty() && layout.is_none() {
         erc.sha256_hex()
     } else {
-        canonical_sha256(&RuleSet { erc, drc })
+        canonical_sha256(&RuleSet { erc, drc, layout })
     }
 }
 
@@ -310,3 +325,6 @@ fn canonical_sha256(value: &impl Serialize) -> String {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod layout_hash_tests;

@@ -319,6 +319,7 @@ dialog-rules-group-labels = Labels
 dialog-rules-group-buses = Buses
 dialog-rules-group-hierarchy = Hierarchy
 dialog-rules-group-parts = Parts
+dialog-rules-group-layout-policy = Layout policy
 # Pin connection matrix legend.
 dialog-rules-legend-error = Error
 dialog-rules-legend-warning = Warning

@@ -4,7 +4,8 @@
 //! `rule_source_note` are dropped,
 //! on the project with a waived finding, the one with an error, the one
 //! with a placed image whose file is missing (#3641) and the one with a
-//! finding of each layout rule on a project and a built-in frame (#3665).
+//! finding of each layout rule on a project and a built-in frame (#3665),
+//! and the one with a finding of each layout policy rule (#3666).
 //! Both sides build rows, waivers and the rule-set header with
 //! `signex_output::erc::run_facts`.
 
@@ -74,6 +75,7 @@ fn the_erc_report_is_the_same_file_as_json_and_text() {
         Fixture::ErcError,
         Fixture::ErcImage,
         Fixture::ErcLayout,
+        Fixture::ErcPolicy,
     ];
     for fixture in fixtures {
         for (extension, format) in formats {
@@ -144,6 +146,33 @@ fn the_layout_findings_are_the_same_on_a_project_and_a_built_in_frame() {
     let (on_error, _) = from_cli_failing_on(Fixture::ErcLayout, ErcFormat::Text, FailOn::Error);
     let (on_warning, report) =
         from_cli_failing_on(Fixture::ErcLayout, ErcFormat::Text, FailOn::Warning);
+    assert_eq!(on_error, ExitStatus::Clean);
+    assert_eq!(on_warning, ExitStatus::Failed);
+    assert_eq!(gui, String::from_utf8_lossy(&report));
+}
+
+/// #3666: the layout policy findings (the four net drawing policies, the
+/// sheet rule's spacing and keepout) are the same in Run ERC and in `erc`,
+/// on the top sheet and on the child it places; they warn, so the CLI exits
+/// clean until `--fail-on warning`.
+#[test]
+fn the_layout_policy_findings_are_the_same_in_run_erc_and_the_cli() {
+    let gui = String::from_utf8(from_gui(Fixture::ErcPolicy, "txt")).expect("a text report");
+    let wanted = [
+        "Net SDA is drawn as 2 separate wire trees on sheet top.snxsch; its policy is Direct",
+        "Pin U21.1 on net LBL has no LBL label; its policy is Label",
+        "Net VCC reaches U41.1 by a wire, not a power port; its policy is Power",
+        "Net XS crosses to sheet child.snxsch without a sheet port; its policy is Port",
+        "Parts 'U10' and 'U11' are 2.54 mm apart; the sheet rule asks 5.08 mm",
+        "Part 'U1' lies in keepout 'Legend'",
+    ];
+    for message in wanted {
+        assert_eq!(gui.matches(message).count(), 1, "{message}: {gui}");
+    }
+
+    let (on_error, _) = from_cli_failing_on(Fixture::ErcPolicy, ErcFormat::Text, FailOn::Error);
+    let (on_warning, report) =
+        from_cli_failing_on(Fixture::ErcPolicy, ErcFormat::Text, FailOn::Warning);
     assert_eq!(on_error, ExitStatus::Clean);
     assert_eq!(on_warning, ExitStatus::Failed);
     assert_eq!(gui, String::from_utf8_lossy(&report));
