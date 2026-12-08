@@ -134,6 +134,24 @@ fn the_stored_size_is_the_drawn_size_in_every_palette() {
     assert!(error.to_string().starts_with("line 1, column "), "{error}");
 }
 
+/// #3623: the frame is the source laid out at the text size, whatever size
+/// is stored; a source that does not read keeps the stored size.
+#[test]
+fn the_frame_is_laid_out_and_the_stored_size_is_the_fallback() {
+    let mut diagram = SchTimingDiagram::new(
+        uuid::Uuid::from_u128(0x3623),
+        Point::new(0.0, 0.0),
+        SOURCE.to_string(),
+        [40.0, 10.0],
+    );
+    for text_mm in [1.27, 2.54] {
+        let laid = timing_size_mm(SOURCE, text_mm).expect("it reads");
+        assert_eq!(timing_frame_mm(&diagram, text_mm), laid);
+    }
+    diagram.source = "{ \"signal\": [ { \"name\" } ] }".to_string();
+    assert_eq!(timing_frame_mm(&diagram, 2.54), [40.0, 10.0]);
+}
+
 #[test]
 fn a_greyed_drawing_draws_its_inks_in_ink4() {
     let p = palette();

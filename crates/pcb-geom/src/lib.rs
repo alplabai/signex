@@ -21,6 +21,7 @@ mod drawn_copper;
 mod drill_slot;
 mod end_cap;
 mod extent;
+mod fill_index;
 mod flip;
 mod footprint_copper;
 mod free;
@@ -82,6 +83,7 @@ pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper
 pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
+pub use fill_index::{FillGap, FillIndex};
 pub use flip::flip_footprint;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,

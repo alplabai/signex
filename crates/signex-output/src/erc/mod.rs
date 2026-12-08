@@ -98,6 +98,9 @@ pub struct ErcReportRuleSet {
     /// (#3625, #3633). A closed set of names, so a static string. `None`
     /// writes no key.
     pub rule_source: Option<&'static str>,
+    /// Why the built-in defaults ran (`signex_erc::rule_source`), for the
+    /// JSON `rule_set.rule_source_note`. `None` writes no key.
+    pub rule_source_note: Option<String>,
 }
 
 impl ErcReportRuleSet {

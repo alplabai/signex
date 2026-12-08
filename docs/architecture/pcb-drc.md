@@ -462,10 +462,50 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
 ratsnest does (#2215): a pad island joined only through a same-net zone is not
 reported open. A polygon pour joins through its computed fill (#2216), so a
 pad in a pour's hole or inside its clearance from another net is reported
-open. The zones themselves are not checked: a zone is never a `Clearance` or
-`Short` party. A pour's fill keeps its clearance from pads, tracks, vias and
-solid zones by construction, but not from another pour; a solid zone's
-clearance to other nets is not checked yet.
+open.
+
+**Pour clearance is checked (#3616).** Each pour's fill (its pieces after
+the island rules, on its layer, thermal spokes included) is copper of the
+pour's net, and a `Clearance` or `Short` party named by the pour
+(`ItemRef::Zone`, kind Polygons). It is checked against:
+
+- every item of another net on its layer: tracks, arcs, pads and free pads
+  at their size on that layer, vias (a bare barrel where Remove Unused Pad
+  Shapes took the ring off, #3499), and the copper of no net (drawings and
+  strings on copper); a pour of no net against every item;
+- the fill of every other pour of another net on a shared layer.
+
+The gap asked is the one the fill keeps, not the board's copper rules:
+the pour's own clearance, else the setup's pour clearance, else its
+clearance (`Zone::pour_clearance_mm`). Between two pours it is the
+clearance of the pour that fills second (the lower in
+`pcb_geom::pour_fill_order`), the one that keeps clear of the other; a pour
+of no net filling second keeps clear of every pour. Written rules and net
+classes do not change it. Copper of the pour's own net (its pads, and the
+spokes that join them) is never a pair.
+
+A fill touching other copper, or holding it wholly inside, is a `Short`;
+one closer than the gap is a `Clearance`. The fills are indexed by their
+ring edges (`pcb_geom::FillIndex`, an R-tree), so each item looks only at
+the edges near it, and a point-in-fill test answers copper wholly inside.
+
+`run` and `run_with_bodies` fill the pours of the board as it is
+(`pcb_geom::zone_fills`), once per run: the same fills give `Unconnected`
+its ratsnest (`ratsnest_with_fills`). A fill is never stored (the board
+keeps only a pour's outline and settings), so the check never meets a stale
+fill: every run measures the fill the board gives now, the one the canvas,
+Gerber and the other outputs draw. A correctly filled board is clean by
+construction, and a finding there is a fill fault. The unit tests hand the
+crate-internal `pours::pour_violations` fills made by hand to show what such
+a fault reports.
+
+A pour's clearance is always a positive length (`Zone::pour_clearance_mm`
+skips a negative, 0 or NaN value and takes the next in its chain); one
+beyond what the geometry holds (over 1 km) gives the pour no fill
+(`Unfilled::Clearance`, shown in Properties), so the check measures nothing
+for it. Solid zones (Fill, Solid Region) are still no
+`Clearance` or `Short` party; the islands a pour keeps that join nothing are
+not reported.
 
 ## Keepouts
 
@@ -500,7 +540,7 @@ a `no_components` keepout still reports the footprint by its body.
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's
-(see "Keepouts" above). Zone clearance (#2216), clearance between copper and holes
+(see "Keepouts" above). Solid zone clearance (pour clearance is checked, #3616), clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

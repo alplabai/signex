@@ -274,6 +274,8 @@ pub struct TimingDiagrams {
     pub(crate) drawn: HashMap<TimingKey, Arc<TimingOutcome>>,
     /// Keys a running task draws.
     pub(crate) pending: HashSet<TimingKey>,
+    /// The frames laid out for the open sheets' diagrams (#3623).
+    pub(crate) frames: super::frames::FrameCache,
     /// What the canvas draws.
     pub renders: TimingRenders,
     /// How many drawings were asked for this session.
@@ -285,6 +287,8 @@ pub struct TimingDiagrams {
     pub lane_pick: Option<(std::path::PathBuf, uuid::Uuid, u32)>,
     /// The lane nets of the open sheets (`lanes::LaneNetCache`).
     pub(crate) lane_nets: super::lanes::LaneNetCache,
+    /// The nets of the closed project sheets, read in tasks (#3626).
+    pub(crate) closed_nets: super::closed_nets::ClosedLaneNets,
     /// The drafts, by sheet and diagram, whose refusal this message said
     /// already: one Messages line per draft per action (#3579).
     pub(crate) refusals_said: HashSet<(std::path::PathBuf, uuid::Uuid)>,

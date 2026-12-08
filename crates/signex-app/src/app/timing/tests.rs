@@ -248,7 +248,8 @@ fn the_scale_grip_drop_is_one_undo_step() {
 }
 
 /// A grip drop is an edit like any other (#3575 item 9): the stored size
-/// is read again from the source, so a stale one is corrected.
+/// is read again from the source. A stale one no longer survives the first
+/// update after the sheet opens (#3623).
 #[test]
 fn the_scale_grip_drop_reads_the_size_again() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -256,7 +257,11 @@ fn the_scale_grip_drop_reads_the_size_again() {
     send(&mut app, Message::noop());
     let text_mm = app.timing_text_mm(&active_sheet(&app));
     let size = signex_output::timing::timing_size_mm(GOOD, text_mm).expect("GOOD draws");
-    assert_ne!(diagram(&app).size_mm, size, "the sheet holds a stale size");
+    assert_eq!(
+        diagram(&app).size_mm,
+        size,
+        "laid out again on open (#3623)"
+    );
     send(
         &mut app,
         Message::from(TimingMsg::ScaleDropped {

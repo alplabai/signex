@@ -135,6 +135,107 @@ fn the_json_names_where_the_rules_came_from() {
     assert_eq!(rule_source_of(&clean_project()), "built_in_defaults");
 }
 
+fn rule_set_of(files: &MemoryFiles) -> (Value, Vec<String>) {
+    let outcome = run_erc(&args(ErcFormat::Json, FailOn::Error, None), files);
+    let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+    (report["rule_set"].clone(), outcome.stderr)
+}
+
+/// #3648: the built-in defaults carry the note `signex-cli` gives a run that
+/// named no profile; stored rules carry none.
+#[test]
+fn the_json_says_why_the_built_in_defaults_ran() {
+    let (set, _) = rule_set_of(&clean_project());
+    assert_eq!(
+        set["rule_source_note"],
+        signex_erc::rule_source::NO_PROFILE_NAMED_NOTE,
+        "{set}"
+    );
+    assert!(
+        set["rule_source_note"]
+            .as_str()
+            .is_some_and(|note| note.contains("no rule profile was named")),
+        "{set}"
+    );
+
+    let stored = one_part_project(Some(only_part_without_value(Severity::Error)));
+    let (set, _) = rule_set_of(&stored);
+    assert!(set.get("rule_source_note").is_none(), "{set}");
+}
+
+/// #3648: a stored rule set this build cannot read is said with the shared
+/// text, and the report says the built-in defaults ran.
+#[test]
+fn an_unreadable_stored_rule_set_is_said_with_the_shared_text() {
+    let files = clean_project().with(
+        "/work/p/p.snxprj",
+        project_file(&["root.snxsch"], Some(json!({"schema": 99, "erc": {}}))),
+    );
+
+    let (set, stderr) = rule_set_of(&files);
+
+    assert_eq!(
+        stderr,
+        [signex_erc::rule_source::unreadable_rules_hermetic_note()]
+    );
+    assert_eq!(set["rule_source"], "built_in_defaults", "{set}");
+    assert_eq!(
+        set["rule_source_note"],
+        signex_erc::rule_source::NO_PROFILE_NAMED_NOTE,
+        "{set}"
+    );
+}
+
+const DSL_RULE: &str = "rule pins on pin when pin.connected == false then warning \"pin\"";
+
+/// #3649: a rule file next to the project that is a link out of it is not
+/// read, and the run uses the built-in rules.
+#[test]
+fn an_erc_dsl_link_leading_out_of_the_project_is_not_read() {
+    let files = clean_project()
+        .with("/work/p/erc.dsl", DSL_RULE)
+        .with("/work/outside/erc.dsl", DSL_RULE)
+        .escaping("/work/p/erc.dsl");
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    let asked = files.asked_to_read();
+    assert!(
+        !asked.contains(&PathBuf::from("/work/p/erc.dsl")),
+        "{asked:?}"
+    );
+    assert!(!asked.contains(&PathBuf::from("/work/outside/erc.dsl")));
+    assert_eq!(
+        outcome.stderr,
+        [format!(
+            "ERC DSL: {} leads out of the project; not read",
+            shown("/work/p/erc.dsl")
+        )]
+    );
+}
+
+/// #3649: a rule file inside the project is still read.
+#[test]
+fn an_erc_dsl_inside_the_project_is_still_read() {
+    let files = clean_project().with("/work/p/erc.dsl", DSL_RULE);
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert!(
+        files
+            .asked_to_read()
+            .contains(&PathBuf::from("/work/p/erc.dsl")),
+        "{:?}",
+        files.asked_to_read()
+    );
+    assert!(
+        !outcome.stderr.iter().any(|note| note.contains("ERC DSL")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
 #[test]
 fn a_missing_project_exits_two_and_names_the_file() {
     let outcome = text(&MemoryFiles::new(), FailOn::Error);
@@ -196,6 +297,7 @@ fn the_json_of_a_clean_project_is_what_the_report_writer_gives() {
             profile_name: None,
             sha256: defaults.sha256_hex(),
             rule_source: Some("built_in_defaults"),
+            rule_source_note: Some(signex_erc::rule_source::NO_PROFILE_NAMED_NOTE.to_string()),
         },
     );
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);

@@ -82,8 +82,9 @@ impl Signex {
         }))
     }
 
-    /// The first open sheet of `path`'s project, by file name, that names
-    /// each net: an ambiguous lane's line says where its nets are.
+    /// The first sheet of `path`'s project, by file name, open ones first,
+    /// then the closed ones read (#3626), that names each net: an
+    /// ambiguous lane's line says where its nets are.
     fn lane_net_sheets(&self, path: &Path) -> BTreeMap<String, String> {
         let docs = &self.document_state;
         let project = docs.document_project(path).map(|p| p.id);
@@ -95,15 +96,28 @@ impl Signex {
         paths.sort();
         let mut out = BTreeMap::new();
         for p in paths {
-            let stem = p
-                .file_stem()
-                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            let stem = stem_of(p);
             for net in sheet_lane_nets(docs.engines[p].document()) {
                 out.entry(net).or_insert_with(|| stem.clone());
             }
         }
+        if let Some(project) = docs.document_project(path) {
+            let walk = self.project_walk(project);
+            for (p, nets) in &walk.closed.sheets {
+                let stem = stem_of(p);
+                for net in nets.iter() {
+                    out.entry(net.clone()).or_insert_with(|| stem.clone());
+                }
+            }
+        }
         out
     }
+}
+
+/// The file name of `path` without its extension.
+fn stem_of(path: &Path) -> String {
+    let stem = path.file_stem();
+    stem.map_or_else(String::new, |s| s.to_string_lossy().into_owned())
 }
 
 /// The project's user-named nets that are not the sheet's own.
