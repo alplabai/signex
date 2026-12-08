@@ -180,11 +180,14 @@ pub enum RowMenuTarget {
     ErcFinding(usize),
 }
 
-/// An open row menu: what it is on and the window point it opened at.
+/// An open row menu: what it is on, the window point it opened at and the
+/// undocked window whose panel opened it (`None`: the main window), which
+/// alone paints it (#1910).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowMenu {
     pub target: RowMenuTarget,
     pub at: (f32, f32),
+    pub window: Option<iced::window::Id>,
 }
 
 /// What the schematic layout slice keeps. Lives in `UiState`.

@@ -60,11 +60,21 @@ impl Signex {
                 // One menu is open at a time; this one opens at the press.
                 self.close_all_context_menus();
                 let at = self.interaction_state.last_mouse_pos;
-                self.ui_state.schematic_layout.row_menu = Some(RowMenu { target, at });
+                // Run for an undocked window's panel, the menu is that
+                // window's, as the Projects tree's is.
+                let window = self.interaction_state.acting_window;
+                let menu = RowMenu { target, at, window };
+                self.ui_state.schematic_layout.row_menu = Some(menu);
             }
             LayoutRulesMsg::RowMenuPicked(message) => {
-                self.ui_state.schematic_layout.row_menu = None;
-                return self.update(*message);
+                let menu = self.ui_state.schematic_layout.row_menu.take();
+                // A pick in an undocked window acts on that window's sheet.
+                match menu.and_then(|menu| menu.window) {
+                    Some(window) if self.is_document_window(window) => {
+                        return self.run_in_window_document(window, |app| app.update(*message));
+                    }
+                    _ => return self.update(*message),
+                }
             }
             LayoutRulesMsg::RowMenuDismissed => self.ui_state.schematic_layout.row_menu = None,
             LayoutRulesMsg::PolicyChosen { target, choice } => {

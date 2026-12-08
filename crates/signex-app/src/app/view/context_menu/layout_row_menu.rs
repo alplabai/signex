@@ -149,7 +149,10 @@ impl Signex {
                 self.interaction_state.context_submenu,
             ),
             RowMenuTarget::ErcFinding(index) => {
-                let findings = &self.document_view.panel_ctx.erc_diagnostics;
+                // The ERC panel of the window that opened the menu.
+                let ctx =
+                    (menu.window).map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
+                let findings = &ctx.erc_diagnostics;
                 findings
                     .iter()
                     .find(|entry| entry.global_index == *index)
@@ -160,17 +163,17 @@ impl Signex {
     }
 
     /// The open row menu with its click-outside layer, at the press, in the
-    /// main window; empty otherwise.
+    /// window whose panel opened it; empty in every other window (#1910).
     pub(in crate::app::view) fn layout_row_menu_overlay(
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return Vec::new();
-        }
         let Some(menu) = self.ui_state.schematic_layout.row_menu.as_ref() else {
             return Vec::new();
         };
+        if !self.overlay_belongs_to(menu.window, window_id) {
+            return Vec::new();
+        }
         let entries = self.row_menu_entries();
         if entries.is_empty() {
             return Vec::new();

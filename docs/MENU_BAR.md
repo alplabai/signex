@@ -981,6 +981,11 @@ net, Waive, Edit Drawing Policy… and Edit Sheet Rules… its row offers. Each
 row sends its button's message. F2 over the Modules panel renames the picked
 module.
 
+Like the Components and Projects menus, the row menu belongs to the window
+whose panel opened it (`RowMenu::window`, #1910): opened from a panel of an
+undocked window it paints there only, its picks act on that window's sheet,
+and the window's close or reattach drops it.
+
 ## View ▸ Compiled Design {#view-compiled-design}
 
 Runs `open_compiled_design` (#1308), which opens (or reveals) the Compiled
