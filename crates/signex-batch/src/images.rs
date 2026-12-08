@@ -11,8 +11,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_erc::missing_images::{ImageKey, MissingImages, placed_images};
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
 use signex_output::SheetSnapshot;
-use signex_output::svg::{ExportImages, placed_image_path, verify_placed_image};
+use signex_output::svg::{ExportImages, FILE_NOT_THERE, placed_image_path, verify_placed_image};
 use signex_types::image_asset::{ImageReadError, ImageRefusal, MAX_IMAGE_BYTES};
 use signex_types::image_asset_report::image_uses;
 use signex_types::schematic::{SchDrawing, SchematicSheet};
@@ -26,8 +27,49 @@ pub(crate) fn read_placed_images(
     root: &Path,
     sheets: &[SheetSnapshot],
 ) -> (ExportImages, Vec<String>) {
+    let (images, left_out) = read_each(files, root, sheets);
+    let notes = left_out
+        .into_iter()
+        .map(|(file, why)| {
+            format!(
+                "PDF: image {file} is left out and prints as an empty box: {}",
+                reason_text(&why)
+            )
+        })
+        .collect();
+    (images, notes)
+}
+
+/// [`read_placed_images`] for an Export Job's pages: a file left out is said
+/// in the words the app's job says it in (the Export dialog's,
+/// `images-pdf-left-out`), one line each (#3650).
+pub(crate) fn read_job_images(
+    files: &dyn ProjectFiles,
+    root: &Path,
+    sheets: &[SheetSnapshot],
+) -> (ExportImages, Vec<String>) {
+    let (images, left_out) = read_each(files, root, sheets);
+    let warnings = left_out
+        .into_iter()
+        .map(|(file, why)| {
+            Translatable::new(ids::IMAGES_PDF_LEFT_OUT)
+                .arg("file", file)
+                .arg("reason", job_reason_text(&why))
+                .render_en_us()
+        })
+        .collect();
+    (images, warnings)
+}
+
+/// The bytes of each distinct image the `sheets` place, and the `(file,
+/// why)` of each one that cannot be used.
+fn read_each(
+    files: &dyn ProjectFiles,
+    root: &Path,
+    sheets: &[SheetSnapshot],
+) -> (ExportImages, Vec<(String, ImageReadError)>) {
     let mut images = ExportImages::default();
-    let mut notes = Vec::new();
+    let mut left_out = Vec::new();
     let mut tried: HashSet<(String, String)> = HashSet::new();
     for sheet in sheets {
         for drawing in &sheet.schematic.drawings {
@@ -37,16 +79,61 @@ pub(crate) fn read_placed_images(
             if !tried.insert((image.file.clone(), image.hash.clone())) {
                 continue;
             }
-            match read_image(files, root, &image.file, &image.hash) {
+            match read_image_checked(files, root, &image.file, &image.hash) {
                 Ok(bytes) => images.insert(image.file.clone(), image.hash.clone(), bytes.into()),
-                Err(why) => notes.push(format!(
-                    "PDF: image {} is left out and prints as an empty box: {why}",
-                    image.file
-                )),
+                Err(why) => left_out.push((image.file.clone(), why)),
             }
         }
     }
-    (images, notes)
+    (images, left_out)
+}
+
+/// Why a file was left out, plainly (the `pdf` subcommand's notes).
+fn reason_text(why: &ImageReadError) -> String {
+    match why {
+        ImageReadError::Refused(refusal) => refusal.to_string(),
+        ImageReadError::Unreadable(reason) => reason.clone(),
+        ImageReadError::Changed => "the file changed since it was placed".to_string(),
+    }
+}
+
+/// Why a file was left out, as the app words it (`read_error_text`), in en-US.
+fn job_reason_text(why: &ImageReadError) -> String {
+    let id = match why {
+        ImageReadError::Unreadable(error) => {
+            return Translatable::new(ids::IMAGES_REFUSAL_UNREADABLE)
+                .arg("error", error.clone())
+                .render_en_us();
+        }
+        ImageReadError::Changed => ids::IMAGES_REFUSAL_CHANGED,
+        ImageReadError::Refused(refusal) => match refusal {
+            ImageRefusal::EmptyPath => ids::IMAGES_REFUSAL_EMPTY_PATH,
+            ImageRefusal::AbsolutePath(_) => ids::IMAGES_REFUSAL_ABSOLUTE,
+            ImageRefusal::LeavesProject(_) => ids::IMAGES_REFUSAL_LEAVES_PROJECT,
+            ImageRefusal::TooLarge { bytes, limit } => {
+                return Translatable::new(ids::IMAGES_REFUSAL_TOO_LARGE)
+                    .arg("bytes", *bytes)
+                    .arg("limit", *limit)
+                    .render_en_us();
+            }
+            ImageRefusal::UnknownFormat => ids::IMAGES_REFUSAL_UNKNOWN_FORMAT,
+            ImageRefusal::NoSize => ids::IMAGES_REFUSAL_NO_SIZE,
+            ImageRefusal::TooManyPixels { width, height } => {
+                return Translatable::new(ids::IMAGES_REFUSAL_TOO_MANY_PIXELS)
+                    .arg("width", *width)
+                    .arg("height", *height)
+                    .render_en_us();
+            }
+            ImageRefusal::ExternalReference(reference) => {
+                return Translatable::new(ids::IMAGES_REFUSAL_EXTERNAL)
+                    .arg("reference", reference.clone())
+                    .render_en_us();
+            }
+            ImageRefusal::NotARegularFile => ids::IMAGES_REFUSAL_NOT_A_FILE,
+            ImageRefusal::UnsupportedJpegColour => ids::IMAGES_REFUSAL_JPEG_COLOUR,
+        },
+    };
+    Translatable::new(id).render_en_us()
 }
 
 /// Per sheet, the `(file, hash)` its images name and cannot show, for the
@@ -83,21 +170,31 @@ fn read_image(
     file: &str,
     hash: &str,
 ) -> Result<Vec<u8>, String> {
-    let path = placed_image_path(root, file).map_err(|e| e.to_string())?;
+    read_image_checked(files, root, file, hash).map_err(|why| reason_text(&why))
+}
+
+/// [`read_image`] with the reason as the type the app's read gives.
+fn read_image_checked(
+    files: &dyn ProjectFiles,
+    root: &Path,
+    file: &str,
+    hash: &str,
+) -> Result<Vec<u8>, ImageReadError> {
+    let path = placed_image_path(root, file).map_err(ImageReadError::Refused)?;
     // A link in the path is the caller's to check (`placed_image_path`).
     if files.escapes_through_symlink(root, &path) {
-        return Err(ImageRefusal::LeavesProject(file.to_string()).to_string());
+        return Err(ImageReadError::Refused(ImageRefusal::LeavesProject(
+            file.to_string(),
+        )));
     }
     let bytes = match files.read_capped(&path, MAX_IMAGE_BYTES) {
         Ok(bytes) => bytes,
-        Err(FileError::NotFound) => return Err("the file is not there".to_string()),
-        Err(why) => return Err(why.to_string()),
+        Err(FileError::NotFound) => {
+            return Err(ImageReadError::Unreadable(FILE_NOT_THERE.to_string()));
+        }
+        Err(why) => return Err(ImageReadError::Unreadable(why.to_string())),
     };
-    verify_placed_image(&bytes, hash).map_err(|why| match why {
-        ImageReadError::Refused(refusal) => refusal.to_string(),
-        ImageReadError::Unreadable(reason) => reason,
-        ImageReadError::Changed => "the file changed since it was placed".to_string(),
-    })?;
+    verify_placed_image(&bytes, hash)?;
     Ok(bytes)
 }
 

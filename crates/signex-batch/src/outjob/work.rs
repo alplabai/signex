@@ -33,6 +33,8 @@ pub(super) enum Work {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PdfOptions>,
+        /// The placed images left out, said with the drawing's warnings.
+        left_out: Vec<String>,
     },
     /// The pages as PNG files, one a page, drawn after Validate.
     Png {
@@ -40,6 +42,7 @@ pub(super) enum Work {
         file: String,
         ctx: Box<ExportContext>,
         options: Box<PreviewOptions>,
+        left_out: Vec<String>,
     },
 }
 
@@ -84,8 +87,8 @@ pub(super) fn build(
     }
     for output in outputs {
         let made = match output.kind {
-            OutputKind::SchematicPdf => pages(scope, job, output, false),
-            OutputKind::SchematicPng => pages(scope, job, output, true),
+            OutputKind::SchematicPdf => pages(files, scope, job, output, false),
+            OutputKind::SchematicPng => pages(files, scope, job, output, true),
             OutputKind::Bom => bom(scope, job, output, libraries.as_ref(), &mut built),
             OutputKind::Netlist => netlist(scope, output),
             // `plan::refuse_unsupported` took the board kinds.
@@ -106,17 +109,25 @@ pub(super) fn build(
     Ok(built)
 }
 
-/// The PDF or PNG pages of the scope in the run's variant.
-///
-/// As in the app's job, no placed image is read or drawn (#3650).
+/// The PDF or PNG pages of the scope in the run's variant, with the placed
+/// images read through the port and the port cross references, as in the
+/// app's job (#3650).
 fn pages(
+    files: &dyn ProjectFiles,
     scope: &Scope,
     job: &Job,
     output: &PlannedOutput,
     png: bool,
 ) -> Result<(Work, Vec<String>), String> {
     let mut ctx = scope.ctx.clone();
-    let options = job_print_options(&mut ctx, &scope.project, &scope.frames, job.variant.clone())?;
+    let (options, left_out) = job_print_options(
+        files,
+        &mut ctx,
+        &scope.project,
+        &scope.issues,
+        &scope.frames,
+        job.variant.clone(),
+    )?;
     let work = match png {
         true => Work::Png {
             output: output.name.clone(),
@@ -126,12 +137,14 @@ fn pages(
                 pdf: options,
                 dpi: f64::from(output.dpi),
             }),
+            left_out,
         },
         false => Work::Pdf {
             output: output.name.clone(),
             file: output.file.clone(),
             ctx: Box::new(ctx),
             options: Box::new(options),
+            left_out,
         },
     };
     Ok((work, Vec::new()))
@@ -226,17 +239,23 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 file,
                 ctx,
                 options,
+                left_out,
             } => {
                 let pdf = pdf_file(&output, &file, &ctx, &options)?;
-                // The app's job warns of these three only: no image is
-                // placed in its print, so none reads blank (#3650).
+                // In the app's order: the images left out, then what the
+                // drawing could not do.
                 let said = drawing_notes(
                     &pdf.uncovered_chars,
                     pdf.unfinished_notes,
-                    &[],
+                    &pdf.blank_images,
                     pdf.broken_timing_diagrams.len(),
                 );
-                warnings.extend(said.into_iter().map(|line| format!("{output}: {line}")));
+                warnings.extend(
+                    left_out
+                        .into_iter()
+                        .chain(said)
+                        .map(|line| format!("{output}: {line}")),
+                );
                 made.push(Made {
                     output,
                     file: pdf.file.file,
@@ -248,9 +267,15 @@ pub(super) fn render(work: Vec<Work>) -> Result<(Vec<Made>, Vec<String>), String
                 file,
                 ctx,
                 options,
+                left_out,
             } => {
                 let png = png_files(&output, &file, &ctx, &options)?;
-                warnings.extend(png.warnings);
+                warnings.extend(
+                    left_out
+                        .into_iter()
+                        .map(|line| format!("{output}: {line}"))
+                        .chain(png.warnings),
+                );
                 made.extend(png.files.into_iter().map(|page| Made {
                     output: output.clone(),
                     file: page.file,

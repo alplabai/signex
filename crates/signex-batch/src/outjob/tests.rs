@@ -11,7 +11,8 @@ use crate::args::{Command, OutjobArgs, OutjobFormat};
 use crate::exit::ExitStatus;
 use crate::outcome::{Outcome, run};
 use crate::testing::{
-    MemoryFiles, flat_fixture, one_part_project, only_part_without_value, shown, variant_fixture,
+    MemoryFiles, flat_fixture, hier_fixture, one_part_project, only_part_without_value, shown,
+    variant_fixture,
 };
 
 const JOB: &str = "/work/p/job.snxout";
@@ -141,35 +142,115 @@ fn every_schematic_output_is_written_and_reported_as_json() {
     assert!(report.get("zip").is_none());
 }
 
-/// The app's job draws no placed image in its PDF and PNG (#3650), so the
-/// batch does not read the image file at all.
-#[test]
-fn a_placed_image_file_is_never_read_for_a_job_pdf_or_png() {
+const LOGO: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>";
+
+/// The flat fixture whose sheet places `assets/images/logo.svg` as `LOGO`,
+/// with the job `PDF` and `PNG`; the file is there when `there`.
+fn flat_with_a_logo(there: bool) -> MemoryFiles {
     const BEFORE: &str = "[extras.sheet.lib_symbols.\"Connector:Conn_01x02#b6181923\"]";
-    const IMAGE: &str = "[[extras.sheet.images]]\nuuid = \"e3641000-0000-4000-8000-000000000002\"\n\
-        width = 20.0\nheight = 10.0\nfile = \"assets/images/logo.svg\"\n\
-        hash = \"abababababababababababababababababababababababababababababababab\"\n\n\
-        [extras.sheet.images.position]\nx = 25.4\ny = 25.4\n\n";
+    let image = format!(
+        "[[extras.sheet.images]]\nuuid = \"e3641000-0000-4000-8000-000000000002\"\n\
+         width = 20.0\nheight = 10.0\nfile = \"assets/images/logo.svg\"\nhash = \"{}\"\n\n\
+         [extras.sheet.images.position]\nx = 25.4\ny = 25.4\n\n",
+        signex_types::image_asset::content_hash(LOGO.as_bytes())
+    );
     let sheet = include_str!("../../tests/fixtures/flat/main.snxsch");
     assert!(sheet.contains(BEFORE), "the flat sheet changed");
-    let sheet = sheet.replacen(BEFORE, &format!("{IMAGE}{BEFORE}"), 1);
-    let files = flat_with(&job_text("", &[PDF, PNG], None))
-        .with("/work/p/main.snxsch", sheet)
-        .with(
-            "/work/p/assets/images/logo.svg",
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>",
-        );
+    let sheet = sheet.replacen(BEFORE, &format!("{image}{BEFORE}"), 1);
+    let files = flat_with(&job_text("", &[PDF, PNG], None)).with("/work/p/main.snxsch", sheet);
+    match there {
+        true => files.with("/work/p/assets/images/logo.svg", LOGO),
+        false => files,
+    }
+}
+
+/// A job's PDF and PNG draw the placed images (#3650, as the Export dialog
+/// does), so the file is read through the port and nothing is said.
+#[test]
+fn a_placed_image_file_is_read_through_the_port_for_a_job_pdf_and_png() {
+    let files = flat_with_a_logo(true);
 
     let outcome = run_flat(&files, None);
 
-    json(&outcome);
+    let report = json(&outcome);
     assert!(files.get("/work/p/out/doc.pdf").is_some());
     let read_image = files
         .asked_to_read()
         .iter()
         .any(|path| path.ends_with("logo.svg"));
-    assert!(!read_image, "{:?}", files.asked_to_read());
+    assert!(read_image, "{:?}", files.asked_to_read());
+    let said = report["warnings"]
+        .as_array()
+        .is_none_or(|lines| lines.is_empty());
+    assert!(said, "{report}");
     assert!(!stderr(&outcome).contains("image"), "{}", stderr(&outcome));
+}
+
+/// A placed image whose file is not there is said once per output in the
+/// Export dialog's words, and the job still writes its files (#3650).
+#[test]
+fn a_missing_placed_image_is_a_job_warning_and_the_job_still_writes() {
+    let files = flat_with_a_logo(false);
+
+    let outcome = run_flat(&files, None);
+
+    let report = json(&outcome);
+    assert!(files.get("/work/p/out/doc.pdf").is_some());
+    assert!(files.get("/work/p/out/pages-1.png").is_some());
+    let warnings: Vec<&str> = report["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for output in ["Doc", "Pages"] {
+        let line = format!(
+            "{output}: PDF export: assets/images/logo.svg was not embedded (the file could \
+             not be read (the file is not there)); its image prints as an empty box."
+        );
+        assert!(
+            warnings.contains(&line.as_str()),
+            "{line} not in {warnings:?}"
+        );
+    }
+}
+
+/// The scope's sheet numbering gives the job's pages their port cross
+/// references (#3650): two pages with a Global `VIN` name each other.
+#[test]
+fn the_job_print_options_carry_the_port_cross_references_of_the_scope() {
+    use signex_output::DocumentFacts;
+
+    let files = hier_fixture().with(
+        "/work/p/stage.snxsch",
+        include_str!("../../tests/fixtures/hier/stage.snxsch").replacen(
+            "41e70000-0000-4000-8000-000000000232  GND   88900000  114300000  0         hierarchical  bidirectional  1.27       left     bottom\n",
+            "41e70000-0000-4000-8000-000000000232  GND   88900000  114300000  0         hierarchical  bidirectional  1.27       left     bottom\n41e70000-0000-4000-8000-000000000233  VIN   60960000  99060000   0         global        \"\"             1.27       left     bottom\n",
+            1,
+        ),
+    );
+    let scope = crate::scope::build_scope(
+        &files,
+        std::path::Path::new("/work/p/hier.snxprj"),
+        "PDF",
+        true,
+        DocumentFacts::default(),
+    )
+    .unwrap_or_else(|_| panic!("the scope builds"));
+    let mut ctx = scope.ctx.clone();
+
+    let (options, left_out) = crate::pdf::job_print_options(
+        &files,
+        &mut ctx,
+        &scope.project,
+        &scope.issues,
+        &scope.frames,
+        "Base".to_string(),
+    )
+    .expect("pages");
+
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert!(!options.port_cross_refs.is_empty());
 }
 
 #[test]
