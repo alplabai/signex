@@ -237,3 +237,67 @@ fn closing_the_detached_panel_window_drops_its_components_row_menu() {
     assert!(f.app.library.components_panel.row_menu.is_none());
     assert!(!has(&f.app, f.main, COMPONENTS_ROW), "moved to main");
 }
+
+const MODULE_ROW: &str = "Delete Module";
+
+/// Modules detached, a module right-clicked in its window (#3666): the
+/// message the detached window's view sends for the right-click.
+fn modules_with_a_row_menu() -> Fixture {
+    use crate::app::schematic_layout::RowMenuTarget;
+    let (app, _boot) = Signex::new();
+    let mut f = fixture(app, PanelKind::Modules);
+    let target = RowMenuTarget::Module("buck_1".into());
+    let right_click = DockMessage::Panel(crate::panels::modules::row_menu(target));
+    let sent = detached_panel_menu_message(f.detached, &right_click);
+    let _ = f.app.update(sent.unwrap_or(Message::Dock(right_click)));
+    f
+}
+
+#[test]
+fn a_layout_row_menu_opened_in_a_detached_panel_paints_there_only() {
+    let f = modules_with_a_row_menu();
+    let menu = f.app.ui_state.schematic_layout.row_menu.as_ref();
+    assert_eq!(menu.map(|m| m.window), Some(Some(f.detached)));
+    assert!(has(&f.app, f.detached, MODULE_ROW), "not in its window");
+    assert!(!has(&f.app, f.main, MODULE_ROW), "painted in main");
+}
+
+/// A pick runs as one made in main, whose document the panel shows.
+#[test]
+fn a_layout_row_menu_pick_in_a_detached_panel_runs_as_main() {
+    use crate::app::ErcMsg;
+    use crate::app::schematic_layout::LayoutRulesMsg;
+    let f = modules_with_a_row_menu();
+    let picked = messages_on_click(f.app.view(f.detached), SIZE, MODULE_ROW);
+    assert!(
+        picked.iter().any(|m| matches!(
+            m,
+            Message::Erc(ErcMsg::Layout(LayoutRulesMsg::RowMenuPicked(_)))
+        )),
+        "the pick was not sent as main's: {picked:?}"
+    );
+}
+
+#[test]
+fn esc_in_the_detached_panel_window_closes_its_layout_row_menu() {
+    let mut f = modules_with_a_row_menu();
+    let open = |f: &Fixture| f.app.ui_state.schematic_layout.row_menu.is_some();
+    let other = detach_messages(&mut f.app);
+    escape_in(&mut f.app, other);
+    assert!(open(&f), "Esc in another detached window closed it");
+    escape_in(&mut f.app, f.detached);
+    assert!(!open(&f), "Esc in its window left it open");
+}
+
+#[test]
+fn closing_the_detached_panel_window_drops_its_layout_row_menu() {
+    let mut f = modules_with_a_row_menu();
+    assert!(f.app.ui_state.schematic_layout.row_menu.is_some());
+    let _ = f
+        .app
+        .update(Message::Window(WindowMsg::SecondaryWindowClosed(
+            f.detached,
+        )));
+    assert!(f.app.ui_state.schematic_layout.row_menu.is_none());
+    assert!(!has(&f.app, f.main, MODULE_ROW), "moved to main");
+}
