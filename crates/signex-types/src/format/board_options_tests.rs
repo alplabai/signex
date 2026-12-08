@@ -61,6 +61,7 @@ fn options() -> BoardOptions {
         teardrops: Default::default(),
         layout_plan: Default::default(),
         mask_expansion: Default::default(),
+        angle_step: Default::default(),
     }
 }
 
