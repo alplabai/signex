@@ -34,6 +34,12 @@ use std::hash::Hash;
 use std::ops::Range;
 use std::sync::Arc;
 
+use lyon_tessellation::math::{Point, point};
+use lyon_tessellation::path::Path;
+use lyon_tessellation::{
+    BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers,
+};
+
 use super::growth::{GrowthParams, ensure_capacity};
 
 /// The em size, in glyph-local units, outlines are given at.
@@ -78,6 +84,23 @@ pub enum OutlineCommand {
     Close,
 }
 
+impl OutlineCommand {
+    fn points(&self) -> impl Iterator<Item = [f32; 2]> {
+        match *self {
+            Self::MoveTo(to) | Self::LineTo(to) => [Some(to), None, None],
+            Self::QuadTo { control, to } => [Some(control), Some(to), None],
+            Self::CubicTo {
+                control_a,
+                control_b,
+                to,
+            } => [Some(control_a), Some(control_b), Some(to)],
+            Self::Close => [None; 3],
+        }
+        .into_iter()
+        .flatten()
+    }
+}
+
 /// A glyph of one [`GlyphMeshCache`]; means nothing to another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GlyphId(u32);
@@ -91,13 +114,17 @@ impl ToleranceBucket {
     /// its mesh is fine enough for every size in it. `None` for a size that
     /// cannot be drawn: not positive, not finite, or past any real zoom.
     pub fn for_em_px(em_px: f32) -> Option<Self> {
-        let _ = em_px;
-        None
+        let scale = em_px / REF_EM_PX;
+
+        (scale.is_finite() && scale > 0.0)
+            .then(|| (scale.log2() * BUCKETS_PER_OCTAVE).ceil() as i32)
+            .filter(|bucket| (-MAX_BUCKET..=MAX_BUCKET).contains(bucket))
+            .map(Self)
     }
 
     /// The glyph-local fill tolerance of the bucket.
     pub fn tolerance(self) -> f32 {
-        0.0
+        TOLERANCE_PX / (self.0 as f32 / BUCKETS_PER_OCTAVE).exp2()
     }
 }
 
@@ -131,11 +158,29 @@ pub struct MeshArena {
 impl MeshArena {
     /// Append `mesh`, or hand back an empty one if it overflows the indices.
     fn push(&mut self, mesh: &LocalMesh) -> GlyphMesh {
-        let _ = mesh;
-        self.placed(0, 0, 0)
-    }
+        let empty = GlyphMesh {
+            generation: self.generation,
+            first_index: 0,
+            end_index: 0,
+            end_vertex: 0,
+        };
+        if mesh.indices.is_empty() {
+            return empty;
+        }
 
-    fn placed(&self, first_index: u32, end_index: u32, end_vertex: u32) -> GlyphMesh {
+        let (Ok(first_vertex), Ok(end_vertex), Ok(first_index), Ok(end_index)) = (
+            u32::try_from(self.vertices.len()),
+            u32::try_from(self.vertices.len() + mesh.vertices.len()),
+            u32::try_from(self.indices.len()),
+            u32::try_from(self.indices.len() + mesh.indices.len()),
+        ) else {
+            return empty;
+        };
+
+        self.vertices.extend_from_slice(&mesh.vertices);
+        self.indices
+            .extend(mesh.indices.iter().map(|index| first_vertex + index));
+
         GlyphMesh {
             generation: self.generation,
             first_index,
@@ -145,16 +190,16 @@ impl MeshArena {
     }
 
     fn bytes(&self) -> usize {
-        size_of_val(&self.vertices[..]) + size_of_val(&self.indices[..])
+        mesh_bytes(&self.vertices, &self.indices)
     }
 }
 
-/// One tessellated glyph, indices from zero.
-#[derive(Debug, Default)]
-struct LocalMesh {
-    vertices: Vec<[f32; 2]>,
-    indices: Vec<u32>,
+fn mesh_bytes(vertices: &[[f32; 2]], indices: &[u32]) -> usize {
+    size_of_val(vertices) + size_of_val(indices)
 }
+
+/// One tessellated glyph, indices from zero.
+type LocalMesh = VertexBuffers<[f32; 2], u32>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Limits {
@@ -180,6 +225,7 @@ pub struct GlyphMeshCache<K> {
     meshes: HashMap<(GlyphId, ToleranceBucket), GlyphMesh>,
     arena: MeshArena,
     limits: Limits,
+    tessellator: FillTessellator,
     #[cfg(test)]
     tessellations: usize,
 }
@@ -202,6 +248,7 @@ impl<K: Hash + Eq + Clone> GlyphMeshCache<K> {
             meshes: HashMap::new(),
             arena: MeshArena::default(),
             limits,
+            tessellator: FillTessellator::new(),
             #[cfg(test)]
             tessellations: 0,
         }
@@ -270,8 +317,8 @@ impl<K: Hash + Eq + Clone> GlyphMeshCache<K> {
     }
 
     fn fits(&self, mesh: &LocalMesh) -> bool {
-        let _ = (mesh, self.limits, self.arena.bytes());
-        true
+        let bytes = self.arena.bytes() + mesh_bytes(&mesh.vertices, &mesh.indices);
+        self.meshes.len() < self.limits.meshes && bytes <= self.limits.bytes
     }
 
     fn reset(&mut self) {
@@ -288,9 +335,84 @@ impl<K: Hash + Eq + Clone> GlyphMeshCache<K> {
         {
             self.tessellations += 1;
         }
-        let _ = (glyph, bucket, MAX_COORD);
-        LocalMesh::default()
+        let path = self
+            .outlines
+            .get(glyph.0 as usize)
+            .and_then(|outline| outline_path(outline));
+        let Some(path) = path else {
+            return LocalMesh::default();
+        };
+
+        // Non-zero, as the canvas fills a glyph.
+        let options = FillOptions::tolerance(bucket.tolerance()).with_fill_rule(FillRule::NonZero);
+        let mut mesh = LocalMesh::default();
+        let filled = self.tessellator.tessellate_path(
+            &path,
+            &options,
+            &mut BuffersBuilder::new(&mut mesh, |vertex: FillVertex<'_>| {
+                vertex.position().to_array()
+            }),
+        );
+
+        match filled {
+            Ok(()) => mesh,
+            Err(_) => LocalMesh::default(),
+        }
     }
+}
+
+/// `None` when the outline is broken: a point that is not finite or past
+/// [`MAX_COORD`], or a segment with no contour to belong to. lyon would panic
+/// on either in a debug build.
+fn outline_path(outline: &[OutlineCommand]) -> Option<Path> {
+    let in_range = |p: [f32; 2]| p.iter().all(|v| v.abs() <= MAX_COORD);
+    if !outline
+        .iter()
+        .flat_map(OutlineCommand::points)
+        .all(in_range)
+    {
+        return None;
+    }
+
+    let at = |p: [f32; 2]| -> Point { point(p[0], p[1]) };
+    let mut path = Path::builder();
+    let mut open = false;
+
+    for command in outline {
+        match *command {
+            OutlineCommand::MoveTo(to) => {
+                if open {
+                    path.end(false);
+                }
+                path.begin(at(to));
+                open = true;
+            }
+            OutlineCommand::Close => {
+                if open {
+                    path.end(true);
+                }
+                open = false;
+            }
+            _ if !open => return None,
+            OutlineCommand::LineTo(to) => {
+                path.line_to(at(to));
+            }
+            OutlineCommand::QuadTo { control, to } => {
+                path.quadratic_bezier_to(at(control), at(to));
+            }
+            OutlineCommand::CubicTo {
+                control_a,
+                control_b,
+                to,
+            } => {
+                path.cubic_bezier_to(at(control_a), at(control_b), at(to));
+            }
+        }
+    }
+    if open {
+        path.end(false);
+    }
+    Some(path.build())
 }
 
 /// What of an arena is in the GPU buffers.
