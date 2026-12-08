@@ -67,8 +67,9 @@ pub struct ProjectErcInput<'a> {
     pub missing_images: &'a HashMap<PathBuf, BTreeSet<(String, String)>>,
     /// Per sheet path: its layout as drawn (#3665), from
     /// `signex_output::erc_layout::sheet_layouts`; a sheet with none is
-    /// checked with an empty layout.
-    pub layouts: &'a HashMap<PathBuf, SheetLayout>,
+    /// checked with an empty layout. Taken by value: each sheet's layout
+    /// moves into its context, uncopied.
+    pub layouts: HashMap<PathBuf, SheetLayout>,
     /// The saved channel naming; `None` when it cannot be read and the
     /// design has a channel, so no finding claims an exported net name.
     pub channel_naming: Option<&'a ChannelNaming>,
@@ -163,11 +164,11 @@ fn sheet_context(
     snapshot: &SchematicSheet,
     key: &signex_net::SheetKey,
     graph: &AssembledGraph,
-    layout: Option<&SheetLayout>,
+    layout: Option<SheetLayout>,
 ) -> ErcContext {
     let mut ctx = memo.context_for(snapshot, Some(key), &graph.resolved, &graph.sheets);
     if let Some(layout) = layout {
-        ctx.layout = layout.clone();
+        ctx.layout = layout;
     }
     ctx
 }
@@ -186,7 +187,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         config,
         overrides,
         missing_images,
-        layouts,
+        mut layouts,
         channel_naming,
         net_waivers,
         violation_waivers,
@@ -219,7 +220,8 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
             snapshot,
             &key,
             graph,
-            layouts.get(path),
+            // Each path is checked once, so its layout moves out.
+            layouts.remove(path),
         );
         let raw = crate::into_violations(crate::engine::run_all_with_dsl_and_config(
             &ctx, dsl_rules, config,

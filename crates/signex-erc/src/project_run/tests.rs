@@ -91,7 +91,7 @@ fn run(
         config: &ErcConfig::default(),
         overrides,
         missing_images: &HashMap::<PathBuf, BTreeSet<(String, String)>>::new(),
-        layouts: &HashMap::new(),
+        layouts: HashMap::new(),
         channel_naming: Some(&naming),
         net_waivers: &Default::default(),
         violation_waivers: waivers,
@@ -221,7 +221,7 @@ fn each_sheet_is_checked_with_its_own_layout() {
     };
     let mut memo = HierarchyMemo::new();
 
-    let given = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, Some(&layout));
+    let given = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, Some(layout.clone()));
     let none = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, None);
 
     assert_eq!(given.layout, layout);

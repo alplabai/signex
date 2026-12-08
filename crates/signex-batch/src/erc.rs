@@ -156,7 +156,7 @@ pub(crate) fn project_report(
         config: &config,
         overrides: &overrides,
         missing_images: &missing_images,
-        layouts: &layouts,
+        layouts,
         channel_naming: naming,
         net_waivers,
         violation_waivers,
