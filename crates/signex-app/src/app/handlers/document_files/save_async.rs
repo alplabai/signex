@@ -113,10 +113,10 @@ impl Signex {
         // Picked images the sheet places are copied into the target's
         // project before the write (#1116). A copy renamed to a free name
         // has the sheet encoded again, so the write names it (#3275).
-        let copies = self.image_copies_for_save(&source, &target);
+        let copies_owed = !self.image_copies_for_save(&source, &target).is_empty();
         // The copies say which were renamed; the write encodes the sheet
         // again, or is refused when it cannot.
-        let reencode = if copies.is_empty() {
+        let reencode = if !copies_owed {
             None
         } else {
             let refs_only = refs_only.as_ref();
@@ -147,8 +147,10 @@ impl Signex {
         // The write's slot holds the quit until the copies and the write
         // landed, and its completion keeps the sheet unsaved while a copy is
         // still owed (#3249).
-        let image_copies = Self::begin_image_copies(&source, &target, copies, renamed);
-        let write = Self::spawn_document_write(job, target, revision, save_as_from, hold, reencode);
+        let job = ReencodedWrite::new(job, reencode);
+        let image_copies = self.begin_image_copies(&source, &target);
+        let image_copies = Self::noting_renamed_copies(image_copies, renamed);
+        let write = Self::spawn_document_write(job, target, revision, save_as_from, hold);
         Ok(image_copies.chain(write))
     }
 
@@ -218,25 +220,23 @@ impl Signex {
             .expecting(expected);
         let hold = self.document_state.autosave.hold_for_save();
         // A board has no pictures to copy, so nothing is re-encoded.
-        let reencode = None;
+        let job = ReencodedWrite::new(job, None);
         Ok(Some(Self::spawn_document_write(
-            job, path, revision, None, hold, reencode,
+            job, path, revision, None, hold,
         )))
     }
 
-    /// Run `job` off the UI thread. When the save's copies renamed one,
-    /// `reencode`'s sheet is encoded again there and written instead (#3275).
+    /// Run `job` off the UI thread. When the save's copies renamed one, the
+    /// job's sheet is encoded again there and written instead (#3275).
     fn spawn_document_write(
-        job: crate::persist::DocumentSaveJob,
+        job: ReencodedWrite,
         target: PathBuf,
         revision: u64,
         save_as_from: Option<PathBuf>,
         hold: crate::autosave::SaveHold,
-        reencode: Option<Reencode>,
     ) -> Task<Message> {
         let sequence = job.sequence();
         let handed = job.bytes();
-        let job = ReencodedWrite::new(job, reencode);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || job.run())

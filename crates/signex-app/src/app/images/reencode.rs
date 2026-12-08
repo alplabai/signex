@@ -102,6 +102,16 @@ impl ReencodedWrite {
         Self { job, reencode }
     }
 
+    /// The save's place in its document's save order.
+    pub(crate) fn sequence(&self) -> u64 {
+        self.job.sequence()
+    }
+
+    /// The bytes the save was handed, before any encode again.
+    pub(crate) fn bytes(&self) -> SharedBytes {
+        self.job.bytes()
+    }
+
     /// Write, blocking: run it off the UI thread, after the copies. Returns
     /// the outcome and the bytes written. When a copy was renamed and the
     /// sheet cannot be encoded again, nothing is written, so the file never

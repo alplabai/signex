@@ -197,21 +197,22 @@ pub(crate) fn open_rich_note_link(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(sheet) = app.document_state.active_path.clone() else {
         return refused("no sheet is in view");
     };
-    let task = match app.launch_note_link(&target) {
-        Ok(task) => task,
-        Err(why) => return refusal(why),
-    };
     let command = match AppCommandId::new("open_rich_note_link") {
         Ok(command) => command,
         Err(why) => return refused(why.to_string()),
     };
-    // The disk checks and the launch run in the task: answered once it ran
-    // (#3275).
     let answer = json!({ "id": note.to_string(), "target": target, "opens": kind });
-    let waiting = app.wait_for_command(&command, args);
-    let ticket = waiting.ticket;
-    let task = answered_when_launched(task, waiting, sheet, answer);
-    (CommandOutcome::Deferred { ticket }, task)
+    match app.launch_note_link(&target) {
+        Ok(task) => {
+            // The disk checks and the launch run in the task: answered once
+            // it ran (#3275).
+            let waiting = app.wait_for_command(&command, args);
+            let ticket = waiting.ticket;
+            let task = answered_when_launched(task, waiting, sheet, answer);
+            (CommandOutcome::Deferred { ticket }, task)
+        }
+        Err(why) => refusal(why),
+    }
 }
 
 /// `task` with `open_rich_note_link` answered once the launch in it ran:

@@ -9,8 +9,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use signex_types::output_job::{
-    MAX_OUTPUT_JOB_BYTES, MAX_RECORD_WARNINGS, OutputJob, OutputJobError, RunRecord,
-    check_output_job_size, encode_output_job, parse_output_job, with_run_record,
+    MAX_OUTPUT_JOB_BYTES, OutputJob, OutputJobError, RunRecord, check_output_job_size,
+    encode_output_job, parse_output_job, with_run_record,
 };
 
 /// The session's lock on job-file edits: a run's history record and a
@@ -105,19 +105,15 @@ pub(crate) fn edit_output_job<T>(
 /// Add `record` to the history of the job file at `path` under `lock`,
 /// keeping the rest of the file, comments too, as it is on disk. A file
 /// whose newest record is `record` already (a Save of the open draft that
-/// carries it landed first) is left as it is.
+/// carries it landed first) is written back as it is (`with_run_record`).
 pub(crate) fn append_run_record(
     lock: &JobFileLock,
     path: &Path,
-    mut record: RunRecord,
+    record: RunRecord,
 ) -> Result<(), OutputJobError> {
     let _held = lock.hold();
-    let text = read_text(path)?;
-    record.warning_lines.truncate(MAX_RECORD_WARNINGS);
-    if parse_output_job(&text)?.history.first() == Some(&record) {
-        return Ok(());
-    }
-    write_text(path, &with_run_record(&text, record)?)
+    let text = with_run_record(&read_text(path)?, record)?;
+    write_text(path, &text)
 }
 
 #[cfg(test)]

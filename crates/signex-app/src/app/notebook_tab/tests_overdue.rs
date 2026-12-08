@@ -86,6 +86,7 @@ fn waiting_for_a_stopped_compiles_thread_does_not_hold_the_runtime() {
     use crate::task_driver::{DriverLimits, TaskDriver};
     let (overdue, thread_end) = OverdueCompile::watch();
     let (dropped, driver_gone) = std::sync::mpsc::channel();
+    // ast-grep-ignore: no-raw-spawn (test only: the driver runs on its own thread, so a held runtime fails the test instead of hanging it)
     std::thread::spawn(move || {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, id) = app_with_notebook(dir.path(), NOTEBOOK);

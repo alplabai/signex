@@ -127,19 +127,12 @@ impl Signex {
         out
     }
 
-    /// Start `copies`, those of a save of `source` to `target`, off the UI
+    /// Start the copies a save of `source` to `target` makes, off the UI
     /// thread. The caller runs it before the sheet's write, so the results
     /// are in before the write's completion decides whether the sheet is
-    /// clean, and the write's slot holds the quit until they landed. The
-    /// copies renamed to a free name go to `renamed` as the results are
-    /// mapped, before the chained write starts, which encodes the sheet
-    /// again on its own blocking thread (#3275).
-    pub(crate) fn begin_image_copies(
-        source: &Path,
-        target: &Path,
-        copies: Vec<PendingImageCopy>,
-        renamed: Option<Reencoded>,
-    ) -> Task<Message> {
+    /// clean, and the write's slot holds the quit until they landed.
+    pub(crate) fn begin_image_copies(&self, source: &Path, target: &Path) -> Task<Message> {
+        let copies = self.image_copies_for_save(source, target);
         if copies.is_empty() {
             return Task::none();
         }
@@ -160,9 +153,6 @@ impl Signex {
                     })
             },
             move |results| {
-                if let Some(renamed) = renamed {
-                    renamed.note(&results);
-                }
                 ImagesMsg::CopiesWritten {
                     save: save.clone(),
                     results,
@@ -170,6 +160,28 @@ impl Signex {
                 .into()
             },
         )
+    }
+
+    /// `copies` with the ones renamed to a free name noted in `renamed` as
+    /// their results are mapped, before a chained write starts, which
+    /// encodes the sheet again on its own blocking thread (#3275).
+    pub(crate) fn noting_renamed_copies(
+        copies: Task<Message>,
+        renamed: Option<Reencoded>,
+    ) -> Task<Message> {
+        let Some(renamed) = renamed else {
+            return copies;
+        };
+        copies.map(move |message| {
+            if let Message::Edit(crate::app::EditMsg::Images(ImagesMsg::CopiesWritten {
+                results,
+                ..
+            })) = &message
+            {
+                renamed.note(results);
+            }
+            message
+        })
     }
 
     /// The copies a save of `path` makes, written now on the calling
