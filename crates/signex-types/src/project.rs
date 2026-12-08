@@ -478,6 +478,8 @@ mod description_tests;
 #[cfg(test)]
 mod document_id_tests;
 #[cfg(test)]
+mod layout_edit_tests;
+#[cfg(test)]
 mod layout_rules_tests;
 #[cfg(test)]
 mod layout_tests;

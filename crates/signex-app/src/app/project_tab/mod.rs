@@ -48,6 +48,10 @@ mod bom_alternates_tests;
 #[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
+mod layout_modules_tests;
+#[cfg(test)]
+mod layout_rules_tests;
+#[cfg(test)]
 mod open_command_tests;
 #[cfg(test)]
 mod pin_tests;

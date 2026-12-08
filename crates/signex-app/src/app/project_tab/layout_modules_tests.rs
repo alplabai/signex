@@ -1,0 +1,173 @@
+//! #3666: the module commands. `list_modules` answers the project's modules;
+//! `create_module`, `rename_module`, `set_module_core`,
+//! `add_module_members`, `remove_module_members` and `delete_module` edit
+//! them as one step of the project's General history, mark it dirty and
+//! write nothing. A part belongs to one module: adding it elsewhere moves
+//! it, and the answer says from where. Parts are checked against the
+//! project's sheets, the closed ones too.
+
+use serde_json::json;
+
+use super::layout_rules_tests::{answer, layout_app, project_path, refusal, without_dry_run};
+use crate::app::Signex;
+
+fn modules(app: &Signex) -> Vec<signex_types::project::Module> {
+    let data = &app.document_state.projects[0].data;
+    data.layout
+        .as_ref()
+        .map(|l| l.modules.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_module_is_created_with_an_id_from_its_title_and_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let created = answer(
+        &mut app,
+        "create_module",
+        &["title=Power supply", "members=U1, U2", "core=U1"],
+    );
+    let module = json!({"id": "power_supply", "title": "Power supply", "core": "U1",
+                        "members": ["U1", "U2"]});
+    assert_eq!(
+        created,
+        json!({"changed": true, "dry_run": false, "module": module, "moved": [],
+               "modules": [module]})
+    );
+    assert_eq!(
+        answer(&mut app, "list_modules", &[]),
+        json!({"modules": [module], "unreadable": false})
+    );
+    let got = answer(&mut app, "get_schematic_layout_rules", &[]);
+    assert_eq!(got["modules"], json!([module]));
+    let renamed = answer(
+        &mut app,
+        "rename_module",
+        &["id=power_supply", "title=Supply"],
+    );
+    assert_eq!(renamed["module"]["id"], "power_supply", "the id stays");
+    assert_eq!(renamed["module"]["title"], "Supply");
+}
+
+#[test]
+fn a_part_added_to_another_module_moves_and_the_answer_says_from_where() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let _ = answer(
+        &mut app,
+        "create_module",
+        &["title=Power supply", "members=U1,U2", "core=U1"],
+    );
+    let second = answer(
+        &mut app,
+        "create_module",
+        &["title=Power supply", "members=U2,U3"],
+    );
+    assert_eq!(second["module"]["id"], "power_supply_2");
+    assert_eq!(
+        second["moved"],
+        json!([{"part": "U2", "from": "power_supply", "was_core": false}])
+    );
+    let added = answer(
+        &mut app,
+        "add_module_members",
+        &["id=power_supply_2", "members=U1"],
+    );
+    assert_eq!(
+        added["moved"],
+        json!([{"part": "U1", "from": "power_supply", "was_core": true}])
+    );
+    let left = modules(&app);
+    assert_eq!(left[0].members, Vec::<String>::new());
+    assert_eq!(left[0].core, None, "the core that moved is cleared");
+    assert_eq!(left[1].members, ["U2", "U3", "U1"]);
+}
+
+#[test]
+fn module_edits_refuse_unknown_parts_modules_and_members_and_a_core_outside() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let why = refusal(&mut app, "create_module", &["title=IO", "members=U1,U9"]);
+    assert!(why.contains("has a part U9"), "{why}");
+    let why = refusal(
+        &mut app,
+        "create_module",
+        &["title=IO", "members=U1", "core=U2"],
+    );
+    assert!(why.contains("U2 is not a member of module io"), "{why}");
+    let why = refusal(&mut app, "create_module", &["title=IO", "members= , "]);
+    assert!(why.contains("`members` names no part"), "{why}");
+    let why = refusal(&mut app, "rename_module", &["id=nope", "title=X"]);
+    assert!(why.contains("has no module nope"), "{why}");
+    let _ = answer(&mut app, "create_module", &["title=IO", "members=U1"]);
+    let why = refusal(&mut app, "set_module_core", &["id=io", "core=U3"]);
+    assert!(why.contains("U3 is not a member of module io"), "{why}");
+    let why = refusal(&mut app, "remove_module_members", &["id=io", "members=U2"]);
+    assert!(why.contains("U2 is not a member of module io"), "{why}");
+    let why = refusal(&mut app, "delete_module", &["id=psu"]);
+    assert!(why.contains("has no module psu"), "{why}");
+    assert_eq!(modules(&app).len(), 1, "the refusals changed nothing");
+}
+
+#[test]
+fn a_dry_run_answers_the_edit_and_changes_nothing_and_each_edit_is_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let path = project_path(&app);
+    let on_disk = std::fs::read(&path).ok();
+    let operands = ["title=IO", "members=U1,U2", "core=U2"];
+    let mut dry_operands = operands.to_vec();
+    dry_operands.push("dry_run=true");
+    let dry = answer(&mut app, "create_module", &dry_operands);
+    assert_eq!(dry["dry_run"], true);
+    assert!(modules(&app).is_empty());
+    assert!(!app.document_state.is_document_dirty(&path));
+    let applied = answer(&mut app, "create_module", &operands);
+    assert_eq!(without_dry_run(dry), without_dry_run(applied));
+    assert!(app.document_state.is_document_dirty(&path));
+    let core = answer(&mut app, "set_module_core", &["id=io", "core=none"]);
+    assert_eq!(core["module"]["core"], json!(null));
+    assert_eq!(std::fs::read(&path).ok(), on_disk, "nothing is written");
+    let id = app.document_state.projects[0].id;
+    assert!(app.step_project_tab_history(id, true), "the core edit");
+    assert_eq!(modules(&app)[0].core.as_deref(), Some("U2"));
+    assert!(app.step_project_tab_history(id, true), "the create");
+    assert_eq!(app.document_state.projects[0].data.layout, None);
+    assert!(
+        !app.step_project_tab_history(id, true),
+        "the dry run made no step"
+    );
+    assert!(app.step_project_tab_history(id, false), "redo the create");
+    let dry_delete = answer(&mut app, "delete_module", &["id=io", "dry_run=true"]);
+    assert_eq!(dry_delete["module"]["id"], "io");
+    assert_eq!(dry_delete["modules"], json!([]));
+    assert_eq!(modules(&app).len(), 1, "a dry delete keeps the module");
+}
+
+#[test]
+fn removing_members_and_deleting_answer_the_module_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let _ = answer(
+        &mut app,
+        "create_module",
+        &["title=IO", "members=U1,U2,U3", "core=U1"],
+    );
+    let removed = answer(
+        &mut app,
+        "remove_module_members",
+        &["id=io", "members=U1,U3"],
+    );
+    assert_eq!(
+        removed["module"],
+        json!({"id": "io", "title": "IO", "core": null, "members": ["U2"]})
+    );
+    let deleted = answer(&mut app, "delete_module", &["id=io"]);
+    assert_eq!(deleted["module"]["members"], json!(["U2"]));
+    assert_eq!(deleted["modules"], json!([]));
+    assert_eq!(
+        app.document_state.projects[0].data.layout, None,
+        "no module left: the project saves without a layout key"
+    );
+}
