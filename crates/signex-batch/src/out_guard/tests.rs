@@ -143,6 +143,14 @@ fn an_absolute_declared_page_is_protected_though_never_read() {
 #[test]
 fn a_declared_page_that_climbs_past_the_root_is_protected_as_the_os_resolves_it() {
     assert_refused_page_is_protected("../../../x.snxsch", "/x.snxsch", "/x.snxsch");
+    assert_refused_page_is_protected("../../../x.snxsch", "/x.snxsch", "../../../x.snxsch");
+}
+
+/// An `--out` that climbs past the root names the file the OS resolves it to.
+#[test]
+fn an_out_that_climbs_past_the_root_to_the_project_is_refused() {
+    assert_refused("erc p/p.snxprj --out ../../../work/p/p.snxprj");
+    assert_refused("erc p/p.snxprj --out ../../../work/p/root.snxsch");
 }
 
 #[test]
@@ -161,4 +169,6 @@ fn a_blank_declared_page_does_not_protect_the_project_folder() {
 
     let said = outcome.stderr.join("\n");
     assert!(!said.contains("is a sheet of the project"), "{said}");
+    // The run got past the guard: the in-memory port wrote the report there.
+    assert_eq!(files.written(), [std::path::PathBuf::from("/work/p")]);
 }
