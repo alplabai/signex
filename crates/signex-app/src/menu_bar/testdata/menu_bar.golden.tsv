@@ -81,6 +81,7 @@ View/Toggle Grid	item	Toggle Grid	toggle_visible_grid	Shift+Ctrl+G	ToggleGrid	11
 View/Cycle Grid Size	item	Cycle Grid Size	-	-	CycleGrid	11111111	cmd:next_grid
 View/AutoFocus (dim unselected)	item	AutoFocus (dim unselected)	toggle_auto_focus	F9	ToggleAutoFocus	11111111	cmd:toggle_auto_focus
 View/Notebook Badges	item	Notebook Badges	toggle_notebook_badges	B	ToggleNotebookBadges	01000000	cmd:toggle_notebook_badges
+View/Show Sheet Keepouts	item	Show Sheet Keepouts	-	-	ToggleSheetKeepouts	11111111	always
 View/---	separator	-	-	-	-	-	-
 View/Toggle Ratsnest	item	Toggle Ratsnest	-	-	ToggleRatsnest	01100000	cmd:toggle_ratsnest
 View/Toggle Origin Marker	item	Toggle Origin Marker	-	-	ToggleOriginMarker	01100000	cmd:toggle_origin_marker
@@ -113,6 +114,7 @@ View/Messages	item	Messages	-	-	OpenMessagesPanel	11111111	always
 View/Command Log	item	Command Log	-	-	OpenCommandLogPanel	11111111	always
 View/Layers	item	Layers	-	-	OpenLayersPanel	11111111	always
 View/Unions	item	Unions	-	-	OpenUnionsPanel	11111111	always
+View/Modules	item	Modules	-	-	OpenModulesPanel	11111111	always
 View/Net Inspector	item	Net Inspector	-	-	OpenNetInspector	11111111	cmd:open_net_inspector
 View/Compiled Design	item	Compiled Design	-	-	OpenCompiledDesign	11111111	cmd:open_compiled_design
 View/Selection Filter	item	Selection Filter	-	-	OpenSelectionFilter	01000000	cmd:open_selection_filter
@@ -218,6 +220,11 @@ Design/Parameter Manager…	item	Parameter Manager…	-	-	OpenParameterManager	0
 Design/Net Classes	item	Net Classes	-	-	OpenNetClasses	01100000	cmd:open_net_classes
 Design/Differential Pair Classes…	item	Differential Pair Classes…	-	-	OpenDiffPairClasses	01001001	cmd:open_diff_pair_classes
 Design/Rules…	item	Rules…	-	-	OpenRules	01001001	cmd:open_rules
+Design/Schematic Layout Rules…	item	Schematic Layout Rules…	-	-	OpenSchematicLayoutRules	01001001	project
+Design/Schematic Layout Rules	submenu	Schematic Layout Rules	-	-	-	-	-
+Design/Schematic Layout Rules/Draw Keepout	item	Draw Keepout	-	-	DrawSheetKeepout	01000000	sch
+Design/Modules	submenu	Modules	-	-	-	-	-
+Design/Modules/New Module from Selection	item	New Module from Selection	-	-	NewModuleFromSelection	01000000	sch
 Design/---	separator	-	-	-	-	-	-
 Design/Create Sheet Symbol From Sheet…	item	Create Sheet Symbol From Sheet…	-	-	CreateSheetSymbolFromSheet	01000000	cmd:create_sheet_symbol_from_sheet
 Design/Synchronize Sheet Entries and Ports…	item	Synchronize Sheet Entries and Ports…	-	-	SyncSheetEntries	01000000	cmd:sync_sheet_entries
