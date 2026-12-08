@@ -46,6 +46,7 @@
 //! takes the write queue, then waits for the write lock, then lets the queue
 //! go. A holder that comes back for another turn waits behind the writer
 //! already queued, so each writer waits for one holder, not for a streak.
+//! The repository commit lock (`commit_lock`) queues the same way (#3671).
 
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
@@ -71,7 +72,7 @@ const SIDECAR_SUFFIX: &str = ".signex-writelock";
 const QUEUE_SUFFIX: &str = ".queue";
 
 /// The write queue beside the lock file at `lock`.
-fn queue_path(lock: &Path) -> PathBuf {
+pub(super) fn queue_path(lock: &Path) -> PathBuf {
     let mut name = lock.file_name().map(|n| n.to_owned()).unwrap_or_default();
     name.push(QUEUE_SUFFIX);
     lock.with_file_name(name)
@@ -220,7 +221,7 @@ fn acquire(file_path: &Path, warned: &AtomicBool) -> Result<Option<WriteLock>, L
 }
 
 /// How waiting for an advisory lock ended.
-enum Waited {
+pub(super) enum Waited {
     Locked,
     TimedOut,
     /// The filesystem cannot lock.
@@ -228,7 +229,7 @@ enum Waited {
 }
 
 /// Take the exclusive lock on `file`, polling for up to [`WRITE_LOCK_WAIT`].
-fn wait_for(file: &File) -> Waited {
+pub(super) fn wait_for(file: &File) -> Waited {
     let deadline = Instant::now() + WRITE_LOCK_WAIT;
     loop {
         match file.try_lock() {
@@ -271,7 +272,7 @@ fn unlocked(
     None
 }
 
-fn open_lock_file(path: &Path) -> std::io::Result<File> {
+pub(super) fn open_lock_file(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
