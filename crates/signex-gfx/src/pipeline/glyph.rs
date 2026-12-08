@@ -108,8 +108,13 @@ impl<K: Hash + Eq + Clone> GlyphPipeline<K> {
     }
 
     /// Get `frame` ready. `stage` lists the texts, bottom to top, and runs
-    /// only when `revision` differs from the last one: a revision must name
-    /// one list of texts, process-wide. A pan writes just the uniform.
+    /// only when `revision` differs from the last one. A pan writes just the
+    /// uniform.
+    ///
+    /// **Revision.** It must name one list of texts, process-wide: a new one
+    /// when the scene changes, and also when a zoom or a display change moves
+    /// a text to or from another drawer (the canvas, past the atlas limit).
+    /// With a stale one that text is drawn twice or not at all.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -129,11 +134,11 @@ impl<K: Hash + Eq + Clone> GlyphPipeline<K> {
         );
 
         self.antialias = frame.antialias;
-        if !frame.antialias {
-            self.msaa.release();
-        } else if !self.stage.draws().is_empty() {
+        if frame.antialias && !self.stage.draws().is_empty() {
             self.msaa
                 .prepare(device, queue, frame.bounds, frame.target_px);
+        } else {
+            self.msaa.release();
         }
     }
 
@@ -170,6 +175,11 @@ impl<K: Hash + Eq + Clone> GlyphPipeline<K> {
     #[cfg(test)]
     pub(crate) fn mesh_generation(&self) -> u64 {
         self.stage.generation()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn holds_msaa_textures(&self) -> bool {
+        self.msaa.holds_textures()
     }
 
     fn upload_instances(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {

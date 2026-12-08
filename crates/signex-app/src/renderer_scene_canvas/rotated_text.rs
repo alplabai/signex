@@ -267,6 +267,24 @@ pub(crate) fn canvas_draws_text(
     text_route(text, options).canvas_draws(glyph_meshes)
 }
 
+/// `text` as iced lays it out at an em of `size_px`, anchored at the origin
+/// and unrotated. The glyph meshes are laid out from it too (#3590).
+pub(crate) fn canvas_text(text: &TextItem, content: String, size_px: f32) -> canvas::Text {
+    canvas::Text {
+        content,
+        position: Point::ORIGIN,
+        color: color_from_rgba(text.color),
+        size: iced::Pixels(size_px),
+        line_height: iced::widget::text::LineHeight::Relative(
+            signex_gfx::primitive::text::LINE_HEIGHT_EM,
+        ),
+        font: canvas_font(text),
+        align_x: to_text_h_align(text.h_align),
+        align_y: to_text_v_align(text.v_align),
+        ..canvas::Text::default()
+    }
+}
+
 fn draw_text_items<'a, F>(
     frame: &mut canvas::Frame,
     texts: impl Iterator<Item = &'a TextItem>,
@@ -307,19 +325,7 @@ where
             TextRoute::Atlas | TextRoute::GlyphMesh => text.content.clone(),
         };
         counts.count(|| route == TextRoute::Atlas);
-        let draw_text = canvas::Text {
-            content,
-            position: Point::ORIGIN,
-            color: color_from_rgba(text.color),
-            size: iced::Pixels(size_px),
-            line_height: iced::widget::text::LineHeight::Relative(
-                signex_gfx::primitive::text::LINE_HEIGHT_EM,
-            ),
-            font: canvas_font(text),
-            align_x: to_text_h_align(text.h_align),
-            align_y: to_text_v_align(text.v_align),
-            ..canvas::Text::default()
-        };
+        let draw_text = canvas_text(text, content, size_px);
 
         match rotated_text_transform(text, position) {
             None => {
