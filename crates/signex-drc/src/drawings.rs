@@ -3,10 +3,12 @@
 //! by its footprint's designator and its place among the drawings.
 
 use pcb_geom::{DrawnCopperFault, ItemRef, footprint_copper_faults};
+use signex_i18n_ids::Translatable;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use crate::findings::item_id;
+use crate::notes;
 
 /// A footprint's drawing on copper left out of the check.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,24 +38,12 @@ pub(crate) fn skipped_drawings(board: &PcbBoard) -> Vec<SkippedDrawing> {
     out
 }
 
-/// The warning that names `skipped`; shared with Run DRC's Messages.
-pub fn skipped_drawing_warning(skipped: &SkippedDrawing) -> String {
+/// The note that names `skipped` (`drc-note-drawing-not-checked`, #3675);
+/// shared with Run DRC's Messages and `signex-batch`'s Validate.
+pub fn skipped_drawing_warning(skipped: &SkippedDrawing) -> Translatable {
     let id = item_id(&ItemRef::FootprintGraphic {
         footprint: skipped.footprint,
         index: skipped.index,
     });
-    format!(
-        "DRC: copper drawing {} of footprint {} ({id}) was left out of the check: {}",
-        skipped.index,
-        skipped.designator,
-        fault_text(skipped.fault)
-    )
-}
-
-fn fault_text(fault: DrawnCopperFault) -> String {
-    match fault {
-        DrawnCopperFault::UnknownKind => "its kind is not one this build draws".into(),
-        DrawnCopperFault::MissingPoints => "it lacks the points its shape needs".into(),
-        DrawnCopperFault::Geometry(error) => error.to_string(),
-    }
+    notes::drawing_not_checked(skipped.index, &skipped.designator, &id, skipped.fault)
 }

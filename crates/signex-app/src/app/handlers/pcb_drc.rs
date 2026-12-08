@@ -475,7 +475,9 @@ fn log_report(
         crate::diagnostics::log_warning(findings::skipped_warning(skipped).render_en_us());
     }
     for skipped in &report.skipped_drawings {
-        crate::diagnostics::log_warning(signex_drc::skipped_drawing_warning(skipped));
+        crate::diagnostics::log_warning(
+            signex_drc::skipped_drawing_warning(skipped).render_en_us(),
+        );
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

@@ -4,6 +4,7 @@
 //! against it as usual.
 
 use pcb_geom::ItemRef;
+use signex_i18n::RenderTranslatable;
 use signex_types::pcb::{ComponentType, Footprint, FpGraphic, PadType, Point};
 use uuid::Uuid;
 
@@ -207,7 +208,7 @@ fn a_drawing_that_gives_no_copper_is_named_and_the_run_is_not_clean() {
         }]
     );
     assert_eq!(
-        skipped_drawing_warning(&report.skipped_drawings[0]),
+        skipped_drawing_warning(&report.skipped_drawings[0]).render_en_us(),
         format!(
             "DRC: copper drawing 1 of footprint U1 ({}/graphic/1) was left out of the check: \
              its kind is not one this build draws",
