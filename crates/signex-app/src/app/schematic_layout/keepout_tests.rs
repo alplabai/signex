@@ -96,3 +96,48 @@ fn the_keepout_overlay_is_off_at_launch_and_follows_the_view_row() {
     let _ = app.update(Message::Menu(row));
     assert!(app.sheet_keepout_marks(&path).is_empty());
 }
+
+/// View ▸ Show Sheet Keepouts carries a check mark while the overlay is on,
+/// in the window's menu bar and the native one.
+#[test]
+fn the_view_row_is_checked_while_the_keepouts_show() {
+    use crate::menu_bar::MenuContext;
+    use crate::menu_bar::panel_check_tests::view_row_checked;
+    let label = "Show Sheet Keepouts";
+    let off = MenuContext::default();
+    assert_eq!(view_row_checked(&off, label), Some(false));
+    let on = MenuContext {
+        sheet_keepouts: true,
+        ..MenuContext::default()
+    };
+    assert_eq!(view_row_checked(&on, label), Some(true));
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = sheet_app(&dir);
+    assert!(!app.native_menu_inputs().sheet_keepouts());
+    let row = crate::menu_bar::MenuMessage::ToggleSheetKeepouts;
+    let _ = app.update(Message::Menu(row));
+    assert!(app.native_menu_inputs().sheet_keepouts());
+}
+
+/// The keepout tool prompts in the status bar for each corner, as Measure
+/// does.
+#[test]
+fn the_keepout_tool_prompts_for_each_corner_in_the_status_bar() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = sheet_app(&dir);
+    let main = app.ui_state.main_window_id.expect("main window");
+    assert_eq!(app.keepout_status(main), None);
+    let _ = app.update(Message::Erc(ErcMsg::Layout(
+        LayoutRulesMsg::DrawKeepoutRequested,
+    )));
+    assert_eq!(
+        app.keepout_status(main).as_deref(),
+        Some("Draw Keepout: click the first corner")
+    );
+    app.keepout_tool_click(40.0, 30.0);
+    assert_eq!(
+        app.keepout_status(main).as_deref(),
+        Some("Draw Keepout: click the opposite corner")
+    );
+}
