@@ -2891,8 +2891,8 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
   `270`); its pads, courtyard and silkscreen turn with it, and DRC checks the
   part turned. `snap=true` rounds the angle to the board angle step (Board
   Properties ▸ Grid Manager ▸ Angle step, #3672) as the Rotation row does:
-  the nearest multiple, a tie going to the larger angle in 0..360 (`359`
-  on a 15° step is `0`). With the step Off, `snap=true` keeps the angle
+  the nearest multiple; after the angle is taken into 0..360, a tie goes
+  to the larger multiple (`359` on a 15° step is `0`). With the step Off, `snap=true` keeps the angle
   exact; without `snap`, or with `snap=false`, it is always exact.
 - `set_footprint_side` flips each footprint onto that side about its origin,
   as the Component view's Layer row does.

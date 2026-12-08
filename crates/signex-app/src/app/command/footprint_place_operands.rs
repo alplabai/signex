@@ -281,11 +281,16 @@ pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ra
         Some(OperandValue::Bool(true)) => RotationSnap::BoardStep,
         _ => RotationSnap::Exact,
     };
-    run(app, args, ids::PCB_COMPONENT_ROTATION, move |_, board, ids| {
-        let field = LocationField::Rotation;
-        component::location_commands_snapped(board, &id_set(ids), field, degrees, snap)
-            .map_err(|refusal| refusal.to_string())
-    })
+    run(
+        app,
+        args,
+        ids::PCB_COMPONENT_ROTATION,
+        move |_, board, ids| {
+            let field = LocationField::Rotation;
+            component::location_commands_snapped(board, &id_set(ids), field, degrees, snap)
+                .map_err(|refusal| refusal.to_string())
+        },
+    )
 }
 
 /// `set_footprint_side document=<board> id=<uuid> side=top|bottom`: each

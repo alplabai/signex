@@ -23,8 +23,8 @@ use uuid::Uuid;
 
 use super::chrome::{Form, Head, Shown};
 use super::drawing::{SNAP_STEP, VISIBLE_GRID, grid_field};
-use super::info::shown_unit;
 use super::fields::Choice;
+use super::info::shown_unit;
 use super::{BoardField, GridCard, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP, cards, fields};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, TypeScale, ti};

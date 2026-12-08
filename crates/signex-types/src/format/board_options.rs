@@ -38,9 +38,10 @@ pub(in crate::format) struct BoardOptionsRaw {
     #[serde(default)]
     designator_display: DesignatorDisplay,
     /// The angle step in whole degrees (#3672, only in `snxpcb/1.22`),
-    /// absent while Off.
+    /// absent while Off. Held as any TOML value so a later minor's step,
+    /// whatever its form, still loads ([`angle_step`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    angle_step: Option<u32>,
+    angle_step: Option<toml::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sheet: Option<SheetRaw>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -138,7 +139,12 @@ struct GridRaw {
 }
 
 /// The board options of the file; the default when it has no section.
-pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptions, FormatError> {
+/// `from_newer_minor`: the file's token is newer than this build's, so it
+/// opens read-only.
+pub(in crate::format) fn read(
+    raw: Option<BoardOptionsRaw>,
+    from_newer_minor: bool,
+) -> Result<BoardOptions, FormatError> {
     let Some(raw) = raw else {
         return Ok(BoardOptions::default());
     };
@@ -199,22 +205,31 @@ pub(in crate::format) fn read(raw: Option<BoardOptionsRaw>) -> Result<BoardOptio
         teardrops: super::board_teardrops::read(raw.teardrops)?,
         layout_plan: super::board_layout_plan::read(raw.layout_plan)?,
         mask_expansion: super::board_mask_expansion::read(raw.mask_expansion)?,
-        angle_step: angle_step(raw.angle_step)?,
+        angle_step: angle_step(raw.angle_step, from_newer_minor)?,
     })
 }
 
-/// The angle step of `degrees`; Off when absent. A value this build does
-/// not offer (0 included: Off is written as no key) refuses the file.
-fn angle_step(degrees: Option<u32>) -> Result<AngleStep, FormatError> {
-    let Some(degrees) = degrees else {
+/// The angle step `raw` names; Off when absent. A value this build does not
+/// offer reads as Off from a newer minor (a later preset comes with a later
+/// token, and that board opens read-only, so nothing is lost). From this
+/// build's token or an older one it is damage (this build writes only its
+/// presets, and Off as no key), so it refuses the file rather than load a
+/// step a save would drop.
+fn angle_step(raw: Option<toml::Value>, from_newer_minor: bool) -> Result<AngleStep, FormatError> {
+    let Some(raw) = raw else {
         return Ok(AngleStep::Off);
     };
-    AngleStep::from_whole_degrees(degrees).ok_or_else(|| FormatError::TsvFieldParse {
-        block: "board_options".to_string(),
-        row: 0,
-        field: "angle_step".to_string(),
-        message: format!("{degrees} is not an angle step (1, 5, 15, 30, 45 or 90)"),
-    })
+    let degrees = raw.as_integer().and_then(|d| u32::try_from(d).ok());
+    match degrees.and_then(AngleStep::from_whole_degrees) {
+        Some(step) => Ok(step),
+        None if from_newer_minor => Ok(AngleStep::Off),
+        None => Err(FormatError::TsvFieldParse {
+            block: "board_options".to_string(),
+            row: 0,
+            field: "angle_step".to_string(),
+            message: format!("{raw} is not an angle step (1, 5, 15, 30, 45 or 90)"),
+        }),
+    }
 }
 
 fn color(cell: &str, block: &str, row: usize) -> Result<Color, FormatError> {
@@ -306,7 +321,8 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         board_options: BoardOptionsRaw {
             polygon_naming: options.polygon_naming,
             designator_display: options.designator_display,
-            angle_step: options.angle_step.whole_degrees(),
+            angle_step: (options.angle_step.whole_degrees())
+                .map(|degrees| toml::Value::Integer(i64::from(degrees))),
             sheet,
             guides,
             grids,

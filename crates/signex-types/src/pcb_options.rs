@@ -154,10 +154,10 @@ impl AngleStep {
         !self.is_off()
     }
 
-    /// `degrees` as a stored rotation, in `[0, 360)`, on this step: taken
-    /// into one turn first, then rounded to the nearest multiple, a tie
-    /// going to the larger angle (`f64::round`, half away from zero), and
-    /// 360 kept as 0. Off keeps the angle exact.
+    /// `degrees` as a stored rotation, in `[0, 360)`, on this step: the
+    /// nearest multiple; after the angle is taken into 0..360, a tie goes
+    /// to the larger multiple (`f64::round`), and 360 is kept as 0. Off
+    /// keeps the angle exact.
     pub fn snap(self, degrees: f64) -> f64 {
         // `+ 0.0` turns a -0.0 remainder into 0.0.
         let turn = degrees.rem_euclid(360.0) + 0.0;

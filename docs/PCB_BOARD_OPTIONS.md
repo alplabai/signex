@@ -106,10 +106,10 @@ grid that applies to components governs every component carry on the board.
 
 Angles have one step, the board's Angle step (#3672), and one place that
 applies it: `signex_engine::pcb::component::location_commands_snapped` with
-`RotationSnap::BoardStep`, through `AngleStep::snap`. The angle is taken into
-0..360 first, then rounded to the nearest multiple of the step; a tie goes to
-the larger angle there (half away from zero), and 360 is stored as 0 (359° on
-a 15° step is 0°, -7.5° is 0°, 7.5° is 15°). The Component view's typed
+`RotationSnap::BoardStep`, through `AngleStep::snap`. The angle is rounded to
+the nearest multiple of the step; after the angle is taken into 0..360, a tie
+goes to the larger multiple, and 360 is stored as 0 (359° on a 15° step is
+0°, -7.5° is 0°, 7.5° is 15°). The Component view's typed
 Rotation always asks for it; `set_footprint_rotation` asks only with
 `snap=true`, and is exact without it. With the step Off both are exact.
 Space / Shift+Space, the Active Bar's Rotate and the part on the cursor stay
@@ -165,7 +165,11 @@ differ from the default, so a board without any re-saves byte-identical. The
 section did not change the format token (it was `snxpcb/1.3` then). Lengths are integer nm, colours `#rrggbbaa`.
 `angle_step` is whole degrees (1, 5, 15, 30, 45 or 90), written only while a
 step is on, and a board that has it writes `snxpcb/1.22` (#3672,
-`docs/FORMAT_VERSIONS.md`); any other value is a load error naming the key.
+`docs/FORMAT_VERSIONS.md`). A value this build does not offer, in a file of a
+newer minor token, loads as Off: such a board opens read-only and its save is
+refused, so the step is never dropped. In a file of this build's token or an
+older one it is damage (this build writes only its presets, and Off as no
+key), and the file is refused with a load error naming the key.
 
 ```toml
 [board_options]

@@ -318,8 +318,8 @@ pub fn body_area_mm2(footprint: &Footprint) -> Option<f64> {
 }
 
 #[cfg(test)]
-#[path = "component_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "component_angle_step_tests.rs"]
 mod angle_step_tests;
+#[cfg(test)]
+#[path = "component_tests.rs"]
+mod tests;

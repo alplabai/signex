@@ -1,7 +1,7 @@
 //! #3672: a Rotation asked to land on the board's angle step is the nearest
-//! multiple of the step, stored in 0..360. The angle is taken into 0..360
-//! first, so a tie goes to the larger angle there; with the step Off, or
-//! not asked, the angle is exact.
+//! multiple of the step, stored in 0..360; after the angle is taken into
+//! 0..360, a tie goes to the larger multiple. With the step Off, or not
+//! asked, the angle is exact.
 
 use std::collections::BTreeSet;
 

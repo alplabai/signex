@@ -161,9 +161,7 @@ impl Signex {
             // #3672: one Board options undo step, as the naming pick.
             PcbBoardMsg::AngleStepPicked(step) => {
                 let step = *step;
-                self.edit_pcb_board_options(|o| {
-                    std::mem::replace(&mut o.angle_step, step) != step
-                });
+                self.edit_pcb_board_options(|o| std::mem::replace(&mut o.angle_step, step) != step);
             }
             PcbBoardMsg::ComponentsSelected(side) => self.select_pcb_components(*side),
             PcbBoardMsg::DrcResultsOpened => {

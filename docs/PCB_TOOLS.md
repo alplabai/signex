@@ -61,8 +61,9 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
 - **Rotation.** A placed footprint's Rotation row in the Component view
   takes any angle and stores it in 0..360. While the board's Angle step is
   on (Board Properties ▸ Grid Manager, Off, 1°, 5°, 15°, 30°, 45° or 90°,
-  #3672), a typed angle lands on the nearest multiple of it, a tie going to
-  the larger angle (37° on a 15° step is 30°, 359° is 0°); with the step
+  #3672), a typed angle lands on the nearest multiple of it; after the angle
+  is taken into 0..360, a tie goes to the larger multiple (37° on a 15° step
+  is 30°, 359° is 0°); with the step
   Off it is exact. `set_footprint_rotation` rounds the same way only with
   `snap=true`. Space / Shift+Space, the Active Bar's Rotate and the part on
   the cursor stay quarter turns, which every step divides. See

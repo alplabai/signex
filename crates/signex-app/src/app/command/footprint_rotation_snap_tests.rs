@@ -63,7 +63,10 @@ fn turned(step: AngleStep, extra: &[&str]) -> f64 {
 #[test]
 fn snap_true_rounds_to_the_board_step() {
     assert_eq!(turned(AngleStep::Deg15, &["degrees=37", "snap=true"]), 30.0);
-    assert_eq!(turned(AngleStep::Deg45, &["degrees=-30", "snap=true"]), 315.0);
+    assert_eq!(
+        turned(AngleStep::Deg45, &["degrees=-30", "snap=true"]),
+        315.0
+    );
     let wrapped = turned(AngleStep::Deg15, &["degrees=359", "snap=true"]);
     assert_eq!(wrapped.to_bits(), 0.0f64.to_bits());
 }
@@ -76,5 +79,8 @@ fn snap_true_with_the_step_off_is_exact() {
 #[test]
 fn without_snap_or_with_snap_false_the_angle_is_exact() {
     assert_eq!(turned(AngleStep::Deg15, &["degrees=37"]), 37.0);
-    assert_eq!(turned(AngleStep::Deg15, &["degrees=37", "snap=false"]), 37.0);
+    assert_eq!(
+        turned(AngleStep::Deg15, &["degrees=37", "snap=false"]),
+        37.0
+    );
 }
