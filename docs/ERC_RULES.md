@@ -183,8 +183,16 @@ until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
   its primary or peer object, its point or its net's name is in that scope;
   on a sheet the edit did not change, only findings on a net whose name
   changed elsewhere are. A change the scope cannot place (the sheet's library
-  symbols, harness objects or sheet variables) re-checks the whole sheet, and
-  so does a sheet first seen in the update that edited it.
+  symbols, harness objects or sheet variables, or its frame template, frame
+  settings, paper or font, which move what the layout rules read) re-checks
+  the whole sheet, and so does a sheet first seen in the update that edited
+  it. A frame template listing that lands with a different set of templates
+  (a template file edited, added or removed) re-checks every open sheet
+  whole. Nothing watches the template folders: an edited template file is
+  only seen when a listing runs, which is when the folders in view change
+  (a project or library opened or closed) while the sheet in view uses a
+  template, or when the Template menu opens. Until
+  then live ERC keeps checking against the templates it last listed.
 - **Quiet.** Every other finding stays as the last check left it: a live
   check never brings up findings on parts of the design nobody touched, and
   it writes no line in Messages (only a failed worker is said). It does not
@@ -319,3 +327,74 @@ sheet's own. The lanes and their bands come from the renderer's layout, so
 ERC needs no drawing; a source that does not read has no lanes and raises
 neither rule. The shipped profile `Signex Default` went to 1.7 for them. See
 `docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".
+
+## Layout rules
+
+Added for #3665 (Caner, 2026-12-07). Five rules about where things are drawn
+on a sheet, all Warning by default so no existing project starts failing a CI
+gate at `--fail-on error`. Four are in group Parts, beside
+`symbol_outside_sheet`; `unnamed_label` is in group Labels. The shipped
+profile `Signex Default` went to 1.8 for them.
+
+They read the sheet's layout as drawn (`signex_erc::SheetLayout`): each
+symbol's body box, each visible label, reference and value text box, and the
+frame's inner border and title block. One helper measures it,
+`signex_output::erc_layout::sheet_layout`, with the bundled fonts' own glyph
+widths, so Run ERC, `check_erc` and `signex-batch erc` see the same boxes on
+every machine. Live ERC runs the same check, layout measured, and takes the
+findings on what an edit touched (see "Live ERC"): a change of a sheet's
+template, frame settings, paper or font re-checks that whole sheet, and a
+template file edit re-checks every open sheet when its listing lands (only
+a listing sees the edit; see "Live ERC").
+`unnamed_label` needs no layout.
+
+Shared rules:
+
+- **Touching is not overlapping.** Two boxes overlap only when they share
+  area, more than 1 µm (the `pt_key` step) in both directions. Boxes that
+  meet at an edge or a corner, or within float noise of one, do not. An
+  object on the inner border line is inside it, and a wire that runs along
+  or ends on the title block's edge does not cross it.
+- **One finding per object or pair.** A pair is reported once, and every
+  run lists the findings in the same order. In a pair of parts or of two
+  texts, the one with the lower uuid (for texts, the lower owner uuid, then
+  label, reference, value) comes first and is the finding's object; in a
+  text over a body, the text always is, the body its peer. Parts are named by designator (a power port by its net name),
+  labels by their text, in quotes.
+- **No frame, no check.** A sheet whose layout has no inner border is not
+  checked by `object_outside_border`, and one with no title block is not
+  checked by `title_block_collision`: the sheet draws no border (Page
+  Options turns it off) or no title block, or the run cannot read its
+  template. There is no fallback to the paper edge. A sheet that names no
+  template is checked on the standard frame it draws.
+- **Batch and unfound templates.** `signex-batch erc` reads the project's
+  `templates/frames` and the built-ins, not the open libraries Run ERC reads.
+  A sheet naming any template id batch can't find (an open library's, a
+  typo, a deleted file) is checked with no border and no title block, so
+  those two rules skip it there while Run ERC checks it on the template it
+  draws. Batch says so on stderr, once per sheet, naming the sheet and the
+  template id, so a CI run never skips silently. To confirm with Caner.
+
+| Rule | Message | When |
+|---|---|---|
+| `part_overlap` | "Parts '{a}' and '{b}' overlap" | Two symbol bodies share area. At the middle of the shared area; selects the first part, the second is its peer. |
+| `text_overlap` | "{text} overlaps {other}", e.g. "Label 'SDA' overlaps the body of 'U3'", "Value of 'R1' overlaps label 'SDA'" | A label's, reference's or value's text box shares area with a symbol body, or with another label's, reference's or value's box. At the label's anchor, or the field's part's. |
+| `object_outside_border` | "Part '{part}' extends outside the sheet border", "Wire from (x, y) to (x, y) mm extends outside the sheet border", "Label '{text}' extends outside the sheet border" | A symbol body, a wire or a label's text box is not wholly inside the inner border, even partly. A wire's finding sits at its end outside. |
+| `title_block_collision` | "{object} overlaps the title block" | A symbol body, a wire, a label's text or a part's reference or value shares area with the title block. |
+| `unnamed_label` | "{Net / Global / Hierarchical / Power} label at (x, y) mm has blank text" | A label whose text is empty or only whitespace. The message does not say the label names no net: two whitespace-only global labels still join in the netlist today (#3676). |
+
+`text_overlap` scope: a part's own reference and value are not checked
+against its own body, nor against each other; autoplace sets them on or beside
+the body on purpose. Every other pair is checked: a label over any body, a
+part's field over another part's body, and any two texts of different owners.
+A value box is the value as the page shows it without the project's special
+strings; a hidden field has no box.
+
+### How `object_outside_border` differs from `symbol_outside_sheet`
+
+`symbol_outside_sheet` (Info) tests one point, a symbol's anchor, against the
+paper. `object_outside_border` (Warning) tests what is drawn, a symbol's body,
+a wire or a label's text, against the frame's inner border. A part whose body
+hangs over the border, or a label whose text runs off it, is only the second;
+a symbol off the paper is both, two findings for one object. Both are kept as
+they are.

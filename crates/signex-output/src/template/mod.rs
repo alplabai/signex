@@ -25,7 +25,9 @@ pub mod zone;
 
 pub use builtin::{all_builtin_ids, load_builtin, standard_title_block};
 pub use format::{SnxshtError, emit_template, parse_template};
-pub use frame::{CELL_CAPTION_MM, FramePrimitive, FrameTextAnchor, lower_sheet_frame};
+pub use frame::{
+    CELL_CAPTION_MM, FrameAreas, FramePrimitive, FrameTextAnchor, frame_areas, lower_sheet_frame,
+};
 pub use frame_set::{FrameSet, frame_file_stem, sheet_frame, template_from_bytes};
 pub use zone::zone_at;
 

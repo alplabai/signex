@@ -20,8 +20,9 @@ use crate::{LocationSpace, Violation};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditScope {
     /// No earlier copy of the sheet to compare with, or a change the scope
-    /// cannot place (its library symbols, harness or sheet variables): every
-    /// finding of the sheet is re-checked.
+    /// cannot place (its library symbols, harness, sheet variables, frame
+    /// template, frame settings, paper or font): every finding of the sheet
+    /// is re-checked.
     pub whole_sheet: bool,
     /// The objects that came, went or changed, and every object on a net
     /// whose contents changed.
@@ -92,8 +93,16 @@ pub fn edit_scope(before: Option<&SchematicSheet>, after: &SchematicSheet) -> Ed
     };
     let library_changed = !before.lib_symbols.shares_storage_with(&after.lib_symbols)
         && *before.lib_symbols != *after.lib_symbols;
-    let unplaceable =
-        library_changed || before.harness != after.harness || before.variables != after.variables;
+    // The template, frame, paper and font move the border, the title block or
+    // the text boxes the layout rules (#3665) read, with no object changed.
+    let layout_changed = before.page_template != after.page_template
+        || before.frame != after.frame
+        || before.paper_size != after.paper_size
+        || before.font_family != after.font_family;
+    let unplaceable = library_changed
+        || layout_changed
+        || before.harness != after.harness
+        || before.variables != after.variables;
     if unplaceable {
         return EditScope::whole_sheet();
     }

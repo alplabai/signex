@@ -1,0 +1,63 @@
+{
+  "format": "snxprj/1",
+  "name": "erc_layout",
+  "dir": "",
+  "schematic_root": "main.snxsch",
+  "pcb_file": null,
+  "sheets": [
+    { "name": "main", "filename": "main.snxsch" },
+    { "name": "builtin", "filename": "builtin.snxsch" }
+  ],
+  "variant_definitions": [],
+  "active_variant": null,
+  "rules": {
+    "erc": {
+      "severity": {
+        "ambiguous_label_anchor": "off",
+        "bad_hier_sheet_pin": "off",
+        "bus_bit_width_mismatch": "off",
+        "bus_entry_unlabeled": "off",
+        "bus_label_on_wire": "off",
+        "bus_member_not_in_bus": "off",
+        "bus_name_conflict": "off",
+        "bus_unnamed": "off",
+        "dangling_wire": "off",
+        "diff_pair_partner_missing": "off",
+        "duplicate_ref_designator": "off",
+        "harness_entry_mismatch": "off",
+        "harness_type_conflict": "off",
+        "hier_port_disconnected": "off",
+        "image_file_missing": "off",
+        "labels_only_net": "off",
+        "local_label_name_on_other_sheets": "off",
+        "missing_power_flag": "off",
+        "net_class_conflict": "off",
+        "net_label_conflict": "off",
+        "net_multiple_names": "off",
+        "net_with_no_driver": "off",
+        "off_grid": "off",
+        "orphan_label": "off",
+        "part_without_footprint": "off",
+        "part_without_library_body": "off",
+        "part_without_mpn": "off",
+        "part_without_value": "off",
+        "pin_type_conflict": "off",
+        "pins_touch_not_connected": "off",
+        "power_input_not_driven": "off",
+        "power_port_short": "off",
+        "repeat_entry_needs_bus": "off",
+        "sheet_pin_direction_conflict": "off",
+        "sheet_pin_unconnected": "off",
+        "single_pin_net": "off",
+        "symbol_outside_sheet": "off",
+        "timing_lane_binding_stale": "off",
+        "timing_lane_unmatched": "off",
+        "unannotated_designator": "off",
+        "units_not_placed": "off",
+        "unused_pin": "off"
+      }
+    }
+  },
+  "libraries": [],
+  "enable_git": false
+}

@@ -1,5 +1,6 @@
-//! The sheet frame templates a PDF draws with: the project's own `.snxsht`
-//! files, read through the port, then the built-ins.
+//! The sheet frame templates a PDF draws with, and `erc` checks the layout
+//! against (#3665): the project's own `.snxsht` files, read through the
+//! port, then the built-ins.
 //!
 //! The GUI's `TemplateSet` reads the same `templates/frames` folder of the
 //! project and of every open library. A headless run has no open libraries,
@@ -18,11 +19,13 @@ use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
 
 /// The templates in `<project dir>/templates/frames`, read only when a sheet
 /// names a template at all. A file that cannot be used is a note and never
-/// stops the others; the first file of an id wins.
+/// stops the others; the first file of an id wins. `label` leads the notes
+/// (`PDF`, `ERC`).
 pub(crate) fn read_project_frames(
     files: &dyn ProjectFiles,
     dir: &Path,
     sheets: &HashMap<PathBuf, SchematicSheet>,
+    label: &str,
     notes: &mut Vec<String>,
 ) -> FrameSet {
     let mut frames = FrameSet::default();
@@ -35,7 +38,7 @@ pub(crate) fn read_project_frames(
         Err(FileError::NotFound) => return frames,
         Err(why) => {
             notes.push(format!(
-                "PDF: frame templates in {} cannot be listed: {why}",
+                "{label}: frame templates in {} cannot be listed: {why}",
                 folder.display()
             ));
             return frames;
@@ -49,7 +52,7 @@ pub(crate) fn read_project_frames(
             Ok(Some(template)) => {
                 if let Err(duplicate) = frames.add(template) {
                     notes.push(format!(
-                        "PDF: frame template {} has the id `{}` of an earlier file and is not used",
+                        "{label}: frame template {} has the id `{}` of an earlier file and is not used",
                         path.display(),
                         duplicate.id.0
                     ));
@@ -57,7 +60,7 @@ pub(crate) fn read_project_frames(
             }
             Ok(None) => {}
             Err(why) => notes.push(format!(
-                "PDF: frame template {} cannot be used: {why}",
+                "{label}: frame template {} cannot be used: {why}",
                 path.display()
             )),
         }

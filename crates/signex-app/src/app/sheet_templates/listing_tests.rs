@@ -220,12 +220,35 @@ fn a_stale_listing_is_dropped_and_a_problem_is_said_once() {
     };
     let old = templates.begin_listing(Vec::new());
     let new = templates.begin_listing(Vec::new());
-    assert_eq!(templates.take_listing(old, &listing), None);
-    assert_eq!(
-        templates.take_listing(new, &listing),
-        Some(listing.problems.clone())
-    );
+    assert!(templates.take_listing(old, &listing).is_none());
+    let taken = templates.take_listing(new, &listing).expect("the newest");
+    assert_eq!(taken.new_problems, listing.problems);
     let again = templates.begin_listing(Vec::new());
-    assert_eq!(templates.take_listing(again, &listing), Some(Vec::new()));
+    let taken = templates.take_listing(again, &listing).expect("the newest");
+    assert_eq!(taken.new_problems, Vec::new());
     assert!(templates.is_listed_for(&[]));
+}
+
+/// #3665: a listing says whether it changed the templates found, which is
+/// what re-checks every open sheet's layout; the same listing again does not.
+#[test]
+fn a_listing_says_whether_it_changed_the_templates_found() {
+    let mut templates = SheetTemplates::default();
+    let listing = FrameListing {
+        templates: vec![super::UserTemplate {
+            origin: TemplateOrigin::Project,
+            file: PathBuf::from("/p/templates/frames/mine.snxsht"),
+            template: template("mine", "Mine"),
+        }],
+        problems: Vec::new(),
+    };
+    let first = templates.begin_listing(Vec::new());
+    let taken = templates.take_listing(first, &listing).expect("the newest");
+    assert!(taken.set_changed);
+    let again = templates.begin_listing(Vec::new());
+    let taken = templates.take_listing(again, &listing).expect("the newest");
+    assert!(!taken.set_changed);
+    let emptied = templates.begin_listing(Vec::new());
+    let taken = (templates.take_listing(emptied, &FrameListing::default())).expect("the newest");
+    assert!(taken.set_changed);
 }
