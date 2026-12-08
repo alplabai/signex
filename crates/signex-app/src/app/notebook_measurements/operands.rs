@@ -273,6 +273,12 @@ impl Signex {
             project_id,
             answer,
         } = read;
+        // The tab edit is made before the answer, as it always was, so the
+        // mode is met again before it (#3703).
+        let edits_tab = matches!(answer.as_ref(), Ok(done) if done.tab_edit.is_some());
+        if edits_tab && let Some(turned_away) = self.turn_away_owed_change(&waiting, &project) {
+            return turned_away;
+        }
         let mut edited = Task::none();
         let outcome = match answer.as_ref() {
             Ok(done) => match &done.tab_edit {
@@ -289,7 +295,7 @@ impl Signex {
                 reason: reason.clone(),
             },
         };
-        let answered = self.finish_waiting_command(waiting, &project, |_| outcome);
+        let answered = self.finish_completed_command(waiting, &project, |_| outcome);
         Task::batch([edited, answered])
     }
 }

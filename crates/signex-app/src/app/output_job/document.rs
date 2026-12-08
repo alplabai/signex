@@ -409,7 +409,7 @@ impl Signex {
                     })),
                     Err(why) => super::operands::job_refusal(&path, why.clone()),
                 };
-                self.finish_waiting_command(waiting, &path, move |_| outcome)
+                self.finish_completed_command(waiting, &path, move |_| outcome)
             })
             .collect();
         if slot.again && result.is_ok() {
@@ -447,7 +447,7 @@ impl Signex {
             }
             Err(why) => super::operands::job_refusal(job, why),
         };
-        self.finish_waiting_command(waiting, job, move |_| outcome)
+        self.finish_completed_command(waiting, job, move |_| outcome)
     }
 
     /// Close the Export Job tab at `idx`. With `park_dirty`, a draft with

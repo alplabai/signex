@@ -179,7 +179,7 @@ impl Signex {
     ) -> Task<Message> {
         let folders = self.reuse_roots_in_view();
         let value = listing_answer(answer, listing, &folders);
-        self.finish_waiting_command(waiting, Path::new(""), |_| CommandOutcome::Answered(value))
+        self.finish_completed_command(waiting, Path::new(""), |_| CommandOutcome::Answered(value))
     }
 }
 

@@ -65,7 +65,7 @@ impl Signex {
         };
         let target = self.update_pcb_run_target();
         self.drop_update_pcb_run();
-        self.finish_waiting_command(waiting, &target, |_| refusal(did_not_run(why)))
+        self.finish_completed_command(waiting, &target, |_| refusal(did_not_run(why)))
     }
 
     /// A run that failed before its command returned: its state goes and the
