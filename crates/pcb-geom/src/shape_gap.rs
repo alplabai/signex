@@ -40,6 +40,15 @@ impl Separation {
         gap.max(0.0).floor() as i64
     }
 
+    /// Whether this gap is smaller than `other`'s.
+    pub(crate) fn is_nearer_than(&self, other: &Separation) -> bool {
+        if self.reach == other.reach {
+            return self.dist_sq < other.dist_sq;
+        }
+        let gap = |s: &Separation| (s.dist_sq as f64).sqrt() - s.reach as f64;
+        gap(self) < gap(other)
+    }
+
     /// The midpoint of [`Self::between`].
     pub fn midpoint(&self) -> PointNm {
         let (a, b) = self.between;

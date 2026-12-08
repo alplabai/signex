@@ -232,12 +232,14 @@ impl Signex {
     }
 
     /// A hash of what the lit lanes depend on: the lighting nets, the
-    /// sheets' revisions and the drawings shown.
+    /// sheets' revisions, the closed sheets read and the drawings shown.
     fn lit_stamp(&self, nets: &[(ProjectId, String)]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::hash::DefaultHasher::new();
         nets.hash(&mut hasher);
         self.ui_state.timing.renders.revision().hash(&mut hasher);
+        let closed = self.ui_state.timing.closed_nets.revision();
+        closed.hash(&mut hasher);
         let mut engines: Vec<_> = (self.document_state.engines.iter())
             .map(|(path, engine)| (path, engine.revision()))
             .collect();

@@ -66,24 +66,12 @@ impl Signex {
         };
         let sheet = engine.document();
         let (base, revision) = (engine.base_revision(), engine.revision());
-        let windows = &self.ui_state.windows;
-        let main = include_main.then_some(&mut self.interaction_state.canvas);
-        // Every unfocused tile pane on that sheet draws it too (#2249, #3251).
-        let pane = self.interaction_state.tile_panes.schematic.all_mut(path);
-        let slots = self
-            .interaction_state
-            .canvases
-            .iter_mut()
-            .filter(|(id, _)| {
-                matches!(
-                    windows.get(id),
-                    Some(crate::app::state::WindowKind::UndockedTab { path: shown, .. })
-                        if shown == path
-                )
-            })
-            .map(|(_, slot)| slot)
-            .chain(main)
-            .chain(pane);
+        let slots = slots_on(
+            &self.ui_state.windows,
+            &mut self.interaction_state,
+            path,
+            include_main,
+        );
         for slot in slots {
             if let Some(cache) = slot.render_cache.as_mut() {
                 cache.update_from_sheet(sheet, invalidation, base, revision);
@@ -102,6 +90,64 @@ impl Signex {
         }
     }
 
+    /// Give every canvas slot showing `path` (the main window's with
+    /// `include_main`) a new snapshot of the engine's sheet stamped
+    /// `stamp`, after a change that is not an edit and keeps the engine's
+    /// revision (a timing frame laid out again, #3623): the stamp, not the
+    /// revision, makes the slot's hit index and halos read the new boxes.
+    /// The selection and the page are kept.
+    pub(crate) fn restamp_slots_from_engine(
+        &mut self,
+        path: &std::path::Path,
+        include_main: bool,
+        stamp: u64,
+    ) {
+        let Some(engine) = self.document_state.engines.get(path) else {
+            return;
+        };
+        let sheet = engine.document();
+        let slots = slots_on(
+            &self.ui_state.windows,
+            &mut self.interaction_state,
+            path,
+            include_main,
+        );
+        for slot in slots {
+            slot.set_render_cache(Some(
+                crate::schematic_runtime::SchematicRenderCache::from_sheet_at(sheet, stamp),
+            ));
+            slot.clear_content_cache();
+        }
+    }
+}
+
+/// Every canvas slot showing `path`: the undocked windows on it (#171),
+/// every unfocused tile pane on it (#2249, #3251) and, with `include_main`,
+/// the main window's slot.
+fn slots_on<'a>(
+    windows: &'a std::collections::HashMap<iced::window::Id, crate::app::state::WindowKind>,
+    interaction: &'a mut crate::app::state::InteractionState,
+    path: &'a std::path::Path,
+    include_main: bool,
+) -> impl Iterator<Item = &'a mut CanvasSlot> + 'a {
+    let main = include_main.then_some(&mut interaction.canvas);
+    let pane = interaction.tile_panes.schematic.all_mut(path);
+    interaction
+        .canvases
+        .iter_mut()
+        .filter(move |(id, _)| {
+            matches!(
+                windows.get(id),
+                Some(crate::app::state::WindowKind::UndockedTab { path: shown, .. })
+                    if shown == path
+            )
+        })
+        .map(|(_, slot)| slot)
+        .chain(main)
+        .chain(pane)
+}
+
+impl Signex {
     /// Refresh only the main window's canvas from the engine at `path` after
     /// an edit made through an undocked window's swapped-in slot. The other
     /// undocked slots were already refreshed by that edit's own sync.
