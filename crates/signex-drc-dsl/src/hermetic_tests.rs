@@ -125,10 +125,11 @@ fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
         compile_rules(&board, &[], &layers).unwrap()
     };
     let read = |_: &PcbBoard| (BodyModels::new(), vec![note.to_string()]);
+    let said = signex_drc::notes::english(note);
 
     let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read).unwrap();
     assert!(
-        report.rules.notes.iter().any(|n| n == note),
+        report.rules.notes.contains(&said),
         "{:?}",
         report.rules.notes
     );
@@ -137,5 +138,5 @@ fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
         panic!("no rule measures a body, so nothing is read")
     };
     let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread).unwrap();
-    assert!(!report.rules.notes.iter().any(|n| n == note));
+    assert!(!report.rules.notes.contains(&said));
 }

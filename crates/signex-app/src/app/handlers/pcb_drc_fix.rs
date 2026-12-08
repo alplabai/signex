@@ -89,9 +89,14 @@ fn fixes_off_thread(
     };
     let run =
         fix_findings(board, rules, &models, scope, &mut UuidV7Ids).map_err(|e| e.to_string())?;
+    // An agent's answer: en-US, as Run DRC's Messages say it.
+    let rule_warnings = signex_drc::findings::rule_warnings(rules)
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
     Ok(WorkedFixes {
         run,
-        rule_warnings: signex_drc::findings::rule_warnings(rules),
+        rule_warnings,
         unread_models,
         rules_applied: rules.texts_not_applied == 0 && rules.rules_not_applied == 0,
     })

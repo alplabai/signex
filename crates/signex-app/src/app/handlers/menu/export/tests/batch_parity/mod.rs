@@ -21,6 +21,7 @@ use signex_batch::{BomFormat, NetlistFormat};
 mod board_jobs;
 mod cli;
 mod disk;
+mod drc_notes;
 mod erc;
 mod gui;
 mod job_image;
@@ -81,6 +82,9 @@ pub(super) enum Fixture {
     /// whose footprint embeds a 6 mm tall 3D model, and whose project stores
     /// a rule capping part height at 5 mm (the DRC body parity, #3663).
     BoardModels,
+    /// [`Self::Board`] whose project stores DRC rules that make run notes
+    /// and no finding (the DRC note parity test, #3675).
+    BoardNotes,
 }
 
 impl Fixture {
@@ -99,7 +103,7 @@ impl Fixture {
             Self::ErcImage => "erc_image",
             Self::ErcLayout => "erc_layout",
             Self::BomLib => "bom_lib",
-            Self::Board | Self::BoardCrowded => "board",
+            Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
             Self::BoardModels => "board_models",
         }
     }
@@ -201,6 +205,11 @@ impl Fixture {
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
                 ("board.snxpcb", fixture_file!("board_models/board.snxpcb")),
             ],
+            Self::BoardNotes => vec![
+                ("board.snxprj", drc_notes::project()),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board/board.snxpcb")),
+            ],
         }
     }
 
@@ -220,7 +229,8 @@ impl Fixture {
             | Self::JobPorts
             | Self::Board
             | Self::BoardCrowded
-            | Self::BoardModels => vec![None],
+            | Self::BoardModels
+            | Self::BoardNotes => vec![None],
         }
     }
 }

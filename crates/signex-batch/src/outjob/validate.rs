@@ -9,7 +9,7 @@
 //! defaults, and its net classes. A rule that measures part bodies measures
 //! the 3D models of the libraries the project declares, read through the
 //! library port and built into bodies as the app builds them
-//! (`footprint_model::board_body_models`, #3663); a model that cannot be read
+//! (`footprint_model::body_models`, #3663); a model that cannot be read
 //! is the app's note, and that part's stored height is used.
 
 use std::path::PathBuf;
@@ -18,8 +18,8 @@ use signex_drc::BodyModels;
 use signex_drc_dsl::hermetic::{
     Layers, compile_rules, drc_layers, hermetic_rule_set, run_reading_bodies,
 };
-use signex_i18n::RenderTranslatable;
-use signex_library::footprint_model::board_body_models;
+use signex_i18n::{I18n, RenderTranslatable};
+use signex_library::footprint_model::{board_model_sources, body_models};
 use signex_types::check::CheckReport;
 use signex_types::output_job::ValidateOutcome;
 use signex_types::pcb::PcbBoard;
@@ -65,7 +65,8 @@ pub(super) fn run(
 }
 
 /// Run the board's DRC into `outcome`: a report is added as a check, a run
-/// that cannot start is the app's "the check could not run" error.
+/// that cannot start is the app's "the check could not run" error. What the
+/// run says beside its findings goes to `notes`, in Run DRC's words (#3675).
 fn drc(
     outcome: &mut ValidateOutcome,
     files: &dyn ProjectFiles,
@@ -93,6 +94,9 @@ fn drc(
     let read = |board: &PcbBoard| part_bodies(files, project, board, notes);
     match run_reading_bodies(&loaded.board, rules, read) {
         Ok((report, names)) => {
+            // The run's notes, in en-US as Run DRC's Messages say them.
+            let said = signex_drc::findings::run_notes(&report);
+            notes.extend(said.iter().map(RenderTranslatable::render_en_us));
             let name = loaded.path.display().to_string();
             let check = signex_drc::findings::check_report(
                 &report,
@@ -101,6 +105,7 @@ fn drc(
                 &name,
                 rule_set.warnings,
                 rule_set.rule_set,
+                &*I18n::en_us(),
             );
             outcome.add("drc", "DRC", check);
         }
@@ -109,8 +114,9 @@ fn drc(
 }
 
 /// The 3D bodies of `board`'s parts from the libraries `project` declares,
-/// and the app's note per model that could not be read, which also goes to
-/// `notes`. A declared library that is not read is said in `notes`.
+/// and the app's note per model that could not be read, which the run says
+/// with its own notes. A declared library that is not read is said in
+/// `notes`.
 fn part_bodies(
     files: &dyn ProjectFiles,
     project: &Project,
@@ -127,14 +133,15 @@ fn part_bodies(
             None => libraries.push(path),
         }
     }
-    let (models, unread) = board_body_models(board, !libraries.is_empty(), |sources| {
-        files.read_footprint_models(sources, &libraries)
-    });
+    if libraries.is_empty() {
+        return (BodyModels::new(), Vec::new());
+    }
+    let read = files.read_footprint_models(&board_model_sources(board), &libraries);
+    let (models, unread) = body_models(&read);
     // Rendered in en-US as the app renders it, so both say the same bytes.
-    let unread: Vec<String> = unread
+    let unread = unread
         .iter()
         .map(RenderTranslatable::render_en_us)
         .collect();
-    notes.extend(unread.iter().cloned());
     (models, unread)
 }

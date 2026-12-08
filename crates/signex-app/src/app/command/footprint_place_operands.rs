@@ -18,7 +18,7 @@ use std::path::Path;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
-use signex_engine::pcb::component::{self, LocationField};
+use signex_engine::pcb::component::{self, LocationField, RotationSnap};
 use signex_engine::pcb::footprint_place::{self, FootprintPlace};
 use signex_engine::pcb::placement;
 use signex_i18n::{MessageId, RenderTranslatable, ids, t};
@@ -270,15 +270,27 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
 /// `set_footprint_rotation document=<board> id=<uuid> degrees=<deg>`: the
 /// rotation the Component view's Rotation row sets, each footprint turning
 /// about its own origin. Any angle within ±360 is taken and stored in
-/// 0..360, as the row stores it (#3027).
+/// 0..360, as the row stores it (#3027). `snap=true` lands it on the
+/// board angle step, as the row does (#3672); without `snap`, or with the
+/// step Off, the angle is exact.
 pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(OperandValue::Angle(degrees)) = args.operand("degrees").cloned() else {
         return refused("`set_footprint_rotation` needs the operand `degrees`");
     };
-    run(app, args, ids::PCB_COMPONENT_ROTATION, |_, board, ids| {
-        component::location_commands(board, &id_set(ids), LocationField::Rotation, degrees)
-            .map_err(|refusal| refusal.to_string())
-    })
+    let snap = match args.operand("snap") {
+        Some(OperandValue::Bool(true)) => RotationSnap::BoardStep,
+        _ => RotationSnap::Exact,
+    };
+    run(
+        app,
+        args,
+        ids::PCB_COMPONENT_ROTATION,
+        move |_, board, ids| {
+            let field = LocationField::Rotation;
+            component::location_commands_snapped(board, &id_set(ids), field, degrees, snap)
+                .map_err(|refusal| refusal.to_string())
+        },
+    )
 }
 
 /// `set_footprint_side document=<board> id=<uuid> side=top|bottom`: each
@@ -291,3 +303,7 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
         component::side_commands(board, &id_set(ids), side).map_err(|refusal| refusal.to_string())
     })
 }
+
+#[cfg(test)]
+#[path = "footprint_rotation_snap_tests.rs"]
+mod rotation_snap_tests;

@@ -4,6 +4,8 @@
 //! than the floor for the same limit is applied, and said, never silently.
 //! See `docs/DRC_RULES.md`, "Fab profiles".
 
+use signex_i18n_ids::Translatable;
+
 use crate::user_rules::{LimitKind, ScopedRule};
 
 /// Prefix of the rules a fab profile or tier writes.
@@ -66,13 +68,12 @@ pub(crate) fn below_floor(rules: &[ScopedRule]) -> Vec<BelowFloor> {
 }
 
 /// The Messages line for one rule below the floor.
-pub(crate) fn note(below: &BelowFloor) -> String {
-    format!(
-        "DRC rule '{}' asks {} {} mm, past the fab floor '{}' of {} mm",
-        below.rule,
+pub(crate) fn note(below: &BelowFloor) -> Translatable {
+    crate::notes::below_fab_floor(
+        &below.rule,
         below.kind.as_str(),
         crate::findings::mm(below.value_nm),
-        below.floor,
-        crate::findings::mm(below.floor_nm)
+        &below.floor,
+        crate::findings::mm(below.floor_nm),
     )
 }

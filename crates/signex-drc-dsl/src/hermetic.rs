@@ -58,7 +58,11 @@ pub fn compile_rules(
     rules.severities = signex_drc::resolve_severities_with(profile, project, &written.rules);
     // The text's own messages first, then what the rules lower.
     let lowered = std::mem::take(&mut rules.notes);
-    rules.notes = written.messages;
+    rules.notes = written
+        .messages
+        .into_iter()
+        .map(signex_drc::notes::english)
+        .collect();
     rules.notes.extend(lowered);
     rules.rules_not_applied = written.not_applied;
     rules.texts_not_applied = written.unparsed;
@@ -88,7 +92,9 @@ pub fn run_reading_bodies(
 ) -> RunResult {
     let models = if rules.measures_bodies() {
         let (models, unread) = read_bodies(board);
-        rules.notes.extend(unread);
+        rules
+            .notes
+            .extend(unread.into_iter().map(signex_drc::notes::english));
         models
     } else {
         BodyModels::new()

@@ -111,6 +111,10 @@ define_ids! {
     PCB_BOARD_GRID_STEP = "pcb-board-grid-step";
     PCB_BOARD_GRID_VISIBLE = "pcb-board-grid-visible";
     PCB_BOARD_GRID_FAST = "pcb-board-grid-fast";
+    PCB_BOARD_ANGLE_STEP = "pcb-board-angle-step";
+    PCB_BOARD_ANGLE_STEP_OFF = "pcb-board-angle-step-off";
+    PCB_BOARD_ANGLE_STEP_DEGREES = "pcb-board-angle-step-degrees";
+    PCB_BOARD_ANGLE_STEP_HINT = "pcb-board-angle-step-hint";
     PCB_BOARD_GRID_NO_SETUP = "pcb-board-grid-no-setup";
     PCB_BOARD_GRID_INVALID = "pcb-board-grid-invalid";
     PCB_BOARD_GRID_REFUSED = "pcb-board-grid-refused";

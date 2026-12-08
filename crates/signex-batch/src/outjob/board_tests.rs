@@ -416,7 +416,7 @@ fn a_model_that_cannot_be_read_is_noted_and_the_stored_height_is_measured() {
             body_source()
         )
     );
-    assert!(said.contains(&note), "{said}");
+    assert_eq!(said.matches(&note).count(), 1, "said once: {said}");
     assert!(
         said.contains("DRC: R1 is 7 mm tall, needs at most 5 mm"),
         "{said}"

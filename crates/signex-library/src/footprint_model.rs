@@ -109,29 +109,18 @@ pub struct ModelsRead {
     pub failures: Vec<(String, String)>,
 }
 
-/// The bodies DRC measures of `board`'s parts and a note per model that
-/// could not be read ([`body_models`]): `read` is handed the library
-/// footprints the parts came from, each once, in board order, and reads
-/// their models. With no library to read from (`has_libraries` false)
-/// nothing is read and nothing is noted: every part is measured by its
-/// stored height. The app (its open libraries) and `signex-batch` (the
-/// project's declared ones, through its port) both build here (#3663).
-pub fn board_body_models(
-    board: &PcbBoard,
-    has_libraries: bool,
-    read: impl FnOnce(&[FootprintSourceRef]) -> ModelsRead,
-) -> (BodyModels, Vec<Translatable>) {
-    if !has_libraries {
-        return (BodyModels::new(), Vec::new());
-    }
+/// The library footprints `board`'s parts came from, each once, in board
+/// order: the models a DRC run that measures bodies reads. The app (from its
+/// open libraries) and `signex-batch` (from the project's declared ones,
+/// through its port) both read these and build with [`body_models`] (#3663).
+pub fn board_model_sources(board: &PcbBoard) -> Vec<FootprintSourceRef> {
     let mut seen = HashSet::new();
-    let sources: Vec<FootprintSourceRef> = board
+    board
         .footprints
         .iter()
         .filter_map(|f| f.library_ref.clone())
         .filter(|source| seen.insert(source.clone()))
-        .collect();
-    body_models(&read(&sources))
+        .collect()
 }
 
 /// What DRC measures of the models `read`: a body per model read, and a

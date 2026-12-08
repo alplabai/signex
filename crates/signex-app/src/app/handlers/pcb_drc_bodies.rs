@@ -215,14 +215,15 @@ fn libraries_operand(args: &CommandArgs) -> Option<Vec<LibraryRoot>> {
 /// The models of `board`'s parts from `libraries`, and a line per model
 /// that could not be read (that part's stored height is used). Nothing is
 /// read when no library is given. Blocking IO. Built by
-/// `footprint_model::board_body_models`, as `signex-batch` builds its own
-/// (#3663); each line is its catalog note rendered in en-US, as the batch
-/// renders it.
+/// `footprint_model::body_models`, as `signex-batch` builds its own (#3663);
+/// each line is its catalog note rendered in en-US, as the batch renders it.
 pub(crate) fn body_models(board: &PcbBoard, libraries: &DrcLibraries) -> (BodyModels, Vec<String>) {
-    let (models, unread) =
-        footprint_model::board_body_models(board, !libraries.is_empty(), |sources| {
-            libraries.read(sources)
-        });
+    if libraries.is_empty() {
+        return (BodyModels::new(), Vec::new());
+    }
+    let sources = footprint_model::board_model_sources(board);
+    let read = libraries.read(&sources);
+    let (models, unread) = footprint_model::body_models(&read);
     let lines = unread
         .iter()
         .map(RenderTranslatable::render_en_us)

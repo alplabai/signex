@@ -33,7 +33,7 @@ signex-erc-dsl.workspace = true
 signex-i18n.workspace = true
 # The BOM's library columns (`bom_books`), the rows and the 3D models the
 # library port hands back, and the DRC bodies built from those models
-# (`footprint_model::board_body_models`, #3663). No feature: reading a library
+# (`footprint_model::body_models`, #3663). No feature: reading a library
 # file is the port's, filled by signex-io-fs.
 signex-library.workspace = true
 signex-net.workspace = true

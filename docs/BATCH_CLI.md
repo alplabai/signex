@@ -288,7 +288,7 @@ size an Export Job reads, and never written: the run keeps no history record.
   parts came from, read from the libraries the project declares (read-only,
   through the library port; a library that lives on a library server is not
   read) and built into bodies by the code the app uses
-  (`signex_library::footprint_model::board_body_models`, #3663), so the app
+  (`signex_library::footprint_model::body_models`, #3663), so the app
   with those libraries open and the command line measure the same bodies. A
   model that cannot be read is the app's own note, on standard error and in
   the DRC report's warnings: `DRC: the 3D model of <source> could not be read
@@ -297,6 +297,10 @@ size an Export Job reads, and never written: the run keeps no history record.
   read, and standard error says so. The models are read only when a body rule
   is active. With Validate off, DRC does not run and no model is read. A DRC
   that cannot start is the app's `DRC: the check could not run: ...` error.
+  What the DRC run says beside its findings (a written rule that checks
+  nothing, rule text not applied, the default clearance, an item it could not
+  check) goes to standard error in the words of the app's Run DRC Messages
+  lines, the same catalog messages rendered in en-US (#3675).
 - **Package.** The files go into the job's folder (the profile's `folder`
   when it has one), or `--out DIR`, below the project folder; into a release
   folder named `<name>-rev<R>-<date>` (the first free of it, `-2`, ... `-99`)

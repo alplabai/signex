@@ -12,6 +12,7 @@ use signex_drc::DrcRules;
 use signex_drc::findings::check_report;
 use signex_engine::pcb::route::{RouteDraft, RouteMode};
 use signex_engine::pcb::{BoardCommand, BoardEngine, BoardItemId};
+use signex_i18n::I18n;
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
@@ -182,7 +183,15 @@ pub fn drc(board: &PcbBoard, rules: &DrcRules, name: &str) -> CheckReport {
         .iter()
         .map(|n| (n.number, n.name.clone()))
         .collect();
-    check_report(&report, board, &names, name, Vec::new(), Map::new())
+    check_report(
+        &report,
+        board,
+        &names,
+        name,
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    )
 }
 
 /// The findings `after` holds that `before` did not, other than unrouted

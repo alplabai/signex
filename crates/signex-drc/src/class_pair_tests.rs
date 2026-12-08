@@ -6,7 +6,7 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard};
 use signex_types::violation::Severity;
 
-use super::tests::{board, track};
+use super::tests::{board, en_us, track};
 use super::*;
 
 /// Nets 1 `HV_A` (class `HV`, 0.5 mm), 2 `LV_A` (class `LV`), 3 `SIG`.
@@ -145,7 +145,7 @@ fn a_cell_naming_a_class_that_does_not_exist_is_said() {
     let typo = rule("x", NetScope::ClassPair("HV".into(), "Lv".into()), 300_000);
     let rules = rules_for(&b, vec![typo]);
     assert_eq!(
-        rules.notes,
+        en_us(&rules.notes),
         ["DRC rule 'x': there is no net class 'Lv'; the rule checks nothing"]
     );
 }
