@@ -28,6 +28,8 @@ mod fab_tier;
 mod fonts;
 #[cfg(test)]
 mod fonts_tests;
+mod layout;
+mod layout_rules;
 mod lib_symbols;
 mod min_slot;
 mod not_fitted_style;
@@ -87,6 +89,11 @@ pub use fonts::{
     PROJECT_FONT_EXTENSIONS, PROJECT_FONTS_DIR, PROJECT_FONTS_KEY, ProjectFontFamily,
     ProjectFontFile, ProjectFontProblem, is_project_font_asset_path, project_font_asset_path,
     project_font_extension,
+};
+pub use layout::{LayoutProblem, Module, ProjectLayout};
+pub use layout_rules::{
+    Keepout, LayoutRuleProblem, LayoutRules, NetPolicies, NetPolicy, RULES_SCHEMA_V3, SheetRule,
+    SheetRuleScope,
 };
 pub use lib_symbols::{HoistCollision, ProjectLibSymbols, written_body_refs};
 pub use not_fitted_style::StoredNotFittedStyle;
@@ -407,6 +414,10 @@ pub struct ProjectData {
     /// `docs/architecture/snxprj-format.md`, "Library symbol bodies".
     #[serde(default, skip_serializing_if = "ProjectLibSymbols::is_empty")]
     pub lib_symbols: ProjectLibSymbols,
+    /// Modules (#3666). Top level, skipped when empty; an older build keeps
+    /// it in `unknown`. No format token changes. See [`ProjectLayout`].
+    #[serde(default, skip_serializing_if = "ProjectLayout::is_absent")]
+    pub layout: Option<ProjectLayout>,
     /// Keys written by a newer build that this one does not know; kept so a
     /// save does not drop them (#788).
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
@@ -466,6 +477,10 @@ mod bom_alternates_tests;
 mod description_tests;
 #[cfg(test)]
 mod document_id_tests;
+#[cfg(test)]
+mod layout_rules_tests;
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod legacy_listing_tests;
 #[cfg(test)]
@@ -676,6 +691,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
@@ -719,6 +735,7 @@ mod tests {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
@@ -916,7 +933,9 @@ pub fn parse_project_bytes(
         let bodies = value
             .as_object_mut()
             .and_then(|map| map.remove(lib_symbols::LIB_SYMBOLS_KEY));
+        let modules = layout::remove_layout(&mut value);
         let mut data = serde_json::from_value::<ProjectData>(value).map_err(corrupt)?;
+        layout::take_layout(&mut data, modules);
         if let Some(raw) = kept {
             extensions::take_extension_data(&mut data, trimmed, raw);
         }
@@ -1011,6 +1030,7 @@ pub fn parse_project_bytes(
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        layout: None,
         extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Vec::new(),
@@ -1063,6 +1083,7 @@ pub fn encode_project(data: &ProjectData) -> Result<Vec<u8>, serde_json::Error> 
     if let Some(rules) = &data.rules {
         stamped.insert(RULES_KEY.into(), rules.to_written_value()?);
     }
+    layout::stamp_layout(&mut stamped, data)?;
     // Same for the annotation settings: an explicit choice replaces an
     // unreadable section kept from a newer build.
     if let Some(annotation) = &data.annotation {
