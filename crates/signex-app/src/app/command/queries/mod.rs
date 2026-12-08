@@ -247,7 +247,7 @@ impl Signex {
             "get_schematic_layout_rules" | "list_modules" => {
                 let outcome = match self.schematic_layout_query(id, args) {
                     Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::disabled(reason),
+                    Err(reason) => CommandOutcome::Disabled { reason },
                 };
                 return Some((outcome, Task::none()));
             }

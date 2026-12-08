@@ -227,21 +227,16 @@ impl Signex {
         if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
             return Err(line);
         }
-        let document = &mut self.document_state;
-        document.note_project_clean_state(project_id);
-        let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {
+        if self.document_state.project_by_id(project_id).is_none() {
             return Err("the project is no longer open".to_string());
-        };
-        let history = document.general_history.entry(project_id).or_default();
-        if !history
-            .apply_modules(&mut project.data, command)
-            .map_err(|why| why.to_string())?
-        {
-            return Ok(false);
         }
-        // ERC's layout checks read the modules: its results go stale.
-        document.sync_project_history_dirty(project_id, true);
-        self.after_project_general_change(false);
-        Ok(true)
+        let changed = self
+            .document_state
+            .apply_project_modules(project_id, command)
+            .map_err(|why| why.to_string())?;
+        if changed {
+            self.after_project_general_change(false);
+        }
+        Ok(changed)
     }
 }
