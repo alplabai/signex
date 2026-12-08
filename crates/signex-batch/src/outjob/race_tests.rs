@@ -6,6 +6,8 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::ModelsRead;
+use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 use super::*;
@@ -26,6 +28,14 @@ impl LibrarySource for Racing<'_> {
         symbols: &[(Uuid, Uuid)],
     ) -> Result<LibraryRows, FileError> {
         self.inner.read_library(path, symbols)
+    }
+
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        self.inner.read_footprint_models(sources, libraries)
     }
 }
 
