@@ -528,3 +528,54 @@ fn apply_keeps_the_recorded_profile_source() {
     assert_eq!(recorded.source, "file");
     assert_eq!(recorded.sha256, company_profile().content_sha256());
 }
+
+/// #3666: Update from profile lists and adopts the profile's layout rules
+/// with the rest, so the project matches the profile's hash and its report
+/// header names the profile, not "(modified)".
+#[test]
+fn update_adopts_the_profile_s_layout_rules() {
+    use signex_types::project::{LayoutRules, NetPolicy, PolicyTarget};
+    let mut app = edited_project("layout");
+    let id = app.document_state.projects[0].id;
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, NetPolicy::Power);
+    let mut profile = company_profile();
+    profile.layout = Some(layout.clone());
+    let _ = app.handle_profile_loaded_for_update(id, &found(profile.clone()));
+    let (_, lines) = app.pending_profile_update_lines().expect("diff shown");
+    assert!(
+        lines.iter().any(|line| line.starts_with("Layout rules")),
+        "{lines:?}"
+    );
+    let _ = app.handle_profile_update_confirmed();
+    assert_eq!(rules(&app).unwrap().layout, Some(layout));
+    assert_eq!(
+        app.current_rule_set_identity().profile_name.as_deref(),
+        Some("Company")
+    );
+    assert!(app.undo_project_rules(), "one undo step");
+    assert_eq!(rules(&app).unwrap().layout, None);
+}
+
+/// #3666: a profile whose only difference is its layout rules is still
+/// shown, not taken for a match.
+#[test]
+fn layout_rules_alone_are_a_difference_to_show() {
+    use signex_types::project::{LayoutRules, NetPolicy, PolicyTarget};
+    let mut app = workspace("layout-only");
+    let _ = app.handle_store_erc_rules_in_project();
+    let mut profile = builtin_profile();
+    let id = app.document_state.projects[0].id;
+    // The project records the profile as it would read with its layout.
+    let mut layout = LayoutRules::default();
+    layout.set_net_policy(&PolicyTarget::Default, NetPolicy::Label);
+    profile.layout = Some(layout);
+    app.document_state.projects[0]
+        .data
+        .rules
+        .as_mut()
+        .unwrap()
+        .profile = Some(profile_ref(&profile, "builtin"));
+    let _ = app.handle_profile_loaded_for_update(id, &found(profile));
+    assert!(app.ui_state.pending_profile_update.is_some());
+}

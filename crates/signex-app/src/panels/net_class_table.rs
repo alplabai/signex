@@ -99,12 +99,16 @@ fn class_row<'a>(
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
-    button(cells)
+    let line = button(cells)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
         .on_press(PanelMsg::NetClass(NetClassMsg::Select(idx)))
-        .style(form_look::option_tile(selected))
-        .boxed()
+        .style(form_look::option_tile(selected));
+    // Right-click: the class's Drawing Policy (#3666).
+    let target = crate::app::schematic_layout::RowMenuTarget::NetClass(class.name.clone());
+    iced::widget::mouse_area(line)
+        .on_right_press(super::modules::row_menu(target))
+        .into()
 }
 
 /// A cell's text: one line at body size.

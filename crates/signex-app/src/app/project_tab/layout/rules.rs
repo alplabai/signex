@@ -41,8 +41,9 @@ fn number(args: &CommandArgs, name: &'static str) -> Result<f64, Ran> {
 
 /// Apply `edit` to the project's layout rules: one step of its rule
 /// history unless `dry_run` or nothing changed. Answers whether it changed
-/// and the rules as the edit leaves them.
-fn commit_layout_rules(
+/// and the rules as the edit leaves them. The GUI surfaces edit through it
+/// too (`ui_edits`).
+pub(super) fn commit_layout_rules(
     app: &mut Signex,
     id: ProjectId,
     dry_run: bool,

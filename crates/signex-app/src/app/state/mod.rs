@@ -123,7 +123,7 @@ pub use placement::{
     LastPlacement, PasteCounters, PlacementKind, PlacementSession, SheetPlacementPause,
 };
 pub use preview::{PdfQuality, PreviewState};
-pub use profile_update::PendingProfileUpdate;
+pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;

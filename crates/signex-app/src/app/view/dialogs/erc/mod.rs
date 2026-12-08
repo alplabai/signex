@@ -12,6 +12,9 @@ use super::rule_editor::{RuleEditor, rule_editor_columns, shipped_rules};
 use super::widgets::fit_modal_size;
 
 mod footer;
+mod layout_page;
+#[cfg(test)]
+mod layout_page_tests;
 #[cfg(test)]
 mod layout_tests;
 mod profile_forms;
@@ -96,9 +99,25 @@ impl Signex {
         if draggable && let Some(subtitle) = self.detached_modal_subtitle(modal) {
             spec = spec.subtitle(UserText::new(subtitle).into());
         }
-        let spec = spec.footer_element(self.view_erc_footer(stored.is_some(), tokens));
+        // #3666: the Layout page replaces the rule list and the matrix, and
+        // has a footer of its own.
+        let layout = match self.ui_state.schematic_layout.erc_page {
+            crate::app::schematic_layout::ErcPage::Layout => {
+                self.ui_state.schematic_layout.page.as_ref()
+            }
+            crate::app::schematic_layout::ErcPage::Rules => None,
+        };
+        let (body, footer) = match layout {
+            Some(page) => (
+                self.view_erc_layout_page(page, tokens),
+                self.view_erc_layout_footer(page, tokens),
+            ),
+            None => (body, self.view_erc_footer(stored.is_some(), tokens)),
+        };
+        let spec = spec.footer_element(footer);
         let content = column![
             self.view_erc_source_strip(stored.is_some(), tokens),
+            self.view_erc_page_switch(tokens),
             // The list and the matrix column each scroll on their own.
             container(body).width(Length::Fill).height(Length::Fill),
             self.view_profile_update_panel(tokens),

@@ -283,6 +283,7 @@ impl Signex {
             Tool::DeviceSheet => self.place_device_sheet_click(wx, wy),
             Tool::SheetEntry => self.place_sheet_entry_click(wx, wy),
             Tool::Measure => self.measure_click(wx, wy),
+            Tool::SheetKeepout => self.keepout_tool_click(wx, wy),
             Tool::BreakWire => self.break_wire_click(wx, wy),
             tool @ (Tool::Blanket | Tool::CompileMask) => {
                 let p = signex_types::schematic::Point::new(wx, wy);

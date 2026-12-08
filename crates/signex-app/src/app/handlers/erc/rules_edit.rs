@@ -215,6 +215,8 @@ impl Signex {
         let min_slot_of = |state: &RuleState| state.rules.as_ref().and_then(|r| r.min_slot());
         let fab_moved = before.router_tool_diameter != state.router_tool_diameter
             || min_slot_of(&before) != min_slot_of(&state);
+        let layout_of = |state: &RuleState| state.rules.as_ref().and_then(|r| r.layout.clone());
+        let layout_moved = layout_of(&before) != layout_of(&state);
         let ds = &mut self.document_state;
         if record {
             ds.note_project_clean_state(id);
@@ -236,6 +238,11 @@ impl Signex {
         ds.sync_project_history_dirty(id, true);
         if fab_moved {
             self.sync_board_sketch_fab();
+        }
+        // The layout rules decide findings on every sheet (#3666): the next
+        // live check takes each open sheet whole, as a template change does.
+        if layout_moved {
+            self.ui_state.live_erc.recheck_every_sheet();
         }
         self.refresh_panel_ctx();
         Ok(())

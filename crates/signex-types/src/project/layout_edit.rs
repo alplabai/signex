@@ -8,6 +8,7 @@ use thiserror::Error;
 
 use super::UnknownJson;
 use super::layout_rules::{Keepout, LayoutRules, NetPolicy, SheetRule, SheetRuleScope};
+use crate::schematic::{SchematicSheet, SheetOrientation, SheetSize};
 
 /// What a net drawing policy is set on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +73,22 @@ impl SheetRuleScope {
             "template" => Some(Self::Template(name.to_string())),
             "size" => Some(Self::Size(name.to_string())),
             _ => None,
+        }
+    }
+
+    /// The name a size rule gives `paper_size`: the size's landscape token,
+    /// so a portrait sheet of a size has the size's rule.
+    pub fn size_token(paper_size: &str) -> String {
+        let (size, _) = SheetSize::parse(paper_size);
+        size.token(SheetOrientation::Landscape)
+    }
+
+    /// The most specific scope `sheet` can have: its template, else its
+    /// paper size. A drawn keepout joins this rule.
+    pub fn of_sheet(sheet: &SchematicSheet) -> Self {
+        match sheet.page_template.as_deref().map(str::trim) {
+            Some(id) if !id.is_empty() => Self::Template(id.to_string()),
+            _ => Self::Size(Self::size_token(&sheet.paper_size)),
         }
     }
 
