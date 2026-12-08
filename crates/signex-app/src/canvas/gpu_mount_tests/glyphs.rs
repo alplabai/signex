@@ -3,7 +3,6 @@
 //! the zoom pixel criterion needs (`rotated_text_reuse_tests`), and texts are
 //! dimmed where one drawn twice must show.
 
-use iced::widget::Widget as _;
 use signex_gfx::primitive::text::GlyphMeshDrawer;
 
 use super::*;
@@ -256,7 +255,7 @@ fn rotated_text_stays_above_atlas_text_and_below_the_selection() {
     let note = signex_types::schematic::TextNote {
         uuid: uuid::Uuid::now_v7(),
         text: "HHHH".into(),
-        position: Point::new(4.0, 9.0),
+        position: Point::new(8.0, 9.0),
         rotation: 0.0,
         font_size: 4.0,
         font_family: None,
@@ -284,11 +283,20 @@ fn rotated_text_stays_above_atlas_text_and_below_the_selection() {
     let label_frame = MESHES.mount(&mut gpu, &slot_with(&only_label));
     let note_frame = MESHES.mount(&mut gpu, &slot_with(&only_note));
     let note_ink = inked(&note_frame, &blank);
-    let overlap: Vec<_> = inked(&label_frame, &blank)
+    let label_ink = inked(&label_frame, &blank);
+    let span = |ink: &[(u32, u32)]| {
+        let of = |axis: fn(&(u32, u32)) -> u32| {
+            let values = ink.iter().map(axis);
+            (values.clone().min(), values.max())
+        };
+        (ink.len(), of(|p| p.0), of(|p| p.1))
+    };
+    let where_they_are = format!("label {:?}, note {:?}", span(&label_ink), span(&note_ink));
+    let overlap: Vec<_> = label_ink
         .into_iter()
         .filter(|pixel| note_ink.contains(pixel))
         .collect();
-    assert!(overlap.len() > 10, "{} pixels overlap", overlap.len());
+    assert!(overlap.len() > 10, "{}: {where_they_are}", overlap.len());
     for (x, y) in overlap {
         let (got, want) = (frame.px(x, y), label_frame.px(x, y));
         assert!(
