@@ -360,8 +360,9 @@ fn seed_project_rules(
         match signex_drc_dsl::table::presets::with_tier(&rules.drc, tier) {
             Ok(drc) => rules.drc = drc,
             Err(why) => notes.push(format!(
-                "the {} fab tier rules were not added, the profile's rule text has an error: {why}",
-                tier.token()
+                "the {} fab tier rules were not added, the profile's rule text has an error: {}",
+                tier.token(),
+                crate::app::rules_tab::edit_refusal(&why)
             )),
         }
     }

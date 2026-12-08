@@ -526,7 +526,7 @@ impl Signex {
         match self.replay_operands(&command, row.operands.clone(), &texts) {
             Ok(task) => task,
             Err(error) => {
-                let reason = signex_i18n::RenderTranslatable::render_en_us(&error.reason());
+                let reason = error.render_en_us();
                 self.record_refused_replay(&row, reason);
                 Task::none()
             }

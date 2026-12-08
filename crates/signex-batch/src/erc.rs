@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use signex_erc::{ErcConfig, Severity};
 use signex_erc_dsl::project_file;
+use signex_i18n::RenderTranslatable;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
 use signex_output::{
@@ -352,7 +353,7 @@ fn rule_settings(
         let mut notes = Vec::new();
         if data.has_unreadable_rules() {
             // The note `signex-cli` gives a run that named no profile (#3648).
-            notes.push(signex_erc::rule_source::unreadable_rules_hermetic_note());
+            notes.push(signex_erc::rule_source::unreadable_rules_hermetic().render_en_us());
         }
         let config = signex_erc::project_rules::config_for(Some(data), &HashMap::new());
         return (HashMap::new(), config, notes);

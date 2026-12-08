@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::json;
-use signex_i18n::RenderTranslatable;
 
 use super::group_run::run_group;
 use super::wire::{
@@ -142,8 +141,7 @@ fn prepare(
                 texts.push(format!("document={document}"));
             }
             let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-            let args = CommandArgs::parse_operands(&id, &refs)
-                .map_err(|e| at(e.reason().render_en_us()))?;
+            let args = CommandArgs::parse_operands(&id, &refs).map_err(|e| at(e.render_en_us()))?;
             let handler = operand_handler(&id).ok_or_else(|| at("has no operand form".into()))?;
             Ok(Prepared {
                 id,

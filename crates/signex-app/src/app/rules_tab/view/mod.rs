@@ -365,7 +365,7 @@ fn notes<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         ));
     }
     if let Some(first) = frame.table.syntax.first() {
-        let error = first.render(&frame.src);
+        let error = first.render(&frame.src).render(i18n);
         lines = lines.push(
             text(t!(i18n, ids::RULES_SYNTAX_ERROR, "error" => error))
                 .size(TS.body)

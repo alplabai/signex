@@ -76,7 +76,7 @@ fn drc(
 ) {
     let data = &project.data;
     let stored = data.rules.as_ref();
-    let rule_set = hermetic_rule_set(stored, data.has_unreadable_rules());
+    let rule_set = hermetic_rule_set(stored, data.has_unreadable_rules(), &*I18n::en_us());
     notes.extend(rule_set.warnings.iter().cloned());
     let machine = DrcRuleSet::default();
     let (profile, project_layer) = drc_layers(stored, &machine);

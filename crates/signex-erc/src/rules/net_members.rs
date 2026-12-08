@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use signex_net::pt_key;
-use signex_types::schematic::LabelType;
+use signex_types::schematic::{LabelType, net_label_name};
 
 use crate::context::{ErcContext, ErcLabel, ErcPin, ErcSymbol, merged_connectivity};
 
@@ -20,11 +20,12 @@ pub(super) struct NetMembers<'a> {
     pub pins: Vec<(&'a ErcSymbol, &'a ErcPin)>,
     pub labels: Vec<&'a ErcLabel>,
     /// Power ports and power flags with a tip on the net (a port with no
-    /// pins connects at its origin, as in `power_port_short`).
+    /// pins connects at its origin, as in `power_port_short`); a port whose
+    /// value is blank is left out.
     pub power_ports: Vec<&'a ErcSymbol>,
     pub wire_count: usize,
-    /// A sheet pin, a bus entry end or a Global / Hierarchical / Power label
-    /// is on the net, so it continues on another sheet or bus that this
+    /// A sheet pin, a bus entry end or a non-blank Global / Hierarchical /
+    /// Power label is on the net, so it continues on another sheet or bus that this
     /// sheet's run cannot see.
     pub leaves_sheet: bool,
 }
@@ -48,9 +49,11 @@ impl NetMembers<'_> {
         crate::NetFinding::from_pins(name, pins)
     }
 
-    /// Whether a local (Net) label names the net.
+    /// Whether a local (Net) label names the net; a blank one names nothing.
     pub fn has_local_label(&self) -> bool {
-        self.labels.iter().any(|l| l.label_type == LabelType::Net)
+        self.labels
+            .iter()
+            .any(|l| l.label_type == LabelType::Net && net_label_name(&l.text).is_some())
     }
 
     /// The name the netlist gives the net, or `(unnamed)`.
@@ -80,7 +83,12 @@ pub(super) fn net_members(ctx: &ErcContext) -> Vec<NetMembers<'_>> {
         .collect();
     let mut nets: BTreeMap<(i64, i64), NetMembers> = BTreeMap::new();
 
-    for symbol in ctx.symbols.iter().filter(|s| s.is_power) {
+    // A blank-valued port names and feeds nothing, as in the netlist; a flag
+    // marks its net driven whatever its value (#3692).
+    let feeds = |s: &ErcSymbol| {
+        s.is_power && (signex_net::is_power_flag(&s.lib_id) || net_label_name(&s.value).is_some())
+    };
+    for symbol in ctx.symbols.iter().filter(|s| feeds(s)) {
         for tip in super::port_tips(symbol) {
             let net = nets.entry(conn.root_of(&tip)).or_default();
             if !net.power_ports.iter().any(|s| s.uuid == symbol.uuid) {
@@ -99,7 +107,8 @@ pub(super) fn net_members(ctx: &ErcContext) -> Vec<NetMembers<'_>> {
     for label in &ctx.labels {
         let net = nets.entry(conn.root_of(&label.position)).or_default();
         net.labels.push(label);
-        if !matches!(label.label_type, LabelType::Net) {
+        // A blank label names nothing, so it carries no net off the sheet.
+        if !matches!(label.label_type, LabelType::Net) && net_label_name(&label.text).is_some() {
             net.leaves_sheet = true;
         }
     }
