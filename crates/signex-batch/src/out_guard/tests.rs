@@ -3,7 +3,8 @@
 use crate::exit::ExitStatus;
 use crate::outcome::run;
 use crate::parse::parse;
-use crate::testing::{MemoryFiles, one_part_project};
+use crate::testing::{MemoryFiles, one_part_project, project_file, sheet_file};
+use signex_types::schematic::SchematicSheet;
 
 fn command(line: &str) -> crate::args::Command {
     let words: Vec<String> = line.split_whitespace().map(String::from).collect();
@@ -84,4 +85,90 @@ fn another_file_is_still_written() {
     assert!(!outcome.stderr.join("\n").contains("refusing"));
     assert_eq!(files.written().len(), 1);
     assert!(files.get("/work/p/report.txt").is_some());
+}
+
+/// A project declaring `entry` as a page that #3638 refuses to read, with
+/// the sheet it names on disk; `--out` naming that sheet is refused.
+fn assert_refused_page_is_protected(entry: &str, sheet_path: &str, out: &str) {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", entry], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        )
+        .with(sheet_path, sheet_file(&SchematicSheet::default()));
+    let before = files.get(sheet_path).expect("the refused sheet");
+
+    let outcome = run(&command(&format!("erc p/p.snxprj --out {out}")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{out}");
+    let said = outcome.stderr.join("\n");
+    assert!(
+        said.contains(&format!(
+            "--out {} is a sheet of the project; refusing to replace it",
+            std::path::Path::new(out).display()
+        )),
+        "{out}: {said}"
+    );
+    assert!(files.written().is_empty(), "{out}");
+    assert_eq!(files.get(sheet_path), Some(before), "{out}");
+}
+
+#[test]
+fn a_declared_page_above_the_project_folder_is_protected_though_never_read() {
+    assert_refused_page_is_protected(
+        "../shared/power.snxsch",
+        "/work/shared/power.snxsch",
+        "/work/shared/power.snxsch",
+    );
+    assert_refused_page_is_protected(
+        "../shared/power.snxsch",
+        "/work/shared/power.snxsch",
+        "shared/power.snxsch",
+    );
+}
+
+#[test]
+fn an_absolute_declared_page_is_protected_though_never_read() {
+    assert_refused_page_is_protected(
+        "/home/u/lib/x.snxsch",
+        "/home/u/lib/x.snxsch",
+        "/home/u/lib/x.snxsch",
+    );
+}
+
+#[test]
+fn a_declared_page_that_climbs_past_the_root_is_protected_as_the_os_resolves_it() {
+    assert_refused_page_is_protected("../../../x.snxsch", "/x.snxsch", "/x.snxsch");
+    assert_refused_page_is_protected("../../../x.snxsch", "/x.snxsch", "../../../x.snxsch");
+}
+
+/// An `--out` that climbs past the root names the file the OS resolves it to.
+#[test]
+fn an_out_that_climbs_past_the_root_to_the_project_is_refused() {
+    assert_refused("erc p/p.snxprj --out ../../../work/p/p.snxprj");
+    assert_refused("erc p/p.snxprj --out ../../../work/p/root.snxsch");
+}
+
+#[test]
+fn a_blank_declared_page_does_not_protect_the_project_folder() {
+    let files = MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch", " "], None),
+        )
+        .with(
+            "/work/p/root.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+
+    let outcome = run(&command("erc p/p.snxprj --out p"), &files);
+
+    let said = outcome.stderr.join("\n");
+    assert!(!said.contains("is a sheet of the project"), "{said}");
+    // The run got past the guard: the in-memory port wrote the report there.
+    assert_eq!(files.written(), [std::path::PathBuf::from("/work/p")]);
 }

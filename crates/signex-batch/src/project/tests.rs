@@ -202,6 +202,38 @@ fn a_page_outside_the_project_folder_is_refused_and_never_read() {
 }
 
 #[test]
+fn a_refused_first_page_with_no_declared_root_refuses_the_run() {
+    let json = br#"{"name":"p","dir":"","schematic_root":null,"pcb_file":null,
+        "sheets":[{"name":"top","filename":"../top.snxsch"},
+                  {"name":"child","filename":"child.snxsch"}]}"#;
+    let files = MemoryFiles::new()
+        .with("/work/p/p.snxprj", json.to_vec())
+        .with("/work/top.snxsch", sheet_file(&SchematicSheet::default()))
+        .with(
+            "/work/p/child.snxsch",
+            sheet_file(&SchematicSheet::default()),
+        );
+
+    let error = load_project(&files, Path::new("p/p.snxprj"))
+        .err()
+        .expect("refused");
+
+    assert!(matches!(error, LoadError::RootRefused(_)), "{error}");
+    let message = error.to_string();
+    assert!(message.contains("../top.snxsch"), "{message}");
+    assert!(message.contains(&shown("/work/p")), "{message}");
+    let asked = files.asked_to_read();
+    assert!(
+        !asked.contains(&PathBuf::from("/work/top.snxsch")),
+        "{asked:?}"
+    );
+    assert!(
+        !asked.contains(&PathBuf::from("/work/p/child.snxsch")),
+        "{asked:?}"
+    );
+}
+
+#[test]
 fn a_root_outside_the_project_folder_is_refused() {
     let files = MemoryFiles::new()
         .with(

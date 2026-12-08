@@ -395,14 +395,20 @@ times.
   the STEP model and the assembly PDF are refused, a DRC rule that measures
   part bodies is refused, and `clear_folder` is refused. It writes only into
   an empty or new folder, and its release folder date is UTC (see `outjob`
-  above).
+  above). Each file and the zip are checked once more, right before they are
+  written, that nothing has appeared there; two runs at the same moment on one
+  checkout can still race, which create-new writes will close (#3695).
 - **Declared pages.** A declared page or `schematic_root` that is an absolute
   path or leaves the project folder (`../x.snxsch`) is not read, as a child
   sheet reference that escapes the folder is not (#3638). A refused root ends
-  the run with exit 2; a refused page is said on standard error, naming the
+  the run with exit 2, and so does a refused first page when no
+  `schematic_root` is declared (the first page is then the root); another
+  refused page is said on standard error, naming the
   entry and the project, and the run goes on without it, as for a page that is
   not there. The app still opens such pages: it supports sheets outside the
   project folder, so the command line can leave one out that the app reads.
+  `--out` still refuses to replace such a page, though it is never read: it
+  is matched by its path, as a sheet of the project.
 
 ## Parity tests
 
