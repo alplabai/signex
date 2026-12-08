@@ -378,6 +378,7 @@ define_ids! {
     RULES_PREVIEW_SCALE_LENGTH = "rules-preview-scale-length";
     // schematic-layout (#3666)
     LAYOUT_EDIT_REFUSED = "layout-edit-refused";
+    LAYOUT_READ_REFUSED = "layout-read-refused";
     LAYOUT_EDIT_BAD_TARGET = "layout-edit-bad-target";
     LAYOUT_EDIT_BAD_POLICY = "layout-edit-bad-policy";
     LAYOUT_EDIT_BAD_APPLIES = "layout-edit-bad-applies";

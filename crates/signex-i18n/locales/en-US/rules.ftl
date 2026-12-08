@@ -452,6 +452,7 @@ rules-preview-scale-length = { $value } mm
 # #3666: why a schematic layout rule or module command changed nothing.
 # $why is a reason in words; $value what was typed.
 layout-edit-refused = The layout edit was refused: { $why }
+layout-read-refused = The layout rules and modules could not be read: { $why }
 layout-edit-bad-target = `target` is net:<name>, class:<name> or default, not { $value }.
 layout-edit-bad-policy = `policy` is none, direct, label, power or port, not { $value }.
 layout-edit-bad-applies = `applies` is template:<id>, size:<paper> or other, not { $value }.
