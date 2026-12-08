@@ -168,7 +168,7 @@ impl<K: Hash + Eq + Clone> GlyphStage<K> {
                     .map(|index| (level, self.glyphs[index].0, bucket, index)),
             );
         }
-        order.clear();
+        order.sort_unstable();
 
         self.instances.clear();
         self.instances

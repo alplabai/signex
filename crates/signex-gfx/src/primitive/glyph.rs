@@ -47,7 +47,7 @@ impl GlyphInstance {
     /// `None` when it cannot be drawn: something is not finite (a NaN angle
     /// reaches here, see [`super::text::text_route`]) or the em is not positive.
     pub fn new(text: &GlyphText, pen_em: [f32; 2]) -> Option<Self> {
-        let (sin, cos) = (0.0, 1.0);
+        let (sin, cos) = text.rotation.sin_cos();
         let instance = Self {
             anchor_mm: text.anchor_mm,
             pen_em,
@@ -100,7 +100,9 @@ pub(crate) struct GlyphSizing {
 impl GlyphSizing {
     /// The em on screen; `glyph.wgsl` computes the same.
     pub fn em_px(&self, em_mm: f32) -> f32 {
-        em_mm * self.scale_px_per_mm
+        (em_mm * self.scale_px_per_mm)
+            .max(self.min_em_px)
+            .min(self.max_em_px)
     }
 
     /// Whether the size policy changes this em.

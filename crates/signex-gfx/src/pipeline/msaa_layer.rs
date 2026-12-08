@@ -25,8 +25,18 @@ struct PixelArea {
 impl PixelArea {
     /// Every pixel of a `target` this big that `bounds` touches.
     fn covering(bounds: &PixelRect, target: [u32; 2]) -> Self {
-        let _ = (bounds, target);
-        Self::default()
+        // `as u32` sends NaN and anything negative to 0.
+        let span = |start: f32, length: f32, limit: u32| {
+            let from = (start.floor() as u32).min(limit);
+            let to = ((start + length).ceil() as u32).min(limit);
+            (from, to.saturating_sub(from))
+        };
+        let (x, width) = span(bounds.x, bounds.width, target[0]);
+        let (y, height) = span(bounds.y, bounds.height, target[1]);
+        Self {
+            origin: [x, y],
+            size: [width, height],
+        }
     }
 
     fn is_empty(&self) -> bool {
