@@ -1,13 +1,11 @@
 //! A line's own overage (decision 15: 2 % per project, a per-line override).
-//! It is a view setting kept for the project in `prefs.json` beside the
-//! project's overage (`crate::bom_overage`), not in the project file, so it
-//! is not shared through git. An empty box clears the override.
-
-use std::sync::Arc;
+//! The project keeps it in the line's `bom_alternates` entry (#3715), so it
+//! is shared through git; an edit is one undo step of the project's General
+//! history (`bom_tab::settings`). An empty box clears the override.
 
 use iced::Task;
+use signex_engine::ProjectBomCommand;
 
-use crate::app::bom_tab::msg::BomStudioMsg;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -28,6 +26,24 @@ impl Signex {
         if tab.snapshot.is_some() {
             return Task::none();
         }
+        // Enter sends the box's text again unchanged: the typing ends. A box
+        // not typed in shows the built line's overage (`view::pane`), which
+        // a build still running may not have caught up with.
+        let shown = match &tab.sourcing.overage_draft {
+            Some((held, typed)) if *held == line => typed.clone(),
+            _ => {
+                let built = tab
+                    .model()
+                    .and_then(|model| model.lines.iter().find(|shown| shown.id == line))
+                    .map(|shown| shown.overage);
+                let own = tab.line_overage.get(&line).copied();
+                crate::bom_overage::percent_text(built.or(own).unwrap_or(tab.overage))
+            }
+        };
+        if text == shown {
+            self.close_bom_typing(id);
+            return Task::none();
+        }
         let wanted = if text.trim().is_empty() {
             Some(None)
         } else {
@@ -42,36 +58,11 @@ impl Signex {
             Some(overage) => tab.line_overage.insert(line.clone(), overage),
             None => tab.line_overage.remove(&line),
         };
-        Task::batch([
-            self.keep_bom_studio_line_overage(id, &line, wanted),
-            self.request_bom_studio_build(id),
-        ])
-    }
-
-    /// Keep the line's overage for the project in `prefs.json`, off the UI
-    /// thread.
-    fn keep_bom_studio_line_overage(
-        &mut self,
-        id: ProjectId,
-        line: &str,
-        overage: Option<signex_output::bom::studio::Overage>,
-    ) -> Task<Message> {
-        let Some(project) = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.path.clone())
-        else {
-            return Task::none();
+        let command = ProjectBomCommand::SetLineOverage {
+            line,
+            overage: wanted.map(|overage| overage.basis_points()),
         };
-        let kept = &mut self.document_view.bom_overage;
-        let Some(value) = kept.keep_line(&project, line, overage) else {
-            return Task::none();
-        };
-        let sink = Arc::clone(&kept.store);
-        crate::io_ports::prefs::keep_merged(
-            crate::bom_overage::PREFS_KEY,
-            move || sink.write(&value),
-            |result| Message::from(BomStudioMsg::OverageKept(result)),
-        )
+        self.bom_project_edit(id, &command, signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED);
+        self.request_bom_studio_build(id)
     }
 }

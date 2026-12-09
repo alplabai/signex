@@ -15,6 +15,7 @@ mod msg;
 mod open;
 mod preset;
 mod refresh;
+mod settings;
 mod sourcing;
 mod state;
 mod update;
@@ -25,6 +26,10 @@ pub use export::{ExportEvent, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
 pub use state::BomStudioTab;
 
+#[cfg(test)]
+mod prefs_ignored_tests;
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

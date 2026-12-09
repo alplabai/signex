@@ -35,7 +35,8 @@ earlier request is dropped.
 
 The tab asks again when
 
-- the variant, the Build qty, the Overage or the currency changes, and
+- the variant, the Build qty, the Overage or the currency changes (an undo of
+  the project's Build qty or overages included), and
 - the sheets changed since the last build: `finish_update` compares
   `DocumentState::sheet_content_epoch` with the one the tab was built for and
   asks only for the tab that is shown, and never while a build runs.
@@ -52,14 +53,20 @@ them.
 
 Row one is the shell's toolbar:
 
-- **Variant**, **Build qty** and **Overage**. Build qty is the export dialog's
-  Boards quantity: both read and write the `bom_boards` key of `prefs.json`
-  per project (`bom_boards.rs`). Overage is kept beside it under `bom_overage`
-  as hundredths of a percent per project (`bom_overage.rs`); 2 % is the default
-  and is not stored. Both writes go through the ordered prefs write, off the UI
-  thread. Text that is no number is kept in its box, marked refused, and
-  changes nothing. A line's own overage is kept in the same `bom_overage`
-  entry; see "A line's own overage" below.
+- **Variant**, **Build qty** and **Overage**. Build qty and Overage are the
+  project's, saved in the `.snxprj` and shared through git (#3715): the
+  top-level `bom_build_quantity` (1 is the default) and `bom_overage` in
+  hundredths of a percent (2 % is the default); a default is not written.
+  Build qty is also the export dialog's Boards quantity. An edit goes through
+  the project's General history (`bom_tab/settings.rs`) and leaves the project
+  unsaved; what is typed in one box in a row ("2", "25", "250") is one undo
+  step, as typing in the Project tab's General fields is. Enter in the box,
+  opening the BOM dialog, a save, an undo or any other project edit ends the
+  run, so the next typing is a step of its own. An undo puts the boxes back.
+  The lines are priced again at every key. Text that is no number is kept
+  in its box, marked refused, and changes nothing. A line's own overage is the
+  project's too; see "A line's own overage" below, and "Values a
+  development build kept in the preferences".
 - The **currency** select lists only the currencies the price cache holds.
   Nothing is converted: a quote in another currency is no price.
 - The four tiles, Lines, Parts, Per board and Total for N, each a dash while
@@ -199,13 +206,32 @@ an overage of its own (tagged "line"), and an empty box gives it the
 project's again (tagged "project"). The model reads it through
 `StudioSettings.line_overage`, and the lines are priced again at once.
 
-It is a view setting like Build qty, kept in `prefs.json` under `bom_overage`
-(`crate::bom_overage`) and **not in the project file, so it is not shared
-through git**. A project's entry is the bare number of hundredths of a percent
-as before, or, once a line has an override, `{"project": 250, "lines":
-{"<line id>": 500}}` (`project` is left out while it is the default 2 %). The
-line id is the one the table uses (the library row, or `mpn:<MPN>`). Text that
-is no number stays in the box and changes nothing.
+The project keeps it, like Build qty (#3715): the `overage` of the line's
+`bom_alternates` entry, in hundredths of a percent, written only while set.
+It is the same in every variant. The entry is keyed by the line id the table
+uses (the library row, or `mpn:<MPN>`); a line with neither is
+`refs:<designators>`, and such an entry keeps only an overage (alternates and
+picks are still refused for it). An overage follows its line through an MPN
+edit, as one General step right after the sheet edit: with the approved
+list from `mpn:` to `mpn:`, and alone when the id changes kind (`refs:` to
+`mpn:` when an MPN is typed, `mpn:` to `refs:` when it is cleared; the list
+stays where it was). A stored value this build cannot read (a fraction, over
+100 %) reads as no override, is kept as written and leaves the other lines
+readable; an edit of the box replaces it. Enter on a box not typed in sends
+what the box shows and changes nothing. What is typed in the box in a row is one undo
+step, as for the project's Overage above, and leaves the project unsaved. Text that is no number stays in the box and changes nothing.
+
+### Values a development build kept in the preferences
+
+A development build before #3715 (#3630, never released) kept Build qty and
+the overages in `prefs.json` (`bom_boards`, `bom_overage`). They are ignored
+(Caner, 2026-12-09): never read, moved, written or removed. A project opens
+on its own values, the defaults when it holds none, and they must be set
+again. A loose sheet keeps nothing.
+
+The approved-list warnings name only real lists: an `mpn:` entry that holds
+only a line's overage is not reported as a list left without a line. Enter in
+a line's Overage box that was not typed in changes nothing.
 
 Save as column preset… asks for a file and writes the shown columns as a BOM
 template (`snxbomt/1`, `docs/BOM_COLUMNS.md`) through the BOM dialog's template

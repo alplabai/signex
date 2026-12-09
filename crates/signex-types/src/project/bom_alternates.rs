@@ -6,8 +6,10 @@
 //! `<library id>/<row id>`. Stored in the `.snxprj` under `bom_alternates`,
 //! skipped when empty. A line also keeps its pick rule and, for the Fixed
 //! rule, the cell it is fixed on, and may override the rows and the pick for
-//! one variant (#2793); all three are written only when set, and then the
-//! project is `snxprj/1.8`. See `docs/CLI.md`, "BOM", and
+//! one variant (#2793), and BOM Studio's own overage for the line (#3715);
+//! each is written only when set, and then the project is `snxprj/1.8`. A
+//! line with no library row and no MPN is named `refs:<designators>`; only
+//! an overage is kept under such a key. See `docs/CLI.md`, "BOM", and
 //! `docs/FORMAT_VERSIONS.md`.
 
 use std::collections::BTreeMap;
@@ -27,6 +29,15 @@ pub const MAX_BOM_KEY_CHARS: usize = 256;
 
 /// The prefix of a line key that names its parts by MPN.
 pub const MPN_LINE_PREFIX: &str = "mpn:";
+
+/// The prefix of a line key that names its parts by designator: a line with
+/// no library row and no MPN (`signex_bom::studio::line_id`). It keeps only
+/// an overage (#3715).
+pub const REFS_LINE_PREFIX: &str = "refs:";
+
+/// The largest overage a line or the project keeps, in hundredths of a
+/// percent: 100 %.
+pub const MAX_BOM_OVERAGE: u32 = 10_000;
 
 /// How a BOM line chooses where to buy (#2793, mockup row 113).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,20 +109,63 @@ pub struct BomLineAlternates {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub variants: BTreeMap<String, BomVariantPick>,
     /// Keys written by a newer build that this one does not know; kept so a
-    /// save does not drop them (#788).
+    /// save does not drop them (#788). The line's own overage
+    /// ([`BOM_LINE_OVERAGE_KEY`]) is kept here too.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
     pub unknown: UnknownJson,
 }
 
+/// The key of a line's own overage (#3715), in hundredths of a percent, in
+/// place of the project's; the same in every variant. Kept in the line's
+/// key bag and read on demand, so a value this build cannot read (a
+/// fraction, over 100 %) reads as no override, is kept as written and does
+/// not make the other lines unreadable. Not written while unset.
+pub const BOM_LINE_OVERAGE_KEY: &str = "overage";
+
 impl BomLineAlternates {
-    /// Whether the entry holds anything a person set: alternates, a rule, a
-    /// fixed cell, a variant override or a key of a newer build.
-    pub fn holds_data(&self) -> bool {
+    /// Whether the entry holds an approved list in the wide sense: anything
+    /// but an overage (#3715). An entry holding only an overage is no list.
+    pub fn holds_list(&self) -> bool {
         !self.rows.is_empty()
             || !self.pick.is_default()
             || self.fixed.is_some()
             || !self.variants.is_empty()
-            || !self.unknown.is_empty()
+            || self
+                .unknown
+                .iter()
+                .any(|(key, _)| key.as_str() != BOM_LINE_OVERAGE_KEY)
+    }
+
+    /// Whether the entry holds anything a person set: alternates, a rule, a
+    /// fixed cell, a variant override, an overage or a key of a newer build.
+    pub fn holds_data(&self) -> bool {
+        !self.unknown.is_empty() || self.holds_list()
+    }
+
+    /// The line's own overage in hundredths of a percent; `None` when it has
+    /// none or the stored value cannot be read.
+    pub fn overage(&self) -> Option<u32> {
+        let stored = self.unknown.get(BOM_LINE_OVERAGE_KEY)?.as_u64()?;
+        u32::try_from(stored)
+            .ok()
+            .filter(|&overage| overage <= MAX_BOM_OVERAGE)
+    }
+
+    /// Whether the entry has an overage key, read or not.
+    pub fn holds_overage(&self) -> bool {
+        self.unknown.get(BOM_LINE_OVERAGE_KEY).is_some()
+    }
+
+    /// Set the line's own overage, over any stored value read or not;
+    /// `None` takes it away. The value is not checked here
+    /// ([`ProjectData::set_bom_line_overage`] does).
+    pub fn set_overage(&mut self, overage: Option<u32>) {
+        match overage {
+            Some(overage) => self
+                .unknown
+                .insert(BOM_LINE_OVERAGE_KEY.to_string(), Value::from(overage)),
+            None => self.unknown.remove(BOM_LINE_OVERAGE_KEY),
+        }
     }
 }
 
@@ -162,6 +216,12 @@ pub enum BomAlternateProblem {
     BadCell,
     #[error("`{0}` is no variant name: give 1 to 256 characters, none a control character")]
     BadVariant(String),
+    #[error("an overage is 0 to 100 %, not {0} hundredths of a percent")]
+    BadOverage(u32),
+    #[error("a Build quantity is a whole number of at least 1")]
+    BadBuildQuantity,
+    #[error("the project's `{0}` could not be read; it is kept as written and is not edited")]
+    UnreadableSetting(&'static str),
 }
 
 /// `cell` with its two names trimmed; refused when one is empty, too long
@@ -231,6 +291,23 @@ pub fn bom_line_key(text: &str) -> Result<String, BomAlternateProblem> {
     match text.strip_prefix(MPN_LINE_PREFIX).map(str::trim) {
         Some(mpn) if !mpn.is_empty() => Ok(format!("{MPN_LINE_PREFIX}{}", bom_mpn_key(mpn))),
         _ => Err(bad()),
+    }
+}
+
+/// The key a line's overage is kept under (#3715): a line key as
+/// [`bom_line_key`] reads it, or `refs:` and the line's designators as BOM
+/// Studio names a line with neither (kept as written: the designators come
+/// from the design, so no length cap).
+pub fn bom_overage_line_key(text: &str) -> Result<String, BomAlternateProblem> {
+    if let Ok(key) = bom_line_key(text) {
+        return Ok(key);
+    }
+    let text = text.trim();
+    match text.strip_prefix(REFS_LINE_PREFIX) {
+        Some(refs) if !refs.trim().is_empty() && !text.chars().any(char::is_control) => {
+            Ok(text.to_string())
+        }
+        _ => Err(BomAlternateProblem::BadLine(text.to_string())),
     }
 }
 
@@ -371,12 +448,62 @@ impl ProjectData {
         (pick, fixed)
     }
 
-    /// Whether any line keeps a pick rule, a fixed cell or a variant
-    /// override: the project is then written as `snxprj/1.8`.
+    /// Whether any line keeps a pick rule, a fixed cell, a variant override
+    /// or an overage: the project is then written as `snxprj/1.8`.
     pub fn holds_bom_picks(&self) -> bool {
         self.bom_alternates.iter().any(|entry| {
-            !entry.pick.is_default() || entry.fixed.is_some() || !entry.variants.is_empty()
+            !entry.pick.is_default()
+                || entry.fixed.is_some()
+                || !entry.variants.is_empty()
+                || entry.holds_overage()
         })
+    }
+
+    /// The overage kept for the line `line` (a stored key), in hundredths of
+    /// a percent; `None` when it follows the project's (or the stored value
+    /// cannot be read).
+    pub fn bom_line_overage(&self, line: &str) -> Option<u32> {
+        self.bom_alternates
+            .iter()
+            .find(|entry| entry.line == line)
+            .and_then(BomLineAlternates::overage)
+    }
+
+    /// Every line's own overage that can be read, by stored key.
+    pub fn bom_line_overages(&self) -> BTreeMap<String, u32> {
+        self.bom_alternates
+            .iter()
+            .filter_map(|entry| Some((entry.line.clone(), entry.overage()?)))
+            .collect()
+    }
+
+    /// Give the line `line` its own overage (hundredths of a percent), or,
+    /// with `None`, take it away so the line follows the project's. `line`
+    /// may be a `refs:` key ([`bom_overage_line_key`]); an entry left with
+    /// nothing is dropped.
+    pub fn set_bom_line_overage(
+        &mut self,
+        line: &str,
+        overage: Option<u32>,
+    ) -> Result<(), BomAlternateProblem> {
+        self.alternates_editable()?;
+        if let Some(too_much) = overage.filter(|&overage| overage > MAX_BOM_OVERAGE) {
+            return Err(BomAlternateProblem::BadOverage(too_much));
+        }
+        let line = bom_overage_line_key(line)?;
+        match overage {
+            Some(overage) => {
+                let at = self.bom_line_entry(&line);
+                self.bom_alternates[at].set_overage(Some(overage));
+            }
+            None => {
+                if let Some(at) = self.bom_alternates.iter().position(|e| e.line == line) {
+                    self.bom_alternates[at].set_overage(None);
+                    self.prune_bom_line(at);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The overrides whose variant is not in the project any more, as
@@ -581,6 +708,7 @@ impl ProjectData {
     /// - the rule and the fixed cell when it has none of its own;
     /// - each variant override it does not have, merged the same way into
     ///   each it has;
+    /// - the overage when it has none of its own;
     /// - the keys of a newer build it does not have.
     ///
     /// Nothing is dropped. A `from` with no entry, or `from == to`, changes
@@ -608,6 +736,7 @@ impl ProjectData {
         let kept = &mut self.bom_alternates[target];
         append_missing_rows(&mut kept.rows, moved.rows, &to);
         take_unset_pick((&mut kept.pick, &mut kept.fixed), (moved.pick, moved.fixed));
+        // The overage is in the key bag: taken below when `to` has none.
         for (name, over) in moved.variants {
             match kept.variants.entry(name) {
                 std::collections::btree_map::Entry::Vacant(slot) => {

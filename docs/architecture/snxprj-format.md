@@ -812,6 +812,38 @@ only while the project has a task and then as `snxprj/1.7`
   edit. A value this build cannot read is kept as written, still writes
   `snxprj/1.7`, and refuses every edit (`project::tasks_tests`).
 
+## BOM Studio settings (`bom_overage`, `bom_build_quantity`, #3715)
+
+BOM Studio's Build quantity and overages are saved with the project, so a
+teammate opening it builds the same BOM (DECISIONS 2026-12-09; `signex-batch`
+reads neither). No new token: a
+project that keeps any of them is `snxprj/1.8`, as for BOM pick rules:
+
+```json
+"bom_build_quantity": 250,
+"bom_overage": 350,
+"bom_alternates": [
+  {"line": "mpn:GRM21BR71E106KA73L", "overage": 500},
+  {"line": "refs:R1,R2", "overage": 1000}
+]
+```
+
+- `bom_overage` is the project's overage in hundredths of a percent (0 to
+  10000; 200, 2 %, is the default) and `bom_build_quantity` the boards in
+  the build (at least 1; 1 is the default). Each is written only when not
+  the default. Like `board_text_font`, both stay in the unknown-key bag and
+  are read and written through `ProjectData::bom_overage`,
+  `bom_build_quantity` and their setters: a value this build cannot read
+  reads as the default, is kept byte for byte, and refuses the edit.
+- A line's own overage is the `overage` of its `bom_alternates` entry,
+  written only while set, the same in every variant. A line with no library
+  row and no MPN is keyed `refs:<designators>`; such an entry keeps only an
+  overage, and alternates and picks under it are refused
+  (`project::bom_settings_tests`).
+- A development build before #3715 kept the three in `prefs.json`. No
+  released build did, so they are not moved: those keys are ignored, and the
+  values are set again in the project (Caner, 2026-12-09).
+
 ## Known gaps (open questions)
 
 - **Unknown keys and the version token (#788, fixed).** `ProjectData`,

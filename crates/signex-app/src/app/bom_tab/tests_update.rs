@@ -3,7 +3,6 @@
 //! the update thread hands to the worker.
 
 use iced::keyboard;
-use serde_json::Value;
 use signex_output::bom::studio::{StudioColumn, StudioFilter};
 use signex_output::bom::{BomColumn, template_of_columns};
 use signex_types::bom_template::encode_bom_template;
@@ -17,8 +16,6 @@ use super::state::BomStudioTab;
 use super::tests_data::{built, send, shown, shown_with, tab};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::{ExportMsg, Message, Signex};
-use crate::bom_boards::{BomBoardsState, PREFS_KEY as BOARDS_KEY};
-use crate::bom_overage::{BomOverageState, PREFS_KEY as OVERAGE_KEY};
 use signex_output::bom::studio::{Overage, StudioSettings};
 
 fn project_file(app: &Signex) -> std::path::PathBuf {
@@ -49,35 +46,15 @@ fn build_qty_and_overage_are_kept_for_the_project_and_read_back() {
     send(&mut app, id, TabEvent::OverageEdited("3.5".into()));
     assert_eq!(tab(&app, id).boards, 250);
     assert_eq!(tab(&app, id).overage, Overage::from_basis_points(350));
-    assert_eq!(app.document_view.bom_boards.boards_for(&project), 250);
-    assert_eq!(
-        app.document_view.bom_overage.overage_for(&project),
-        Overage::from_basis_points(350)
-    );
-    // What the prefs file holds reads back as the same numbers.
-    let mut keys = serde_json::Map::new();
-    keys.insert(
-        BOARDS_KEY.to_string(),
-        Value::Object(app.document_view.bom_boards.kept.clone()),
-    );
-    keys.insert(
-        OVERAGE_KEY.to_string(),
-        Value::Object(app.document_view.bom_overage.kept.clone()),
-    );
-    let prefs = Value::Object(keys);
-    let boards = BomBoardsState::boot(
-        Some(&prefs),
-        std::sync::Arc::clone(&app.document_view.bom_boards.store),
-    );
-    let overage = BomOverageState::boot(
-        Some(&prefs),
-        std::sync::Arc::clone(&app.document_view.bom_overage.store),
-    );
-    assert_eq!(boards.boards_for(&project), 250);
-    assert_eq!(
-        overage.overage_for(&project),
-        Overage::from_basis_points(350)
-    );
+    // The project keeps them (#3715), and its file reads back the same.
+    let data = &app.document_state.projects[0].data;
+    assert_eq!(data.bom_build_quantity(), 250);
+    assert_eq!(data.bom_overage(), 350);
+    let bytes = signex_types::project::encode_project(data).expect("encodes");
+    let reread = signex_types::project::parse_project_bytes(&project, &bytes, |_| false)
+        .expect("reads back");
+    assert_eq!(reread.bom_build_quantity(), 250);
+    assert_eq!(reread.bom_overage(), 350);
     // A tab opened again starts on them.
     app.document_view.bom_studio_tabs.remove(&id);
     let _ = app.open_bom_studio_tab(id);
@@ -95,8 +72,9 @@ fn text_that_is_no_number_changes_nothing_but_the_box() {
     assert_eq!(tab(&app, id).boards_text, "0");
     assert_eq!(tab(&app, id).overage, crate::bom_overage::DEFAULT);
     assert_eq!(tab(&app, id).overage_text, "lots");
-    let project = project_file(&app);
-    assert_eq!(app.document_view.bom_boards.boards_for(&project), 1);
+    let data = &app.document_state.projects[0].data;
+    assert_eq!(data.bom_build_quantity(), 100, "the project's stays");
+    assert_eq!(data.bom_overage(), 200);
 }
 
 #[test]

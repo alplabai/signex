@@ -64,7 +64,11 @@ pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
 /// override (`pick`, `fixed` and `variants` on a `bom_alternates` line,
 /// #2793). A build that reads up to 1.7 keeps these keys in the line's
 /// unknown-key bag but never follows them, and the line would be bought by
-/// the default rule; it opens 1.8 read-only instead. A project without a pick keeps its lower token, byte for byte.
+/// the default rule; it opens 1.8 read-only instead. BOM Studio's overages
+/// and Build quantity (a line's `overage`, the top-level `bom_overage` and
+/// `bom_build_quantity`, #3715) write it too, so a build that would price
+/// with other numbers only reads them. A project without any keeps its
+/// lower token, byte for byte.
 pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
 
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
@@ -88,7 +92,8 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 };
 
 /// The token a save of `data` writes: [`SNXPRJ_FORMAT_BOM_PICKS`] when a
-/// BOM line keeps a pick rule or fixed cell, else [`SNXPRJ_FORMAT_TASKS`]
+/// BOM line keeps a pick rule, a fixed cell or an overage, or the project
+/// keeps a BOM overage or Build quantity, else [`SNXPRJ_FORMAT_TASKS`]
 /// when the project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
 /// the project numbers by sheet prefix or stores one, else
 /// [`SNXPRJ_FORMAT_PIN_INSIDE_MARKS`] when
@@ -102,7 +107,7 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.holds_bom_picks() {
+    if data.holds_bom_picks() || data.holds_bom_settings() {
         SNXPRJ_FORMAT_BOM_PICKS
     } else if data.holds_tasks() {
         SNXPRJ_FORMAT_TASKS

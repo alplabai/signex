@@ -14,6 +14,8 @@ pub use msg::{RuleChoice, SourcingEvent};
 pub use view_state::{ColumnMode, SourcingView};
 
 #[cfg(test)]
+mod overage_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_join;

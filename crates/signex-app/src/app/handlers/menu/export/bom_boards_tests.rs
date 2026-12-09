@@ -1,35 +1,19 @@
 //! #3463 (Caner, 2026-12-02): the BOM dialog's Boards quantity is kept per
 //! project, so the dialog opened again (a re-export) prices the same build,
-//! and another project keeps its own. The writes go to a recorder, never to
-//! the user's `prefs.json`.
+//! and another project keeps its own. Since #3715 (Caner, 2026-12-09) it is
+//! the project's Build quantity, saved in its file: a new quantity is one
+//! undo step and leaves the project unsaved.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-
-use serde_json::{Value, json};
 
 use crate::app::handlers::menu::export::tests as fx;
+use crate::app::state::ProjectId;
 use crate::app::{BomPreviewMsg, Message, Signex};
-use crate::bom_boards::BomBoardsStore;
 use crate::persist::run_task::outputs;
 
-#[derive(Default)]
-struct Recorder {
-    writes: Mutex<Vec<Value>>,
-}
-
-impl BomBoardsStore for Recorder {
-    fn write(&self, value: &Value) -> Result<(), String> {
-        self.writes.lock().unwrap().push(value.clone());
-        Ok(())
-    }
-}
-
-const A_PROJECT: &str = "/w/bom-a/ProjectA.snxprj";
-
 /// Project A in `/w/bom-a` and project B in `/w/bom-b`, one sheet each,
-/// open as live engines; the kept quantities go to `recorder`.
-fn two_projects(recorder: Arc<Recorder>) -> Signex {
+/// open as live engines.
+fn two_projects() -> Signex {
     let mut app = fx::app_workspace("/w/bom-a", &["top.snxsch"]);
     let mut b = app.document_state.projects[0].clone();
     b.id = app.document_state.mint_project_id();
@@ -44,12 +28,24 @@ fn two_projects(recorder: Arc<Recorder>) -> Signex {
             fx::sheet_with_net("R1", "N1", &[]),
         );
     }
-    app.document_view.bom_boards.store = recorder;
     app
 }
 
 fn sheet_of(project: &str) -> PathBuf {
     PathBuf::from(format!("/w/bom-{project}/top.snxsch"))
+}
+
+fn id_of(app: &Signex, at: usize) -> ProjectId {
+    app.document_state.projects[at].id
+}
+
+/// The Build quantity project `at` keeps, and whether it is unsaved.
+fn kept(app: &Signex, at: usize) -> (u32, bool) {
+    let project = &app.document_state.projects[at];
+    (
+        project.data.bom_build_quantity(),
+        app.document_state.is_document_dirty(&project.path),
+    )
 }
 
 /// Open the BOM dialog on `sheet`.
@@ -66,7 +62,7 @@ fn boards(app: &Signex) -> (u32, String) {
     (preview.options.boards, preview.boards_text.clone())
 }
 
-/// Type `text` in the Boards field and run the write it starts.
+/// Type `text` in the Boards field and run what it starts.
 fn type_boards(app: &mut Signex, text: &str) {
     let task = app.handle_bom_preview_boards_changed(text.into());
     for message in outputs(task) {
@@ -76,15 +72,11 @@ fn type_boards(app: &mut Signex, text: &str) {
 
 #[test]
 fn the_boards_quantity_comes_back_for_its_project_only() {
-    let recorder = Arc::new(Recorder::default());
-    let mut app = two_projects(Arc::clone(&recorder));
+    let mut app = two_projects();
     open_on(&mut app, &sheet_of("a"));
     assert_eq!(boards(&app), (1, "1".to_string()));
     type_boards(&mut app, "4");
-    assert_eq!(
-        recorder.writes.lock().unwrap().last(),
-        Some(&json!({ A_PROJECT: 4 }))
-    );
+    assert_eq!(kept(&app, 0), (4, true), "the project's, unsaved");
 
     // Closed and opened again: the re-export prices 4 boards.
     open_on(&mut app, &sheet_of("a"));
@@ -98,30 +90,75 @@ fn the_boards_quantity_comes_back_for_its_project_only() {
     assert_eq!(boards(&app).0, 4);
     open_on(&mut app, &sheet_of("b"));
     assert_eq!(boards(&app).0, 25);
-    assert_eq!(
-        recorder.writes.lock().unwrap().last(),
-        Some(&json!({ A_PROJECT: 4, "/w/bom-b/ProjectB.snxprj": 25 }))
-    );
+    assert_eq!(kept(&app, 0).0, 4);
+    assert_eq!(kept(&app, 1).0, 25);
 }
 
-/// Text that is not a count, or the same count again, writes nothing.
+/// Text that is not a count, or the same count again, changes nothing.
 #[test]
 fn only_a_changed_count_is_written() {
-    let recorder = Arc::new(Recorder::default());
-    let mut app = two_projects(Arc::clone(&recorder));
+    let mut app = two_projects();
     open_on(&mut app, &sheet_of("a"));
     for text in ["", "0", "ten", "1"] {
         type_boards(&mut app, text);
     }
-    assert!(recorder.writes.lock().unwrap().is_empty());
+    assert_eq!(kept(&app, 0), (1, false));
+    assert_eq!(
+        app.project_tab_history_available(id_of(&app, 0)),
+        (false, false)
+    );
 }
 
-/// A launch reads the kept quantities from `prefs.json`.
+/// #3715: a new quantity in the dialog is one undo step of the project.
 #[test]
-fn a_launch_reads_the_kept_quantity() {
-    let prefs = json!({ "bom_boards": { A_PROJECT: 4 } });
-    let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
-    let kept = &app.document_view.bom_boards;
-    assert_eq!(kept.boards_for(Path::new(A_PROJECT)), 4);
-    assert_eq!(kept.boards_for(Path::new("/w/bom-b/ProjectB.snxprj")), 1);
+fn a_new_quantity_is_one_undo_step_of_the_project() {
+    let mut app = two_projects();
+    open_on(&mut app, &sheet_of("a"));
+    type_boards(&mut app, "12");
+    let a = id_of(&app, 0);
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 1);
+    assert!(!app.step_project_tab_history(a, true), "one step");
+    assert!(app.step_project_tab_history(a, false));
+    assert_eq!(kept(&app, 0).0, 12);
+}
+
+/// #3715 (the Laptop's ruling): "250" typed key by key is one undo step
+/// back to the quantity before, and leaves the project unsaved; a quantity
+/// typed after the dialog opens again is a second step.
+#[test]
+fn a_quantity_typed_in_the_dialog_is_one_undo_step() {
+    let mut app = two_projects();
+    open_on(&mut app, &sheet_of("a"));
+    for text in ["2", "25", "250"] {
+        type_boards(&mut app, text);
+    }
+    assert_eq!(kept(&app, 0), (250, true));
+    open_on(&mut app, &sheet_of("a"));
+    type_boards(&mut app, "3");
+    let a = id_of(&app, 0);
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 250, "the later edit is its own step");
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 1, "the typing is one step");
+    assert!(!app.step_project_tab_history(a, true), "nothing more");
+}
+
+/// #3715 review: Enter in the Boards field ends the typing, so a quantity
+/// typed after it is a second undo step.
+#[test]
+fn enter_in_the_boards_field_ends_the_typing() {
+    let mut app = two_projects();
+    open_on(&mut app, &sheet_of("a"));
+    for text in ["2", "25"] {
+        type_boards(&mut app, text);
+    }
+    let _ = app.update(Message::BomPreview(BomPreviewMsg::BoardsSubmitted));
+    type_boards(&mut app, "3");
+    let a = id_of(&app, 0);
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 25, "the edit after Enter is its own step");
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 1);
+    assert!(!app.step_project_tab_history(a, true), "nothing more");
 }

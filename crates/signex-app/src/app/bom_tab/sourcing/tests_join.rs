@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use iced::Size;
-use serde_json::Value;
 use signex_library::ManufacturerPart;
 use signex_output::bom::studio::{Overage, RowFacts, RowFactsBook, StudioSettings};
 use signex_types::project::BomPickRule;
@@ -21,7 +20,6 @@ use crate::app::bom_tab::tests_data::{ctrl_z_on_sheet, send, tab};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::bom_overage::{BomOverageState, PREFS_KEY as OVERAGE_KEY};
 use crate::layout_probe::{LaidOutText, lay_out_texts, messages_on_click};
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 
@@ -150,13 +148,14 @@ fn a_lines_own_overage_is_set_cleared_and_kept_across_a_reopen() {
     assert_eq!(tab(&app, id).line_overage, five);
     assert_eq!(generation(&app), before + 1, "the lines need again");
     assert_eq!(tab(&app, id).overage, crate::bom_overage::DEFAULT);
+    // The project keeps it (#3715).
+    let data = |app: &Signex| app.document_state.projects[0].data.clone();
     assert_eq!(
-        app.document_view.bom_overage.line_overages_for(&project),
-        five
+        data(&app).bom_line_overages(),
+        BTreeMap::from([(LINE_1.to_string(), 500)])
     );
-    assert_eq!(
-        app.document_view.bom_overage.overage_for(&project),
-        crate::bom_overage::DEFAULT,
+    assert!(
+        !data(&app).holds_bom_overage(),
         "the project's own overage is not touched"
     );
     // Text that is no number changes nothing but the box.
@@ -167,19 +166,13 @@ fn a_lines_own_overage_is_set_cleared_and_kept_across_a_reopen() {
         tab(&app, id).sourcing.overage_draft,
         Some((LINE_1.to_string(), "lots".to_string()))
     );
-    // What prefs.json holds reads back, and a tab opened again starts on it.
+    // What the project file holds reads back, and a tab opened again starts
+    // on it.
     edit(&mut app, "5");
-    let mut keys = serde_json::Map::new();
-    keys.insert(
-        OVERAGE_KEY.to_string(),
-        Value::Object(app.document_view.bom_overage.kept.clone()),
-    );
-    let prefs = Value::Object(keys);
-    let read = BomOverageState::boot(
-        Some(&prefs),
-        std::sync::Arc::clone(&app.document_view.bom_overage.store),
-    );
-    assert_eq!(read.line_overages_for(&project), five);
+    let bytes = signex_types::project::encode_project(&data(&app)).expect("encodes");
+    let read = signex_types::project::parse_project_bytes(&project, &bytes, |_| false)
+        .expect("reads back");
+    assert_eq!(read.bom_line_overage(LINE_1), Some(500));
     app.document_view.bom_studio_tabs.remove(&id);
     let _ = app.open_bom_studio_tab(id);
     assert_eq!(tab(&app, id).line_overage, five);
@@ -188,16 +181,8 @@ fn a_lines_own_overage_is_set_cleared_and_kept_across_a_reopen() {
     edit(&mut app, " ");
     assert!(tab(&app, id).line_overage.is_empty());
     assert_eq!(generation(&app), before + 1);
-    assert!(
-        app.document_view
-            .bom_overage
-            .line_overages_for(&project)
-            .is_empty()
-    );
-    assert!(
-        app.document_view.bom_overage.kept.is_empty(),
-        "nothing stored"
-    );
+    assert!(data(&app).bom_line_overages().is_empty());
+    assert!(data(&app).bom_alternates.is_empty(), "nothing stored");
 }
 
 // The Preferred radio.

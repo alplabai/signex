@@ -76,6 +76,28 @@ pub(in crate::app::bom_tab) fn id_after_mpn(old: &str, text: &str) -> Option<Str
     )
 }
 
+/// The id `line` has once its MPN is `text` (#3715): `mpn:` and the MPN, or,
+/// for a line named by its MPN whose MPN is cleared, `refs:` and its
+/// designators. `None` for a library line, or when nothing changes kind.
+fn line_id_after_mpn(line: &StudioLine, text: &str) -> Option<String> {
+    if is_library_line(&line.id) {
+        return None;
+    }
+    if !text.trim().is_empty() {
+        let key = bom_mpn_key(text);
+        return Some(format!("{}{key}", signex_types::project::MPN_LINE_PREFIX));
+    }
+    line.id
+        .starts_with(signex_types::project::MPN_LINE_PREFIX)
+        .then(|| {
+            format!(
+                "{}{}",
+                signex_types::project::REFS_LINE_PREFIX,
+                line.designators.join(",")
+            )
+        })
+}
+
 impl Signex {
     /// The line `id` of project `project`'s tab, as the model holds it.
     pub(in crate::app::bom_tab) fn bom_edit_line(
@@ -232,14 +254,19 @@ impl Signex {
         }
         close(self);
         if edit.field == EditField::Mpn
-            && let Some(next) = id_after_mpn(&line.id, &text)
+            && let Some(next) = line_id_after_mpn(&line, &text).filter(|next| *next != line.id)
         {
             if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project) {
                 tab.selected = Some(next.clone());
             }
-            // The approved list follows the MPN: a General step of its own,
-            // right after the sheet edit.
-            self.bom_follow_mpn(project, &line.id, &next);
+            // The approved list (and the line's overage with it) follows the
+            // MPN: a General step of its own, right after the sheet edit. A
+            // line that changes kind takes only its overage along.
+            if id_after_mpn(&line.id, &text).is_some() {
+                self.bom_follow_mpn(project, &line.id, &next);
+            } else {
+                self.bom_follow_overage(project, &line.id, &next);
+            }
         }
         self.request_bom_studio_build(project)
     }

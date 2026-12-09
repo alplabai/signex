@@ -33,8 +33,6 @@ pub enum BomStudioMsg {
         generation: u64,
         result: Box<Result<StudioBuilt, String>>,
     },
-    /// The Overage kept for a project was written, or why not.
-    OverageKept(Result<(), String>),
     /// The Export popover, a file saved, or a `.snxbom` opened.
     Export(super::export::ExportEvent),
 }
