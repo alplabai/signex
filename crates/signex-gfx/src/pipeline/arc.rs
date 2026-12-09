@@ -21,6 +21,17 @@ impl ArcPipeline {
         target_format: wgpu::TextureFormat,
         camera_bind_group_layout: &wgpu::BindGroupLayout,
     ) -> Self {
+        Self::with_samples(device, target_format, camera_bind_group_layout, 1)
+    }
+
+    /// [`Self::new`], for a target with `samples` samples per pixel. It looks
+    /// the same on any: the shader's edges are soft by themselves.
+    pub fn with_samples(
+        device: &wgpu::Device,
+        target_format: wgpu::TextureFormat,
+        camera_bind_group_layout: &wgpu::BindGroupLayout,
+        samples: u32,
+    ) -> Self {
         let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("signex_gfx_arc_shader"),
             source: wgpu::ShaderSource::Wgsl(shader::ARC_WGSL.into()),
@@ -38,7 +49,7 @@ impl ArcPipeline {
             vertex: wgpu::VertexState {
                 module: &shader_module,
                 entry_point: Some("vs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                compilation_options: super::shader_options(samples),
                 buffers: &[Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<Arc>() as wgpu::BufferAddress,
                     step_mode: wgpu::VertexStepMode::Instance,
@@ -86,11 +97,11 @@ impl ArcPipeline {
                 conservative: false,
             },
             depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
+            multisample: super::multisample(samples),
             fragment: Some(wgpu::FragmentState {
                 module: &shader_module,
                 entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                compilation_options: super::shader_options(samples),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: target_format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),

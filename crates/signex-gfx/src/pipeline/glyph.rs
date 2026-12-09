@@ -6,7 +6,8 @@
 //! primitive returns its own non-zero `pipeline_key`.
 //!
 //! Per frame: [`GlyphPipeline::prepare`], then [`GlyphPipeline::draw`] in the
-//! shared pass, and [`GlyphPipeline::render`] if that returned `false`.
+//! shared pass, and [`GlyphPipeline::render`] if that returned `false`. Last,
+//! [`GlyphPipeline::end_frame`], also in a frame without the others.
 //!
 //! Colours are straight RGBA, blended by `ALPHA_BLENDING` like the other 2D
 //! pipelines. Paint order: see [`GlyphStage`].
@@ -167,9 +168,22 @@ impl<K: Hash + Eq + Clone> GlyphPipeline<K> {
         if !self.antialias || self.stage.draws().is_empty() {
             return;
         }
-        self.msaa.render(encoder, target, clip, |pass| {
-            self.draw_glyphs(pass, &self.multisampled);
-        });
+        match self.msaa.samples() {
+            Some(MSAA_SAMPLES) => self.msaa.render(encoder, target, clip, |pass| {
+                self.draw_glyphs(pass, &self.multisampled);
+            }),
+            // No textures to be had. Still here and not in `draw`, for the
+            // paint order.
+            Some(_) => self.msaa.render_plain(encoder, target, clip, |pass| {
+                self.draw_glyphs(pass, &self.single_sample);
+            }),
+            None => {}
+        }
+    }
+
+    /// A frame is over, whether this was drawn in it or not.
+    pub fn end_frame(&mut self) {
+        self.msaa.end_frame();
     }
 
     #[cfg(test)]

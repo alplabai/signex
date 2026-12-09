@@ -11,10 +11,12 @@ struct Placement {
     _pad: vec2<f32>,
 }
 
+// Every layer's, and maybe larger than this one.
 @group(0) @binding(0)
 var layer: texture_2d<f32>;
 
-@group(0) @binding(1)
+// This layer's own.
+@group(1) @binding(0)
 var<uniform> placement: Placement;
 
 // One triangle over the whole target; the scissor cuts it.

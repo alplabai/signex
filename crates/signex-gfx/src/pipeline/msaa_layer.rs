@@ -1,16 +1,31 @@
-//! A 4x MSAA layer of its own, resolved and composited onto a single-sample
-//! target (#3590). For any drawing whose pipelines have [`MSAA_SAMPLES`] and
+//! A 4x MSAA layer, resolved and composited onto a single-sample target
+//! (#3590). For any drawing whose pipelines have [`MSAA_SAMPLES`] and
 //! `ALPHA_BLENDING`: over the layer's transparent clear that blending leaves
 //! premultiplied colour, which is what the composite expects.
 //!
-//! [`MsaaLayer::prepare`] once per frame, then [`MsaaLayer::render`].
+//! Per frame: [`MsaaLayer::prepare`], then [`MsaaLayer::render`] if
+//! [`MsaaLayer::samples`] says [`MSAA_SAMPLES`], or [`MsaaLayer::render_plain`]
+//! with single-sample pipelines if it says 1; or, for what needs no layer,
+//! [`MsaaLayer::prepare_plain`] and [`MsaaLayer::render_plain`]. Last,
+//! [`MsaaLayer::end_frame`], for every layer, drawn or not.
+//!
+//! **All layers of a device share one pair of textures** (#199), so a
+//! `prepare` draws nothing and keeps nothing of them, and a `render` clears
+//! them, draws, and is done with them when it returns.
 //!
 //! CLEAN ROOM DECLARATION
 //! This module was written without reference to GPL-licensed software.
 //! Sources: wgpu/WGSL public docs.
 
+mod plan;
+mod target;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_hooks;
+
+use std::sync::Arc;
+
+use self::target::SharedTarget;
 use super::mesh::PixelRect;
-use crate::shader;
 
 /// Samples per pixel of the layer; every colour format must support 4.
 pub const MSAA_SAMPLES: u32 = 4;
@@ -58,53 +73,22 @@ impl PixelArea {
     }
 }
 
-/// The size-dependent half of an [`MsaaLayer`].
-struct Targets {
-    size: [u32; 2],
-    samples: wgpu::TextureView,
-    resolved: wgpu::TextureView,
-    bind_group: wgpu::BindGroup,
-}
-
 pub struct MsaaLayer {
-    format: wgpu::TextureFormat,
-    composite: wgpu::RenderPipeline,
-    layout: wgpu::BindGroupLayout,
+    shared: Arc<SharedTarget>,
+    /// Frames ended, counted as [`SharedTarget::end_frame`] has it.
+    frame: u64,
     placement: wgpu::Buffer,
+    placement_group: wgpu::BindGroup,
     bounds: PixelRect,
     area: PixelArea,
-    targets: Option<Targets>,
+    samples: Option<u32>,
 }
 
 impl MsaaLayer {
     /// For targets of `format`. No textures until the first
     /// [`Self::prepare`].
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("signex_gfx_msaa_composite_layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-            ],
-        });
+        let shared = SharedTarget::of(device, format);
         let placement = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("signex_gfx_msaa_composite_placement"),
             size: size_of::<[f32; 4]>() as wgpu::BufferAddress,
@@ -112,9 +96,9 @@ impl MsaaLayer {
             mapped_at_creation: false,
         });
         Self {
-            format,
-            composite: composite_pipeline(device, format, &layout),
-            layout,
+            frame: shared.frame(),
+            placement_group: shared.placement(&placement),
+            shared,
             placement,
             bounds: PixelRect {
                 x: 0.0,
@@ -123,12 +107,17 @@ impl MsaaLayer {
                 height: 0.0,
             },
             area: PixelArea::default(),
-            targets: None,
+            samples: None,
         }
     }
 
-    /// Cover `bounds` (physical pixels) of a target `target_px` big. The
-    /// textures are made again only when the covered size changed.
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.shared.format()
+    }
+
+    /// Cover `bounds` (physical pixels) of a target `target_px` big. This sees
+    /// to it that the shared textures are big enough, and nothing more: see
+    /// [`Self::samples`] for whether they are.
     ///
     /// **Precondition.** `bounds` becomes a wgpu viewport, which is not checked
     /// here: it must be finite, no wider or higher than the device's
@@ -141,28 +130,51 @@ impl MsaaLayer {
         bounds: PixelRect,
         target_px: [u32; 2],
     ) {
-        self.bounds = bounds;
-        self.area = PixelArea::covering(&bounds, target_px);
+        self.place(bounds, target_px);
         if self.area.is_empty() {
+            self.release();
             return;
         }
         let [x, y] = self.area.origin.map(|v| v as f32);
         queue.write_buffer(&self.placement, 0, bytemuck::bytes_of(&[x, y, 0.0, 0.0]));
 
-        let size = self.area.size;
-        if self.targets.as_ref().is_none_or(|t| t.size != size) {
-            self.targets = Some(self.create_targets(device, size));
-        }
+        let is_reserved = self.shared.reserve(device, self.area.size);
+        self.samples = Some(if is_reserved { MSAA_SAMPLES } else { 1 });
     }
 
-    /// Give the textures back, for a layer that is off or has nothing to draw.
+    /// Samples per pixel of what is drawn on the layer in this frame: 1 if
+    /// there are no textures for it. `None`: nothing is.
+    pub fn samples(&self) -> Option<u32> {
+        self.samples
+    }
+
+    /// [`Self::prepare`] for [`Self::render_plain`], which needs no textures.
+    pub fn prepare_plain(&mut self, bounds: PixelRect, target_px: [u32; 2]) {
+        self.place(bounds, target_px);
+        self.release();
+    }
+
+    fn place(&mut self, bounds: PixelRect, target_px: [u32; 2]) {
+        self.bounds = bounds;
+        self.area = PixelArea::covering(&bounds, target_px);
+    }
+
+    /// Let go of the textures, for a layer that is off or has nothing to draw.
+    /// They are freed when no layer has needed them for some frames.
     pub fn release(&mut self) {
-        self.targets = None;
+        self.samples = None;
     }
 
+    /// A frame is over, whether this layer was drawn in it or not.
+    pub fn end_frame(&mut self) {
+        self.frame += 1;
+        self.shared.end_frame(self.frame);
+    }
+
+    /// Whether it needs the textures, and there are any.
     #[cfg(test)]
     pub(crate) fn holds_textures(&self) -> bool {
-        self.targets.is_some()
+        self.samples == Some(MSAA_SAMPLES) && self.shared.textures(self.area.size).is_some()
     }
 
     /// Run `draw` on the layer and composite it onto `target`, inside `clip`
@@ -175,34 +187,38 @@ impl MsaaLayer {
         clip: [u32; 4],
         draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
     ) {
-        let texture = target.texture();
-        let whole = PixelArea {
-            origin: [0, 0],
-            size: [texture.width(), texture.height()],
-        };
-        let clip = whole
-            .intersection(clip)
-            .and_then(|clip| self.area.intersection(clip));
-        let (Some(targets), Some([x, y, width, height])) = (&self.targets, clip) else {
-            return;
-        };
-        if targets.size != self.area.size {
-            return;
-        }
-        // Not what the composite was built for: skip it, do not fail validation.
-        if !can_composite(self.format, texture.format(), texture.sample_count()) {
-            warn_target_once(self.format, texture);
+        self.render_below(encoder, target, clip, draw, |_| {});
+    }
+
+    /// [`Self::render`], then `above` on the target itself, single-sample.
+    pub fn render_below(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clip: [u32; 4],
+        draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
+        above: impl FnOnce(&mut wgpu::RenderPass<'_>),
+    ) {
+        if self.samples != Some(MSAA_SAMPLES) {
             return;
         }
+        let Some([x, y, width, height]) = self.drawable(target, clip) else {
+            return;
+        };
+        // Those of this moment: a later `prepare` may have replaced the ones
+        // this layer's own `prepare` saw.
+        let Some(textures) = self.shared.textures(self.area.size) else {
+            return;
+        };
 
         let [left, top] = self.area.origin;
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("signex_gfx_msaa_layer_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.samples,
+                    view: &textures.samples,
                     depth_slice: None,
-                    resolve_target: Some(&targets.resolved),
+                    resolve_target: Some(&textures.resolved),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                         store: wgpu::StoreOp::Discard,
@@ -225,78 +241,78 @@ impl MsaaLayer {
             draw(&mut pass);
         }
 
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("signex_gfx_msaa_composite_pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        // The scissor is the one above, so only what was drawn there is read,
+        // however much larger the textures are.
+        let mut pass = pass_over(encoder, target);
         pass.set_scissor_rect(x, y, width, height);
-        pass.set_pipeline(&self.composite);
-        pass.set_bind_group(0, &targets.bind_group, &[]);
-        pass.draw(0..3, 0..1);
+        self.shared
+            .composite(&mut pass, &textures, &self.placement_group);
+
+        self.set_bounds_viewport(&mut pass);
+        above(&mut pass);
     }
 
-    fn create_targets(&self, device: &wgpu::Device, size: [u32; 2]) -> Targets {
-        let view = |label: &'static str, sample_count: u32, usage: wgpu::TextureUsages| {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: size[0],
-                        height: size[1],
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: self.format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage,
-                    view_formats: &[],
-                })
-                .create_view(&wgpu::TextureViewDescriptor::default())
+    /// `draw` on the target itself, single-sample, in a pass of its own: for
+    /// what must be drawn when a layer would be, and needs or gets no layer.
+    pub fn render_plain(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clip: [u32; 4],
+        draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
+    ) {
+        let Some([x, y, width, height]) = self.drawable(target, clip) else {
+            return;
         };
-        let samples = view(
-            "signex_gfx_msaa_samples",
-            MSAA_SAMPLES,
-            wgpu::TextureUsages::empty(),
-        );
-        let resolved = view(
-            "signex_gfx_msaa_resolved",
-            1,
-            wgpu::TextureUsages::TEXTURE_BINDING,
-        );
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("signex_gfx_msaa_composite_bind_group"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&resolved),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: self.placement.as_entire_binding(),
-                },
-            ],
-        });
-        Targets {
-            size,
-            samples,
-            resolved,
-            bind_group,
-        }
+        let mut pass = pass_over(encoder, target);
+        self.set_bounds_viewport(&mut pass);
+        pass.set_scissor_rect(x, y, width, height);
+        draw(&mut pass);
     }
+
+    fn set_bounds_viewport(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let bounds = self.bounds;
+        pass.set_viewport(bounds.x, bounds.y, bounds.width, bounds.height, 0.0, 1.0);
+    }
+
+    /// The part of `clip` to draw on `target`, if it can be drawn on.
+    fn drawable(&self, target: &wgpu::TextureView, clip: [u32; 4]) -> Option<[u32; 4]> {
+        let texture = target.texture();
+        let whole = PixelArea {
+            origin: [0, 0],
+            size: [texture.width(), texture.height()],
+        };
+        let clip = self.area.intersection(whole.intersection(clip)?)?;
+        // Not what the pipelines were built for: skip it, do not fail validation.
+        if !can_composite(self.format(), texture.format(), texture.sample_count()) {
+            warn_target_once(self.format(), texture);
+            return None;
+        }
+        Some(clip)
+    }
+}
+
+/// A pass over what `target` already shows.
+fn pass_over<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("signex_gfx_msaa_composite_pass"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
 }
 
 /// Whether a layer of `format` can be composited onto such a target.
@@ -315,47 +331,6 @@ fn warn_target_once(format: wgpu::TextureFormat, target: &wgpu::Texture) {
             target.sample_count()
         );
     });
-}
-
-fn composite_pipeline(
-    device: &wgpu::Device,
-    format: wgpu::TextureFormat,
-    layout: &wgpu::BindGroupLayout,
-) -> wgpu::RenderPipeline {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("signex_gfx_msaa_composite_shader"),
-        source: wgpu::ShaderSource::Wgsl(shader::MSAA_COMPOSITE_WGSL.into()),
-    });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("signex_gfx_msaa_composite_pipeline_layout"),
-        bind_group_layouts: &[Some(layout)],
-        immediate_size: 0,
-    });
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("signex_gfx_msaa_composite_pipeline"),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[],
-        },
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
 }
 
 #[cfg(test)]

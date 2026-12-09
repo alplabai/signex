@@ -14,7 +14,7 @@ use super::gpu_drag::SchematicDragShaderProgram;
 use super::gpu_text_layer::SchematicStaticTextLayer;
 use super::*;
 use crate::scene_glyph_shader::{GlyphPrimitive, GlyphProgram, TextSplit};
-use crate::scene_shader::{ScenePrimitive, SchematicSurface};
+use crate::scene_shader::{ScenePrimitive, SceneSurface, SchematicSurface};
 
 /// What a [`SchematicCanvas`] draws for the sheet content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -147,6 +147,18 @@ impl SchematicCanvas<'_> {
         }
     }
 
+    /// `primitive`, antialiased if the preference says so (#199).
+    pub(super) fn with_antialiasing<S: SceneSurface>(
+        &self,
+        primitive: ScenePrimitive<S>,
+    ) -> ScenePrimitive<S> {
+        if self.prefs.antialiasing {
+            primitive.antialiased(self.glyph_mount.borrow().pipeline_key())
+        } else {
+            primitive
+        }
+    }
+
     /// The rotated texts of [`Self::gpu_scene`] as glyph meshes (#3590).
     pub(super) fn glyph_primitive(&self, bounds: Rectangle) -> GlyphPrimitive {
         let (scene, generation) = self.gpu_scene(bounds);
@@ -238,6 +250,11 @@ impl shader::Program<Message> for SchematicShaderProgram<'_> {
     ) -> Self::Primitive {
         let cam = self.0.camera();
         let (scene, generation) = self.0.gpu_scene(bounds);
-        ScenePrimitive::new(scene, generation, [cam.offset.x, cam.offset.y], cam.scale)
+        self.0.with_antialiasing(ScenePrimitive::new(
+            scene,
+            generation,
+            [cam.offset.x, cam.offset.y],
+            cam.scale,
+        ))
     }
 }

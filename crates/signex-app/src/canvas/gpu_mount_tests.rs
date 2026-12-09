@@ -50,6 +50,11 @@ pub(crate) struct Gpu {
 
 /// The renderer. A machine with no adapter fails loudly instead.
 pub(crate) fn gpu() -> Gpu {
+    gpu_with(None)
+}
+
+/// [`gpu`], with iced's own canvases drawn with `antialiasing`.
+fn gpu_with(antialiasing: Option<iced::advanced::graphics::Antialiasing>) -> Gpu {
     // A test that panicked while holding the lock must not fail every later
     // GPU test, so a poisoned lock is taken over.
     let lock = GPU_LOCK
@@ -90,7 +95,7 @@ pub(crate) fn gpu() -> Gpu {
         device,
         queue,
         wgpu::TextureFormat::Rgba8Unorm,
-        None,
+        antialiasing,
         iced::advanced::graphics::Shell::headless(),
     );
     // The app loads its faces through the iced builder; a test must do it.
@@ -1029,6 +1034,8 @@ fn a_padded_mount_keeps_the_gpu_label_on_the_cpu_text() {
     );
 }
 
+#[cfg(test)]
+mod fills;
 #[cfg(test)]
 mod glyphs;
 #[cfg(test)]

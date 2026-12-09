@@ -2,7 +2,7 @@
 
 `<scene>.png` files (128x128 RGBA8) are the reference frames for
 `tests/pixel_goldens.rs`: `line_circle`, `arc`, `polygon`, `text`, `grid`,
-`glyph`, `glyph_msaa`.
+`glyph`, `glyph_msaa`, `fills`, `fills_msaa`.
 
 ## How they are compared
 
