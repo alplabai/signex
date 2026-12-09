@@ -29,7 +29,7 @@ pub(crate) use prefs_move::{BomPrefsKey, BomPrefsMove};
 pub use state::BomStudioTab;
 
 #[cfg(test)]
-mod prefs_move_tests;
+mod prefs_ignored_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]
