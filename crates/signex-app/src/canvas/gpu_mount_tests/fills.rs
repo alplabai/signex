@@ -460,6 +460,82 @@ fn a_dragged_symbol_is_as_smooth_as_one_at_rest() {
     );
 }
 
+/// A moving text draws above the sheet, though it is alone in the drag scene
+/// and needs no antialiasing itself. Nothing rotated is on the sheet, so iced
+/// puts the content and the drag in one of its layers.
+#[test]
+fn a_dragged_text_is_above_the_fill_it_passes_over() {
+    use iced::widget::shader::Program as _;
+    let mut gpu = gpu();
+    let sheet = SchematicSheet {
+        drawings: vec![SchDrawing::Rect {
+            uuid: uuid::Uuid::now_v7(),
+            start: Point::new(12.0, 8.0),
+            end: Point::new(26.0, 15.0),
+            width: 0.25,
+            fill: FillType::Outline,
+            stroke_color: Some(StrokeColor {
+                r: 255,
+                g: 0,
+                b: 0,
+                a: 255,
+            }),
+            locked: false,
+        }],
+        labels: vec![label("NETA", 4.0, 12.0, 0.0)],
+        ..SchematicSheet::default()
+    };
+    let dragged = |gpu: &mut Gpu, shot: Shot| {
+        let mut slot = slot_with(&sheet);
+        slot.selected = vec![SelectedItem::new(sheet.labels[0].uuid, SelectedKind::Label)];
+        shot.with_prefs(|prefs| {
+            publish_float_drag(&slot, prefs, 200.0);
+            let bounds = Rectangle::with_size(iced::Size::new(WIDTH as f32, HEIGHT as f32));
+            let drag = gpu_drag::SchematicDragShaderProgram::new(&slot, prefs);
+            let moving = drag.draw(&(), iced::mouse::Cursor::Unavailable, bounds);
+            assert_eq!(moving.scene.texts.len(), 1, "the label moves");
+            assert!(
+                moving.scene.polygons.is_empty() && moving.scene.lines.is_empty(),
+                "nothing but the text moves"
+            );
+        });
+        shot.stack(gpu, &slot)
+    };
+    for (dpi, padding) in [(1.0, 0.0), (1.5, 10.3)] {
+        let shot = |antialiasing| Shot {
+            antialiasing,
+            dpi,
+            padding,
+        };
+        let off = dragged(&mut gpu, shot(false));
+        let on = dragged(&mut gpu, shot(true));
+        // Well inside the red fill, so that whatever is not red is the text.
+        let at = |mm: f32| ((OFFSET + mm * SCALE + padding) * dpi) as u32;
+        let columns = at(13.0)..at(25.0);
+        let inside: Vec<(u32, u32)> = (at(9.0)..at(14.0))
+            .flat_map(|y| columns.clone().map(move |x| (x, y)))
+            .collect();
+        let ink = |frame: &Frame| {
+            let blue = |&&(x, y): &&(u32, u32)| frame.px(x, y)[2] > 60;
+            inside.iter().filter(blue).count()
+        };
+        let (off_ink, on_ink) = (ink(&off), ink(&on));
+        assert!(off_ink > 20, "{dpi}x: no label over the fill: {off_ink}");
+        assert!(
+            on_ink > 20,
+            "{dpi}x: the fill covers the label: {on_ink} pixels of it, {off_ink} without \
+             antialiasing"
+        );
+        for &(x, y) in &inside {
+            let (got, want) = (on.px(x, y), off.px(x, y));
+            assert!(
+                (0..4).all(|c| got[c].abs_diff(want[c]) <= ROUNDING),
+                "{dpi}x: ({x}, {y}) is {got:?}, {want:?} without antialiasing"
+            );
+        }
+    }
+}
+
 /// The board's experimental GPU Render takes no notice of the preference,
 /// which reaches it only through iced's engine (Caner, #199).
 #[test]
