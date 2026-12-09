@@ -59,10 +59,8 @@ pub(super) fn apply_symbol_ui(editor: &mut SymEditor, msg: SymbolEditorMsg) {
         SymbolEditorMsg::CloseActiveBarMenu => {
             editor.gui.active_bar_menu = None;
         }
-        SymbolEditorMsg::ActiveBarStub(label) => {
-            crate::diagnostics::log_info(unbuilt_row_note(label));
-            editor.gui.active_bar_menu = None;
-        }
+        // The menu stays open, like the footprint editor's Snap ▾ switches.
+        SymbolEditorMsg::SnapTargetToggled(kind) => editor.gui.snap_targets.toggle(kind),
         SymbolEditorMsg::ToggleSelectionFilter(kind) => {
             editor.gui.selection_filter.toggle(kind);
             editor.gui.canvas_cache.clear();
@@ -87,11 +85,6 @@ pub(super) fn apply_symbol_ui(editor: &mut SymEditor, msg: SymbolEditorMsg) {
     }
 }
 
-/// The Messages line of an active bar row with no tool yet.
-fn unbuilt_row_note(label: &str) -> String {
-    format!("Symbol active bar: {label} — coming soon")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,14 +98,6 @@ mod tests {
             PathBuf::from(format!("{name}.snxsym")),
             SymbolFile::from_symbol(Symbol::empty(name)),
         )
-    }
-
-    #[test]
-    fn an_unbuilt_row_says_only_that_it_is_coming() {
-        assert_eq!(
-            unbuilt_row_note("Bezier"),
-            "Symbol active bar: Bezier — coming soon"
-        );
     }
 
     /// Footprint parity: switching the tool away from `PlacePolygon`

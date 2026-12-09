@@ -72,7 +72,8 @@ pub fn object_under(board: &PcbBoard, at: Point, reach: f64) -> Option<Uuid> {
         .filter_map(|hit| match hit {
             ItemRef::Pad { footprint, .. }
             | ItemRef::Footprint(footprint)
-            | ItemRef::FootprintText { footprint, .. } => Some(footprint),
+            | ItemRef::FootprintText { footprint, .. }
+            | ItemRef::FootprintGraphic { footprint, .. } => Some(footprint),
             ItemRef::Track(id)
             | ItemRef::Via(id)
             | ItemRef::Text(id)

@@ -57,7 +57,7 @@ pub(super) fn can_change_document(msg: &SymbolEditorMsg) -> bool {
         | M::ContextMenuAction(_)
         | M::ToggleActiveBarMenu(_)
         | M::CloseActiveBarMenu
-        | M::ActiveBarStub(_)
+        | M::SnapTargetToggled(_)
         | M::ToggleSelectionFilter(_)
         | M::AllFiltersPicked
         | M::NoFiltersPicked

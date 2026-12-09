@@ -205,7 +205,9 @@ surface floor (`scene_shader::SchematicSurface`) and the Symbol Editor.
    `UiState::device_px_per_logical_px`) reaches its canvas through
    `CanvasViewPrefs` and `ScreenTransform`, and a window moved to another
    display re-renders with that display's factor. The GPU path floors at one
-   device pixel too. Only a surface with no window uses
+   device pixel too. It snaps only rectilinear outlines, and only when it is
+   antialiased (`docs/architecture/schematic-gpu-mount.md`, "Antialiasing").
+   Only a surface with no window uses
    `UNSCALED_DEVICE_PX_PER_LOGICAL_PX` (one device pixel per logical pixel).
 6. **Output** (PDF, SVG, print) uses mm widths only, with no pixel floor and
    no snap. Output resolves each stored width through the rule of item 1.
@@ -451,6 +453,20 @@ nothing is deleted from either render path (Hakan's direction on #2128,
 (`RetainedContent::outline_texts`, `text_runs`) and compares the split layers
 with one frame pixel for pixel, and a layer reused across fractional pans or a
 zoom inside one bucket with a fresh build.
+
+### On the GPU mount (#3590)
+
+The CPU canvas above is unchanged. A GPU-mounted sheet draws the rotated texts
+of everything not moving from glyph meshes, and its retained CPU layer
+(`gpu_text_surface`) only the texts the meshes do not take: oversize ones, at
+any angle, and rotated ones a mesh cannot show right (a colour emoji, a
+combining mark). Each text has one drawer, decided once per scene and zoom
+(`scene_glyph_shader::GlyphMount`). The layer's reuse rules stay, over the
+texts it draws, and a newly loaded font drops it, since a font can change a
+text's drawer. Paint order: atlas texts, glyph meshes, CPU texts; so a rotated
+text still draws above an atlas one, and a CPU text above every mesh one.
+Glyphs are antialiased (4x) when the antialiasing preference is on. How it
+works: `docs/architecture/schematic-gpu-mount.md`, "Text".
 
 ## pcb-cpu-content — The CPU board layer (#2321)
 

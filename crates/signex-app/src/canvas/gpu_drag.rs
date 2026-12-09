@@ -6,12 +6,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use iced::widget::shader;
+use signex_gfx::primitive::text::GlyphMeshDrawer;
 use signex_gfx::scene::Scene;
 use signex_types::schematic::SelectedItem;
 
 use super::drag_layers::{DragFrame, StaticView, is_known};
 use super::gpu_mount::empty_scene;
 use super::*;
+use crate::renderer_scene_canvas::rotated_text::draw_outline_texts;
 use crate::scene_shader::{ScenePrimitive, SchematicDragSurface};
 use crate::schematic_runtime::SceneInputs;
 
@@ -296,6 +298,14 @@ impl SchematicCanvas<'_> {
         bounds: Rectangle,
     ) -> super::draw::RetainedLayer {
         let local = crate::schematic_runtime::frame_local_bounds(bounds);
+        if self.glyph_meshes == GlyphMeshDrawer::Gpu
+            && self.glyph_mount.borrow_mut().take_font_change()
+        {
+            // A font can move a text between the glyph meshes and this layer
+            // in an unchanged scene, which is all the layer looks at.
+            self.gpu_text_surface.borrow_mut().clear();
+            self.drag_layers.borrow().static_cache.clear();
+        }
         match self.live_drag() {
             Some(drag) => super::draw::RetainedLayer {
                 geometry: self.draw_drag_static_texts(renderer, local, &drag),
@@ -329,9 +339,9 @@ impl SchematicCanvas<'_> {
         let transform = self.screen_transform();
         let focus_set = self.auto_focus_set();
         let revision = self.render_cache.as_ref().map_or(0, |c| c.revision());
-        let static_scene = self
-            .active_snapshot()
-            .and_then(|snapshot| self.drag_static_scene(snapshot, drag, &transform, local).0);
+        let (static_scene, generation) = self.active_snapshot().map_or((None, None), |snapshot| {
+            self.drag_static_scene(snapshot, drag, &transform, local)
+        });
         let mut layers = self.drag_layers.borrow_mut();
         layers.refresh_static_key(
             &StaticView {
@@ -346,12 +356,10 @@ impl SchematicCanvas<'_> {
         );
         layers.static_cache.draw(renderer, local.size(), |target| {
             if let Some(scene) = &static_scene {
-                crate::schematic_runtime::draw_canvas_text_fallback(
-                    target,
-                    scene,
-                    &transform,
-                    iced::Point::ORIGIN,
-                );
+                let split = self.text_split(scene, generation, &transform);
+                let (options, to_screen) =
+                    crate::schematic_runtime::scene_replay(&transform, iced::Point::ORIGIN);
+                draw_outline_texts(target, scene, to_screen, options, split.as_deref());
             }
         })
     }
@@ -403,8 +411,12 @@ impl shader::Program<Message> for SchematicDragShaderProgram<'_> {
     ) -> Self::Primitive {
         let cam = self.0.camera();
         let offset = [cam.offset.x, cam.offset.y];
+        let primitive = |scene, generation| {
+            let primitive = ScenePrimitive::new(scene, Some(generation), offset, cam.scale);
+            self.0.with_antialiasing(primitive)
+        };
         if self.0.live_drag().is_none() {
-            return ScenePrimitive::new(empty_scene(), Some(idle_generation()), offset, cam.scale);
+            return primitive(empty_scene(), idle_generation());
         }
         let transform = self.0.screen_transform();
         let local = crate::schematic_runtime::frame_local_bounds(bounds);
@@ -417,6 +429,6 @@ impl shader::Program<Message> for SchematicDragShaderProgram<'_> {
             }) => (scene, generation),
             _ => (empty_scene(), idle_generation()),
         };
-        ScenePrimitive::new(scene, Some(generation), offset, cam.scale)
+        primitive(scene, generation)
     }
 }

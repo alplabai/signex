@@ -189,6 +189,9 @@ pub(super) fn run_drc_rules_and_items(
                     pcb_geom::ItemRef::FootprintText { footprint, field } => {
                         format!("{footprint}/{}", field.id())
                     }
+                    pcb_geom::ItemRef::FootprintGraphic { footprint, index } => {
+                        format!("{footprint}/graphic/{index}")
+                    }
                 })
                 .collect();
             (rule, items)

@@ -12,6 +12,8 @@ use signex_batch::{
 };
 use signex_library::adapters::local_git::LocalGitAdapter;
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::{LibraryRoot, ModelsRead, read_footprint_models};
+use signex_types::part::FootprintSourceRef;
 use uuid::Uuid;
 
 use super::{DAY, Fixture};
@@ -116,6 +118,22 @@ impl LibrarySource for MemFiles {
         LibraryRows::read(&adapter, symbols.iter().copied())
             .map_err(|e| FileError::Other(e.to_string()))
     }
+
+    /// Read from the fixture's library files on disk, as
+    /// `signex_io_fs::read_footprint_models` reads them (#3663); a library
+    /// outside [`Fixture::DIR`] is not there.
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        let roots: Vec<LibraryRoot> = libraries
+            .iter()
+            .filter_map(|path| path.strip_prefix(Fixture::DIR).ok())
+            .map(|inside| LibraryRoot::at(self.disk.join(inside)))
+            .collect();
+        read_footprint_models(sources, &roots, None)
+    }
 }
 
 impl ProjectFiles for MemFiles {
@@ -157,6 +175,13 @@ impl ProjectFiles for MemFiles {
         Ok(())
     }
 
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.write_atomic(path, bytes),
+        }
+    }
+
     fn unix_seconds(&self) -> i64 {
         self.now
     }
@@ -186,6 +211,13 @@ impl ProjectFiles for MemFiles {
     fn create_folder(&self, path: &Path) -> Result<(), FileError> {
         self.folders.borrow_mut().insert(path.to_path_buf());
         Ok(())
+    }
+
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.create_folder(path),
+        }
     }
 }
 

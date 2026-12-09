@@ -130,7 +130,7 @@ impl Signex {
             ),
             Err(reason) => super::operands::png_refusal(reason),
         };
-        self.finish_waiting_command(waiting, &target, move |_| outcome)
+        self.finish_completed_command(waiting, &target, move |_| outcome)
     }
 
     fn refuse_sheet_png(&mut self, reason: &str) {

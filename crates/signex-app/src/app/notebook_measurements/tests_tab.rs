@@ -11,7 +11,7 @@ use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
 
 /// The notebook file with a reading of its own that stores L1's value.
-const MAIN_READING: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/notebook:0.1.0\": *\n= Bring-up\n\n#measurement(id: \"MEAS-007\", target: net(\"+3V3\"), quantity: \"ripple\", value: 20.0, unit: \"mV\", taken-with: (\"L1\": \"3.3 µH\"))\n\n#include \"chapters/bench.snxnbk\"\n";
+pub(crate) const MAIN_READING: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/notebook:0.1.0\": *\n= Bring-up\n\n#measurement(id: \"MEAS-007\", target: net(\"+3V3\"), quantity: \"ripple\", value: 20.0, unit: \"mV\", taken-with: (\"L1\": \"3.3 µH\"))\n\n#include \"chapters/bench.snxnbk\"\n";
 
 fn send(app: &mut Signex, msg: NotebookMsg) {
     TaskDriver::new()

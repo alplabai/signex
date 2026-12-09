@@ -11,14 +11,17 @@
 //!
 //! On top of the app's rules, this run never overwrites or deletes: the folder
 //! it writes into is empty or new, and a zip that is already there is refused.
+//! The checks say so before anything is written; what holds against another
+//! run at the same moment is that each write is create-new and the release
+//! folder is created exclusively (#3695).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use signex_output::job::zip_files;
 use signex_types::output_job::{
-    MAX_SAME_DAY, OutputGroup, PlaceRefusal, PlacedName, WrittenOutput, free_release_name, is_kept,
-    is_owned_folder, is_plain_name, place_name,
+    MAX_SAME_DAY, OutputGroup, PlaceRefusal, PlacedName, WrittenOutput, is_kept, is_owned_folder,
+    is_plain_name, place_name, release_candidates,
 };
 
 use super::plan::Job;
@@ -100,27 +103,16 @@ pub(super) fn write(
 ) -> Result<Packaged, Failure> {
     plain_below(&job.target, project_dir)?;
     confined(files, &job.target, project_dir)?;
-    let folder = match &job.release {
-        Some(name) => release_folder(files, &job.target, name)?,
-        None => job.target.clone(),
-    };
-    confined(files, &folder, project_dir)?;
     let group_folders = job.run.packaging.group_folders;
     let placed = place(group_folders.then_some(groups), made)?;
-    writable(files, &folder, project_dir)?;
-    empty_or_new(files, &folder)?;
-    for item in &placed {
-        let path = folder.join(&item.relative);
-        if let Some(parent) = path.parent() {
-            writable(files, parent, project_dir)?;
+    let (folder, zip) = match &job.release {
+        Some(name) => claim_release(files, job, project_dir, name, &placed)?,
+        None => {
+            let zip = check_folder(files, &job.target, job, project_dir, &placed)?;
+            make_folder(files, &job.target)?;
+            (job.target.clone(), zip)
         }
-        real_name_writable(files, &path, &item.shown)?;
-    }
-    let zip = match job.run.packaging.zip {
-        true => Some(build_zip(files, &folder, job, project_dir, &placed)?),
-        false => None,
     };
-    make_folder(files, &folder)?;
     writable(files, &folder, project_dir)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     for item in &placed {
@@ -148,7 +140,33 @@ pub(super) fn write(
     })
 }
 
+/// Every check of writing `placed` into `folder`, with nothing written: the
+/// folder and each file's own, and the zip built when the profile asks.
+fn check_folder(
+    files: &dyn ProjectFiles,
+    folder: &Path,
+    job: &Job,
+    project_dir: &Path,
+    placed: &[Placed],
+) -> Result<Option<BuiltZip>, String> {
+    writable(files, folder, project_dir)?;
+    empty_or_new(files, folder)?;
+    for item in placed {
+        let path = folder.join(&item.relative);
+        if let Some(parent) = path.parent() {
+            writable(files, parent, project_dir)?;
+        }
+        real_name_writable(files, &path, &item.shown)?;
+    }
+    match job.run.packaging.zip {
+        true => build_zip(files, folder, job, project_dir, placed).map(Some),
+        false => Ok(None),
+    }
+}
+
 /// Write one placed file into `folder`, its folders made and re-checked first.
+/// The write is create-new, so whatever is at the name by then (another run's
+/// file, a link) is refused and kept.
 fn put(
     files: &dyn ProjectFiles,
     folder: &Path,
@@ -163,19 +181,29 @@ fn put(
     if files.is_folder(&path) {
         return Err(format!("{} is a folder, not a file", path.display()));
     }
-    real_name_writable(files, &path, &item.shown)?;
     files
-        .write_atomic(&path, &item.bytes)
-        .map_err(|why| format!("cannot write {}: {why}", path.display()))
+        .write_new(&path, &item.bytes)
+        .map_err(|why| match why {
+            FileError::AlreadyExists => already_there(&path),
+            why => format!("cannot write {}: {why}", path.display()),
+        })
 }
 
-/// Write the zip, its real name checked once more just before, as the app's
-/// Package does.
+/// Write the zip, create-new as [`put`] writes a file.
 fn put_zip(files: &dyn ProjectFiles, zip: &BuiltZip) -> Result<(), String> {
-    real_name_writable(files, &zip.path, &zip.name)?;
     files
-        .write_atomic(&zip.path, &zip.bytes)
-        .map_err(|why| format!("cannot write {}: {why}", zip.path.display()))
+        .write_new(&zip.path, &zip.bytes)
+        .map_err(|why| match why {
+            FileError::AlreadyExists => format!("the zip {}", already_there(&zip.path)),
+            why => format!("cannot write {}: {why}", zip.path.display()),
+        })
+}
+
+fn already_there(path: &Path) -> String {
+    format!(
+        "{} is already there; signex-batch replaces no file",
+        path.display()
+    )
 }
 
 /// `Err` when `folder`, below the project folder, has a part that is not one
@@ -266,23 +294,42 @@ fn real_name_writable(files: &dyn ProjectFiles, path: &Path, shown: &str) -> Res
     }
 }
 
-/// The release folder under `base`: `name`, else the first of `name-2`, ...
-/// `name-99` that is not there, so a second run on the same day never writes
-/// into the first one's folder.
-fn release_folder(files: &dyn ProjectFiles, base: &Path, name: &str) -> Result<PathBuf, String> {
+/// Make the release folder below the job's target: `name`, else the first of
+/// `name-2`, ... `name-99` that is not there, so a second run on the same day
+/// never writes into the first one's folder. The folder is checked
+/// ([`check_folder`], whose zip is handed back) and then created exclusively;
+/// one that another run makes in between counts as there, and the next name is
+/// tried.
+fn claim_release(
+    files: &dyn ProjectFiles,
+    job: &Job,
+    project_dir: &Path,
+    name: &str,
+    placed: &[Placed],
+) -> Result<(PathBuf, Option<BuiltZip>), String> {
+    let base = &job.target;
     if !is_plain_name(name) {
         return Err(format!(
             "the release folder name {name:?} is not one plain name"
         ));
     }
-    free_release_name(name, |candidate| files.has_entry(&base.join(candidate)))
-        .map(|free| base.join(free))
-        .ok_or_else(|| {
-            format!(
-                "the release folders {name} to {name}-{MAX_SAME_DAY} are all there in {}",
-                base.display()
-            )
-        })
+    for candidate in release_candidates(name) {
+        let folder = base.join(candidate);
+        if files.has_entry(&folder) {
+            continue;
+        }
+        let zip = check_folder(files, &folder, job, project_dir, placed)?;
+        make_folder(files, base)?;
+        match files.create_new_folder(&folder) {
+            Ok(()) => return Ok((folder, zip)),
+            Err(FileError::AlreadyExists) => continue,
+            Err(why) => return Err(not_made(&folder, &why)),
+        }
+    }
+    Err(format!(
+        "the release folders {name} to {name}-{MAX_SAME_DAY} are all there in {}",
+        base.display()
+    ))
 }
 
 /// Place every file below the folder; `Err` for a name that is not inside it,
@@ -344,7 +391,11 @@ fn empty_or_new(files: &dyn ProjectFiles, folder: &Path) -> Result<(), String> {
 fn make_folder(files: &dyn ProjectFiles, folder: &Path) -> Result<(), String> {
     files
         .create_folder(folder)
-        .map_err(|why| format!("could not make the folder {}: {why}", folder.display()))
+        .map_err(|why| not_made(folder, &why))
+}
+
+fn not_made(folder: &Path, why: &FileError) -> String {
+    format!("could not make the folder {}: {why}", folder.display())
 }
 
 /// The run's files as `<folder>.zip`, its entries named as in the folder. It
@@ -385,10 +436,7 @@ fn build_zip(
     }
     real_name_writable(files, &path, &name)?;
     if files.has_entry(&path) {
-        return Err(format!(
-            "the zip {} is already there; signex-batch replaces no file",
-            path.display()
-        ));
+        return Err(format!("the zip {}", already_there(&path)));
     }
     let entries = placed
         .iter()

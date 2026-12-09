@@ -94,6 +94,10 @@ fn fixes_off_thread(
         .iter()
         .map(RenderTranslatable::render_en_us)
         .collect();
+    let unread_models = unread_models
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
     Ok(WorkedFixes {
         run,
         rule_warnings,
@@ -289,4 +293,4 @@ fn remaining_json(report: &DrcReport, board: &PcbBoard) -> Value {
 
 #[cfg(test)]
 #[path = "pcb_drc_fix_tests.rs"]
-mod tests;
+pub(crate) mod tests;

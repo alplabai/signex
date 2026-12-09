@@ -763,6 +763,7 @@ impl Signex {
             net_inspector: self.document_view.panel_ctx.net_inspector.clone(),
             // Kept: `sync_unions_panel` and `refresh_harness_panel` own these.
             unions: self.document_view.panel_ctx.unions.clone(),
+            modules: Box::new(self.modules_panel_view()),
             harness: self.document_view.panel_ctx.harness.clone(),
             // Kept: `sync_variants_panel` owns it.
             variants: self.document_view.panel_ctx.variants.clone(),

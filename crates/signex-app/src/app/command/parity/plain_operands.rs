@@ -108,6 +108,13 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "project_export_checklist_csv",
     "project_open_checklist_link",
     "project_set_rail",
+    // #3666: the named project's modules; the parts are read from its sheets.
+    "create_module",
+    "rename_module",
+    "set_module_core",
+    "add_module_members",
+    "remove_module_members",
+    "delete_module",
     // #1178: the Fonts section's edits on the named project; the added
     // font file is the `path` operand.
     "project_add_font",

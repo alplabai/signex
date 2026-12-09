@@ -78,6 +78,26 @@ const CASES: &[Case] = &[
         name: "grid",
         dominant: &[],
     },
+    Case {
+        scene: GoldenScene::Glyph,
+        name: "glyph",
+        dominant: &[[255, 255, 255], [230, 51, 51]],
+    },
+    Case {
+        scene: GoldenScene::GlyphMsaa,
+        name: "glyph_msaa",
+        dominant: &[[255, 255, 255], [230, 51, 51]],
+    },
+    Case {
+        scene: GoldenScene::Fills,
+        name: "fills",
+        dominant: &[[51, 179, 230], [230, 51, 51], [140, 191, 140]],
+    },
+    Case {
+        scene: GoldenScene::FillsMsaa,
+        name: "fills_msaa",
+        dominant: &[[51, 179, 230], [230, 51, 51], [140, 191, 140]],
+    },
 ];
 
 /// CI sets `SIGNEX_REQUIRE_LAVAPIPE=1` so the strict compare cannot silently

@@ -109,6 +109,8 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | command id | label | category | Signex Standard | Classic |
 | --- | --- | --- | --- | --- |
 | `add_job_output` | Add an output to an Export Job | design | — | — |
+| `add_module_members` | Add parts to a module | design | — | — |
+| `add_sheet_keepout` | Add a keepout area to a kind of sheet | design | — | — |
 | `apply_board_schematic_differences` | Apply board and schematic differences by id | pcb_sync | — | — |
 | `apply_edits` | Apply edits (agent) | edit | — | — |
 | `apply_layout_board` | Workspace layout: Layout | window | — | — |
@@ -153,6 +155,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `copy_attributes_or_add_vertex` | Copy attributes from object under cursor or add vertex while drawing | interactive | `Insert`, `Alt+I` (macOS) | — |
 | `copy_project_path` | Copy the path of a recent or pinned project | file | — | — |
 | `copy_stock_to_library` | Copy a stock symbol or footprint to a library | file | — | — |
+| `create_module` | Create a module of parts | design | — | — |
 | `cross_probe` | Cross probe the selection to the board or schematic | select | `T C` | `Shift+C` |
 | `cut` | Cut | edit | `Mod+X` | `Mod+X` |
 | `cycle_fast_grid` | Cycle fast grid | view | — | `Alt+4` |
@@ -162,6 +165,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_unit` | Cycle display unit | view | `Q`, `Ctrl+Q` | `Q`, `Ctrl+Q` |
 | `cycle_wire_bus_graphic_mode` | Cycle the wire/bus corner mode: 90 degrees, 45 degrees start, 45 degrees end, any angle | interactive | — | `Shift+Space` |
 | `cycle_wiring_mode` | Change wiring mode while dragging connected electrical objects | interactive | `Ctrl+Space`, `Shift+Tab` (macOS) | — |
+| `delete_module` | Delete a module | design | — | — |
 | `delete_selection` | Delete selection | edit | `Backspace`, `Delete` | `Backspace`, `Delete` |
 | `document_info` | Document info | file | — | — |
 | `drag_keep_connections` | Drag while keeping connections | modify | — | `G` |
@@ -190,6 +194,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `find_text` | Find text | search | — | — |
 | `flip_gerber_view` | Show the Gerber board from the bottom | view | — | — |
 | `generate_design_notebook` | Generate a design notebook from the project | design | — | — |
+| `get_schematic_layout_rules` | Show the project's schematic layout rules and modules | design | — | — |
 | `highlight_gerber_net` | Highlight a net in the Gerber Viewer | view | — | — |
 | `home_view` | Reset the view rotation and Flip, then fit the board or sheet | view | — | — |
 | `import_graphics` | Import graphics | place | — | `Mod+Shift+F` |
@@ -206,6 +211,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `list_annotations` | List the annotation blocks of the project's Design Notebook | design | — | — |
 | `list_documents` | List documents | file | — | — |
 | `list_image_assets` | List the project's image assets | file | — | — |
+| `list_modules` | List the project's modules | design | — | — |
 | `list_snippets` | List the snippets of the project and the library | file | — | — |
 | `list_templates` | List the sheet and project templates | file | — | — |
 | `locate_project` | Point a recent or pinned project at its moved file | file | — | — |
@@ -318,7 +324,10 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `redo` | Redo | edit | `Mod+Shift+Z` (macOS), `Ctrl+Shift+Z`, `Ctrl+Y` | `Ctrl+Shift+Z`, `Mod+Shift+Z` (macOS), `Ctrl+Y` |
 | `refresh_view` | Refresh/redraw | view | `End` | `F5` |
 | `remove_last_vertex` | Remove last placed vertex while drawing | interactive | `Backspace` | — |
+| `remove_module_members` | Remove parts from a module | design | — | — |
 | `remove_recent_project` | Remove a project from the recent list | file | — | — |
+| `remove_sheet_keepout` | Remove a keepout area from a kind of sheet | design | — | — |
+| `rename_module` | Rename a module | design | — | — |
 | `render_view` | Render a view to an image | view | — | — |
 | `repeat_last_item` | Repeat last item | edit | — | `Insert` |
 | `report_manager_bom` | Report Manager / BOM | reports | `R I` | — |
@@ -352,6 +361,9 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_job_profile` | Make, rename, remove or change an Export Job profile | design | — | — |
 | `set_job_triggers` | Set what runs an Export Job profile automatically | design | — | — |
 | `set_library_document_options` | Set the document options of a library | view | — | — |
+| `set_module_core` | Set or clear the core part of a module | design | — | — |
+| `set_net_drawing_policy` | Set how a net, a net class or every net is drawn | design | — | — |
+| `set_sheet_rule` | Set the least part spacing of a kind of sheet | design | — | — |
 | `show_all_design_objects` | Show all design objects | view | — | — |
 | `show_current_command_hotkeys` | Show graphical editing hotkey list for current command | help | `F1` | — |
 | `show_current_command_shortcuts` | Show valid shortcuts for the current interactive command | help | `Shift+F1` | — |

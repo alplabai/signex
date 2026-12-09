@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_erc::project_rules::profile::adopt_profile;
+use signex_i18n::RenderTranslatable;
 use signex_types::project::RuleProfile;
 
 use super::super::super::state::rule_profile_ui::{
@@ -280,15 +281,16 @@ impl Signex {
     /// the built-in defaults.
     pub(crate) fn unreadable_rules_note(&self) -> String {
         use signex_erc::rule_source as note;
-        match &self.document_state.machine_rules.origin {
-            MachineRulesOrigin::UserDefault => note::UNREADABLE_RULES_USER_DEFAULT_NOTE.to_string(),
-            MachineRulesOrigin::Named { name, .. } => note::unreadable_rules_named_note(name),
-            MachineRulesOrigin::Hermetic => note::unreadable_rules_hermetic_note(),
+        let said = match &self.document_state.machine_rules.origin {
+            MachineRulesOrigin::UserDefault => note::unreadable_rules_user_default(),
+            MachineRulesOrigin::Named { name, .. } => note::unreadable_rules_named(name),
+            MachineRulesOrigin::Hermetic => note::unreadable_rules_hermetic(),
             MachineRulesOrigin::NotRead
             | MachineRulesOrigin::NoProfile
             | MachineRulesOrigin::NoConfigFolder
-            | MachineRulesOrigin::Unreadable(_) => note::unreadable_rules_built_in_note(),
-        }
+            | MachineRulesOrigin::Unreadable(_) => note::unreadable_rules_built_in(),
+        };
+        said.render_en_us()
     }
 
     /// Why a check that uses the machine's rules runs with the built-in
@@ -299,18 +301,19 @@ impl Signex {
         let origin = &self.document_state.machine_rules.origin;
         if project_stores_rules {
             let name = self.document_state.machine_rules.named_profile()?;
-            return Some(note::profile_not_used_note(name));
+            return Some(note::profile_not_used(name).render_en_us());
         }
-        match origin {
-            MachineRulesOrigin::UserDefault | MachineRulesOrigin::Named { .. } => None,
-            MachineRulesOrigin::NotRead => Some(note::PROFILE_NOT_READ_YET_NOTE.into()),
+        let said = match origin {
+            MachineRulesOrigin::UserDefault | MachineRulesOrigin::Named { .. } => return None,
+            MachineRulesOrigin::NotRead => note::profile_not_read_yet(),
             // A hermetic headless run (#3625) reads a profile only when the
             // run names one with `--rules`.
-            MachineRulesOrigin::Hermetic => Some(note::NO_PROFILE_NAMED_NOTE.into()),
-            MachineRulesOrigin::NoProfile => Some(note::NO_USER_DEFAULT_NOTE.into()),
-            MachineRulesOrigin::NoConfigFolder => Some(note::NO_CONFIG_FOLDER_NOTE.into()),
-            MachineRulesOrigin::Unreadable(why) => Some(note::profile_unreadable_note(why)),
-        }
+            MachineRulesOrigin::Hermetic => note::no_profile_named(),
+            MachineRulesOrigin::NoProfile => note::no_user_default(),
+            MachineRulesOrigin::NoConfigFolder => note::no_config_folder(),
+            MachineRulesOrigin::Unreadable(why) => note::profile_unreadable(why),
+        };
+        Some(said.render_en_us())
     }
 
     /// Boot task, after the migration: read the `User Default` profile into

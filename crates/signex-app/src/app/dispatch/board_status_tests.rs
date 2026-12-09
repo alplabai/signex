@@ -281,6 +281,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         violations: Vec::new(),
         skipped: Vec::new(),
         skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;

@@ -96,7 +96,9 @@ pub(crate) enum OverlayId {
     PartMenu,
     /// Right-click menu of a Start screen project row (#2305).
     StartRowContextMenu,
-    /// Right-click menu of a board layer tab (#2379).
+    /// The right-click menu of a Modules, Net Classes or ERC panel row (#3666).
+    LayoutRowMenu,
+    ///Right-click menu of a board layer tab (#2379).
     LayerTabContextMenu,
     GridPicker,
     PanelList,
@@ -226,7 +228,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 103] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 104] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -261,6 +263,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 103] = [
     OverlayId::ComponentsRowContextMenu,
     OverlayId::PartMenu,
     OverlayId::StartRowContextMenu,
+    OverlayId::LayoutRowMenu,
     OverlayId::LayerTabContextMenu,
     OverlayId::GridPicker,
     OverlayId::PanelList,
@@ -425,6 +428,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::ComponentsRowContextMenu
         | OverlayId::PartMenu
         | OverlayId::StartRowContextMenu
+        | OverlayId::LayoutRowMenu
         | OverlayId::LayerTabContextMenu
         | OverlayId::GridPicker
         | OverlayId::PanelList
@@ -516,6 +520,7 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
             | OverlayId::ComponentsRowContextMenu
             | OverlayId::PartMenu
             | OverlayId::StartRowContextMenu
+            | OverlayId::LayoutRowMenu
             | OverlayId::LayerTabContextMenu
             | OverlayId::GridPicker
             | OverlayId::UnionPopover
@@ -678,7 +683,7 @@ impl Signex {
             OverlayId::TabContextMenu => layers.extend(self.tab_context_menu_overlay(window_id)),
             OverlayId::ProjectTreeContextMenu => layers.extend(scoped_to_window(
                 self.project_tree_context_menu_overlay(window_id),
-                self.overlay_owner(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
             )),
             OverlayId::ComponentsRowContextMenu => {
                 layers.extend(self.components_row_context_menu_overlay(window_id))
@@ -687,6 +692,10 @@ impl Signex {
             OverlayId::StartRowContextMenu => {
                 layers.extend(self.start_row_context_menu_overlay(window_id))
             }
+            OverlayId::LayoutRowMenu => layers.extend(scoped_to_window(
+                self.layout_row_menu_overlay(window_id),
+                self.overlay_document(self.overlay_owner(window_id)),
+            )),
             OverlayId::LayerTabContextMenu => layers.extend(self.layer_tab_menu_overlay(window_id)),
             OverlayId::GridPicker => layers.extend(self.grid_picker_overlay(window_id)),
             OverlayId::PanelList => layers.extend(self.panel_list_overlay()),

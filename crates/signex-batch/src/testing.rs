@@ -12,7 +12,9 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::{Value, json};
 use signex_erc::{RuleKind, Severity};
 use signex_library::bom_books::LibraryRows;
+use signex_library::footprint_model::{FootprintModel, ModelsRead};
 use signex_types::format::SnxSchematic;
+use signex_types::part::FootprintSourceRef;
 use signex_types::schematic::{Point, SchematicSheet, Symbol};
 use uuid::Uuid;
 
@@ -48,6 +50,11 @@ pub(crate) struct MemoryFiles {
     libraries: BTreeMap<PathBuf, Result<LibraryRows, FileError>>,
     /// Every library file the run asked the port to read.
     asked_libraries: RefCell<Vec<PathBuf>>,
+    /// What the model port answers: per library file, a footprint's model
+    /// or why it cannot be read.
+    models: Vec<(PathBuf, FootprintSourceRef, Result<FootprintModel, String>)>,
+    /// The library files of each model read the run asked for.
+    asked_models: RefCell<Vec<Vec<PathBuf>>>,
     /// Folders that are there with nothing in them (a folder with a file
     /// below it is there without being listed).
     folders: RefCell<BTreeSet<PathBuf>>,
@@ -79,6 +86,23 @@ impl MemoryFiles {
         self.asked_libraries.borrow().clone()
     }
 
+    /// The library file at `library` holds the footprint `source`, whose 3D
+    /// model reads as `model` (`Err`: why it cannot be read).
+    pub(crate) fn with_model(
+        mut self,
+        library: &str,
+        source: FootprintSourceRef,
+        model: Result<FootprintModel, String>,
+    ) -> Self {
+        self.models.push((PathBuf::from(library), source, model));
+        self
+    }
+
+    /// The library files of each model read the run asked for, in order.
+    pub(crate) fn asked_models(&self) -> Vec<Vec<PathBuf>> {
+        self.asked_models.borrow().clone()
+    }
+
     /// Every write is refused, as a read-only target is.
     pub(crate) fn read_only(mut self) -> Self {
         self.read_only = true;
@@ -86,7 +110,7 @@ impl MemoryFiles {
     }
 
     /// The first `n` writes land and every one after them is refused, as on a
-    /// disk that fills up: the `n + 1`th `write_atomic` fails.
+    /// disk that fills up: the `n + 1`th write fails.
     pub(crate) fn failing_write_after(mut self, n: usize) -> Self {
         self.fail_writes_after = Some(n);
         self
@@ -179,6 +203,32 @@ impl LibrarySource for MemoryFiles {
             .cloned()
             .unwrap_or(Err(FileError::NotFound))
     }
+
+    /// A source is read from the first of `libraries` that holds it; one
+    /// none of them holds fails as the real reader words it.
+    fn read_footprint_models(
+        &self,
+        sources: &[FootprintSourceRef],
+        libraries: &[PathBuf],
+    ) -> ModelsRead {
+        self.asked_models.borrow_mut().push(libraries.to_vec());
+        let mut read = ModelsRead::default();
+        for source in sources {
+            let held = self
+                .models
+                .iter()
+                .find(|(file, held, _)| held == source && libraries.contains(file));
+            let model = match held {
+                Some((_, _, model)) => model.clone(),
+                None => Err(format!("its library {} is not open", source.library)),
+            };
+            match model {
+                Ok(model) => read.models.push((source.clone(), model)),
+                Err(why) => read.failures.push((source.to_string(), why)),
+            }
+        }
+        read
+    }
 }
 
 impl ProjectFiles for MemoryFiles {
@@ -233,6 +283,13 @@ impl ProjectFiles for MemoryFiles {
         Ok(())
     }
 
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.write_atomic(path, bytes),
+        }
+    }
+
     fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
         self.escaping.iter().any(|folder| path.starts_with(folder))
     }
@@ -265,6 +322,13 @@ impl ProjectFiles for MemoryFiles {
         self.folders.borrow_mut().insert(at);
         self.made.borrow_mut().push(path.to_path_buf());
         Ok(())
+    }
+
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.create_folder(path),
+        }
     }
 
     fn unix_seconds(&self) -> i64 {

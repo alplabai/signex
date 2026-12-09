@@ -648,10 +648,15 @@ fn primitive_command(
             free::free_command(board, items, edit)
         }
         Some(ItemRef::Graphic { .. }) => graphic::graphic_command(board, items, edit),
-        // A room edits through Room Properties (#2457).
-        Some(ItemRef::Footprint(_) | ItemRef::FootprintText { .. } | ItemRef::Room(_)) | None => {
-            Ok(None)
-        }
+        // A room edits through Room Properties (#2457); a footprint's copper
+        // drawing (#2912) in its footprint.
+        Some(
+            ItemRef::Footprint(_)
+            | ItemRef::FootprintText { .. }
+            | ItemRef::FootprintGraphic { .. }
+            | ItemRef::Room(_),
+        )
+        | None => Ok(None),
     }
 }
 

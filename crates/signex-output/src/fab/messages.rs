@@ -77,7 +77,7 @@ pub fn panel_refused_message(why: &str) -> FabMessage {
 /// What a written fabrication file leaves out.
 pub fn note_message(note: &FabNote) -> FabMessage {
     let count = note.count();
-    match *note {
+    match note {
         FabNote::ZonesNotFilled { .. } => {
             FabMessage::new(ids::FAB_OUTPUTS_NOTE_ZONES).arg("count", count)
         }
@@ -92,7 +92,25 @@ pub fn note_message(note: &FabNote) -> FabMessage {
             layer,
             number,
             fault,
-        } => drawn_copper_message(item, (layer, number), fault),
+        } => drawn_copper_message(*item, (*layer, *number), *fault),
+        FabNote::FootprintCopperSkipped {
+            designator,
+            footprint,
+            index,
+            layer,
+            number,
+            fault,
+        } => {
+            let (fault, field, why) = fault_args(*fault);
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_FOOTPRINT_COPPER)
+                .arg("index", index.to_string())
+                .arg("designator", designator.as_str())
+                .arg("id", format!("{footprint}/graphic/{index}"))
+                .arg("layer", copper_layer_name(*layer, *number))
+                .arg("fault", fault)
+                .arg("field", field)
+                .arg("why", why)
+        }
         FabNote::PocketSkipped { id, fault } => {
             let fault = match fault {
                 PocketFault::NoDepth => "no-depth",
@@ -138,26 +156,38 @@ fn drawn_copper_message(
             id,
         ),
     };
-    let (fault, field, why) = match fault {
+    let (fault, field, why) = fault_args(fault);
+    FabMessage::new(ids::FAB_OUTPUTS_NOTE_DRAWN_COPPER)
+        .arg("kind", kind)
+        .arg("id", id.to_string())
+        .arg("layer", copper_layer_name(layer, number))
+        .arg("fault", fault)
+        .arg("field", field)
+        .arg("why", why)
+}
+
+/// The `fault`, `field` and `why` arguments of a drawn copper note, a
+/// board's (#2883) or a footprint's (#2912).
+fn fault_args(fault: DrawnCopperFault) -> (&'static str, &'static str, String) {
+    match fault {
         DrawnCopperFault::UnknownKind => ("unknown-kind", "", String::new()),
         DrawnCopperFault::MissingPoints => ("missing-points", "", String::new()),
         DrawnCopperFault::Geometry(GeomError::Unrepresentable(field)) => {
             ("unrepresentable", field, String::new())
         }
         DrawnCopperFault::Geometry(other) => ("other", "", other.to_string()),
-    };
+    }
+}
+
+/// A copper layer's stack name (#2569), as a nested message rendered in the
+/// renderer's language.
+fn copper_layer_name(layer: CopperLayer, number: u32) -> Translatable {
     let layer_id = match layer {
         CopperLayer::Top => ids::PCB_LAYER_COPPER_TOP,
         CopperLayer::Bottom => ids::PCB_LAYER_COPPER_BOTTOM,
         CopperLayer::Inner(_) => ids::PCB_LAYER_COPPER_INNER,
     };
-    FabMessage::new(ids::FAB_OUTPUTS_NOTE_DRAWN_COPPER)
-        .arg("kind", kind)
-        .arg("id", id.to_string())
-        .arg("layer", Translatable::new(layer_id).arg("number", number))
-        .arg("fault", fault)
-        .arg("field", field)
-        .arg("why", why)
+    Translatable::new(layer_id).arg("number", number)
 }
 
 #[cfg(test)]

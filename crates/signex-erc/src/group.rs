@@ -19,17 +19,21 @@ pub enum RuleGroup {
     Hierarchy,
     /// Parts: designators, fields, units and placement on the sheet.
     Parts,
+    /// The project's layout rules (#3666): how each net is drawn, and the
+    /// spacing and keepouts of each kind of sheet.
+    LayoutPolicy,
 }
 
 impl RuleGroup {
     /// Every group, in the order the rule editor lists them.
-    pub const ALL: [RuleGroup; 6] = [
+    pub const ALL: [RuleGroup; 7] = [
         RuleGroup::Pins,
         RuleGroup::Nets,
         RuleGroup::Labels,
         RuleGroup::Buses,
         RuleGroup::Hierarchy,
         RuleGroup::Parts,
+        RuleGroup::LayoutPolicy,
     ];
 
     /// The built-in rules of this group, in [`RuleKind::ALL`] order.
@@ -96,6 +100,12 @@ impl RuleKind {
             | RuleKind::TextOverlap
             | RuleKind::ObjectOutsideBorder
             | RuleKind::TitleBlockCollision => RuleGroup::Parts,
+            RuleKind::NetPolicyDirect
+            | RuleKind::NetPolicyLabel
+            | RuleKind::NetPolicyPower
+            | RuleKind::NetPolicyPort
+            | RuleKind::SheetMinSpacing
+            | RuleKind::SheetKeepout => RuleGroup::LayoutPolicy,
         }
     }
 }
@@ -117,10 +127,49 @@ mod tests {
         }
     }
 
+    /// #3666: the six layout policy rules, and only they, are listed last
+    /// under their own group.
+    #[test]
+    fn the_layout_policy_group_holds_the_six_policy_rules() {
+        assert_eq!(RuleGroup::ALL.last(), Some(&RuleGroup::LayoutPolicy));
+        let held: Vec<RuleKind> = RuleGroup::LayoutPolicy.rules().collect();
+        assert_eq!(
+            held,
+            [
+                RuleKind::NetPolicyDirect,
+                RuleKind::NetPolicyLabel,
+                RuleKind::NetPolicyPower,
+                RuleKind::NetPolicyPort,
+                RuleKind::SheetMinSpacing,
+                RuleKind::SheetKeepout,
+            ]
+        );
+        let keys = [
+            "net_policy_direct",
+            "net_policy_label",
+            "net_policy_power",
+            "net_policy_port",
+            "sheet_min_spacing",
+            "sheet_keepout",
+        ];
+        for (rule, key) in held.into_iter().zip(keys) {
+            assert_eq!(
+                rule.default_severity(),
+                crate::Severity::Warning,
+                "{rule:?}"
+            );
+            assert_eq!(rule.key(), key);
+            assert_eq!(
+                crate::RuleId::builtin(rule).as_str(),
+                format!("builtin::{key}")
+            );
+        }
+    }
+
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 5, 6, 7, 15]);
+        assert_eq!(sizes, [4, 10, 5, 6, 7, 15, 6]);
     }
 
     #[test]
@@ -174,6 +223,12 @@ mod tests {
             (RuleKind::ObjectOutsideBorder, Parts),
             (RuleKind::TitleBlockCollision, Parts),
             (RuleKind::UnnamedLabel, Labels),
+            (RuleKind::NetPolicyDirect, LayoutPolicy),
+            (RuleKind::NetPolicyLabel, LayoutPolicy),
+            (RuleKind::NetPolicyPower, LayoutPolicy),
+            (RuleKind::NetPolicyPort, LayoutPolicy),
+            (RuleKind::SheetMinSpacing, LayoutPolicy),
+            (RuleKind::SheetKeepout, LayoutPolicy),
         ];
         assert_eq!(expected.len(), RuleKind::ALL.len());
         for (rule, group) in expected {

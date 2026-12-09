@@ -4,7 +4,9 @@
 //! fixtures in `crates/signex-batch/tests/fixtures` (flat; hierarchical with a
 //! sheet placed twice; one with the variant `Lite`), and, for the BOM's
 //! library columns (#3639), over `bom_lib`, whose project declares a library
-//! the app mounts and the CLI reads. They sit under `export` so the private
+//! the app mounts and the CLI reads; the DRC of a rule that measures part
+//! bodies (#3663) is compared over `board_models`, whose declared library
+//! holds a 3D model. They sit under `export` so the private
 //! scope builder is in reach; signex-batch is a dev-dependency. Where the CLI
 //! differs on purpose (clock pinned to noon on [`DAY`], PDF palette and 300
 //! dpi, the listing on the handler's scope, xlsx `created`/`modified` stamps
@@ -57,6 +59,9 @@ pub(super) enum Fixture {
     /// project's frame template and one on a built-in (the ERC parity tests
     /// only).
     ErcLayout,
+    /// One finding of each layout policy rule (#3666) on a top sheet and the
+    /// child it places (the ERC parity tests only).
+    ErcPolicy,
     /// Parts placed from a library the project declares (the BOM's library
     /// columns, `library.rs`).
     BomLib,
@@ -76,6 +81,10 @@ pub(super) enum Fixture {
     /// [`Self::Board`] with two tracks of different nets 0.05 mm apart: a DRC
     /// clearance error.
     BoardCrowded,
+    /// [`Self::Board`] whose C1 came from a library the project declares,
+    /// whose footprint embeds a 6 mm tall 3D model, and whose project stores
+    /// a rule capping part height at 5 mm (the DRC body parity, #3663).
+    BoardModels,
     /// [`Self::Board`] whose project stores DRC rules that make run notes
     /// and no finding (the DRC note parity test, #3675).
     BoardNotes,
@@ -96,8 +105,10 @@ impl Fixture {
             Self::ErcError => "erc_error",
             Self::ErcImage => "erc_image",
             Self::ErcLayout => "erc_layout",
+            Self::ErcPolicy => "erc_policy",
             Self::BomLib => "bom_lib",
             Self::Board | Self::BoardCrowded | Self::BoardNotes => "board",
+            Self::BoardModels => "board_models",
         }
     }
 
@@ -162,6 +173,14 @@ impl Fixture {
                     fixture_file!("erc_layout/templates/frames/acme_a4.snxsht"),
                 ),
             ],
+            Self::ErcPolicy => vec![
+                (
+                    "erc_policy.snxprj",
+                    fixture_file!("erc_policy/erc_policy.snxprj"),
+                ),
+                ("top.snxsch", fixture_file!("erc_policy/top.snxsch")),
+                ("child.snxsch", fixture_file!("erc_policy/child.snxsch")),
+            ],
             Self::BomLib => vec![
                 ("bom_lib.snxprj", fixture_file!("bom_lib/bom_lib.snxprj")),
                 ("main.snxsch", fixture_file!("bom_lib/main.snxsch")),
@@ -190,6 +209,14 @@ impl Fixture {
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
                 ("board.snxpcb", fixture_file!("board/crowded.snxpcb")),
             ],
+            Self::BoardModels => vec![
+                (
+                    "board_models.snxprj",
+                    fixture_file!("board_models/board_models.snxprj"),
+                ),
+                ("main.snxsch", fixture_file!("flat/main.snxsch")),
+                ("board.snxpcb", fixture_file!("board_models/board.snxpcb")),
+            ],
             Self::BoardNotes => vec![
                 ("board.snxprj", drc_notes::project()),
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
@@ -208,12 +235,14 @@ impl Fixture {
             | Self::ErcError
             | Self::ErcImage
             | Self::ErcLayout
+            | Self::ErcPolicy
             | Self::BomLib
             | Self::JobImage
             | Self::JobImageMissing
             | Self::JobPorts
             | Self::Board
             | Self::BoardCrowded
+            | Self::BoardModels
             | Self::BoardNotes => vec![None],
         }
     }

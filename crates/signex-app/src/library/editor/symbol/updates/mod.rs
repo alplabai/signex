@@ -346,7 +346,7 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
         SymbolEditorMsg::SetTool(_)
         | SymbolEditorMsg::ToggleActiveBarMenu(_)
         | SymbolEditorMsg::CloseActiveBarMenu
-        | SymbolEditorMsg::ActiveBarStub(_)
+        | SymbolEditorMsg::SnapTargetToggled(_)
         | SymbolEditorMsg::ToggleSelectionFilter(_)
         | SymbolEditorMsg::AllFiltersPicked
         | SymbolEditorMsg::NoFiltersPicked

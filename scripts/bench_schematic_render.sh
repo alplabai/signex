@@ -35,10 +35,12 @@ run() { # path aa view; one retry, a GPU watchdog reset can kill a run
 # GPU mount, which say where its time goes) narrow or widen the run.
 for view in fit work; do
     for aa in ${SIGNEX_BENCH_AAS:-off msaa4}; do
-        for path in canvas gpu; do run "$path" "$aa" "$view"; done
+        # gpu-cpu is the GPU mount with its rotated text on the CPU (#3590),
+        # the like-for-like baseline of gpu at each MSAA setting.
+        for path in canvas gpu gpu-cpu; do run "$path" "$aa" "$view"; done
     done
     if [ "${SIGNEX_BENCH_AUX:-1}" = 1 ]; then
-        for path in backdrop shaders texts overlay; do run "$path" off "$view"; done
+        for path in backdrop shaders texts glyphs overlay; do run "$path" off "$view"; done
     fi
 done
 

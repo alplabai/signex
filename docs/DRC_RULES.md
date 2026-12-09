@@ -131,7 +131,7 @@ keepouts alone.
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
 | Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side |
-| Keepout | always | the board sketch's keepouts |
+| Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
@@ -152,8 +152,10 @@ the edge; two items of no net are never a pair. It never makes a
 connection: the ratsnest and the unrouted check read netted copper only, so
 a track of no net across two pads of one net shorts to each and leaves
 them unrouted. An unplated pad of no net is copper only on the copper
-layers it lists, as the Gerber flashes it. A part's drawings on a copper
-layer are not copper (see `docs/PCB_TOOLS.md`, "Copper of no net").
+layers it lists, as the Gerber flashes it. A part's own drawings on a
+copper layer are copper (#2912): one that touches one of the part's pads is
+copper of that pad's net, one that touches none copper of no net (see
+`docs/architecture/pcb-drc.md`, "Footprint copper drawings").
 
 The DRC panel lists the base rules before the first run. A finding of each
 kind is a row of the DRC panel and a `check_drc` finding filed under its

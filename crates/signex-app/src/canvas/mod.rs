@@ -26,6 +26,7 @@ mod erc_marker;
 mod ext_marks;
 mod fitted_view;
 mod ghost_split;
+pub(crate) mod glyph_layout;
 mod gpu_drag;
 pub(crate) mod gpu_mount;
 mod gpu_text_layer;
@@ -190,6 +191,9 @@ pub struct CanvasSlot {
     /// the same way (#2128); apart from `content_surface`, which holds
     /// everything else.
     gpu_text_surface: std::cell::RefCell<draw::RetainedContent>,
+    /// The glyph meshes of a GPU-mounted sheet (#3590); a CPU-drawn one never
+    /// reads it.
+    glyph_mount: std::cell::RefCell<crate::scene_glyph_shader::GlyphMount>,
     /// The sheet background, retained across pans (#2102); it checks its own
     /// inputs, so `bg_cache` clears do not reach it.
     background_surface: std::cell::RefCell<draw::RetainedBackground>,
@@ -398,6 +402,7 @@ impl CanvasSlot {
             content_surface: std::cell::RefCell::new(Default::default()),
             outline_text_surface: std::cell::RefCell::new(Default::default()),
             gpu_text_surface: std::cell::RefCell::new(Default::default()),
+            glyph_mount: std::cell::RefCell::new(Default::default()),
             background_surface: std::cell::RefCell::new(Default::default()),
             overlay_cache: canvas::Cache::default(),
             overlay_cache_camera: std::cell::Cell::new(None),
@@ -738,6 +743,9 @@ pub struct CanvasViewPrefs<'a> {
     /// (`UiState::device_px_per_logical_px`): the stroke floor and the
     /// hairline snap work on that grid (#1887).
     pub device_px_per_logical_px: f32,
+    /// The antialiasing preference, for the shaders of a GPU-mounted sheet
+    /// (#3590, #199); iced's own layers take it at startup.
+    pub antialiasing: bool,
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.
     pub image_cache: Option<&'a crate::app::images::ImageCache>,
@@ -796,6 +804,9 @@ pub struct SchematicCanvas<'a> {
     /// Whether this canvas draws the whole sheet or only what the GPU shader
     /// beneath it cannot (#199).
     mode: ContentMode,
+    /// Who draws the rotated texts of a GPU-mounted sheet's text layer
+    /// (#3590): `Gpu` where the glyph shader is mounted under it.
+    glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer,
     /// Extension marks on this sheet (#3068), drawn under the selection.
     marks: Option<crate::canvas_marks::MarkLayer>,
 }
@@ -953,6 +964,7 @@ impl<'a> SchematicCanvas<'a> {
             slot,
             prefs,
             mode: ContentMode::Cpu,
+            glyph_meshes: signex_gfx::primitive::text::GlyphMeshDrawer::Canvas,
             marks: None,
         }
     }
@@ -1249,6 +1261,7 @@ mod tests {
             notebook_badges: Default::default(),
             rich_notes: None,
             device_px_per_logical_px: 1.0,
+            antialiasing: false,
             image_cache: None,
             timing: None,
         }

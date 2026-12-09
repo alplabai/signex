@@ -14,10 +14,10 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
 use signex_widgets::constraint_grid::{ClassPair, PairClearance, PairValues};
 
-use super::RulesTabState;
 use super::commands::{Ran, answered, project_text, refused, text};
 use super::drawing::PreviewTarget;
 use super::json::mm;
+use super::{RulesTabState, edit_refusal};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
@@ -285,7 +285,7 @@ impl Signex {
         let (src, _) = self
             .rules_text_of(id)
             .ok_or_else(|| "the project is no longer open".to_string())?;
-        let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| e.to_string())?;
+        let (text, change) = matrix::set_cell(&src, key, value).map_err(|e| edit_refusal(&e))?;
         // A stale severity entry must not speak for a new or removed rule.
         let follows: Vec<WrittenRuleEdit<'_>> = match &change {
             CellChange::Added(name) | CellChange::Removed(name) => {
@@ -348,7 +348,7 @@ fn named_key(args: &CommandArgs) -> Result<CellKey, String> {
     };
     let key = CellKey::new(a.trim(), b.trim())
         .with_pair(text(args, "object_pair").unwrap_or_default())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| edit_refusal(&e))?;
     Ok(key.with_layer(text(args, "layer").unwrap_or_default()))
 }
 

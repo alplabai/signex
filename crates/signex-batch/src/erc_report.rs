@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use signex_erc::project_run::ProjectErcReport;
 use signex_erc::report_facts;
 use signex_erc::rule_source::{self, RuleSource};
+use signex_i18n::RenderTranslatable;
 use signex_output::erc::run_facts;
 use signex_output::erc_report::ErcReportWaiver;
 use signex_output::{ErcReportRow, ErcReportRuleSet};
@@ -67,7 +68,7 @@ pub(crate) fn rule_set(data: &ProjectData) -> ErcReportRuleSet {
         set.rule_source = Some(RuleSource::Project.as_str());
     } else {
         set.rule_source = Some(RuleSource::BuiltInDefaults.as_str());
-        set.rule_source_note = Some(rule_source::NO_PROFILE_NAMED_NOTE.to_string());
+        set.rule_source_note = Some(rule_source::no_profile_named().render_en_us());
     }
     set
 }

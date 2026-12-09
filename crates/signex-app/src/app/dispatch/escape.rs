@@ -120,9 +120,9 @@ impl Signex {
             // the inline Component Preview tab has no Esc, so giving only
             // the detached form a dismissal is the asymmetry
             // `detached_modal_escape_message` argues against.
-            // The one exception: the part ⋯ menu a detached Properties
-            // window shows is that window's to close (#3251).
-            InputTarget::DetachedPanel => match self.part_menu_escape_in(window) {
+            // The one exception: a menu the detached panel's window paints
+            // is that window's to close (#3251, #3693).
+            InputTarget::DetachedPanel => match self.detached_panel_menu_escape(window) {
                 Some(dismiss) => self.update(dismiss),
                 None => Task::none(),
             },
@@ -137,11 +137,11 @@ impl Signex {
             // could only ever fire `FootprintToolEscape` at an editor
             // living in another window.
             InputTarget::UndockedTab => {
-                if let Some(dismiss) = self.dock_tab_menu_escape() {
-                    return self.update(dismiss);
-                }
+                // First the layout row menu this window paints (#3705).
                 if let Some(dismiss) = self
-                    .components_row_menu_escape()
+                    .layout_row_menu_escape_in(window)
+                    .or_else(|| self.dock_tab_menu_escape())
+                    .or_else(|| self.components_row_menu_escape())
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                 {
@@ -190,6 +190,7 @@ impl Signex {
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                     .or_else(|| self.board_3d_popover_escape())
+                    .or_else(|| self.layout_row_menu_escape())
                 {
                     return self.update(dismiss);
                 }
@@ -321,7 +322,7 @@ impl Signex {
     }
 
     /// Esc closes an open Components panel row menu.
-    fn components_row_menu_escape(&self) -> Option<Message> {
+    pub(super) fn components_row_menu_escape(&self) -> Option<Message> {
         self.library
             .components_panel
             .row_menu

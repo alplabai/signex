@@ -1,18 +1,20 @@
-//! The schematic on the GPU path (#199): a five-layer `stack!`, mounted only
+//! The schematic on the GPU path (#199): a stack of layers, mounted only
 //! when [`crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED`] is on. Layer
 //! order, the move-drag split and the reasons are in
 //! `docs/architecture/schematic-gpu-mount.md`.
 
 use std::sync::Arc;
 
-use iced::widget::{shader, stack};
+use iced::widget::{Stack, shader};
 use iced::{Element, Length, Widget as _};
+use signex_gfx::primitive::text::GlyphMeshDrawer;
 use signex_gfx::scene::Scene;
 
 use super::gpu_drag::SchematicDragShaderProgram;
 use super::gpu_text_layer::SchematicStaticTextLayer;
 use super::*;
-use crate::scene_shader::{ScenePrimitive, SchematicSurface};
+use crate::scene_glyph_shader::{GlyphPrimitive, GlyphProgram, TextSplit};
+use crate::scene_shader::{ScenePrimitive, SceneSurface, SchematicSurface};
 
 /// What a [`SchematicCanvas`] draws for the sheet content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,25 +33,64 @@ pub(crate) fn view<'a>(
     prefs: CanvasViewPrefs<'a>,
     marks: Option<crate::canvas_marks::MarkLayer>,
 ) -> Element<'a, Message> {
-    stack![
-        canvas(SchematicBackdrop::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        shader(SchematicShaderProgram::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        SchematicStaticTextLayer::new(slot, prefs).boxed(),
-        shader(SchematicDragShaderProgram::new(slot, prefs))
-            .width(Length::Fill)
-            .height(Length::Fill),
-        canvas(
-            SchematicCanvas::new(slot, prefs)
-                .gpu_overlay()
-                .with_marks(marks)
-        )
+    let glyph_meshes = if crate::feature_flags::SCHEMATIC_GPU_GLYPHS_ENABLED {
+        GlyphMeshDrawer::Gpu
+    } else {
+        GlyphMeshDrawer::Canvas
+    };
+    view_with(slot, prefs, marks, glyph_meshes)
+}
+
+/// [`view`], with who draws the rotated texts of what is not moving.
+pub(super) fn view_with<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+    marks: Option<crate::canvas_marks::MarkLayer>,
+    glyph_meshes: GlyphMeshDrawer,
+) -> Element<'a, Message> {
+    let backdrop = canvas(SchematicBackdrop::new(slot, prefs))
         .width(Length::Fill)
-        .height(Length::Fill),
-    ]
+        .height(Length::Fill)
+        .boxed();
+    let content = shader(SchematicShaderProgram::new(slot, prefs))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed();
+    let texts = SchematicStaticTextLayer::new(slot, prefs);
+    let drag = shader(SchematicDragShaderProgram::new(slot, prefs))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed();
+    let overlay = canvas(
+        SchematicCanvas::new(slot, prefs)
+            .gpu_overlay()
+            .with_marks(marks),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed();
+    let layers: Vec<Element<'a, Message>> = match glyph_meshes {
+        GlyphMeshDrawer::Canvas => vec![backdrop, content, texts.boxed(), drag, overlay],
+        GlyphMeshDrawer::Gpu => {
+            let meshes = glyph_layer(slot, prefs);
+            let texts = texts.above_glyph_meshes().boxed();
+            vec![backdrop, content, meshes, texts, drag, overlay]
+        }
+    };
+    Stack::with_children(layers).boxed()
+}
+
+/// The rotated texts of what is not moving, from glyph meshes (#3590).
+pub(super) fn glyph_layer<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+) -> Element<'a, Message> {
+    let canvas = SchematicCanvas::new(slot, prefs);
+    shader(GlyphProgram(move |bounds: Rectangle| {
+        canvas.glyph_primitive(bounds)
+    }))
+    .width(Length::Fill)
+    .height(Length::Fill)
     .boxed()
 }
 
@@ -78,7 +119,7 @@ impl SchematicCanvas<'_> {
     /// overlay's rotated-text pass reads the same scene.
     ///
     /// [`ContentSceneCache`]: crate::schematic_runtime::ContentSceneCache
-    fn gpu_scene(&self, bounds: Rectangle) -> (Arc<Scene>, Option<u64>) {
+    pub(super) fn gpu_scene(&self, bounds: Rectangle) -> (Arc<Scene>, Option<u64>) {
         let Some(snapshot) = self.active_snapshot() else {
             return (empty_scene(), None);
         };
@@ -104,6 +145,46 @@ impl SchematicCanvas<'_> {
             Some(scene) => (scene, cache.generation()),
             None => (empty_scene(), None),
         }
+    }
+
+    /// `primitive`, antialiased if the preference says so (#199).
+    pub(super) fn with_antialiasing<S: SceneSurface>(
+        &self,
+        primitive: ScenePrimitive<S>,
+    ) -> ScenePrimitive<S> {
+        if self.prefs.antialiasing {
+            primitive.antialiased(self.glyph_mount.borrow().pipeline_key())
+        } else {
+            primitive
+        }
+    }
+
+    /// The rotated texts of [`Self::gpu_scene`] as glyph meshes (#3590).
+    pub(super) fn glyph_primitive(&self, bounds: Rectangle) -> GlyphPrimitive {
+        let (scene, generation) = self.gpu_scene(bounds);
+        self.glyph_mount.borrow_mut().primitive(
+            &scene,
+            generation,
+            &self.screen_transform(),
+            self.prefs.antialiasing,
+        )
+    }
+
+    /// Which texts of `scene` this text layer leaves to the glyph meshes;
+    /// `None` where none are mounted. The same decision as
+    /// [`Self::glyph_primitive`]'s for the same scene and view.
+    pub(super) fn text_split(
+        &self,
+        scene: &Scene,
+        generation: Option<u64>,
+        transform: &crate::schematic_runtime::ScreenTransform,
+    ) -> Option<Arc<TextSplit>> {
+        (self.glyph_meshes == GlyphMeshDrawer::Gpu).then(|| {
+            let options = crate::schematic_runtime::schematic_draw_options(transform);
+            self.glyph_mount
+                .borrow_mut()
+                .split(scene, generation, options)
+        })
     }
 }
 
@@ -169,6 +250,11 @@ impl shader::Program<Message> for SchematicShaderProgram<'_> {
     ) -> Self::Primitive {
         let cam = self.0.camera();
         let (scene, generation) = self.0.gpu_scene(bounds);
-        ScenePrimitive::new(scene, generation, [cam.offset.x, cam.offset.y], cam.scale)
+        self.0.with_antialiasing(ScenePrimitive::new(
+            scene,
+            generation,
+            [cam.offset.x, cam.offset.y],
+            cam.scale,
+        ))
     }
 }

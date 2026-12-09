@@ -13,6 +13,12 @@ uuid.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# The rule-source notes as catalog ids + arguments, rendered by callers (#3689).
+signex-i18n-ids.workspace = true
+
+[dev-dependencies]
+# The rule-source notes in en-US, as the reports print them (#3689).
+signex-i18n.workspace = true
 
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]

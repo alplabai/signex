@@ -352,8 +352,22 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
         | RuleKind::ObjectOutsideBorder
         | RuleKind::TitleBlockCollision
         | RuleKind::UnnamedLabel => return crate::layout_fixtures::context_for(kind),
+        // These need a sheet rule in the config or a project to run over;
+        // their seeded failures are in `policy_fixtures`.
+        RuleKind::NetPolicyDirect
+        | RuleKind::NetPolicyLabel
+        | RuleKind::NetPolicyPower
+        | RuleKind::NetPolicyPort
+        | RuleKind::SheetMinSpacing
+        | RuleKind::SheetKeepout => {}
     }
     c
+}
+
+/// Whether `kind` is a layout policy rule (#3666), seeded by
+/// `policy_fixtures` rather than by [`context_for`].
+fn is_layout_policy(kind: RuleKind) -> bool {
+    kind.group() == crate::RuleGroup::LayoutPolicy
 }
 
 /// A Net Parameters directive at `at` setting `class`.
@@ -653,6 +667,9 @@ pub(crate) fn net_of(symbols: &[ErcSymbol]) -> ErcNet {
 
 /// Every violation of `kind` that the fixture for `kind` produces.
 pub(crate) fn violations_for(kind: RuleKind) -> Vec<Violation> {
+    if is_layout_policy(kind) {
+        return crate::policy_fixtures::violations_for(kind);
+    }
     engine::run_all(&context_for(kind))
         .into_iter()
         .map(Violation::from)

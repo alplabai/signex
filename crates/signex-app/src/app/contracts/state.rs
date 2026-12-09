@@ -82,6 +82,17 @@ pub enum ContextSubmenu {
     /// "Unions ›": create a union from the selection, add or remove the
     /// selection, break the union (mockup row 158). Shown with a selection.
     Unions,
+    /// "Drawing Policy ›": the net drawing policy of the selected net
+    /// (#3666). Shown when the selection is on a net of a project.
+    DrawingPolicy,
+    /// "Module ›": the selected parts' module (#3666). Shown with parts of
+    /// a project selected.
+    Module,
+    /// "Sheet Rules ›": Draw Keepout and Edit Sheet Rules… (#3666). Shown on
+    /// a sheet of a project.
+    SheetRules,
+    /// "Drawing Policy ›" of a Net Classes panel row's menu (#3666).
+    ClassPolicy,
     /// The greyed "Planned (N) ›" launcher of the sheet menu: the features
     /// not built yet, each row with what it will do (Graphite mockup #62).
     Planned,

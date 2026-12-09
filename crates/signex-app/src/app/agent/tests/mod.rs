@@ -31,6 +31,7 @@ mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_repaint;
+mod owed_work;
 mod permission;
 mod placed_move;
 #[cfg(unix)]
@@ -116,6 +117,7 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            layout: None,
             extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),

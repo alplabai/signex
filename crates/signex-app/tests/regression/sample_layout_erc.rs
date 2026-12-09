@@ -47,3 +47,52 @@ fn the_sample_project_has_no_layout_finding_on_any_built_in_template() {
         assert_eq!(layout_findings(&template), Vec::<String>::new(), "{}", id.0);
     }
 }
+
+/// #3666: the sample's project file is empty, so it stores no layout rules:
+/// its run checks no sheet rule, and the net policy pass over it (no policy,
+/// the default) finds nothing.
+#[test]
+fn the_sample_project_has_no_layout_policy_finding() {
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    use signex_types::path_key::CaseFold;
+    use signex_types::project::{ChannelNaming, NetPolicies};
+
+    assert!(
+        include_str!("../../assets/sample-project/linear-regulator.snxprj")
+            .trim()
+            .is_empty()
+    );
+    let config = signex_erc::project_rules::config_for(None, &HashMap::new());
+    assert!(config.layout_rules.is_none());
+    assert!(config.sheet_rule.is_none());
+
+    let sheet = SnxSchematic::parse(SAMPLE)
+        .expect("the sample sheet opens")
+        .sheet;
+    let dir = Path::new("/sample");
+    let root = dir.join("linear-regulator.snxsch");
+    let sheets = HashMap::from([(root.clone(), sheet)]);
+    let fold = CaseFold::PRESERVE;
+    let graph = signex_net::assemble::project_graph(&sheets, Some(dir), Some(&root), fold, |_| {});
+    let roots = signex_net::assemble::project_roots(
+        signex_net::assemble::sheet_key_with(&root, Some(dir), fold),
+        &[],
+        &graph,
+        Some(dir),
+        fold,
+    );
+    let project = signex_net::ProjectGraph {
+        sheets: &graph.sheets,
+        resolved: &graph.resolved,
+        roots: &roots,
+    };
+    let found = signex_erc::project_net_policies(
+        &project,
+        &ChannelNaming::default(),
+        &NetPolicies::default(),
+        &[],
+    );
+    assert!(found.is_empty(), "{found:?}");
+}

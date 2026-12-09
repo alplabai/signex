@@ -62,6 +62,7 @@ signex-drc -> signex-types
 signex-drc-dsl -> pcb-geom
 signex-drc-dsl -> signex-drc
 signex-drc-dsl -> signex-erc  # the hermetic DRC runner's rule_source tokens and notes (#3646)
+signex-drc-dsl -> signex-i18n-ids  # compile messages as message ids + arguments, rendered by callers (#3681)
 signex-drc-dsl -> signex-net
 signex-drc-dsl -> signex-types
 signex-engine -> pcb-geom
@@ -69,6 +70,7 @@ signex-engine -> signex-drc
 signex-engine -> signex-history
 signex-engine -> signex-net
 signex-engine -> signex-types
+signex-erc -> signex-i18n-ids  # rule-source notes as message ids + arguments, rendered by callers (#3689)
 signex-erc -> signex-net
 signex-erc -> signex-types
 signex-erc -> signex-wavedrom  # timing lane rules read lane names and bands (#3522)
@@ -84,6 +86,8 @@ signex-io-fs -> signex-library  # the read-only local library reader of the batc
 signex-io-fs -> signex-types
 signex-library -> signex-3d-model-importer
 signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
+signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills, for the app and the batch (#3663)
+signex-library -> signex-i18n-ids  # the unread-model DRC note as a message id + arguments, rendered by the app and signex-batch (#3663)
 signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library

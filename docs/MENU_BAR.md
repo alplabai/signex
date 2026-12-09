@@ -539,6 +539,26 @@ not read-only is in view and belongs to an open project (`Needs::PcbInProject`).
 No keymap preset binds it. Rooms, the dialog and its plan:
 [PCB_ROOMS.md](PCB_ROOMS.md#create-rooms-from-sheets).
 
+## Design ▸ Schematic Layout Rules, Design ▸ Modules {#design-schematic-layout}
+
+Added for #3666 (mockup rows m232-m234), after Rules…. None has a command
+id or a key; each row sends the message its canvas or panel row sends.
+
+- **Schematic Layout Rules…** (`OpenSchematicLayoutRules`) opens the
+  Electrical Rules Check dialog on its Layout page, at Net drawing policies.
+  Greyed without an open project. Tools ▸ Electrical Rules Check still opens
+  the dialog on Rules and pin matrix.
+- **Schematic Layout Rules ▸ Draw Keepout** (`DrawSheetKeepout`) arms the
+  keepout tool on the sheet in view: two clicks draw a rectangle that becomes
+  a keepout of the sheet's template rule (else its size rule), in mm from the
+  frame's inner border, one undo step. Greyed with no schematic.
+- **Modules ▸ New Module from Selection** (`NewModuleFromSelection`) makes a
+  module of the selected parts, the part with the most pins as core, and
+  opens its title for typing in the Modules panel. Greyed with no schematic;
+  with no part selected it says so in Messages.
+
+The dialog page, the tool and the panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
 ## File ▸ Library {#file-library}
 
 File ▸ Library carries only "Open Library..." (libraries outside the active
@@ -935,6 +955,38 @@ panel rows do. Always available.
   hides, renames, adds or removes members and breaks a union. Rules:
   `docs/SCHEMATIC_UNIONS.md`.
 
+## View ▸ Modules, View ▸ Show Sheet Keepouts {#view-modules}
+
+Added for #3666 (mockup rows m233, m234). **Modules** opens (or reveals) the
+Modules panel (`PanelKind::Modules`), docked on the right after Unions and
+listed in the status bar's Panels list; the row sends `OpenModulesPanel`,
+like the other panel rows, and is always available. **Show Sheet Keepouts**
+(`ToggleSheetKeepouts`, after Notebook Badges) switches the dashed overlay of
+the keepouts of the rule each sheet is checked with. It is a view setting of
+the session: off at launch, never saved, not an undo step. Neither row has a
+command id or a key. The panel: [ERC_RULES.md](ERC_RULES.md#layout-policy-in-the-app).
+
+Show Sheet Keepouts carries a check mark while the overlay is on
+(`MenuContext::sheet_keepouts`, and `MenuInputs::with_sheet_keepouts` for the
+native bar), as Notebook Badges does, and like it is greyed with no sheet in
+view.
+
+Panel row menus (#3666): a module of the Modules panel, a class of the Net
+Classes panel and a finding of the ERC panel open a right-click menu
+(`OverlayId::LayoutRowMenu`, painted after the Start screen row menu, closed
+by a press outside it or Esc). A module's holds Rename…, Set Core from
+Selection, Add Selected Parts, Remove Selected Parts, Select Members and
+Delete Module; a class's holds Drawing Policy ▸ Direct, Label, Power, Port,
+Use default; a finding's holds Show and whichever of Add No-Connect, Waive
+net, Waive, Edit Drawing Policy… and Edit Sheet Rules… its row offers. Each
+row sends its button's message. F2 over the Modules panel renames the picked
+module.
+
+Like the Components and Projects menus, the row menu belongs to the window
+whose panel opened it (`RowMenu::window`, #1910): opened from a panel of an
+undocked window it paints there only, its picks act on that window's sheet,
+and the window's close or reattach drops it.
+
 ## View ▸ Compiled Design {#view-compiled-design}
 
 Runs `open_compiled_design` (#1308), which opens (or reveals) the Compiled
@@ -1294,6 +1346,19 @@ union picked in the Unions panel), Remove Selection from Union
 the selection holds a member of a union. See
 [SCHEMATIC_UNIONS.md](SCHEMATIC_UNIONS.md).
 
+On a sheet of a project (#3666, mockup rows m232-m234) three more submenus
+show, none of them with a command id. **Sheet Rules** (the empty-spot menu,
+after Sheet Actions) holds Draw Keepout and Edit Sheet Rules…, which opens
+the ERC dialog's Layout page on the rule the sheet is checked with.
+**Module** (after Unions, with parts selected) holds Add to <module> for
+each module of the project, Remove from Module (live while a selected part
+is in one) and New Module from Selection. **Drawing Policy** (after Assign
+Net Class, when the selection is on a net: the project's net index, else a
+selected label) holds Direct, Label, Power, Port, Use net class (the net's
+row goes), Use default (the net's row takes the default policy) and Edit
+Drawing Policy…, which opens the Layout page on the net's row. Each pick is
+one undo step of the project.
+
 Paste Special (`smart_paste`, mockup row 155) opens the Smart Paste dialog in a window:
 one copy at an offset or an array of copies, the designators Next free or
 kept, the net labels kept or rewritten with a pattern (power nets never). A
@@ -1541,6 +1606,19 @@ rows too, greyed until the 3D view is shown: 3D Angled, 3D Bottom, 3D Left,
 3D Right (`view_board_3d_angled`, `_bottom`, `_left`, `_right`) and 3D
 Lighting (`cycle_board_3d_lighting`); the palette has them as well. View ▸ Fit All frames the 3D view too. See `docs/RENDERING_RULES.md`,
 "board-3d".
+
+## Menus in a detached panel window {#detached-panel-menus}
+
+A panel detached into its own window paints the menus opened in it, as an
+undocked document window does (#3693): the Projects menu (a right-click on a
+row or the card, or the + Add New), the Components row menu, the row menus of
+the Modules, Net Classes and ERC panels, and the placed part's ⋯ menu in
+Properties. The menu records that window, so only that
+window paints it, at its own pointer; the main window does not. A pick acts on
+the document the panel follows, the main window's (a detached Properties that
+follows an undocked window's paused tool acts on that window's). The menu
+closes when the window closes or the panel docks back, and on Esc typed in that
+window. The panel's title-bar ⋯ menu is still not drawn in a detached window.
 
 ## Native macOS menu {#native-macos-menu}
 

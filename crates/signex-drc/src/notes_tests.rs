@@ -72,6 +72,51 @@ fn an_item_not_checked_names_the_item_and_why() {
     );
 }
 
+/// #2912: a footprint's copper drawing left out of the check, each fault
+/// in the words the run wrote before the catalog; a geometry error is its
+/// own text.
+#[test]
+fn a_copper_drawing_not_checked_names_the_drawing_and_why() {
+    use pcb_geom::{DrawnCopperFault, GeomError};
+    let said = |fault| {
+        en_us(notes::drawing_not_checked(
+            12,
+            "AE1",
+            "f-1/graphic/12",
+            fault,
+        ))
+    };
+    assert_eq!(
+        said(DrawnCopperFault::UnknownKind),
+        "DRC: copper drawing 12 of footprint AE1 (f-1/graphic/12) was left out of the check: \
+         its kind is not one this build draws"
+    );
+    assert_eq!(
+        said(DrawnCopperFault::MissingPoints),
+        "DRC: copper drawing 12 of footprint AE1 (f-1/graphic/12) was left out of the check: \
+         it lacks the points its shape needs"
+    );
+    let error = GeomError::Unrepresentable("graphic.radius");
+    assert_eq!(
+        said(DrawnCopperFault::Geometry(error)),
+        format!(
+            "DRC: copper drawing 12 of footprint AE1 (f-1/graphic/12) was left out of the check: \
+             {error}"
+        )
+    );
+    assert_eq!(
+        en_us(notes::drawing_not_checked(
+            1200,
+            "U1",
+            "x",
+            DrawnCopperFault::MissingPoints
+        )),
+        "DRC: copper drawing 1200 of footprint U1 (x) was left out of the check: \
+         it lacks the points its shape needs",
+        "the place is digits, not a grouped number"
+    );
+}
+
 /// A library the run does not read for the parts' 3D models (a headless
 /// run that refuses a declared library's path).
 #[test]
@@ -199,6 +244,7 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
         violations: Vec::new(),
         skipped: Vec::new(),
         skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
     };
     let b = board(vec![], vec![], vec![]);
     let names = BTreeMap::new();
@@ -214,14 +260,15 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
     assert_ne!(pseudo.warnings, english.warnings);
 }
 
-/// Text that is not a DRC note (the rule language's own messages) is kept
-/// as it was written.
+/// Text that is not a catalog message is kept as it was written.
 #[test]
 fn foreign_text_is_kept_verbatim() {
-    let note = notes::english("DRC DSL (profile): line 2, column 34: rule 'z'");
+    let note = Translatable::legacy_english(
+        "DRC: the 3D model of u1.step could not be read (not found); its stored height is used",
+    );
     assert_eq!(note.id(), None);
     assert_eq!(
         note.render_en_us(),
-        "DRC DSL (profile): line 2, column 34: rule 'z'"
+        "DRC: the 3D model of u1.step could not be read (not found); its stored height is used"
     );
 }

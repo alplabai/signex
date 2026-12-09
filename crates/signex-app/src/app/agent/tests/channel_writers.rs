@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{app_in, call, call_settled, fixture};
+use super::{app_in, call, call_pending, call_settled, fixture, settle_pending};
 use crate::app::Signex;
+use crate::keymap::permission::AgentPermissionMode as Mode;
 
 /// The corpus regulator board: it has an outline, so its PDF and its
 /// fabrication files can be made.
@@ -139,6 +140,33 @@ fn the_pdf_and_the_fabrication_files_are_written_inside_the_project() {
         "fabrication_outputs",
         json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"}),
     );
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&fab) && path.is_file(), "{file}");
+    }
+}
+
+/// #3684: the permission mode is met again only by owed work that has not
+/// run. An export Full auto let in writes on a worker; set to Plan while it
+/// writes, its reply still reports the files it wrote, not a refusal.
+#[test]
+fn an_export_written_before_the_mode_became_plan_reports_its_files() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let fab = dir.path().join("fab");
+    let args = json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"});
+    let pending = call_pending(&mut app, "fabrication_outputs", args);
+    let project = dir.path().join("P.snxprj");
+    app.agent
+        .permission
+        .project_modes
+        .insert(project, Mode::Plan);
+
+    let reply = settle_pending(&mut app, pending);
+
     assert_eq!(reply["status"], "answered", "{reply}");
     let files = reply["data"]["files"].as_array().expect("files");
     assert!(!files.is_empty(), "{reply}");

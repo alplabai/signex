@@ -21,7 +21,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use super::{DrcRuleSet, ErcRules, UnknownJson};
+use super::{DrcRuleSet, ErcRules, LayoutRules, UnknownJson};
 
 /// Current version of the profile file, independent of the project's
 /// `rules.schema`.
@@ -60,6 +60,15 @@ pub struct RuleProfile {
     /// from where; not written when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fab: Option<FabProfileInfo>,
+    /// Layout rules (#3666), the shape of the project's `rules.layout`;
+    /// not written when they hold nothing. No schema bump: an older build
+    /// keeps the key in `unknown` and writes it back.
+    #[serde(
+        default,
+        skip_serializing_if = "LayoutRules::is_absent",
+        deserialize_with = "super::layout_rules::checked_layout_rules"
+    )]
+    pub layout: Option<LayoutRules>,
     /// Keys written by a newer build; kept so a save does not drop them.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
     pub unknown: UnknownJson,
@@ -114,6 +123,7 @@ impl RuleProfile {
             erc,
             drc: DrcRuleSet::default(),
             fab: None,
+            layout: None,
             unknown: UnknownJson::default(),
         }
     }
@@ -173,11 +183,11 @@ impl RuleProfile {
     }
 
     /// Hash of the content that decides check results: the `erc` rule set
-    /// and, when present, the `drc` section ([`super::rule_set_sha256`]). The
-    /// name and version are labels and do not enter it, so renaming a profile
-    /// is not drift.
+    /// and, when present, the `drc` section and the layout rules
+    /// ([`super::rules_sha256`]). The name and version are labels and do not
+    /// enter it, so renaming a profile is not drift.
     pub fn content_sha256(&self) -> String {
-        super::rule_set_sha256(&self.erc, &self.drc)
+        super::rules_sha256(&self.erc, &self.drc, self.layout.as_ref())
     }
 }
 
@@ -189,3 +199,6 @@ mod router_tests;
 
 #[cfg(test)]
 mod min_slot_tests;
+
+#[cfg(test)]
+mod layout_tests;
