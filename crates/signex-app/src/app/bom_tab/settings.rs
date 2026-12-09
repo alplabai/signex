@@ -100,6 +100,15 @@ impl Signex {
         }
     }
 
+    /// End the typing run of project `id`'s General history, so the next
+    /// edit of a BOM box is an undo step of its own. Edits of one box in a
+    /// row join one step (`ProjectGeneralHistory::apply_bom_alternate`);
+    /// Enter in the box and opening the BOM dialog end the run, as do a
+    /// save, an undo and any other project edit.
+    pub(crate) fn close_bom_typing(&mut self, id: ProjectId) {
+        let _ = id;
+    }
+
     /// The Build qty box was edited: the text is kept as typed, and a whole
     /// number of at least 1 is the project's Build quantity and reprices
     /// the lines.
@@ -111,6 +120,11 @@ impl Signex {
         let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
             return Task::none();
         };
+        // Enter sends the box's text again unchanged: the typing ends.
+        if text == tab.boards_text {
+            self.close_bom_typing(id);
+            return Task::none();
+        }
         let boards = text.trim().parse::<u32>().ok().filter(|&n| n >= 1);
         tab.boards_text = text;
         let Some(boards) = boards.filter(|&n| n != tab.boards) else {
@@ -133,6 +147,10 @@ impl Signex {
         let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
             return Task::none();
         };
+        if text == tab.overage_text {
+            self.close_bom_typing(id);
+            return Task::none();
+        }
         let overage = crate::bom_overage::parse_percent(&text);
         tab.overage_text = text;
         let Some(overage) = overage.filter(|&o| o != tab.overage) else {

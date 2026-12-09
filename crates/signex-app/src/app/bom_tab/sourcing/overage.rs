@@ -26,6 +26,12 @@ impl Signex {
         if tab.snapshot.is_some() {
             return Task::none();
         }
+        // Enter sends the box's text again unchanged: the typing ends.
+        let shown = tab.sourcing.overage_draft.as_ref();
+        if shown.is_some_and(|(held, typed)| *held == line && *typed == text) {
+            self.close_bom_typing(id);
+            return Task::none();
+        }
         let wanted = if text.trim().is_empty() {
             Some(None)
         } else {

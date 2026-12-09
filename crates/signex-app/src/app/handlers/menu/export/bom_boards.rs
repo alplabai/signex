@@ -24,6 +24,8 @@ impl Signex {
             return 1;
         };
         self.move_bom_prefs_into_project(id, BomPrefsMove::BuildQuantity);
+        // What is typed in this dialog is an undo step of its own.
+        self.close_bom_typing(id);
         self.document_state
             .project_by_id(id)
             .map_or(1, |project| project.data.bom_build_quantity())
@@ -31,7 +33,8 @@ impl Signex {
 
     /// The Boards field changed: kept as typed, and a whole number of at
     /// least 1 reprices Buy Qty and Ext. Price for that many boards and is
-    /// the dialog's project's Build quantity.
+    /// the dialog's project's Build quantity. What is typed in a row is one
+    /// undo step.
     pub(crate) fn handle_bom_preview_boards_changed(&mut self, typed: String) -> Task<Message> {
         let Some(preview) = self.document_view.bom_preview.as_mut() else {
             return Task::none();

@@ -166,6 +166,28 @@ fn a_new_quantity_is_one_undo_step_of_the_project() {
     assert_eq!(kept(&app, 0).0, 12);
 }
 
+/// #3715 (the Laptop's ruling): "250" typed key by key is one undo step
+/// back to the quantity before, and leaves the project unsaved; a quantity
+/// typed after the dialog opens again is a second step.
+#[test]
+fn a_quantity_typed_in_the_dialog_is_one_undo_step() {
+    let recorder = Arc::new(Recorder::default());
+    let mut app = two_projects(recorder);
+    open_on(&mut app, &sheet_of("a"));
+    for text in ["2", "25", "250"] {
+        type_boards(&mut app, text);
+    }
+    assert_eq!(kept(&app, 0), (250, true));
+    open_on(&mut app, &sheet_of("a"));
+    type_boards(&mut app, "3");
+    let a = id_of(&app, 0);
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 250, "the later edit is its own step");
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 1, "the typing is one step");
+    assert!(!app.step_project_tab_history(a, true), "nothing more");
+}
+
 /// #3715: a quantity a build before kept in `prefs.json` moves into the
 /// project when the dialog opens; the preferences are left alone until a
 /// save, and the overage the dialog does not show stays there.

@@ -146,6 +146,12 @@ impl ProjectBomCommand {
         }
     }
 
+    /// The BOM Studio box this edit is typed in, for edits of the same box
+    /// in a row to join one undo step (#3715); `None` for every other edit.
+    pub fn typed_setting(&self) -> Option<String> {
+        None
+    }
+
     /// The line the edit names, as typed; the first of several.
     pub fn line(&self) -> &str {
         match self {

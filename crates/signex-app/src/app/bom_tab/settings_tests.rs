@@ -100,6 +100,57 @@ fn each_setting_edit_is_one_undo_step_and_leaves_the_project_unsaved() {
     assert_eq!(stored(&app), all);
 }
 
+/// Typing in one of the tab's boxes, and reading what the project holds for
+/// it.
+type Typer = fn(&mut Signex, ProjectId, &str);
+type Reader = fn(&Signex) -> u32;
+
+/// #3715 (the Laptop's ruling): a value typed in a box key by key is one
+/// undo step back to the value before, and leaves the project unsaved.
+/// After Enter, a later edit of the box is a second step.
+#[test]
+fn a_value_typed_in_each_box_is_one_undo_step() {
+    let build_qty: (Typer, Reader) = (
+        |app, id, text| send(app, id, TabEvent::BuildQtyEdited(text.into())),
+        |app| app.document_state.projects[0].data.bom_build_quantity(),
+    );
+    let overage: (Typer, Reader) = (
+        |app, id, text| send(app, id, TabEvent::OverageEdited(text.into())),
+        |app| app.document_state.projects[0].data.bom_overage(),
+    );
+    let line: (Typer, Reader) = (
+        |app, id, text| line_edit(app, id, LINE, text),
+        |app| {
+            let data = &app.document_state.projects[0].data;
+            data.bom_line_overage(LINE).unwrap_or(0)
+        },
+    );
+    // Build qty in boards, the overages in hundredths of a percent.
+    let boxes = [
+        (build_qty, ["2", "25", "250"], 250, 1),
+        (overage, ["1", "12", "12.5"], 1250, 200),
+        (line, ["1", "12", "12.5"], 1250, 0),
+    ];
+    for ((typer, reader), keys, typed, before) in boxes {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut app, id) = studio_in(tmp.path());
+        let _ = app.open_bom_studio_tab(id);
+        for text in keys {
+            typer(&mut app, id, text);
+        }
+        assert_eq!(reader(&app), typed);
+        assert!(is_unsaved(&app), "the project is unsaved");
+        // Enter sends the text again; then a separate edit.
+        typer(&mut app, id, keys[2]);
+        typer(&mut app, id, "3");
+        assert!(app.step_project_tab_history(id, true));
+        assert_eq!(reader(&app), typed, "the later edit is its own step");
+        assert!(app.step_project_tab_history(id, true));
+        assert_eq!(reader(&app), before, "the typing is one step");
+        assert!(!app.step_project_tab_history(id, true), "nothing more");
+    }
+}
+
 #[test]
 fn the_settings_survive_a_save_and_a_read_of_the_project_file() {
     let tmp = tempfile::tempdir().unwrap();

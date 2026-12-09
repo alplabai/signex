@@ -292,3 +292,69 @@ fn the_bom_studio_settings_are_each_one_undo_step() {
     assert!(!data.holds_bom_settings(), "every step put back");
     assert!(data.bom_alternates.is_empty());
 }
+
+/// The edit of BOM Studio box `at` (Build quantity, overage, a line's
+/// overage) to `value`, and what that box holds in `data`.
+fn typed_in(at: usize, value: u32) -> ProjectBomCommand {
+    match at {
+        0 => ProjectBomCommand::SetBuildQuantity(value),
+        1 => ProjectBomCommand::SetOverage(value),
+        _ => ProjectBomCommand::SetLineOverage {
+            line: "refs:R1".into(),
+            overage: Some(value),
+        },
+    }
+}
+
+fn held_in(at: usize, data: &ProjectData) -> u32 {
+    match at {
+        0 => data.bom_build_quantity(),
+        1 => data.bom_overage(),
+        _ => data.bom_line_overage("refs:R1").unwrap_or(0),
+    }
+}
+
+/// #3715 (the Laptop's ruling): "2", "25", "250" typed in a BOM Studio box
+/// is one undo step back to the value before; once the run is closed (a
+/// save, Enter) or another edit comes between, the next typing is a step of
+/// its own.
+#[test]
+fn typing_in_a_bom_studio_box_is_one_undo_step() {
+    for at in 0..3 {
+        let mut data = project();
+        let mut history = ProjectGeneralHistory::default();
+        let before = held_in(at, &data);
+        for value in [2, 25, 250] {
+            assert_eq!(
+                history.apply_bom_alternate(&mut data, &typed_in(at, value)),
+                Ok(true)
+            );
+        }
+        assert_eq!(held_in(at, &data), 250);
+        history.close_run();
+        assert_eq!(
+            history.apply_bom_alternate(&mut data, &typed_in(at, 300)),
+            Ok(true)
+        );
+        assert!(history.undo(&mut data), "box {at}");
+        assert_eq!(held_in(at, &data), 250, "the later edit is its own step");
+        assert!(history.undo(&mut data));
+        assert_eq!(held_in(at, &data), before, "one step for the typing");
+        assert!(!history.can_undo(), "box {at}");
+    }
+    // Another box typed in between ends the run.
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    for at in [1, 0, 1] {
+        history
+            .apply_bom_alternate(&mut data, &typed_in(at, 5 + at as u32))
+            .unwrap();
+        history
+            .apply_bom_alternate(&mut data, &typed_in(at, 50 + at as u32))
+            .unwrap();
+    }
+    for _ in 0..3 {
+        assert!(history.undo(&mut data));
+    }
+    assert!(!history.can_undo(), "three runs, three steps");
+}
