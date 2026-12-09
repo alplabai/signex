@@ -65,8 +65,8 @@ Row one is the shell's toolbar:
   run, so the next typing is a step of its own. An undo puts the boxes back.
   The lines are priced again at every key. Text that is no number is kept
   in its box, marked refused, and changes nothing. A line's own overage is the
-  project's too; see "A line's own overage" below, and "Settings moved from
-  the preferences" for what a build before #3715 kept.
+  project's too; see "A line's own overage" below, and "Values a
+  development build kept in the preferences".
 - The **currency** select lists only the currencies the price cache holds.
   Nothing is converted: a quote in another currency is no price.
 - The four tiles, Lines, Parts, Per board and Total for N, each a dash while
@@ -215,34 +215,13 @@ picks are still refused for it). An overage follows its line through an MPN
 edit like the approved list. What is typed in the box in a row is one undo
 step, as for the project's Overage above, and leaves the project unsaved. Text that is no number stays in the box and changes nothing.
 
-### Settings moved from the preferences
+### Values a development build kept in the preferences
 
-A build before #3715 kept Build qty and the overages in `prefs.json` per
-project file (`bom_boards`, and `bom_overage` as the bare number or
-`{"project": 250, "lines": {"<line id>": 500}}`). When a BOM Studio tab opens
-(or the BOM dialog, for Build qty), each value is copied into the project
-where the project holds none yet, line by line, as one undo step
-(`bom_tab/prefs_move.rs`); the project shows unsaved changes. A read-only
-project (read from a newer format) takes no move. What the project cannot
-take stays in `prefs.json`: a line key no line can have, a value out of range
-or one this build cannot read (`"much"`). Nothing else writes these keys. After
-a save whose file holds the settings as the project does then, the project's
-entry is cut down to those leftovers (dropped when none are left); every other
-entry stays as read. A later open or session finds only leftovers and makes
-no step, so a moved value the person cleared does not come back. A move that
-an undo took back by that save is not cut: the next open moves it again (a
-redo before the save keeps it). A value the move left alone because the
-project held its own stays in the entry when the saved file no longer holds
-one (the edit was undone): the next open moves it. `prefs.json` is rewritten
-off the UI thread and the in-memory entry follows only once the write
-landed; a failed write is said in Messages and the next save tries again.
-One such write per key runs at a time: a save made while one runs is
-checked when it answers, against what that save wrote: a held value that
-file lost goes back into the preferences even when the project changed
-since, and only the cut waits for a save that matches it. A discard loses
-nothing: the next session
-moves the values again, skipping what the project already holds. A loose
-sheet keeps nothing.
+A development build before #3715 (#3630, never released) kept Build qty and
+the overages in `prefs.json` (`bom_boards`, `bom_overage`). They are ignored
+(Caner, 2026-12-09): never read, moved, written or removed. A project opens
+on its own values, the defaults when it holds none, and they must be set
+again. A loose sheet keeps nothing.
 
 The approved-list warnings name only real lists: an `mpn:` entry that holds
 only a line's overage is not reported as a list left without a line. Enter in

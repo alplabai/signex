@@ -18,12 +18,6 @@ pub struct DocumentViewState {
     /// The Components filter + Library Browser queries and the debounce
     /// that persists them (#859); see `handlers/dock/search_prefs_persist.rs`.
     pub search_prefs: crate::persist::SearchPrefsSync,
-    /// The Build quantities `prefs.json` kept per project before #3715,
-    /// until each is moved into its project and saved.
-    pub bom_boards: crate::bom_boards::BomBoardsState,
-    /// The BOM Studio overages `prefs.json` kept per project before #3715,
-    /// beside them.
-    pub bom_overage: crate::bom_overage::BomOverageState,
     /// Off-thread Navigator hierarchy assembly (#1470).
     pub navigator_job: navigator_job::NavigatorJob,
     /// Hierarchies of the other projects undocked windows show (#2021).

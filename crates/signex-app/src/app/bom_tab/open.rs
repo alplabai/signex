@@ -3,7 +3,6 @@
 use iced::Task;
 use signex_i18n::{I18n, ids, t};
 
-use super::prefs_move::BomPrefsMove;
 use super::settings::StoredSettings;
 use super::state::BomStudioTab;
 use crate::app::page_tab::{page_title, project_display_name};
@@ -87,10 +86,8 @@ impl Signex {
     }
 
     /// The project's tab state, started with its active variant and the
-    /// Build qty and overages the project keeps, after moving what
-    /// `prefs.json` still keeps for it (#3715).
+    /// Build qty and overages the project keeps (#3715).
     fn ensure_bom_studio_tab(&mut self, id: ProjectId) {
-        self.move_bom_prefs_into_project(id, BomPrefsMove::All);
         // A tab kept open follows the project in `sync_bom_studio`.
         if self.document_view.bom_studio_tabs.contains_key(&id) {
             return;

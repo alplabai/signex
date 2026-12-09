@@ -55,13 +55,6 @@ pub struct StepProvenance {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StepMark(u64);
 
-impl StepMark {
-    /// The mark's place in the order, to compare with [`StepStamp`]s.
-    pub(crate) fn seq(self) -> u64 {
-        self.0
-    }
-}
-
 /// A mark for "now": see [`StepMark`].
 pub fn step_mark() -> StepMark {
     StepMark(crate::next_revision())
@@ -153,11 +146,6 @@ impl StepStamp {
     /// Was the step recorded after `mark`?
     pub fn is_after(&self, mark: StepMark) -> bool {
         self.seq > mark.0
-    }
-
-    /// When the step was recorded, in the order of [`StepMark`]s.
-    pub(crate) fn seq(&self) -> u64 {
-        self.seq
     }
 
     /// Give `provenance` to this step when it was recorded after `mark` and

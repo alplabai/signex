@@ -34,11 +34,6 @@ impl Signex {
                 self.bom_studio_built(project_id, generation, *result);
                 Task::none()
             }
-            BomStudioMsg::PrefsForgotten {
-                project_id,
-                key,
-                result,
-            } => self.bom_prefs_forgotten(project_id, key, result),
             BomStudioMsg::Export(event) => self.bom_export_event(event),
         }
     }

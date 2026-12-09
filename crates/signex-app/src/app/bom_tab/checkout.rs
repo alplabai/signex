@@ -21,7 +21,7 @@ pub(crate) fn bom_studio_during_checkout(message: &BomStudioMsg) -> DuringChecko
             RefreshMsg::Pressed(_) => DuringCheckout::Refuse,
             RefreshMsg::Finished { .. } | RefreshMsg::Reloaded(_) => DuringCheckout::Hold,
         },
-        BomStudioMsg::Built { .. } | BomStudioMsg::PrefsForgotten { .. } => DuringCheckout::Hold,
+        BomStudioMsg::Built { .. } => DuringCheckout::Hold,
         BomStudioMsg::Export(export) => export_during_checkout(export),
     }
 }
@@ -46,7 +46,7 @@ fn tab_during_checkout(event: &TabEvent) -> DuringCheckout {
         | TabEvent::ColumnsReset
         | TabEvent::ColumnGripPressed(_)
         | TabEvent::ColumnDropped(_) => DuringCheckout::Run,
-        // A pick asks for a build; the two numbers are kept in the prefs;
+        // A pick asks for a build; the two numbers edit the project;
         // the column preset is a file; cross-probe opens a sheet.
         TabEvent::VariantPicked(_)
         | TabEvent::CurrencyPicked(_)

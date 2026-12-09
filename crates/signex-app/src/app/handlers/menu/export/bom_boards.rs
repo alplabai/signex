@@ -9,12 +9,11 @@ use std::path::Path;
 use iced::Task;
 use signex_engine::ProjectBomCommand;
 
-use crate::app::bom_tab::BomPrefsMove;
 use crate::app::{Message, Signex};
 
 impl Signex {
-    /// The Build quantity of the project `source` belongs to, after moving
-    /// one a build before #3715 kept in `prefs.json`; 1 for a loose sheet.
+    /// The Build quantity of the project `source` belongs to; 1 for a loose
+    /// sheet.
     pub(crate) fn bom_boards_for_dialog(&mut self, source: &Path) -> u32 {
         let Some(id) = self
             .document_state
@@ -23,7 +22,6 @@ impl Signex {
         else {
             return 1;
         };
-        self.move_bom_prefs_into_project(id, BomPrefsMove::BuildQuantity);
         // What is typed in this dialog is an undo step of its own.
         self.close_bom_typing(id);
         self.document_state

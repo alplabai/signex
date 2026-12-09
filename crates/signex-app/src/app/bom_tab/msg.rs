@@ -33,13 +33,6 @@ pub enum BomStudioMsg {
         generation: u64,
         result: Box<Result<StudioBuilt, String>>,
     },
-    /// The rewrite of `key` in `prefs.json` that cut project `project_id`'s
-    /// moved entry (#3715) finished, or why not.
-    PrefsForgotten {
-        project_id: ProjectId,
-        key: super::BomPrefsKey,
-        result: Result<(), String>,
-    },
     /// The Export popover, a file saved, or a `.snxbom` opened.
     Export(super::export::ExportEvent),
 }

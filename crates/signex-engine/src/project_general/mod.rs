@@ -33,7 +33,6 @@ mod modules;
 mod rails;
 mod requirements;
 mod sections;
-mod step_fates;
 mod steps;
 mod tasks;
 
@@ -57,8 +56,6 @@ pub use rails::ProjectRailCommand;
 pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
 use sections::SectionsSnapshot;
-pub use step_fates::GeneralStepRef;
-use step_fates::StepFates;
 use steps::GeneralStep;
 pub use tasks::ProjectTaskCommand;
 
@@ -227,8 +224,6 @@ pub struct ProjectGeneralHistory {
     run_open: bool,
     /// What the open run edits; an edit of something else starts a new step.
     run_field: Option<RunField>,
-    /// The steps that left both stacks, cut or evicted (#3715).
-    fates: StepFates,
 }
 
 /// What a typing run edits. Description and parameter edits share one run,
@@ -280,15 +275,12 @@ impl ProjectGeneralHistory {
             revision: crate::next_revision(),
             run_open: false,
             run_field: None,
-            fates: StepFates::default(),
         }
     }
 
     /// Keep `depth` undo steps from now on; lowering it drops the oldest.
     pub fn set_undo_depth(&mut self, depth: usize) {
-        let before = self.stack_seqs();
         self.history.set_cap(depth);
-        self.note_fates(before);
     }
 
     /// How many undo steps are kept.
@@ -398,7 +390,8 @@ impl ProjectGeneralHistory {
         if self.run_open {
             self.run_moved();
         } else {
-            self.record_step(GeneralStep::recorded(before, self.revision));
+            self.history
+                .record(GeneralStep::recorded(before, self.revision));
             // A pick stays a step of its own: the next edit opens a new one.
             self.run_open = !is_pick;
         }
@@ -549,7 +542,8 @@ impl ProjectGeneralHistory {
         if self.run_open {
             self.run_moved();
         } else {
-            self.record_step(GeneralStep::recorded(before, self.revision));
+            self.history
+                .record(GeneralStep::recorded(before, self.revision));
             self.run_open = true;
         }
         Ok(true)
@@ -570,7 +564,8 @@ impl ProjectGeneralHistory {
             return Ok(false);
         }
         self.revision = crate::next_revision();
-        self.record_step(GeneralStep::recorded(before, self.revision));
+        self.history
+            .record(GeneralStep::recorded(before, self.revision));
         Ok(true)
     }
 
@@ -582,7 +577,6 @@ impl ProjectGeneralHistory {
     /// Step back. `false` when there is nothing to undo.
     pub fn undo(&mut self, data: &mut ProjectData) -> bool {
         self.run_open = false;
-        let before = self.stack_seqs();
         let Some(previous) = self.history.begin_step(true) else {
             return false;
         };
@@ -590,7 +584,6 @@ impl ProjectGeneralHistory {
         let current = GeneralSnapshot::of_step(data, previous.snapshot.rules.is_some());
         self.history
             .finish_step(GeneralStep::new(current, previous.stamp), true);
-        self.note_fates(before);
         previous.snapshot.restore(data);
         true
     }
@@ -598,7 +591,6 @@ impl ProjectGeneralHistory {
     /// Step forward. `false` when there is nothing to redo.
     pub fn redo(&mut self, data: &mut ProjectData) -> bool {
         self.run_open = false;
-        let before = self.stack_seqs();
         let Some(next) = self.history.begin_step(false) else {
             return false;
         };
@@ -607,7 +599,6 @@ impl ProjectGeneralHistory {
         let stamp = next.stamp.reapplied(self.revision);
         self.history
             .finish_step(GeneralStep::new(current, stamp), false);
-        self.note_fates(before);
         next.snapshot.restore(data);
         true
     }
