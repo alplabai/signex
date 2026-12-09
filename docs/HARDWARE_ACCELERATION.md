@@ -47,7 +47,7 @@ stay on either.
 ## Pipelines the card refuses
 
 A driver can refuse a drawing pipeline that every other one takes. So before a
-sheet goes on the graphics card, an invisible shader in the main window builds
+sheet goes on the graphics card, an invisible shader in its window builds
 every pipeline the GPU sheet needs (`gpu_check::preflight`); until it has, the
 sheet stays on the CPU canvas and the status line says "Checking the graphics
 card…". Pipelines built later, for a new canvas or when antialiasing is turned

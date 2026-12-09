@@ -590,7 +590,8 @@ impl Signex {
             // The probe strip stays on top so its Back to notebook takes the click.
             let mut layers = stack![base, badge, marks, tag, probe];
             // Last, so the layers above keep their state when it goes (#199).
-            if is_main && self.ui_state.schematic_gpu.needs_preflight() {
+            // In every window: a sheet may first appear in an undocked one.
+            if self.ui_state.schematic_gpu.needs_preflight() {
                 let check = self.ui_state.schematic_gpu.pipeline_check();
                 layers = layers.push(crate::gpu_check::preflight(check));
             }
