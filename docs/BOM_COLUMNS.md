@@ -154,8 +154,10 @@ default columns. Decisions: `docs/DECISIONS.md`, 2026-12-01, #3164, and
 The General tab's Prices section has a Boards field (#3463): Buy Qty and
 Ext. Price, and so the footer total and a computed column's `BuyQty` and
 `ExtendedPrice`, are priced for that many boards, each line buying its
-fitted quantity times the boards; Qty stays per board. The quantity is kept
-per project in the user's `prefs.json` (key `bom_boards`, one entry per
-project file), so the dialog opened again for the project prices the same
-build. The project file does not carry it; 1 is not stored and a loose
-sheet keeps nothing.
+fitted quantity times the boards; Qty stays per board. The quantity is the
+project's Build quantity (`bom_build_quantity` in the `.snxprj`, #3715), the
+one BOM Studio shows, so the dialog opened again for the project prices the
+same build and a teammate gets it through git. A new quantity is one undo
+step of the project's General history and leaves the project unsaved; what
+is typed in a row is one step, until Enter or the dialog opens again. 1 is
+not stored and a loose sheet keeps nothing.

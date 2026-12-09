@@ -284,6 +284,9 @@ pub(super) struct SectionsSnapshot {
     rails: Option<serde_json::Value>,
     /// The BOM lines' alternates (#2938); only the `bom_*` edits write them.
     bom_alternates: Vec<BomLineAlternates>,
+    /// BOM Studio's overage and Build quantity as stored (#3715); only the
+    /// `bom_*` edits write them.
+    bom_settings: signex_types::project::BomSettingsRaw,
     /// The extensions' project data (#3074); only
     /// `ProjectExtensionCommand` writes it.
     extensions: signex_types::project::ExtensionData,
@@ -308,6 +311,7 @@ impl SectionsSnapshot {
             design_checklist: data.design_checklist_value().cloned(),
             rails: data.rails_value(),
             bom_alternates: data.bom_alternates.clone(),
+            bom_settings: data.bom_settings_raw(),
             extensions: data.extensions.clone(),
             tasks: data.tasks_value().cloned(),
             layout: data.layout.clone(),
@@ -327,6 +331,7 @@ impl SectionsSnapshot {
         data.restore_design_checklist_value(self.design_checklist);
         data.restore_rails_value(self.rails);
         data.bom_alternates = self.bom_alternates;
+        data.restore_bom_settings_raw(self.bom_settings);
         data.extensions = self.extensions;
         data.restore_tasks_value(self.tasks);
         data.layout = self.layout;

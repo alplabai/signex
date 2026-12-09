@@ -238,6 +238,9 @@ enum RunField {
     AgentJournalLines,
     /// The named extension's value: what its section sends in a row.
     ExtensionData(String),
+    /// A BOM Studio box typed in (#3715), named by
+    /// [`ProjectBomCommand::typed_setting`].
+    BomSetting(String),
 }
 
 impl RunField {
@@ -481,13 +484,21 @@ impl ProjectGeneralHistory {
     }
 
     /// Apply one BOM alternates edit (#2938) as an undo step of its own,
-    /// like [`Self::apply_section`].
+    /// like [`Self::apply_section`]. A typed BOM Studio setting (the Build
+    /// quantity, the overage, a line's overage; #3715) joins the open run of
+    /// the same setting instead, like typing in the General section, so
+    /// "250" typed is one step.
     pub fn apply_bom_alternate(
         &mut self,
         data: &mut ProjectData,
         command: &ProjectBomCommand,
     ) -> Result<bool, signex_types::project::BomAlternateProblem> {
-        self.apply_step(data, |data| command.apply(data))
+        match command.typed_setting() {
+            Some(setting) => self.apply_run(data, RunField::BomSetting(setting), |data| {
+                command.apply(data)
+            }),
+            None => self.apply_step(data, |data| command.apply(data)),
+        }
     }
 
     /// Store one extension's project data (#3074). Values the same
@@ -500,11 +511,25 @@ impl ProjectGeneralHistory {
         command: &ProjectExtensionCommand,
     ) -> Result<bool, signex_types::project::ExtensionDataError> {
         let field = RunField::ExtensionData(command.extension.clone());
+        self.apply_run(data, field, |data| command.apply(data))
+    }
+
+    /// Run `edit` as part of the open run of `field`, or a new step that
+    /// opens one: edits of the same field in a row join one undo step until
+    /// the run is closed (a section or tab switch, a save, an undo) or
+    /// another edit comes between. A refused edit records nothing and ends
+    /// the run.
+    fn apply_run<E>(
+        &mut self,
+        data: &mut ProjectData,
+        field: RunField,
+        edit: impl FnOnce(&mut ProjectData) -> Result<(), E>,
+    ) -> Result<bool, E> {
         if self.run_field.as_ref() != Some(&field) {
             self.run_open = false;
         }
         let before = GeneralSnapshot::of(data);
-        if let Err(error) = command.apply(data) {
+        if let Err(error) = edit(data) {
             self.run_open = false;
             self.run_field = None;
             return Err(error);

@@ -178,6 +178,3 @@ bom-prices-note = { $count ->
     [one] Prices are the cached distributor prices. { $count } line has no cached price.
    *[other] Prices are the cached distributor prices. { $count } lines have no cached price.
 }
-# Messages line when the Boards quantity kept for the project could not be
-# written; $why is the reason in words.
-bom-boards-not-kept = The Boards quantity was not kept for the project: { $why }

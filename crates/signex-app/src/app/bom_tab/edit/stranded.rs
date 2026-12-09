@@ -16,13 +16,13 @@ use signex_types::project::{BomLineAlternates, MPN_LINE_PREFIX};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
-/// The `mpn:` keys of `alternates` that hold data (rows, a rule, a fixed
-/// cell, an override) and that no line of `model` has, in the order the
-/// project lists them.
+/// The `mpn:` keys of `alternates` that hold a list (rows, a rule, a fixed
+/// cell, an override; not only an overage, #3715) and that no line of
+/// `model` has, in the order the project lists them.
 pub(super) fn stranded_keys(alternates: &[BomLineAlternates], model: &StudioModel) -> Vec<String> {
     alternates
         .iter()
-        .filter(|entry| entry.line.starts_with(MPN_LINE_PREFIX) && entry.holds_data())
+        .filter(|entry| entry.line.starts_with(MPN_LINE_PREFIX) && entry.holds_list())
         .filter(|entry| !model.lines.iter().any(|line| line.id == entry.line))
         .map(|entry| entry.line.clone())
         .collect()
@@ -83,20 +83,21 @@ impl Signex {
     }
 
     /// An MPN edit changed line `old` to `new`: its entry (rows, rule, fixed
-    /// cell, overrides) goes along, and Messages says so. Nothing happens for
-    /// a line with no entry.
+    /// cell, overrides, overage) goes along, and Messages says so when it
+    /// held a list. Nothing happens for a line with no entry.
     pub(super) fn bom_follow_mpn(&mut self, id: ProjectId, old: &str, new: &str) {
-        let has_list = self
-            .document_state
-            .project_by_id(id)
-            .is_some_and(|project| {
-                project
-                    .data
-                    .bom_alternates
-                    .iter()
-                    .any(|entry| entry.line == old && entry.holds_data())
-            });
-        if !has_list || old == new || !self.bom_move_list(id, old, new) {
+        let entry = self.document_state.project_by_id(id).and_then(|project| {
+            project
+                .data
+                .bom_alternates
+                .iter()
+                .find(|entry| entry.line == old && entry.holds_data())
+                .map(BomLineAlternates::holds_list)
+        });
+        let Some(has_list) = entry else {
+            return;
+        };
+        if old == new || !self.bom_move_list(id, old, new) || !has_list {
             return;
         }
         let line = t!(
@@ -106,6 +107,35 @@ impl Signex {
             "new" => mpn_of(new).to_string()
         );
         crate::diagnostics::log_info(line.into_string());
+    }
+
+    /// An MPN edit changed the kind of line `old` to `new` (#3715): `refs:`
+    /// to `mpn:` (an MPN typed) or `mpn:` to `refs:` (it cleared). Its own
+    /// overage goes to `new` as one General step, unless `new` has one; an
+    /// approved list stays where it is (a `refs:` line keeps none).
+    pub(super) fn bom_follow_overage(&mut self, id: ProjectId, old: &str, new: &str) {
+        let Some(data) = self.document_state.project_by_id(id).map(|p| &p.data) else {
+            return;
+        };
+        let Some(overage) = data.bom_line_overage(old) else {
+            return;
+        };
+        let new_has_one = data
+            .bom_alternates
+            .iter()
+            .any(|entry| entry.line == new && entry.holds_overage());
+        let mut steps = vec![ProjectBomCommand::SetLineOverage {
+            line: old.to_string(),
+            overage: None,
+        }];
+        if !new_has_one {
+            steps.push(ProjectBomCommand::SetLineOverage {
+                line: new.to_string(),
+                overage: Some(overage),
+            });
+        }
+        let refused = ids::BOM_STUDIO_SETTING_REFUSED;
+        self.bom_project_edit(id, &ProjectBomCommand::Steps(steps), refused);
     }
 
     /// Move to line…: the list of `from` goes to line `to`, as one step.

@@ -70,6 +70,14 @@ impl DocumentState {
         }
     }
 
+    /// Close the open typing run in project `id`'s General history only, so
+    /// its next edit is a step of its own.
+    pub(crate) fn end_project_typing_run(&mut self, id: crate::app::state::ProjectId) {
+        if let Some(history) = self.general_history.get_mut(&id) {
+            history.close_run();
+        }
+    }
+
     /// Close the open typing run on the sheet being edited, so its next
     /// edit is a step of its own.
     pub(crate) fn end_edit_typing_run(&mut self) {

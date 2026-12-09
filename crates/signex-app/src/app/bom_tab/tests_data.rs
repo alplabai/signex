@@ -170,6 +170,11 @@ pub(super) fn shown_with(built: StudioBuilt) -> (Signex, ProjectId) {
         &PathBuf::from("/work/dcdc").join("top.snxsch"),
         SchematicSheet::default(),
     );
+    // The Build qty is the project's (#3715): the tab opens on it.
+    app.document_state.projects[0]
+        .data
+        .set_bom_build_quantity(BOARDS)
+        .expect("a quantity");
     let _ = app.open_bom_studio_tab(id);
     let epoch = app.document_state.sheet_content_epoch;
     let tab = app
@@ -177,8 +182,6 @@ pub(super) fn shown_with(built: StudioBuilt) -> (Signex, ProjectId) {
         .bom_studio_tabs
         .get_mut(&id)
         .expect("the tab opened");
-    tab.boards = BOARDS;
-    tab.boards_text = BOARDS.to_string();
     tab.build.epoch = Some(epoch);
     let generation = tab.build.generation;
     let _ = app.update(Message::from(BomStudioMsg::Built {

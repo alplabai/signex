@@ -540,11 +540,12 @@ pub enum BomPreviewMsg {
     /// (docs/DECISIONS.md, 2026-11-19).
     NotFittedIncludedToggled(bool),
     /// User typed in the General tab's Boards field (#3463); carries the
-    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`.
+    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`
+    /// and the project's Build quantity (#3715).
     BoardsChanged(String),
-    /// The write of the Boards quantity kept for the project finished
-    /// (#3463); the error is what Messages shows.
-    BoardsKept(Result<(), String>),
+    /// User pressed Enter in the Boards field: what was typed since is one
+    /// undo step, and the next typing is another (#3715).
+    BoardsSubmitted,
     /// User typed in the toolbar filter. View-only: it hides lines and never
     /// changes what Export writes.
     FilterChanged(String),

@@ -102,5 +102,4 @@ define_ids! {
     BOM_BOARDS = "bom-boards";
     BOM_BOARDS_PRICES = "bom-boards-prices";
     BOM_PRICES_NOTE = "bom-prices-note";
-    BOM_BOARDS_NOT_KEPT = "bom-boards-not-kept";
 }

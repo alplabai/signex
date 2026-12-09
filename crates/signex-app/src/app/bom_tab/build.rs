@@ -143,6 +143,11 @@ impl Signex {
             return Task::none();
         };
         let epoch = docs.sheet_content_epoch;
+        // An undo of the Build qty or an overage: the tab follows the
+        // project, and the build running for the old numbers is superseded.
+        if self.follow_project_bom_settings(id) {
+            return self.request_bom_studio_build(id);
+        }
         // An edit or an undo of an alternate or a pick changes the project,
         // not its sheets.
         let alternates = self.project_bom_alternates(id);

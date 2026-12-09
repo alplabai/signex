@@ -54,6 +54,17 @@ pub enum ProjectBomCommand {
     FixCells {
         cells: Vec<(String, BomFixedCell)>,
     },
+    /// BOM Studio's overage for the line, in hundredths of a percent; `None`
+    /// takes it away (#3715). The same in every variant; `line` may be a
+    /// `refs:` key.
+    SetLineOverage {
+        line: String,
+        overage: Option<u32>,
+    },
+    /// The project's overage, in hundredths of a percent (#3715).
+    SetOverage(u32),
+    /// The project's Build quantity (#3715).
+    SetBuildQuantity(u32),
     /// Each edit in order as one step, all or none: the list of a line that
     /// follows its MPN and its parts swapped in one undo (BOM Studio's
     /// Preferred radio).
@@ -116,17 +127,42 @@ impl ProjectBomCommand {
                 }
                 Ok(())
             }
+            // A line's overage is the same in every variant.
+            Self::SetLineOverage { line, overage } => data.set_bom_line_overage(line, *overage),
+            Self::SetOverage(overage) => data.set_bom_overage(*overage),
+            Self::SetBuildQuantity(boards) => data.set_bom_build_quantity(*boards),
             Self::Steps(steps) => {
-                let before = data.bom_alternates.clone();
+                let before = (data.bom_alternates.clone(), data.bom_settings_raw());
                 for step in steps {
                     if let Err(problem) = step.apply_in(data, variant) {
-                        data.bom_alternates = before;
+                        data.bom_alternates = before.0;
+                        data.restore_bom_settings_raw(before.1);
                         return Err(problem);
                     }
                 }
                 Ok(())
             }
             Self::InVariant { variant, edit } => edit.apply_in(data, Some(variant.as_str())),
+        }
+    }
+
+    /// The BOM Studio box this edit is typed in, for edits of the same box
+    /// in a row to join one undo step (#3715); `None` for every other edit.
+    pub fn typed_setting(&self) -> Option<String> {
+        match self {
+            Self::SetBuildQuantity(_) => Some("build_quantity".to_string()),
+            Self::SetOverage(_) => Some("overage".to_string()),
+            Self::SetLineOverage { line, .. } => Some(format!("overage:{line}")),
+            Self::InVariant { edit, .. } => edit.typed_setting(),
+            Self::AddAlternate { .. }
+            | Self::RemoveAlternate { .. }
+            | Self::MoveAlternate { .. }
+            | Self::AddAlternates { .. }
+            | Self::MoveList { .. }
+            | Self::SetPick { .. }
+            | Self::FixCell { .. }
+            | Self::FixCells { .. }
+            | Self::Steps(_) => None,
         }
     }
 
@@ -137,7 +173,9 @@ impl ProjectBomCommand {
             | Self::RemoveAlternate { line, .. }
             | Self::MoveAlternate { line, .. }
             | Self::SetPick { line, .. }
-            | Self::FixCell { line, .. } => line,
+            | Self::FixCell { line, .. }
+            | Self::SetLineOverage { line, .. } => line,
+            Self::SetOverage(_) | Self::SetBuildQuantity(_) => "",
             Self::AddAlternates { adds } => adds.first().map_or("", |(line, _)| line),
             Self::MoveList { from, .. } => from,
             Self::FixCells { cells } => cells.first().map_or("", |(line, _)| line),
