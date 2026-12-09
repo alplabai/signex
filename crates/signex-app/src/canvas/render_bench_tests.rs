@@ -303,7 +303,10 @@ pub(crate) struct Rig {
 }
 
 pub(crate) fn rig(aa: Option<Antialiasing>, dpr: f32) -> Rig {
-    let instance = wgpu::Instance::default();
+    // `WGPU_BACKEND` picks the graphics API, as it does for the app, so a run
+    // can measure the one the app draws with (DirectX 12 on Windows).
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter =
         futures::executor::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,

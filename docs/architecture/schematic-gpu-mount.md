@@ -165,6 +165,28 @@ reads the mark. The mark carries no staleness check of its own. Replacing the
 render cache clears it, because a new document at the same known revision would
 otherwise keep the old frame.
 
+## Pipelines a driver refuses
+
+A driver can refuse a pipeline that every other one takes, and iced only logs
+such an error in a release build: the sheet would be drawn with pieces
+missing, and nothing said. So every pipeline of the mount is built under a
+wgpu error scope (`signex_gfx::pipeline::checked`), and the result goes to
+one `gpu_check::PipelineCheck`:
+
+- **Before the first sheet.** `gpu_check::preflight`, an invisible 1 px
+  shader, builds the content, drag and glyph pipelines, with antialiasing and
+  without, and drops them. It reports built or refused.
+- **Later.** When iced builds them for a mount (a new canvas, the preference
+  turned on, a state dropped while idle and built again), the mount's
+  primitives report a refusal too. A refused state draws nothing, so the frame
+  keeps the rest of the window.
+
+The check hands its verdict to the app through a channel, at most once each:
+built, then refused. A refusal stands for the rest of the run, and the sheet
+goes back to the CPU canvas. The board's GPU Render builds its pipelines the
+same way but reports to no check: a refusal is logged, and the board draws
+nothing on the GPU.
+
 ## Tests
 
 `gpu_mount_tests.rs` renders the real stack headlessly through iced's wgpu
@@ -172,6 +194,8 @@ renderer (never the software renderer, vello_cpu, which cannot run shader
 primitives) and pins coverage, CPU parity, z-order, HiDPI and padding;
 `gpu_mount_tests/glyphs.rs` the rotated text, against the mount without the
 glyph shader; `gpu_mount_tests/fills.rs` the antialiasing, against the CPU
-canvas; `gpu_mount_tests/fills/shared_target.rs` the shared target.
+canvas; `gpu_mount_tests/fills/shared_target.rs` the shared target;
+`gpu_mount_tests/check.rs` the pipeline check, with refusals forced by
+`signex_gfx::pipeline::checked::test_hooks::failing`.
 `gpu_mount_drag_tests.rs` drives the overlay's `update` and reads the programs'
 primitives with no GPU.
