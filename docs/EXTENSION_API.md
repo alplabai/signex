@@ -566,7 +566,7 @@ a document that changes passes its revision.
 ## One request path
 
 Every surface runs a catalog command through one function,
-`Signex::run_command_request(surface, request)` in
+`Signex::run_command_request(surface, subject, request)` in
 `crates/signex-app/src/app/command/request/` (also exported from
 `signex_app::headless`). The application's surfaces and its tests call it. No
 extension hook receives a `&mut Signex`, so an extension cannot, and it is
@@ -579,10 +579,14 @@ from `update`, which takes the same path a menu click does; `Message`,
 - **`CommandRequest`**: the command id, its `CommandArgs` and an optional
   `if_revision`.
 - **`RequestSurface`**: `Gui { window }` (menu rows, keys, the palette and
-  context-menu rows, through `dispatch_command`), `Headless` (`signex-cli`,
-  through `dispatch_command_headless`) or `Agent` (the agent socket, once a
-  request has passed the channel's token, allowlist and document checks; only
-  the agent channel can make this one).
+  context-menu rows, through `dispatch_command`; only `signex-app` makes
+  one, and a test outside it uses `RequestSurface::window_for_tests` under the
+  `__internal_tests` feature), `Headless` (`signex-cli`, through
+  `dispatch_command_headless`) or `Agent` (the agent socket, once a request
+  has passed the channel's token, allowlist and document checks; only the
+  agent channel can make this one).
+- **`Subject`** (`signex_commands::admission`): who the request comes from,
+  stamped by the surface's adapter.
 - **`RequestOutcome`**: `Answered(data)`, `Ran`, `Refused { reason, cause }`,
   `Failed(reason)`, or `Waiting { ticket }` for a command that waits for its
   own file reads and answers later. `RefusalCause` says why nothing ran:
@@ -595,14 +599,18 @@ admission, the revision check and one reading of the outcome.
 `headless::outcome_verdict` is that reading as the `status`, `reason` and
 `data` of a reply line.
 
-**Admission's subject step** (ADR-0008 D3, D6, D7; #3720). The surface stamps
-the request's subject: `Gui` is the person, `Headless` and `Agent` are agents
-acting for that person; nothing in the request picks it. Before the revision
-check, a request is refused with `RefusalCause::Denied(rule)` and the rule id
-in its reason when the core holds no ceiling (`no-ceiling`), the acting user
-is not a member (`not-a-member`) or has no project read (`no-project-read`).
-The desktop, the CLI and the tests boot with `unrestricted()`, so none of
-these refuses there.
+**Admission's subject step** (ADR-0008 D3, D6, D7; #3720). The surface's
+adapter stamps the request's subject and passes it in: the window stamps the
+app's one person (`Signex::window_subject`), the agent socket and a headless
+run an agent acting for that person (`Signex::agent_subject`); nothing in the
+request picks it. Before the revision check, a request is refused with
+`RefusalCause::Denied(rule)` and the rule id in its reason when the core
+holds no ceiling (`no-ceiling`), the acting user is not a member
+(`not-a-member`) or has no project read (`no-project-read`), or the subject
+does not match its surface (`default-deny`: `Person` only through `Gui`, and
+`Gui` only for `Person`). The desktop, the CLI and the tests boot with
+`unrestricted()`, so none of these refuses there. The rule ids are listed in
+`docs/AGENT_SOCKET.md`, "Admission".
 
 **`if_revision`.** A request with `if_revision = N` runs only while the
 document its `document` operand names is still at revision `N`, the revision

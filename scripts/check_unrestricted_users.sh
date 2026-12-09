@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
 #
 # Unrestricted guard (ADR-0008 D4, D6; #3720). `unrestricted()` hands the
-# desktop, the CLI and the test boot the full ceiling with the default id, so
-# only the configurator files listed in scripts/unrestricted-users.txt may
-# name it; the default id (`ActorId::default_local`) enters only through it,
-# so only signex-io's definition and the file that defines `unrestricted()`
-# may name that. Production code under crates/ only.
+# desktop, the CLI and the test boot the full ceiling with the default id, and
+# the default id enters only through it. So, in production code under crates/:
+#
+#   unrestricted   named only in a configurator file listed in
+#                  scripts/unrestricted-users.txt, in its defining file
+#                  (admission/ceiling.rs) and on the `pub use ceiling::{..}`
+#                  line of admission/mod.rs;
+#   default_local  named only in admission/ceiling.rs and on its own `fn`
+#                  line in signex-io's scope.rs;
+#   Default        no `impl Default for ActorId` anywhere, and no derived
+#                  `Default` on `struct ActorId`, since either would mint the
+#                  default id outside `unrestricted()`.
 #
 # Left out: test files (`tests.rs`, `tests_*.rs`, `*_tests.rs`, anything under
-# a `tests/` or `*_tests/` folder) and the admission vocabulary's own folder
-# for `unrestricted` (its definition and re-export).
+# a `tests/` or `*_tests/` folder).
 #
 # Blind spots: a line-based read of whole words, so a renamed import
 # (`use ..::unrestricted as u`) is caught at the import but not at its calls;
-# `//` inside a string ends the code early; a `#[cfg(test)]` block in a
-# production file counts as production (it fails safe).
+# `//` inside a string ends the code early; an `impl Default` split over lines
+# before `for ActorId`, or a derive list split over lines, is not seen; a
+# `#[cfg(test)]` block in a production file counts as production (it fails
+# safe).
 #
 # Usage: scripts/check_unrestricted_users.sh   (UNRESTRICTED_ROOT overrides
 # the tree, for scripts/test_check_unrestricted_users.sh)
@@ -22,9 +30,10 @@ set -euo pipefail
 
 ROOT="${UNRESTRICTED_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 LIST="scripts/unrestricted-users.txt"
-VOCABULARY="crates/signex-commands/src/admission/"
 CEILING="crates/signex-commands/src/admission/ceiling.rs"
+REEXPORT="crates/signex-commands/src/admission/mod.rs"
 ACTOR="crates/signex-io/src/scope.rs"
+TESTS='(^|/|_)tests(/|\.rs$)|/tests_[a-z0-9_]+\.rs$'
 
 cd "$ROOT"
 if [[ ! -d crates || ! -f "$LIST" ]]; then
@@ -32,29 +41,32 @@ if [[ ! -d crates || ! -f "$LIST" ]]; then
   exit 2
 fi
 
-# hits <word>: `path:line:code` of each production line naming <word>.
+# hits <ERE>: `path:line:code` of each production line whose code, comments
+# stripped, matches <ERE>.
 hits() {
-  local word="$1" found status=0
-  found="$(grep -rnE --include='*.rs' "(^|[^A-Za-z0-9_])$word([^A-Za-z0-9_]|$)" crates)" || status=$?
+  local pattern="$1" found status=0
+  found="$(grep -rnE --include='*.rs' "$pattern" crates)" || status=$?
   if (( status > 1 )); then
     echo "Unrestricted guard: FAIL — grep could not scan crates/." >&2
     return 2
   fi
-  printf '%s\n' "$found" | awk -F: -v word="$word" '
-    NF < 3 { next }
-    $1 ~ /(^|\/|_)tests(\/|\.rs$)/ || $1 ~ /\/tests_[a-z0-9_]+\.rs$/ { next }
+  printf '%s\n' "$found" | awk -F: -v pattern="$pattern" -v tests="$TESTS" '
+    NF < 3 || $1 ~ tests { next }
     {
       code = $0
       sub(/^[^:]*:[0-9]+:/, "", code)
       sub(/\/\/.*/, "", code)
-      if (code ~ ("(^|[^A-Za-z0-9_])" word "([^A-Za-z0-9_]|$)")) print
+      if (code ~ pattern) print
     }'
 }
 
-unrestricted="$(hits unrestricted)" || exit 2
-default_id="$(hits default_local)" || exit 2
+word() { printf '(^|[^A-Za-z0-9_])%s([^A-Za-z0-9_]|$)' "$1"; }
 
-outside="$(printf '%s\n' "$unrestricted" | awk -F: -v vocab="$VOCABULARY" -v list="$LIST" '
+unrestricted="$(hits "$(word unrestricted)")" || exit 2
+default_id="$(hits "$(word default_local)")" || exit 2
+default_impl="$(hits 'impl([^A-Za-z0-9_].*)?[^A-Za-z0-9_]Default[[:space:]]+for[[:space:]]+([A-Za-z0-9_]+::)*ActorId([^A-Za-z0-9_]|$)')" || exit 2
+
+outside="$(printf '%s\n' "$unrestricted" | awk -F: -v list="$LIST" -v ceiling="$CEILING" -v reexport="$REEXPORT" '
   BEGIN {
     while ((getline entry < list) > 0) {
       sub(/#.*/, "", entry)
@@ -63,22 +75,48 @@ outside="$(printf '%s\n' "$unrestricted" | awk -F: -v vocab="$VOCABULARY" -v lis
     }
   }
   NF < 3 { next }
-  index($1, vocab) == 1 || ($1 in ok) { next }
-  { print }')"
+  $1 == ceiling || ($1 in ok) { next }
+  {
+    code = $0
+    sub(/^[^:]*:[0-9]+:/, "", code)
+    if ($1 == reexport && code ~ /^[[:space:]]*pub use ceiling::\{[^}]*\};[[:space:]]*$/) next
+    print
+  }')"
 stray="$(printf '%s\n' "$default_id" | awk -F: -v ceiling="$CEILING" -v actor="$ACTOR" '
-  NF < 3 { next }
-  $1 == ceiling || $1 == actor { next }
-  { print }')"
+  NF < 3 || $1 == ceiling { next }
+  {
+    code = $0
+    sub(/^[^:]*:[0-9]+:/, "", code)
+    if ($1 == actor && code ~ /fn[[:space:]]+default_local[[:space:]]*\(/) next
+    print
+  }')"
 
-if [[ -n "$outside" || -n "$stray" ]]; then
+# A derived `Default` on `struct ActorId`: the attribute lines right above it.
+derived=""
+while IFS= read -r file; do
+  [[ -z "$file" || "$file" =~ $TESTS ]] && continue
+  derived+="$(awk -v file="$file" '
+    { code = $0; sub(/\/\/.*/, "", code) }
+    code ~ /^[[:space:]]*#\[/ { attrs = attrs " " code; next }
+    code ~ /(^|[^A-Za-z0-9_])struct[[:space:]]+ActorId([^A-Za-z0-9_]|$)/ && attrs ~ /derive\([^)]*Default/ {
+      print file ":" FNR ": #[derive(.., Default)] on struct ActorId"
+    }
+    code !~ /^[[:space:]]*$/ { attrs = "" }' "$file")"
+done < <(grep -rlE --include='*.rs' "$(word ActorId)" crates || true)
+
+if [[ -n "$outside" || -n "$stray" || -n "$default_impl" || -n "$derived" ]]; then
   echo "Unrestricted guard: FAIL (ADR-0008 D4, D6):"
   if [[ -n "$outside" ]]; then
-    echo "  unrestricted() named outside the files in $LIST:"
+    echo "  unrestricted() named outside $CEILING and the files in $LIST:"
     printf '%s\n' "$outside" | awk '{ print "    " $0 }'
   fi
   if [[ -n "$stray" ]]; then
-    echo "  the default id named outside $ACTOR and $CEILING:"
+    echo "  the default id named outside $CEILING and its definition in $ACTOR:"
     printf '%s\n' "$stray" | awk '{ print "    " $0 }'
+  fi
+  if [[ -n "$default_impl$derived" ]]; then
+    echo "  a Default for ActorId, which mints the default id:"
+    printf '%s\n' "$default_impl" "$derived" | awk 'NF { print "    " $0 }'
   fi
   echo "  Only a configurator passes unrestricted(); the default id comes from it."
   exit 1

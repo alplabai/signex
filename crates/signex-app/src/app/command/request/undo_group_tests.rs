@@ -25,7 +25,7 @@ fn request(name: &str) -> CommandRequest {
 /// ungrouped, and that rule is pinned on its own below.
 fn run_read_as_headless(app: &mut Signex, name: &str) -> RequestOutcome {
     let watch = app.watch_run();
-    let (outcome, _task) = app.run_command_request(GUI, request(name));
+    let (outcome, _task) = app.run_command_request(GUI, app.window_subject(), request(name));
     app.with_landed_group(outcome, watch, RequestSurface::Headless)
 }
 
@@ -82,7 +82,8 @@ fn a_per_sheet_undo_and_redo_still_step_a_headless_runs_edit() {
 fn the_window_surface_leaves_a_plain_step_ungrouped() {
     let mut app = app_at_work();
     select_the_wire(&mut app);
-    let (outcome, _task) = app.run_command_request(GUI, request("delete_selection"));
+    let (outcome, _task) =
+        app.run_command_request(GUI, app.window_subject(), request("delete_selection"));
     assert_eq!(outcome, RequestOutcome::ran());
     let engine = &app.document_state.engines[&path("b.snxsch")];
     assert_eq!(engine.next_undo_group(), None);
@@ -100,7 +101,8 @@ fn a_run_that_edits_nothing_reports_no_group() {
 fn a_read_only_query_reports_no_group() {
     let mut app = app_with(&[("a.snxsch", 100)]);
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, _task) = app.run_command_request(agent, request("list_documents"));
+    let (outcome, _task) =
+        app.run_command_request(agent, app.agent_subject(), request("list_documents"));
     assert!(
         matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
@@ -122,7 +124,9 @@ fn color_net_reports_its_group_and_undo_takes_the_colour_back() {
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
 
-    let (outcome, _task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, _task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
 
     let group = outcome.undo_group().expect("a colour lands in a group");
     assert!(painted(&app) > before, "the net is painted");

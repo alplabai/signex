@@ -16,6 +16,7 @@ mod undo_group;
 mod undo_group_tests;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
@@ -60,7 +61,13 @@ impl CommandRequest {
 pub enum RequestSurface {
     /// A menu row, a key, the palette or a context-menu row, from the window
     /// `window` (`None`: the main one), run as `dispatch_command_reporting`
-    /// runs it.
+    /// runs it. The window is the one person transport (ADR-0008 D3), so
+    /// only this crate makes one:
+    ///
+    /// ```compile_fail
+    /// let _ = signex_app::headless::RequestSurface::Gui { window: None };
+    /// ```
+    #[non_exhaustive]
     Gui { window: Option<iced::window::Id> },
     /// A headless run: [`Signex::dispatch_command_headless`].
     Headless,
@@ -80,13 +87,24 @@ impl AgentGatePassed {
     }
 }
 
+impl RequestSurface {
+    /// The window surface, for a test outside this crate that drives the
+    /// window.
+    #[cfg(feature = "__internal_tests")]
+    pub const fn window_for_tests(window: Option<iced::window::Id>) -> Self {
+        Self::Gui { window }
+    }
+}
+
 impl Signex {
-    /// Run `request` as `surface` runs a command and say what it came to.
-    /// The subject step of admission, then the `if_revision` check, come
-    /// first: a request they refuse never reaches a runner.
+    /// Run `request` from `surface` for `subject`, which the surface's
+    /// adapter stamped, and say what it came to. The subject step of
+    /// admission, then the `if_revision` check, come first: a request they
+    /// refuse never reaches a runner.
     pub fn run_command_request(
         &mut self,
         surface: RequestSurface,
+        subject: Subject,
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
         let CommandRequest {
@@ -94,7 +112,7 @@ impl Signex {
             args,
             if_revision,
         } = request;
-        if let Some(refusal) = self.admission_refusal(&command, surface) {
+        if let Some(refusal) = self.admission_refusal(&command, surface, &subject) {
             return (refusal, Task::none());
         }
         if let Some(expected) = if_revision

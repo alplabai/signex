@@ -328,11 +328,11 @@ impl Signex {
             .then(crate::app::window_geometry::load)
             .flatten();
         // The desktop, the CLI and the test boot hold the unrestricted ceiling
-        // from construction, so their person is never denied (ADR-0008 D6).
-        // No policy or timer adapter takes the service handle yet.
-        let (membership, person) = signex_commands::admission::unrestricted();
-        let (admission, _service) =
-            crate::app::core::ports::admission::Admission::new(membership, person);
+        // from construction, so their person is never denied (ADR-0008 D6);
+        // the person goes to the transports, which stamp it. No policy or
+        // timer adapter takes the service handle yet.
+        let (membership, configured_person) = signex_commands::admission::unrestricted();
+        let (admission, _service) = crate::app::core::ports::admission::Admission::new(membership);
         let mut app = Box::new(Self {
             ui_state: UiState {
                 io: crate::io_ports::IoPorts::default(),
@@ -1039,6 +1039,7 @@ impl Signex {
             ),
             pan_zoom_bench: None,
             extensions: Default::default(),
+            configured_person,
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

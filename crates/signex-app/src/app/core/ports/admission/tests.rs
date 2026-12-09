@@ -22,15 +22,13 @@ fn ceiling(project_read: bool) -> Ceiling {
 
 /// A core whose policy source handed in `membership`.
 fn admitting(membership: Membership) -> Admission {
-    let (_, person) = unrestricted();
-    Admission::new(membership, person).0
+    Admission::new(membership).0
 }
 
 #[test]
 fn the_unrestricted_person_and_their_agents_pass_the_subject_step() {
     let (membership, person) = unrestricted();
-    let (admission, _service) = Admission::new(membership, person.clone());
-    assert_eq!(admission.person(), &person);
+    let admission = admitting(membership);
     assert_eq!(
         admission.subject_refusal(&Subject::person(person.clone())),
         None
@@ -38,17 +36,15 @@ fn the_unrestricted_person_and_their_agents_pass_the_subject_step() {
     assert_eq!(admission.subject_refusal(&Subject::agent(person)), None);
 }
 
-/// D6: no ceiling means deny everything, `Service` included.
+/// D6: no ceiling means deny everything. Whether `Service` passes before
+/// this check (D21: a restarted instance accepts its first snapshot) is
+/// decided with the `Service` rows, so it is not pinned here.
 #[test]
-fn no_ceiling_denies_every_subject() {
+fn no_ceiling_denies_every_member_subject() {
     let (membership, person) = unrestricted();
-    let (mut admission, service) = Admission::new(membership, person.clone());
+    let mut admission = admitting(membership);
     admission.forget_membership();
-    for subject in [
-        Subject::person(person.clone()),
-        Subject::agent(person),
-        Subject::service(&service),
-    ] {
+    for subject in [Subject::person(person.clone()), Subject::agent(person)] {
         assert_eq!(
             admission.subject_refusal(&subject),
             Some(RuleId::NoCeiling),
@@ -101,14 +97,12 @@ fn a_member_without_project_read_is_denied() {
 /// rows; another core's handle does not make this core's service.
 #[test]
 fn the_cores_own_service_gets_no_catalog_command_and_another_cores_is_no_member() {
-    let (membership, person) = unrestricted();
-    let (admission, own) = Admission::new(membership, person);
+    let (admission, own) = Admission::new(unrestricted().0);
     assert_eq!(
         admission.subject_refusal(&Subject::service(&own)),
         Some(RuleId::DefaultDeny)
     );
-    let (membership, person) = unrestricted();
-    let (_other, foreign) = Admission::new(membership, person);
+    let (_other, foreign) = Admission::new(unrestricted().0);
     assert_eq!(
         admission.subject_refusal(&Subject::service(&foreign)),
         Some(RuleId::NotAMember)

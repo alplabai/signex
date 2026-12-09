@@ -1,8 +1,8 @@
 # ADR-0008 — Shared sessions: one authoritative core per project session, a subject on every request
 
-- **Status:** Proposed. It records maintainer decisions of 2026-12-08 and 2026-12-09 (Hakan), marked *decided 2026-12-08* or *decided 2026-12-09*. Items marked *this record's choice* are not maintainer decisions; review settles them. Where the maintainer left a choice to this record, it takes the option that fails closed and says so. Revised on 2026-12-08 and 2026-12-09 after the first, second and third reviews on #3694.
-  - Acceptance needs Caner's ack on the reversal of the earlier collaboration design (see "What this reverses"). That design is kept in a hosting service's private record.
-  - SS-0a (types only, no behaviour change) may land before acceptance. SS-0b and every later slice wait for acceptance.
+- **Status:** Accepted 2026-12-09 (maintainer; merged as #3694). It records maintainer decisions of 2026-12-08 and 2026-12-09 (Hakan), marked *decided 2026-12-08* or *decided 2026-12-09*. Items marked *this record's choice* are not maintainer decisions; review settles them. Where the maintainer left a choice to this record, it takes the option that fails closed and says so. Revised on 2026-12-08 and 2026-12-09 after the first, second and third reviews on #3694.
+  - Caner reviewed the reversal of the earlier collaboration design (see "What this reverses") on #3694; his last review found no blocker. That design is kept in a hosting service's private record.
+  - SS-0a (types only, no behaviour change) landed before acceptance (#3704).
 - **Scope:** how one application core instance (ADR-0006) serves several people and their agents in one open project session. It covers:
   - who a request comes from;
   - what admission decides;

@@ -139,7 +139,9 @@ fn agent_close(app: &mut Signex, sheet: &Path) -> RequestOutcome {
     let operand = format!("document={}", sheet.display());
     let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
     settle(app, task);
     outcome
 }

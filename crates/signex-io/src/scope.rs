@@ -57,7 +57,10 @@ pub enum OriginClass {
     /// An extension, by its id.
     Extension { id: ExtensionId },
     /// The core's own policy and timer adapters, presenting the handle the
-    /// core issued (ADR-0008 D3). Not a member; no acting user.
+    /// core issued (ADR-0008 D3). Not a member; no acting user. This value
+    /// carries no authority: only `ServiceCheck::accepts` in
+    /// `signex_commands::admission` decides that a call is the core's
+    /// service.
     Service,
 }
 

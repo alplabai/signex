@@ -97,7 +97,9 @@ fn agent_list_with(
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
     TaskDriver::new()
         .settle(app, task)
         .expect("the tasks settle");

@@ -1,13 +1,37 @@
-//! ADR-0008 D6 (SS-0b part 1, #3720): on the agent socket too, a core with no
-//! ceiling refuses a request with `no-ceiling` and nothing runs; the fixture,
-//! booted with `unrestricted()`, runs the same request.
+//! ADR-0008 D3, D6, D9 (SS-0b part 1, #3720) on the agent socket: a core with
+//! no ceiling refuses a request with `no-ceiling` and nothing runs, owed work
+//! meets the subject step again when it lands, and nothing in a request makes
+//! it the person.
 
 use serde_json::{Value, json};
 
-use super::{app_at_work, call, path, revision};
+use super::{
+    AgentCall, AgentMsg, AgentReply, Input, app_at_work, app_in, call, call_pending, path,
+    revision, settle_pending,
+};
+use crate::app::agent::ApprovalAnswer;
+use crate::app::{Message, Signex};
 
 fn color_b() -> Value {
     json!({"document": path("b.snxsch").display().to_string(), "at": [5, 0], "color": "#336699"})
+}
+
+fn refused_with_no_ceiling(reply: &Value) {
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("no-ceiling"), "{reason}");
+}
+
+/// Send `text` from process 4242; the reply waits in the receiver.
+fn send(app: &mut Signex, text: String) -> iced::futures::channel::oneshot::Receiver<String> {
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(4242),
+        input: Input::Line(text),
+        reply,
+    };
+    let _task = app.update(Message::Agent(AgentMsg::Request(call)));
+    answer
 }
 
 #[test]
@@ -16,9 +40,7 @@ fn an_agent_request_to_a_core_with_no_ceiling_is_refused_with_no_ceiling() {
     app.document_state.admission.forget_membership();
     let before = revision(&app, "b.snxsch");
     let refused = call(&mut app, "color_net", color_b());
-    assert_eq!(refused["status"], "refused", "{refused}");
-    let reason = refused["reason"].as_str().unwrap_or_default();
-    assert!(reason.contains("no-ceiling"), "{reason}");
+    refused_with_no_ceiling(&refused);
     assert_eq!(refused["changed"], json!([]), "nothing ran");
     assert_eq!(revision(&app, "b.snxsch"), before);
 }
@@ -28,4 +50,84 @@ fn the_same_request_runs_on_a_core_booted_with_the_unrestricted_ceiling() {
     let mut app = app_at_work();
     let ran = call(&mut app, "color_net", color_b());
     assert_eq!(ran["status"], "ran", "{ran}");
+}
+
+/// D3: the socket stamps an agent acting for the configurator's person,
+/// whatever the client calls itself and whatever mode it claims. The
+/// request parks for the person's answer (Manual), so its stamp is kept.
+#[test]
+fn request_content_never_makes_a_socket_request_the_person() {
+    let mut app = app_at_work();
+    app.agent.permission.project_modes.clear();
+    let token = app.agent.token().expect("a token").as_str().to_string();
+    for client in ["person", "window", "signex"] {
+        let text = json!({
+            "token": token, "id": "color_net", "args": color_b(),
+            "client": client, "mode": "full-auto",
+        })
+        .to_string();
+        let _answer = send(&mut app, text);
+    }
+    assert_eq!(app.agent.waiting.len(), 3, "each request waits");
+    for waiting in app.agent.waiting.values() {
+        assert_eq!(waiting.subject, app.agent_subject());
+    }
+}
+
+/// D9: an edit that waits for its reads meets the subject step again when
+/// they land; the core lost its ceiling meanwhile, so it is refused and
+/// changes nothing.
+#[test]
+fn an_edit_waiting_for_its_reads_is_refused_with_no_ceiling_when_they_land() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    let b = dir.path().join("b.snxsch");
+    let started = app.document_state.engines[&b].revision();
+    // The link check of a sheet symbol's file is read off the UI thread.
+    let edits = json!([{"id": "place_sheet_symbol", "args": {
+        "start": "100,100", "end": "120,120", "name": "Child", "file": "child.snxsch"
+    }}]);
+    let args = json!({
+        "document": b.display().to_string(),
+        "expect_revision": started,
+        "edits": edits,
+    });
+    let pending = call_pending(&mut app, "apply_edits", args);
+    assert_eq!(app.agent.waiting.len(), 1, "it waits for its reads");
+
+    app.document_state.admission.forget_membership();
+    let reply = settle_pending(&mut app, pending);
+
+    refused_with_no_ceiling(&reply);
+    assert_eq!(app.document_state.engines[&b].revision(), started);
+}
+
+/// D9: a request the person allowed meets the subject step again before it
+/// runs; with no ceiling by then it is refused.
+#[test]
+fn an_allowed_request_is_refused_with_no_ceiling_when_the_ceiling_went_meanwhile() {
+    let mut app = app_at_work();
+    app.agent.permission.project_modes.clear();
+    let token = app.agent.token().expect("a token").as_str().to_string();
+    let text = json!({"token": token, "id": "color_net", "args": color_b()}).to_string();
+    let mut answer = send(&mut app, text);
+    let ticket = *app
+        .agent
+        .permission
+        .pending
+        .keys()
+        .next()
+        .expect("it waits for the person");
+    let before = revision(&app, "b.snxsch");
+
+    app.document_state.admission.forget_membership();
+    let _task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
+        ticket,
+        answer: ApprovalAnswer::Allow,
+    }));
+
+    let reply = answer.try_recv().expect("sent").expect("answered");
+    let reply: Value = serde_json::from_str(&reply).expect("JSON");
+    refused_with_no_ceiling(&reply);
+    assert_eq!(revision(&app, "b.snxsch"), before);
 }
