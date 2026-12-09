@@ -90,10 +90,20 @@ iced's pass. The board's GPU Render never asks for the layer.
   twice. With samples all of that is right, and as on the CPU.
 - **Lines, circles and arcs** have a soft edge of their own, always, whatever
   the preference. Several samples would soften it again, so their shaders
-  (`MULTISAMPLED`) then take or leave a pixel as a whole, by its centre.
+  (`MULTISAMPLED`) then take or leave a pixel as a whole, by its centre. A
+  slanted line still flips some edge pixels against the preference off: 15
+  across 63 views, and 2 views fail the zoom criterion (#3713).
 - **Thin rectilinear outlines** (under 4 px, a symbol's body) would blur over
   two pixels. The polygon shader puts them on whole pixels, as the CPU canvas
-  does (`RENDERING_RULES.md`, "Stroke law", item 4).
+  does (`RENDERING_RULES.md`, "Stroke law", item 4). Like the CPU canvas it
+  decides once per ring, from the ring's box as it lies on screen, so a ring
+  with a step under a pixel still snaps whole (#3714). On a view turned by
+  anything but a quarter turn nothing snaps, as on the CPU canvas, where
+  such a ring is no longer rectilinear on screen.
+  A ring that would snap to under a pixel across differs: the CPU canvas
+  keeps its corners and still rounds its width to whole pixels, the shader
+  keeps both its corners and its width (0.8 px stays 0.8 px, where the CPU
+  canvas draws 1 px).
 - **Atlas text** is drawn on the frame, above the layer, single-sample as iced
   draws its own. It is the last bucket of a content scene.
 - **Paint order.** iced merges the content, glyph and drag shaders into one of
@@ -145,6 +155,12 @@ windows; while nothing redraws, nothing changes.
 antialiasing, still through `render` for the paint order, and it is not tried
 again for 600 frames. The error ends in our own error scope, not in iced.
 
+**Desktop only.** Sharing and the no-memory fallback both read an error
+scope's result at once. On wasm32 (WebGPU) that result is still pending in the
+browser, so there every layer gets a target of its own (`is_same_device` is
+never sure) and a failed allocation is taken as made. No GPU mount runs on
+wasm32 today; one that does must handle the pending case first (#3714).
+
 ## The move-drag
 
 The drag is split the way the CPU preview splits it (`drag_layers`, #1335). The
@@ -165,6 +181,30 @@ reads the mark. The mark carries no staleness check of its own. Replacing the
 render cache clears it, because a new document at the same known revision would
 otherwise keep the old frame.
 
+## Pipelines a driver refuses
+
+A driver can refuse a pipeline that every other one takes, and iced only logs
+such an error in a release build: the sheet would be drawn with pieces
+missing, and nothing said. So every pipeline of the mount is built under a
+wgpu error scope (`signex_gfx::pipeline::checked`), and the result goes to
+one `gpu_check::PipelineCheck`:
+
+- **Before the first sheet.** `gpu_check::preflight`, an invisible 1 px
+  shader, builds the content, drag and glyph pipelines, with antialiasing and
+  without, and drops them. It reports built or refused.
+- **Later.** When iced builds them for a mount (a new canvas, the preference
+  turned on, a state dropped while idle and built again), the mount's
+  primitives report a refusal too. A refused state draws nothing, so the frame
+  keeps the rest of the window.
+
+The check hands its verdict to the app through a channel, at most once each:
+built, then refused (`WindowMsg::PipelinesChecked`). A refusal stands for the
+rest of the run. What the app does with it is in `docs/HARDWARE_ACCELERATION.md`,
+"Pipelines the card refuses": sheets wait for the preflight, and a refusal
+sends sheets and boards to the CPU canvas. The board's GPU Render builds its
+pipelines the same way and tells the same check. The 3D board view builds its
+own and is not checked: a refusal there is only logged.
+
 ## Tests
 
 `gpu_mount_tests.rs` renders the real stack headlessly through iced's wgpu
@@ -172,6 +212,8 @@ renderer (never the software renderer, vello_cpu, which cannot run shader
 primitives) and pins coverage, CPU parity, z-order, HiDPI and padding;
 `gpu_mount_tests/glyphs.rs` the rotated text, against the mount without the
 glyph shader; `gpu_mount_tests/fills.rs` the antialiasing, against the CPU
-canvas; `gpu_mount_tests/fills/shared_target.rs` the shared target.
+canvas; `gpu_mount_tests/fills/shared_target.rs` the shared target;
+`gpu_mount_tests/check.rs` the pipeline check, with refusals forced by
+`signex_gfx::pipeline::checked::test_hooks::failing`.
 `gpu_mount_drag_tests.rs` drives the overlay's `update` and reads the programs'
 primitives with no GPU.

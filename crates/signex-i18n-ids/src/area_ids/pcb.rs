@@ -107,6 +107,7 @@ define_ids! {
     PCB_ORIGIN_NO_POINTER = "pcb-origin-no-pointer";
     PCB_3D_TITLE = "pcb-3d-title";
     PCB_3D_HINT = "pcb-3d-hint";
+    PCB_3D_NEEDS_GRAPHICS_CARD = "pcb-3d-needs-graphics-card";
     PCB_3D_FLAT = "pcb-3d-flat";
     PCB_3D_SOLID = "pcb-3d-solid";
     PCB_3D_FIT = "pcb-3d-fit";

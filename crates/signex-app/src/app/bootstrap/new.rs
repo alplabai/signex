@@ -422,6 +422,9 @@ impl Signex {
                 preferences_draft_grid_style: crate::fonts::read_grid_style_pref_from(prefs),
                 pcb_gpu_render,
                 preferences_draft_pcb_gpu_render: pcb_gpu_render,
+                schematic_gpu: crate::schematic_gpu::SchematicGpu::new(
+                    crate::fonts::read_hardware_acceleration_pref_from(prefs),
+                ),
                 antialiasing,
                 preferences_draft_antialiasing: antialiasing,
                 ui_scale,

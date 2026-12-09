@@ -61,6 +61,45 @@ fn several_samples_leave_a_rectangle_outline_on_whole_pixels() {
     }
 }
 
+/// The ring is 40 by 20 pixels with a step under a pixel at its bottom-left
+/// corner, and its outline is 0.8 pixels wide. The CPU canvas (`snap_outline`)
+/// snaps the whole ring, so every edge lies on one whole pixel row; the left
+/// edge on column 8, the bottom edge on row 28 (#3714). Snapping each corner
+/// on its own left the corners at the step where they were, which slanted
+/// the left and bottom edges across two pixels.
+#[test]
+fn several_samples_snap_a_ring_with_a_step_under_a_pixel_as_one() {
+    let smooth = Pixels::of(GoldenScene::OutlineMsaa);
+    let (black, white) = ([0, 0, 0], [255, 255, 255]);
+    for y in [12, 18, 24] {
+        assert_near(smooth.at(7, y), black, "left of the left edge");
+        assert_near(smooth.at(8, y), white, "the left edge");
+        assert_near(smooth.at(9, y), black, "right of the left edge");
+    }
+    for x in [12, 28, 44] {
+        assert_near(smooth.at(x, 27), black, "above the bottom edge");
+        assert_near(smooth.at(x, 28), white, "the bottom edge");
+        assert_near(smooth.at(x, 29), black, "below the bottom edge");
+    }
+}
+
+/// On a view turned a quarter turn, the flat ring runs down the screen at
+/// x = 55.6, rows 8.4 to 28.4, and its outline is 0.8 pixels wide. The CPU
+/// canvas decides on the ring as it is on screen: 20 pixels high, so it snaps
+/// to column 55. The snap measured the exact extent along the world axes and
+/// the snapped one along the screen axes, so it took the ring for one that
+/// collapses and left it soft over two columns (#3714 review).
+#[test]
+fn several_samples_snap_a_ring_on_a_view_turned_a_quarter_turn() {
+    let smooth = Pixels::of(GoldenScene::OutlineMsaaTurned);
+    let (black, white) = ([0, 0, 0], [255, 255, 255]);
+    for y in [12, 18, 24] {
+        assert_near(smooth.at(54, y), black, "left of the outline");
+        assert_near(smooth.at(55, y), white, "the outline");
+        assert_near(smooth.at(56, y), black, "right of the outline");
+    }
+}
+
 #[test]
 fn the_shaders_parse_and_validate() {
     use crate::shader::{ARC_WGSL, CIRCLE_WGSL, LINE_WGSL, POLYGON_WGSL};

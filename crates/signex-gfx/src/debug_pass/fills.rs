@@ -1,4 +1,5 @@
-//! The filled shapes of the pixel goldens (#199), in mm at 12 px/mm.
+//! The filled shapes of the pixel goldens (#199), in mm at 12 px/mm, and the
+//! outline scene's ring at 4 px/mm.
 
 use crate::primitive::polygon::GpuPolygon;
 
@@ -37,4 +38,37 @@ pub(super) fn filled_shapes() -> Vec<GpuPolygon> {
             )
         },
     ]
+}
+
+/// The scene of [`super::GoldenScene::OutlineMsaa`]: a rectangle with a
+/// step under a pixel at one corner, outlined 0.2 mm wide with no fill. The
+/// ring is (0,0), (10,0), (10,5), (0.08,5), (0.08,4.9), (0,4.9) mm, moved
+/// 2.1 mm in from the edges of the target, so that no edge is on a pixel
+/// boundary and the snap has no tie to break.
+pub(super) fn stepped_outline() -> Vec<GpuPolygon> {
+    outline(&[
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 5.0],
+        [0.08, 5.0],
+        [0.08, 4.9],
+        [0.0, 4.9],
+    ])
+}
+
+/// The scene of [`super::GoldenScene::OutlineMsaaTurned`]: the ring (0,0),
+/// (5,0), (0,0) mm, a 5 mm outline with no height, moved 2.1 mm in like
+/// [`stepped_outline`].
+pub(super) fn flat_outline() -> Vec<GpuPolygon> {
+    outline(&[[0.0, 0.0], [5.0, 0.0], [0.0, 0.0]])
+}
+
+/// A white outline 0.2 mm wide with no fill.
+fn outline(ring: &[[f32; 2]]) -> Vec<GpuPolygon> {
+    vec![GpuPolygon {
+        vertices: ring.iter().map(|[x, y]| [x + 2.1, y + 2.1]).collect(),
+        stroke_color: Some(WHITE),
+        stroke_width: 0.2,
+        ..GpuPolygon::default()
+    }]
 }

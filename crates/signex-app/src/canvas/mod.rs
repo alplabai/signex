@@ -746,6 +746,9 @@ pub struct CanvasViewPrefs<'a> {
     /// The antialiasing preference, for the shaders of a GPU-mounted sheet
     /// (#3590, #199); iced's own layers take it at startup.
     pub antialiasing: bool,
+    /// Where the shaders of a GPU-mounted sheet say that the device refused
+    /// their pipelines (#199); `None`: only logged.
+    pub pipeline_check: Option<&'a crate::gpu_check::PipelineCheck>,
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.
     pub image_cache: Option<&'a crate::app::images::ImageCache>,
@@ -1262,6 +1265,7 @@ mod tests {
             rich_notes: None,
             device_px_per_logical_px: 1.0,
             antialiasing: false,
+            pipeline_check: None,
             image_cache: None,
             timing: None,
         }

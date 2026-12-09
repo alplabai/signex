@@ -3,7 +3,7 @@
 //! [`GOLDEN_SIZE_PX`] square target; text shapes with only the faces the
 //! caller supplies, never system fonts.
 
-use super::fills::filled_shapes;
+use super::fills::{filled_shapes, flat_outline, stepped_outline};
 use super::glyph::{letter_outline, letters_frame, stage_rotated_letters};
 use super::*;
 use crate::pipeline::glyph::GlyphPipeline;
@@ -28,6 +28,12 @@ pub enum GoldenScene {
     Fills,
     /// The same, antialiased.
     FillsMsaa,
+    /// A thin outline with a step under a pixel, antialiased, at 4 px/mm. No
+    /// reference image: tests read its pixels.
+    OutlineMsaa,
+    /// A flat outline, all on one line, antialiased, at 4 px/mm on a view
+    /// turned a quarter turn. No reference image: tests read its pixels.
+    OutlineMsaaTurned,
 }
 
 /// One readback: tightly packed RGBA8 rows plus the adapter that drew them.
@@ -74,23 +80,29 @@ pub async fn render_golden_scene(
 
     let format = wgpu::TextureFormat::Bgra8Unorm;
     let size = GOLDEN_SIZE_PX;
-    let scale = if scene == GoldenScene::Grid {
-        32.0
-    } else {
-        12.0
+    let scale = match scene {
+        GoldenScene::Grid => 32.0,
+        GoldenScene::OutlineMsaa | GoldenScene::OutlineMsaaTurned => 4.0,
+        _ => 12.0,
     };
-    let camera = CameraUniform::ortho([size as f32; 2], [0.0, 0.0], scale);
+    let is_msaa = matches!(
+        scene,
+        GoldenScene::FillsMsaa | GoldenScene::OutlineMsaa | GoldenScene::OutlineMsaaTurned
+    );
+    let camera = if scene == GoldenScene::OutlineMsaaTurned {
+        // World x runs down the screen, world y to the left from x = 64.
+        let quarter = crate::view_rotation::ViewRotation::from_degrees(90.0);
+        CameraUniform::ortho_turned([size as f32; 2], [64.0, 0.0], scale, quarter)
+    } else {
+        CameraUniform::ortho([size as f32; 2], [0.0, 0.0], scale)
+    };
     let camera_gpu = CameraGpu::new(&device, camera);
     let layout = camera_gpu.bind_group_layout();
 
     let mut line = LinePipeline::new(&device, format, layout);
     let mut circle = CirclePipeline::new(&device, format, layout);
     let mut arc = ArcPipeline::new(&device, format, layout);
-    let polygon_samples = if scene == GoldenScene::FillsMsaa {
-        MSAA_SAMPLES
-    } else {
-        1
-    };
+    let polygon_samples = if is_msaa { MSAA_SAMPLES } else { 1 };
     let mut polygon = PolygonPipeline::with_samples(&device, format, layout, polygon_samples);
     let mut msaa = MsaaLayer::new(&device, format);
     let grid = GridPipeline::new(&device, format, layout);
@@ -131,6 +143,16 @@ pub async fn render_golden_scene(
         GoldenScene::Grid => {}
         GoldenScene::Fills | GoldenScene::FillsMsaa => {
             polygon.upload(&device, &queue, &filled_shapes());
+            let whole = letters_frame(size, scale, true);
+            msaa.prepare(&device, &queue, whole.bounds, whole.target_px);
+        }
+        GoldenScene::OutlineMsaa | GoldenScene::OutlineMsaaTurned => {
+            let shapes = if scene == GoldenScene::OutlineMsaa {
+                stepped_outline()
+            } else {
+                flat_outline()
+            };
+            polygon.upload(&device, &queue, &shapes);
             let whole = letters_frame(size, scale, true);
             msaa.prepare(&device, &queue, whole.bounds, whole.target_px);
         }
@@ -188,7 +210,9 @@ pub async fn render_golden_scene(
             }
             GoldenScene::Arc => arc.draw(&mut pass, bind_group),
             GoldenScene::Polygon | GoldenScene::Fills => polygon.draw(&mut pass, bind_group),
-            GoldenScene::FillsMsaa => drawn = false,
+            GoldenScene::FillsMsaa | GoldenScene::OutlineMsaa | GoldenScene::OutlineMsaaTurned => {
+                drawn = false
+            }
             GoldenScene::Grid => grid.draw(&mut pass, bind_group),
             GoldenScene::Text => text
                 .draw(&mut pass)
@@ -197,7 +221,7 @@ pub async fn render_golden_scene(
         }
     }
     let clip = [0, 0, size, size];
-    if !drawn && scene == GoldenScene::FillsMsaa {
+    if !drawn && is_msaa {
         msaa.render(&mut encoder, &view, clip, |pass| {
             polygon.draw(pass, camera_gpu.bind_group());
         });

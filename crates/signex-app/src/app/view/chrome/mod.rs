@@ -14,6 +14,8 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
 mod graphite;
+#[cfg(test)]
+mod hardware_acceleration_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -115,6 +117,7 @@ impl Signex {
             draft_font: &ui.preferences_draft_font,
             draft_grid_style: ui.preferences_draft_grid_style,
             draft_pcb_gpu_render: ui.preferences_draft_pcb_gpu_render,
+            schematic_gpu: &ui.schematic_gpu,
             draft_antialiasing: ui.preferences_draft_antialiasing,
             draft_annotate_undo: ui.preferences_draft_annotate_undo,
             draft_move_keeps_wires: ui.preferences_draft_move_keeps_wires,

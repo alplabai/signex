@@ -618,7 +618,9 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::NativeMenuFailed(_)
         | WindowMsg::ControlsLayoutDetected(_)
         | WindowMsg::MainWindowModeRead(_)
-        | WindowMsg::MainWindowMonitorSizeRead(_) => DuringCheckout::Hold,
+        | WindowMsg::MainWindowMonitorSizeRead(_)
+        | WindowMsg::GraphicsReported(_)
+        | WindowMsg::PipelinesChecked(_) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
 }
