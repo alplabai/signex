@@ -3,6 +3,7 @@
 //! Preferences status line and the Messages line all read [`decide`].
 //! See docs/HARDWARE_ACCELERATION.md.
 
+use iced::backend::Api;
 use iced::system::{Graphics, GraphicsDevice};
 use signex_i18n::{I18n, Localized, ids, t};
 
@@ -19,13 +20,17 @@ pub enum SheetDrawing<'a> {
     NoHardware,
     /// CPU: the graphics "card" is a software driver.
     SoftwareDriver(&'a Graphics),
+    /// CPU: the graphics card draws through OpenGL, which the GPU path is not
+    /// made for.
+    OpenGlOnly(&'a Graphics),
     /// GPU.
     OnGpu(&'a Graphics),
 }
 
 /// How sheets draw: on the GPU only when it is offered (`flag`, the build, or
 /// `tester_switch`), the user's `preference` is on, and `report` names
-/// graphics hardware. A virtual or unknown device counts as hardware.
+/// graphics hardware drawing through an API other than OpenGL. A virtual or
+/// unknown device counts as hardware.
 pub fn decide(
     flag: bool,
     tester_switch: bool,
@@ -48,6 +53,8 @@ pub fn decide(
     }
     match report.device {
         GraphicsDevice::Software => SheetDrawing::SoftwareDriver(report),
+        // On Windows iced takes OpenGL when DirectX 12 offers no card.
+        _ if report.api == Some(Api::OpenGL) => SheetDrawing::OpenGlOnly(report),
         GraphicsDevice::Discrete
         | GraphicsDevice::Integrated
         | GraphicsDevice::Virtual
@@ -80,6 +87,11 @@ impl SheetDrawing<'_> {
                 ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_SOFTWARE_DRIVER,
                 "adapter" => report.adapter.as_str(),
             )),
+            Self::OpenGlOnly(report) => Some(t!(
+                i18n,
+                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_OPENGL_ONLY,
+                "adapter" => report.adapter.as_str(),
+            )),
             Self::NotOffered | Self::Off | Self::Checking | Self::OnGpu(_) => None,
         }
     }
@@ -95,6 +107,11 @@ impl SheetDrawing<'_> {
             Self::SoftwareDriver(report) => t!(
                 i18n,
                 ids::PREFERENCES_HARDWARE_ACCELERATION_SOFTWARE_DRIVER,
+                "adapter" => report.adapter.as_str(),
+            ),
+            Self::OpenGlOnly(report) => t!(
+                i18n,
+                ids::PREFERENCES_HARDWARE_ACCELERATION_OPENGL_ONLY,
                 "adapter" => report.adapter.as_str(),
             ),
             Self::OnGpu(report) => t!(

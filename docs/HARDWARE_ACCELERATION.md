@@ -20,7 +20,10 @@ the graphics card only when all of these hold:
   once the main window is open);
 - the report names graphics hardware. A software driver (llvmpipe, WARP) does
   not count, nor does the software renderer, which cannot draw the GPU sheet
-  at all. A virtual or unknown device counts.
+  at all. A virtual or unknown device counts;
+- the card draws through DirectX 12, Vulkan, Metal or WebGPU, not OpenGL. On
+  Windows iced takes OpenGL when DirectX 12 offers no card, and the GPU sheet
+  is not made for it.
 
 Everything else is the CPU canvas. When the machine rules the graphics card
 out, Messages says why once per run, with the reason the preference's status
@@ -38,7 +41,8 @@ With GPU Render on (experimental, off by default), a board draws on the
 graphics card once iced has reported a renderer that draws shaders
 (`Signex::pcb_on_gpu`, #3698). The software renderer does not, so boards then
 draw on the CPU canvas, and Messages says so once per run. A software driver
-(llvmpipe, WARP) does draw them, so unlike sheets, boards stay on it.
+(llvmpipe, WARP) does draw them, and so does OpenGL, so unlike sheets, boards
+stay on either.
 
 ## Tester switch
 

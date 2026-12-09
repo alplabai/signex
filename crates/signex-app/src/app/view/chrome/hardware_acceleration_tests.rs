@@ -6,7 +6,7 @@ use iced::system::{Graphics, GraphicsDevice};
 use crate::app::{Message, PreferencesMsg, Signex, WindowMsg};
 use crate::layout_probe::{LaidOutText, find, lay_out_texts};
 use crate::preferences::PrefMsg;
-use crate::schematic_gpu::tests::{fallen_back, report};
+use crate::schematic_gpu::tests::{fallen_back, on_opengl, report};
 
 const LABEL: &str = "Hardware acceleration";
 
@@ -81,6 +81,10 @@ fn the_status_line_names_the_card_or_why_it_is_not_in_use() {
         (
             llvmpipe,
             "Not in use: llvmpipe is a software graphics driver.",
+        ),
+        (
+            on_opengl(GraphicsDevice::Integrated),
+            "Not in use: Intel(R) HD Graphics 4000 supports only OpenGL.",
         ),
     ] {
         let mut app = appearance(true);

@@ -21,10 +21,12 @@ define_ids! {
     PREFERENCES_HARDWARE_ACCELERATION_USING = "preferences-hardware-acceleration-using";
     PREFERENCES_HARDWARE_ACCELERATION_NO_HARDWARE = "preferences-hardware-acceleration-no-hardware";
     PREFERENCES_HARDWARE_ACCELERATION_SOFTWARE_DRIVER = "preferences-hardware-acceleration-software-driver";
+    PREFERENCES_HARDWARE_ACCELERATION_OPENGL_ONLY = "preferences-hardware-acceleration-opengl-only";
     PREFERENCES_HARDWARE_ACCELERATION_OFF = "preferences-hardware-acceleration-off";
     PREFERENCES_HARDWARE_ACCELERATION_CHECKING = "preferences-hardware-acceleration-checking";
     PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_NO_HARDWARE = "preferences-hardware-acceleration-message-no-hardware";
     PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_SOFTWARE_DRIVER = "preferences-hardware-acceleration-message-software-driver";
+    PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_OPENGL_ONLY = "preferences-hardware-acceleration-message-opengl-only";
     PREFERENCES_APPEARANCE_ANTIALIASING = "preferences-appearance-antialiasing";
     PREFERENCES_APPEARANCE_ANTIALIASING_HELP = "preferences-appearance-antialiasing-help";
     PREFERENCES_APPEARANCE_SYMBOL_GRID_SIZE = "preferences-appearance-symbol-grid-size";

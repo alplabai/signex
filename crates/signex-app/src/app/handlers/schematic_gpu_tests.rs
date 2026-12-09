@@ -10,7 +10,7 @@ use crate::app::state::Signex;
 use crate::app::{Message, PreferencesMsg, WindowMsg};
 use crate::diagnostics::{logged_count, said_on_this_thread};
 use crate::preferences::{PrefMsg, PrefNav};
-use crate::schematic_gpu::tests::{fallen_back, report};
+use crate::schematic_gpu::tests::{fallen_back, on_opengl, report};
 
 /// The app booted from `prefs`, launched with the tester switch on or off.
 fn launched(is_switch_on: bool, prefs: Option<&serde_json::Value>) -> Signex {
@@ -107,7 +107,11 @@ fn sheets_stay_on_the_cpu_until_the_report_names_hardware() {
     reported(&mut app, report(GraphicsDevice::Integrated));
     assert!(app.schematic_on_gpu());
 
-    for graphics in [fallen_back(), report(GraphicsDevice::Software)] {
+    for graphics in [
+        fallen_back(),
+        report(GraphicsDevice::Software),
+        on_opengl(GraphicsDevice::Discrete),
+    ] {
         let mut app = launched(true, None);
         reported(&mut app, graphics);
         assert!(!app.schematic_on_gpu(), "the switch goes through the probe");
@@ -132,6 +136,7 @@ fn sheet_pixels(is_switch_on: bool, graphics: Graphics) -> Vec<u8> {
 fn a_sheet_is_mounted_where_the_decision_says() {
     let plain = sheet_pixels(false, report(GraphicsDevice::Discrete));
     assert!(sheet_pixels(true, fallen_back()) == plain);
+    assert!(sheet_pixels(true, on_opengl(GraphicsDevice::Discrete)) == plain);
     // Mounted on the GPU, this renderer leaves the wire out.
     assert!(sheet_pixels(true, report(GraphicsDevice::Discrete)) != plain);
 }
@@ -291,6 +296,8 @@ fn a_board_draws_on_the_gpu_only_once_its_renderer_draws_shaders() {
         (report(GraphicsDevice::Discrete), true),
         // A software driver draws shaders; the software renderer does not.
         (report(GraphicsDevice::Software), true),
+        // Unlike a sheet, a board stays on the GPU on OpenGL.
+        (on_opengl(GraphicsDevice::Integrated), true),
         (fallen_back(), false),
     ] {
         let mut app = launched_with_gpu_render(true);

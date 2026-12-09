@@ -6,6 +6,7 @@ use super::*;
 pub(crate) fn report(device: GraphicsDevice) -> Graphics {
     Graphics {
         backend: "DirectX 12".to_owned(),
+        api: Some(Api::DirectX12),
         adapter: "NVIDIA GeForce RTX 4060".to_owned(),
         device,
         fallback: None,
@@ -16,9 +17,20 @@ pub(crate) fn report(device: GraphicsDevice) -> Graphics {
 pub(crate) fn fallen_back() -> Graphics {
     Graphics {
         backend: "vello-cpu".to_owned(),
+        api: None,
         adapter: "CPU".to_owned(),
         device: GraphicsDevice::Software,
         fallback: Some("no suitable adapter".to_owned()),
+    }
+}
+
+/// `device`, drawing through OpenGL.
+pub(crate) fn on_opengl(device: GraphicsDevice) -> Graphics {
+    Graphics {
+        backend: "OpenGL".to_owned(),
+        api: Some(Api::OpenGL),
+        adapter: "Intel(R) HD Graphics 4000".to_owned(),
+        ..report(device)
     }
 }
 
@@ -29,15 +41,17 @@ const HARDWARE: [GraphicsDevice; 4] = [
     GraphicsDevice::Unknown,
 ];
 
-/// Every report a run can hold: none yet, each device, and a fallback on each.
+/// Every report a run can hold: none yet, each device on DirectX 12 and on
+/// OpenGL, and a fallback on each.
 fn every_report() -> Vec<Option<Graphics>> {
     let devices = || HARDWARE.into_iter().chain([GraphicsDevice::Software]);
-    let failed = devices().map(|device| Graphics {
+    let reports = || devices().map(report).chain(devices().map(on_opengl));
+    let failed = reports().map(|report| Graphics {
         fallback: Some("failed".to_owned()),
-        ..report(device)
+        ..report
     });
     std::iter::once(None)
-        .chain(devices().map(report).chain(failed).map(Some))
+        .chain(reports().chain(failed).map(Some))
         .collect()
 }
 
@@ -48,7 +62,9 @@ fn sheets_draw_on_the_gpu_only_when_every_condition_holds() {
             for preference in [false, true] {
                 for report in every_report() {
                     let is_hardware = report.as_ref().is_some_and(|r| {
-                        r.fallback.is_none() && r.device != GraphicsDevice::Software
+                        r.fallback.is_none()
+                            && r.device != GraphicsDevice::Software
+                            && r.api != Some(Api::OpenGL)
                     });
                     assert_eq!(
                         decide(flag, switch, preference, report.as_ref()).is_on_gpu(),
@@ -90,6 +106,31 @@ fn the_reason_names_what_keeps_sheets_on_the_cpu() {
     }
 }
 
+/// A card that draws through OpenGL keeps sheets on the CPU and is named; a
+/// software driver on OpenGL is still named as a software driver.
+#[test]
+fn an_opengl_card_keeps_sheets_on_the_cpu() {
+    for device in HARDWARE {
+        let gl = on_opengl(device);
+        assert_eq!(
+            decide(true, false, true, Some(&gl)),
+            SheetDrawing::OpenGlOnly(&gl)
+        );
+    }
+    let software = on_opengl(GraphicsDevice::Software);
+    assert_eq!(
+        decide(true, false, true, Some(&software)),
+        SheetDrawing::SoftwareDriver(&software)
+    );
+    for api in [Api::DirectX12, Api::Vulkan, Api::Metal] {
+        let card = Graphics {
+            api: Some(api),
+            ..report(GraphicsDevice::Integrated)
+        };
+        assert!(decide(true, false, true, Some(&card)).is_on_gpu(), "{api}");
+    }
+}
+
 /// A fallback counts even on a device that reads as hardware.
 #[test]
 fn a_fallback_wins_over_a_hardware_device() {
@@ -109,6 +150,7 @@ fn a_fallback_wins_over_a_hardware_device() {
 fn only_a_machine_reason_is_said_in_messages() {
     let i18n = I18n::en_us();
     let hardware = report(GraphicsDevice::Discrete);
+    let gl = on_opengl(GraphicsDevice::Integrated);
     let software = Graphics {
         adapter: "llvmpipe".to_owned(),
         ..report(GraphicsDevice::Software)
@@ -124,6 +166,12 @@ fn only_a_machine_reason_is_said_in_messages() {
         (
             SheetDrawing::SoftwareDriver(&software),
             Some("Hardware acceleration: not in use, llvmpipe is a software graphics driver."),
+        ),
+        (
+            SheetDrawing::OpenGlOnly(&gl),
+            Some(
+                "Hardware acceleration: not in use, Intel(R) HD Graphics 4000 supports only OpenGL.",
+            ),
         ),
         (SheetDrawing::OnGpu(&hardware), None),
     ] {
@@ -143,6 +191,7 @@ fn each_state_has_its_status_line() {
             .map(|line| line.into_string().replace(['\u{2068}', '\u{2069}'], ""))
     };
     let hardware = report(GraphicsDevice::Discrete);
+    let gl = on_opengl(GraphicsDevice::Integrated);
     let software = Graphics {
         adapter: "llvmpipe".to_owned(),
         ..report(GraphicsDevice::Software)
@@ -158,6 +207,10 @@ fn each_state_has_its_status_line() {
         (
             SheetDrawing::SoftwareDriver(&software),
             Some("Not in use: llvmpipe is a software graphics driver."),
+        ),
+        (
+            SheetDrawing::OpenGlOnly(&gl),
+            Some("Not in use: Intel(R) HD Graphics 4000 supports only OpenGL."),
         ),
         (
             SheetDrawing::OnGpu(&hardware),
