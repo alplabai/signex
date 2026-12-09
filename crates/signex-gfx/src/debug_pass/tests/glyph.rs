@@ -411,9 +411,10 @@ fn later_mesh_uploads_keep_every_glyph_drawn() {
     });
 }
 
-/// The textures are 160 MB at 4K.
+/// Only the claim goes: the shared textures stay until no layer has needed
+/// them for 120 frames (`msaa_sharing::the_textures_go_when_no_layer_has_drawn_for_a_while`).
 #[test]
-fn a_frame_with_no_text_gives_the_msaa_textures_back() {
+fn a_frame_with_no_text_releases_its_claim_on_the_msaa_textures() {
     on_gpu(async {
         let mut rig = Rig::new().await;
         for (antialias, revision, holds) in [(true, 1, true), (true, 2, false), (true, 3, true)] {
@@ -432,7 +433,7 @@ fn a_frame_with_no_text_gives_the_msaa_textures_back() {
 }
 
 #[test]
-fn a_widget_with_no_pixels_gives_the_msaa_textures_back() {
+fn a_widget_with_no_pixels_releases_its_claim_on_the_msaa_textures() {
     on_gpu(async {
         let mut rig = Rig::new().await;
         for (width, holds) in [(PX as f32, true), (0.0, false), (PX as f32, true)] {

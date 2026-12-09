@@ -29,6 +29,7 @@ impl UiState {
                     || self.preferences_draft_symbol_grid_size_mm != self.symbol_grid_size_mm
                     || self.preferences_draft_symbol_pin_selection != self.symbol_pin_selection
                     || self.preferences_draft_pcb_gpu_render != self.pcb_gpu_render
+                    || self.schematic_gpu.draft != self.schematic_gpu.saved
                     || self.preferences_draft_antialiasing != self.antialiasing
                     || self.preferences_draft_ui_scale_percent
                         != crate::ui_scale::scale_to_percent(self.ui_scale)
@@ -228,6 +229,12 @@ impl Signex {
                 // read at the next launch.
                 self.ui_state.preferences_draft_antialiasing = enabled;
             }
+            PrefMsg::DraftHardwareAcceleration(enabled) => {
+                // Live preview: sheets draw from the draft. Persisted only on
+                // Save; reverted on Discard.
+                self.ui_state.schematic_gpu.draft = enabled;
+                self.repaint_schematic_canvases();
+            }
             PrefMsg::DraftPcbGpuRender(enabled) => {
                 self.ui_state.preferences_draft_pcb_gpu_render = enabled;
                 // Live preview: push the draft into the widget's effective
@@ -238,6 +245,10 @@ impl Signex {
                     canvas.clear_content_cache();
                     canvas.clear_bg_cache();
                 }
+                // The GPU path waits until its renderer is known (#3698).
+                self.say_pcb_fallback_once();
+                self.recompute_preferences_dirty();
+                return self.probe_graphics();
             }
             // #629 — these three used to write `prefs.json` here, before the
             // user reached the footer. They are drafts like the rest now.

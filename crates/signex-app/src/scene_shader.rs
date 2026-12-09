@@ -282,18 +282,6 @@ impl ScenePipeline {
         }
     }
 
-    /// Make everything but the layer again when the layer can get no textures
-    /// (1 sample), or can again. That is rare, so there is one set of
-    /// pipelines, and the new buffers are filled like those of a new state.
-    fn use_samples(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) {
-        if self.samples == samples {
-            return;
-        }
-        if let Some(msaa) = self.msaa.take() {
-            *self = Self::build(device, queue, msaa.format(), samples, Some(msaa));
-        }
-    }
-
     /// Everything but the texts.
     fn draw_geometry<S: SceneSurface>(&self, render_pass: &mut wgpu::RenderPass<'_>) {
         for &bucket in GPU_SCENE_DRAW_ORDER {
@@ -368,41 +356,8 @@ impl ScenePipeline {
     }
 }
 
-impl shader::Pipeline for ScenePipeline {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        Self::build(device, queue, format, 1, None)
-    }
-
-    /// Only an antialiased primitive has a key ([`ScenePrimitive::antialiased`]).
-    fn new_keyed(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        format: wgpu::TextureFormat,
-        key: u64,
-    ) -> Self {
-        let msaa = (key != 0).then(|| MsaaLayer::new(device, format));
-        let samples = if msaa.is_some() { MSAA_SAMPLES } else { 1 };
-        Self::build(device, queue, format, samples, msaa)
-    }
-
-    fn trim(&mut self) {
-        // CORRECTNESS-CRITICAL, not memory hygiene. iced calls this at the end
-        // of every frame and the trait's own body is a no-op
-        // (`iced_wgpu::primitive::Pipeline::trim`), so omitting this override
-        // is silently legal and silently wrong: `PrepareError::AtlasFull` is
-        // the one error `prepare` can hit below, and it is swallowed there on
-        // the grounds that the next frame retries. Without this call nothing
-        // ever releases atlas pages, so that failure never clears and text
-        // stays gone for the rest of the session (#599 / #609).
-        //
-        // The instance/vertex buffers are intentionally left resident — they
-        // only ever grow to the scene's high-water mark.
-        self.text.trim_atlas();
-        if let Some(msaa) = &mut self.msaa {
-            msaa.end_frame();
-        }
-    }
-}
+mod state;
+pub use state::SceneState;
 
 /// One frame's worth of scene geometry handed to the GPU. Cheap to build each
 /// frame — it is the same instance data the CPU path already produces.
@@ -429,6 +384,8 @@ pub struct ScenePrimitive<S: SceneSurface> {
     pub rotation: ViewRotation,
     /// 0 without antialiasing: see [`Self::antialiased`].
     antialias_key: u64,
+    /// Told if the device refuses its pipelines; see [`Self::checked_by`].
+    check: Option<crate::gpu_check::PipelineCheck>,
     surface: PhantomData<S>,
 }
 
@@ -449,6 +406,7 @@ impl<S: SceneSurface> ScenePrimitive<S> {
             scale_px_per_mm,
             rotation: ViewRotation::IDENTITY,
             antialias_key: 0,
+            check: None,
             surface: PhantomData,
         }
     }
@@ -461,10 +419,19 @@ impl<S: SceneSurface> ScenePrimitive<S> {
         self.antialias_key = key;
         self
     }
+
+    /// Tell `check` if the device refuses the pipelines this is drawn with
+    /// (#199). Without one a refusal is only logged; either way it draws
+    /// nothing.
+    #[must_use]
+    pub fn checked_by(mut self, check: Option<crate::gpu_check::PipelineCheck>) -> Self {
+        self.check = check;
+        self
+    }
 }
 
 impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
-    type Pipeline = ScenePipeline;
+    type Pipeline = SceneState;
 
     fn pipeline_key(&self) -> u64 {
         self.antialias_key
@@ -472,7 +439,7 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
 
     fn prepare(
         &self,
-        pipeline: &mut Self::Pipeline,
+        state: &mut Self::Pipeline,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         bounds: &Rectangle,
@@ -488,23 +455,25 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         let offset_mm = world_origin_mm(self.offset_px, self.scale_px_per_mm);
 
         // First, as it may make the rest of the state over.
-        if let Some(msaa) = &mut pipeline.msaa {
-            let bounds_px = PixelRect {
-                x: bounds.x * dpi,
-                y: bounds.y * dpi,
-                width: vp_px[0],
-                height: vp_px[1],
-            };
-            let target_px = [viewport.physical_width(), viewport.physical_height()];
-            if has_geometry(&self.scene) {
-                msaa.prepare(device, queue, bounds_px, target_px);
-            } else {
-                msaa.prepare_plain(bounds_px, target_px);
-            }
-            if let Some(samples) = msaa.samples() {
-                pipeline.use_samples(device, queue, samples);
-            }
+        let bounds_px = PixelRect {
+            x: bounds.x * dpi,
+            y: bounds.y * dpi,
+            width: vp_px[0],
+            height: vp_px[1],
+        };
+        let target_px = [viewport.physical_width(), viewport.physical_height()];
+        let drawn = has_geometry(&self.scene);
+        if let Ok(pipeline) = &mut state.0
+            && let Some(samples) =
+                pipeline.prepare_layer(device, queue, bounds_px, target_px, drawn)
+            && let Err(reason) = pipeline.use_samples(device, queue, samples)
+        {
+            state.0 = Err(reason);
         }
+        crate::gpu_check::PipelineCheck::tell_refusal(self.check.as_ref(), &state.0);
+        let Ok(pipeline) = &mut state.0 else {
+            return;
+        };
 
         // The camera changes on every pan/zoom frame, so always refresh it.
         //
@@ -610,7 +579,11 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         }
     }
 
-    fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
+    fn draw(&self, state: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
+        // Refused: nothing to draw with.
+        let Ok(pipeline) = &state.0 else {
+            return true;
+        };
         if pipeline.msaa.is_some() {
             // Anything goes to `render`, a lone text too: iced runs that after
             // every `draw` of its layer, so the two would change places.
@@ -635,11 +608,14 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
     /// content scene has none (`build_schematic_scene`).
     fn render(
         &self,
-        pipeline: &Self::Pipeline,
+        state: &Self::Pipeline,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         clip_bounds: &Rectangle<u32>,
     ) {
+        let Ok(pipeline) = &state.0 else {
+            return;
+        };
         let Some(msaa) = &pipeline.msaa else {
             return;
         };
@@ -690,6 +666,8 @@ pub struct SceneShaderProgram<S: SceneSurface> {
     offset_px: [f32; 2],
     scale_px_per_mm: f32,
     rotation: ViewRotation,
+    /// Told if the card refuses the pipelines (#199).
+    check: Option<crate::gpu_check::PipelineCheck>,
     surface: PhantomData<S>,
 }
 
@@ -699,6 +677,13 @@ impl<S: SceneSurface> SceneShaderProgram<S> {
     #[must_use]
     pub fn with_rotation(mut self, rotation: ViewRotation) -> Self {
         self.rotation = rotation;
+        self
+    }
+
+    /// Tell `check` if the card refuses the pipelines it draws with.
+    #[must_use]
+    pub fn checked_by(mut self, check: &crate::gpu_check::PipelineCheck) -> Self {
+        self.check = Some(check.clone());
         self
     }
 
@@ -720,6 +705,7 @@ impl<S: SceneSurface> SceneShaderProgram<S> {
             offset_px,
             scale_px_per_mm,
             rotation: ViewRotation::IDENTITY,
+            check: None,
             surface: PhantomData,
         }
     }
@@ -742,6 +728,7 @@ impl<S: SceneSurface> shader::Program<Message> for SceneShaderProgram<S> {
             scale_px_per_mm: self.scale_px_per_mm,
             rotation: self.rotation,
             antialias_key: 0,
+            check: self.check.clone(),
             surface: PhantomData,
         }
     }
@@ -761,20 +748,33 @@ mod tests {
     ///
     /// Ported from `schematic_shader.rs` by #625, where it guarded the
     /// *unmounted* copy while this — the mounted one — had no guard at all.
-    const SRC: &str = include_str!("scene_shader.rs");
+    /// Where the impls live since iced keeps a `SceneState` (#199). It holds
+    /// no tests, so a match is never this guard's own search string.
+    const SRC: &str = include_str!("scene_shader/state.rs");
 
-    /// The `impl shader::Pipeline for ScenePipeline` block alone.
-    /// The impl's own closing brace is the first `}` at column 0 after
-    /// the opener; every method inside it closes at an indent.
-    fn pipeline_impl_block() -> &'static str {
+    /// The block that `opener` starts, alone. Its closing brace is the
+    /// first `}` at column 0 after the opener; every method inside it
+    /// closes at an indent.
+    fn impl_block(opener: &str) -> &'static str {
         let start = SRC
-            .find("impl shader::Pipeline for ScenePipeline {")
-            .expect("the shader::Pipeline impl moved — update this guard");
+            .find(opener)
+            .expect("the impl moved — update this guard");
         let rest = &SRC[start..];
         let end = rest
             .find("\n}\n")
-            .expect("the shader::Pipeline impl has no column-0 closing brace");
+            .expect("the impl has no column-0 closing brace");
         &rest[..end]
+    }
+
+    /// The `impl shader::Pipeline for SceneState` block alone; it hands
+    /// `trim` to the `ScenePipeline` it holds.
+    fn pipeline_impl_block() -> &'static str {
+        let block = impl_block("impl shader::Pipeline for SceneState {");
+        assert!(
+            block.contains("fn trim(&mut self)") && block.contains("pipeline.trim();"),
+            "SceneState must override shader::Pipeline::trim and pass it on"
+        );
+        impl_block("impl ScenePipeline {")
     }
 
     /// `PrepareError::AtlasFull` is the only thing `upload` can fail

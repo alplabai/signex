@@ -234,6 +234,8 @@ pub enum PrefMsg {
     /// Toggle the experimental PCB GPU render. Applies as live preview,
     /// persisted on Save.
     DraftPcbGpuRender(bool),
+    /// Hardware acceleration of schematic sheets on or off; a live preview (#199).
+    DraftHardwareAcceleration(bool),
     /// Anti-aliasing on or off; applies at the next start.
     DraftAntialiasing(bool),
     /// Choose the undo scope of an annotate run. Persisted on Save.
@@ -443,6 +445,7 @@ pub struct PrefsView<'a> {
     pub draft_font: &'a str,
     pub draft_grid_style: GridStyle,
     pub draft_pcb_gpu_render: bool,
+    pub schematic_gpu: &'a crate::schematic_gpu::SchematicGpu,
     pub draft_antialiasing: bool,
     pub draft_annotate_undo: crate::annotate_undo::AnnotateUndo,
     pub draft_move_keeps_wires: bool,

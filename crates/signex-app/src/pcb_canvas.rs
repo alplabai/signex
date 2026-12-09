@@ -134,7 +134,8 @@ pub struct PcbCanvas {
     viewport: std::cell::Cell<Rectangle>,
     pub grid_visible: bool,
     /// Effective (live) PCB GPU-render flag. When true, `view()` mounts the
-    /// shader stack in place of [`BoardContentLayer`]. Synced from the Preferences toggle —
+    /// shader stack in place of [`BoardContentLayer`], if the window's renderer
+    /// can draw it (`Signex::pcb_on_gpu`). Synced from the Preferences toggle —
     /// updated immediately on draft change for live preview, committed/reverted
     /// on Save/Discard. Mirrors `UiState::pcb_gpu_render` (the saved value).
     pub gpu_render: bool,

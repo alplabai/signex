@@ -86,7 +86,8 @@ PAN-ZOOM-BENCH frames=1199 seconds=20.00 p50_ms=16.67 p95_ms=16.67 p99_ms=16.68 
   the time they took.
 - `budget_60fps` is `ok` when p95 is at most 16.67 ms.
 - `mount` is the board mount Preferences selects (`cpu`: GPU render off,
-  the default; `gpu`: on). `msaa` is the anti-aliasing preference. Change
+  the default; `gpu`: on), or `cpu` where Signex draws with its software
+  renderer. `msaa` is the anti-aliasing preference. Change
   either in Preferences, quit, and run again to measure the other.
 - `view` is the board view's size in logical pixels.
 - `adapter` is the `GPU-ADAPTER-SELECTED` diagnostic: adapter name and

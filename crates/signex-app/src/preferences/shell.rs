@@ -8,7 +8,8 @@
 //! defaults, on the pages [`PrefNav::restores_defaults`] names (#2627).
 
 use super::graphite_fields::{
-    extension_nav_matches, group_messages, nav_matches, nav_search, page_name,
+    extension_nav_matches, group_messages, hardware_acceleration_matches, nav_matches, nav_search,
+    page_name,
 };
 use super::setting_row::{hairline, medium};
 use super::{PrefMsg, PrefNav, PrefsView, SP, TS, build_content, build_prefs_file_banner};
@@ -97,10 +98,14 @@ fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
         .preference_pages()
         .filter(|page| extension_nav_matches(i18n, page.name, query))
         .map(|page| PrefNav::Extension(page.index));
+    let gpu_offered = v.schematic_gpu.is_offered();
     let items: Vec<PrefNav> = PrefNav::ALL
         .iter()
         .copied()
-        .filter(|&n| nav_matches(i18n, n, query))
+        .filter(|&n| {
+            nav_matches(i18n, n, query)
+                || (gpu_offered && hardware_acceleration_matches(i18n, n, query))
+        })
         .chain(extension_pages)
         .collect();
     for item in items {

@@ -87,6 +87,10 @@ impl Signex {
         ui.preferences_draft_symbol_grid_size_mm = f::read_symbol_grid_size_mm_pref_from(None);
         ui.preferences_draft_symbol_pin_selection = f::read_symbol_pin_selection_pref_from(None);
         ui.preferences_draft_pcb_gpu_render = f::read_pcb_gpu_render_pref_from(None);
+        // Only where its row shows, or the page would change unseen (#199).
+        if ui.schematic_gpu.is_offered() {
+            ui.schematic_gpu.draft = f::read_hardware_acceleration_pref_from(None);
+        }
         ui.preferences_draft_antialiasing = f::read_antialiasing_pref_from(None);
         ui.preferences_draft_ui_scale_percent =
             crate::ui_scale::scale_to_percent(crate::ui_scale::parse_ui_scale(None).scale);

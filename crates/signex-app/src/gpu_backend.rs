@@ -48,9 +48,32 @@ fn has_dx12_hardware_adapter() -> bool {
         .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu)
 }
 
+/// The tester switch for drawing schematic sheets on the graphics card before
+/// a build does so by default (#199, docs/HARDWARE_ACCELERATION.md).
+pub const SCHEMATIC_GPU_ENV: &str = "SIGNEX_SCHEMATIC_GPU";
+
+/// Whether the tester switch is on. Read once, at launch.
+pub fn schematic_gpu_switch() -> bool {
+    is_switch_on(std::env::var_os(SCHEMATIC_GPU_ENV).as_deref())
+}
+
+/// Only exactly "1" is on.
+fn is_switch_on(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| value == "1")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::preferred_backend;
+    use super::{is_switch_on, preferred_backend};
+
+    #[test]
+    fn only_exactly_1_turns_the_tester_switch_on() {
+        assert!(is_switch_on(Some("1".as_ref())));
+        for off in ["", "0", "2", "11", " 1", "1 ", "true", "on", "yes"] {
+            assert!(!is_switch_on(Some(off.as_ref())), "{off:?}");
+        }
+        assert!(!is_switch_on(None));
+    }
 
     #[test]
     fn dx12_is_preferred_only_with_hardware_and_no_user_choice() {

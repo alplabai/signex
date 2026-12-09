@@ -54,6 +54,7 @@ pub mod first_run_tour;
 pub mod fonts;
 pub mod frame_probe;
 pub mod gpu_backend;
+pub mod gpu_check;
 pub mod headless;
 pub mod icons;
 pub mod io_ports;
@@ -98,6 +99,7 @@ pub(crate) mod scene_glyph_shader;
 pub mod scene_gpu_upload;
 mod scene_line_snap;
 pub mod scene_shader;
+pub mod schematic_gpu;
 pub mod schematic_runtime;
 #[cfg(test)]
 mod selection_guard_tests;

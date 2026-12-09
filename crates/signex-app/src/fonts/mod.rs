@@ -796,6 +796,7 @@ mod erc;
 mod extension_prefs;
 mod fast_grids;
 mod favorites;
+mod hardware_acceleration;
 mod language;
 mod layer_strip;
 pub mod measure;
@@ -843,6 +844,7 @@ pub use erc::*;
 pub use extension_prefs::*;
 pub use fast_grids::*;
 pub use favorites::*;
+pub use hardware_acceleration::*;
 pub use language::*;
 pub use layer_strip::*;
 pub use library_origins::{

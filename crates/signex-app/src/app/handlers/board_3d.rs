@@ -34,7 +34,12 @@ impl Signex {
             Board3dMsg::Toggled if self.board_3d_in_view().is_some() => {
                 self.interaction_state.board_3d = None;
             }
-            Board3dMsg::Toggled => return self.enter_board_3d(),
+            Board3dMsg::Toggled => {
+                let entered = self.enter_board_3d();
+                // The 3D view asks what draws the windows if no one has yet:
+                // without shaders it cannot draw its scene (#3711).
+                return Task::batch([entered, self.probe_graphics()]);
+            }
             Board3dMsg::LeaveRequested => {
                 if self.board_3d_in_view().is_some() {
                     self.interaction_state.board_3d = None;

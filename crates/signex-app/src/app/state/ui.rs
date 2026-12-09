@@ -357,6 +357,9 @@ pub struct UiState {
     pub pcb_gpu_render: bool,
     /// Draft mirror of [`Self::pcb_gpu_render`] for Preferences cancel/discard.
     pub preferences_draft_pcb_gpu_render: bool,
+    /// Whether sheets draw on the graphics card, with the Hardware
+    /// acceleration preference and its draft (#199).
+    pub schematic_gpu: crate::schematic_gpu::SchematicGpu,
     /// Anti-aliasing (MSAA 4x on canvas meshes), saved; iced reads it when
     /// the window system starts, so a change applies after a restart.
     pub antialiasing: bool,

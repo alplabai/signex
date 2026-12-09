@@ -520,6 +520,8 @@ pcb-place-part-layers-missing = { $part } has footprint graphics on { $layers },
 pcb-3d-title = 3D View
 # The quiet caption at the view's bottom right: how to move it.
 pcb-3d-hint = Drag to turn, right-drag to slide, wheel to zoom, click to select
+# In place of the scene, where Signex draws with its software renderer (#3711).
+pcb-3d-needs-graphics-card = The 3D view needs a graphics card.
 # The toolbar's 2D | 3D switch: back to the flat board, or the 3D view.
 pcb-3d-flat = 2D
 pcb-3d-solid = 3D
