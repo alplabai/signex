@@ -93,7 +93,7 @@ fn rule<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
                     ids::RULES_TEXT_PROBLEM,
                     "line" => line,
                     "column" => column,
-                    "message" => problem.message.as_str()
+                    "message" => problem.message.render(i18n)
                 ))
                 .size(TS.body)
                 .color(tokens::danger(tokens))

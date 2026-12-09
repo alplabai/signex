@@ -134,39 +134,85 @@ impl OperandError {
     /// (an agent reply, a headless result, the Command Log) renders it in
     /// en-US.
     pub fn reason(&self) -> Translatable {
+        self.reason_with(&mut str::to_owned)
+    }
+
+    /// The refusal as en-US text, for output that leaves the screen. It
+    /// repeats every value as given (#3692): the plain rendering drops
+    /// U+2068/U+2069, so a value holding one goes in as a stand-in and is put
+    /// back after.
+    pub fn render_en_us(&self) -> String {
+        let mut held = Vec::new();
+        let reason = self.reason_with(&mut |text| hold(text, &mut held));
+        let line = reason.render_en_us();
+        if held.is_empty() {
+            return line;
+        }
+        put_back(&line, &held)
+    }
+
+    /// [`Self::reason`] with each text argument passed through `text`.
+    fn reason_with(&self, text: &mut dyn FnMut(&str) -> String) -> Translatable {
         match self {
             Self::Malformed(argument) => {
-                Translatable::new(ids::COMMAND_OPERAND_MALFORMED).arg("argument", argument.clone())
+                Translatable::new(ids::COMMAND_OPERAND_MALFORMED).arg("argument", text(argument))
             }
             Self::Unknown { command, operand } => Translatable::new(ids::COMMAND_OPERAND_UNKNOWN)
-                .arg("command", command.clone())
-                .arg("operand", operand.clone()),
+                .arg("command", text(command))
+                .arg("operand", text(operand)),
             Self::Missing { command, operand } => Translatable::new(ids::COMMAND_OPERAND_MISSING)
-                .arg("command", command.clone())
-                .arg("operand", operand.clone()),
+                .arg("command", text(command))
+                .arg("operand", text(operand)),
             Self::Duplicate(operand) => {
-                Translatable::new(ids::COMMAND_OPERAND_DUPLICATE).arg("operand", operand.clone())
+                Translatable::new(ids::COMMAND_OPERAND_DUPLICATE).arg("operand", text(operand))
             }
             Self::Invalid {
                 operand,
                 expected,
                 got,
             } => Translatable::new(ids::COMMAND_OPERAND_INVALID)
-                .arg("operand", operand.clone())
+                .arg("operand", text(operand))
                 .arg("expected", Translatable::new(expected.message_id()))
-                .arg("got", got.clone()),
+                .arg("got", text(got)),
             // As text: a count argument would be grouped (`10,000`).
             Self::TooMany { operand, max } => Translatable::new(ids::COMMAND_OPERAND_TOO_MANY)
-                .arg("operand", operand.clone())
+                .arg("operand", text(operand))
                 .arg("max", max.to_string()),
         }
     }
 }
 
+/// Noncharacters that bracket a stand-in's index; the catalog holds neither.
+const STAND_IN_OPEN: char = '\u{FDD0}';
+const STAND_IN_CLOSE: char = '\u{FDD1}';
+
+/// `text`, or a stand-in for it in `held` when the plain rendering would
+/// change it: it holds an isolation mark, or a stand-in bracket.
+fn hold(text: &str, held: &mut Vec<String>) -> String {
+    if !text.contains(['\u{2068}', '\u{2069}', STAND_IN_OPEN]) {
+        return text.to_owned();
+    }
+    held.push(text.to_owned());
+    format!("{STAND_IN_OPEN}{}{STAND_IN_CLOSE}", held.len() - 1)
+}
+
+/// `line` with each stand-in replaced by the value it holds.
+fn put_back(line: &str, held: &[String]) -> String {
+    let mut parts = line.split(STAND_IN_OPEN);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (index, tail) = part.split_once(STAND_IN_CLOSE).unwrap_or(("", part));
+        let value = index.parse::<usize>().ok().and_then(|i| held.get(i));
+        out.push_str(value.map_or("", String::as_str));
+        out.push_str(tail);
+    }
+    out
+}
+
 /// The en-US catalog line, for a caller that wants the error as text.
 impl std::fmt::Display for OperandError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.reason().render_en_us())
+        f.write_str(&self.render_en_us())
     }
 }
 

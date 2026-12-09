@@ -244,7 +244,7 @@ fn parse(id: &str, args: &[&str]) -> Result<(AppCommandId, CommandArgs), Outcome
     }
     let parsed = CommandArgs::parse_operands(&command, args).map_err(|error| Outcome::Refused {
         kind: RefusalKind::Operands,
-        reason_en: signex_i18n::RenderTranslatable::render_en_us(&error.reason()),
+        reason_en: error.render_en_us(),
     })?;
     Ok((command, parsed))
 }

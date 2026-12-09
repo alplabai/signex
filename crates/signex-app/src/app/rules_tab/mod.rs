@@ -51,12 +51,18 @@ use iced::widget::text_editor;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_drc_dsl::table::matrix::CellKey;
 use signex_drc_dsl::table::presets::RowChange;
-use signex_drc_dsl::table::{RuleField, RuleKind, RuleTable};
+use signex_drc_dsl::table::{EditError, RuleField, RuleKind, RuleTable};
 use signex_types::project::DrcRuleSet;
 use signex_widgets::constraint_grid::GridMessage;
 
 use crate::app::state::ProjectId;
 use drawing::{PreviewMsg, PreviewTarget, RulePreview};
+
+/// Why the rule text refused an edit, in en-US: the tab's refusal line and
+/// the `rules_*` answers.
+pub(crate) fn edit_refusal(error: &EditError) -> String {
+    error.render(&*signex_i18n::I18n::en_us())
+}
 
 /// How the Clearance domain shows its rules (#2398): the grid, or the
 /// class-to-class matrix.

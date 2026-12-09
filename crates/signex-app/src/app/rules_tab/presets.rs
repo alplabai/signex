@@ -13,8 +13,8 @@ use signex_types::project::{
     DrcRuleSet, FabTemplate, ProjectData, ProjectRules, RuleProfile, SetupProfile,
 };
 
-use super::PresetPreview;
 use super::commands::{Ran, answered, refused, text};
+use super::{PresetPreview, edit_refusal};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
@@ -160,7 +160,7 @@ impl Signex {
         let current = base.dsl.clone().unwrap_or_default();
         let (key, label, result, other, fab) = match self.find_preset(preset)? {
             Preset::Tier(tier) => {
-                let result = with_tier(&base, tier).map_err(|e| e.to_string())?;
+                let result = with_tier(&base, tier).map_err(|e| edit_refusal(&e))?;
                 let id = tier_id(tier).to_string();
                 (tier_preset(tier), id, result, Vec::new(), Some(tier.info()))
             }
@@ -217,7 +217,7 @@ impl Signex {
             .rules
             .clone()
             .unwrap_or_else(|| self.seeded_project_rules());
-        rules.drc = with_tier(&rules.drc, tier).map_err(|e| e.to_string())?;
+        rules.drc = with_tier(&rules.drc, tier).map_err(|e| edit_refusal(&e))?;
         Ok(rules)
     }
 

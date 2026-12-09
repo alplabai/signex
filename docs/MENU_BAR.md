@@ -1607,6 +1607,19 @@ rows too, greyed until the 3D view is shown: 3D Angled, 3D Bottom, 3D Left,
 Lighting (`cycle_board_3d_lighting`); the palette has them as well. View ▸ Fit All frames the 3D view too. See `docs/RENDERING_RULES.md`,
 "board-3d".
 
+## Menus in a detached panel window {#detached-panel-menus}
+
+A panel detached into its own window paints the menus opened in it, as an
+undocked document window does (#3693): the Projects menu (a right-click on a
+row or the card, or the + Add New), the Components row menu, the row menus of
+the Modules, Net Classes and ERC panels, and the placed part's ⋯ menu in
+Properties. The menu records that window, so only that
+window paints it, at its own pointer; the main window does not. A pick acts on
+the document the panel follows, the main window's (a detached Properties that
+follows an undocked window's paused tool acts on that window's). The menu
+closes when the window closes or the panel docks back, and on Esc typed in that
+window. The panel's title-bar ⋯ menu is still not drawn in a detached window.
+
 ## Native macOS menu {#native-macos-menu}
 
 On macOS the main menu lives in the system menu bar (NSMenu), described as

@@ -96,7 +96,10 @@ All four net rules read membership from the shared connectivity
 cannot see the rest of a net that leaves the sheet, so a net is skipped when it
 carries a Global, Hierarchical or Power label, touches a sheet pin or a bus
 entry, or carries a power port or power flag. Pins on a no-connect marker are
-not counted.
+not counted. A label whose text is blank, or a power port whose value is,
+names no net (`net_label_name`, #3676), so it neither carries the net off the
+sheet nor feeds it, and a blank local label does not make a net "named" for
+`single_pin_net` (#3692). A power flag counts whatever its value.
 
 "Can drive" is generous on purpose: only `Input`, `PowerInput` and
 `DoNotConnect` pins cannot. `Passive`, `Unclassified`, `Clock` and the rest
