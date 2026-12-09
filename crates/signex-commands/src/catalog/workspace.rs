@@ -380,7 +380,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Save),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // The workspace snapshot (#3069): the whole workspace, kept for the
@@ -393,7 +393,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Save),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

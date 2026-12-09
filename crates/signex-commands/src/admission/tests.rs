@@ -50,6 +50,7 @@ fn the_session_wide_list_is_pinned() {
         "toggle_part_fit",
         "project_move_library",
         "new_library",
+        "import_library",
         "project_set_annotate_undo",
         "project_set_annotate_numbering",
         "project_set_version_control",
@@ -92,6 +93,9 @@ fn the_session_wide_list_is_pinned() {
         "waive_drc_violation",
         "unwaive_drc_violation",
         "edit_no_erc_rules",
+        "place_no_erc",
+        "place_parameter_set",
+        "set_net_tie",
     ]);
     let listed: BTreeSet<&str> = SESSION_WIDE.iter().copied().collect();
     assert_eq!(listed.len(), SESSION_WIDE.len(), "an id is listed twice");

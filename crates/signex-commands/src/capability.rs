@@ -489,9 +489,6 @@ mod tests {
             (Capability::Save, "add_table_of_contents"),
             (Capability::Save, "create_sheet_from_sheet_symbol"),
             (Capability::Save, "import_library"),
-            (Capability::Save, "delete_layer_set"),
-            (Capability::Save, "keep_workspace_snapshot"),
-            (Capability::Save, "reset_workspace_layout"),
             (Capability::Export, "export_parameters"),
         ]);
         assert_eq!(non_default, pinned);
@@ -560,9 +557,6 @@ mod tests {
             ("add_table_of_contents", Capability::Save),
             ("create_sheet_from_sheet_symbol", Capability::Save),
             ("import_library", Capability::Save),
-            ("delete_layer_set", Capability::Save),
-            ("keep_workspace_snapshot", Capability::Save),
-            ("reset_workspace_layout", Capability::Save),
             ("export_parameters", Capability::Export),
             ("footprint_renumber_pads", Capability::Edit),
             ("number_schematic_sheets", Capability::Edit),

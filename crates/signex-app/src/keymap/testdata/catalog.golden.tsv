@@ -417,7 +417,7 @@ toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui
 toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	read
 save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
-delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text	save
+delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text	read
 hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
@@ -592,8 +592,8 @@ apply_layout_review	window	Workspace layout: Review	Review	General	-	-	Always	gu
 apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Always	gui_only	-	read
 save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-	save
 manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-	read
-reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-	save
-keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	save
+reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-	read
+keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	read
 restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-	read
 leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-	read
 select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?	read

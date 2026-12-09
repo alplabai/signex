@@ -136,7 +136,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: super::operands::LAYER_SET_NAME,
-        capability: Some(crate::capability::Capability::Save),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

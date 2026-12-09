@@ -29,6 +29,7 @@ pub const SESSION_WIDE: &[&str] = &[
     // Libraries.
     "project_move_library",
     "new_library",
+    "import_library",
     // Annotation and version control.
     "project_set_annotate_undo",
     "project_set_annotate_numbering",
@@ -77,10 +78,16 @@ pub const SESSION_WIDE: &[&str] = &[
     "set_teardrop_rule",
     "set_length_group",
     "remove_length_group",
-    // Exceptions to the checks' rules.
+    // Exceptions to the checks' rules, and the directives that set rules on
+    // a sheet: No ERC, net parameters, net ties. Deleting such a directive
+    // with the generic `delete` also changes a rule, which an id list cannot
+    // see (#3729).
     "waive_drc_violation",
     "unwaive_drc_violation",
     "edit_no_erc_rules",
+    "place_no_erc",
+    "place_parameter_set",
+    "set_net_tie",
 ];
 
 pub fn is_session_wide(id: &str) -> bool {
