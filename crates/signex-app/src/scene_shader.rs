@@ -529,17 +529,17 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         // schematic's rotated items get their CPU pass from the overlay canvas
         // in `crate::canvas::gpu_mount`.
         if let Some(msaa) = &mut pipeline.msaa {
+            let bounds_px = PixelRect {
+                x: bounds.x * dpi,
+                y: bounds.y * dpi,
+                width: vp_px[0],
+                height: vp_px[1],
+            };
+            let target_px = [viewport.physical_width(), viewport.physical_height()];
             if has_geometry(&self.scene) {
-                let bounds_px = PixelRect {
-                    x: bounds.x * dpi,
-                    y: bounds.y * dpi,
-                    width: vp_px[0],
-                    height: vp_px[1],
-                };
-                let target_px = [viewport.physical_width(), viewport.physical_height()];
                 msaa.prepare(device, queue, bounds_px, target_px);
             } else {
-                msaa.release();
+                msaa.prepare_plain(bounds_px, target_px);
             }
         }
         let text_size = text_policy_device::<S>(dpi);
@@ -587,12 +587,9 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
 
     fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
         if pipeline.msaa.is_some() {
-            if has_geometry(&self.scene) {
-                // It needs passes of its own: iced calls `render`.
-                return false;
-            }
-            pipeline.draw_bucket::<S>(render_pass, SceneBucket::Texts);
-            return true;
+            // Anything goes to `render`, a lone text too: iced runs that after
+            // every `draw` of its layer, so the two would change places.
+            return !has_geometry(&self.scene) && self.scene.texts.is_empty();
         }
         // Composite in the shared `GPU_SCENE_DRAW_ORDER` (drawings at the very
         // back, then fills, then strokes, then pads, then text on top). The order lives in one const so it can be diffed
@@ -627,13 +624,15 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
             clip_bounds.width,
             clip_bounds.height,
         ];
-        msaa.render_below(
-            encoder,
-            target,
-            clip,
-            |pass| pipeline.draw_geometry::<S>(pass),
-            |pass| pipeline.draw_bucket::<S>(pass, SceneBucket::Texts),
-        );
+        let texts = |pass: &mut wgpu::RenderPass<'_>| {
+            pipeline.draw_bucket::<S>(pass, SceneBucket::Texts);
+        };
+        if has_geometry(&self.scene) {
+            let geometry = |pass: &mut wgpu::RenderPass<'_>| pipeline.draw_geometry::<S>(pass);
+            msaa.render_below(encoder, target, clip, geometry, texts);
+        } else {
+            msaa.render_plain(encoder, target, clip, texts);
+        }
     }
 }
 

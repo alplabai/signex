@@ -96,6 +96,11 @@ iced's pass. The board's GPU Render never asks for the layer.
   does (`RENDERING_RULES.md`, "Stroke law", item 4).
 - **Atlas text** is drawn on the frame, above the layer, single-sample as iced
   draws its own. It is the last bucket of a content scene.
+- **Paint order.** iced merges the content, glyph and drag shaders into one of
+  its layers when no CPU text lies between them, and there runs every
+  `Primitive::draw` before the first `Primitive::render`. So an antialiased
+  primitive that draws anything must use `render`, even a lone moving text,
+  which has no layer and gets a plain pass.
 - **GPU state.** With the preference on, a primitive carries its canvas's
   pipeline key: two windows of different sizes sharing one state would make
   new textures every frame. A key of 0, the shared state, means no

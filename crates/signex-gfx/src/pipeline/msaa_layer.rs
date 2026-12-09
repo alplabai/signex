@@ -141,8 +141,7 @@ impl MsaaLayer {
         bounds: PixelRect,
         target_px: [u32; 2],
     ) {
-        self.bounds = bounds;
-        self.area = PixelArea::covering(&bounds, target_px);
+        self.place(bounds, target_px);
         if self.area.is_empty() {
             self.release();
             return;
@@ -154,6 +153,17 @@ impl MsaaLayer {
         if self.targets.as_ref().is_none_or(|t| t.size != size) {
             self.targets = Some(self.create_targets(device, size));
         }
+    }
+
+    /// [`Self::prepare`] for [`Self::render_plain`], which needs no textures.
+    pub fn prepare_plain(&mut self, bounds: PixelRect, target_px: [u32; 2]) {
+        self.place(bounds, target_px);
+        self.release();
+    }
+
+    fn place(&mut self, bounds: PixelRect, target_px: [u32; 2]) {
+        self.bounds = bounds;
+        self.area = PixelArea::covering(&bounds, target_px);
     }
 
     /// Give the textures back, for a layer that is off or has nothing to draw.
@@ -188,25 +198,15 @@ impl MsaaLayer {
         draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
         above: impl FnOnce(&mut wgpu::RenderPass<'_>),
     ) {
-        let texture = target.texture();
-        let whole = PixelArea {
-            origin: [0, 0],
-            size: [texture.width(), texture.height()],
-        };
-        let clip = whole
-            .intersection(clip)
-            .and_then(|clip| self.area.intersection(clip));
-        let (Some(targets), Some([x, y, width, height])) = (&self.targets, clip) else {
+        let Some(targets) = &self.targets else {
             return;
         };
         if targets.size != self.area.size {
             return;
         }
-        // Not what the composite was built for: skip it, do not fail validation.
-        if !can_composite(self.format, texture.format(), texture.sample_count()) {
-            warn_target_once(self.format, texture);
+        let Some([x, y, width, height]) = self.drawable(target, clip) else {
             return;
-        }
+        };
 
         let [left, top] = self.area.origin;
         {
@@ -238,30 +238,53 @@ impl MsaaLayer {
             draw(&mut pass);
         }
 
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("signex_gfx_msaa_composite_pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut pass = pass_over(encoder, target);
         pass.set_scissor_rect(x, y, width, height);
         pass.set_pipeline(&self.composite);
         pass.set_bind_group(0, &targets.bind_group, &[]);
         pass.draw(0..3, 0..1);
 
+        self.set_bounds_viewport(&mut pass);
+        above(&mut pass);
+    }
+
+    /// `draw` on the target itself, single-sample, in a pass of its own: for
+    /// what must be drawn when a layer would be, and needs no layer.
+    pub fn render_plain(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clip: [u32; 4],
+        draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
+    ) {
+        let Some([x, y, width, height]) = self.drawable(target, clip) else {
+            return;
+        };
+        let mut pass = pass_over(encoder, target);
+        self.set_bounds_viewport(&mut pass);
+        pass.set_scissor_rect(x, y, width, height);
+        draw(&mut pass);
+    }
+
+    fn set_bounds_viewport(&self, pass: &mut wgpu::RenderPass<'_>) {
         let bounds = self.bounds;
         pass.set_viewport(bounds.x, bounds.y, bounds.width, bounds.height, 0.0, 1.0);
-        above(&mut pass);
+    }
+
+    /// The part of `clip` to draw on `target`, if it can be drawn on.
+    fn drawable(&self, target: &wgpu::TextureView, clip: [u32; 4]) -> Option<[u32; 4]> {
+        let texture = target.texture();
+        let whole = PixelArea {
+            origin: [0, 0],
+            size: [texture.width(), texture.height()],
+        };
+        let clip = self.area.intersection(whole.intersection(clip)?)?;
+        // Not what the pipelines were built for: skip it, do not fail validation.
+        if !can_composite(self.format, texture.format(), texture.sample_count()) {
+            warn_target_once(self.format, texture);
+            return None;
+        }
+        Some(clip)
     }
 
     fn create_targets(&self, device: &wgpu::Device, size: [u32; 2]) -> Targets {
@@ -314,6 +337,29 @@ impl MsaaLayer {
             bind_group,
         }
     }
+}
+
+/// A pass over what `target` already shows.
+fn pass_over<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    target: &wgpu::TextureView,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("signex_gfx_msaa_composite_pass"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    })
 }
 
 /// Whether a layer of `format` can be composited onto such a target.
