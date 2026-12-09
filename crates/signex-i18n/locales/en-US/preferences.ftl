@@ -511,16 +511,20 @@ preferences-hardware-acceleration-no-hardware = Not in use: no compatible graphi
 preferences-hardware-acceleration-software-driver = Not in use: { $adapter } is a software graphics driver.
 # The graphics card draws through OpenGL, chosen by the system or by the user.
 preferences-hardware-acceleration-opengl-only = Not in use: drawing through OpenGL is not supported.
+# The graphics card refused to set up drawing for sheets; it stays so until Signex restarts.
+preferences-hardware-acceleration-pipelines-refused = Not in use: the graphics card could not set up drawing.
 preferences-hardware-acceleration-off = Off
 preferences-hardware-acceleration-checking = Checking the graphics card…
-# The same three reasons as said in Messages at startup, where no label stands beside them.
+# The same reasons as said in Messages, where no label stands beside them.
 preferences-hardware-acceleration-message-no-hardware = Hardware acceleration: not in use, no compatible graphics card was found.
 preferences-hardware-acceleration-message-software-driver = Hardware acceleration: not in use, { $adapter } is a software graphics driver.
 preferences-hardware-acceleration-message-opengl-only = Hardware acceleration: not in use, drawing through OpenGL is not supported.
+preferences-hardware-acceleration-message-pipelines-refused = Hardware acceleration: not in use, the graphics card could not set up drawing.
 # The GPU render setting; the Experimental pill stands beside it.
 preferences-appearance-gpu-render-label = GPU Render
 # Said in Messages when GPU Render is on but the PCB draws on the CPU.
 preferences-appearance-gpu-render-message-no-hardware = GPU Render: not in use, no compatible graphics card was found.
+preferences-appearance-gpu-render-message-pipelines-refused = GPU Render: not in use, the graphics card could not set up drawing.
 preferences-appearance-antialiasing-short-help = Smooth the edges of canvas shapes.
 # The two Mouse wheel choices.
 preferences-wheel-mode-zoom = Zoom

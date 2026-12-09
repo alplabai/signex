@@ -745,7 +745,7 @@ impl Signex {
             rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
             antialiasing: self.ui_state.antialiasing,
-            pipeline_check: None,
+            pipeline_check: Some(self.ui_state.schematic_gpu.pipeline_check()),
             image_cache: Some(&self.ui_state.image_cache),
             // The window's own sheet: a copy holds the same diagram ids.
             timing: self

@@ -619,7 +619,8 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::ControlsLayoutDetected(_)
         | WindowMsg::MainWindowModeRead(_)
         | WindowMsg::MainWindowMonitorSizeRead(_)
-        | WindowMsg::GraphicsReported(_) => DuringCheckout::Hold,
+        | WindowMsg::GraphicsReported(_)
+        | WindowMsg::PipelinesChecked(_) => DuringCheckout::Hold,
         _ => DuringCheckout::Refuse,
     }
 }

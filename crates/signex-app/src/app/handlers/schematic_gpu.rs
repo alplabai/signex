@@ -8,6 +8,7 @@ use signex_i18n::{ids, t};
 
 use crate::app::state::Signex;
 use crate::app::{Message, WindowMsg};
+use crate::gpu_check::Verdict;
 
 impl Signex {
     /// The app in a window of its own, with the tester switch on or off.
@@ -23,25 +24,71 @@ impl Signex {
     }
 
     /// Whether `canvas` draws its board on the graphics card now: GPU Render
-    /// is on, and the windows' renderer is known to draw shaders (#3698).
+    /// is on, the windows' renderer is known to draw shaders (#3698), and the
+    /// card has refused none of the pipelines (#199, `crate::gpu_check`).
     pub(crate) fn pcb_on_gpu(&self, canvas: &crate::pcb_canvas::PcbCanvas) -> bool {
-        canvas.gpu_render && self.ui_state.schematic_gpu.draws_shaders() == Some(true)
+        let gpu = &self.ui_state.schematic_gpu;
+        canvas.gpu_render && gpu.draws_shaders() == Some(true) && !gpu.pipelines_refused()
     }
 
     /// Say in Messages, once per run, that GPU Render is on but the windows'
-    /// renderer cannot draw it.
+    /// renderer cannot draw it, or the card refused its pipelines.
     pub(crate) fn say_pcb_fallback_once(&mut self) {
         let is_wanted = self.interaction_state.pcb_canvas.gpu_render;
         let gpu = &mut self.ui_state.schematic_gpu;
-        if !is_wanted || gpu.draws_shaders() != Some(false) || gpu.pcb_fallback_said {
+        let is_refused = gpu.pipelines_refused();
+        let is_kept_off = gpu.draws_shaders() == Some(false) || is_refused;
+        if !is_wanted || !is_kept_off || gpu.pcb_fallback_said {
             return;
         }
         gpu.pcb_fallback_said = true;
-        let line = t!(
-            self.ui_state.i18n,
+        let id = if is_refused {
+            ids::PREFERENCES_APPEARANCE_GPU_RENDER_MESSAGE_PIPELINES_REFUSED
+        } else {
             ids::PREFERENCES_APPEARANCE_GPU_RENDER_MESSAGE_NO_HARDWARE
-        );
+        };
+        let line = t!(self.ui_state.i18n, id);
         crate::diagnostics::log_worded_info(line.into_string());
+    }
+
+    /// Listen to the pipeline check's verdicts, from the main window's
+    /// opening on. A headless run has no listener and builds no pipelines.
+    pub(crate) fn watch_pipelines(&mut self) -> Task<Message> {
+        match self.ui_state.schematic_gpu.take_verdicts() {
+            Some(verdicts) => Task::run(verdicts, |verdict| {
+                Message::Window(WindowMsg::PipelinesChecked(verdict))
+            }),
+            None => Task::none(),
+        }
+    }
+
+    /// The card built the GPU path's pipelines, or refused one. A refusal
+    /// sends sheets and boards back to the CPU canvas for the rest of the
+    /// run, and Messages says so once for each.
+    pub(crate) fn handle_pipelines_checked(&mut self, verdict: Verdict) -> Task<Message> {
+        if let Verdict::Refused(reason) = &verdict {
+            crate::diagnostics::log_outside_messages(format!(
+                "The graphics card refused a pipeline: {reason}"
+            ));
+        }
+        if !self.ui_state.schematic_gpu.keep_verdict(verdict) {
+            return Task::none();
+        }
+        if self.ui_state.schematic_gpu.pipelines_refused() {
+            let drawing = self.ui_state.schematic_gpu.drawing();
+            if let Some(line) = drawing.message_line(&self.ui_state.i18n) {
+                crate::diagnostics::log_worded_info(line.into_string());
+            }
+            self.say_pcb_fallback_once();
+            for canvas in self.interaction_state.all_pcb_canvases_mut() {
+                if canvas.gpu_render {
+                    canvas.clear_content_cache();
+                    canvas.clear_bg_cache();
+                }
+            }
+        }
+        self.repaint_schematic_canvases();
+        Task::none()
     }
 
     /// Ask what draws the windows, when sheets or boards could draw on the

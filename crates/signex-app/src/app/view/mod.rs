@@ -588,7 +588,13 @@ impl Signex {
             // The active variant's corner tag, when it is not Base (#3152).
             let tag = self.variant_corner_tag(window_id);
             // The probe strip stays on top so its Back to notebook takes the click.
-            self.with_channel_strip(is_main, stack![base, badge, marks, tag, probe].boxed())
+            let mut layers = stack![base, badge, marks, tag, probe];
+            // Last, so the layers above keep their state when it goes (#199).
+            if is_main && self.ui_state.schematic_gpu.needs_preflight() {
+                let check = self.ui_state.schematic_gpu.pipeline_check();
+                layers = layers.push(crate::gpu_check::preflight(check));
+            }
+            self.with_channel_strip(is_main, layers.boxed())
         } else if let Some(sketch) = self.board_sketch_view(window_id) {
             // The board in sketch mode: the sketch over the board (#2234).
             sketch
@@ -673,7 +679,8 @@ impl Signex {
                 >::new(
                     scene, Some(generation), [offset_x, offset_y], scale
                 )
-                .with_rotation(pcb_canvas.view_rotation()))
+                .with_rotation(pcb_canvas.view_rotation())
+                .checked_by(self.ui_state.schematic_gpu.pipeline_check()))
                 .width(Length::Fill)
                 .height(Length::Fill);
                 // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).

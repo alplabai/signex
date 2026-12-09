@@ -4,8 +4,11 @@
 //! See docs/HARDWARE_ACCELERATION.md.
 
 use iced::backend::Api;
+use iced::futures::channel::mpsc::UnboundedReceiver;
 use iced::system::{Graphics, GraphicsDevice};
 use signex_i18n::{I18n, Localized, ids, t};
+
+use crate::gpu_check::{PipelineCheck, Verdict};
 
 /// How schematic sheets draw, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,8 +26,26 @@ pub enum SheetDrawing<'a> {
     /// CPU: the graphics card draws through OpenGL, chosen by the system or
     /// forced by the user, which the GPU path is not made for.
     OpenGlOnly(&'a Graphics),
+    /// CPU for now: the card would draw them, and its pipelines are being
+    /// built (`crate::gpu_check::preflight`).
+    CheckingPipelines,
+    /// CPU: the card refused a pipeline the GPU path needs.
+    PipelinesRefused,
     /// GPU.
     OnGpu(&'a Graphics),
+}
+
+/// `drawing` once the pipelines are known: a sheet [`decide`] sends to the GPU
+/// waits for them, and stays off it if the card refused one.
+pub fn with_pipelines<'a>(
+    drawing: SheetDrawing<'a>,
+    pipelines: Option<&Verdict>,
+) -> SheetDrawing<'a> {
+    match (drawing, pipelines) {
+        (SheetDrawing::OnGpu(_), None) => SheetDrawing::CheckingPipelines,
+        (SheetDrawing::OnGpu(_), Some(Verdict::Refused(_))) => SheetDrawing::PipelinesRefused,
+        (drawing, _) => drawing,
+    }
 }
 
 /// How sheets draw: on the GPU only when it is offered (`flag`, the build, or
@@ -91,7 +112,15 @@ impl SheetDrawing<'_> {
                 i18n,
                 ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_OPENGL_ONLY
             )),
-            Self::NotOffered | Self::Off | Self::Checking | Self::OnGpu(_) => None,
+            Self::PipelinesRefused => Some(t!(
+                i18n,
+                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_PIPELINES_REFUSED
+            )),
+            Self::NotOffered
+            | Self::Off
+            | Self::Checking
+            | Self::CheckingPipelines
+            | Self::OnGpu(_) => None,
         }
     }
 
@@ -101,7 +130,15 @@ impl SheetDrawing<'_> {
         Some(match self {
             Self::NotOffered => return None,
             Self::Off => t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_OFF),
-            Self::Checking => t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_CHECKING),
+            Self::Checking | Self::CheckingPipelines => {
+                t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_CHECKING)
+            }
+            Self::PipelinesRefused => {
+                t!(
+                    i18n,
+                    ids::PREFERENCES_HARDWARE_ACCELERATION_PIPELINES_REFUSED
+                )
+            }
             Self::NoHardware => t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_NO_HARDWARE),
             Self::SoftwareDriver(report) => t!(
                 i18n,
@@ -120,7 +157,7 @@ impl SheetDrawing<'_> {
 }
 
 /// What [`decide`] is made from, in the app model.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SchematicGpu {
     /// The Hardware acceleration preference, as saved.
     pub saved: bool,
@@ -134,17 +171,61 @@ pub struct SchematicGpu {
     report: Option<Graphics>,
     /// Messages has said that GPU Render is not in use (#3698).
     pub(crate) pcb_fallback_said: bool,
+    /// Where the GPU path's pipelines report whether the card built them.
+    check: PipelineCheck,
+    /// Its verdicts, until the app starts listening (`Signex::watch_pipelines`).
+    verdicts: Option<UnboundedReceiver<Verdict>>,
+    /// The latest verdict: built, then possibly refused, which stands.
+    pipelines: Option<Verdict>,
 }
 
 impl SchematicGpu {
     pub fn new(saved: bool) -> Self {
+        let (check, verdicts) = PipelineCheck::new();
         Self {
             saved,
             draft: saved,
             launched: None,
             report: None,
             pcb_fallback_said: false,
+            check,
+            verdicts: Some(verdicts),
+            pipelines: None,
         }
+    }
+
+    /// What the GPU path's pipelines tell.
+    pub fn pipeline_check(&self) -> &PipelineCheck {
+        &self.check
+    }
+
+    /// Where the verdicts arrive, once: the app's listener takes it.
+    pub fn take_verdicts(&mut self) -> Option<UnboundedReceiver<Verdict>> {
+        self.verdicts.take()
+    }
+
+    /// Keep `verdict`; whether it changed anything. A refusal stands.
+    pub fn keep_verdict(&mut self, verdict: Verdict) -> bool {
+        let is_new = match (&self.pipelines, &verdict) {
+            (None, _) => true,
+            (Some(Verdict::Built), Verdict::Refused(_)) => true,
+            (Some(_), _) => false,
+        };
+        if is_new {
+            self.pipelines = Some(verdict);
+        }
+        is_new
+    }
+
+    /// Whether the card refused a pipeline of the GPU path.
+    pub fn pipelines_refused(&self) -> bool {
+        matches!(self.pipelines, Some(Verdict::Refused(_)))
+    }
+
+    /// Whether the invisible preflight (`crate::gpu_check::preflight`) must be
+    /// mounted: sheets wait for it to go on the GPU.
+    pub fn needs_preflight(&self) -> bool {
+        self.drawing() == SheetDrawing::CheckingPipelines
     }
 
     /// The app runs in a window, with the tester switch on or off.
@@ -163,12 +244,13 @@ impl SchematicGpu {
 
     /// How sheets draw now.
     pub fn drawing(&self) -> SheetDrawing<'_> {
-        decide(
+        let drawing = decide(
             crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED,
             self.launched == Some(true),
             self.draft,
             self.report.as_ref(),
-        )
+        );
+        with_pipelines(drawing, self.pipelines.as_ref())
     }
 
     /// Whether sheets could draw on the GPU at all, so the preference shows.

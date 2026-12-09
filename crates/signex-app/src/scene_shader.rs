@@ -666,6 +666,8 @@ pub struct SceneShaderProgram<S: SceneSurface> {
     offset_px: [f32; 2],
     scale_px_per_mm: f32,
     rotation: ViewRotation,
+    /// Told if the card refuses the pipelines (#199).
+    check: Option<crate::gpu_check::PipelineCheck>,
     surface: PhantomData<S>,
 }
 
@@ -675,6 +677,13 @@ impl<S: SceneSurface> SceneShaderProgram<S> {
     #[must_use]
     pub fn with_rotation(mut self, rotation: ViewRotation) -> Self {
         self.rotation = rotation;
+        self
+    }
+
+    /// Tell `check` if the card refuses the pipelines it draws with.
+    #[must_use]
+    pub fn checked_by(mut self, check: &crate::gpu_check::PipelineCheck) -> Self {
+        self.check = Some(check.clone());
         self
     }
 
@@ -696,6 +705,7 @@ impl<S: SceneSurface> SceneShaderProgram<S> {
             offset_px,
             scale_px_per_mm,
             rotation: ViewRotation::IDENTITY,
+            check: None,
             surface: PhantomData,
         }
     }
@@ -718,7 +728,7 @@ impl<S: SceneSurface> shader::Program<Message> for SceneShaderProgram<S> {
             scale_px_per_mm: self.scale_px_per_mm,
             rotation: self.rotation,
             antialias_key: 0,
-            check: None,
+            check: self.check.clone(),
             surface: PhantomData,
         }
     }

@@ -126,6 +126,9 @@ pub enum WindowMsg {
     MainWindowMonitorSizeRead(Option<iced::Size>),
     /// iced said what draws the windows, asked once the main window opened (#199).
     GraphicsReported(iced::system::Graphics),
+    /// The GPU path's pipelines were built, or the card refused one (#199,
+    /// `crate::gpu_check`).
+    PipelinesChecked(crate::gpu_check::Verdict),
     /// View ▸ Window ▸ Tile Horizontally / Tile Vertically (#2247, #2249): show the
     /// main window's documents in tile panes and arrange the main window
     /// with the undocked document windows.

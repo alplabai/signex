@@ -222,9 +222,18 @@ impl Signex {
                 let corners_task = crate::chrome::apply_rounded_corners::<Message>(id);
                 let settle = self.note_window_geometry_changed(id);
                 let graphics = self.probe_graphics();
-                iced::Task::batch([size_task, scale_task, corners_task, settle, graphics])
+                let pipelines = self.watch_pipelines();
+                iced::Task::batch([
+                    size_task,
+                    scale_task,
+                    corners_task,
+                    settle,
+                    graphics,
+                    pipelines,
+                ])
             }
             WindowMsg::GraphicsReported(report) => self.handle_graphics_reported(report),
+            WindowMsg::PipelinesChecked(verdict) => self.handle_pipelines_checked(verdict),
             WindowMsg::SecondaryWindowClosed(id) => {
                 // Main window closed → terminate the process.
                 if self.ui_state.main_window_id == Some(id) {

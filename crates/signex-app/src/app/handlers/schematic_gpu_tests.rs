@@ -30,6 +30,12 @@ fn reported(app: &mut Signex, report: Graphics) {
     let _ = app.update(Message::Window(WindowMsg::GraphicsReported(report)));
 }
 
+/// The card built the GPU path's pipelines (`crate::gpu_check`).
+fn built(app: &mut Signex) {
+    let built = WindowMsg::PipelinesChecked(crate::gpu_check::Verdict::Built);
+    let _ = app.update(Message::Window(built));
+}
+
 /// How often the main window's opening asks what draws the windows.
 fn probes_at_open(app: &mut Signex) -> usize {
     let opened = WindowMsg::MainWindowOpened(iced::window::Id::unique());
@@ -105,6 +111,7 @@ fn sheets_stay_on_the_cpu_until_the_report_names_hardware() {
     let mut app = launched(true, None);
     assert!(!app.schematic_on_gpu(), "no report yet");
     reported(&mut app, report(GraphicsDevice::Integrated));
+    built(&mut app);
     assert!(app.schematic_on_gpu());
 
     for graphics in [
@@ -129,6 +136,7 @@ fn sheet_pixels(is_switch_on: bool, graphics: Graphics) -> Vec<u8> {
     let viewport = iced::Rectangle::with_size(iced::Size::new(800.0, 600.0));
     assert!(canvas.resolve_pending_fit(viewport));
     reported(&mut app, graphics);
+    built(&mut app);
     middle_pixels(&app, main)
 }
 
@@ -210,6 +218,7 @@ fn startup_reads_the_saved_preference_and_defaults_to_on() {
 fn the_switch_applies_at_once_and_discard_brings_it_back() {
     let mut app = launched(true, None);
     reported(&mut app, report(GraphicsDevice::Discrete));
+    built(&mut app);
     open_preferences(&mut app);
 
     send(&mut app, PrefMsg::DraftHardwareAcceleration(false));

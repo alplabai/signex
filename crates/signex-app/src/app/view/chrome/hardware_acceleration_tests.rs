@@ -29,6 +29,12 @@ fn reported(app: &mut Signex, report: Graphics) {
     let _ = app.update(Message::Window(WindowMsg::GraphicsReported(report)));
 }
 
+/// The card built the GPU path's pipelines (`crate::gpu_check`).
+fn built(app: &mut Signex) {
+    let built = WindowMsg::PipelinesChecked(crate::gpu_check::Verdict::Built);
+    let _ = app.update(Message::Window(built));
+}
+
 fn texts(app: &Signex) -> Vec<LaidOutText> {
     lay_out_texts(app.view_preferences_body(), WINDOW)
         .into_iter()
@@ -90,6 +96,7 @@ fn the_status_line_names_the_card_or_why_it_is_not_in_use() {
         let mut app = appearance(true);
         assert!(shows(&app, "Checking the graphics card…"));
         reported(&mut app, graphics);
+        built(&mut app);
         assert!(shows(&app, line), "{line}");
         assert!(!shows(&app, "Checking the graphics card…"));
         assert!(

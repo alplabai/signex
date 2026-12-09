@@ -44,6 +44,23 @@ draw on the CPU canvas, and Messages says so once per run. A software driver
 (llvmpipe, WARP) does draw them, and so does OpenGL, so unlike sheets, boards
 stay on either.
 
+## Pipelines the card refuses
+
+A driver can refuse a drawing pipeline that every other one takes. So before a
+sheet goes on the graphics card, an invisible shader in the main window builds
+every pipeline the GPU sheet needs (`gpu_check::preflight`); until it has, the
+sheet stays on the CPU canvas and the status line says "Checking the graphics
+card…". Pipelines built later, for a new canvas or when antialiasing is turned
+on, are checked the same way (`SchematicGpu::drawing` applies the verdict after
+`decide`).
+
+If the card refuses one, then or later, sheets and boards draw on the CPU canvas
+for the rest of the run, and Messages says so once for each: "Hardware
+acceleration: not in use, the graphics card could not set up drawing." and the
+same for GPU Render. The technical reason goes to standard error. Boards do
+not wait for the check; only a refusal moves them. How the check works:
+`docs/architecture/schematic-gpu-mount.md`, "Pipelines a driver refuses".
+
 ## The 3D board view
 
 The 3D view always draws with a shader and has no CPU drawing to fall back to.
