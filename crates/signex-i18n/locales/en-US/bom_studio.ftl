@@ -116,6 +116,7 @@ bom-studio-no-line-text = Pick a line to see its parameters.
 
 # Messages lines. $why is the reason in words.
 bom-studio-prefs-not-forgotten = The BOM settings now saved with the project were not removed from the preferences: { $why }
+bom-studio-setting-refused = BOM setting not changed: { $why }
 bom-studio-preset-title = Save column preset
 bom-studio-preset-not-saved = The column preset was not saved: { $why }
 

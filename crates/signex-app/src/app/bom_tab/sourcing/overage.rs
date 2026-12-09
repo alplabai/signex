@@ -44,7 +44,7 @@ impl Signex {
             line,
             overage: wanted.map(|overage| overage.basis_points()),
         };
-        self.bom_settings_edit(id, &command);
+        self.bom_project_edit(id, &command, signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED);
         self.request_bom_studio_build(id)
     }
 }

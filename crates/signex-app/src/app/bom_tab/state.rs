@@ -78,7 +78,9 @@ pub struct BomStudioTab {
     /// variant when the tab opens, or the one it was opened with from the
     /// Variant Manager.
     pub variant: Option<String>,
-    /// Boards in the build, kept for the project with the export dialog's.
+    /// Boards in the build: the project's Build quantity, the export
+    /// dialog's too (#3715). This and the overages are the tab's copy of
+    /// the project's (`bom_tab::settings`); a snapshot keeps its own.
     pub boards: u32,
     /// What the Build qty box shows, valid or not.
     pub boards_text: String,
@@ -86,7 +88,7 @@ pub struct BomStudioTab {
     /// What the Overage box shows, valid or not.
     pub overage_text: String,
     /// The lines that have an overage of their own, by line id; the others
-    /// follow `overage`. Kept for the project with it.
+    /// follow `overage`.
     pub line_overage: std::collections::BTreeMap<String, Overage>,
     /// The currency picked; `None` takes the first priced line's.
     pub currency: Option<String>,

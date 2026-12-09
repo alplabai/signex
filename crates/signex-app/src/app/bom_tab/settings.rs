@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use iced::Task;
 use signex_engine::ProjectBomCommand;
+use signex_i18n::{MessageId, ids, t};
 use signex_output::bom::studio::Overage;
 use signex_types::project::ProjectData;
 
@@ -78,12 +79,25 @@ impl Signex {
         }
     }
 
-    /// Apply one settings edit to project `id` as one undo step. A refusal
-    /// is said in Messages and changes nothing; `true` when it changed the
-    /// project.
-    pub(crate) fn bom_settings_edit(&mut self, id: ProjectId, command: &ProjectBomCommand) -> bool {
-        let _ = (id, command);
-        false
+    /// Apply one BOM edit (a setting, a pick, an alternate) to project `id`
+    /// as one undo step. A refusal is said in Messages with `refused`,
+    /// changes nothing and answers `None`; else whether the project changed
+    /// (not when it is leased or the edit changes nothing).
+    pub(crate) fn bom_project_edit(
+        &mut self,
+        id: ProjectId,
+        command: &ProjectBomCommand,
+        refused: MessageId,
+    ) -> Option<bool> {
+        match self.apply_bom_alternate(id, command) {
+            Ok(changed) => Some(changed),
+            Err(problem) => {
+                let words = t!(self.ui_state.i18n, refused, "why" => problem.to_string());
+                crate::diagnostics::log_error_line(words.into_string());
+                self.sync_diagnostics_panel_ctx();
+                None
+            }
+        }
     }
 
     /// The Build qty box was edited: the text is kept as typed, and a whole
@@ -103,7 +117,8 @@ impl Signex {
             return Task::none();
         };
         tab.boards = boards;
-        self.bom_settings_edit(id, &ProjectBomCommand::SetBuildQuantity(boards));
+        let edit = ProjectBomCommand::SetBuildQuantity(boards);
+        self.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
         self.request_bom_studio_build(id)
     }
 
@@ -124,7 +139,8 @@ impl Signex {
             return Task::none();
         };
         tab.overage = overage;
-        self.bom_settings_edit(id, &ProjectBomCommand::SetOverage(overage.basis_points()));
+        let edit = ProjectBomCommand::SetOverage(overage.basis_points());
+        self.bom_project_edit(id, &edit, ids::BOM_STUDIO_SETTING_REFUSED);
         self.request_bom_studio_build(id)
     }
 }

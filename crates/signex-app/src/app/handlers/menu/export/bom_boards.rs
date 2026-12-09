@@ -49,7 +49,8 @@ impl Signex {
             .document_project(&source)
             .map(|project| project.id)
         {
-            self.bom_settings_edit(id, &ProjectBomCommand::SetBuildQuantity(boards));
+            let edit = ProjectBomCommand::SetBuildQuantity(boards);
+            self.bom_project_edit(id, &edit, signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED);
         }
         Task::none()
     }

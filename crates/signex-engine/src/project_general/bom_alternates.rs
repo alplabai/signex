@@ -127,12 +127,16 @@ impl ProjectBomCommand {
                 }
                 Ok(())
             }
-            Self::SetLineOverage { .. } | Self::SetOverage(_) | Self::SetBuildQuantity(_) => Ok(()),
+            // A line's overage is the same in every variant.
+            Self::SetLineOverage { line, overage } => data.set_bom_line_overage(line, *overage),
+            Self::SetOverage(overage) => data.set_bom_overage(*overage),
+            Self::SetBuildQuantity(boards) => data.set_bom_build_quantity(*boards),
             Self::Steps(steps) => {
-                let before = data.bom_alternates.clone();
+                let before = (data.bom_alternates.clone(), data.bom_settings_raw());
                 for step in steps {
                     if let Err(problem) = step.apply_in(data, variant) {
-                        data.bom_alternates = before;
+                        data.bom_alternates = before.0;
+                        data.restore_bom_settings_raw(before.1);
                         return Err(problem);
                     }
                 }

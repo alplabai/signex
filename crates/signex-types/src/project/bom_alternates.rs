@@ -127,6 +127,7 @@ impl BomLineAlternates {
             || !self.pick.is_default()
             || self.fixed.is_some()
             || !self.variants.is_empty()
+            || self.overage.is_some()
             || !self.unknown.is_empty()
     }
 }
@@ -261,7 +262,16 @@ pub fn bom_line_key(text: &str) -> Result<String, BomAlternateProblem> {
 /// Studio names a line with neither (kept as written: the designators come
 /// from the design, so no length cap).
 pub fn bom_overage_line_key(text: &str) -> Result<String, BomAlternateProblem> {
-    Err(BomAlternateProblem::BadLine(text.trim().to_string()))
+    if let Ok(key) = bom_line_key(text) {
+        return Ok(key);
+    }
+    let text = text.trim();
+    match text.strip_prefix(REFS_LINE_PREFIX) {
+        Some(refs) if !refs.trim().is_empty() && !text.chars().any(char::is_control) => {
+            Ok(text.to_string())
+        }
+        _ => Err(BomAlternateProblem::BadLine(text.to_string())),
+    }
 }
 
 /// An MPN as the BOM compares it, in a line key and in the price book:
@@ -405,20 +415,28 @@ impl ProjectData {
     /// or an overage: the project is then written as `snxprj/1.8`.
     pub fn holds_bom_picks(&self) -> bool {
         self.bom_alternates.iter().any(|entry| {
-            !entry.pick.is_default() || entry.fixed.is_some() || !entry.variants.is_empty()
+            !entry.pick.is_default()
+                || entry.fixed.is_some()
+                || !entry.variants.is_empty()
+                || entry.overage.is_some()
         })
     }
 
     /// The overage kept for the line `line` (a stored key), in hundredths of
     /// a percent; `None` when it follows the project's.
     pub fn bom_line_overage(&self, line: &str) -> Option<u32> {
-        let _ = line;
-        None
+        self.bom_alternates
+            .iter()
+            .find(|entry| entry.line == line)
+            .and_then(|entry| entry.overage)
     }
 
     /// Every line's own overage, by stored key.
     pub fn bom_line_overages(&self) -> BTreeMap<String, u32> {
-        BTreeMap::new()
+        self.bom_alternates
+            .iter()
+            .filter_map(|entry| Some((entry.line.clone(), entry.overage?)))
+            .collect()
     }
 
     /// Give the line `line` its own overage (hundredths of a percent), or,
@@ -430,7 +448,23 @@ impl ProjectData {
         line: &str,
         overage: Option<u32>,
     ) -> Result<(), BomAlternateProblem> {
-        let _ = (line, overage);
+        self.alternates_editable()?;
+        if let Some(too_much) = overage.filter(|&overage| overage > MAX_BOM_OVERAGE) {
+            return Err(BomAlternateProblem::BadOverage(too_much));
+        }
+        let line = bom_overage_line_key(line)?;
+        match overage {
+            Some(overage) => {
+                let at = self.bom_line_entry(&line);
+                self.bom_alternates[at].overage = Some(overage);
+            }
+            None => {
+                if let Some(at) = self.bom_alternates.iter().position(|e| e.line == line) {
+                    self.bom_alternates[at].overage = None;
+                    self.prune_bom_line(at);
+                }
+            }
+        }
         Ok(())
     }
 
@@ -636,6 +670,7 @@ impl ProjectData {
     /// - the rule and the fixed cell when it has none of its own;
     /// - each variant override it does not have, merged the same way into
     ///   each it has;
+    /// - the overage when it has none of its own;
     /// - the keys of a newer build it does not have.
     ///
     /// Nothing is dropped. A `from` with no entry, or `from == to`, changes
@@ -663,6 +698,7 @@ impl ProjectData {
         let kept = &mut self.bom_alternates[target];
         append_missing_rows(&mut kept.rows, moved.rows, &to);
         take_unset_pick((&mut kept.pick, &mut kept.fixed), (moved.pick, moved.fixed));
+        kept.overage = kept.overage.or(moved.overage);
         for (name, over) in moved.variants {
             match kept.variants.entry(name) {
                 std::collections::btree_map::Entry::Vacant(slot) => {

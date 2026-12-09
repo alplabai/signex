@@ -6,7 +6,6 @@
 
 use iced::Task;
 use signex_engine::ProjectBomCommand;
-use signex_i18n::{ids, t};
 use signex_output::bom::studio::{CellKey, rule_from_stored};
 use signex_types::project::{BomFixedCell, BomPickRule};
 
@@ -60,19 +59,8 @@ impl Signex {
     /// changes nothing. `true` when it was not refused.
     pub(super) fn bom_edit(&mut self, id: ProjectId, command: &ProjectBomCommand) -> bool {
         let command = self.bom_in_shown_variant(id, command);
-        match self.apply_bom_alternate(id, &command) {
-            Ok(_) => true,
-            Err(problem) => {
-                let words = t!(
-                    self.ui_state.i18n,
-                    ids::BOM_ALTERNATE_REFUSED,
-                    "why" => problem.to_string()
-                );
-                crate::diagnostics::log_error_line(words.into_string());
-                self.sync_diagnostics_panel_ctx();
-                false
-            }
-        }
+        let refused = signex_i18n::ids::BOM_ALTERNATE_REFUSED;
+        self.bom_project_edit(id, &command, refused).is_some()
     }
 
     /// `command` as an edit of what the tab shows: while a variant other

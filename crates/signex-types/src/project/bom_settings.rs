@@ -9,7 +9,7 @@
 
 use serde_json::Value;
 
-use super::{BomAlternateProblem, ProjectData};
+use super::{BomAlternateProblem, MAX_BOM_OVERAGE, ProjectData};
 
 /// The `.snxprj` key of the project's overage.
 pub const BOM_OVERAGE_KEY: &str = "bom_overage";
@@ -31,55 +31,115 @@ pub struct BomSettingsRaw {
     build_quantity: Option<Value>,
 }
 
+/// A stored overage this build can read: 0 to 100 %.
+fn overage_of(value: &Value) -> Option<u32> {
+    whole(value).filter(|&overage| overage <= MAX_BOM_OVERAGE)
+}
+
+/// A stored Build quantity this build can read: at least one board.
+fn quantity_of(value: &Value) -> Option<u32> {
+    whole(value).filter(|&boards| boards >= 1)
+}
+
+fn whole(value: &Value) -> Option<u32> {
+    value.as_u64().and_then(|n| u32::try_from(n).ok())
+}
+
 impl ProjectData {
     /// The project's overage in hundredths of a percent; the default when
     /// none is stored or the stored value cannot be read.
     pub fn bom_overage(&self) -> u32 {
-        DEFAULT_BOM_OVERAGE
+        self.unknown
+            .get(BOM_OVERAGE_KEY)
+            .and_then(overage_of)
+            .unwrap_or(DEFAULT_BOM_OVERAGE)
     }
 
     /// Whether the file has a `bom_overage` key, read or not.
     pub fn holds_bom_overage(&self) -> bool {
-        false
+        self.unknown.get(BOM_OVERAGE_KEY).is_some()
     }
 
     /// Store the project's overage; the default drops the key. Refused over
     /// 100 % or over a stored value this build cannot read.
     pub fn set_bom_overage(&mut self, overage: u32) -> Result<(), BomAlternateProblem> {
-        let _ = overage;
-        Ok(())
+        if overage > MAX_BOM_OVERAGE {
+            return Err(BomAlternateProblem::BadOverage(overage));
+        }
+        self.store_bom_setting(BOM_OVERAGE_KEY, overage_of, overage, DEFAULT_BOM_OVERAGE)
     }
 
     /// The Build quantity; the default when none is stored or the stored
     /// value cannot be read.
     pub fn bom_build_quantity(&self) -> u32 {
-        DEFAULT_BOM_BUILD_QUANTITY
+        self.unknown
+            .get(BOM_BUILD_QUANTITY_KEY)
+            .and_then(quantity_of)
+            .unwrap_or(DEFAULT_BOM_BUILD_QUANTITY)
     }
 
     /// Whether the file has a `bom_build_quantity` key, read or not.
     pub fn holds_bom_build_quantity(&self) -> bool {
-        false
+        self.unknown.get(BOM_BUILD_QUANTITY_KEY).is_some()
     }
 
     /// Store the Build quantity; the default drops the key. Refused for 0
     /// or over a stored value this build cannot read.
     pub fn set_bom_build_quantity(&mut self, boards: u32) -> Result<(), BomAlternateProblem> {
-        let _ = boards;
-        Ok(())
+        if boards == 0 {
+            return Err(BomAlternateProblem::BadBuildQuantity);
+        }
+        self.store_bom_setting(
+            BOM_BUILD_QUANTITY_KEY,
+            quantity_of,
+            boards,
+            DEFAULT_BOM_BUILD_QUANTITY,
+        )
     }
 
     /// Whether either key is stored: the project is then `snxprj/1.8`.
     pub fn holds_bom_settings(&self) -> bool {
-        false
+        self.holds_bom_overage() || self.holds_bom_build_quantity()
     }
 
     /// The two keys as stored, for an undo snapshot.
     pub fn bom_settings_raw(&self) -> BomSettingsRaw {
-        BomSettingsRaw::default()
+        BomSettingsRaw {
+            overage: self.unknown.get(BOM_OVERAGE_KEY).cloned(),
+            build_quantity: self.unknown.get(BOM_BUILD_QUANTITY_KEY).cloned(),
+        }
     }
 
     /// Put back what [`Self::bom_settings_raw`] took.
     pub fn restore_bom_settings_raw(&mut self, raw: BomSettingsRaw) {
-        let _ = raw;
+        for (key, value) in [
+            (BOM_OVERAGE_KEY, raw.overage),
+            (BOM_BUILD_QUANTITY_KEY, raw.build_quantity),
+        ] {
+            match value {
+                Some(value) => self.unknown.insert(key.to_string(), value),
+                None => self.unknown.remove(key),
+            }
+        }
+    }
+
+    /// Store `value` under `key`, or drop the key at `default`; refused
+    /// while the stored value is one `read` cannot read.
+    fn store_bom_setting(
+        &mut self,
+        key: &'static str,
+        read: fn(&Value) -> Option<u32>,
+        value: u32,
+        default: u32,
+    ) -> Result<(), BomAlternateProblem> {
+        if self.unknown.get(key).is_some_and(|raw| read(raw).is_none()) {
+            return Err(BomAlternateProblem::UnreadableSetting(key));
+        }
+        if value == default {
+            self.unknown.remove(key);
+        } else {
+            self.unknown.insert(key.to_string(), Value::from(value));
+        }
+        Ok(())
     }
 }
