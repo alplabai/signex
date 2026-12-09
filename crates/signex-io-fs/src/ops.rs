@@ -70,9 +70,10 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
 /// The whole content is written to a temp file beside `path` first, which then
 /// takes the name in one step that never replaces (a no-replace rename, else a
 /// hard link), so `path` is never seen half-written; a failure leaves no temp
-/// file. On a file system that has neither step,
-/// `signex_types::atomic_io::atomic_write_new` writes it: still exclusive, but
-/// `path` can be seen there before its last byte is.
+/// file. When that step fails for any reason but a taken name, such as a file
+/// system that has neither, `signex_types::atomic_io::atomic_write_new` writes
+/// it: still exclusive, but `path` can then be seen before its last byte is
+/// written.
 pub fn write_new(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
     let failed = |source| FsError::Io {
         path: path.to_path_buf(),

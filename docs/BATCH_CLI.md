@@ -343,14 +343,16 @@ just taken by another takes the next one. Every file and the zip are written
 create-new: the run that comes second to a name leaves the file there as it is
 and exits 2 with `<file> is already there; signex-batch replaces no file`. So
 parallel jobs that share a checkout need release folders, or a different
-`--out` each, for all of them to succeed.
+`--out` each, for all of them to succeed. Without either, jobs whose files
+have different names can also end up in one folder, mixed.
 
 ### A write that stops part way
 
 When a write fails after at least one file was written, the run exits 2 (as
 any write that fails does) and the folder is left partly written. Standard
 error says so: the reason (`cannot write <file>: <why>`, or the `is already
-there` refusal above), the files written before it stopped, and `the folder <folder> is left partly written`. With
+there` refusal above), the files written before it stopped, and `the folder
+<folder> is left partly written`. With
 `--format json`, standard output carries the `JobReport` of what was written
 (`outputs` lists exactly those files, `zip` is absent as the zip is written
 last) plus a `stopped` object, `{"at": "package", "reason": "..."}`: the same
