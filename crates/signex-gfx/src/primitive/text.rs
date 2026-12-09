@@ -81,20 +81,83 @@ pub enum TextRaster {
     Oversize,
 }
 
-/// The one rule of the CPU canvas and the GPU glyph pipeline for an em of
-/// `device_px`, with `atlas_limit_device_px` the largest em the atlas draws
-/// (iced's `MAX_ATLAS_TEXT_SIZE` times the display scale). It never resizes
-/// text, it only picks how (or whether) to draw.
-pub fn text_raster(device_px: f32, atlas_limit_device_px: f32) -> TextRaster {
+/// How one text is drawn: the one decision every text predicate reads (#3590).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextRoute {
+    /// Axis-aligned, from the glyph atlas.
+    Atlas,
+    /// Rotated, at a size the atlas would take unrotated. Who draws it on a
+    /// GPU-mounted sheet is [`GlyphMeshDrawer`]'s to say.
+    GlyphMesh,
+    /// Past the atlas limit, at any angle: the canvas draws it as outlines.
+    CanvasOutline,
+    /// Not drawn: non-finite, invisibly small, or absurdly large.
+    Skip,
+}
+
+/// Who draws the [`TextRoute::GlyphMesh`] texts of a GPU-mounted layer. The
+/// switch of #3590: `Canvas` everywhere until the glyph pipeline is mounted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GlyphMeshDrawer {
+    Canvas,
+    Gpu,
+}
+
+impl TextRoute {
+    /// Whether the GPU draws a text of this route.
+    pub fn gpu_draws(self, glyph_meshes: GlyphMeshDrawer) -> bool {
+        match self {
+            Self::Atlas => true,
+            Self::GlyphMesh => glyph_meshes == GlyphMeshDrawer::Gpu,
+            Self::CanvasOutline | Self::Skip => false,
+        }
+    }
+
+    /// Whether the canvas draws a text of this route beside the GPU: every
+    /// text that is drawn and that the GPU does not draw.
+    pub fn canvas_draws(self, glyph_meshes: GlyphMeshDrawer) -> bool {
+        self != Self::Skip && !self.gpu_draws(glyph_meshes)
+    }
+
+    /// The size half of the route: the angle does not change it.
+    pub fn raster(self) -> TextRaster {
+        match self {
+            Self::Atlas | Self::GlyphMesh => TextRaster::Bitmap,
+            Self::CanvasOutline => TextRaster::Oversize,
+            Self::Skip => TextRaster::Skip,
+        }
+    }
+}
+
+/// The one rule of the CPU canvas and the GPU pipelines for a text at
+/// `rotation` radians and an em of `device_px`, with `atlas_limit_device_px`
+/// the largest em the atlas draws (iced's `MAX_ATLAS_TEXT_SIZE` times the
+/// display scale). It never resizes text, it only picks how (or whether) to
+/// draw.
+pub fn text_route(rotation: f32, device_px: f32, atlas_limit_device_px: f32) -> TextRoute {
     if !device_px.is_finite()
         || !(MIN_VISIBLE_TEXT_DEVICE_PX..=MAX_DRAWN_TEXT_DEVICE_PX).contains(&device_px)
     {
-        TextRaster::Skip
+        TextRoute::Skip
     } else if device_px > atlas_limit_device_px {
-        TextRaster::Oversize
+        TextRoute::CanvasOutline
+    } else if is_unrotated(rotation) {
+        TextRoute::Atlas
     } else {
-        TextRaster::Bitmap
+        TextRoute::GlyphMesh
     }
+}
+
+/// Whether `rotation` (radians) leaves a text axis-aligned. A non-finite angle
+/// does not.
+fn is_unrotated(rotation: f32) -> bool {
+    rotation.abs() < f32::EPSILON
+}
+
+/// The size half of [`text_route`], for a surface that does not care about
+/// the angle.
+pub fn text_raster(device_px: f32, atlas_limit_device_px: f32) -> TextRaster {
+    text_route(0.0, device_px, atlas_limit_device_px).raster()
 }
 
 /// Rendered em size in logical pixels for `size_mm` at `scale_px_per_mm`.
@@ -306,6 +369,142 @@ mod size_tests {
             "{largest_real}"
         );
     }
+
+    /// Rotations in radians with whether the atlas draws text at them. Only a
+    /// turn of zero (under `f32::EPSILON`) is; a whole turn and a non-finite
+    /// angle are not.
+    fn rotations() -> Vec<(f32, bool)> {
+        let mut table = vec![
+            (0.0, true),
+            (-0.0, true),
+            (f32::EPSILON * 0.5, true),
+            (f32::EPSILON * -0.5, true),
+            (f32::EPSILON, false),
+            (-f32::EPSILON, false),
+            (1.0e-6, false),
+            (f32::NAN, false),
+            (f32::INFINITY, false),
+            (f32::NEG_INFINITY, false),
+        ];
+        let degrees = [
+            90.0_f32, 180.0, 270.0, 37.0, 89.999, 90.001, -37.0, -90.0, -180.0, 360.0, 397.0, 720.0,
+        ];
+        table.extend(degrees.map(|angle| (angle.to_radians(), false)));
+        table
+    }
+
+    /// Em sizes with the route of an unrotated and of a rotated text.
+    const SIZES: [(f32, TextRoute, TextRoute); 13] = {
+        use TextRoute::{Atlas, CanvasOutline, GlyphMesh, Skip};
+        [
+            (f32::NAN, Skip, Skip),
+            (f32::INFINITY, Skip, Skip),
+            (f32::NEG_INFINITY, Skip, Skip),
+            (-12.0, Skip, Skip),
+            (0.0, Skip, Skip),
+            (0.49, Skip, Skip),
+            (0.5, Atlas, GlyphMesh),
+            (12.0, Atlas, GlyphMesh),
+            (ATLAS, Atlas, GlyphMesh),
+            (ATLAS.next_up(), CanvasOutline, CanvasOutline),
+            (5224.0, CanvasOutline, CanvasOutline),
+            (MAX_DRAWN_TEXT_DEVICE_PX, CanvasOutline, CanvasOutline),
+            (MAX_DRAWN_TEXT_DEVICE_PX.next_up(), Skip, Skip),
+        ]
+    };
+
+    #[test]
+    fn the_route_of_a_text_follows_its_angle_and_size() {
+        for (rotation, aligned) in rotations() {
+            for (px, unrotated, rotated) in SIZES {
+                let expected = if aligned { unrotated } else { rotated };
+                let at = format!("{rotation} rad, {px} px");
+                assert_eq!(text_route(rotation, px, ATLAS), expected, "{at}");
+            }
+            // No atlas limit (`TextSizePolicy`'s default): nothing is oversize.
+            let unlimited = if aligned {
+                TextRoute::Atlas
+            } else {
+                TextRoute::GlyphMesh
+            };
+            assert_eq!(text_route(rotation, 5224.0, f32::INFINITY), unlimited);
+        }
+    }
+
+    #[test]
+    fn every_drawn_text_is_drawn_by_exactly_one_of_gpu_and_canvas() {
+        for drawer in [GlyphMeshDrawer::Canvas, GlyphMeshDrawer::Gpu] {
+            for (rotation, _) in rotations() {
+                let steps = (0..400).map(|i| 0.01 * 1.05_f32.powi(i));
+                for px in steps.chain(SIZES.map(|(px, ..)| px)) {
+                    let drawn = (0.5..=MAX_DRAWN_TEXT_DEVICE_PX).contains(&px);
+                    let route = text_route(rotation, px, ATLAS);
+                    let drawers =
+                        u8::from(route.gpu_draws(drawer)) + u8::from(route.canvas_draws(drawer));
+                    assert_eq!(
+                        drawers,
+                        u8::from(drawn),
+                        "{drawer:?}: {rotation} rad, {px} px"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The switch moves the glyph-mesh texts between canvas and GPU, and
+    /// nothing else.
+    #[test]
+    fn the_switch_moves_only_the_glyph_mesh_texts() {
+        use GlyphMeshDrawer::{Canvas, Gpu};
+        // Route, then (GPU, canvas) with the switch off, then on.
+        let table = [
+            (TextRoute::Atlas, (true, false), (true, false)),
+            (TextRoute::GlyphMesh, (false, true), (true, false)),
+            (TextRoute::CanvasOutline, (false, true), (false, true)),
+            (TextRoute::Skip, (false, false), (false, false)),
+        ];
+        for (route, off, on) in table {
+            let drawn = |by| (route.gpu_draws(by), route.canvas_draws(by));
+            assert_eq!((drawn(Canvas), drawn(Gpu)), (off, on), "{route:?}");
+        }
+    }
+
+    /// The predicates from before the route give what they gave: em size, size
+    /// rule, and whether the atlas pipeline stages the text unrotated. It
+    /// stages no rotated text at any size.
+    #[test]
+    fn the_older_predicates_answer_as_before_the_route() {
+        let table = [
+            (f32::NAN, TextRaster::Skip, false),
+            (f32::INFINITY, TextRaster::Skip, false),
+            (f32::NEG_INFINITY, TextRaster::Skip, false),
+            (-12.0, TextRaster::Skip, false),
+            (0.0, TextRaster::Skip, false),
+            (0.49, TextRaster::Skip, false),
+            (0.5, TextRaster::Bitmap, true),
+            (12.0, TextRaster::Bitmap, true),
+            (ATLAS, TextRaster::Bitmap, true),
+            (ATLAS.next_up(), TextRaster::Oversize, false),
+            (5224.0, TextRaster::Oversize, false),
+            (MAX_DRAWN_TEXT_DEVICE_PX, TextRaster::Oversize, false),
+            (MAX_DRAWN_TEXT_DEVICE_PX.next_up(), TextRaster::Skip, false),
+        ];
+        for (rotation, aligned) in rotations() {
+            let item = TextItem {
+                rotation,
+                ..Default::default()
+            };
+            assert_eq!(item.is_axis_aligned(), aligned, "{rotation} rad");
+            for (px, raster, staged_unrotated) in table {
+                assert_eq!(text_raster(px, ATLAS), raster, "{px} px");
+                assert_eq!(
+                    item.gpu_stages(px, ATLAS),
+                    aligned && staged_unrotated,
+                    "{rotation} rad, {px} px"
+                );
+            }
+        }
+    }
 }
 
 /// Line height as a multiple of the em size, for every text replay.
@@ -339,11 +538,9 @@ pub struct TextItem {
 impl TextItem {
     /// Whether signex's GPU glyph pipeline stages this item, drawn at an em of
     /// `device_px` with `atlas_limit_device_px` the largest the atlas takes:
-    /// axis-aligned, and a size [`text_raster`] draws as a bitmap. The one
-    /// rule the pipeline stages by and the canvas overlay leaves to it.
+    /// its [`text_route`] is the atlas.
     pub fn gpu_stages(&self, device_px: f32, atlas_limit_device_px: f32) -> bool {
-        self.is_axis_aligned()
-            && text_raster(device_px, atlas_limit_device_px) == TextRaster::Bitmap
+        text_route(self.rotation, device_px, atlas_limit_device_px) == TextRoute::Atlas
     }
 
     /// The family this item draws in: its own, else `default`.
@@ -360,8 +557,9 @@ impl TextItem {
     /// under a non scale-translation transform through outline tessellation,
     /// never its atlas, so a rotated label was always vector fill (#645).
     ///
-    /// The one predicate both replays use to decide which side draws an item.
+    /// The angle half of [`text_route`], which decides which side draws an
+    /// item; on its own this only says how to place it.
     pub fn is_axis_aligned(&self) -> bool {
-        self.rotation.abs() < f32::EPSILON
+        is_unrotated(self.rotation)
     }
 }

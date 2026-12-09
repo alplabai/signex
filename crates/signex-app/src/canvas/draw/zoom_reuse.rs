@@ -11,7 +11,8 @@ use signex_gfx::primitive::text::{TextItem, TextRaster};
 use signex_gfx::scene::Scene;
 
 use crate::renderer_scene_canvas::SceneDrawOptions;
-use crate::renderer_scene_canvas::rotated_text::cpu_draws_beside_gpu;
+use crate::renderer_scene_canvas::rotated_text::outline_layer_draws;
+use crate::scene_glyph_shader::TextSplit;
 use crate::schematic_runtime::ScreenTransform;
 
 /// Tolerance buckets per doubling of the scale. The same quarter-octave step
@@ -172,11 +173,13 @@ impl TextMark {
 /// The texts an outline layer draws from `scene` at `options`, or `None` when
 /// one of them is oversize: its drawn part depends on the camera
 /// (`oversize_text::reach`), so such a layer is not reused across a zoom.
-/// `drawn` is false when the layer draws nothing from this scene.
+/// `drawn` is false when the layer draws nothing from this scene; `split` as
+/// for [`outline_layer_draws`].
 pub(crate) fn outline_text_marks(
     scene: &Scene,
     options: SceneDrawOptions,
     drawn: bool,
+    split: Option<&TextSplit>,
 ) -> Option<Vec<TextMark>> {
     if !drawn {
         return Some(Vec::new());
@@ -184,8 +187,13 @@ pub(crate) fn outline_text_marks(
     scene
         .texts
         .iter()
-        .filter(|text| !text.content.is_empty() && cpu_draws_beside_gpu(text, options))
-        .map(|text| (options.text_raster(text) != TextRaster::Oversize).then(|| TextMark::of(text)))
+        .enumerate()
+        .filter(|(index, text)| {
+            !text.content.is_empty() && outline_layer_draws(*index, text, options, split)
+        })
+        .map(|(_, text)| {
+            (options.text_raster(text) != TextRaster::Oversize).then(|| TextMark::of(text))
+        })
         .collect()
 }
 

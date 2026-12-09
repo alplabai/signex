@@ -126,3 +126,94 @@ fn quarter_turn_labels_pivot_on_the_anchor_with_their_own_sign() {
 fn axis_aligned_labels_are_placed_directly() {
     assert!(rotated_text_transform(&item(0.0), Point::ORIGIN).is_none());
 }
+
+/// Options that draw every text at an em of exactly `px` logical pixels.
+fn options_at(px: f32, dpr: f32) -> SceneDrawOptions {
+    SceneDrawOptions {
+        device_px_per_logical_px: dpr,
+        text_min_px: px,
+        text_max_px: px,
+        ..options()
+    }
+}
+
+/// Rotations in radians with whether the atlas draws text at them.
+fn rotations() -> Vec<(f32, bool)> {
+    let mut table = vec![
+        (0.0, true),
+        (-0.0, true),
+        (f32::EPSILON * 0.5, true),
+        (f32::EPSILON, false),
+        (-1.0e-6, false),
+        (f32::NAN, false),
+        (f32::INFINITY, false),
+    ];
+    let degrees = [
+        90.0_f32, 180.0, 270.0, 37.0, 89.999, -37.0, -90.0, 360.0, 397.0,
+    ];
+    table.extend(degrees.map(|angle| (angle.to_radians(), false)));
+    table
+}
+
+/// What draws a text: the GPU, the canvas, both or neither.
+type Drawn = (bool, bool);
+const GPU: Drawn = (true, false);
+const CANVAS: Drawn = (false, true);
+const NEITHER: Drawn = (false, false);
+
+/// Em in logical pixels, then who draws an unrotated and a rotated text.
+const DRAWN_AT: [(f32, Drawn, Drawn); 5] = [
+    (0.1, NEITHER, NEITHER),
+    (12.0, GPU, CANVAS),
+    (ATLAS_TEXT_LIMIT_PX, GPU, CANVAS),
+    (ATLAS_TEXT_LIMIT_PX.next_up(), CANVAS, CANVAS),
+    (f32::INFINITY, NEITHER, NEITHER),
+];
+
+/// Nothing draws glyph meshes on the GPU yet (#3590): every rotated text that
+/// is drawn is the canvas's, once.
+#[test]
+fn the_canvas_draws_every_rotated_text_while_the_glyph_switch_is_off() {
+    for dpr in [1.0, 2.0, 3.0] {
+        for (rotation, aligned) in rotations() {
+            for (px, unrotated, rotated) in DRAWN_AT {
+                let options = options_at(px, dpr);
+                let text = item(rotation);
+                let drawn = (
+                    gpu_stages_text(&text, options),
+                    cpu_draws_beside_gpu(&text, options),
+                );
+                let expected = if aligned { unrotated } else { rotated };
+                assert_eq!(drawn, expected, "{rotation} rad, {px} px, {dpr}x");
+                assert_eq!(
+                    rotated_text_transform(&text, Point::ORIGIN).is_none(),
+                    aligned,
+                    "{rotation} rad"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_drawn_text_is_drawn_once_with_the_glyph_switch_off_and_on() {
+    use signex_gfx::primitive::text::GlyphMeshDrawer;
+    for dpr in [1.0, 2.0, 3.0] {
+        for (rotation, aligned) in rotations() {
+            for (px, unrotated, rotated) in DRAWN_AT {
+                let route = rotated_text::text_route(&item(rotation), options_at(px, dpr));
+                let drawn = |by| (route.gpu_draws(by), route.canvas_draws(by));
+                let off = if aligned { unrotated } else { rotated };
+                // On, the canvas keeps only the oversize texts.
+                let on = if px <= ATLAS_TEXT_LIMIT_PX && off == CANVAS {
+                    GPU
+                } else {
+                    off
+                };
+                let at = format!("{rotation} rad, {px} px, {dpr}x");
+                assert_eq!(drawn(GlyphMeshDrawer::Canvas), off, "off: {at}");
+                assert_eq!(drawn(GlyphMeshDrawer::Gpu), on, "on: {at}");
+            }
+        }
+    }
+}
