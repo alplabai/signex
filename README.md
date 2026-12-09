@@ -75,8 +75,9 @@ board.
 Nothing in Community is locked or gated, and Community shows no upgrade
 prompts. Pro is planned separately; this repository holds Community only.
 
-> **Status:** **26.11.0** (2026-11-17) is the latest release and the
-> **Community Preview** release. The **schematic and PCB editors** are
+> **Status:** **26.12.0** (2026-12-09), the Design Data release, is the latest
+> release; **26.11.0** (2026-11-17) was the **Community Preview** release. The
+> **schematic and PCB editors** are
 > supported. The footprint, symbol and library editors and the board 3D view
 > work, at an earlier stage. Signex AI ships in Pro and is not in this build.
 > Versions are calendar-based, `YY.MM.MICRO`: 26.11.0 is the first release of
