@@ -120,6 +120,12 @@ pub struct BomLineAlternates {
 }
 
 impl BomLineAlternates {
+    /// Whether the entry holds an approved list in the wide sense: anything
+    /// but an overage (#3715). An entry holding only an overage is no list.
+    pub fn holds_list(&self) -> bool {
+        self.holds_data()
+    }
+
     /// Whether the entry holds anything a person set: alternates, a rule, a
     /// fixed cell, a variant override, an overage or a key of a newer build.
     pub fn holds_data(&self) -> bool {

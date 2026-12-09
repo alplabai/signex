@@ -255,3 +255,21 @@ fn the_raw_settings_restore_what_was_stored() {
     assert_eq!(data.bom_overage(), 400);
     assert_eq!(data.bom_build_quantity(), DEFAULT_BOM_BUILD_QUANTITY);
 }
+
+/// An entry holding only an overage holds data but is no approved list;
+/// one with alternates or a rule is a list whatever its overage.
+#[test]
+fn an_overage_alone_is_no_approved_list() {
+    let mut data = project();
+    data.set_bom_line_overage(LINE, Some(500)).unwrap();
+    let entry = &data.bom_alternates[0];
+    assert!(entry.holds_data());
+    assert!(!entry.holds_list());
+    data.add_bom_alternate(LINE, ALT_A).unwrap();
+    assert!(data.bom_alternates[0].holds_list());
+    let mut ruled = project();
+    ruled
+        .set_bom_pick(LINE, BomPickRule::CheapestInStock)
+        .unwrap();
+    assert!(ruled.bom_alternates[0].holds_list());
+}

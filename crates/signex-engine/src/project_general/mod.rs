@@ -57,6 +57,7 @@ pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
 use sections::SectionsSnapshot;
 use steps::GeneralStep;
+pub use steps::GeneralStepRef;
 pub use tasks::ProjectTaskCommand;
 
 /// How many undo steps are kept unless the `undo_depth` setting says

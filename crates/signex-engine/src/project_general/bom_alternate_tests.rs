@@ -358,3 +358,67 @@ fn typing_in_a_bom_studio_box_is_one_undo_step() {
     }
     assert!(!history.can_undo(), "three runs, three steps");
 }
+
+/// A step of its own: the edit `n` wrapped so it never joins a run.
+fn own_step(n: u32) -> ProjectBomCommand {
+    ProjectBomCommand::Steps(vec![ProjectBomCommand::SetOverage(n)])
+}
+
+/// #3715: a recorded step is found again after undos and redos. It is
+/// applied while on the undo stack or pushed off it by the depth cap, and
+/// not once undone, nor when a later edit cut its redo.
+#[test]
+fn a_step_is_found_again_through_undo_and_redo() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    history
+        .apply_bom_alternate(&mut data, &own_step(1))
+        .unwrap();
+    let from = crate::step_mark();
+    history
+        .apply_bom_alternate(&mut data, &own_step(2))
+        .unwrap();
+    let step = history.step_since(from).expect("a step was recorded");
+    assert!(history.is_applied(step));
+    // A later edit, undone: the step stays applied.
+    history
+        .apply_bom_alternate(&mut data, &own_step(3))
+        .unwrap();
+    assert!(history.undo(&mut data));
+    assert!(history.is_applied(step));
+    // The step itself undone, then redone.
+    assert!(history.undo(&mut data));
+    assert!(!history.is_applied(step), "undone");
+    assert!(history.redo(&mut data));
+    assert!(history.is_applied(step), "redone");
+    // Undone, then a new edit cuts the redo branch.
+    assert!(history.undo(&mut data));
+    history
+        .apply_bom_alternate(&mut data, &own_step(4))
+        .unwrap();
+    assert!(!history.is_applied(step), "its redo was cut");
+    // An edit that changes nothing records no step.
+    let from = crate::step_mark();
+    history
+        .apply_bom_alternate(&mut data, &own_step(4))
+        .unwrap();
+    assert_eq!(history.step_since(from), None);
+}
+
+/// A step the depth cap pushes off the undo stack is still applied.
+#[test]
+fn a_step_pushed_off_by_the_depth_cap_is_still_applied() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::with_depth(2);
+    let from = crate::step_mark();
+    history
+        .apply_bom_alternate(&mut data, &own_step(1))
+        .unwrap();
+    let step = history.step_since(from).expect("a step was recorded");
+    for n in 2..6 {
+        history
+            .apply_bom_alternate(&mut data, &own_step(n))
+            .unwrap();
+    }
+    assert!(history.is_applied(step));
+}

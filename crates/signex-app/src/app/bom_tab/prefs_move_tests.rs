@@ -246,8 +246,8 @@ fn a_project_without_an_entry_moves_nothing_and_leaves_the_others_alone() {
 
 /// An override the project cannot take (a key it refuses, a value out of
 /// range) is not moved, so the save must not drop it from the preferences:
-/// the whole overage entry stays there, never written again, and what could
-/// be moved is in the project.
+/// the entry is rewritten to hold only those, and what could be moved is in
+/// the project.
 #[test]
 fn an_entry_the_project_cannot_take_whole_stays_in_the_preferences() {
     let tmp = tempfile::tempdir().unwrap();
@@ -266,9 +266,207 @@ fn an_entry_the_project_cannot_take_whole_stays_in_the_preferences() {
         BTreeMap::from([("mpn:P-1".to_string(), 500)])
     );
     save(&mut app, id);
-    assert!(recorder.overage.lock().unwrap().is_empty(), "kept whole");
-    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    let leftover = json!({ "lines": { "R9": 50, "mpn:Q-1": 999_999 } });
+    assert_eq!(
+        recorder.overage.lock().unwrap().last(),
+        Some(&json!({ key.clone(): leftover.clone() })),
+        "only what the project could not take stays"
+    );
+    assert_eq!(
+        app.document_view.bom_overage.kept.get(&key),
+        Some(&leftover)
+    );
     // The Build quantity moved whole, so its entry goes.
     assert_eq!(recorder.boards.lock().unwrap().last(), Some(&json!({})));
     assert!(!app.document_view.bom_boards.kept.contains_key(&key));
+}
+
+/// The project's position in its General history: unchanged means no step.
+fn position(app: &Signex, id: ProjectId) -> usize {
+    app.document_state
+        .general_history
+        .get(&id)
+        .map_or(0, |history| history.position())
+}
+
+/// Close and open the BOM Studio tab again.
+fn reopen(app: &mut Signex, id: ProjectId) {
+    app.document_view.bom_studio_tabs.remove(&id);
+    let _ = app.open_bom_studio_tab(id);
+}
+
+fn line_edit(app: &mut Signex, id: ProjectId, line: &str, text: &str) {
+    super::tests_data::send(
+        app,
+        id,
+        super::msg::TabEvent::Sourcing(super::sourcing::SourcingEvent::LineOverageEdited {
+            line: line.into(),
+            text: text.into(),
+        }),
+    );
+}
+
+/// #3715 review: values the project cannot take, unreadable ones
+/// included, stay in the preferences as leftovers; the save writes the
+/// entry with only them, and a later open or session finds nothing to move.
+#[test]
+fn unreadable_and_refused_values_stay_as_leftovers_and_move_nothing_later() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({
+        "bom_overage": { key.clone(): { "project": "much", "lines": {
+            "mpn:P-1": 500, "R9": 50, "x": "much",
+        } } },
+        "bom_boards": { key.clone(): "ten" },
+    });
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert_eq!(
+        line_overages(&app),
+        BTreeMap::from([("mpn:P-1".to_string(), 500)])
+    );
+    save(&mut app, id);
+    let leftover = json!({ "project": "much", "lines": { "R9": 50, "x": "much" } });
+    assert_eq!(
+        recorder.overage.lock().unwrap().last(),
+        Some(&json!({ key.clone(): leftover }))
+    );
+    assert!(
+        recorder.boards.lock().unwrap().is_empty(),
+        "an unreadable quantity stays as it is"
+    );
+    assert_eq!(
+        app.document_view.bom_boards.kept.get(&key),
+        Some(&json!("ten"))
+    );
+    // A new session on the preferences as written moves nothing.
+    let written = json!({
+        "bom_overage": recorder.overage.lock().unwrap().last().cloned(),
+        "bom_boards": { key: "ten" },
+    });
+    let at = position(&app, id);
+    let again = with_prefs(&mut app, &written);
+    reopen(&mut app, id);
+    assert_eq!(position(&app, id), at, "no step");
+    assert!(!is_unsaved(&app));
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    save(&mut app, id);
+    assert!(again.is_untouched(), "the leftovers are not rewritten");
+}
+
+/// #3715 review: after a partial move the person clears the moved line and
+/// puts the overage back to the default, then saves. Nothing comes back on
+/// a reopen or in a new session, and the leftovers stay in the preferences.
+#[test]
+fn a_value_cleared_after_a_partial_move_does_not_come_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({
+        "bom_overage": { key.clone(): { "project": 350, "lines": {
+            "mpn:P-1": 500, "R9": 50,
+        } } },
+    });
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert_eq!(app.document_state.projects[0].data.bom_overage(), 350);
+    line_edit(&mut app, id, "mpn:P-1", " ");
+    super::tests_data::send(
+        &mut app,
+        id,
+        super::msg::TabEvent::OverageEdited("2".into()),
+    );
+    assert!(line_overages(&app).is_empty());
+    assert!(!app.document_state.projects[0].data.holds_bom_overage());
+    save(&mut app, id);
+    let leftover = json!({ "lines": { "R9": 50 } });
+    assert_eq!(
+        recorder.overage.lock().unwrap().last(),
+        Some(&json!({ key.clone(): leftover.clone() }))
+    );
+    // Reopened: nothing comes back.
+    let at = position(&app, id);
+    reopen(&mut app, id);
+    assert_eq!(position(&app, id), at, "no step");
+    assert!(line_overages(&app).is_empty());
+    assert!(!app.document_state.projects[0].data.holds_bom_overage());
+    // A new session on the preferences as written: nothing either.
+    let written = json!({ "bom_overage": { key.clone(): leftover } });
+    with_prefs(&mut app, &written);
+    reopen(&mut app, id);
+    assert_eq!(position(&app, id), at, "no step");
+    assert!(!is_unsaved(&app));
+    assert!(line_overages(&app).is_empty());
+}
+
+/// #3715 review: a Ctrl+Z that undoes the move, then a save, leaves the
+/// preferences as they were; the next open moves the values again.
+#[test]
+fn an_undone_move_is_not_forgotten_by_a_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(app.step_project_tab_history(id, true), "the move undone");
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    save(&mut app, id);
+    assert!(recorder.is_untouched(), "prefs.json as it was");
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(app.document_view.bom_boards.kept.contains_key(&key));
+    reopen(&mut app, id);
+    let data = &app.document_state.projects[0].data;
+    assert_eq!((data.bom_overage(), data.bom_build_quantity()), (350, 25));
+    assert!(is_unsaved(&app), "moved again");
+}
+
+/// #3715 review: undoing a later edit leaves the move applied, so the save
+/// drops the preferences; so does a redo of an undone move.
+#[test]
+fn an_applied_move_is_forgotten_after_undoing_a_later_edit_or_a_redo() {
+    for redo in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut app, id) = studio_in(tmp.path());
+        let (key, prefs) = kept_prefs(&app);
+        let recorder = with_prefs(&mut app, &prefs);
+        let _ = app.open_bom_studio_tab(id);
+        if redo {
+            assert!(app.step_project_tab_history(id, true));
+            assert!(app.step_project_tab_history(id, false));
+        } else {
+            super::tests_data::send(
+                &mut app,
+                id,
+                super::msg::TabEvent::BuildQtyEdited("40".into()),
+            );
+            assert!(app.step_project_tab_history(id, true), "the edit undone");
+        }
+        save(&mut app, id);
+        assert!(!recorder.is_untouched(), "redo {redo}");
+        assert!(!app.document_view.bom_overage.kept.contains_key(&key));
+        assert!(!app.document_view.bom_boards.kept.contains_key(&key));
+    }
+}
+
+/// #3715 review: a read-only project (read from a newer minor) takes no
+/// move: no step, nothing unsaved, the preferences kept.
+#[test]
+fn a_read_only_project_takes_no_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    app.document_state.projects[0]
+        .data
+        .unknown
+        .newer_minor_source = Some("snxprj/1.99".into());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(!is_unsaved(&app));
+    assert_eq!(app.project_tab_history_available(id), (false, false));
+    assert!(!app.document_state.projects[0].data.holds_bom_settings());
+    assert!(recorder.is_untouched());
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
 }

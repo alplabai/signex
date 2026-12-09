@@ -151,6 +151,19 @@ fn a_value_typed_in_each_box_is_one_undo_step() {
     }
 }
 
+/// Enter in a line's Overage box that was not typed in sends the shown
+/// value, the project's: nothing is set, no step, the project stays saved.
+#[test]
+fn enter_in_an_untyped_line_box_changes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let _ = app.open_bom_studio_tab(id);
+    line_edit(&mut app, id, LINE, "2");
+    assert!(stored(&app).2.is_empty(), "no override");
+    assert!(!is_unsaved(&app));
+    assert_eq!(app.project_tab_history_available(id), (false, false));
+}
+
 #[test]
 fn the_settings_survive_a_save_and_a_read_of_the_project_file() {
     let tmp = tempfile::tempdir().unwrap();
