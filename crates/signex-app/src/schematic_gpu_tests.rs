@@ -198,9 +198,9 @@ fn a_window_asks_where_the_gpu_path_is_offered_until_it_is_answered() {
 fn the_first_report_stands() {
     let mut gpu = SchematicGpu::new(true);
     gpu.launch(true);
-    assert!(gpu.should_probe());
+    assert!(gpu.should_probe(false));
     assert!(gpu.keep_report(report(GraphicsDevice::Software)));
-    assert!(!gpu.should_probe(), "already answered");
+    assert!(!gpu.should_probe(true), "already answered");
 
     assert!(!gpu.keep_report(report(GraphicsDevice::Discrete)));
     assert!(!gpu.drawing().is_on_gpu(), "the first report stands");

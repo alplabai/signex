@@ -120,6 +120,8 @@ pub struct SchematicGpu {
     launched: Option<bool>,
     /// What draws the windows, once iced has said.
     report: Option<Graphics>,
+    /// Messages has said that GPU Render is not in use (#3698).
+    pub(crate) pcb_fallback_said: bool,
 }
 
 impl SchematicGpu {
@@ -129,6 +131,7 @@ impl SchematicGpu {
             draft: saved,
             launched: None,
             report: None,
+            pcb_fallback_said: false,
         }
     }
 
@@ -161,13 +164,21 @@ impl SchematicGpu {
         self.drawing() != SheetDrawing::NotOffered
     }
 
-    /// Whether to ask iced what draws the windows.
-    pub fn should_probe(&self) -> bool {
+    /// Whether to ask iced what draws the windows: for sheets, or for boards
+    /// when GPU Render is on (`pcb_wanted`).
+    pub fn should_probe(&self, pcb_wanted: bool) -> bool {
         should_probe(
-            crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED,
+            crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED || pcb_wanted,
             self.launched,
             self.report.as_ref(),
         )
+    }
+
+    /// Whether the windows' renderer draws shaders, which boards on the GPU
+    /// need (#3698); `None` until iced has said. Only the software renderer
+    /// does not. A software driver does, slowly.
+    pub fn draws_shaders(&self) -> Option<bool> {
+        self.report.as_ref().map(|report| report.fallback.is_none())
     }
 }
 

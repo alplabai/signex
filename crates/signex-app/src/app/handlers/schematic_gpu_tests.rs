@@ -30,16 +30,21 @@ fn reported(app: &mut Signex, report: Graphics) {
     let _ = app.update(Message::Window(WindowMsg::GraphicsReported(report)));
 }
 
-/// How often the main window's opening asks what draws the windows. A task
-/// sends its request when first polled, so this polls without waiting: the
-/// opening's timers and file reads are not run out. The tests that expect one
-/// probe show that it sees them.
+/// How often the main window's opening asks what draws the windows.
 fn probes_at_open(app: &mut Signex) -> usize {
+    let opened = WindowMsg::MainWindowOpened(iced::window::Id::unique());
+    probes_in(app.update(Message::Window(opened)))
+}
+
+/// How often `task` asks what draws the windows. A task sends its request
+/// when first polled, so this polls without waiting: timers and file reads
+/// are not run out. The tests that expect one probe show that it sees them.
+fn probes_in(task: iced::Task<Message>) -> usize {
     /// Enough for every task in the batch to be polled.
     const POLLS: usize = 200;
-    let opened = WindowMsg::MainWindowOpened(iced::window::Id::unique());
-    let task = app.update(Message::Window(opened));
-    let mut stream = iced_runtime::task::into_stream(task).expect("the window's reads");
+    let Some(mut stream) = iced_runtime::task::into_stream(task) else {
+        return 0;
+    };
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let mut probes = 0;
     {
@@ -244,4 +249,74 @@ fn the_pcb_gpu_render_preference_is_untouched() {
 
     send(&mut app, PrefMsg::DraftPcbGpuRender(!pcb));
     assert!(!app.ui_state.schematic_gpu.draft);
+}
+
+// The board's GPU Render (#3698), with the sheets' GPU path not offered.
+
+/// The app launched with GPU Render saved as on or off.
+fn launched_with_gpu_render(is_on: bool) -> Signex {
+    let prefs = serde_json::json!({ "pcb_gpu_render": is_on });
+    launched(false, Some(&prefs))
+}
+
+fn board_on_gpu(app: &Signex) -> bool {
+    app.pcb_on_gpu(&app.interaction_state.pcb_canvas)
+}
+
+#[test]
+fn a_board_draws_on_the_gpu_only_once_its_renderer_draws_shaders() {
+    for (graphics, is_drawn) in [
+        (report(GraphicsDevice::Discrete), true),
+        // A software driver draws shaders; the software renderer does not.
+        (report(GraphicsDevice::Software), true),
+        (fallen_back(), false),
+    ] {
+        let mut app = launched_with_gpu_render(true);
+        assert!(!board_on_gpu(&app), "no report yet");
+        reported(&mut app, graphics.clone());
+        assert_eq!(board_on_gpu(&app), is_drawn, "{graphics:?}");
+        assert!(app.ui_state.pcb_gpu_render, "the preference stays on");
+
+        let mut app = launched_with_gpu_render(false);
+        reported(&mut app, graphics);
+        assert!(!board_on_gpu(&app), "GPU Render is off");
+    }
+}
+
+#[test]
+fn gpu_render_asks_about_the_graphics_card_at_startup_or_when_turned_on() {
+    assert_eq!(probes_at_open(&mut launched_with_gpu_render(true)), 1);
+
+    let mut app = launched_with_gpu_render(false);
+    assert_eq!(probes_at_open(&mut app), 0);
+    let turn_on = || PreferencesMsg::Inner(PrefMsg::DraftPcbGpuRender(true));
+    let task = app.update(Message::Preferences(turn_on()));
+    assert_eq!(probes_in(task), 1);
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    assert!(board_on_gpu(&app));
+    let task = app.update(Message::Preferences(turn_on()));
+    assert_eq!(probes_in(task), 0, "already known");
+}
+
+#[test]
+fn a_board_kept_on_the_cpu_is_said_in_messages_once() {
+    // On at startup.
+    let mut app = launched_with_gpu_render(true);
+    let line = "GPU Render: not in use, no compatible graphics card was found.";
+    let (said, lines) = (said_on_this_thread(), logged_count(line));
+    let _ = app.handle_graphics_reported(fallen_back());
+    assert_eq!(said_on_this_thread(), said + 1);
+    assert!(logged_count(line) > lines);
+    send(&mut app, PrefMsg::DraftPcbGpuRender(false));
+    send(&mut app, PrefMsg::DraftPcbGpuRender(true));
+    assert_eq!(said_on_this_thread(), said + 1);
+
+    // Turned on later.
+    let mut app = launched_with_gpu_render(false);
+    let said = said_on_this_thread();
+    let _ = app.handle_graphics_reported(fallen_back());
+    assert_eq!(said_on_this_thread(), said, "GPU Render is off");
+    send(&mut app, PrefMsg::DraftPcbGpuRender(true));
+    assert_eq!(said_on_this_thread(), said + 1);
+    assert!(!board_on_gpu(&app));
 }

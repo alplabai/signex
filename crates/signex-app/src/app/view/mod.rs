@@ -653,7 +653,7 @@ impl Signex {
             let texts = canvas(pcb_canvas.text_layer())
                 .width(Length::Fill)
                 .height(Length::Fill);
-            if pcb_canvas.gpu_render {
+            if self.pcb_on_gpu(pcb_canvas) {
                 // Stack the GPU shader ABOVE the CPU canvas: the canvas paints
                 // the opaque background + grid and owns pan/zoom/cursor/fit;
                 // the shader draws the board content on top, compositing over

@@ -4,7 +4,7 @@ Schematic sheets can draw on the graphics card instead of the CPU canvas
 (#199). No build does so by default yet:
 `feature_flags::SCHEMATIC_GPU_RENDER_ENABLED` is off, so the preference is
 hidden and every sheet draws on the CPU canvas. The boards' GPU Render
-preference is separate.
+preference is separate; see [Boards](#boards).
 
 How the sheet is mounted on the GPU: `docs/architecture/schematic-gpu-mount.md`.
 
@@ -31,6 +31,14 @@ With documents side by side in tile panes, the decision holds for the focused
 pane. The other panes always draw on the CPU canvas, since a shader surface
 keeps one pipeline slot per kind of surface (`app/view/tiled_panes.rs`). Exports, thumbnails and the agents' rendered
 views never draw through either canvas.
+
+## Boards
+
+With GPU Render on (experimental, off by default), a board draws on the
+graphics card once iced has reported a renderer that draws shaders
+(`Signex::pcb_on_gpu`, #3698). The software renderer does not, so boards then
+draw on the CPU canvas, and Messages says so once per run. A software driver
+(llvmpipe, WARP) does draw them, so unlike sheets, boards stay on it.
 
 ## Tester switch
 

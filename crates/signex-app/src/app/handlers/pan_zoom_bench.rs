@@ -59,7 +59,7 @@ impl Signex {
                     FrameAction::Finish(report) => {
                         let config = bench.config.clone();
                         let canvas = &self.interaction_state.pcb_canvas;
-                        let mount = if canvas.gpu_render { "gpu" } else { "cpu" };
+                        let mount = if self.pcb_on_gpu(canvas) { "gpu" } else { "cpu" };
                         let view = (
                             viewport.width.round() as u32,
                             viewport.height.round() as u32,

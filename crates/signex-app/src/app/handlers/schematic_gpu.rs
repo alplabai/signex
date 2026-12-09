@@ -1,9 +1,10 @@
-//! Drawing schematic sheets on the graphics card (#199): asking iced what
-//! draws the windows, and what its answer changes. The decision itself is
-//! `crate::schematic_gpu`.
+//! Drawing schematic sheets (#199) and boards (#3698) on the graphics card:
+//! asking iced what draws the windows, and what its answer changes. The
+//! decision for sheets is `crate::schematic_gpu`.
 
 use iced::Task;
 use iced::system::Graphics;
+use signex_i18n::{ids, t};
 
 use crate::app::state::Signex;
 use crate::app::{Message, WindowMsg};
@@ -21,10 +22,33 @@ impl Signex {
         self.ui_state.schematic_gpu.drawing().is_on_gpu()
     }
 
-    /// Ask what draws the windows, when sheets could draw on the graphics
-    /// card. iced answers only once a window is open.
+    /// Whether `canvas` draws its board on the graphics card now: GPU Render
+    /// is on, and the windows' renderer is known to draw shaders (#3698).
+    pub(crate) fn pcb_on_gpu(&self, canvas: &crate::pcb_canvas::PcbCanvas) -> bool {
+        canvas.gpu_render && self.ui_state.schematic_gpu.draws_shaders() == Some(true)
+    }
+
+    /// Say in Messages, once per run, that GPU Render is on but the windows'
+    /// renderer cannot draw it.
+    pub(crate) fn say_pcb_fallback_once(&mut self) {
+        let is_wanted = self.interaction_state.pcb_canvas.gpu_render;
+        let gpu = &mut self.ui_state.schematic_gpu;
+        if !is_wanted || gpu.draws_shaders() != Some(false) || gpu.pcb_fallback_said {
+            return;
+        }
+        gpu.pcb_fallback_said = true;
+        let line = t!(
+            self.ui_state.i18n,
+            ids::PREFERENCES_APPEARANCE_GPU_RENDER_MESSAGE_NO_HARDWARE
+        );
+        crate::diagnostics::log_worded_info(line.into_string());
+    }
+
+    /// Ask what draws the windows, when sheets or boards could draw on the
+    /// graphics card. iced answers only once a window is open.
     pub(crate) fn probe_graphics(&self) -> Task<Message> {
-        if !self.ui_state.schematic_gpu.should_probe() {
+        let pcb_wanted = self.interaction_state.pcb_canvas.gpu_render;
+        if !self.ui_state.schematic_gpu.should_probe(pcb_wanted) {
             return Task::none();
         }
         iced::system::graphics().map(|report| Message::Window(WindowMsg::GraphicsReported(report)))
@@ -45,7 +69,14 @@ impl Signex {
         if let Some(line) = drawing.message_line(&self.ui_state.i18n) {
             crate::diagnostics::log_worded_info(line.into_string());
         }
+        self.say_pcb_fallback_once();
         self.repaint_schematic_canvases();
+        for canvas in self.interaction_state.all_pcb_canvases_mut() {
+            if canvas.gpu_render {
+                canvas.clear_content_cache();
+                canvas.clear_bg_cache();
+            }
+        }
         Task::none()
     }
 

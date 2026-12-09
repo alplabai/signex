@@ -15,6 +15,7 @@ define_ids! {
     PREFERENCES_APPEARANCE_FAST_GRID_BELOW_MINIMUM = "preferences-appearance-fast-grid-below-minimum";
     PREFERENCES_APPEARANCE_GPU_RENDER = "preferences-appearance-gpu-render";
     PREFERENCES_APPEARANCE_GPU_RENDER_HELP = "preferences-appearance-gpu-render-help";
+    PREFERENCES_APPEARANCE_GPU_RENDER_MESSAGE_NO_HARDWARE = "preferences-appearance-gpu-render-message-no-hardware";
     PREFERENCES_HARDWARE_ACCELERATION_LABEL = "preferences-hardware-acceleration-label";
     PREFERENCES_HARDWARE_ACCELERATION_HELP = "preferences-hardware-acceleration-help";
     PREFERENCES_HARDWARE_ACCELERATION_USING = "preferences-hardware-acceleration-using";

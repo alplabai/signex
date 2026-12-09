@@ -245,6 +245,10 @@ impl Signex {
                     canvas.clear_content_cache();
                     canvas.clear_bg_cache();
                 }
+                // The GPU path waits until its renderer is known (#3698).
+                self.say_pcb_fallback_once();
+                self.recompute_preferences_dirty();
+                return self.probe_graphics();
             }
             // #629 — these three used to write `prefs.json` here, before the
             // user reached the footer. They are drafts like the rest now.

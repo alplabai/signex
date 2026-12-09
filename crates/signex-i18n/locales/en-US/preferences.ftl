@@ -516,6 +516,8 @@ preferences-hardware-acceleration-message-no-hardware = Hardware acceleration: n
 preferences-hardware-acceleration-message-software-driver = Hardware acceleration: not in use, { $adapter } is a software graphics driver.
 # The GPU render setting; the Experimental pill stands beside it.
 preferences-appearance-gpu-render-label = GPU Render
+# Said in Messages when GPU Render is on but the PCB draws on the CPU.
+preferences-appearance-gpu-render-message-no-hardware = GPU Render: not in use, no compatible graphics card was found.
 preferences-appearance-antialiasing-short-help = Smooth the edges of canvas shapes.
 # The two Mouse wheel choices.
 preferences-wheel-mode-zoom = Zoom
