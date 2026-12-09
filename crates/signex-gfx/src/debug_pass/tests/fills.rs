@@ -83,6 +83,23 @@ fn several_samples_snap_a_ring_with_a_step_under_a_pixel_as_one() {
     }
 }
 
+/// On a view turned a quarter turn, the flat ring runs down the screen at
+/// x = 55.6, rows 8.4 to 28.4, and its outline is 0.8 pixels wide. The CPU
+/// canvas decides on the ring as it is on screen: 20 pixels high, so it snaps
+/// to column 55. The snap measured the exact extent along the world axes and
+/// the snapped one along the screen axes, so it took the ring for one that
+/// collapses and left it soft over two columns (#3714 review).
+#[test]
+fn several_samples_snap_a_ring_on_a_view_turned_a_quarter_turn() {
+    let smooth = Pixels::of(GoldenScene::OutlineMsaaTurned);
+    let (black, white) = ([0, 0, 0], [255, 255, 255]);
+    for y in [12, 18, 24] {
+        assert_near(smooth.at(54, y), black, "left of the outline");
+        assert_near(smooth.at(55, y), white, "the outline");
+        assert_near(smooth.at(56, y), black, "right of the outline");
+    }
+}
+
 #[test]
 fn the_shaders_parse_and_validate() {
     use crate::shader::{ARC_WGSL, CIRCLE_WGSL, LINE_WGSL, POLYGON_WGSL};
