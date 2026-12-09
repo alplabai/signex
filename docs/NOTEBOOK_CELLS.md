@@ -514,6 +514,15 @@ worker) and a file the manifest does not name (a planted `.pth` or
 CPython 3.12, the standard library, NumPy, Matplotlib (SVG output) and pint
 (Q62), and the worker built against that CPython.
 
+No published runtime exists yet (`PUBLISHED` in
+`crates/signex-cell-runtime/src/install.rs` is empty), so Install Python
+runtime… says none is published. Whatever builds one must hold it to the
+app's glibc ceiling, because the oldest Linux Signex supports has to load
+every binary in it, not only the worker: `scripts/check_glibc_ceiling.sh
+<runtime folder>` checks every ELF file in the folder against
+`scripts/glibc-ceiling.txt` (#3718). The test runtime below is held to it
+already.
+
 ## Testing the sandbox
 
 The rules are pinned without a runtime, so every CI run checks them:
@@ -548,8 +557,10 @@ and passes, unless `SIGNEX_REQUIRE_PYTHON_RUNTIME=1`, when each fails. CI's
 `test · cell sandbox escapes` job builds a test runtime
 (`scripts/build_test_python_runtime.sh`: a SHA-256-pinned
 python-build-standalone CPython, NumPy, Matplotlib and pint pinned by
-version, the worker built against it) and runs them with both variables
-set. The worker crate is outside the workspace (it links CPython), so the
+version, the worker built against it) on `ubuntu-22.04`, the image of the
+release's Linux legs, checks every binary in it against the glibc ceiling
+(`scripts/check_glibc_ceiling.sh`, #3718), and runs them with both
+variables set. The worker crate is outside the workspace (it links CPython), so the
 `check · cell worker` job formats, checks, clippy-checks and license-checks
 it against its own lockfile.
 

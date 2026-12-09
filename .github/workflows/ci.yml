@@ -890,11 +890,15 @@ jobs:
   # SIGNEX_REQUIRE_PYTHON_RUNTIME=1 makes every escape test fail, not skip,
   # when the runtime did not come up. The same routes are pinned without a
   # runtime in signex-notebook's policy tests, which the `test` job runs.
+  # It builds on the release legs' image and holds every binary of the
+  # runtime to the app's glibc ceiling (scripts/glibc-ceiling.txt, #3718), so
+  # the runtime it tests is one the oldest supported Linux can load;
+  # scripts/check_glibc_images.sh keeps the image there.
   cell-escapes:
     name: test · cell sandbox escapes
     needs: changes
     if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -913,6 +917,9 @@ jobs:
 
       - name: Build the test runtime
         run: bash scripts/build_test_python_runtime.sh "$RUNNER_TEMP/signex-data"
+
+      - name: Check the runtime's glibc ceiling
+        run: bash scripts/check_glibc_ceiling.sh "$RUNNER_TEMP/signex-data/python-runtime"
 
       - name: Escape tests
         env:
@@ -1034,6 +1041,21 @@ jobs:
       - name: Layer ratchet controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_layer_ratchet.sh
+
+      # The images that build Linux binaries (release.yml's Linux legs, the
+      # Python runtime's job) have a glibc within scripts/glibc-ceiling.txt,
+      # and the ceiling check holds a binary or a whole folder to it (#3718).
+      - name: glibc ceiling images
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_glibc_images.sh
+
+      - name: glibc ceiling images controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_glibc_images.sh
+
+      - name: glibc ceiling check controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_glibc_ceiling.sh
 
       # The footprint editor's state/ module may not import iced, I18n
       # rendering or widget types (one named exception), because the view
