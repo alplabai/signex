@@ -335,12 +335,22 @@ What it refuses, with nothing written:
 (job, folder, variant, outputs with their files, skipped, warnings, profile,
 checks, zip); `text` prints the same as lines. Notes go to standard error.
 
+### Runs at the same time
+
+Concurrent `outjob` runs on one checkout cannot replace each other's outputs
+(#3695). A release folder is created exclusively: the run that finds its name
+just taken by another takes the next one. Every file and the zip are written
+create-new: the run that comes second to a name leaves the file there as it is
+and exits 2 with `<file> is already there; signex-batch replaces no file`. So
+parallel jobs that share a checkout need release folders, or a different
+`--out` each, for all of them to succeed.
+
 ### A write that stops part way
 
 When a write fails after at least one file was written, the run exits 2 (as
 any write that fails does) and the folder is left partly written. Standard
-error says so: the reason (`cannot write <file>: <why>`), the files written
-before it stopped, and `the folder <folder> is left partly written`. With
+error says so: the reason (`cannot write <file>: <why>`, or the `is already
+there` refusal above), the files written before it stopped, and `the folder <folder> is left partly written`. With
 `--format json`, standard output carries the `JobReport` of what was written
 (`outputs` lists exactly those files, `zip` is absent as the zip is written
 last) plus a `stopped` object, `{"at": "package", "reason": "..."}`: the same
@@ -408,9 +418,9 @@ times.
   libraries the project declares, where the app reads its open libraries. It
   writes only into
   an empty or new folder, and its release folder date is UTC (see `outjob`
-  above). Each file and the zip are checked once more, right before they are
-  written, that nothing has appeared there; two runs at the same moment on one
-  checkout can still race, which create-new writes will close (#3695).
+  above). Each file and the zip are written only where nothing is, so
+  concurrent runs on one checkout cannot replace each other's outputs (see
+  "Runs at the same time").
 - **Declared pages.** A declared page or `schematic_root` that is an absolute
   path or leaves the project folder (`../x.snxsch`) is not read, as a child
   sheet reference that escapes the folder is not (#3638). A refused root ends
