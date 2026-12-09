@@ -106,7 +106,9 @@ impl Signex {
     /// Enter in the box and opening the BOM dialog end the run, as do a
     /// save, an undo and any other project edit.
     pub(crate) fn close_bom_typing(&mut self, id: ProjectId) {
-        let _ = id;
+        if let Some(history) = self.document_state.general_history.get_mut(&id) {
+            history.close_run();
+        }
     }
 
     /// The Build qty box was edited: the text is kept as typed, and a whole

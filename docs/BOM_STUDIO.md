@@ -57,9 +57,13 @@ Row one is the shell's toolbar:
   project's, saved in the `.snxprj` and shared through git (#3715): the
   top-level `bom_build_quantity` (1 is the default) and `bom_overage` in
   hundredths of a percent (2 % is the default); a default is not written.
-  Build qty is also the export dialog's Boards quantity. Each edit is one undo
-  step of the project's General history (`bom_tab/settings.rs`) and leaves the
-  project unsaved; an undo puts the boxes back. Text that is no number is kept
+  Build qty is also the export dialog's Boards quantity. An edit goes through
+  the project's General history (`bom_tab/settings.rs`) and leaves the project
+  unsaved; what is typed in one box in a row ("2", "25", "250") is one undo
+  step, as typing in the Project tab's General fields is. Enter in the box,
+  opening the BOM dialog, a save, an undo or any other project edit ends the
+  run, so the next typing is a step of its own. An undo puts the boxes back.
+  The lines are priced again at every key. Text that is no number is kept
   in its box, marked refused, and changes nothing. A line's own overage is the
   project's too; see "A line's own overage" below, and "Settings moved from
   the preferences" for what a build before #3715 kept.
@@ -208,8 +212,8 @@ It is the same in every variant. The entry is keyed by the line id the table
 uses (the library row, or `mpn:<MPN>`); a line with neither is
 `refs:<designators>`, and such an entry keeps only an overage (alternates and
 picks are still refused for it). An overage follows its line through an MPN
-edit like the approved list. Each edit is one undo step and leaves the
-project unsaved. Text that is no number stays in the box and changes nothing.
+edit like the approved list. What is typed in the box in a row is one undo
+step, as for the project's Overage above, and leaves the project unsaved. Text that is no number stays in the box and changes nothing.
 
 ### Settings moved from the preferences
 

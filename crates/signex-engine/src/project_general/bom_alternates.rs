@@ -149,7 +149,21 @@ impl ProjectBomCommand {
     /// The BOM Studio box this edit is typed in, for edits of the same box
     /// in a row to join one undo step (#3715); `None` for every other edit.
     pub fn typed_setting(&self) -> Option<String> {
-        None
+        match self {
+            Self::SetBuildQuantity(_) => Some("build_quantity".to_string()),
+            Self::SetOverage(_) => Some("overage".to_string()),
+            Self::SetLineOverage { line, .. } => Some(format!("overage:{line}")),
+            Self::InVariant { edit, .. } => edit.typed_setting(),
+            Self::AddAlternate { .. }
+            | Self::RemoveAlternate { .. }
+            | Self::MoveAlternate { .. }
+            | Self::AddAlternates { .. }
+            | Self::MoveList { .. }
+            | Self::SetPick { .. }
+            | Self::FixCell { .. }
+            | Self::FixCells { .. }
+            | Self::Steps(_) => None,
+        }
     }
 
     /// The line the edit names, as typed; the first of several.
