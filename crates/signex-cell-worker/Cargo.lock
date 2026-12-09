@@ -2200,7 +2200,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signex-cell-runtime"
-version = "26.11.1"
+version = "26.12.0"
 dependencies = [
  "libc",
  "ring",
@@ -2228,7 +2228,7 @@ dependencies = [
 
 [[package]]
 name = "signex-expr"
-version = "26.11.1"
+version = "26.12.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -2236,7 +2236,7 @@ dependencies = [
 
 [[package]]
 name = "signex-notebook"
-version = "26.11.1"
+version = "26.12.0"
 dependencies = [
  "roxmltree 0.21.2",
  "serde",
@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "signex-types"
-version = "26.11.1"
+version = "26.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2276,7 +2276,7 @@ dependencies = [
 
 [[package]]
 name = "signex-wavedrom"
-version = "26.11.1"
+version = "26.12.0"
 
 [[package]]
 name = "simd-adler32"
