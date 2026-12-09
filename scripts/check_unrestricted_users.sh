@@ -22,7 +22,10 @@
 # `//` inside a string ends the code early; an `impl Default` split over lines
 # before `for ActorId`, or a derive list split over lines, is not seen; a
 # `#[cfg(test)]` block in a production file counts as production (it fails
-# safe).
+# safe). Inside the two defining files, which a review of them sees: a wrapper
+# around `unrestricted()` in ceiling.rs, re-exported on the allowed
+# `pub use ceiling::{..}` line, and a second constructor of the default case
+# (`Actor::Default`) in scope.rs.
 #
 # Usage: scripts/check_unrestricted_users.sh   (UNRESTRICTED_ROOT overrides
 # the tree, for scripts/test_check_unrestricted_users.sh)
