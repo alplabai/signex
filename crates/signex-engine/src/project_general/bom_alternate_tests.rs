@@ -422,3 +422,43 @@ fn a_step_pushed_off_by_the_depth_cap_is_still_applied() {
     }
     assert!(history.is_applied(step));
 }
+
+/// A step undone and then cut by a new edit stays not applied after more
+/// edits than the cap keeps: the cut is recorded, not guessed from counts.
+#[test]
+fn a_cut_step_stays_not_applied_past_the_depth_cap() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::with_depth(2);
+    history
+        .apply_bom_alternate(&mut data, &own_step(1))
+        .unwrap();
+    let from = crate::step_mark();
+    history
+        .apply_bom_alternate(&mut data, &own_step(2))
+        .unwrap();
+    let step = history.step_since(from).expect("a step was recorded");
+    assert!(history.undo(&mut data));
+    history
+        .apply_bom_alternate(&mut data, &own_step(3))
+        .unwrap();
+    assert!(!history.is_applied(step), "cut");
+    for n in 4..10 {
+        history
+            .apply_bom_alternate(&mut data, &own_step(n))
+            .unwrap();
+    }
+    assert!(!history.is_applied(step), "cut, not evicted");
+    // Lowering the depth drops the far end of the redo stack: cut too.
+    history
+        .apply_bom_alternate(&mut data, &own_step(20))
+        .unwrap();
+    let from = crate::step_mark();
+    history
+        .apply_bom_alternate(&mut data, &own_step(21))
+        .unwrap();
+    let dropped = history.step_since(from).expect("a step was recorded");
+    assert!(history.undo(&mut data));
+    assert!(history.undo(&mut data));
+    history.set_undo_depth(1);
+    assert!(!history.is_applied(dropped));
+}

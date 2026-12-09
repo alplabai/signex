@@ -470,3 +470,34 @@ fn a_read_only_project_takes_no_move() {
     assert!(recorder.is_untouched());
     assert!(app.document_view.bom_overage.kept.contains_key(&key));
 }
+
+/// #3715 review: the move undone, a new edit that cuts it, then more edits
+/// than the undo depth keeps: the save still leaves the preferences as they
+/// were (a cut move is not taken for one the depth cap pushed off).
+#[test]
+fn a_cut_move_past_the_undo_depth_is_not_forgotten_by_a_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    app.document_state
+        .general_history
+        .get_mut(&id)
+        .expect("the move's history")
+        .set_undo_depth(2);
+    assert!(app.step_project_tab_history(id, true), "the move undone");
+    // Each box in turn, so each edit is a step of its own.
+    for n in 0..6 {
+        let event = if n % 2 == 0 {
+            super::msg::TabEvent::BuildQtyEdited(format!("{}", 40 + n))
+        } else {
+            super::msg::TabEvent::OverageEdited(format!("{n}"))
+        };
+        super::tests_data::send(&mut app, id, event);
+    }
+    save(&mut app, id);
+    assert!(recorder.is_untouched(), "prefs.json as it was");
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(app.document_view.bom_boards.kept.contains_key(&key));
+}
