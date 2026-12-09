@@ -44,6 +44,22 @@ _The Design Data release: the schematic carries its own documentation, with rich
 - **`signex-batch erc` with no stored rule set** uses the built-in rules, not the machine's preferences, so a CI run and the app can differ when local preferences differ (#1304).
 - **BOM Studio's Build quantity and overages** are now saved in the project. Values a development build kept in `prefs.json` are ignored and must be set again (#3715).
 
+### Install
+
+| Platform | Download |
+|---|---|
+| Windows (x86_64, ARM64) | Installer `signex-setup-<x86_64\|aarch64>-26.12.0.exe`, or portable `signex-windows-<x86_64\|aarch64>-26.12.0.zip` |
+| macOS (Apple silicon and Intel) | `signex-macos-universal-26.12.0.dmg`, one universal app that runs natively on both |
+| Linux (x86_64, ARM64) | `signex_26.12.0_<amd64\|arm64>.deb`, `Signex-26.12.0-<x86_64\|aarch64>.AppImage`, or `signex-linux-<x86_64\|aarch64>-26.12.0.tar.gz` |
+
+`SHA256SUMS.txt` lists a checksum for every download, and `signex-26.12.0.cdx.json` is the CycloneDX software bill of materials.
+
+- **The downloads are not signed.**
+  - **Windows:** SmartScreen warns on first run; choose **More info** → **Run anyway**.
+  - **macOS:** right-click the app → **Open** on first launch.
+- **`SHA256SUMS.txt` checks integrity, not origin.** It shows that a download arrived intact (`sha256sum -c SHA256SUMS.txt --ignore-missing`). It does not prove who built it.
+- **Linux needs glibc 2.35 or later** (Ubuntu 22.04, Debian 12); check with `ldd --version`.
+
 ### Added
 
 - **Rich text notes in Typst (#1114)** — a text note's Properties gain a Format row, Plain or Rich text. A rich note's text is Typst source, stored in its own sheet: headings, bold and italic, lists, math, tables and links draw on the sheet as sharp vector paths, and the SVG and PDF exports draw the same paths. Double-click a rich note (or Edit… in Properties) to edit it in place over the sheet, with the source on the left and the note as it will draw on the right, recompiled as you type; Ctrl+Enter applies as one undo step. The Frame and Size sections add a border or fill, padding, and a fixed width or box. A search hit inside a note opens its editor at the match, and Ctrl+click opens a note's link. Every action is a command for the CLI and agents. A sheet with only plain notes saves exactly as before.
