@@ -789,3 +789,42 @@ fn a_failed_first_write_is_made_good_by_the_second() {
     );
     assert!(!f.app.document_view.bom_boards.kept.contains_key(&f.key));
 }
+
+/// #3715 review: save 1 drops the entry while save 2, whose file lost the
+/// held 10, is noted; then a BOM setting changes and nothing is saved
+/// again. The 25 goes back into the preferences on save 2's bytes alone,
+/// so the next launch still has it.
+#[test]
+fn a_held_value_a_noted_save_lost_goes_back_though_the_project_moved_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(dir.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({ "bom_boards": { key.clone(): 25, OTHER: 4 } });
+    let recorder = with_prefs(&mut app, &prefs);
+    edit_project(
+        &mut app,
+        id,
+        signex_engine::ProjectBomCommand::SetBuildQuantity(10),
+    );
+    open_dialog(&mut app, dir.path());
+    let w1 = save_queued(&mut app, id);
+    assert!(app.step_project_tab_history(id, true), "the 10 undone");
+    let w2 = save_queued(&mut app, id);
+    edit_project(
+        &mut app,
+        id,
+        signex_engine::ProjectBomCommand::SetOverage(500),
+    );
+    land(&mut app, w1);
+    land(&mut app, w2);
+    let back = json!({ key.clone(): 25, OTHER: 4 });
+    assert_eq!(recorder.boards.lock().unwrap().last(), Some(&back));
+    assert_eq!(
+        app.document_view.bom_boards.kept.get(&key),
+        Some(&json!(25))
+    );
+    assert!(
+        !app.document_view.bom_boards.moved.contains_key(&id),
+        "unmarked: the next open moves it"
+    );
+}
