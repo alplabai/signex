@@ -908,8 +908,12 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
+      # The cache key does not name the runner image: without `key`, this job
+      # would restore a cache built on ubuntu-latest, whose build scripts need
+      # a newer glibc than 22.04 has.
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ubuntu-22.04
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target

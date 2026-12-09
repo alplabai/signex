@@ -6,7 +6,8 @@
 # Usage: check_glibc_ceiling.sh <binary or folder>...
 #   A binary must import at least one versioned glibc symbol. A folder is
 #   walked: every ELF file in it is checked, a file that imports no versioned
-#   glibc symbol passes, and a folder without any ELF file fails.
+#   glibc symbol (or has no dynamic section) passes, and a folder without any
+#   ELF file fails.
 #
 # The ceiling is scripts/glibc-ceiling.txt; GLIBC_CEILING overrides it.
 set -euo pipefail
@@ -28,9 +29,10 @@ fi
 
 # GLIBCXX_/CXXABI_ are not checked: the 22.04 libstdc++ is older than any
 # supported distribution's. The newest versioned glibc symbol a file imports,
-# empty when it imports none.
+# empty when it imports none. An ELF file with no dynamic section (a .o, a
+# static binary) makes objdump -T fail; it imports nothing, so it is empty too.
 newest_of() {
-  objdump -T "$1" | { grep -o 'GLIBC_[0-9][0-9.]*' || true; } | sed 's/GLIBC_//' | sort -Vu | tail -n 1
+  { objdump -T "$1" 2>/dev/null || true; } | { grep -o 'GLIBC_[0-9][0-9.]*' || true; } | sed 's/GLIBC_//' | sort -Vu | tail -n 1
 }
 
 is_elf() {

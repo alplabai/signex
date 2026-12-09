@@ -560,9 +560,9 @@ python-build-standalone CPython, NumPy, Matplotlib and pint pinned by
 version, the worker built against it) on `ubuntu-22.04`, the image of the
 release's Linux legs, checks every binary in it against the glibc ceiling
 (`scripts/check_glibc_ceiling.sh`, #3718), and runs them with both
-variables set. The worker crate is outside the workspace (it links CPython), so the
-`check · cell worker` job formats, checks, clippy-checks and license-checks
-it against its own lockfile.
+variables set. The worker crate is outside the workspace (it links
+CPython), so the `check · cell worker` job formats, checks, clippy-checks
+and license-checks it against its own lockfile.
 
 The Windows AppContainer (#3215) is proven on a Windows runner, before the
 switch turns on there, in two steps:
