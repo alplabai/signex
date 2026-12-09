@@ -1035,6 +1035,8 @@ fn a_padded_mount_keeps_the_gpu_label_on_the_cpu_text() {
 }
 
 #[cfg(test)]
+mod check;
+#[cfg(test)]
 mod fills;
 #[cfg(test)]
 mod glyphs;

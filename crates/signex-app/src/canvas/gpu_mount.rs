@@ -147,11 +147,13 @@ impl SchematicCanvas<'_> {
         }
     }
 
-    /// `primitive`, antialiased if the preference says so (#199).
+    /// `primitive` as the mount draws it: antialiased if the preference says
+    /// so, and telling the pipeline check if the device refuses it (#199).
     pub(super) fn with_antialiasing<S: SceneSurface>(
         &self,
         primitive: ScenePrimitive<S>,
     ) -> ScenePrimitive<S> {
+        let primitive = primitive.checked_by(self.prefs.pipeline_check.cloned());
         if self.prefs.antialiasing {
             primitive.antialiased(self.glyph_mount.borrow().pipeline_key())
         } else {
@@ -162,12 +164,15 @@ impl SchematicCanvas<'_> {
     /// The rotated texts of [`Self::gpu_scene`] as glyph meshes (#3590).
     pub(super) fn glyph_primitive(&self, bounds: Rectangle) -> GlyphPrimitive {
         let (scene, generation) = self.gpu_scene(bounds);
-        self.glyph_mount.borrow_mut().primitive(
-            &scene,
-            generation,
-            &self.screen_transform(),
-            self.prefs.antialiasing,
-        )
+        self.glyph_mount
+            .borrow_mut()
+            .primitive(
+                &scene,
+                generation,
+                &self.screen_transform(),
+                self.prefs.antialiasing,
+            )
+            .checked_by(self.prefs.pipeline_check.cloned())
     }
 
     /// Which texts of `scene` this text layer leaves to the glyph meshes;

@@ -24,6 +24,7 @@ bash scripts/bench_schematic_render.sh out.log          # one process per path /
 bash scripts/bench_schematic_render_table.sh bench-out  # the #2128 after-table, see "After #2128"
 SIGNEX_BENCH_SIZE=medium|small  SIGNEX_BENCH_DPR=2  SIGNEX_BENCH_VARIANT=norot|notext
 SIGNEX_BENCH_AAS="off msaa4"  SIGNEX_BENCH_AUX=0|1  SIGNEX_BENCH_GRID=0
+WGPU_BACKEND=dx12|vulkan|metal                          # the graphics API, as for the app
 cargo test -p signex-app --release --lib render_bench -- --ignored --nocapture --test-threads=1   # one process
 ```
 
