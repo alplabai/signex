@@ -246,6 +246,8 @@ pub struct ScenePipeline {
     /// immutably, and iced requires a `Pipeline` to be `Send + Sync`.
     text_upload_warned: AtomicBool,
     text_draw_warned: AtomicBool,
+    /// Samples per pixel the geometry pipelines are for.
+    samples: u32,
     /// Where an antialiased scene is drawn; `None` draws into iced's pass.
     /// See `docs/architecture/schematic-gpu-mount.md`, "Antialiasing".
     msaa: Option<MsaaLayer>,
@@ -256,9 +258,9 @@ impl ScenePipeline {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
-        antialias: bool,
+        samples: u32,
+        msaa: Option<MsaaLayer>,
     ) -> Self {
-        let samples = if antialias { MSAA_SAMPLES } else { 1 };
         // The camera bind-group layout is shared by every instanced pipeline.
         let camera = CameraGpu::new(device, CameraUniform::ortho([1.0, 1.0], [0.0, 0.0], 1.0));
         let layout = camera.bind_group_layout();
@@ -275,7 +277,20 @@ impl ScenePipeline {
             tracker: UploadTracker::default(),
             text_upload_warned: AtomicBool::new(false),
             text_draw_warned: AtomicBool::new(false),
-            msaa: antialias.then(|| MsaaLayer::new(device, format)),
+            samples,
+            msaa,
+        }
+    }
+
+    /// Make everything but the layer again when the layer can get no textures
+    /// (1 sample), or can again. That is rare, so there is one set of
+    /// pipelines, and the new buffers are filled like those of a new state.
+    fn use_samples(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) {
+        if self.samples == samples {
+            return;
+        }
+        if let Some(msaa) = self.msaa.take() {
+            *self = Self::build(device, queue, msaa.format(), samples, Some(msaa));
         }
     }
 
@@ -355,7 +370,7 @@ impl ScenePipeline {
 
 impl shader::Pipeline for ScenePipeline {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        Self::build(device, queue, format, false)
+        Self::build(device, queue, format, 1, None)
     }
 
     /// Only an antialiased primitive has a key ([`ScenePrimitive::antialiased`]).
@@ -365,7 +380,9 @@ impl shader::Pipeline for ScenePipeline {
         format: wgpu::TextureFormat,
         key: u64,
     ) -> Self {
-        Self::build(device, queue, format, key != 0)
+        let msaa = (key != 0).then(|| MsaaLayer::new(device, format));
+        let samples = if msaa.is_some() { MSAA_SAMPLES } else { 1 };
+        Self::build(device, queue, format, samples, msaa)
     }
 
     fn trim(&mut self) {
@@ -381,6 +398,9 @@ impl shader::Pipeline for ScenePipeline {
         // The instance/vertex buffers are intentionally left resident — they
         // only ever grow to the scene's high-water mark.
         self.text.trim_atlas();
+        if let Some(msaa) = &mut self.msaa {
+            msaa.end_frame();
+        }
     }
 }
 
@@ -434,7 +454,7 @@ impl<S: SceneSurface> ScenePrimitive<S> {
     }
 
     /// Draw it antialiased (4x), on GPU state of its own: `key` is non-zero and
-    /// belongs to one mount, whose size the textures have.
+    /// belongs to one mount.
     #[must_use]
     pub fn antialiased(mut self, key: u64) -> Self {
         debug_assert_ne!(key, 0, "0 is the state of what is not antialiased");
@@ -466,6 +486,25 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         let scale_px = self.scale_px_per_mm * dpi;
 
         let offset_mm = world_origin_mm(self.offset_px, self.scale_px_per_mm);
+
+        // First, as it may make the rest of the state over.
+        if let Some(msaa) = &mut pipeline.msaa {
+            let bounds_px = PixelRect {
+                x: bounds.x * dpi,
+                y: bounds.y * dpi,
+                width: vp_px[0],
+                height: vp_px[1],
+            };
+            let target_px = [viewport.physical_width(), viewport.physical_height()];
+            if has_geometry(&self.scene) {
+                msaa.prepare(device, queue, bounds_px, target_px);
+            } else {
+                msaa.prepare_plain(bounds_px, target_px);
+            }
+            if let Some(samples) = msaa.samples() {
+                pipeline.use_samples(device, queue, samples);
+            }
+        }
 
         // The camera changes on every pan/zoom frame, so always refresh it.
         //
@@ -528,20 +567,6 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         // rotate (`TextItem::is_axis_aligned`). The PCB scene carries no text; the
         // schematic's rotated items get their CPU pass from the overlay canvas
         // in `crate::canvas::gpu_mount`.
-        if let Some(msaa) = &mut pipeline.msaa {
-            let bounds_px = PixelRect {
-                x: bounds.x * dpi,
-                y: bounds.y * dpi,
-                width: vp_px[0],
-                height: vp_px[1],
-            };
-            let target_px = [viewport.physical_width(), viewport.physical_height()];
-            if has_geometry(&self.scene) {
-                msaa.prepare(device, queue, bounds_px, target_px);
-            } else {
-                msaa.prepare_plain(bounds_px, target_px);
-            }
-        }
         let text_size = text_policy_device::<S>(dpi);
         let ScenePipeline {
             line,
@@ -627,11 +652,15 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         let texts = |pass: &mut wgpu::RenderPass<'_>| {
             pipeline.draw_bucket::<S>(pass, SceneBucket::Texts);
         };
-        if has_geometry(&self.scene) {
-            let geometry = |pass: &mut wgpu::RenderPass<'_>| pipeline.draw_geometry::<S>(pass);
-            msaa.render_below(encoder, target, clip, geometry, texts);
-        } else {
-            msaa.render_plain(encoder, target, clip, texts);
+        let geometry = |pass: &mut wgpu::RenderPass<'_>| pipeline.draw_geometry::<S>(pass);
+        match msaa.samples() {
+            Some(MSAA_SAMPLES) => msaa.render_below(encoder, target, clip, geometry, texts),
+            // No textures to be had: without antialiasing.
+            Some(_) => msaa.render_plain(encoder, target, clip, |pass| {
+                geometry(pass);
+                texts(pass);
+            }),
+            None => msaa.render_plain(encoder, target, clip, texts),
         }
     }
 }

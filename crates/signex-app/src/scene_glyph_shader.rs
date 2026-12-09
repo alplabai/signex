@@ -338,6 +338,10 @@ impl shader::Pipeline for SchematicGlyphPipeline {
     fn new(device: &wgpu::Device, _queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         Self(GlyphPipeline::new(device, format))
     }
+
+    fn trim(&mut self) {
+        self.0.end_frame();
+    }
 }
 
 /// The rotated texts of one frame. Holds all the pipeline needs, outlines

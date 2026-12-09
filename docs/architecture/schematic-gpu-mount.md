@@ -69,8 +69,8 @@ rotated texts are the same ones, the revision stays, and the GPU copy is made
 again only when a text's tolerance bucket changes (every quarter octave). If a
 text came into or left the scene, all are staged again.
 
-**Antialiasing.** With the antialiasing preference on (see "Antialiasing"), the glyphs are drawn into a 4x texture of their own and
-composited; off, straight into the frame.
+**Antialiasing.** With the antialiasing preference on (see "Antialiasing"), the
+glyphs are drawn into a 4x layer and composited; off, straight into the frame.
 
 **Off switch.** `feature_flags::SCHEMATIC_GPU_GLYPHS_ENABLED = false` leaves the
 glyph shader out, and the static text layer draws every rotated text, as before
@@ -102,15 +102,46 @@ iced's pass. The board's GPU Render never asks for the layer.
   primitive that draws anything must use `render`, even a lone moving text,
   which has no layer and gets a plain pass.
 - **GPU state.** With the preference on, a primitive carries its canvas's
-  pipeline key: two windows of different sizes sharing one state would make
-  new textures every frame. A key of 0, the shared state, means no
-  antialiasing. iced drops a keyed state some time after its canvas is gone.
-- **Memory.** 20 bytes a pixel per layer, about 160 MB for a 4K canvas. Content
-  has one; the glyph shader one while there is rotated text; the drag shader
-  one during a drag. A layer with nothing to draw holds none.
+  pipeline key. A key of 0, the shared state, means no antialiasing. iced drops
+  a keyed state some time after its canvas is gone.
 
 The layers follow a changed preference at once; iced's own, the CPU canvas and
 overlay among them, after a restart.
+
+### One shared target
+
+All antialiased layers of a device, of every canvas and window, draw on one
+pair of textures (`msaa_layer/target.rs`): the samples, 16 bytes a pixel, and
+the resolved image, 4. That is about 166 MB in all for a 4K canvas, 42 MB at
+1080p. Where wgpu says it saves memory (Apple GPUs, some integrated ones) the
+samples exist only in tile memory, which leaves the 4 bytes.
+
+iced prepares every primitive of a frame before it renders the first, so
+several layers are waiting at once. **The rule that makes sharing safe:**
+
+- `prepare` reserves a size and writes the layer's own uniforms. It draws
+  nothing.
+- Pixels live only inside one `render` call, which clears the whole target,
+  draws, resolves and composites before it returns. Two windows never interleave:
+  each records and submits a whole frame.
+- A later `prepare` of the frame may put larger textures in place. So `render`
+  asks for the current ones; no view or bind group of them is kept.
+- Draw and composite have the same scissor, inside the layer's own area, so
+  nothing is read that this layer did not draw or clear.
+
+**Where they live.** Every `MsaaLayer` holds the target; a static list of weak
+references is only how a new layer finds it. With its last layer the target
+goes, and so nothing outlives a device. wgpu's `==` can call the devices of two
+instances equal, so `is_same_device` asks with an error scope instead.
+
+**Size** (`msaa_layer/plan.rs`). It grows at once, in steps of 256 pixels after
+the first time. It shrinks to the largest need of the last 120 frames when none
+of them filled it, and goes when none needed it. The frames are those of all
+windows; while nothing redraws, nothing changes.
+
+**No memory.** If the textures cannot be made, the layers are drawn without
+antialiasing, still through `render` for the paint order, and it is not tried
+again for 600 frames. The error ends in our own error scope, not in iced.
 
 ## The move-drag
 
@@ -139,6 +170,6 @@ renderer (never the software renderer, vello_cpu, which cannot run shader
 primitives) and pins coverage, CPU parity, z-order, HiDPI and padding;
 `gpu_mount_tests/glyphs.rs` the rotated text, against the mount without the
 glyph shader; `gpu_mount_tests/fills.rs` the antialiasing, against the CPU
-canvas.
+canvas; `gpu_mount_tests/fills/shared_target.rs` the shared target.
 `gpu_mount_drag_tests.rs` drives the overlay's `update` and reads the programs'
 primitives with no GPU.
