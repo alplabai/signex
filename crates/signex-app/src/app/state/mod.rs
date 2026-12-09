@@ -152,6 +152,10 @@ pub struct Signex {
     pub(crate) pan_zoom_bench: Option<crate::pan_zoom_bench::PanZoomBench>,
     /// The extensions the binary installed (#2495); none in Community.
     pub(crate) extensions: crate::extension::ExtensionHost,
+    /// The configurator's one person (ADR-0008 D17): the acting user this
+    /// app's own transports stamp on their requests. Adapter state; the core
+    /// only sees the subjects stamped with it.
+    pub(crate) configured_person: signex_io::ActorId,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -421,6 +425,8 @@ pub struct PdfExportRequest {
 }
 
 pub struct DocumentState {
+    /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
+    pub(crate) admission: crate::app::core::ports::admission::Admission,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,

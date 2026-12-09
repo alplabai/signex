@@ -6707,6 +6707,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signex-i18n-ids",
+ "signex-io",
  "signex-types",
 ]
 

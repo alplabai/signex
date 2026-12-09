@@ -112,9 +112,10 @@ impl Session {
         let command = id(name);
         let args = CommandArgs::parse_operands(&command, operands).expect("operands");
         let request = CommandRequest::new(command, args);
-        let (outcome, task) = self
-            .app
-            .run_command_request(RequestSurface::Headless, request);
+        let subject = self.app.agent_subject();
+        let (outcome, task) =
+            self.app
+                .run_command_request(RequestSurface::Headless, subject, request);
         self.driver.settle(&mut self.app, task).expect("settled");
         let group = outcome
             .undo_group()

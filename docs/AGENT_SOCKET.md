@@ -96,6 +96,24 @@ with `if_revision` and no `document` is refused too. The request goes through
 the same path as every other surface's (`docs/EXTENSION_API.md`, "One request
 path").
 
+**Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
+stamped as an agent acting for the app's one person; no field of the request
+(`client`, `mode`, `grants`) makes it the person. Before the `if_revision`
+check, and again before work it left owed runs (its reads landed, or the
+person allowed it), admission checks that subject and refuses the request
+with `refused` and a reason that names the rule:
+
+| Rule id | Refused when |
+|---|---|
+| `no-ceiling` | the app holds no ceiling (ADR-0008 D6) |
+| `not-a-member` | the acting user is not a member, or a `Service` call presents another core's handle |
+| `no-project-read` | the acting user's ceiling holds no project read |
+| `default-deny` | no rule allows it: a subject that does not match its surface, or the app's own `Service` asking for a catalog command |
+
+`not-a-member`, `no-project-read` and `default-deny` are ids this slice
+chose for rules ADR-0008 D7 names without one. The desktop and the CLI start
+with the full ceiling for their one person, so none of these refuses there.
+
 ## Journals
 
 The app writes the access journal of every open project: a connection

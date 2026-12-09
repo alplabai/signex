@@ -47,7 +47,8 @@ fn junction_at(app: &mut Signex, pid: u32, client: &str, at: [i32; 2]) {
 fn gui(app: &mut Signex, name: &str) -> RequestOutcome {
     let command = AppCommandId::new(name).expect("a valid id");
     let request = CommandRequest::new(command, CommandArgs::none());
-    app.run_command_request(GUI, request).0
+    app.run_command_request(GUI, app.window_subject(), request)
+        .0
 }
 
 fn provenance(app: &mut Signex, document: &str, since: Option<u64>) -> Value {

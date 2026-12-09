@@ -13,17 +13,35 @@ use crate::{ExtensionId, StoreKey};
 /// identity provider's subject or an email (ADR-0008 D4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActorId {
-    id: String,
+    id: Actor,
+}
+
+/// The default id is its own case, so no opaque text can equal it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Actor {
+    Default,
+    Opaque(String),
 }
 
 impl ActorId {
-    /// The default id: the one person of the desktop, the CLI and tests.
-    /// SS-0b narrows where it may enter: only through `unrestricted()`
-    /// (ADR-0008 D4).
+    /// The default id: the one person of the desktop, the CLI and tests. It
+    /// enters only through `signex_commands::admission::unrestricted()`
+    /// (ADR-0008 D4; `scripts/check_unrestricted_users.sh`).
     pub fn default_local() -> Self {
-        Self {
-            id: "local".to_owned(),
-        }
+        Self { id: Actor::Default }
+    }
+
+    /// An id a policy source names. Never the default id, whatever the
+    /// text; `None` for empty text.
+    pub fn opaque(id: impl Into<String>) -> Option<Self> {
+        let id = id.into();
+        (!id.is_empty()).then_some(Self {
+            id: Actor::Opaque(id),
+        })
+    }
+
+    pub fn is_default(&self) -> bool {
+        self.id == Actor::Default
     }
 }
 
@@ -38,6 +56,12 @@ pub enum OriginClass {
     Agent,
     /// An extension, by its id.
     Extension { id: ExtensionId },
+    /// The core's own policy and timer adapters, presenting the handle the
+    /// core issued (ADR-0008 D3). Not a member; no acting user. This value
+    /// carries no authority: only `ServiceCheck::accepts` in
+    /// `signex_commands::admission` decides that a call is the core's
+    /// service.
+    Service,
 }
 
 /// The store roots an effect may read and write. Both sets are non-empty and

@@ -60,6 +60,9 @@ command-needs-agent-approval-no-document = `{ $command }` needs the person's app
 command-needs-agent-approval-closed = The connection closed before the person answered, so `{ $command }` did not run. Nothing changed.
 # A request whose `mode` field names no permission mode.
 command-needs-agent-bad-mode = `mode` is `{ $mode }`, which is not a permission mode (plan, manual, auto-edit or full-auto).
+# Admission (ADR-0008 D7) denied the request. $rule is the rule id, as the
+# ADR names it (for example no-ceiling); it is not translated.
+command-needs-admission = `{ $command }` is refused by the admission rule `{ $rule }`. Nothing changed.
 # `view_rotate` on the agent channel (#2550): the named board must be in a
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.

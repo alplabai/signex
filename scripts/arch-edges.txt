@@ -55,6 +55,7 @@ signex-cli -> signex-library
 signex-cli -> signex-renderer
 signex-cli -> signex-types
 signex-commands -> signex-i18n-ids
+signex-commands -> signex-io  # the admission vocabulary names ActorId and OriginClass (ADR-0006 "Crate edges run one way", ADR-0008 D6)
 signex-commands -> signex-types
 signex-drc -> pcb-geom
 signex-drc -> signex-i18n-ids
