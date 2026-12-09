@@ -90,10 +90,15 @@ iced's pass. The board's GPU Render never asks for the layer.
   twice. With samples all of that is right, and as on the CPU.
 - **Lines, circles and arcs** have a soft edge of their own, always, whatever
   the preference. Several samples would soften it again, so their shaders
-  (`MULTISAMPLED`) then take or leave a pixel as a whole, by its centre.
+  (`MULTISAMPLED`) then take or leave a pixel as a whole, by its centre. A
+  slanted line still flips some edge pixels against the preference off: 15
+  across 63 views, and 2 views fail the zoom criterion (#3713).
 - **Thin rectilinear outlines** (under 4 px, a symbol's body) would blur over
   two pixels. The polygon shader puts them on whole pixels, as the CPU canvas
-  does (`RENDERING_RULES.md`, "Stroke law", item 4).
+  does (`RENDERING_RULES.md`, "Stroke law", item 4). Like the CPU canvas it
+  decides once per ring, from the ring's box, so a ring with a step under a
+  pixel still snaps whole; one that would snap to under a pixel across does
+  not snap at all (#3714).
 - **Atlas text** is drawn on the frame, above the layer, single-sample as iced
   draws its own. It is the last bucket of a content scene.
 - **Paint order.** iced merges the content, glyph and drag shaders into one of
@@ -144,6 +149,12 @@ windows; while nothing redraws, nothing changes.
 **No memory.** If the textures cannot be made, the layers are drawn without
 antialiasing, still through `render` for the paint order, and it is not tried
 again for 600 frames. The error ends in our own error scope, not in iced.
+
+**Desktop only.** Sharing and the no-memory fallback both read an error
+scope's result at once. On wasm32 (WebGPU) that result is still pending in the
+browser, so there every layer gets a target of its own (`is_same_device` is
+never sure) and a failed allocation is taken as made. No GPU mount runs on
+wasm32 today; one that does must handle the pending case first (#3714).
 
 ## The move-drag
 
