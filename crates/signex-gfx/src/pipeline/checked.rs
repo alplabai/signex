@@ -38,12 +38,14 @@ pub fn checked_pipelines<T>(
     device: &wgpu::Device,
     build: impl FnOnce() -> T,
 ) -> Result<T, wgpu::Error> {
-    let built = build();
-    #[cfg(any(test, feature = "test-support"))]
-    if test_hooks::is_failing() {
-        test_hooks::fail(device);
-    }
-    Ok(built)
+    checked(device, || {
+        let built = build();
+        #[cfg(any(test, feature = "test-support"))]
+        if test_hooks::is_failing() {
+            test_hooks::fail(device);
+        }
+        built
+    })
 }
 
 /// The outcome of a future that has one already, as an error scope's has
