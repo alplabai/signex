@@ -13,7 +13,6 @@ mod capped_read;
 mod clock;
 mod native;
 mod picker;
-pub(crate) mod prefs;
 mod recycle_bin;
 pub(crate) mod worker;
 
