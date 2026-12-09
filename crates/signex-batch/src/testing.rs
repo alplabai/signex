@@ -110,7 +110,7 @@ impl MemoryFiles {
     }
 
     /// The first `n` writes land and every one after them is refused, as on a
-    /// disk that fills up: the `n + 1`th `write_atomic` fails.
+    /// disk that fills up: the `n + 1`th write fails.
     pub(crate) fn failing_write_after(mut self, n: usize) -> Self {
         self.fail_writes_after = Some(n);
         self
@@ -283,6 +283,13 @@ impl ProjectFiles for MemoryFiles {
         Ok(())
     }
 
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.write_atomic(path, bytes),
+        }
+    }
+
     fn escapes_through_symlink(&self, _root: &Path, path: &Path) -> bool {
         self.escaping.iter().any(|folder| path.starts_with(folder))
     }
@@ -315,6 +322,13 @@ impl ProjectFiles for MemoryFiles {
         self.folders.borrow_mut().insert(at);
         self.made.borrow_mut().push(path.to_path_buf());
         Ok(())
+    }
+
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.create_folder(path),
+        }
     }
 
     fn unix_seconds(&self) -> i64 {

@@ -137,11 +137,11 @@ impl Signex {
             // could only ever fire `FootprintToolEscape` at an editor
             // living in another window.
             InputTarget::UndockedTab => {
-                if let Some(dismiss) = self.dock_tab_menu_escape() {
-                    return self.update(dismiss);
-                }
+                // First the layout row menu this window paints (#3705).
                 if let Some(dismiss) = self
-                    .components_row_menu_escape()
+                    .layout_row_menu_escape_in(window)
+                    .or_else(|| self.dock_tab_menu_escape())
+                    .or_else(|| self.components_row_menu_escape())
                     .or_else(|| self.layer_tab_menu_escape())
                     .or_else(|| self.active_bar_menu_escape())
                 {

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde_json::{Map, Value, json};
 use signex_drc::{BodyModels, DrcReport, DrcRules, LimitKind};
 use signex_erc::rule_source::{self, RuleSource};
-use signex_i18n_ids::MessageRenderer;
+use signex_i18n_ids::{MessageRenderer, Translatable};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -79,19 +79,18 @@ pub fn run_compiled(board: &PcbBoard, rules: &DrcRules, bodies: &BodyModels) -> 
 
 /// [`run_compiled`] with the parts' 3D bodies from `read_bodies`, asked
 /// only when an active rule measures them ([`DrcRules::measures_bodies`]);
-/// its lines (a model that could not be read, that part's stored height
-/// used) join the rules' notes, so the report says them. The app's Run DRC
-/// and `signex-batch`'s Validate both run this (#3663).
+/// its notes (a model that could not be read, that part's stored height
+/// used) join the rules' notes as catalog messages (#3681), so the report
+/// says them. The app's Run DRC and `signex-batch`'s Validate both run this
+/// (#3663).
 pub fn run_reading_bodies(
     board: &PcbBoard,
     mut rules: DrcRules,
-    read_bodies: impl FnOnce(&PcbBoard) -> (BodyModels, Vec<String>),
+    read_bodies: impl FnOnce(&PcbBoard) -> (BodyModels, Vec<Translatable>),
 ) -> RunResult {
     let models = if rules.measures_bodies() {
         let (models, unread) = read_bodies(board);
-        rules
-            .notes
-            .extend(unread.into_iter().map(signex_drc::notes::english));
+        rules.notes.extend(unread);
         models
     } else {
         BodyModels::new()

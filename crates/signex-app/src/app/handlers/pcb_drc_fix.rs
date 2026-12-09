@@ -94,6 +94,10 @@ fn fixes_off_thread(
         .iter()
         .map(RenderTranslatable::render_en_us)
         .collect();
+    let unread_models = unread_models
+        .iter()
+        .map(RenderTranslatable::render_en_us)
+        .collect();
     Ok(WorkedFixes {
         run,
         rule_warnings,

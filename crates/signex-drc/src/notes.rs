@@ -153,10 +153,3 @@ pub fn below_fab_floor(
         .arg("floor", floor)
         .arg("floor_value", floor_mm.to_string())
 }
-
-/// A line a run carries that is not a catalog message yet: the app's lines
-/// about the parts' 3D models, written in English where they are made
-/// (#3663).
-pub fn english(line: impl Into<String>) -> Translatable {
-    Translatable::legacy_english(line)
-}
