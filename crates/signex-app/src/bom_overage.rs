@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use signex_output::bom::studio::Overage;
 
 use crate::app::ProjectId;
-use crate::bom_boards::MovedEntry;
+use crate::bom_boards::{CutQueue, MovedEntry};
 
 /// The `prefs.json` key.
 pub const PREFS_KEY: &str = "bom_overage";
@@ -73,9 +73,8 @@ pub struct BomOverageState {
     /// The projects whose entry was moved into the project this session:
     /// cut down to its leftover after the project's next save.
     pub moved: HashMap<ProjectId, MovedEntry>,
-    /// The cuts being written, by entry key: `kept` takes one only once
-    /// its write landed, so a failed write leaves it as read.
-    pub writing: BTreeMap<String, Option<Value>>,
+    /// The cut being written and the saves waiting for it.
+    pub cuts: CutQueue,
 }
 
 impl BomOverageState {
@@ -96,7 +95,7 @@ impl BomOverageState {
             kept,
             store,
             moved: HashMap::new(),
-            writing: BTreeMap::new(),
+            cuts: CutQueue::default(),
         }
     }
 

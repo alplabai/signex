@@ -235,8 +235,10 @@ redo before the save keeps it). A value the move left alone because the
 project held its own stays in the entry when the saved file no longer holds
 one (the edit was undone): the next open moves it. `prefs.json` is rewritten
 off the UI thread and the in-memory entry follows only once the write
-landed; a failed write is said in Messages and the next save tries again. A
-discard loses nothing: the next session
+landed; a failed write is said in Messages and the next save tries again.
+One such write per key runs at a time: a save made while one runs is
+checked when it answers, against what that save wrote. A discard loses
+nothing: the next session
 moves the values again, skipping what the project already holds. A loose
 sheet keeps nothing.
 

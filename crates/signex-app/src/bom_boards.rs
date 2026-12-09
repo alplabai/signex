@@ -6,7 +6,7 @@
 //! project file; an entry this build cannot read is never moved, stays as
 //! it is and reads as 1.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -54,9 +54,29 @@ pub struct BomBoardsState {
     /// The projects whose entry was moved into the project this session:
     /// cut down to its leftover after the project's next save.
     pub moved: HashMap<ProjectId, MovedEntry>,
-    /// The cuts being written, by entry key: `kept` takes one only once
-    /// its write landed, so a failed write leaves it as read.
-    pub writing: BTreeMap<String, Option<Value>>,
+    /// The cut being written and the saves waiting for it.
+    pub cuts: CutQueue,
+}
+
+/// The cuts of one preferences key (#3715), written one at a time, so each
+/// write is `kept` (what landed) with its own cut and no other.
+#[derive(Debug, Default)]
+pub struct CutQueue {
+    /// The cut being written: `kept` takes it only once its write landed.
+    pub writing: Option<CutInFlight>,
+    /// The latest saved bytes of each project saved while a cut was being
+    /// written, checked again once it lands.
+    pub saved_again: HashMap<ProjectId, Vec<u8>>,
+}
+
+/// A cut of one project's entry whose write has not answered yet.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutInFlight {
+    pub project: ProjectId,
+    /// The entry's key.
+    pub key: String,
+    /// What the entry is cut down to; `None` drops it.
+    pub leftover: Option<Value>,
 }
 
 /// A project's preferences entry moved into the project this session
@@ -111,21 +131,6 @@ pub(crate) fn keep_only(
     Some(Value::Object(kept.clone()))
 }
 
-/// The key's whole value to write: `kept` with the cuts being `writing`
-/// and `key` cut to `leftover`; `None` when that changes nothing.
-pub(crate) fn written_with(
-    kept: &Map<String, Value>,
-    writing: &BTreeMap<String, Option<Value>>,
-    key: &str,
-    leftover: Option<Value>,
-) -> Option<Value> {
-    let mut written = kept.clone();
-    for (cut, value) in writing {
-        keep_only(&mut written, cut, value.clone());
-    }
-    keep_only(&mut written, key, leftover)
-}
-
 impl BomBoardsState {
     /// The state a launch starts with: the kept quantities read from
     /// `prefs` (its whole JSON), rewritten through `store`.
@@ -153,7 +158,7 @@ impl BomBoardsState {
             kept,
             store,
             moved: HashMap::new(),
-            writing: BTreeMap::new(),
+            cuts: CutQueue::default(),
         }
     }
 

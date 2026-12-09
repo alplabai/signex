@@ -11,7 +11,9 @@
 //! alone because the project held its own. A save whose file holds the
 //! settings as the project does cuts the entry down to that leftover, plus
 //! each held value the file no longer holds (an undone edit); `kept` takes
-//! the cut only once its write landed. A move undone by that save is not
+//! the cut only once its write landed. One cut per preferences key is
+//! written at a time; a save that comes meanwhile is checked once it
+//! answers, against the bytes that save wrote. A move undone by that save is not
 //! cut: the mark goes and the next open moves again. Rules:
 //! `docs/BOM_STUDIO.md`, "Settings moved from the preferences".
 
@@ -30,7 +32,7 @@ use signex_types::project::{
 use super::msg::BomStudioMsg;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::bom_boards::{HeldValue, MovedEntry, keep_only, written_with};
+use crate::bom_boards::{CutInFlight, CutQueue, HeldValue, MovedEntry, keep_only};
 use crate::bom_overage::{LINES_FIELD, PROJECT_FIELD};
 
 /// What an open moves.
@@ -205,10 +207,10 @@ fn saved_settings(data: &ProjectData) -> (BomSettingsRaw, BTreeMap<String, u32>)
     (data.bom_settings_raw(), data.bom_line_overages())
 }
 
-/// The marks, the cuts being written and the entries of one key.
+/// The marks, the cut queue and the entries of one key.
 type PrefsParts<'a> = (
     &'a mut HashMap<ProjectId, MovedEntry>,
-    &'a mut BTreeMap<String, Option<Value>>,
+    &'a mut CutQueue,
     &'a mut Map<String, Value>,
 );
 
@@ -217,11 +219,11 @@ impl Signex {
         match which {
             BomPrefsKey::Overage => {
                 let state = &mut self.document_view.bom_overage;
-                (&mut state.moved, &mut state.writing, &mut state.kept)
+                (&mut state.moved, &mut state.cuts, &mut state.kept)
             }
             BomPrefsKey::Boards => {
                 let state = &mut self.document_view.bom_boards;
-                (&mut state.moved, &mut state.writing, &mut state.kept)
+                (&mut state.moved, &mut state.cuts, &mut state.kept)
             }
         }
     }
@@ -317,25 +319,39 @@ impl Signex {
         Some(history.and_then(|history| history.step_since(from)))
     }
 
-    /// A save of project `id` wrote `saved`. A move undone since is not
-    /// cut: its mark goes, so the next open moves again. Else, when the
-    /// file holds the BOM settings as the project does now, each moved
-    /// entry is cut ([`Self::cut_moved_bom_entry`]). A save begun before the
-    /// move, or a project edited since, waits for the next save.
+    /// A save of project `id` wrote `saved`: settle its moved entries
+    /// ([`Self::forget_moved_bom_entry`]).
     pub(crate) fn forget_moved_bom_prefs(&mut self, id: ProjectId, saved: &[u8]) -> Task<Message> {
-        let view = &self.document_view;
-        let undone =
-            |entry: Option<&MovedEntry>| entry.is_some_and(|e| !self.bom_move_holds(id, e));
-        let overage_undone = undone(view.bom_overage.moved.get(&id));
-        let boards_undone = undone(view.bom_boards.moved.get(&id));
-        if overage_undone {
-            self.document_view.bom_overage.moved.remove(&id);
+        let writes: Vec<Task<Message>> = [BomPrefsKey::Overage, BomPrefsKey::Boards]
+            .into_iter()
+            .map(|which| self.forget_moved_bom_entry(id, which, saved))
+            .collect();
+        Task::batch(writes)
+    }
+
+    /// A save of project `id` wrote `saved`: settle its moved entry of
+    /// `which`. While a cut of that key is being written the save is only
+    /// noted, and checked once the write answers. A move undone since is
+    /// not cut: its mark goes, so the next open moves again. Else, when the
+    /// file holds the BOM settings as the project does now, the entry is
+    /// cut ([`Self::cut_moved_bom_entry`]). A save begun before the move,
+    /// or a project edited since, waits for the next save.
+    fn forget_moved_bom_entry(
+        &mut self,
+        id: ProjectId,
+        which: BomPrefsKey,
+        saved: &[u8],
+    ) -> Task<Message> {
+        let (moved, cuts, _) = self.bom_prefs_parts(which);
+        let Some(entry) = moved.get(&id).cloned() else {
+            return Task::none();
+        };
+        if cuts.writing.is_some() {
+            cuts.saved_again.insert(id, saved.to_vec());
+            return Task::none();
         }
-        if boards_undone {
-            self.document_view.bom_boards.moved.remove(&id);
-        }
-        let view = &self.document_view;
-        if !view.bom_overage.moved.contains_key(&id) && !view.bom_boards.moved.contains_key(&id) {
+        if !self.bom_move_holds(id, &entry) {
+            self.bom_prefs_parts(which).0.remove(&id);
             return Task::none();
         }
         let Some(project) = self.document_state.project_by_id(id) else {
@@ -347,29 +363,25 @@ impl Signex {
         else {
             return Task::none();
         };
-        let writes: Vec<Task<Message>> = [BomPrefsKey::Overage, BomPrefsKey::Boards]
-            .into_iter()
-            .filter_map(|which| self.cut_moved_bom_entry(id, which, &written))
-            .collect();
-        Task::batch(writes)
+        self.cut_moved_bom_entry(id, which, entry, &written)
     }
 
-    /// Cut project `id`'s moved entry of `which` down to its leftover, with
-    /// each held value `written` no longer holds put back, and rewrite the
-    /// key off the UI thread. The mark stays until the write lands, so a
-    /// failed one is retried by the next save.
+    /// Cut project `id`'s moved `entry` of `which` down to its leftover,
+    /// with each held value `written` no longer holds put back, and rewrite
+    /// the key off the UI thread: `kept`, which is what landed, with this
+    /// cut and no other. The mark stays until the write lands, so a failed
+    /// one is retried by the next save.
     fn cut_moved_bom_entry(
         &mut self,
         id: ProjectId,
         which: BomPrefsKey,
+        entry: MovedEntry,
         written: &ProjectData,
-    ) -> Option<Task<Message>> {
+    ) -> Task<Message> {
         let holds_own = match which {
             BomPrefsKey::Overage => written.holds_bom_overage(),
             BomPrefsKey::Boards => written.holds_bom_build_quantity(),
         };
-        let (moved, writing, kept) = self.bom_prefs_parts(which);
-        let entry = moved.get(&id)?.clone();
         let lost: Vec<HeldValue> = entry
             .held
             .iter()
@@ -380,13 +392,17 @@ impl Signex {
             .cloned()
             .collect();
         let leftover = with_lost(entry.leftover, lost, entry.is_bare);
-        let Some(value) = written_with(kept, writing, &entry.key, leftover.clone()) else {
-            // Nothing changes on disk: the entry is done.
-            keep_only(kept, &entry.key, leftover);
+        let (moved, cuts, kept) = self.bom_prefs_parts(which);
+        let Some(value) = keep_only(&mut kept.clone(), &entry.key, leftover.clone()) else {
+            // What landed already says this: the entry is done.
             moved.remove(&id);
-            return None;
+            return Task::none();
         };
-        writing.insert(entry.key, leftover);
+        cuts.writing = Some(CutInFlight {
+            project: id,
+            key: entry.key,
+            leftover,
+        });
         let done = move |result| {
             Message::from(BomStudioMsg::PrefsForgotten {
                 project_id: id,
@@ -394,7 +410,7 @@ impl Signex {
                 result,
             })
         };
-        Some(match which {
+        match which {
             BomPrefsKey::Overage => {
                 let sink = Arc::clone(&self.document_view.bom_overage.store);
                 let write = move || sink.write(&value);
@@ -405,26 +421,29 @@ impl Signex {
                 let write = move || sink.write(&value);
                 crate::io_ports::prefs::keep_merged(crate::bom_boards::PREFS_KEY, write, done)
             }
-        })
+        }
     }
 
-    /// The rewrite of `which` for project `id` finished: the cut lands in
-    /// memory and the mark goes, or, on a failure, Messages says why and
-    /// the entry stays as read and marked, for the next save.
+    /// The rewrite of `which` for project `id` finished. On success its own
+    /// cut lands in memory and the mark goes, unless the project was saved
+    /// again meanwhile; on a failure Messages says why and the entry stays
+    /// as landed and marked, for the next save. Then each save that came
+    /// while it was written is checked against the bytes it wrote.
     pub(super) fn bom_prefs_forgotten(
         &mut self,
         id: ProjectId,
         which: BomPrefsKey,
         result: Result<(), String>,
-    ) {
-        let (moved, writing, kept) = self.bom_prefs_parts(which);
-        let cut = moved
-            .get(&id)
-            .and_then(|entry| Some((entry.key.clone(), writing.remove(&entry.key)?)));
+    ) -> Task<Message> {
+        let (moved, cuts, kept) = self.bom_prefs_parts(which);
+        let Some(cut) = cuts.writing.take_if(|cut| cut.project == id) else {
+            return Task::none();
+        };
+        let saved_again = std::mem::take(&mut cuts.saved_again);
         match result {
             Ok(()) => {
-                if let Some((key, leftover)) = cut {
-                    keep_only(kept, &key, leftover);
+                keep_only(kept, &cut.key, cut.leftover);
+                if !saved_again.contains_key(&id) {
                     moved.remove(&id);
                 }
             }
@@ -435,5 +454,10 @@ impl Signex {
                 self.sync_diagnostics_panel_ctx();
             }
         }
+        let checks: Vec<Task<Message>> = saved_again
+            .into_iter()
+            .map(|(project, saved)| self.forget_moved_bom_entry(project, which, &saved))
+            .collect();
+        Task::batch(checks)
     }
 }
