@@ -163,7 +163,17 @@ pub(super) fn render_at(
     element: Element<'_, crate::app::Message>,
     dpi: f32,
 ) -> Frame {
-    let size = Size::new(WIDTH as f32, HEIGHT as f32);
+    render_sized(gpu, element, Size::new(WIDTH as f32, HEIGHT as f32), dpi)
+}
+
+/// `element` laid out in a logical window of `size` at `dpi`: a whole app
+/// window needs more room than a canvas.
+pub(crate) fn render_sized(
+    gpu: &mut Gpu,
+    element: Element<'_, crate::app::Message>,
+    size: Size,
+    dpi: f32,
+) -> Frame {
     let mut ui = UserInterface::build(element, size, Cache::default(), &mut gpu.renderer);
     ui.draw(
         &mut gpu.renderer,
@@ -173,7 +183,7 @@ pub(super) fn render_at(
         },
         iced::mouse::Cursor::Unavailable,
     );
-    let (width, height) = ((WIDTH as f32 * dpi) as u32, (HEIGHT as f32 * dpi) as u32);
+    let (width, height) = ((size.width * dpi) as u32, (size.height * dpi) as u32);
     let viewport = iced::advanced::graphics::Viewport::with_physical_size(
         Size::new(width, height),
         iced::advanced::renderer::Scale {

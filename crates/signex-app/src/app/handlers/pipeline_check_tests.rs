@@ -199,3 +199,44 @@ fn the_main_window_listens_to_the_check_once() {
         told.map(|_| "another action")
     );
 }
+
+/// A sheet shown first in a window of its own, with the main window showing
+/// none: the preflight runs there too, so the sheet goes on the GPU once the
+/// card has built the pipelines, instead of "Checking…" for good.
+#[test]
+fn a_sheet_opened_first_in_an_undocked_window_leaves_checking() {
+    use crate::canvas::gpu_mount_tests::{gpu, render_sized};
+
+    let mut app = launched(true, false);
+    app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    let path = std::path::PathBuf::from("undocked.snxsch");
+    app.open_schematic_tab(path.clone(), "undocked".to_owned(), Default::default());
+    let window = iced::window::Id::unique();
+    app.ui_state.windows.insert(
+        window,
+        crate::app::state::WindowKind::UndockedTab {
+            path,
+            title: "undocked".to_owned(),
+        },
+    );
+    app.interaction_state
+        .canvases
+        .insert(window, crate::canvas::CanvasSlot::new());
+    assert!(app.window_shows_sheet(window));
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    assert!(app.ui_state.schematic_gpu.needs_preflight());
+
+    let listener = app.watch_pipelines();
+    let mut gpu = gpu();
+    let size = iced::Size::new(1200.0, 800.0);
+    render_sized(&mut gpu, app.view(window), size, 1.0);
+    drop(gpu);
+    let mut stream = iced_runtime::task::into_stream(listener).expect("a listener");
+    let told = (0..16).find_map(|_| stream.next().now_or_never().flatten());
+    let Some(Action::Output(message)) = told else {
+        panic!("the undocked window's view ran no preflight: still checking");
+    };
+    let _ = app.update(message);
+    assert!(app.schematic_on_gpu());
+    assert!(!app.ui_state.schematic_gpu.needs_preflight());
+}
