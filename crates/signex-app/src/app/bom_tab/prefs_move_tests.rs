@@ -49,14 +49,14 @@ impl Recorder {
 const OTHER: &str = "/w/other/Other.snxprj";
 
 /// The project of `app`, its key in the preferences, and preferences that
-/// keep a project overage, three line overrides (one under a key no line
-/// can have) and a Build quantity for it, beside another project's entries.
+/// keep a project overage, three line overrides and a Build quantity for
+/// it, beside another project's entries.
 fn kept_prefs(app: &Signex) -> (String, Value) {
     let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
     let prefs = json!({
         "bom_overage": {
             key.clone(): { "project": 350, "lines": {
-                "mpn:P-1": 500, "refs:R1,R2": 800, "mpn:Q-1": 100, "R9": 50,
+                "mpn:P-1": 500, "refs:R1,R2": 800, "mpn:Q-1": 100,
             } },
             OTHER: { "lines": { "mpn:X-1": 900 } },
             "/w/c/C.snxprj": "much",
@@ -104,7 +104,7 @@ fn opening_the_tab_moves_what_the_project_lacks_as_one_unsaved_step() {
             ("mpn:Q-1".to_string(), 900),
             ("refs:R1,R2".to_string(), 800),
         ]),
-        "the project's own value stays; a key no line has is left out"
+        "the project's own value stays"
     );
     assert_eq!(tab(&app, id).boards, 25);
     assert_eq!(tab(&app, id).overage_text, "3.5");
@@ -242,4 +242,33 @@ fn a_project_without_an_entry_moves_nothing_and_leaves_the_others_alone() {
     assert!(recorder.is_untouched(), "no entry of this project to drop");
     assert_eq!(app.document_view.bom_overage.kept.len(), 1);
     assert_eq!(app.document_view.bom_boards.kept.len(), 1);
+}
+
+/// An override the project cannot take (a key it refuses, a value out of
+/// range) is not moved, so the save must not drop it from the preferences:
+/// the whole overage entry stays there, never written again, and what could
+/// be moved is in the project.
+#[test]
+fn an_entry_the_project_cannot_take_whole_stays_in_the_preferences() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({
+        "bom_overage": { key.clone(): { "lines": {
+            "mpn:P-1": 500, "R9": 50, "mpn:Q-1": 999_999,
+        } } },
+        "bom_boards": { key.clone(): 25 },
+    });
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert_eq!(
+        line_overages(&app),
+        BTreeMap::from([("mpn:P-1".to_string(), 500)])
+    );
+    save(&mut app, id);
+    assert!(recorder.overage.lock().unwrap().is_empty(), "kept whole");
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    // The Build quantity moved whole, so its entry goes.
+    assert_eq!(recorder.boards.lock().unwrap().last(), Some(&json!({})));
+    assert!(!app.document_view.bom_boards.kept.contains_key(&key));
 }

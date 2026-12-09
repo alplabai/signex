@@ -35,39 +35,51 @@ pub(crate) enum BomPrefsMove {
 }
 
 /// The edits that copy the kept overages of `project` into `data` where it
-/// has none: the project's own, then each line's. A line key no line can
-/// have, or a value out of range, is left out.
+/// has none: the project's own, then each line's; and whether every kept
+/// value is now in the project (copied, or held there already). A line key
+/// no line can have, a value out of range, or lines over alternates this
+/// build cannot read are left out, and then the preferences entry must
+/// stay: dropping it after a save would lose them.
 fn overage_steps(
     data: &ProjectData,
     kept: &BomOverageState,
     project: &Path,
-) -> Vec<ProjectBomCommand> {
+) -> (Vec<ProjectBomCommand>, bool) {
     let mut steps = Vec::new();
+    let mut is_complete = true;
     let overage = kept.overage_for(project).basis_points();
-    if !data.holds_bom_overage() && overage != DEFAULT_BOM_OVERAGE && overage <= MAX_BOM_OVERAGE {
-        steps.push(ProjectBomCommand::SetOverage(overage));
-    }
-    // Lines are not edited over alternates this build cannot read.
-    if data.has_unreadable_bom_alternates() {
-        return steps;
-    }
-    let mut taken = BTreeSet::new();
-    for (line, overage) in kept.line_overages_for(project) {
-        let overage = overage.basis_points();
-        let Ok(line) = bom_overage_line_key(&line) else {
-            continue;
-        };
-        if overage <= MAX_BOM_OVERAGE
-            && data.bom_line_overage(&line).is_none()
-            && taken.insert(line.clone())
-        {
-            steps.push(ProjectBomCommand::SetLineOverage {
-                line,
-                overage: Some(overage),
-            });
+    if !data.holds_bom_overage() && overage != DEFAULT_BOM_OVERAGE {
+        if overage <= MAX_BOM_OVERAGE {
+            steps.push(ProjectBomCommand::SetOverage(overage));
+        } else {
+            is_complete = false;
         }
     }
-    steps
+    let lines = kept.line_overages_for(project);
+    // Lines are not edited over alternates this build cannot read.
+    if data.has_unreadable_bom_alternates() {
+        return (steps, is_complete && lines.is_empty());
+    }
+    let mut taken = BTreeSet::new();
+    for (line, overage) in lines {
+        let overage = overage.basis_points();
+        let Ok(line) = bom_overage_line_key(&line) else {
+            is_complete = false;
+            continue;
+        };
+        if data.bom_line_overage(&line).is_some() || !taken.insert(line.clone()) {
+            continue;
+        }
+        if overage > MAX_BOM_OVERAGE {
+            is_complete = false;
+            continue;
+        }
+        steps.push(ProjectBomCommand::SetLineOverage {
+            line,
+            overage: Some(overage),
+        });
+    }
+    (steps, is_complete)
 }
 
 /// The settings a save must hold before the preferences are dropped.
@@ -92,8 +104,11 @@ impl Signex {
             && overages.kept.contains_key(&key);
         let boards_due = !boards.moved.contains_key(&id) && boards.kept.contains_key(&key);
         let mut steps = Vec::new();
+        let mut overages_complete = true;
         if overage_due {
-            steps.extend(overage_steps(&project.data, overages, &project.path));
+            let (moved, is_complete) = overage_steps(&project.data, overages, &project.path);
+            steps.extend(moved);
+            overages_complete = is_complete;
         }
         let quantity = boards.boards_for(&project.path);
         if boards_due
@@ -105,7 +120,8 @@ impl Signex {
         if !(overage_due || boards_due) || !self.apply_bom_prefs_move(id, steps) {
             return;
         }
-        if overage_due {
+        // Only an entry moved whole is dropped after the next save.
+        if overage_due && overages_complete {
             self.document_view.bom_overage.moved.insert(id, key.clone());
         }
         if boards_due {
