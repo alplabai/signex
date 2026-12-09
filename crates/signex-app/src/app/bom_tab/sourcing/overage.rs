@@ -27,12 +27,17 @@ impl Signex {
             return Task::none();
         }
         // Enter sends the box's text again unchanged: the typing ends. A box
-        // not typed in shows the line's overage, its own or the project's.
+        // not typed in shows the built line's overage (`view::pane`), which
+        // a build still running may not have caught up with.
         let shown = match &tab.sourcing.overage_draft {
             Some((held, typed)) if *held == line => typed.clone(),
             _ => {
-                let overage = tab.line_overage.get(&line).copied();
-                crate::bom_overage::percent_text(overage.unwrap_or(tab.overage))
+                let built = tab
+                    .model()
+                    .and_then(|model| model.lines.iter().find(|shown| shown.id == line))
+                    .map(|shown| shown.overage);
+                let own = tab.line_overage.get(&line).copied();
+                crate::bom_overage::percent_text(built.or(own).unwrap_or(tab.overage))
             }
         };
         if text == shown {

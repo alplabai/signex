@@ -73,9 +73,9 @@ mod variants_tests;
 pub use annotate_undo::AnnotateUndo;
 pub use annotation::{AnnotationSettings, AnnotationState};
 pub use bom_alternates::{
-    BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule, BomVariantPick,
-    MAX_BOM_KEY_CHARS, MAX_BOM_OVERAGE, MPN_LINE_PREFIX, REFS_LINE_PREFIX, bom_line_key,
-    bom_mpn_key, bom_overage_line_key, bom_row_key,
+    BOM_LINE_OVERAGE_KEY, BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule,
+    BomVariantPick, MAX_BOM_KEY_CHARS, MAX_BOM_OVERAGE, MPN_LINE_PREFIX, REFS_LINE_PREFIX,
+    bom_line_key, bom_mpn_key, bom_overage_line_key, bom_row_key,
 };
 pub use bom_settings::{
     BOM_BUILD_QUANTITY_KEY, BOM_OVERAGE_KEY, BomSettingsRaw, DEFAULT_BOM_BUILD_QUANTITY,

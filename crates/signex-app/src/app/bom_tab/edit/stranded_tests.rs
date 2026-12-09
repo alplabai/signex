@@ -12,18 +12,20 @@ const ALT: &str = "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-
 #[test]
 fn an_entry_holding_only_an_overage_is_no_stranded_list() {
     let model = built().model;
+    let with_overage = |mut entry: BomLineAlternates| {
+        entry.set_overage(Some(500));
+        entry
+    };
     let entries = vec![
-        BomLineAlternates {
+        with_overage(BomLineAlternates {
             line: "mpn:GONE-1".into(),
-            overage: Some(500),
             ..Default::default()
-        },
-        BomLineAlternates {
+        }),
+        with_overage(BomLineAlternates {
             line: "mpn:GONE-2".into(),
             rows: vec![ALT.into()],
-            overage: Some(500),
             ..Default::default()
-        },
+        }),
         BomLineAlternates {
             line: "mpn:GONE-3".into(),
             pick: BomPickRule::CheapestInStock,

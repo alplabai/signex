@@ -78,7 +78,7 @@ impl Signex {
             .unwrap_or_default();
         let opts = BomOptions {
             active_variant: variant.filter(|name| !signex_types::project::is_base_variant(name)),
-            boards: self.bom_boards_for_dialog(&source),
+            boards: self.open_dialog_boards(&source),
             ..BomOptions::default()
         };
         let Some((ctx, issues)) =

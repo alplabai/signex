@@ -247,9 +247,9 @@ fn pick_edits_are_undo_steps_and_a_bulk_pick_is_one() {
     assert!(!history.can_undo());
 }
 
-/// #3715: each BOM Studio setting is one undo step; a batch of them (the
-/// move from the preferences) is one, and a refused step in it puts every
-/// one back.
+/// #3715: each BOM Studio setting is one undo step; a batch of them (an
+/// overage following an MPN edit) is one, and a refused step in it puts
+/// every one back.
 #[test]
 fn the_bom_studio_settings_are_each_one_undo_step() {
     let mut data = project();

@@ -212,7 +212,13 @@ It is the same in every variant. The entry is keyed by the line id the table
 uses (the library row, or `mpn:<MPN>`); a line with neither is
 `refs:<designators>`, and such an entry keeps only an overage (alternates and
 picks are still refused for it). An overage follows its line through an MPN
-edit like the approved list. What is typed in the box in a row is one undo
+edit, as one General step right after the sheet edit: with the approved
+list from `mpn:` to `mpn:`, and alone when the id changes kind (`refs:` to
+`mpn:` when an MPN is typed, `mpn:` to `refs:` when it is cleared; the list
+stays where it was). A stored value this build cannot read (a fraction, over
+100 %) reads as no override, is kept as written and leaves the other lines
+readable; an edit of the box replaces it. Enter on a box not typed in sends
+what the box shows and changes nothing. What is typed in the box in a row is one undo
 step, as for the project's Overage above, and leaves the project unsaved. Text that is no number stays in the box and changes nothing.
 
 ### Values a development build kept in the preferences

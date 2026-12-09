@@ -108,16 +108,19 @@ pub struct BomLineAlternates {
     /// [`ProjectData::stale_bom_variants`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub variants: BTreeMap<String, BomVariantPick>,
-    /// BOM Studio's overage for this line in hundredths of a percent, in
-    /// place of the project's (#3715); the same in every variant. Not
-    /// written while unset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overage: Option<u32>,
     /// Keys written by a newer build that this one does not know; kept so a
-    /// save does not drop them (#788).
+    /// save does not drop them (#788). The line's own overage
+    /// ([`BOM_LINE_OVERAGE_KEY`]) is kept here too.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
     pub unknown: UnknownJson,
 }
+
+/// The key of a line's own overage (#3715), in hundredths of a percent, in
+/// place of the project's; the same in every variant. Kept in the line's
+/// key bag and read on demand, so a value this build cannot read (a
+/// fraction, over 100 %) reads as no override, is kept as written and does
+/// not make the other lines unreadable. Not written while unset.
+pub const BOM_LINE_OVERAGE_KEY: &str = "overage";
 
 impl BomLineAlternates {
     /// Whether the entry holds an approved list in the wide sense: anything
@@ -127,13 +130,42 @@ impl BomLineAlternates {
             || !self.pick.is_default()
             || self.fixed.is_some()
             || !self.variants.is_empty()
-            || !self.unknown.is_empty()
+            || self
+                .unknown
+                .iter()
+                .any(|(key, _)| key != BOM_LINE_OVERAGE_KEY)
     }
 
     /// Whether the entry holds anything a person set: alternates, a rule, a
     /// fixed cell, a variant override, an overage or a key of a newer build.
     pub fn holds_data(&self) -> bool {
-        self.holds_list() || self.overage.is_some()
+        !self.unknown.is_empty() || self.holds_list()
+    }
+
+    /// The line's own overage in hundredths of a percent; `None` when it has
+    /// none or the stored value cannot be read.
+    pub fn overage(&self) -> Option<u32> {
+        let stored = self.unknown.get(BOM_LINE_OVERAGE_KEY)?.as_u64()?;
+        u32::try_from(stored)
+            .ok()
+            .filter(|&overage| overage <= MAX_BOM_OVERAGE)
+    }
+
+    /// Whether the entry has an overage key, read or not.
+    pub fn holds_overage(&self) -> bool {
+        self.unknown.get(BOM_LINE_OVERAGE_KEY).is_some()
+    }
+
+    /// Set the line's own overage, over any stored value read or not;
+    /// `None` takes it away. The value is not checked here
+    /// ([`ProjectData::set_bom_line_overage`] does).
+    pub fn set_overage(&mut self, overage: Option<u32>) {
+        match overage {
+            Some(overage) => self
+                .unknown
+                .insert(BOM_LINE_OVERAGE_KEY.to_string(), Value::from(overage)),
+            None => self.unknown.remove(BOM_LINE_OVERAGE_KEY),
+        }
     }
 }
 
@@ -423,24 +455,25 @@ impl ProjectData {
             !entry.pick.is_default()
                 || entry.fixed.is_some()
                 || !entry.variants.is_empty()
-                || entry.overage.is_some()
+                || entry.holds_overage()
         })
     }
 
     /// The overage kept for the line `line` (a stored key), in hundredths of
-    /// a percent; `None` when it follows the project's.
+    /// a percent; `None` when it follows the project's (or the stored value
+    /// cannot be read).
     pub fn bom_line_overage(&self, line: &str) -> Option<u32> {
         self.bom_alternates
             .iter()
             .find(|entry| entry.line == line)
-            .and_then(|entry| entry.overage)
+            .and_then(BomLineAlternates::overage)
     }
 
-    /// Every line's own overage, by stored key.
+    /// Every line's own overage that can be read, by stored key.
     pub fn bom_line_overages(&self) -> BTreeMap<String, u32> {
         self.bom_alternates
             .iter()
-            .filter_map(|entry| Some((entry.line.clone(), entry.overage?)))
+            .filter_map(|entry| Some((entry.line.clone(), entry.overage()?)))
             .collect()
     }
 
@@ -461,11 +494,11 @@ impl ProjectData {
         match overage {
             Some(overage) => {
                 let at = self.bom_line_entry(&line);
-                self.bom_alternates[at].overage = Some(overage);
+                self.bom_alternates[at].set_overage(Some(overage));
             }
             None => {
                 if let Some(at) = self.bom_alternates.iter().position(|e| e.line == line) {
-                    self.bom_alternates[at].overage = None;
+                    self.bom_alternates[at].set_overage(None);
                     self.prune_bom_line(at);
                 }
             }
@@ -703,7 +736,7 @@ impl ProjectData {
         let kept = &mut self.bom_alternates[target];
         append_missing_rows(&mut kept.rows, moved.rows, &to);
         take_unset_pick((&mut kept.pick, &mut kept.fixed), (moved.pick, moved.fixed));
-        kept.overage = kept.overage.or(moved.overage);
+        // The overage is in the key bag: taken below when `to` has none.
         for (name, over) in moved.variants {
             match kept.variants.entry(name) {
                 std::collections::btree_map::Entry::Vacant(slot) => {

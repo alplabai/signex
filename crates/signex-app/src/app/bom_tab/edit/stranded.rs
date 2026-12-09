@@ -109,6 +109,35 @@ impl Signex {
         crate::diagnostics::log_info(line.into_string());
     }
 
+    /// An MPN edit changed the kind of line `old` to `new` (#3715): `refs:`
+    /// to `mpn:` (an MPN typed) or `mpn:` to `refs:` (it cleared). Its own
+    /// overage goes to `new` as one General step, unless `new` has one; an
+    /// approved list stays where it is (a `refs:` line keeps none).
+    pub(super) fn bom_follow_overage(&mut self, id: ProjectId, old: &str, new: &str) {
+        let Some(data) = self.document_state.project_by_id(id).map(|p| &p.data) else {
+            return;
+        };
+        let Some(overage) = data.bom_line_overage(old) else {
+            return;
+        };
+        let new_has_one = data
+            .bom_alternates
+            .iter()
+            .any(|entry| entry.line == new && entry.holds_overage());
+        let mut steps = vec![ProjectBomCommand::SetLineOverage {
+            line: old.to_string(),
+            overage: None,
+        }];
+        if !new_has_one {
+            steps.push(ProjectBomCommand::SetLineOverage {
+                line: new.to_string(),
+                overage: Some(overage),
+            });
+        }
+        let refused = ids::BOM_STUDIO_SETTING_REFUSED;
+        self.bom_project_edit(id, &ProjectBomCommand::Steps(steps), refused);
+    }
+
     /// Move to line…: the list of `from` goes to line `to`, as one step.
     pub(super) fn bom_finish_move(&mut self, id: ProjectId, from: &str, to: &str) -> Task<Message> {
         if !super::apply::is_keyed(to) || !self.bom_move_list(id, from, to) {

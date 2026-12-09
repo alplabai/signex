@@ -277,6 +277,7 @@ fn prices<'a>(
             .width(FORM_KEY_W),
         text_input(t!(i18n, ids::BOM_BOARDS), preview.boards_text.as_str())
             .on_input(|typed| Message::BomPreview(BomPreviewMsg::BoardsChanged(typed)))
+            .on_submit(Message::BomPreview(BomPreviewMsg::BoardsSubmitted))
             .style(crate::panels::form_look::text_input_style)
             .font(super::super::graphite::mono())
             .padding(form_input_pad())
