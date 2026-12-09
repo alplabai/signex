@@ -160,6 +160,16 @@ fn a_refusal_sends_a_board_to_the_cpu_and_is_said_once() {
     assert_eq!(logged_count(BOARD_LINE), before);
 }
 
+/// The listener never ends, so a headless run, which waits for its tasks to
+/// end, starts none, and keeps the receiver should it be launched after all.
+#[test]
+fn a_headless_run_does_not_listen() {
+    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    assert!(iced_runtime::task::into_stream(headless.watch_pipelines()).is_none());
+    let mut app = headless.with_schematic_gpu_switch(false);
+    assert!(iced_runtime::task::into_stream(app.watch_pipelines()).is_some());
+}
+
 /// The main window's opening starts the one listener, which turns what the
 /// pipelines tell into messages.
 #[test]

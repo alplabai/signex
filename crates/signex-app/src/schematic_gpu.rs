@@ -203,9 +203,7 @@ impl SchematicGpu {
     /// run launched in a window listens: the listener never ends, and a
     /// headless run (a test) waits for its tasks to end.
     pub fn take_verdicts(&mut self) -> Option<UnboundedReceiver<Verdict>> {
-        if self.launched.is_none() {
-            return None;
-        }
+        self.launched?;
         self.verdicts.take()
     }
 
