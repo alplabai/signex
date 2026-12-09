@@ -55,6 +55,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -103,6 +104,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         // `Needs::ProjectSheet` (`app/command/needs.rs`).
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Compile the project for the Compiled Design panel and the channel
@@ -115,6 +117,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // A block diagram from the sheet hierarchy, and that diagram brought in
@@ -152,6 +155,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresSelection,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -162,6 +166,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -172,6 +177,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -182,6 +188,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -192,6 +199,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -202,6 +210,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -212,6 +221,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -234,6 +244,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

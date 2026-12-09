@@ -77,6 +77,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2216: a pour whose copper is computed clear of other nets.
@@ -128,6 +129,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -179,6 +181,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -245,6 +248,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2942: the board's layout plan, read, set one stage at a time (one
@@ -258,6 +262,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -280,6 +285,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2457: Place ▸ Room draws a room by two corners; one undo step. With

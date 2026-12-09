@@ -37,6 +37,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2462: the same report as a query, answered as JSON once the dialog's
@@ -50,6 +51,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::CHECK_BOARD_AGAINST_SCHEMATIC,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2462: the dialog's Apply for the rows named by id, each to the board
@@ -77,6 +79,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::BOARD_STATUS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -87,6 +90,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2937: the footprint of placed parts on the sheet `document` names, as
@@ -112,6 +116,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2366: pick a library footprint for the selected footprints; the swap

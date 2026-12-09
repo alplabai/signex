@@ -273,10 +273,11 @@ pub struct CommandMetadata {
     /// behind its enablement gate (#2470, #2987). Defaults to `false`.
     pub picks_own_project: bool,
     /// The capability group the command needs when its flags and category do
-    /// not already say: a file write (`save`), an export outside the
+    /// not already say: a read, a file write (`save`), an export outside the
     /// `reports` category, a `reports` row that only reads, running
     /// notebook cells. `None`: [`crate::capability::capability_of`] derives
-    /// it from `mutates_doc`, the category and `needs_network` (#2959).
+    /// it from `mutates_doc`, the category and `needs_network` (#2959), and
+    /// a built-in row none of them classes is unclassified (ADR-0008 D7).
     pub capability: Option<crate::capability::Capability>,
     /// The answer keys that hold file paths or name documents, so a front end
     /// that shows the answer outside the project folder (the CLI's scrub)

@@ -18,6 +18,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::BOM_LINES,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -30,6 +31,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -42,6 +44,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT_FILTERS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -54,6 +57,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::READ_DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #3075: a sheet or a board drawn to a PNG carried in the answer; it
@@ -69,6 +73,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RENDER_VIEW,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -80,6 +85,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::QUERY_PINS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1273: each Global label of a sheet with the pages and zones its net
@@ -93,6 +99,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1313: the project's power tree and the budget per sheet; changes
@@ -106,6 +113,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::QUERY_POWER_TREE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1277: the net ties of a sheet, with the nets each joins, or of a
@@ -119,6 +127,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #3067: who made each applied undo step of a document.
@@ -132,6 +141,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::QUERY_PROVENANCE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2944: the rows of an open library as the app holds them; reads no
@@ -146,6 +156,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         flags: CommandFlags::NONE,
         operands: operands::QUERY_LIBRARY,
         path_keys: super::path_keys::LIBRARY_ROWS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -158,6 +169,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::RESOLVE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 198: the review records of the project's Design Notebook,
@@ -171,6 +183,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::LIST_ANNOTATIONS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

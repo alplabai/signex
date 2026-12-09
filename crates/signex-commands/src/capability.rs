@@ -117,10 +117,14 @@ pub fn parse_list(text: &str) -> Result<BTreeSet<Capability>, String> {
 }
 
 /// The one capability `command` needs: its catalog `capability` when it
-/// names one (a file write, an export outside `reports`, a `reports` row that
-/// only reads, running cells), else derived from its flags and category.
-pub fn capability_of(command: &CommandMetadata) -> Capability {
-    if let Some(named) = command.capability {
+/// names one (a read, a file write, an export outside `reports`, a `reports`
+/// row that only reads, running cells), else derived from its flags and
+/// category. `None` is unclassified, which admission denies (ADR-0008 D7):
+/// a built-in row that only reads says so, so a write no flag shows is never
+/// taken for a read. An installed extension's row keeps the derivation it
+/// had until it declares its capability (Extension API v2).
+pub fn capability_of(command: &CommandMetadata) -> Option<Capability> {
+    let derived = if let Some(named) = command.capability {
         named
     } else if command.category == "reports" {
         Capability::Export
@@ -130,9 +134,12 @@ pub fn capability_of(command: &CommandMetadata) -> Capability {
         Capability::Edit
     } else if reaches_network(command) {
         Capability::NetworkRead
-    } else {
+    } else if crate::is_extension_id(command.id) {
         Capability::Read
-    }
+    } else {
+        return None;
+    };
+    Some(derived)
 }
 
 /// Does a headless run of `command` reach the network? A window-only row
@@ -150,6 +157,37 @@ mod tests {
 
     fn cap(id: &str) -> Capability {
         capability_of(metadata_for_str(id).expect("a catalog command"))
+            .unwrap_or_else(|| panic!("`{id}` is unclassified"))
+    }
+
+    fn row(
+        id: &'static str,
+        category: &'static str,
+        capability: Option<Capability>,
+    ) -> CommandMetadata {
+        CommandMetadata {
+            id,
+            category,
+            capability,
+            ..CommandMetadata::DEFAULT
+        }
+    }
+
+    /// ADR-0008 D7: classification fails closed. A built-in row that names no
+    /// capability and that no flag classes is unclassified, not a read.
+    #[test]
+    fn a_built_in_row_that_names_and_derives_nothing_is_unclassified() {
+        assert_eq!(capability_of(&row("probe_reads", "view", None)), None);
+        let named = row("probe_reads", "view", Some(Capability::Read));
+        assert_eq!(capability_of(&named), Some(Capability::Read));
+    }
+
+    /// ADR-0008 D7: an extension row keeps today's derivation until it
+    /// declares its capability (Extension API v2).
+    #[test]
+    fn an_extension_row_keeps_todays_derivation() {
+        let read = row("ext.example.say_hello", "ext", None);
+        assert_eq!(capability_of(&read), Some(Capability::Read));
     }
 
     #[test]
@@ -515,16 +553,29 @@ mod tests {
         for (id, want) in &table {
             let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} left the catalog"));
             assert_eq!(meta.capability, Some(*want), "{id}");
-            assert_eq!(capability_of(meta), *want, "{id}");
+            assert_eq!(capability_of(meta), Some(*want), "{id}");
         }
-        let named: BTreeSet<&str> = all_command_ids()
-            .filter(|id| metadata_for_str(id).is_some_and(|meta| meta.capability.is_some()))
+        // ADR-0008 D7 (l.241-242): since the derived read went, every
+        // built-in read row names `read`; past those, the rows that name a
+        // capability are still exactly the old lists.
+        let names_other_than_read = |id: &&str| {
+            metadata_for_str(id)
+                .and_then(|meta| meta.capability)
+                .is_some_and(|named| named != Capability::Read)
+        };
+        let named: BTreeSet<&str> = all_command_ids().filter(names_other_than_read).collect();
+        let listed: BTreeSet<&str> = (table.iter())
+            .filter(|(_, want)| *want != Capability::Read)
+            .map(|(id, _)| *id)
             .collect();
-        let listed: BTreeSet<&str> = table.iter().map(|(id, _)| *id).collect();
         assert_eq!(
             named, listed,
             "a row names a capability the old lists did not"
         );
+        for id in all_command_ids().filter(|id| cap(id) == Capability::Read) {
+            let named = metadata_for_str(id).and_then(|meta| meta.capability);
+            assert_eq!(named, Some(Capability::Read), "{id} reads: name it");
+        }
         for id in all_command_ids().filter(|id| id.contains("save")) {
             assert_eq!(
                 cap(id),
@@ -578,12 +629,14 @@ mod tests {
     /// group (`the_catalogs_writers_and_exporters_are_pinned`).
     #[test]
     fn a_network_command_needs_network_read_and_the_catalog_is_unchanged() {
-        assert_eq!(capability_of(&NETWORK_QUERY), Capability::NetworkRead);
+        assert_eq!(capability_of(&NETWORK_QUERY), Some(Capability::NetworkRead));
         let without = CommandMetadata {
             needs_network: false,
             ..NETWORK_QUERY
         };
-        assert_eq!(capability_of(&without), Capability::Read);
+        // ADR-0008 D7 (l.241-245): without the network, a row that names
+        // nothing is unclassified, no longer a read.
+        assert_eq!(capability_of(&without), None);
         for id in ["open_library_browser", "open_datasheet"] {
             assert!(metadata_for_str(id).unwrap().needs_network, "{id}");
             assert_eq!(cap(id), Capability::Read, "{id}");

@@ -11,12 +11,17 @@
     )
 )]
 
+use signex_commands::admission::RuleId;
+use signex_commands::capability::Capability;
 use signex_io::{Reply, Unsupported};
 
 /// One IO request the core hands its caller's effect runner.
 pub(crate) enum Effect {
     #[cfg(test)]
     Probe(u32),
+    /// The probe as a write, so the issuing check has a write to refuse.
+    #[cfg(test)]
+    ProbeWrite(u32),
 }
 
 /// What one effect completed with. `Lost` arrives as the reply's error.
@@ -36,22 +41,49 @@ pub(crate) struct InstalledPorts {
     probe: Option<Box<dyn tests::ProbePort>>,
 }
 
+/// An effect issued within its row's capability: the only thing `perform`
+/// takes, and only [`Effect::issue`] makes one (ADR-0008 D7).
+pub(crate) struct Issued(Effect);
+
 /// Effects and results cross to the runner's thread, and the installed ports
 /// are shared by every runner thread, so a port trait needs `Send + Sync`.
 const fn assert_send<T: Send>() {}
 const fn assert_send_sync<T: Send + Sync>() {}
 const _: () = {
     assert_send::<Effect>();
+    assert_send::<Issued>();
     assert_send::<EffectResult>();
     assert_send_sync::<InstalledPorts>();
 };
 
-/// Turns one effect into one port call and hands the port a reply that
-/// completes `reply`. Takes no `&AppCore` and touches no core state.
-pub(crate) fn perform(ports: &InstalledPorts, effect: Effect, reply: Reply<EffectResult>) {
-    match effect {
+impl Effect {
+    /// The capability group an effect of this kind needs (ADR-0008 D7).
+    pub(crate) const fn needs(&self) -> Capability {
+        match *self {
+            #[cfg(test)]
+            Self::Probe(_) => Capability::Read,
+            #[cfg(test)]
+            Self::ProbeWrite(_) => Capability::Save,
+        }
+    }
+
+    /// Issues this effect for a command whose row needs `row`: an effect
+    /// whose kind needs more is refused here, so it never reaches `perform`
+    /// (`effect-exceeds-capability`, ADR-0008 D7).
+    pub(crate) fn issue(self, row: Capability) -> Result<Issued, RuleId> {
+        match super::admission::effect_refusal(row, self.needs()) {
+            Some(rule) => Err(rule),
+            None => Ok(Issued(self)),
+        }
+    }
+}
+
+/// Turns one issued effect into one port call and hands the port a reply
+/// that completes `reply`. Takes no `&AppCore` and touches no core state.
+pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<EffectResult>) {
+    match effect.0 {
         #[cfg(test)]
-        Effect::Probe(input) => match &ports.probe {
+        Effect::Probe(input) | Effect::ProbeWrite(input) => match &ports.probe {
             Some(port) => port.probe(input, reply.map(EffectResult::Probe)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },

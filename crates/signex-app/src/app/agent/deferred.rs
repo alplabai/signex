@@ -306,9 +306,10 @@ impl Signex {
 
     /// The person allowed the request parked on `ticket` (#2274): it meets
     /// the gate again, in this order (connections on, the same token, its
-    /// document open, admission's subject step for the subject stamped when
-    /// it arrived (ADR-0008 D9), a mode that does not refuse it (#3684), then
-    /// its `if_revision`), then runs as `origin` and that subject as it would
+    /// document open, admission again for the subject stamped when it
+    /// arrived, its row and a mode that does not refuse it (ADR-0008 D7, D9;
+    /// #3684), then its `if_revision`), then runs as `origin` and that
+    /// subject as it would
     /// have at once, one undo step and journaled. An
     /// edit that now waits for its reads moves its reply to that ticket.
     /// `project` is the named document's project, whose journal a
@@ -461,9 +462,10 @@ impl Signex {
     /// a new request meets (agent connections on and listening, the session
     /// token unchanged, the document one of an open project's), checked again
     /// when its work lands or the person allowed it, and for `owed` work that
-    /// has not started, admission's subject step for the subject the request
-    /// was stamped with (ADR-0008 D9), then a mode that does not refuse it
-    /// (#3684). `None` for a headless run's edit, which has no socket.
+    /// has not started, admission again under the subject the request was
+    /// stamped with (ADR-0008 D7, D9): a mode that now asks lets it run, one
+    /// that refuses does not (#3684). `None` for a headless run's edit, which
+    /// has no socket.
     fn agent_gate_closed(
         &mut self,
         ticket: u64,
@@ -485,9 +487,7 @@ impl Signex {
             return Some(why);
         }
         match owed {
-            OwedWork::NotStarted => self
-                .owed_subject_refusal(command, &subject)
-                .or_else(|| self.owed_mode_refusal(&peer, command, args)),
+            OwedWork::NotStarted => self.owed_refusal(&subject, &peer, command, args),
             OwedWork::Done => None,
         }
     }

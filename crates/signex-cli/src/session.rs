@@ -200,7 +200,7 @@ impl Session {
         // names its document writes that document (not whatever is active)
         // and what saving it writes besides: its project file, the sheets a
         // Save As rewrites, the libraries a project save creates.
-        if capability_of(approved.meta).writes_files() {
+        if capability_of(approved.meta).is_some_and(|capability| capability.writes_files()) {
             let targets = if named.is_empty() {
                 self.implicit_write_targets()
             } else {
@@ -298,7 +298,7 @@ impl Session {
     /// and the operand is replaced by that very path, so the app writes the
     /// library checked here and never resolves the name again.
     fn pin_library_write(&self, approved: &mut Approved) -> Result<(), String> {
-        if !matches!(capability_of(approved.meta), Capability::LibraryWrite) {
+        if capability_of(approved.meta) != Some(Capability::LibraryWrite) {
             return Ok(());
         }
         let command = approved.command.as_str().to_string();

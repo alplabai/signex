@@ -28,7 +28,7 @@ pub fn named_document_paths(
     hide_path: bool,
     mut resolve: impl FnMut(&str) -> Result<PathBuf, String>,
 ) -> Result<Vec<PathBuf>, String> {
-    let writes = capability_of(approved.meta).writes_files();
+    let writes = capability_of(approved.meta).is_some_and(|capability| capability.writes_files());
     let mut paths = Vec::new();
     let mut named: Vec<(&str, String)> = Vec::new();
     for (name, text) in &approved.operands {

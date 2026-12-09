@@ -42,6 +42,7 @@ pub(super) const TIMING_LANES: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: QUERY_TIMING_DIAGRAMS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

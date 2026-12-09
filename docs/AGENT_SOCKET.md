@@ -98,10 +98,14 @@ path").
 
 **Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
 stamped as an agent acting for the app's one person; no field of the request
-(`client`, `mode`, `grants`) makes it the person. Before the `if_revision`
-check, and again before work it left owed runs (its reads landed, or the
-person allowed it), admission checks that subject and refuses the request
-with `refused` and a reason that names the rule:
+(`client`, `mode`, `grants`) makes it the person. Admission decides each
+request once, in this order, and a denial wins over everything after it:
+the subject, the command's catalog row, the acting user's ceiling, then the
+permission mode ("Permission modes" below). So a request admission denies
+is refused at once and never waits for the person's answer. It decides
+again before work a request left owed runs (its reads landed, or the person
+allowed it); there a mode that now asks lets it run, as before. A refusal is
+`refused` with a reason that names the rule:
 
 | Rule id | Refused when |
 |---|---|
@@ -109,10 +113,19 @@ with `refused` and a reason that names the rule:
 | `not-a-member` | the acting user is not a member, or a `Service` call presents another core's handle |
 | `no-project-read` | the acting user's ceiling holds no project read |
 | `default-deny` | no rule allows it: a subject that does not match its surface, or the app's own `Service` asking for a catalog command |
+| `no-catalog-row` | the command has no catalog row (the allowlist refuses such a request first) |
+| `unclassified-row` | the command's row has no capability |
+| `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
+| `session-wide` | a session-wide command (Save All, the project's General settings, a design rule change) without the ceiling's session-wide flag (ADR-0008 D13) |
+| `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
 
-`not-a-member`, `no-project-read` and `default-deny` are ids this slice
-chose for rules ADR-0008 D7 names without one. The desktop and the CLI start
-with the full ceiling for their one person, so none of these refuses there.
+A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
+`session-allowance` or `owed-work`, or waits for the person by `mode-asks`.
+The mode is clamped to the ceiling's most trusting mode. Every id but
+`no-ceiling`, `multi-member-not-ready` and `effect-exceeds-capability` is
+one this slice chose for a rule ADR-0008 D7 names without one. The desktop
+and the CLI start with the full ceiling for their one person, so only the
+mode refuses or asks there, as before.
 
 ## Journals
 

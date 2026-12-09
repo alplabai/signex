@@ -63,6 +63,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         enable: Enablement::Always,
         // A query with no operands: it answers headless too.
         flags: CommandFlags::RUNS_HEADLESS,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -74,6 +75,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: LIST_TEMPLATES,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

@@ -76,6 +76,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2945, mockup row 201: Project ▸ Design Notebook ▸ Generate from
@@ -121,6 +122,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: reference_operands::NOTEBOOK_REFERENCES,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -132,6 +134,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: reference_operands::NOTEBOOK_REFERENCE_CARD,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -143,6 +146,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: reference_operands::NOTEBOOK_REFERENCE_PICKER,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -154,6 +158,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: reference_operands::NOTEBOOK_BADGES,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Edits the notebook tab's text, written on Save like any notebook edit.
@@ -179,6 +184,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // The notebook tab (mockup row 195).
@@ -214,6 +220,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::NOTEBOOK_VIEW,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #2977, mockup row 200: Run cell (`cell` names its label), Run all (no
@@ -245,6 +252,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -256,6 +264,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::NOTEBOOK_TIMELINE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -267,6 +276,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: super::operands::DOCUMENT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // Writes the CSV `path` names: the export capability.

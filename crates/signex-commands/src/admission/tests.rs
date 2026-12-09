@@ -2,9 +2,30 @@ use std::collections::BTreeSet;
 
 use signex_io::{ActorId, OriginClass};
 
-use super::{Ceiling, Membership, MembershipError, RuleId, ServiceCheck, Subject, unrestricted};
-use crate::capability::Capability;
+use super::{
+    Ceiling, Membership, MembershipError, RuleId, SESSION_WIDE, ServiceCheck, Subject,
+    is_session_wide, unrestricted,
+};
+use crate::capability::{Capability, capability_of};
+use crate::catalog::metadata_for_str;
 use crate::permission::AgentPermissionMode;
+
+/// ADR-0008 D13: each session-wide id is a catalog command that changes
+/// something (a write or an edit), so the list names no read by mistake.
+#[test]
+fn every_session_wide_id_is_a_catalog_command_that_changes_something() {
+    for id in SESSION_WIDE {
+        let meta = metadata_for_str(id).unwrap_or_else(|| panic!("`{id}` left the catalog"));
+        let capability = capability_of(meta);
+        assert!(
+            matches!(capability, Some(Capability::Edit | Capability::Save)),
+            "{id}: {capability:?}"
+        );
+        assert!(is_session_wide(id));
+    }
+    assert!(!is_session_wide("rules_list"));
+    assert!(!is_session_wide("save_document"));
+}
 
 fn member(name: &str) -> ActorId {
     ActorId::opaque(name).expect("an opaque id")

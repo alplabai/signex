@@ -45,6 +45,19 @@ fn an_agent_request_to_a_core_with_no_ceiling_is_refused_with_no_ceiling() {
     assert_eq!(revision(&app, "b.snxsch"), before);
 }
 
+/// D7 (part 2): the agent's mode is part of admission and deny overrides, so
+/// a request the subject step denies is refused at once and never waits for
+/// the person's answer first (Manual asks before an edit).
+#[test]
+fn a_request_the_subject_step_denies_is_never_parked_for_an_ask() {
+    let mut app = app_at_work();
+    app.agent.permission.project_modes.clear();
+    app.document_state.admission.forget_membership();
+    let refused = call(&mut app, "color_net", color_b());
+    refused_with_no_ceiling(&refused);
+    assert!(app.agent.permission.pending.is_empty(), "nothing waits");
+}
+
 #[test]
 fn the_same_request_runs_on_a_core_booted_with_the_unrestricted_ceiling() {
     let mut app = app_at_work();

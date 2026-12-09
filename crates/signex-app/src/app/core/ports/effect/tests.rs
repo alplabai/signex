@@ -1,6 +1,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 
+use signex_commands::admission::RuleId;
+use signex_commands::capability::Capability;
 use signex_io::{Lost, Reply};
 
 use super::{Effect, EffectResult, InstalledPorts, perform};
@@ -66,7 +68,9 @@ fn run_into(ports: &InstalledPorts, effect: Effect, log: &SeenLog) {
         };
         sink.lock().expect("seen lock").push(seen);
     });
-    perform(ports, effect, reply);
+    // The probe reads, so a `read` row issues it (ADR-0008 D7).
+    let issued = effect.issue(Capability::Read).expect("a read is issued");
+    perform(ports, issued, reply);
 }
 
 #[test]
@@ -103,4 +107,48 @@ fn a_port_that_panics_completes_lost_once_and_the_panic_propagates() {
     let payload = unwound.expect_err("the port's panic propagates");
     assert_eq!(payload.downcast_ref::<&str>(), Some(&"the port panicked"));
     assert_eq!(seen(&log), [Seen::Lost]);
+}
+
+/// ADR-0008 D7: an effect is issued only within its row's capability; the
+/// probe reads, so any row may issue it.
+#[test]
+fn an_effect_is_issued_within_its_rows_capability() {
+    assert_eq!(Effect::Probe(1).needs(), Capability::Read);
+    for row in Capability::ALL {
+        assert!(Effect::Probe(1).issue(row).is_ok(), "{row}");
+    }
+}
+
+/// ADR-0008 D7, exit check (6) of SS-0b: a write effect from a `read` row
+/// is refused when issued, so it never reaches `perform`; a `save` row
+/// issues it, and it runs.
+#[test]
+fn a_write_effect_from_a_read_row_is_refused_when_issued() {
+    assert_eq!(Effect::ProbeWrite(3).needs(), Capability::Save);
+    let refused = Effect::ProbeWrite(3).issue(Capability::Read).err();
+    assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
+    let refused = Effect::ProbeWrite(3).issue(Capability::Edit).err();
+    assert_eq!(refused, Some(RuleId::EffectExceedsCapability));
+
+    let ports = InstalledPorts {
+        probe: Some(Box::new(Doubling)),
+    };
+    let issued = Effect::ProbeWrite(3)
+        .issue(Capability::Save)
+        .expect("a save row writes");
+    let log = SeenLog::default();
+    let sink = Arc::clone(&log);
+    perform(
+        &ports,
+        issued,
+        Reply::new(move |completion: Result<EffectResult, Lost>| {
+            let seen = match completion {
+                Ok(EffectResult::Probe(value)) => Seen::Probe(value),
+                Ok(EffectResult::Unsupported(_)) => Seen::Unsupported,
+                Err(Lost) => Seen::Lost,
+            };
+            sink.lock().expect("seen lock").push(seen);
+        }),
+    );
+    assert_eq!(seen(&log), [Seen::Probe(6)]);
 }

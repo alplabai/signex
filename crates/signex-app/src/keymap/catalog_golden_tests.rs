@@ -95,7 +95,7 @@ fn catalog_text() -> String {
             flags(meta),
             describe_operands(meta.operands),
             crate::keymap::capability::capability_of(meta)
-                .name()
+                .map_or("-", |capability| capability.name())
                 .to_string(),
         ];
         out.push_str(&row.join("\t"));
@@ -227,6 +227,19 @@ fn assert_golden(name: &str, want: &str, got: &str) {
 #[test]
 fn golden_catalog_matches_the_live_catalog() {
     assert_golden("catalog.golden.tsv", CATALOG, &catalog_text());
+}
+
+/// ADR-0008 D7 (exit check 6 of SS-0b): every catalog row has an explicit
+/// capability in the golden's last column; none is unclassified (`-`).
+#[test]
+fn every_catalog_row_has_a_capability() {
+    let unclassified: Vec<&str> = (CATALOG.lines().skip(1))
+        .filter(|row| row.rsplit('\t').next() == Some("-"))
+        .collect();
+    assert!(
+        unclassified.is_empty(),
+        "unclassified rows: {unclassified:?}"
+    );
 }
 
 #[test]
