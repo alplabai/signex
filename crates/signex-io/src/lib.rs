@@ -4,7 +4,13 @@
 //! `signex-io-<env>` crates.
 
 mod content_hash;
+mod extension_id;
 mod reply;
+mod scope;
+mod store_key;
 
 pub use content_hash::ContentHash;
+pub use extension_id::{EXTENSION_NAME_MAX_LEN, ExtensionId, ExtensionIdError, ExtensionNamespace};
 pub use reply::{Lost, Reply, Unsupported};
+pub use scope::{ActorId, Confine, ConfineError, EffectScope, OriginClass};
+pub use store_key::{StoreKey, StoreKeyError};
