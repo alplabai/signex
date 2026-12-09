@@ -222,11 +222,22 @@ project file (`bom_boards`, and `bom_overage` as the bare number or
 `{"project": 250, "lines": {"<line id>": 500}}`). When a BOM Studio tab opens
 (or the BOM dialog, for Build qty), each value is copied into the project
 where the project holds none yet, line by line, as one undo step
-(`bom_tab/prefs_move.rs`); the project shows unsaved changes. Nothing writes
-these keys any more. The project's entries leave `prefs.json` only after a
-save whose file holds the settings as the project does then; every other
-entry stays as read. A discard loses nothing: the next session moves them
-again, skipping what the project already holds. A loose sheet keeps nothing.
+(`bom_tab/prefs_move.rs`); the project shows unsaved changes. A read-only
+project (read from a newer format) takes no move. What the project cannot
+take stays in `prefs.json`: a line key no line can have, a value out of range
+or one this build cannot read (`"much"`). Nothing else writes these keys. After
+a save whose file holds the settings as the project does then, the project's
+entry is cut down to those leftovers (dropped when none are left); every other
+entry stays as read. A later open or session finds only leftovers and makes
+no step, so a moved value the person cleared does not come back. A move that
+an undo took back by that save is not cut: the next open moves it again (a
+redo before the save keeps it). A discard loses nothing: the next session
+moves the values again, skipping what the project already holds. A loose
+sheet keeps nothing.
+
+The approved-list warnings name only real lists: an `mpn:` entry that holds
+only a line's overage is not reported as a list left without a line. Enter in
+a line's Overage box that was not typed in changes nothing.
 
 Save as column preset… asks for a file and writes the shown columns as a BOM
 template (`snxbomt/1`, `docs/BOM_COLUMNS.md`) through the BOM dialog's template

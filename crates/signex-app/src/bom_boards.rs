@@ -3,8 +3,8 @@
 //! project file keeps the quantity now (`bom_build_quantity`, DECISIONS
 //! 2026-12-09); nothing writes this key any more except to drop a project's
 //! entry after the move was saved. The key held one whole number per
-//! project file; an entry this build cannot read is left as it is and reads
-//! as 1.
+//! project file; an entry this build cannot read is never moved, stays as
+//! it is and reads as 1.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -51,9 +51,41 @@ pub struct BomBoardsState {
     /// survives a rewrite.
     pub kept: Map<String, Value>,
     pub store: Arc<dyn BomBoardsStore>,
-    /// The projects whose entry was moved into the project this session, by
-    /// the entry's key: dropped from `kept` after the project's next save.
-    pub moved: HashMap<ProjectId, String>,
+    /// The projects whose entry was moved into the project this session:
+    /// cut down to its leftover after the project's next save.
+    pub moved: HashMap<ProjectId, MovedEntry>,
+}
+
+/// A project's preferences entry moved into the project this session
+/// (#3715), waiting for the project's next save.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MovedEntry {
+    /// The entry's key.
+    pub key: String,
+    /// What stays in `prefs.json` after the save: what the project could
+    /// not take (a refused key, a value out of range or unreadable). `None`
+    /// drops the entry.
+    pub leftover: Option<Value>,
+    /// The General history step that copied the values; `None` when there
+    /// was nothing to copy.
+    pub step: Option<signex_engine::GeneralStepRef>,
+}
+
+/// Set `kept[key]` to `leftover`, or drop it with `None`. The key's whole
+/// new value to write, or `None` when nothing changed.
+pub(crate) fn keep_only(
+    kept: &mut Map<String, Value>,
+    key: &str,
+    leftover: Option<Value>,
+) -> Option<Value> {
+    if kept.get(key) == leftover.as_ref() {
+        return None;
+    }
+    match leftover {
+        Some(value) => kept.insert(key.to_string(), value),
+        None => kept.remove(key),
+    };
+    Some(Value::Object(kept.clone()))
 }
 
 impl BomBoardsState {
@@ -100,9 +132,12 @@ impl BomBoardsState {
     /// Drop the entry under `key`. The key's whole new value to write, or
     /// `None` when there was none; every other entry stays as read.
     pub fn forget(&mut self, key: &str) -> Option<Value> {
-        self.kept
-            .remove(key)
-            .map(|_| Value::Object(self.kept.clone()))
+        self.keep_only(key, None)
+    }
+
+    /// Cut the entry under `key` down to `leftover` ([`keep_only`]).
+    pub fn keep_only(&mut self, key: &str, leftover: Option<Value>) -> Option<Value> {
+        keep_only(&mut self.kept, key, leftover)
     }
 }
 

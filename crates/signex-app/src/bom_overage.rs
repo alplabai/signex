@@ -2,7 +2,8 @@
 //! `prefs.json`, read once to move them into the project, plus the overage
 //! text helpers. The project file keeps them now (`bom_overage` and each
 //! line's `overage`, DECISIONS 2026-12-09); nothing writes this key any
-//! more except to drop a project's entry after the move was saved.
+//! more except to cut a project's entry down to what the project could not
+//! take, after the move was saved.
 //!
 //! The old `bom_overage` key held one entry per project file: the bare
 //! number of hundredths of a percent (200 is 2 %), or, with line overrides,
@@ -17,14 +18,15 @@ use serde_json::{Map, Value};
 use signex_output::bom::studio::Overage;
 
 use crate::app::ProjectId;
+use crate::bom_boards::MovedEntry;
 
 /// The `prefs.json` key.
 pub const PREFS_KEY: &str = "bom_overage";
 
 /// The project's own overage in an entry that also holds line overrides.
-const PROJECT_FIELD: &str = "project";
+pub(crate) const PROJECT_FIELD: &str = "project";
 /// The line overrides of an entry, by line id.
-const LINES_FIELD: &str = "lines";
+pub(crate) const LINES_FIELD: &str = "lines";
 
 /// What a project without an overage of its own uses: 2 %.
 pub const DEFAULT: Overage = Overage::percent(2);
@@ -68,9 +70,9 @@ pub struct BomOverageState {
     /// survives a rewrite.
     pub kept: Map<String, Value>,
     pub store: Arc<dyn BomOverageStore>,
-    /// The projects whose entry was moved into the project this session, by
-    /// the entry's key: dropped from `kept` after the project's next save.
-    pub moved: HashMap<ProjectId, String>,
+    /// The projects whose entry was moved into the project this session:
+    /// cut down to its leftover after the project's next save.
+    pub moved: HashMap<ProjectId, MovedEntry>,
 }
 
 impl BomOverageState {
@@ -124,9 +126,13 @@ impl BomOverageState {
     /// Drop the entry under `key`. The key's whole new value to write, or
     /// `None` when there was none; every other entry stays as read.
     pub fn forget(&mut self, key: &str) -> Option<Value> {
-        self.kept
-            .remove(key)
-            .map(|_| Value::Object(self.kept.clone()))
+        self.keep_only(key, None)
+    }
+
+    /// Cut the entry under `key` down to `leftover`
+    /// ([`crate::bom_boards::keep_only`]).
+    pub fn keep_only(&mut self, key: &str, leftover: Option<Value>) -> Option<Value> {
+        crate::bom_boards::keep_only(&mut self.kept, key, leftover)
     }
 }
 

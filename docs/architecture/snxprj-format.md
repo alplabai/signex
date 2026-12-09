@@ -815,7 +815,8 @@ only while the project has a task and then as `snxprj/1.7`
 ## BOM Studio settings (`bom_overage`, `bom_build_quantity`, #3715)
 
 BOM Studio's Build quantity and overages are saved with the project, so a
-teammate or CI builds the same BOM (DECISIONS 2026-12-09). No new token: a
+teammate opening it builds the same BOM (DECISIONS 2026-12-09; `signex-batch`
+reads neither). No new token: a
 project that keeps any of them is `snxprj/1.8`, as for BOM pick rules:
 
 ```json

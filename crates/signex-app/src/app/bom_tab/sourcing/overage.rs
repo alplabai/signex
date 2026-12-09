@@ -26,9 +26,16 @@ impl Signex {
         if tab.snapshot.is_some() {
             return Task::none();
         }
-        // Enter sends the box's text again unchanged: the typing ends.
-        let shown = tab.sourcing.overage_draft.as_ref();
-        if shown.is_some_and(|(held, typed)| *held == line && *typed == text) {
+        // Enter sends the box's text again unchanged: the typing ends. A box
+        // not typed in shows the line's overage, its own or the project's.
+        let shown = match &tab.sourcing.overage_draft {
+            Some((held, typed)) if *held == line => typed.clone(),
+            _ => {
+                let overage = tab.line_overage.get(&line).copied();
+                crate::bom_overage::percent_text(overage.unwrap_or(tab.overage))
+            }
+        };
+        if text == shown {
             self.close_bom_typing(id);
             return Task::none();
         }

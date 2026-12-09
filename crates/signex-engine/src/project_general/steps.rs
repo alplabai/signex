@@ -56,8 +56,17 @@ impl ProjectGeneralHistory {
     /// by the depth cap. Undone, or undone and its redo cut by a later edit,
     /// it is not.
     pub fn is_applied(&self, step: GeneralStepRef) -> bool {
-        let _ = (step.from, step.to, step.at);
-        true
+        let is_it =
+            |held: &GeneralStep| held.stamp.is_after(step.from) && !held.stamp.is_after(step.to);
+        if self.history.undo_steps().iter().any(is_it) {
+            return true;
+        }
+        if self.history.redo_steps().iter().any(is_it) {
+            return false;
+        }
+        // On neither stack: evicted by the cap once at least `at` steps were
+        // dropped, else cut from the redo branch.
+        self.position() - self.history.undo_len() >= step.at
     }
 
     /// Moves whenever an edit, an undo or a redo changes the settings. Comes
