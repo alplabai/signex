@@ -9,7 +9,7 @@ use signex_types::project::ProjectData;
 use super::{GeneralSnapshot, ProjectGeneralHistory};
 use crate::provenance::{
     AppliedStep, ObjectChanges, ObjectRef, StampedStep, StepMark, StepProvenance, StepStamp,
-    applied_steps, stamp_history_after, step_mark,
+    applied_steps, stamp_history_after,
 };
 
 /// One step of the history: the settings it restores and its stamp.
@@ -30,45 +30,7 @@ impl GeneralStep {
     }
 }
 
-/// One recorded step, to be found again after undos and redos (#3715): the
-/// marks taken before and after the edit that recorded it, and the
-/// history's position once it was recorded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GeneralStepRef {
-    from: StepMark,
-    to: StepMark,
-    at: usize,
-}
-
 impl ProjectGeneralHistory {
-    /// The step an edit made since `from` (a [`step_mark`] taken before it)
-    /// recorded, as a reference; `None` when it recorded none.
-    pub fn step_since(&self, from: StepMark) -> Option<GeneralStepRef> {
-        let newest = self.history.undo_steps().last()?;
-        newest.stamp.is_after(from).then(|| GeneralStepRef {
-            from,
-            to: step_mark(),
-            at: self.position(),
-        })
-    }
-
-    /// Whether `step` is applied now: on the undo stack, or pushed off it
-    /// by the depth cap. Undone, or undone and its redo cut by a later edit,
-    /// it is not.
-    pub fn is_applied(&self, step: GeneralStepRef) -> bool {
-        let is_it =
-            |held: &GeneralStep| held.stamp.is_after(step.from) && !held.stamp.is_after(step.to);
-        if self.history.undo_steps().iter().any(is_it) {
-            return true;
-        }
-        if self.history.redo_steps().iter().any(is_it) {
-            return false;
-        }
-        // On neither stack: evicted by the cap once at least `at` steps were
-        // dropped, else cut from the redo branch.
-        self.position() - self.history.undo_len() >= step.at
-    }
-
     /// Moves whenever an edit, an undo or a redo changes the settings. Comes
     /// from the sheets' revision source, so it orders against them.
     pub fn revision(&self) -> u64 {
