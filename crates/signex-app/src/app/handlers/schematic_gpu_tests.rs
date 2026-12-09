@@ -283,6 +283,52 @@ fn a_board_draws_on_the_gpu_only_once_its_renderer_draws_shaders() {
     }
 }
 
+/// The middle of the main window showing a board, as the software renderer
+/// draws it.
+fn board_pixels(is_gpu_render_on: bool, graphics: Graphics) -> Vec<u8> {
+    const WIDTH: usize = 1400;
+    const HEIGHT: usize = 900;
+    let mut app = launched_with_gpu_render(is_gpu_render_on);
+    app.ui_state.first_run_tour_open = false;
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    let mut board = crate::app::handlers::document_files::save_async_tests::empty_board();
+    board.outline = [(0.0, 0.0), (50.0, 0.0), (50.0, 30.0), (0.0, 30.0)]
+        .into_iter()
+        .map(|(x, y)| signex_types::pcb::Point::new(x, y))
+        .collect();
+    let opened = crate::app::FileMsg::PcbOpenFinished {
+        disk: None,
+        path: std::path::PathBuf::from("board.snxpcb"),
+        title: "board".to_owned(),
+        result: Ok(Box::new(board)),
+    };
+    let _ = app.update(Message::File(opened));
+    app.sync_pcb_canvas_from_visible_board();
+    app.interaction_state.pcb_canvas.fit_to_board();
+    reported(&mut app, graphics);
+
+    let window = iced::Size::new(WIDTH as f32, HEIGHT as f32);
+    let pixels = crate::layout_probe::draw_pixels(app.view(main), window);
+    assert_eq!(pixels.len(), WIDTH * HEIGHT * 4);
+    // Clear of the bars and panels around the board.
+    (HEIGHT / 4..HEIGHT * 3 / 4)
+        .flat_map(|y| {
+            let row = y * WIDTH;
+            &pixels[(row + WIDTH / 4) * 4..(row + WIDTH * 3 / 4) * 4]
+        })
+        .copied()
+        .collect()
+}
+
+#[test]
+fn a_board_draws_completely_on_the_software_renderer_with_gpu_render_on() {
+    let plain = board_pixels(false, fallen_back());
+    assert!(board_pixels(true, fallen_back()) == plain);
+    // Mounted on the GPU, this renderer leaves the board out.
+    assert!(board_pixels(true, report(GraphicsDevice::Discrete)) != plain);
+}
+
 #[test]
 fn gpu_render_asks_about_the_graphics_card_at_startup_or_when_turned_on() {
     assert_eq!(probes_at_open(&mut launched_with_gpu_render(true)), 1);
