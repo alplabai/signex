@@ -1,4 +1,5 @@
-//! The filled shapes of the pixel goldens (#199), in mm at 12 px/mm.
+//! The filled shapes of the pixel goldens (#199), in mm at 12 px/mm, and the
+//! outline scene's ring at 4 px/mm.
 
 use crate::primitive::polygon::GpuPolygon;
 
@@ -37,4 +38,25 @@ pub(super) fn filled_shapes() -> Vec<GpuPolygon> {
             )
         },
     ]
+}
+
+/// The scene of [`super::GoldenScene::OutlineMsaa`]: a rectangle with a
+/// step under a pixel at one corner, outlined 0.2 mm wide with no fill. The
+/// ring is (0,0), (10,0), (10,5), (0.08,5), (0.08,4.9), (0,4.9) mm, moved 2 mm
+/// in from the edges of the target.
+pub(super) fn stepped_outline() -> Vec<GpuPolygon> {
+    let ring = [
+        [0.0, 0.0],
+        [10.0, 0.0],
+        [10.0, 5.0],
+        [0.08, 5.0],
+        [0.08, 4.9],
+        [0.0, 4.9],
+    ];
+    vec![GpuPolygon {
+        vertices: ring.map(|[x, y]| [x + 2.0, y + 2.0]).to_vec(),
+        stroke_color: Some(WHITE),
+        stroke_width: 0.2,
+        ..GpuPolygon::default()
+    }]
 }
