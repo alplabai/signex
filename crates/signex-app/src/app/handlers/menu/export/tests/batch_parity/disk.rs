@@ -20,6 +20,7 @@ pub(super) struct DiskPort {
 fn port_error(error: signex_io_fs::FsError) -> FileError {
     match error {
         signex_io_fs::FsError::NotFound(_) => FileError::NotFound,
+        signex_io_fs::FsError::AlreadyExists(_) => FileError::AlreadyExists,
         signex_io_fs::FsError::TooLarge { max_bytes, .. } => FileError::TooLarge { max_bytes },
         other => FileError::Other(other.to_string()),
     }
@@ -60,6 +61,10 @@ impl ProjectFiles for DiskPort {
         signex_io_fs::write_atomic(path, bytes).map_err(port_error)
     }
 
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        signex_io_fs::write_new(path, bytes).map_err(port_error)
+    }
+
     fn escapes_through_symlink(&self, root: &Path, path: &Path) -> bool {
         signex_io_fs::escapes_through_symlink(root, path)
     }
@@ -78,6 +83,10 @@ impl ProjectFiles for DiskPort {
 
     fn create_folder(&self, path: &Path) -> Result<(), FileError> {
         signex_io_fs::create_folder(path).map_err(port_error)
+    }
+
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError> {
+        signex_io_fs::create_new_folder(path).map_err(port_error)
     }
 
     fn unix_seconds(&self) -> i64 {

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, json};
-use signex_i18n::I18n;
+use signex_i18n::{I18n, Translatable};
 use signex_types::check::{CheckReport, Severity};
 use signex_types::pcb::{PadType, PcbBoard, PcbSetup, Point};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -383,8 +383,8 @@ fn an_item_that_could_not_be_checked_is_a_warning() {
 #[test]
 fn what_the_rule_text_said_is_a_warning() {
     let mut rules = DrcRules::new(RULE);
-    rules.notes = vec![crate::notes::english("note one")];
-    rules.remarks = vec![crate::notes::english("remark one")];
+    rules.notes = vec![Translatable::legacy_english("note one")];
+    rules.remarks = vec![Translatable::legacy_english("remark one")];
     rules.texts_not_applied = 1;
     rules.rules_not_applied = 2;
     rules.severities = resolve_severities(

@@ -9,6 +9,10 @@ pub enum FsError {
     /// Nothing is at the path.
     #[error("{} was not found", .0.display())]
     NotFound(PathBuf),
+    /// Something is at the path of an exclusive create (`write_new`,
+    /// `create_new_folder`); it was left as it is.
+    #[error("{} already exists", .0.display())]
+    AlreadyExists(PathBuf),
     /// The path names a folder, a device or a pipe, not a regular file.
     #[error("{} is not a regular file", .0.display())]
     NotAFile(PathBuf),
@@ -35,6 +39,19 @@ impl FsError {
     pub(crate) fn from_io(path: &std::path::Path, source: io::Error) -> Self {
         if source.kind() == io::ErrorKind::NotFound {
             Self::NotFound(path.to_path_buf())
+        } else {
+            Self::Io {
+                path: path.to_path_buf(),
+                source,
+            }
+        }
+    }
+
+    /// `source` as an exclusive create at `path` gave it: a taken name is
+    /// `AlreadyExists`.
+    pub(crate) fn from_exclusive(path: &std::path::Path, source: io::Error) -> Self {
+        if source.kind() == io::ErrorKind::AlreadyExists {
+            Self::AlreadyExists(path.to_path_buf())
         } else {
             Self::Io {
                 path: path.to_path_buf(),

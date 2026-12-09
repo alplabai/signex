@@ -22,6 +22,8 @@ pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 pub enum FileError {
     /// Nothing is there.
     NotFound,
+    /// Something is there, and the operation only makes what is new.
+    AlreadyExists,
     /// The file holds more than the cap given.
     TooLarge { max_bytes: u64 },
     /// Any other refusal, as the adapter words it.
@@ -32,6 +34,7 @@ impl fmt::Display for FileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotFound => write!(f, "not found"),
+            Self::AlreadyExists => write!(f, "already there"),
             Self::TooLarge { max_bytes } => write!(f, "larger than {max_bytes} bytes"),
             Self::Other(detail) => write!(f, "{detail}"),
         }
@@ -85,6 +88,11 @@ pub trait ProjectFiles: LibrarySource {
     /// the new one.
     fn write_atomic(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError>;
 
+    /// Write a new file at `path` all at once. Anything there (a link counts,
+    /// even one to nothing) is [`FileError::AlreadyExists`] and stays as it
+    /// is: of two writes to one path exactly one succeeds (#3695).
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError>;
+
     /// Whether reaching `path` would leave the folder `root` through a
     /// symlink: the nearest existing ancestor of `path`, links resolved, is
     /// not inside `root`, links resolved. The GUI's check before it reads a
@@ -107,6 +115,11 @@ pub trait ProjectFiles: LibrarySource {
 
     /// Make the folder `path` and any above it that are missing.
     fn create_folder(&self, path: &Path) -> Result<(), FileError>;
+
+    /// Make the folder `path`, whose parent is there. Anything already at
+    /// `path` is [`FileError::AlreadyExists`]: of two callers exactly one
+    /// makes it (#3695).
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError>;
 
     /// Seconds since 1970-01-01 00:00:00 UTC: the date and time an export
     /// prints for `${CurrentDate}` and `${CurrentTime}`. A run pinned by

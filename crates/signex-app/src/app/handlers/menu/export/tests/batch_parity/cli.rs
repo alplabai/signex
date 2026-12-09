@@ -175,6 +175,13 @@ impl ProjectFiles for MemFiles {
         Ok(())
     }
 
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.write_atomic(path, bytes),
+        }
+    }
+
     fn unix_seconds(&self) -> i64 {
         self.now
     }
@@ -204,6 +211,13 @@ impl ProjectFiles for MemFiles {
     fn create_folder(&self, path: &Path) -> Result<(), FileError> {
         self.folders.borrow_mut().insert(path.to_path_buf());
         Ok(())
+    }
+
+    fn create_new_folder(&self, path: &Path) -> Result<(), FileError> {
+        match self.has_entry(path) {
+            true => Err(FileError::AlreadyExists),
+            false => self.create_folder(path),
+        }
     }
 }
 

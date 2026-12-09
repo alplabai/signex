@@ -1,10 +1,10 @@
-//! The operations: read a file under a cap, list a folder, write atomically,
-//! make a path absolute, tell whether a path leaves a folder by a link, and
-//! the probes an output job's Package needs (resolve links, exists, is a
-//! folder, make a folder).
+//! The operations: read a file under a cap, list a folder, write atomically
+//! (replacing, or only a new file), make a path absolute, tell whether a path
+//! leaves a folder by a link, and the probes an output job's Package needs
+//! (resolve links, exists, is a folder, make a folder).
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::FsError;
@@ -60,6 +60,64 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// Write `bytes` to `path` only when nothing is there: anything at `path` (a
+/// file, a folder, a link, even one to nothing) is
+/// [`FsError::AlreadyExists`] and stays as it is, also when it appears while
+/// this runs (#3695). A missing parent folder is created.
+///
+/// The whole content is written to a temp file beside `path` first, which then
+/// takes the name in one step that never replaces (a no-replace rename, else a
+/// hard link), so `path` is never seen half-written; a failure leaves no temp
+/// file. When that step fails for any reason but a taken name, such as a file
+/// system that has neither, `signex_types::atomic_io::atomic_write_new` writes
+/// it: still exclusive, but `path` can then be seen before its last byte is
+/// written.
+pub fn write_new(path: &Path, bytes: &[u8]) -> Result<(), FsError> {
+    let failed = |source| FsError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    std::fs::create_dir_all(dir).map_err(failed)?;
+    let mut temp = temp_beside(dir).map_err(failed)?;
+    temp.write_all(bytes).map_err(failed)?;
+    temp.as_file().sync_all().map_err(failed)?;
+    if let Err(refused) = temp.persist_noclobber(path) {
+        let kind = refused.error.kind();
+        // Removes the temp file.
+        drop(refused);
+        if kind == ErrorKind::AlreadyExists {
+            return Err(FsError::AlreadyExists(path.to_path_buf()));
+        }
+        return signex_types::atomic_io::atomic_write_new(path, bytes)
+            .map_err(|source| FsError::from_exclusive(path, source));
+    }
+    // The new name made durable, as the atomic write does; best effort, the
+    // bytes are on disk.
+    #[cfg(unix)]
+    if let Ok(folder) = File::open(dir) {
+        let _ = folder.sync_all();
+    }
+    Ok(())
+}
+
+/// An empty temp file in `dir`, removed when dropped. It becomes an output, so
+/// it gets the permissions of any new file, not a temp file's private ones.
+fn temp_beside(dir: &Path) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".signex-").suffix(".tmp");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // The umask still applies.
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    builder.tempfile_in(dir)
 }
 
 /// Whether reaching `path` would leave the project folder `root` through a
@@ -118,4 +176,10 @@ pub fn is_folder(path: &Path) -> bool {
 /// Make the folder `path` and the folders above it that are missing.
 pub fn create_folder(path: &Path) -> Result<(), FsError> {
     std::fs::create_dir_all(path).map_err(|e| FsError::from_io(path, e))
+}
+
+/// Make the folder `path`, whose parent is there. Anything already at `path`
+/// is [`FsError::AlreadyExists`], so of two callers exactly one makes it.
+pub fn create_new_folder(path: &Path) -> Result<(), FsError> {
+    std::fs::create_dir(path).map_err(|e| FsError::from_exclusive(path, e))
 }

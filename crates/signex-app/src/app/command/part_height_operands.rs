@@ -12,7 +12,7 @@ use iced::Task;
 use pcb_geom::{Side, nm_to_mm};
 use serde_json::{Value, json};
 use signex_drc::{BodyModels, part_body};
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{RenderTranslatable, Translatable, ids};
 
 use super::document_operands::named;
 use super::operand_handlers::refused;
@@ -75,6 +75,14 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
                 crate::app::handlers::pcb_drc_bodies::body_models(&board, &libraries)
             })
             .await
+            .map(|(models, unread)| {
+                // A query's answer: en-US, as Run DRC's Messages say it.
+                let unread: Vec<String> = unread
+                    .iter()
+                    .map(RenderTranslatable::render_en_us)
+                    .collect();
+                (models, unread)
+            })
             .unwrap_or_else(|e| {
                 (
                     BodyModels::new(),

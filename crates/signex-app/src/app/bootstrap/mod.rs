@@ -70,6 +70,8 @@ mod held_escape_subscription_tests;
 mod new;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
+#[cfg(test)]
+mod submenu_hover_subscription_tests;
 mod subscription;
 pub(crate) use subscription::modal_overlay_id;
 mod window_subscriptions;
