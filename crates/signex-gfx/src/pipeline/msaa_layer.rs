@@ -9,6 +9,11 @@
 //! This module was written without reference to GPL-licensed software.
 //! Sources: wgpu/WGSL public docs.
 
+#[cfg(test)]
+mod plan;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_hooks;
+
 use super::mesh::PixelRect;
 use crate::shader;
 
@@ -287,7 +292,18 @@ impl MsaaLayer {
         Some(clip)
     }
 
+    /// A frame is over, whether this layer was drawn in it or not.
+    pub fn end_frame(&mut self) {}
+
+    /// Samples per pixel of what is drawn on the layer in this frame: one if
+    /// it got no textures. `None`: nothing is.
+    pub fn samples(&self) -> Option<u32> {
+        self.targets.as_ref().map(|_| MSAA_SAMPLES)
+    }
+
     fn create_targets(&self, device: &wgpu::Device, size: [u32; 2]) -> Targets {
+        #[cfg(any(test, feature = "test-support"))]
+        test_hooks::attempt();
         let view = |label: &'static str, sample_count: u32, usage: wgpu::TextureUsages| {
             device
                 .create_texture(&wgpu::TextureDescriptor {

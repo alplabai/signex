@@ -446,6 +446,28 @@ fn a_widget_with_no_pixels_gives_the_msaa_textures_back() {
     });
 }
 
+#[test]
+fn glyphs_that_get_no_msaa_textures_are_drawn_without() {
+    use crate::pipeline::msaa_layer::test_hooks;
+    on_gpu(async {
+        let mut rig = Rig::new().await;
+        let mut draw = |antialias, revision| {
+            rig.frame(&view(antialias), revision, |stage| {
+                let glass = GlyphText {
+                    rotation: 0.3,
+                    ..text([0.0, 0.0], [1.0, 0.5, 0.0, 0.5])
+                };
+                push_rect(stage, 1, &glass, [0.5, 0.5]);
+            })
+        };
+        let plain = draw(false, 1);
+        let before = test_hooks::attempts();
+        let refused = test_hooks::refusing(|| [2, 3].map(|revision| draw(true, revision)));
+        assert!(refused.iter().all(|pixels| *pixels == plain));
+        assert_eq!(test_hooks::attempts() - before, 1);
+    });
+}
+
 /// wgpu panics on a validation error, so these only have to return.
 #[test]
 fn a_widget_with_no_pixels_draws_nothing() {

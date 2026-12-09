@@ -1,6 +1,8 @@
 //! Fills and outlines on the real mount with the antialiasing preference on
 //! and off (#199), against the CPU canvas; and the board, which stays as it is.
 
+mod shared_target;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
