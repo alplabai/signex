@@ -6,7 +6,8 @@
 # says otherwise.
 #
 # The binaries are this machine's own: /bin/sh as found here, its newest
-# GLIBC symbol version read the way the gate reads it. Linux only.
+# GLIBC symbol version read the way the gate reads it, and an object file
+# binutils' ld makes. Linux only.
 #
 # Usage: scripts/test_check_glibc_ceiling.sh
 #
@@ -62,6 +63,12 @@ printf 'not a binary\n' > "$folder/lib/notes.txt"
 text_only="$TMP/text-only"
 mkdir -p "$text_only"
 printf 'not a binary\n' > "$text_only/a.txt"
+# The same folder with an ELF file that has no dynamic section (a relocatable
+# object, as a static binary or a .o is), walked before the binary.
+with_object="$TMP/with-object"
+cp -r "$folder" "$with_object"
+mkdir -p "$with_object/a"
+ld -r -b binary -o "$with_object/a/data.o" "$folder/lib/notes.txt"
 
 at="$(new_tree at "# the ceiling
 $NEWEST")"
@@ -74,11 +81,13 @@ expect binary_at_the_file_ceiling pass "$at" - "$BIN"
 expect folder_at_the_file_ceiling pass "$at" - "$folder"
 expect env_raises_the_ceiling pass "$below" "$NEWEST" "$BIN"
 expect two_paths_both_under pass "$at" - "$BIN" "$folder"
+NEED="2 ELF files" expect folder_with_a_non_dynamic_elf pass "$at" - "$with_object"
 
 # --- must fail --------------------------------------------------------------
 
 NEED="GLIBC_$NEWEST" expect binary_over_the_file_ceiling fail "$below" - "$BIN"
 NEED="bin/worker" expect folder_names_the_file_over fail "$below" - "$folder"
+NEED="bin/worker" expect non_dynamic_elf_does_not_hide_the_file_over fail "$below" - "$with_object"
 expect env_lowers_the_ceiling fail "$at" 2.0 "$BIN"
 NEED="no ELF file" expect folder_without_binaries fail "$at" - "$text_only"
 expect missing_path fail "$at" - "$TMP/nowhere"
