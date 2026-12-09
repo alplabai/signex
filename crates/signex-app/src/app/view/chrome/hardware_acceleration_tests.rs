@@ -84,7 +84,7 @@ fn the_status_line_names_the_card_or_why_it_is_not_in_use() {
         ),
         (
             on_opengl(GraphicsDevice::Integrated),
-            "Not in use: Intel(R) HD Graphics 4000 supports only OpenGL.",
+            "Not in use: drawing through OpenGL is not supported.",
         ),
     ] {
         let mut app = appearance(true);

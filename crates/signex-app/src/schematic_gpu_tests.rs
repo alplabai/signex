@@ -169,9 +169,7 @@ fn only_a_machine_reason_is_said_in_messages() {
         ),
         (
             SheetDrawing::OpenGlOnly(&gl),
-            Some(
-                "Hardware acceleration: not in use, Intel(R) HD Graphics 4000 supports only OpenGL.",
-            ),
+            Some("Hardware acceleration: not in use, drawing through OpenGL is not supported."),
         ),
         (SheetDrawing::OnGpu(&hardware), None),
     ] {
@@ -210,7 +208,7 @@ fn each_state_has_its_status_line() {
         ),
         (
             SheetDrawing::OpenGlOnly(&gl),
-            Some("Not in use: Intel(R) HD Graphics 4000 supports only OpenGL."),
+            Some("Not in use: drawing through OpenGL is not supported."),
         ),
         (
             SheetDrawing::OnGpu(&hardware),

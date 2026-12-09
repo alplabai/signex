@@ -509,14 +509,14 @@ preferences-hardware-acceleration-using = Using { $adapter } ({ $backend })
 preferences-hardware-acceleration-no-hardware = Not in use: no compatible graphics card was found.
 # $adapter is the driver's name, such as llvmpipe.
 preferences-hardware-acceleration-software-driver = Not in use: { $adapter } is a software graphics driver.
-# $adapter is the graphics card's name; it draws through OpenGL only.
-preferences-hardware-acceleration-opengl-only = Not in use: { $adapter } supports only OpenGL.
+# The graphics card draws through OpenGL, chosen by the system or by the user.
+preferences-hardware-acceleration-opengl-only = Not in use: drawing through OpenGL is not supported.
 preferences-hardware-acceleration-off = Off
 preferences-hardware-acceleration-checking = Checking the graphics card…
 # The same three reasons as said in Messages at startup, where no label stands beside them.
 preferences-hardware-acceleration-message-no-hardware = Hardware acceleration: not in use, no compatible graphics card was found.
 preferences-hardware-acceleration-message-software-driver = Hardware acceleration: not in use, { $adapter } is a software graphics driver.
-preferences-hardware-acceleration-message-opengl-only = Hardware acceleration: not in use, { $adapter } supports only OpenGL.
+preferences-hardware-acceleration-message-opengl-only = Hardware acceleration: not in use, drawing through OpenGL is not supported.
 # The GPU render setting; the Experimental pill stands beside it.
 preferences-appearance-gpu-render-label = GPU Render
 # Said in Messages when GPU Render is on but the PCB draws on the CPU.

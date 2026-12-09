@@ -20,8 +20,8 @@ pub enum SheetDrawing<'a> {
     NoHardware,
     /// CPU: the graphics "card" is a software driver.
     SoftwareDriver(&'a Graphics),
-    /// CPU: the graphics card draws through OpenGL, which the GPU path is not
-    /// made for.
+    /// CPU: the graphics card draws through OpenGL, chosen by the system or
+    /// forced by the user, which the GPU path is not made for.
     OpenGlOnly(&'a Graphics),
     /// GPU.
     OnGpu(&'a Graphics),
@@ -87,10 +87,9 @@ impl SheetDrawing<'_> {
                 ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_SOFTWARE_DRIVER,
                 "adapter" => report.adapter.as_str(),
             )),
-            Self::OpenGlOnly(report) => Some(t!(
+            Self::OpenGlOnly(_) => Some(t!(
                 i18n,
-                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_OPENGL_ONLY,
-                "adapter" => report.adapter.as_str(),
+                ids::PREFERENCES_HARDWARE_ACCELERATION_MESSAGE_OPENGL_ONLY
             )),
             Self::NotOffered | Self::Off | Self::Checking | Self::OnGpu(_) => None,
         }
@@ -109,11 +108,7 @@ impl SheetDrawing<'_> {
                 ids::PREFERENCES_HARDWARE_ACCELERATION_SOFTWARE_DRIVER,
                 "adapter" => report.adapter.as_str(),
             ),
-            Self::OpenGlOnly(report) => t!(
-                i18n,
-                ids::PREFERENCES_HARDWARE_ACCELERATION_OPENGL_ONLY,
-                "adapter" => report.adapter.as_str(),
-            ),
+            Self::OpenGlOnly(_) => t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_OPENGL_ONLY),
             Self::OnGpu(report) => t!(
                 i18n,
                 ids::PREFERENCES_HARDWARE_ACCELERATION_USING,
