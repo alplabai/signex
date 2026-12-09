@@ -285,13 +285,23 @@ impl ScenePipeline {
     /// Make everything but the layer again when the layer can get no textures
     /// (1 sample), or can again. That is rare, so there is one set of
     /// pipelines, and the new buffers are filled like those of a new state.
-    fn use_samples(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, samples: u32) {
+    /// `Err`: the device refused the new pipelines, with the reason.
+    fn use_samples(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        samples: u32,
+    ) -> Result<(), String> {
         if self.samples == samples {
-            return;
+            return Ok(());
         }
         if let Some(msaa) = self.msaa.take() {
-            *self = Self::build(device, queue, msaa.format(), samples, Some(msaa));
+            let format = msaa.format();
+            *self = crate::gpu_check::build_checked(device, SCENE_PIPELINES, || {
+                Self::build(device, queue, format, samples, Some(msaa))
+            })?;
         }
+        Ok(())
     }
 
     /// Everything but the texts.
@@ -368,9 +378,48 @@ impl ScenePipeline {
     }
 }
 
-impl shader::Pipeline for ScenePipeline {
+/// What [`SceneState`] calls its pipelines in a refusal.
+const SCENE_PIPELINES: &str = "scene pipelines";
+
+/// A [`ScenePipeline`] as iced keeps it: built, or refused by the device with
+/// the reason (`crate::gpu_check`). A refused one draws nothing, so the frame
+/// keeps the rest of the window.
+pub struct SceneState(Result<ScenePipeline, String>);
+
+impl SceneState {
+    /// What iced builds for a primitive with antialiasing (a key other than 0)
+    /// or without, under an error scope.
+    fn new_for(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        antialias: bool,
+    ) -> Self {
+        Self(crate::gpu_check::build_checked(
+            device,
+            SCENE_PIPELINES,
+            || {
+                let msaa = antialias.then(|| MsaaLayer::new(device, format));
+                let samples = if msaa.is_some() { MSAA_SAMPLES } else { 1 };
+                ScenePipeline::build(device, queue, format, samples, msaa)
+            },
+        ))
+    }
+
+    /// Whether the device builds those pipelines; `Err` has the reason.
+    pub(crate) fn build_for(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        antialias: bool,
+    ) -> Result<(), String> {
+        Self::new_for(device, queue, format, antialias).0.map(drop)
+    }
+}
+
+impl shader::Pipeline for SceneState {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        Self::build(device, queue, format, 1, None)
+        Self::new_for(device, queue, format, false)
     }
 
     /// Only an antialiased primitive has a key ([`ScenePrimitive::antialiased`]).
@@ -380,9 +429,34 @@ impl shader::Pipeline for ScenePipeline {
         format: wgpu::TextureFormat,
         key: u64,
     ) -> Self {
-        let msaa = (key != 0).then(|| MsaaLayer::new(device, format));
-        let samples = if msaa.is_some() { MSAA_SAMPLES } else { 1 };
-        Self::build(device, queue, format, samples, msaa)
+        Self::new_for(device, queue, format, key != 0)
+    }
+
+    fn trim(&mut self) {
+        if let Ok(pipeline) = &mut self.0 {
+            pipeline.trim();
+        }
+    }
+}
+
+impl ScenePipeline {
+    /// Size the layer, if there is one, for a frame that draws geometry or
+    /// not; the samples it can be drawn with.
+    fn prepare_layer(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bounds_px: PixelRect,
+        target_px: [u32; 2],
+        has_geometry: bool,
+    ) -> Option<u32> {
+        let msaa = self.msaa.as_mut()?;
+        if has_geometry {
+            msaa.prepare(device, queue, bounds_px, target_px);
+        } else {
+            msaa.prepare_plain(bounds_px, target_px);
+        }
+        msaa.samples()
     }
 
     fn trim(&mut self) {
@@ -429,6 +503,8 @@ pub struct ScenePrimitive<S: SceneSurface> {
     pub rotation: ViewRotation,
     /// 0 without antialiasing: see [`Self::antialiased`].
     antialias_key: u64,
+    /// Told if the device refuses its pipelines; see [`Self::checked_by`].
+    check: Option<crate::gpu_check::PipelineCheck>,
     surface: PhantomData<S>,
 }
 
@@ -449,6 +525,7 @@ impl<S: SceneSurface> ScenePrimitive<S> {
             scale_px_per_mm,
             rotation: ViewRotation::IDENTITY,
             antialias_key: 0,
+            check: None,
             surface: PhantomData,
         }
     }
@@ -461,10 +538,19 @@ impl<S: SceneSurface> ScenePrimitive<S> {
         self.antialias_key = key;
         self
     }
+
+    /// Tell `check` if the device refuses the pipelines this is drawn with
+    /// (#199). Without one a refusal is only logged; either way it draws
+    /// nothing.
+    #[must_use]
+    pub fn checked_by(mut self, check: Option<crate::gpu_check::PipelineCheck>) -> Self {
+        self.check = check;
+        self
+    }
 }
 
 impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
-    type Pipeline = ScenePipeline;
+    type Pipeline = SceneState;
 
     fn pipeline_key(&self) -> u64 {
         self.antialias_key
@@ -472,7 +558,7 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
 
     fn prepare(
         &self,
-        pipeline: &mut Self::Pipeline,
+        state: &mut Self::Pipeline,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         bounds: &Rectangle,
@@ -488,23 +574,25 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         let offset_mm = world_origin_mm(self.offset_px, self.scale_px_per_mm);
 
         // First, as it may make the rest of the state over.
-        if let Some(msaa) = &mut pipeline.msaa {
-            let bounds_px = PixelRect {
-                x: bounds.x * dpi,
-                y: bounds.y * dpi,
-                width: vp_px[0],
-                height: vp_px[1],
-            };
-            let target_px = [viewport.physical_width(), viewport.physical_height()];
-            if has_geometry(&self.scene) {
-                msaa.prepare(device, queue, bounds_px, target_px);
-            } else {
-                msaa.prepare_plain(bounds_px, target_px);
-            }
-            if let Some(samples) = msaa.samples() {
-                pipeline.use_samples(device, queue, samples);
-            }
+        let bounds_px = PixelRect {
+            x: bounds.x * dpi,
+            y: bounds.y * dpi,
+            width: vp_px[0],
+            height: vp_px[1],
+        };
+        let target_px = [viewport.physical_width(), viewport.physical_height()];
+        let drawn = has_geometry(&self.scene);
+        if let Ok(pipeline) = &mut state.0
+            && let Some(samples) =
+                pipeline.prepare_layer(device, queue, bounds_px, target_px, drawn)
+            && let Err(reason) = pipeline.use_samples(device, queue, samples)
+        {
+            state.0 = Err(reason);
         }
+        crate::gpu_check::PipelineCheck::tell_refusal(self.check.as_ref(), &state.0);
+        let Ok(pipeline) = &mut state.0 else {
+            return;
+        };
 
         // The camera changes on every pan/zoom frame, so always refresh it.
         //
@@ -610,7 +698,11 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         }
     }
 
-    fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
+    fn draw(&self, state: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
+        // Refused: nothing to draw with.
+        let Ok(pipeline) = &state.0 else {
+            return true;
+        };
         if pipeline.msaa.is_some() {
             // Anything goes to `render`, a lone text too: iced runs that after
             // every `draw` of its layer, so the two would change places.
@@ -635,11 +727,14 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
     /// content scene has none (`build_schematic_scene`).
     fn render(
         &self,
-        pipeline: &Self::Pipeline,
+        state: &Self::Pipeline,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         clip_bounds: &Rectangle<u32>,
     ) {
+        let Ok(pipeline) = &state.0 else {
+            return;
+        };
         let Some(msaa) = &pipeline.msaa else {
             return;
         };
@@ -742,6 +837,7 @@ impl<S: SceneSurface> shader::Program<Message> for SceneShaderProgram<S> {
             scale_px_per_mm: self.scale_px_per_mm,
             rotation: self.rotation,
             antialias_key: 0,
+            check: None,
             surface: PhantomData,
         }
     }

@@ -1,4 +1,5 @@
 //! Tests for GPU smoke passes.
+mod checked;
 mod fills;
 mod glyph;
 mod msaa_sharing;

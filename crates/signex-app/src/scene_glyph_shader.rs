@@ -274,6 +274,7 @@ impl GlyphMount {
             scale_px_per_mm: transform.scale,
             size: TextSizePolicy::new(options.text_min_px, options.text_max_px),
             antialias,
+            check: None,
         }
     }
 }
@@ -331,16 +332,35 @@ fn same_texts(a: &[MeshText], b: &[MeshText]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
 }
 
-/// [`GlyphPipeline`] as iced stores it, one per [`GlyphMount`].
-pub(crate) struct SchematicGlyphPipeline(GlyphPipeline<GlyphKey>);
+/// [`GlyphPipeline`] as iced stores it, one per [`GlyphMount`]: built, or
+/// refused by the device with the reason (`crate::gpu_check`). A refused one
+/// draws nothing.
+pub(crate) struct SchematicGlyphPipeline(Result<GlyphPipeline<GlyphKey>, String>);
+
+impl SchematicGlyphPipeline {
+    /// Whether the device builds the pipeline; `Err` has the reason.
+    pub(crate) fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Result<(), String> {
+        Self::new_checked(device, format).0.map(drop)
+    }
+
+    fn new_checked(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        Self(crate::gpu_check::build_checked(
+            device,
+            "glyph pipelines",
+            || GlyphPipeline::new(device, format),
+        ))
+    }
+}
 
 impl shader::Pipeline for SchematicGlyphPipeline {
     fn new(device: &wgpu::Device, _queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
-        Self(GlyphPipeline::new(device, format))
+        Self::new_checked(device, format)
     }
 
     fn trim(&mut self) {
-        self.0.end_frame();
+        if let Ok(pipeline) = &mut self.0 {
+            pipeline.end_frame();
+        }
     }
 }
 
@@ -356,9 +376,20 @@ pub(crate) struct GlyphPrimitive {
     scale_px_per_mm: f32,
     size: TextSizePolicy,
     antialias: bool,
+    /// Told if the device refuses the pipeline.
+    check: Option<crate::gpu_check::PipelineCheck>,
 }
 
 impl GlyphPrimitive {
+    /// Tell `check` if the device refuses the pipeline this is drawn with
+    /// (#199). Without one a refusal is only logged; either way it draws
+    /// nothing.
+    #[must_use]
+    pub(crate) fn checked_by(mut self, check: Option<crate::gpu_check::PipelineCheck>) -> Self {
+        self.check = check;
+        self
+    }
+
     /// How many texts it draws.
     #[cfg(test)]
     pub(crate) fn text_count(&self) -> usize {
@@ -412,17 +443,23 @@ impl shader::Primitive for GlyphPrimitive {
         bounds: &Rectangle,
         viewport: &Viewport,
     ) {
+        crate::gpu_check::PipelineCheck::tell_refusal(self.check.as_ref(), &pipeline.0);
+        let Ok(pipeline) = &mut pipeline.0 else {
+            return;
+        };
         let target_px = [viewport.physical_width(), viewport.physical_height()];
         let frame = self.frame(bounds, viewport.scale_factor(), target_px);
-        pipeline
-            .0
-            .prepare(device, queue, &frame, self.revision, |stage| {
-                self.stage(stage);
-            });
+        pipeline.prepare(device, queue, &frame, self.revision, |stage| {
+            self.stage(stage);
+        });
     }
 
     fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
-        pipeline.0.draw(render_pass)
+        // Refused: nothing to draw with.
+        pipeline
+            .0
+            .as_ref()
+            .map_or(true, |pipeline| pipeline.draw(render_pass))
     }
 
     fn render(
@@ -438,7 +475,9 @@ impl shader::Primitive for GlyphPrimitive {
             clip_bounds.width,
             clip_bounds.height,
         ];
-        pipeline.0.render(encoder, target, clip);
+        if let Ok(pipeline) = &pipeline.0 {
+            pipeline.render(encoder, target, clip);
+        }
     }
 }
 

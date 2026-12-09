@@ -3,12 +3,11 @@
 //! `docs/architecture/schematic-gpu-mount.md`, "One shared target".
 
 use std::cell::RefCell;
-use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::task::{Context, Poll, Waker};
 
 use super::MSAA_SAMPLES;
 use super::plan::{Size, Step, TargetPlan, samples_usage};
+use crate::pipeline::checked::{checked, now};
 use crate::shader;
 
 thread_local! {
@@ -200,25 +199,9 @@ impl SharedTarget {
         } else {
             size
         };
-        let scopes = [
-            wgpu::ErrorFilter::Validation,
-            wgpu::ErrorFilter::Internal,
-            wgpu::ErrorFilter::OutOfMemory,
-        ]
-        .map(|filter| device.push_error_scope(filter));
-        let textures = self.create(device, size);
-        let mut error = None;
-        for scope in scopes.into_iter().rev() {
-            // The first is the cause: out of memory, before what follows it.
-            error = error.or(now(scope.pop()).flatten());
-        }
-        match error {
-            None => Some(textures),
-            Some(error) => {
-                warn_once(size, &error);
-                None
-            }
-        }
+        checked(device, || self.create(device, size))
+            .inspect_err(|error| warn_once(size, error))
+            .ok()
     }
 
     fn create(&self, device: &wgpu::Device, size: Size) -> Textures {
@@ -266,15 +249,6 @@ impl SharedTarget {
 /// `mutex`, also after a panic: no state here is ever half changed.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The outcome of a future that has one already, as an error scope's has
-/// everywhere but in a browser.
-fn now<T>(future: impl Future<Output = T>) -> Option<T> {
-    match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(outcome) => Some(outcome),
-        Poll::Pending => None,
-    }
 }
 
 /// Whether the two are one device. `==` is not enough: wgpu 30 compares ids,
