@@ -840,9 +840,9 @@ project that keeps any of them is `snxprj/1.8`, as for BOM pick rules:
   row and no MPN is keyed `refs:<designators>`; such an entry keeps only an
   overage, and alternates and picks under it are refused
   (`project::bom_settings_tests`).
-- A build before #3715 kept the three in `prefs.json`; BOM Studio moves them
-  into the project once (`docs/BOM_STUDIO.md`, "Settings moved from the
-  preferences").
+- A development build before #3715 kept the three in `prefs.json`. No
+  released build did, so they are not moved: those keys are ignored, and the
+  values are set again in the project (Caner, 2026-12-09).
 
 ## Known gaps (open questions)
 
