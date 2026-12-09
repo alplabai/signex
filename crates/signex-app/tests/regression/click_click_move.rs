@@ -465,6 +465,7 @@ fn deliver(
             notebook_badges: Default::default(),
             rich_notes: None,
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+            antialiasing: false,
             image_cache: None,
             timing: None,
             active_bar_size: Default::default(),
