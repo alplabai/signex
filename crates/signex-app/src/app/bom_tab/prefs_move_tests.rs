@@ -19,17 +19,22 @@ use crate::bom_boards::{BomBoardsState, BomBoardsStore};
 use crate::bom_overage::{BomOverageState, BomOverageStore};
 use crate::persist::run_task::outputs;
 
-/// The preferences writes, by key, in order. While `failing` holds a
-/// reason, every write fails with it and records nothing.
+/// The preferences writes, by key, in order. The next writes take the
+/// `outcomes` queued, in order; after them, while `failing` holds a reason,
+/// every write fails with it. A failed write records nothing.
 #[derive(Default)]
 struct Recorder {
     boards: Mutex<Vec<Value>>,
     overage: Mutex<Vec<Value>>,
     failing: Mutex<Option<String>>,
+    outcomes: Mutex<std::collections::VecDeque<Result<(), String>>>,
 }
 
 impl Recorder {
     fn refusal(&self) -> Result<(), String> {
+        if let Some(outcome) = self.outcomes.lock().unwrap().pop_front() {
+            return outcome;
+        }
         match self.failing.lock().unwrap().clone() {
             Some(why) => Err(why),
             None => Ok(()),
@@ -635,4 +640,152 @@ fn a_failed_preferences_write_is_retried_by_the_next_save() {
         recorder.boards.lock().unwrap().last(),
         Some(&json!({ OTHER: 4 }))
     );
+}
+
+/// Save project `id`, marked unsaved first, and deliver the save's
+/// completion; what that starts (the preferences writes) is handed back,
+/// not run, so another save can come before its writes land.
+fn save_queued(app: &mut Signex, id: ProjectId) -> iced::Task<Message> {
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    let mut done = outputs(app.begin_project_save(id).expect("the save starts"));
+    assert_eq!(done.len(), 1, "one completion");
+    app.update(done.remove(0))
+}
+
+fn land(app: &mut Signex, writes: iced::Task<Message>) {
+    crate::app::path_ops::settle_task(app, writes);
+}
+
+fn outcomes(recorder: &Recorder, outcomes: &[bool]) {
+    let mut queued = recorder.outcomes.lock().unwrap();
+    for &ok in outcomes {
+        queued.push_back(if ok { Ok(()) } else { Err("disk full".into()) });
+    }
+}
+
+/// A project in a temp dir with its preferences, kept alive together.
+struct Overlap {
+    _dir: tempfile::TempDir,
+    app: Signex,
+    id: ProjectId,
+    key: String,
+    recorder: Arc<Recorder>,
+}
+
+/// Save 1 drops the entry (the project holds an unsaved 10); the 10 is
+/// undone and save 2 comes before save 1's write lands, so the 25 must go
+/// back. `write_outcomes`: the writes, in order.
+fn held_value_overlap(write_outcomes: &[bool]) -> Overlap {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(dir.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({ "bom_boards": { key.clone(): 25, OTHER: 4 } });
+    let recorder = with_prefs(&mut app, &prefs);
+    edit_project(
+        &mut app,
+        id,
+        signex_engine::ProjectBomCommand::SetBuildQuantity(10),
+    );
+    open_dialog(&mut app, dir.path());
+    let w1 = save_queued(&mut app, id);
+    assert!(app.step_project_tab_history(id, true), "the 10 undone");
+    let w2 = save_queued(&mut app, id);
+    outcomes(&recorder, write_outcomes);
+    land(&mut app, w1);
+    land(&mut app, w2);
+    Overlap {
+        _dir: dir,
+        app,
+        id,
+        key,
+        recorder,
+    }
+}
+
+/// Save 1 drops a moved entry; save 2, of the same content, comes before
+/// that write lands. `write_outcomes`: the writes, in order.
+fn same_cut_overlap(write_outcomes: &[bool]) -> Overlap {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(dir.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({ "bom_boards": { key.clone(): 25, OTHER: 4 } });
+    let recorder = with_prefs(&mut app, &prefs);
+    open_dialog(&mut app, dir.path());
+    assert_eq!(app.document_state.projects[0].data.bom_build_quantity(), 25);
+    let w1 = save_queued(&mut app, id);
+    let w2 = save_queued(&mut app, id);
+    outcomes(&recorder, write_outcomes);
+    land(&mut app, w1);
+    land(&mut app, w2);
+    Overlap {
+        _dir: dir,
+        app,
+        id,
+        key,
+        recorder,
+    }
+}
+
+/// #3715 review: in the held-value overlap, save 1's write lands and save
+/// 2's fails. The 25 is not lost: it is still owed, and the next save puts
+/// it back.
+#[test]
+fn a_failed_second_write_of_overlapping_saves_is_retried() {
+    let mut f = held_value_overlap(&[true, false]);
+    assert_eq!(
+        f.recorder.boards.lock().unwrap().last(),
+        Some(&json!({ OTHER: 4 })),
+        "save 1's write landed"
+    );
+    save_dirty(&mut f.app, f.id);
+    let back = json!({ f.key.clone(): 25, OTHER: 4 });
+    assert_eq!(f.recorder.boards.lock().unwrap().last(), Some(&back));
+    assert_eq!(
+        f.app.document_view.bom_boards.kept.get(&f.key),
+        Some(&json!(25))
+    );
+}
+
+/// #3715 review: both writes of the held-value overlap land: the
+/// preferences and `kept` end as the last save left them.
+#[test]
+fn overlapping_saves_end_as_the_last_save() {
+    let f = held_value_overlap(&[true, true]);
+    let last = json!({ f.key.clone(): 25, OTHER: 4 });
+    assert_eq!(f.recorder.boards.lock().unwrap().last(), Some(&last));
+    assert_eq!(
+        f.app.document_view.bom_boards.kept.get(&f.key),
+        Some(&json!(25))
+    );
+}
+
+/// #3715 review: save 2 finds save 1's cut still being written and must not
+/// take it as landed. Both writes fail: the entry stays, in memory too, and
+/// the next save cuts it.
+#[test]
+fn a_cut_still_being_written_is_not_taken_as_landed() {
+    let mut f = same_cut_overlap(&[false, false]);
+    assert!(f.recorder.boards.lock().unwrap().is_empty());
+    assert_eq!(
+        f.app.document_view.bom_boards.kept.get(&f.key),
+        Some(&json!(25))
+    );
+    save_dirty(&mut f.app, f.id);
+    assert_eq!(
+        f.recorder.boards.lock().unwrap().last(),
+        Some(&json!({ OTHER: 4 }))
+    );
+    assert!(!f.app.document_view.bom_boards.kept.contains_key(&f.key));
+}
+
+/// #3715 review: save 1's write fails and save 2's lands: the entry is cut.
+#[test]
+fn a_failed_first_write_is_made_good_by_the_second() {
+    let f = same_cut_overlap(&[false, true]);
+    assert_eq!(
+        f.recorder.boards.lock().unwrap().last(),
+        Some(&json!({ OTHER: 4 }))
+    );
+    assert!(!f.app.document_view.bom_boards.kept.contains_key(&f.key));
 }
