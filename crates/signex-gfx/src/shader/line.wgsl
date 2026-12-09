@@ -48,8 +48,10 @@ override MULTISAMPLED: bool = false;
 // Whether a pixel centre `depth` inside an edge is in. As in rasterization, a
 // left or top edge has the centres on it. `inward` points in from the edge.
 fn centre_is_in(depth: f32, inward: vec2<f32>) -> bool {
-    let tie = camera.mm_per_px / 256.0;
     let is_level = abs(inward.x) < 0.000001;
+    // A slanted edge has hardly a centre on it, and a margin would only take or
+    // drop pixels that the rasterizer does not.
+    let tie = select(0.0, camera.mm_per_px / 256.0, is_level || abs(inward.y) < 0.000001);
     let has_ties = (is_level && inward.y > 0.0) || (!is_level && inward.x > 0.0);
     return depth > select(tie, -tie, has_ties);
 }
