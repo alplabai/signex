@@ -6,13 +6,16 @@
 //! `view/overlays/agent_approval.rs`. See `docs/AGENT_SOCKET.md`,
 //! "Permission modes".
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::{Subscription, Task};
 use signex_commands::admission::{Decision, RuleId, Subject};
 use signex_i18n::{I18n, RenderTranslatable as _, Translatable, ids, t};
+use signex_io::ActorId;
+
+use super::deferred::OwedWork;
 
 use super::deferred::DeferredRequest;
 use super::handler::Verdict;
@@ -56,8 +59,11 @@ pub(crate) struct PendingApproval {
     /// The named document's name, as the approval line shows it.
     pub(crate) document: String,
     /// Its project's file (`None`: a document of no project).
-    project: Option<PathBuf>,
+    pub(super) project: Option<PathBuf>,
     origin: Origin,
+    /// The subject the socket stamped on it: only a `Person` of its acting
+    /// user answers it (ADR-0008 D7).
+    pub(super) subject: Subject,
 }
 
 /// The Preferences draft of the mode of the project in view.
@@ -84,8 +90,9 @@ pub(crate) struct PermissionState {
     /// gave none), kept until its connections close (#3301): a later name, or
     /// none, would key a new peer and drop the mode the person set.
     client_names: BTreeMap<Option<u32>, Option<String>>,
-    /// "Allow for this session": the classes a connection runs unasked.
-    allowances: BTreeSet<(AgentPeer, PermissionClass)>,
+    /// "Allow for this session": the classes a connection runs unasked, per
+    /// acting user, connection and class (ADR-0008 D7).
+    allowances: Vec<(ActorId, AgentPeer, PermissionClass)>,
     /// The requests waiting for the person's answer, by ticket (oldest
     /// first).
     pub(crate) pending: BTreeMap<u64, PendingApproval>,
@@ -142,7 +149,7 @@ impl PermissionState {
     pub(super) fn forget_pid(&mut self, pid: Option<u32>) -> Vec<(u64, PendingApproval)> {
         self.client_names.remove(&pid);
         self.peers.retain(|(who, _), _| *who != pid);
-        self.allowances.retain(|((who, _), _)| *who != pid);
+        self.allowances.retain(|(_, (who, _), _)| *who != pid);
         let gone: Vec<u64> = self
             .pending
             .iter()
@@ -227,15 +234,16 @@ impl Signex {
     /// Admission for an agent's request (ADR-0008 D7, D8): the `subject` the
     /// socket stamped, the command's row, and the mode `peer` meets on the
     /// project `args` names, never looser than the mode the client `asked`
-    /// for itself. `owed`: work let in before, which a mode that now asks
-    /// lets run (#3684).
+    /// for itself. `let_in`: the request was let in before, by a recorded
+    /// answer of the person (D7) or as owed work the mode let in (#3684); a
+    /// mode that now asks lets either run.
     fn admit_agent(
         &mut self,
         subject: &Subject,
         peer: &AgentPeer,
         (command, args): (&AppCommandId, &CommandArgs),
         asked: Option<AgentPermissionMode>,
-        owed: bool,
+        let_in: Option<OwedWork>,
     ) -> AgentAdmission {
         let action = Action::of(self.command_metadata(command));
         let class = match action {
@@ -251,10 +259,14 @@ impl Signex {
             self.agent_named_document(args)
         };
         let project = named.as_ref().and_then(|(_, project)| project.as_deref());
+        let allowance = (self.agent.permission.allowances.iter()).any(|(actor, who, held)| {
+            Some(actor) == subject.actor() && who == peer && *held == class
+        });
         let facts = ModeFacts {
             mode: self.agent.permission.mode_for(peer, project, asked),
-            allowance: (self.agent.permission.allowances).contains(&(peer.clone(), class)),
-            owed,
+            allowance,
+            answered: let_in == Some(OwedWork::Answered),
+            owed: let_in == Some(OwedWork::NotStarted),
         };
         let decision = self
             .document_state
@@ -267,20 +279,21 @@ impl Signex {
         }
     }
 
-    /// Owed work of `peer` meets admission again before it runs (#3684;
-    /// ADR-0008 D9), under the `subject` it was stamped with: the reason a
-    /// new request gets when admission now denies it. A mode that now asks
-    /// lets it run: the person's Allow answered this very request, or the
-    /// mode let it in. The client's own `mode` was met on arrival and can only
-    /// have refused then, so it is not needed here.
+    /// Work of `peer` let in before meets admission again before it runs
+    /// (#3684; ADR-0008 D7, D9), under the `subject` it was stamped with: the
+    /// reason a new request gets when admission now denies it. A mode that
+    /// now asks lets it run: the person's recorded answer (`Answered`), or
+    /// the mode let it in (`NotStarted`). The client's own `mode` was met on
+    /// arrival and can only have refused then, so it is not needed here.
     pub(super) fn owed_refusal(
         &mut self,
         subject: &Subject,
         peer: &AgentPeer,
-        command: &AppCommandId,
-        args: &CommandArgs,
+        (command, args): (&AppCommandId, &CommandArgs),
+        let_in: OwedWork,
     ) -> Option<String> {
-        let admitted = self.admit_agent(subject, peer, (command, args), None, true);
+        let what = (command, args);
+        let admitted = self.admit_agent(subject, peer, what, None, Some(let_in));
         (admitted.decision.verdict == PermissionVerdict::Refuse)
             .then(|| denial_reason(command, admitted.decision.rule))
     }
@@ -303,7 +316,7 @@ impl Signex {
             class,
             decision,
             named,
-        } = self.admit_agent(&subject, &peer, what, asked, false);
+        } = self.admit_agent(&subject, &peer, what, asked, None);
         let command = request.command.as_str();
         match decision.verdict {
             PermissionVerdict::Allow => None,
@@ -324,6 +337,7 @@ impl Signex {
                     document,
                     project,
                     origin: self.agent.origin.clone(),
+                    subject,
                 };
                 Some(self.park_for_approval(pending))
             }
@@ -351,6 +365,10 @@ impl Signex {
             ticket,
             if_revision: pending.request.if_revision,
         });
+        // The Ask opens a consent ticket bound to this very request (D7).
+        let hash = self.consent_hash(&pending.request, pending.project.as_deref());
+        self.document_state
+            .ask_consent(ticket, hash, &pending.subject);
         self.agent.permission.pending.insert(ticket, pending);
         // A wait, not a refusal at the gate: no access line for it.
         self.agent.reached_handler = true;
@@ -395,13 +413,20 @@ impl Signex {
     /// The person answered the request waiting on `ticket`. An answer to a
     /// request already answered (or timed out) does nothing, and neither
     /// does one within [`ANSWER_GUARD`] of the last answer (#3320): its
-    /// buttons were greyed.
+    /// buttons were greyed. The window's answer is the person's `answer`
+    /// call (ADR-0008 D7): when admission does not record it, Messages says
+    /// why and the request still waits.
     pub(super) fn handle_approval_answered(
         &mut self,
         ticket: u64,
         answer: ApprovalAnswer,
     ) -> Task<Message> {
         if self.agent.permission.answer_guard.is_some() {
+            return Task::none();
+        }
+        if !self.agent.permission.pending.contains_key(&ticket)
+            || !self.record_window_answer(ticket, answer != ApprovalAnswer::Deny)
+        {
             return Task::none();
         }
         let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
@@ -421,10 +446,10 @@ impl Signex {
             }
             ApprovalAnswer::Allow => "approved",
             ApprovalAnswer::AllowForSession => {
-                self.agent
-                    .permission
-                    .allowances
-                    .insert((pending.peer.clone(), pending.class));
+                if let Some(actor) = pending.subject.actor() {
+                    let allowance = (actor.clone(), pending.peer.clone(), pending.class);
+                    self.agent.permission.allowances.push(allowance);
+                }
                 "approved_for_session"
             }
         };
@@ -445,6 +470,7 @@ impl Signex {
         let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
             return Task::none();
         };
+        self.document_state.withdraw_consent(ticket);
         let journaled = self.journal_approval(&pending, "approval_timed_out");
         let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_TIMED_OUT)
             .arg("command", pending.request.command.as_str())
@@ -457,6 +483,7 @@ impl Signex {
     /// go, and what it left waiting is refused.
     pub(super) fn forget_agent_pid(&mut self, pid: Option<u32>) {
         for (ticket, pending) in self.agent.permission.forget_pid(pid) {
+            self.document_state.withdraw_consent(ticket);
             let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
                 .arg("command", pending.request.command.as_str());
             self.answer_parked(ticket, pending.request.command.as_str(), reason);

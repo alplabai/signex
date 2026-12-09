@@ -16,6 +16,7 @@ use signex_i18n::Translatable;
 use super::reply::outcome_verdict;
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
+use crate::app::command::request::admission_reason;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
     RequestSurface,
@@ -63,6 +64,9 @@ pub(crate) enum OwedWork {
     /// The change is still to be made (in the finish step, or by a run in
     /// full): it meets the mode again first.
     NotStarted,
+    /// A request the person's recorded answer let in (ADR-0008 D7), about
+    /// to run in full: it meets admission again first.
+    Answered,
     /// The work had its effect off the UI thread, or only answers: what is
     /// left reports it.
     Done,
@@ -322,9 +326,16 @@ impl Signex {
     ) -> Task<Message> {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
+        // The request uses its consent ticket, once, and only while it still
+        // hashes to what the person was asked (ADR-0008 D7).
+        let hash = self.consent_hash(&request, project.as_deref());
+        let consent = self.document_state.take_consent(ticket, hash);
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
-        let gate = self.agent_gate_closed(ticket, &command, &args, OwedWork::NotStarted);
+        let gate = match consent {
+            Err(rule) => Some(admission_reason(&command, rule)),
+            Ok(()) => self.agent_gate_closed(ticket, &command, &args, OwedWork::Answered),
+        };
         if let Some(reason) = gate {
             let (outcome, task) = self.turned_away_in(ticket, project, reason);
             self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
@@ -486,7 +497,9 @@ impl Signex {
             return Some(why);
         }
         match owed {
-            OwedWork::NotStarted => self.owed_refusal(&subject, &peer, command, args),
+            OwedWork::NotStarted | OwedWork::Answered => {
+                self.owed_refusal(&subject, &peer, (command, args), owed)
+            }
             OwedWork::Done => None,
         }
     }

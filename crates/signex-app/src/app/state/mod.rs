@@ -14,6 +14,7 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod consent;
 pub(crate) mod cross_select;
 mod dirty;
 #[cfg(test)]

@@ -26,6 +26,7 @@ fn mode(mode: Mode) -> ModeFacts {
     ModeFacts {
         mode,
         allowance: false,
+        answered: false,
         owed: false,
     }
 }
@@ -137,7 +138,8 @@ fn a_session_wide_command_needs_the_flag() {
 
 /// D8: an agent's mode decides Allow, Ask or Deny for the row's permission
 /// class, as the table of #2274 says; a session allowance turns Ask into
-/// Allow, and so does owed work let in before (#3684); neither turns Deny.
+/// Allow, and so do a recorded answer (D7) and owed work let in before
+/// (#3684); none of them turns Deny.
 #[test]
 fn the_agents_mode_decides_by_the_rows_permission_class() {
     let (admission, person) = desktop();
@@ -168,9 +170,14 @@ fn the_agents_mode_decides_by_the_rows_permission_class() {
                 owed: true,
                 ..facts
             };
+            let answered = ModeFacts {
+                answered: true,
+                ..facts
+            };
             for (facts, rule) in [
                 (allowed, RuleId::SessionAllowance),
                 (owed, RuleId::OwedWork),
+                (answered, RuleId::RecordedAnswer),
             ] {
                 let got = admission.decide(&agent, &row(capability), Some(&facts));
                 let want = if want == Decision::ask(RuleId::ModeAsks) {

@@ -109,6 +109,11 @@ impl DocumentState {
     }
 
     fn mark_dirty_inner(&mut self, path: &Path, affects_erc: bool) {
+        *self
+            .dirty_docs
+            .changes
+            .entry(path.to_path_buf())
+            .or_default() += 1;
         if let Some(editor) = self.symbol_editors.get_mut(path) {
             editor.mark_dirty();
         } else if let Some(editor) = self.footprint_editors.get_mut(path) {

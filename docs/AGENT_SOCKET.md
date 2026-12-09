@@ -119,9 +119,13 @@ run, as before. A refusal is `refused` with a reason that names the rule:
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
 | `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
+| `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
+| `consent-used` | its consent ticket was used already |
 
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
-`session-allowance` or `owed-work`, or waits for the person by `mode-asks`.
+`session-allowance`, `recorded-answer` or `owed-work`, or waits for the
+person by `mode-asks`. The person's answer itself is refused by
+`person-only` or `not-the-requester`.
 The mode is clamped to the ceiling's most trusting mode. Every id but
 `no-ceiling`, `multi-member-not-ready` and `effect-exceeds-capability` is
 one this slice chose for a rule ADR-0008 D7 names without one. The desktop
@@ -194,13 +198,27 @@ by Caner on 2026-11-27). Four modes:
   no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
-  still open, its `if_revision`); Allow for this session also lets the
-  client process's next requests of the same class (edit, or write) run
-  unasked until its last connection closes; Deny refuses it ("The person
-  denied ..."). A request nobody answers is refused after 60 s ("No answer
-  from the person within 60 s"), and one whose connection closes is refused
-  then; when a process's last connection closes, its session allowances and
-  its own mode go with it.
+  still open, admission, its `if_revision`); Allow for this session also
+  lets the client process's next requests of the same class (edit, or
+  write) run unasked until its last connection closes; Deny refuses it
+  ("The person denied ..."). A request nobody answers is refused after 60 s
+  ("No answer from the person within 60 s"), and one whose connection closes
+  is refused then; when a process's last connection closes, its session
+  allowances and its own mode go with it.
+- **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
+  hash of the request: its command, its arguments and the revision of every
+  open document of its project (a sheet's or a board's revision, and for
+  any other document the number of changes made to it). The window's answer
+  is the person's `answer` call: admission records it only from the person,
+  of the request's own acting user, and with a ceiling (`person-only`,
+  `not-the-requester`, `no-ceiling`); otherwise Messages says the answer was
+  not recorded and the request still waits. The request then uses its
+  ticket once: if any document of the project changed while it waited, or
+  the request is not the one asked about, it is refused (`consent-stale`),
+  and a ticket used once is refused again (`consent-used`). So an edit the
+  person makes anywhere in the project while the line is up means the agent
+  must ask again. A session allowance is kept per acting user, connection
+  and class.
 - **Journal.** Each ask, answer, timeout and mode change is a line of the
   project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
   `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the

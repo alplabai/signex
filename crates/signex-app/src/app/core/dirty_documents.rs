@@ -20,4 +20,9 @@ pub(crate) struct DirtyDocuments {
     /// A `.snxprj`'s saved cursor: the bytes it encodes to when it equals the
     /// file (`project_history.rs`). Absent means unknown, so it stays dirty.
     pub(in crate::app) project_saved: ProjectSavedBytes,
+    /// How many times a change was marked on each document since boot: the
+    /// revision of a document that has no held one (a notebook, a project
+    /// file, a library primitive), which a consent ticket hashes (ADR-0008
+    /// D7). Never reset, so it only grows.
+    pub(in crate::app) changes: HashMap<PathBuf, u64>,
 }
