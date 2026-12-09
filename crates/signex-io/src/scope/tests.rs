@@ -58,6 +58,23 @@ fn the_whole_store_is_the_bound_root_in_both_parts() {
     assert!(confine.write().contains(&root));
 }
 
+/// ADR-0008 D4: an id a policy source names never equals the default id,
+/// whatever its text, so the default id enters only through `unrestricted()`.
+#[test]
+fn an_opaque_actor_id_is_never_the_default_id() {
+    let local = ActorId::opaque("local").unwrap();
+    assert_ne!(local, ActorId::default_local());
+    assert!(!local.is_default());
+    assert!(ActorId::default_local().is_default());
+    assert_eq!(local, ActorId::opaque("local").unwrap());
+    assert_ne!(local, ActorId::opaque("other").unwrap());
+}
+
+#[test]
+fn an_opaque_actor_id_refuses_empty_text() {
+    assert_eq!(ActorId::opaque(""), None);
+}
+
 #[test]
 fn a_scope_hands_back_what_it_was_built_from() {
     let confine = Confine::new([key(&[])], [key(&[])]).unwrap();

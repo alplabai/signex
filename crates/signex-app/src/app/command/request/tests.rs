@@ -2,6 +2,7 @@
 //! outcome, and `if_revision` refuses a request whose document moved.
 
 use serde_json::json;
+use signex_commands::admission::{RuleId, Subject};
 
 use super::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
@@ -128,10 +129,15 @@ fn the_verdict_is_the_typed_outcome_as_a_reply() {
 #[test]
 fn a_gui_request_runs_is_refused_or_names_no_command() {
     let (mut app, _task) = Signex::new();
-    let (ran, _task) = app.run_command_request(GUI, request("cycle_selection_mode", &[]));
+    let (ran, _task) = app.run_command_request(
+        GUI,
+        app.window_subject(),
+        request("cycle_selection_mode", &[]),
+    );
     assert_eq!(ran, RequestOutcome::ran());
 
-    let (refused, task) = app.run_command_request(GUI, request("place_wire", &[]));
+    let (refused, task) =
+        app.run_command_request(GUI, app.window_subject(), request("place_wire", &[]));
     assert_eq!(
         refused,
         RequestOutcome::Refused {
@@ -141,15 +147,22 @@ fn a_gui_request_runs_is_refused_or_names_no_command() {
     );
     assert_eq!(task.units(), 0);
 
-    let (unknown, _task) = app.run_command_request(GUI, request("not_a_catalog_command", &[]));
+    let (unknown, _task) = app.run_command_request(
+        GUI,
+        app.window_subject(),
+        request("not_a_catalog_command", &[]),
+    );
     assert_eq!(cause(&unknown), Some(RefusalCause::NoSuchCommand));
 }
 
 #[test]
 fn a_headless_request_on_an_app_not_booted_headless_failed() {
     let (mut app, _task) = Signex::new();
-    let (outcome, _task) =
-        app.run_command_request(RequestSurface::Headless, request("list_documents", &[]));
+    let (outcome, _task) = app.run_command_request(
+        RequestSurface::Headless,
+        app.agent_subject(),
+        request("list_documents", &[]),
+    );
     assert_eq!(
         outcome,
         RequestOutcome::Failed("unexpected outcome NotHeadless".into())
@@ -159,7 +172,8 @@ fn a_headless_request_on_an_app_not_booted_headless_failed() {
 #[test]
 fn an_agent_query_is_answered() {
     let mut app = app_with(&[("a.snxsch", 100)]);
-    let (outcome, _task) = app.run_command_request(agent(), request("list_documents", &[]));
+    let (outcome, _task) =
+        app.run_command_request(agent(), app.agent_subject(), request("list_documents", &[]));
     assert!(
         matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
@@ -174,7 +188,7 @@ fn a_request_at_its_documents_revision_runs() {
     let at = revision_a(&app);
     let document = document_a();
     let request = request("document_info", &[document.as_str()]).with_if_revision(Some(at));
-    let (outcome, _task) = app.run_command_request(agent(), request);
+    let (outcome, _task) = app.run_command_request(agent(), app.agent_subject(), request);
     assert!(
         matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
@@ -189,7 +203,7 @@ fn a_request_whose_document_moved_is_refused_on_every_surface() {
     let document = document_a();
     for surface in [GUI, RequestSurface::Headless, agent()] {
         let request = request("document_info", &[document.as_str()]).with_if_revision(Some(stale));
-        let (outcome, task) = app.run_command_request(surface, request);
+        let (outcome, task) = app.run_command_request(surface, stamped(&app, surface), request);
         let RequestOutcome::Refused { reason, cause } = outcome else {
             panic!("{surface:?} ran a request whose document moved: {outcome:?}");
         };
@@ -207,7 +221,7 @@ fn a_request_whose_document_moved_is_refused_on_every_surface() {
 fn if_revision_without_a_document_is_refused() {
     let mut app = app_with(&[("a.snxsch", 100)]);
     let request = request("list_documents", &[]).with_if_revision(Some(0));
-    let (outcome, _task) = app.run_command_request(agent(), request);
+    let (outcome, _task) = app.run_command_request(agent(), app.agent_subject(), request);
     assert_eq!(
         outcome,
         RequestOutcome::refused(
@@ -215,4 +229,71 @@ fn if_revision_without_a_document_is_refused() {
             RefusalCause::Revision
         )
     );
+}
+
+/// The subject the adapter behind `surface` stamps.
+fn stamped(app: &Signex, surface: RequestSurface) -> Subject {
+    match surface {
+        RequestSurface::Gui { .. } => app.window_subject(),
+        RequestSurface::Headless | RequestSurface::Agent(_) => app.agent_subject(),
+    }
+}
+
+/// ADR-0008 D3, D17 (#3720): the window stamps the configurator's person;
+/// the agent socket and a headless run stamp an agent acting for that
+/// person. Neither reads the request.
+#[test]
+fn the_window_stamps_the_person_and_an_agent_acts_for_that_person() {
+    let (app, _task) = Signex::new();
+    let person = app.configured_person.clone();
+    assert!(person.is_default(), "every boot holds `unrestricted()`");
+    assert_eq!(app.window_subject(), Subject::person(person.clone()));
+    assert_eq!(app.agent_subject(), Subject::agent(person));
+}
+
+/// ADR-0008 D3 (#3720): `Person` only through the window; the window
+/// stamps nothing else. A mis-stamped request is refused before it runs.
+#[test]
+fn a_subject_that_does_not_match_its_surface_is_refused() {
+    let (mut app, _task) = Signex::new();
+    let person = Subject::person(app.configured_person.clone());
+    for (surface, subject) in [
+        (RequestSurface::Headless, person.clone()),
+        (agent(), person),
+        (GUI, app.agent_subject()),
+    ] {
+        let request = request("cycle_selection_mode", &[]);
+        let (outcome, task) = app.run_command_request(surface, subject, request);
+        assert_eq!(
+            cause(&outcome),
+            Some(RefusalCause::Denied(RuleId::DefaultDeny))
+        );
+        assert_eq!(task.units(), 0, "nothing ran on {surface:?}");
+    }
+}
+
+/// ADR-0008 D6 (#3720): with no ceiling every request is denied on every
+/// surface, a read included, before anything runs.
+#[test]
+fn a_core_with_no_ceiling_refuses_every_surface_with_no_ceiling() {
+    let mut app = app_with(&[("a.snxsch", 100)]);
+    app.document_state.admission.forget_membership();
+    let at = revision_a(&app);
+    let document = document_a();
+    for surface in [GUI, RequestSurface::Headless, agent()] {
+        for request in [
+            request("document_info", &[document.as_str()]),
+            request("cycle_selection_mode", &[]),
+        ] {
+            let subject = stamped(&app, surface);
+            let (outcome, task) = app.run_command_request(surface, subject, request);
+            let RequestOutcome::Refused { reason, cause } = outcome else {
+                panic!("{surface:?} ran with no ceiling: {outcome:?}");
+            };
+            assert_eq!(cause, RefusalCause::Denied(RuleId::NoCeiling));
+            assert!(reason.contains("no-ceiling"), "{reason}");
+            assert_eq!(task.units(), 0, "nothing ran on {surface:?}");
+        }
+    }
+    assert_eq!(revision_a(&app), at);
 }

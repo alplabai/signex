@@ -124,6 +124,7 @@ fn a_z_order_change_reports_its_group_and_undo_restores_the_order() {
 
     let (outcome, _task) = app.run_command_request(
         RequestSurface::Gui { window: None },
+        app.window_subject(),
         CommandRequest::new(id, CommandArgs::none()),
     );
     let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);

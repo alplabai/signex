@@ -14,6 +14,9 @@ license.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 signex-i18n-ids = { workspace = true }
+# The admission vocabulary names the acting user and the origin class
+# (ADR-0006, "Crate edges run one way"; ADR-0008 D6).
+signex-io = { workspace = true }
 signex-types = { workspace = true }
 
 [lints]

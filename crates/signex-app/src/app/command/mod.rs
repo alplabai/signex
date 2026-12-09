@@ -260,7 +260,9 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         let request = CommandRequest::new(command.clone(), args);
-        let (outcome, task) = self.run_command_request(RequestSurface::Gui { window }, request);
+        let person = self.window_subject();
+        let (outcome, task) =
+            self.run_command_request(RequestSurface::Gui { window }, person, request);
         // Only the missing-operand refusal is said here; every other command
         // reports (or stays silent) exactly as before.
         if let RequestOutcome::Refused {
@@ -287,7 +289,9 @@ impl Signex {
         window: Option<iced::window::Id>,
     ) -> Task<Message> {
         let request = CommandRequest::new(command.clone(), CommandArgs::none());
-        let (outcome, task) = self.run_command_request(RequestSurface::Gui { window }, request);
+        let person = self.window_subject();
+        let (outcome, task) =
+            self.run_command_request(RequestSurface::Gui { window }, person, request);
         if let RequestOutcome::Refused {
             reason,
             cause: RefusalCause::NotAvailable,

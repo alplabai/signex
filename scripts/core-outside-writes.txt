@@ -151,6 +151,16 @@ counted-method drafts close_row_editor
 group dirty 0
 field dirty dirty_docs
 
+# what: admission: the membership with each member's ceiling, the
+#   configurator's person and the service check (ADR-0008 D6, D7; #3720).
+# evidence: 0: `admission` is pub(crate), built once in the DocumentState
+#   literal of app/bootstrap/new.rs and changed only inside
+#   app/core/ports/admission/.
+# principle: who may act is core state (ADR-0006 "Admission and confine
+#   (N12)": admission lives in the core).
+group admission 0
+field admission admission
+
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.

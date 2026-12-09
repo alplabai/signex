@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::Translatable;
 
 use super::reply::outcome_verdict;
@@ -24,11 +25,13 @@ use crate::keymap::AppCommandId;
 
 /// What the reply to a waiting request needs: the request's id and caller,
 /// the session token it was let in with, and its `if_revision`, checked
-/// again when its work lands, as is the mode its connection `peer` meets.
+/// again when its work lands, as are the mode its connection `peer` meets
+/// and admission's subject step for its `subject` (ADR-0008 D9).
 pub(crate) struct WaitingReply {
     pub(super) id: Option<String>,
     pub(super) pid: Option<u32>,
     pub(super) peer: super::AgentPeer,
+    pub(super) subject: Subject,
     pub(super) reply: AgentReply,
     pub(super) token: Option<String>,
     pub(super) if_revision: Option<u64>,
@@ -302,9 +305,11 @@ impl Signex {
     }
 
     /// The person allowed the request parked on `ticket` (#2274): it meets
-    /// the gate again (connections on, the same token, its document open, a
-    /// mode that does not refuse it (#3684), its `if_revision`), then runs as
-    /// `origin` as it would have at once, one undo step and journaled. An
+    /// the gate again, in this order (connections on, the same token, its
+    /// document open, admission's subject step for the subject stamped when
+    /// it arrived (ADR-0008 D9), a mode that does not refuse it (#3684), then
+    /// its `if_revision`), then runs as `origin` and that subject as it would
+    /// have at once, one undo step and journaled. An
     /// edit that now waits for its reads moves its reply to that ticket.
     /// `project` is the named document's project, whose journal a
     /// turned-away line goes to (`None`: every open project's).
@@ -333,8 +338,13 @@ impl Signex {
             return Task::none();
         }
         let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+        // The subject the socket stamped when the request arrived.
+        let subject = match self.agent.waiting.get(&ticket) {
+            Some(waiting) => waiting.subject.clone(),
+            None => self.agent_subject(),
+        };
         let (outcome, task) = self.with_origin(origin, |app| {
-            app.run_command_request(surface, CommandRequest::new(command, args))
+            app.run_command_request(surface, subject, CommandRequest::new(command, args))
         });
         if let RequestOutcome::Waiting { ticket: next } = outcome {
             if let Some(waiting) = self.agent.waiting.remove(&ticket) {
@@ -451,8 +461,9 @@ impl Signex {
     /// a new request meets (agent connections on and listening, the session
     /// token unchanged, the document one of an open project's), checked again
     /// when its work lands or the person allowed it, and for `owed` work that
-    /// has not started, a mode that does not refuse it (#3684). `None` for a
-    /// headless run's edit, which has no socket.
+    /// has not started, admission's subject step for the subject the request
+    /// was stamped with (ADR-0008 D9), then a mode that does not refuse it
+    /// (#3684). `None` for a headless run's edit, which has no socket.
     fn agent_gate_closed(
         &mut self,
         ticket: u64,
@@ -469,12 +480,14 @@ impl Signex {
         if waiting.token.is_none() || waiting.token != current {
             return Some("the session token is missing or wrong".to_string());
         }
-        let peer = waiting.peer.clone();
+        let (peer, subject) = (waiting.peer.clone(), waiting.subject.clone());
         if let Err(why) = self.check_agent_document(command, args) {
             return Some(why);
         }
         match owed {
-            OwedWork::NotStarted => self.owed_mode_refusal(&peer, command, args),
+            OwedWork::NotStarted => self
+                .owed_subject_refusal(command, &subject)
+                .or_else(|| self.owed_mode_refusal(&peer, command, args)),
             OwedWork::Done => None,
         }
     }

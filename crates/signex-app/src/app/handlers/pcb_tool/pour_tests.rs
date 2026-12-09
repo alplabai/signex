@@ -348,7 +348,9 @@ fn repour_all_reports_its_group_and_undo_takes_the_repour_back() {
     let document = format!("document={}", path.display());
     let args = CommandArgs::parse_operands(&command, &[&document]).expect("operands parse");
     let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
-    let (outcome, _task) = app.run_command_request(agent, CommandRequest::new(command, args));
+    let subject = app.agent_subject();
+    let (outcome, _task) =
+        app.run_command_request(agent, subject, CommandRequest::new(command, args));
 
     assert!(
         matches!(

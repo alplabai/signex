@@ -204,15 +204,20 @@ fn the_preference_page_names_the_setting_by_its_own_label_and_help() {
 #[test]
 fn the_command_runs_from_a_window_through_the_request_path() {
     let (mut app, seen) = app_with_example();
+    // The window surface and the person it stamps are the app's own; a test
+    // drives them through their test constructors.
+    let window = || RequestSurface::window_for_tests(None);
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
-    let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
+    let person = app.window_subject_for_tests();
+    let (outcome, _task) = app.run_command_request(window(), person, request);
     assert_eq!(outcome, RequestOutcome::ran());
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 
     // An id in the example's namespace that it did not add is no command.
     let missing = AppCommandId::new("ext.example.missing").expect("an extension command id");
     let request = CommandRequest::new(missing, CommandArgs::none());
-    let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
+    let person = app.window_subject_for_tests();
+    let (outcome, _task) = app.run_command_request(window(), person, request);
     assert!(
         matches!(
             outcome,
@@ -347,7 +352,8 @@ fn headless() {
     driver.settle(&mut app, task).expect("the run settled");
 
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
-    let (outcome, task) = app.run_command_request(RequestSurface::Headless, request);
+    let subject = app.agent_subject();
+    let (outcome, task) = app.run_command_request(RequestSurface::Headless, subject, request);
     assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);

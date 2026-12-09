@@ -219,9 +219,12 @@ impl Session {
         // No command is answered through a dialog: drop what an earlier one left.
         dialogs.replace_all([]);
         let request = CommandRequest::new(approved.command.clone(), args);
-        let (outcome, task) = self
-            .app
-            .run_command_request(RequestSurface::Headless, request);
+        // A headless run is an agent acting for the app's one person
+        // (ADR-0008 D3).
+        let subject = self.app.agent_subject();
+        let (outcome, task) =
+            self.app
+                .run_command_request(RequestSurface::Headless, subject, request);
         let settled = self.driver.settle(&mut self.app, task);
         let notice = self.app.document_view.error_notice.take();
         if let Err(error) = settled {

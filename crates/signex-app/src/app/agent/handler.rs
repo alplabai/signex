@@ -528,6 +528,9 @@ impl Signex {
                 id,
                 pid: call.pid,
                 peer,
+                // The socket's stamp; its owed work meets admission again
+                // under it (ADR-0008 D3, D9).
+                subject: self.agent_subject(),
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,
@@ -747,7 +750,8 @@ impl Signex {
             self.agent.reached_handler = true;
         }
         let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
-        match self.run_command_request(surface, request) {
+        let subject = self.agent_subject();
+        match self.run_command_request(surface, subject, request) {
             (RequestOutcome::Waiting { ticket }, task) => {
                 self.agent.deferred = Some(super::deferred::DeferredRequest {
                     ticket,
