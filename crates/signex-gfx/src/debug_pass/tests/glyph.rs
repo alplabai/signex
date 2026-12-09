@@ -431,6 +431,21 @@ fn a_frame_with_no_text_gives_the_msaa_textures_back() {
     });
 }
 
+#[test]
+fn a_widget_with_no_pixels_gives_the_msaa_textures_back() {
+    on_gpu(async {
+        let mut rig = Rig::new().await;
+        for (width, holds) in [(PX as f32, true), (0.0, false), (PX as f32, true)] {
+            let mut frame = view(true);
+            frame.bounds.width = width;
+            rig.frame(&frame, 1, |stage| {
+                push_rect(stage, 1, &text([0.0, 0.0], WHITE), [0.5, 0.5]);
+            });
+            assert_eq!(rig.pipeline.holds_msaa_textures(), holds, "{width}");
+        }
+    });
+}
+
 /// wgpu panics on a validation error, so these only have to return.
 #[test]
 fn a_widget_with_no_pixels_draws_nothing() {

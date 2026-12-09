@@ -411,8 +411,12 @@ impl shader::Program<Message> for SchematicDragShaderProgram<'_> {
     ) -> Self::Primitive {
         let cam = self.0.camera();
         let offset = [cam.offset.x, cam.offset.y];
+        let primitive = |scene, generation| {
+            let primitive = ScenePrimitive::new(scene, Some(generation), offset, cam.scale);
+            self.0.with_antialiasing(primitive)
+        };
         if self.0.live_drag().is_none() {
-            return ScenePrimitive::new(empty_scene(), Some(idle_generation()), offset, cam.scale);
+            return primitive(empty_scene(), idle_generation());
         }
         let transform = self.0.screen_transform();
         let local = crate::schematic_runtime::frame_local_bounds(bounds);
@@ -425,6 +429,6 @@ impl shader::Program<Message> for SchematicDragShaderProgram<'_> {
             }) => (scene, generation),
             _ => (empty_scene(), idle_generation()),
         };
-        ScenePrimitive::new(scene, Some(generation), offset, cam.scale)
+        primitive(scene, generation)
     }
 }

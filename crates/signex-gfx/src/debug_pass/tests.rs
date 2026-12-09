@@ -1,4 +1,5 @@
 //! Tests for GPU smoke passes.
+mod fills;
 mod glyph;
 
 use super::composite::run_grid_overlay_text_composite_smoke_pass_with;

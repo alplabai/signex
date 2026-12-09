@@ -69,13 +69,43 @@ rotated texts are the same ones, the revision stays, and the GPU copy is made
 again only when a text's tolerance bucket changes (every quarter octave). If a
 text came into or left the scene, all are staged again.
 
-**Antialiasing.** iced gives a shader no multisampling. With the antialiasing
-preference on, the glyphs are drawn into a 4x texture of their own and
+**Antialiasing.** With the antialiasing preference on (see "Antialiasing"), the glyphs are drawn into a 4x texture of their own and
 composited; off, straight into the frame.
 
 **Off switch.** `feature_flags::SCHEMATIC_GPU_GLYPHS_ENABLED = false` leaves the
 glyph shader out, and the static text layer draws every rotated text, as before
 #3590.
+
+## Antialiasing
+
+The CPU canvas is 4x multisampled when the antialiasing preference is on. iced
+gives a shader none, so with the preference on the content and drag shaders
+each draw into a 4x layer (`signex_gfx::pipeline::msaa_layer`), which is
+resolved and put on the frame (#199). With it off they draw straight into
+iced's pass. The board's GPU Render never asks for the layer.
+
+- **Why not a soft edge in the polygon shader.** A fill is bare triangles and
+  an outline overlapping rectangles. A feather needs to know the outer edges,
+  breaks on a shape thinner than two feathers and counts a translucent edge
+  twice. With samples all of that is right, and as on the CPU.
+- **Lines, circles and arcs** have a soft edge of their own, always, whatever
+  the preference. Several samples would soften it again, so their shaders
+  (`MULTISAMPLED`) then take or leave a pixel as a whole, by its centre.
+- **Thin rectilinear outlines** (under 4 px, a symbol's body) would blur over
+  two pixels. The polygon shader puts them on whole pixels, as the CPU canvas
+  does (`RENDERING_RULES.md`, "Stroke law", item 4).
+- **Atlas text** is drawn on the frame, above the layer, single-sample as iced
+  draws its own. It is the last bucket of a content scene.
+- **GPU state.** With the preference on, a primitive carries its canvas's
+  pipeline key: two windows of different sizes sharing one state would make
+  new textures every frame. A key of 0, the shared state, means no
+  antialiasing. iced drops a keyed state some time after its canvas is gone.
+- **Memory.** 20 bytes a pixel per layer, about 160 MB for a 4K canvas. Content
+  has one; the glyph shader one while there is rotated text; the drag shader
+  one during a drag. A layer with nothing to draw holds none.
+
+The layers follow a changed preference at once; iced's own, the CPU canvas and
+overlay among them, after a restart.
 
 ## The move-drag
 
@@ -103,6 +133,7 @@ otherwise keep the old frame.
 renderer (never the software renderer, vello_cpu, which cannot run shader
 primitives) and pins coverage, CPU parity, z-order, HiDPI and padding;
 `gpu_mount_tests/glyphs.rs` the rotated text, against the mount without the
-glyph shader.
+glyph shader; `gpu_mount_tests/fills.rs` the antialiasing, against the CPU
+canvas.
 `gpu_mount_drag_tests.rs` drives the overlay's `update` and reads the programs'
 primitives with no GPU.

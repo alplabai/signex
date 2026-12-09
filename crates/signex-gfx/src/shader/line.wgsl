@@ -39,6 +39,36 @@ struct VertexOut {
     @location(5) @interpolate(flat) style: u32,
 };
 
+// Whether the target has several samples per pixel (`pipeline::shader_options`).
+// The edge is soft by itself, so such a target must not soften it again: the
+// quad is then a pixel larger on each side, and a pixel is in or out as a whole,
+// by its centre, as on a single-sample target.
+override MULTISAMPLED: bool = false;
+
+// Whether a pixel centre `depth` inside an edge is in. As in rasterization, a
+// left or top edge has the centres on it. `inward` points in from the edge.
+fn centre_is_in(depth: f32, inward: vec2<f32>) -> bool {
+    let tie = camera.mm_per_px / 256.0;
+    let is_level = abs(inward.x) < 0.000001;
+    let has_ties = (is_level && inward.y > 0.0) || (!is_level && inward.x > 0.0);
+    return depth > select(tie, -tie, has_ties);
+}
+
+fn centre_is_in_quad(input: VertexOut) -> bool {
+    let ba = input.p1 - input.p0;
+    let len = max(length(ba), 0.000001);
+    let dir = ba / len;
+    let normal = vec2<f32>(-dir.y, dir.x);
+    let rel = input.world_pos - input.p0;
+    let along = dot(rel, dir);
+    let across = dot(rel, normal);
+    let hw = input.half_width;
+    return centre_is_in(along + hw, dir)
+        && centre_is_in(len + hw - along, -dir)
+        && centre_is_in(across + hw, normal)
+        && centre_is_in(hw - across, -normal);
+}
+
 // Low `style` bit selects the dash pattern — mirrors `LineSegment::STYLE_DASHED`
 // (`crates/signex-gfx/src/primitive/line.rs`).
 const STYLE_DASHED: u32 = 1u;
@@ -69,12 +99,16 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: LineInstance) -> VertexOut {
     // is expressed in. `0.0` leaves the width untouched.
     let min_width = camera.min_stroke_px * camera.mm_per_px;
     let hw = max(inst.width, min_width) * 0.5;
-    let ext = dir * hw;
+    var reach = hw;
+    if (MULTISAMPLED) {
+        reach += camera.mm_per_px;
+    }
+    let ext = dir * reach;
 
-    let c0 = inst.p0 - ext + normal * hw;
-    let c1 = inst.p0 - ext - normal * hw;
-    let c2 = inst.p1 + ext + normal * hw;
-    let c3 = inst.p1 + ext - normal * hw;
+    let c0 = inst.p0 - ext + normal * reach;
+    let c1 = inst.p0 - ext - normal * reach;
+    let c2 = inst.p1 + ext + normal * reach;
+    let c3 = inst.p1 + ext - normal * reach;
 
     var world = c2;
     switch (vi) {
@@ -156,6 +190,10 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
         if (pos_in_period > dash_mm) {
             alpha = 0.0;
         }
+    }
+
+    if (MULTISAMPLED && !centre_is_in_quad(input)) {
+        alpha = 0.0;
     }
 
     return vec4<f32>(input.color.rgb, input.color.a * alpha);

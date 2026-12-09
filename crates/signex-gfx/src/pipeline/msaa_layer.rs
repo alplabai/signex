@@ -144,6 +144,7 @@ impl MsaaLayer {
         self.bounds = bounds;
         self.area = PixelArea::covering(&bounds, target_px);
         if self.area.is_empty() {
+            self.release();
             return;
         }
         let [x, y] = self.area.origin.map(|v| v as f32);
@@ -174,6 +175,18 @@ impl MsaaLayer {
         target: &wgpu::TextureView,
         clip: [u32; 4],
         draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
+    ) {
+        self.render_below(encoder, target, clip, draw, |_| {});
+    }
+
+    /// [`Self::render`], then `above` on the target itself, single-sample.
+    pub fn render_below(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clip: [u32; 4],
+        draw: impl FnOnce(&mut wgpu::RenderPass<'_>),
+        above: impl FnOnce(&mut wgpu::RenderPass<'_>),
     ) {
         let texture = target.texture();
         let whole = PixelArea {
@@ -245,6 +258,10 @@ impl MsaaLayer {
         pass.set_pipeline(&self.composite);
         pass.set_bind_group(0, &targets.bind_group, &[]);
         pass.draw(0..3, 0..1);
+
+        let bounds = self.bounds;
+        pass.set_viewport(bounds.x, bounds.y, bounds.width, bounds.height, 0.0, 1.0);
+        above(&mut pass);
     }
 
     fn create_targets(&self, device: &wgpu::Device, size: [u32; 2]) -> Targets {

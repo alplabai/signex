@@ -743,8 +743,8 @@ pub struct CanvasViewPrefs<'a> {
     /// (`UiState::device_px_per_logical_px`): the stroke floor and the
     /// hairline snap work on that grid (#1887).
     pub device_px_per_logical_px: f32,
-    /// The antialiasing preference, for the glyph meshes of a GPU-mounted
-    /// sheet (#3590); iced's own layers take it at startup.
+    /// The antialiasing preference, for the shaders of a GPU-mounted sheet
+    /// (#3590, #199); iced's own layers take it at startup.
     pub antialiasing: bool,
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.

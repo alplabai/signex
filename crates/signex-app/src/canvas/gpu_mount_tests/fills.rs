@@ -166,6 +166,40 @@ fn only_the_preference_smooths_the_edges_of_a_fill() {
     }
 }
 
+/// Without antialiasing both shaders are on the GPU state they always were;
+/// with it, on state of their own canvas.
+#[test]
+fn only_the_preference_moves_the_shaders_off_the_shared_gpu_state() {
+    use iced::widget::shader::{Primitive as _, Program as _};
+    let keys = |shot: Shot, slot: &CanvasSlot| {
+        shot.with_prefs(|prefs| {
+            let bounds = Rectangle::new(
+                iced::Point::ORIGIN,
+                iced::Size::new(WIDTH as f32, HEIGHT as f32),
+            );
+            let cursor = iced::mouse::Cursor::Unavailable;
+            let content = gpu_mount::SchematicShaderProgram::new(slot, prefs);
+            let drag = gpu_drag::SchematicDragShaderProgram::new(slot, prefs);
+            [
+                content.draw(&(), cursor, bounds).pipeline_key(),
+                drag.draw(&(), cursor, bounds).pipeline_key(),
+            ]
+        })
+    };
+    let (one, other) = (slot_with(&filled_sheet()), blank());
+    assert_eq!(keys(OFF, &one), [0, 0]);
+    let [content, drag] = keys(ON, &one);
+    assert!(content != 0 && drag != 0);
+    assert_eq!(keys(ON, &one), [content, drag], "the same every frame");
+    assert_ne!(keys(ON, &other)[0], content);
+    assert_ne!(keys(ON, &other)[1], drag);
+
+    let board = SceneShaderProgram::<PcbSurface>::new(Arc::default(), None, [0.0; 2], SCALE);
+    let bounds = Rectangle::with_size(iced::Size::new(10.0, 10.0));
+    let primitive = board.draw(&(), iced::mouse::Cursor::Unavailable, bounds);
+    assert_eq!(primitive.pipeline_key(), 0, "the board");
+}
+
 /// The joins of an outline differ between the two, so no approved per-pixel
 /// limit fits the whole frame: the criterion's numbers are printed, and what is
 /// asserted is that the preference brings the GPU to the antialiased canvas.

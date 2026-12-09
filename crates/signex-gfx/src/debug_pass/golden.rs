@@ -3,9 +3,11 @@
 //! [`GOLDEN_SIZE_PX`] square target; text shapes with only the faces the
 //! caller supplies, never system fonts.
 
+use super::fills::filled_shapes;
 use super::glyph::{letter_outline, letters_frame, stage_rotated_letters};
 use super::*;
 use crate::pipeline::glyph::GlyphPipeline;
+use crate::pipeline::msaa_layer::{MSAA_SAMPLES, MsaaLayer};
 
 /// Edge length of the square golden target. `128 * 4` bytes is a multiple of
 /// `wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`, so readback rows need no padding.
@@ -22,6 +24,10 @@ pub enum GoldenScene {
     Glyph,
     /// The same, antialiased.
     GlyphMsaa,
+    /// Filled shapes, single-sample.
+    Fills,
+    /// The same, antialiased.
+    FillsMsaa,
 }
 
 /// One readback: tightly packed RGBA8 rows plus the adapter that drew them.
@@ -80,7 +86,13 @@ pub async fn render_golden_scene(
     let mut line = LinePipeline::new(&device, format, layout);
     let mut circle = CirclePipeline::new(&device, format, layout);
     let mut arc = ArcPipeline::new(&device, format, layout);
-    let mut polygon = PolygonPipeline::new(&device, format, layout);
+    let polygon_samples = if scene == GoldenScene::FillsMsaa {
+        MSAA_SAMPLES
+    } else {
+        1
+    };
+    let mut polygon = PolygonPipeline::with_samples(&device, format, layout, polygon_samples);
+    let mut msaa = MsaaLayer::new(&device, format);
     let grid = GridPipeline::new(&device, format, layout);
     let mut text = GlyphonTextPipeline::new(&device, &queue, format);
     let mut glyphs = GlyphPipeline::<char>::new(&device, format);
@@ -117,6 +129,11 @@ pub async fn render_golden_scene(
             .map_err(|err| format!("failed to prepare text: {err}"))?;
         }
         GoldenScene::Grid => {}
+        GoldenScene::Fills | GoldenScene::FillsMsaa => {
+            polygon.upload(&device, &queue, &filled_shapes());
+            let whole = letters_frame(size, scale, true);
+            msaa.prepare(&device, &queue, whole.bounds, whole.target_px);
+        }
         GoldenScene::Glyph | GoldenScene::GlyphMsaa => {
             let font = fonts.first().ok_or("the glyph scenes need a font")?;
             let outline = letter_outline(font)?;
@@ -170,7 +187,8 @@ pub async fn render_golden_scene(
                 circle.draw(&mut pass, bind_group);
             }
             GoldenScene::Arc => arc.draw(&mut pass, bind_group),
-            GoldenScene::Polygon => polygon.draw(&mut pass, bind_group),
+            GoldenScene::Polygon | GoldenScene::Fills => polygon.draw(&mut pass, bind_group),
+            GoldenScene::FillsMsaa => drawn = false,
             GoldenScene::Grid => grid.draw(&mut pass, bind_group),
             GoldenScene::Text => text
                 .draw(&mut pass)
@@ -178,8 +196,13 @@ pub async fn render_golden_scene(
             GoldenScene::Glyph | GoldenScene::GlyphMsaa => drawn = glyphs.draw(&mut pass),
         }
     }
-    if !drawn {
-        glyphs.render(&mut encoder, &view, [0, 0, size, size]);
+    let clip = [0, 0, size, size];
+    if !drawn && scene == GoldenScene::FillsMsaa {
+        msaa.render(&mut encoder, &view, clip, |pass| {
+            polygon.draw(pass, camera_gpu.bind_group());
+        });
+    } else if !drawn {
+        glyphs.render(&mut encoder, &view, clip);
     }
 
     let bytes_per_row = size * 4;

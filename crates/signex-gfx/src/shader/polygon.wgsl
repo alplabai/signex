@@ -33,12 +33,45 @@ struct PolygonVertex {
     // edges that meet at this corner. Zero for fill vertices.
     @location(4) miter: vec2<f32>,
     @location(5) edge_len: f32,
+    // 1.0 on the stroke of a ring with only horizontal and vertical edges.
+    @location(6) rectilinear: f32,
 };
+
+// Whether the target has several samples per pixel (`pipeline::shader_options`).
+override MULTISAMPLED: bool = false;
+
+// A stroke this wide or wider, in pixels, is not snapped.
+const SNAP_BELOW_PX: f32 = 4.0;
+// So that what is on a pixel boundary goes the same way here as on the CPU,
+// whatever the matrix does to its last bits.
+const SNAP_BIAS_PX: f32 = 0.0078125;
 
 struct VertexOut {
     @builtin(position) clip_pos: vec4<f32>,
     @location(0) color: vec4<f32>,
 };
+
+// How far, in half-widths, a corner is from the ring's vertex; see `vs_main`.
+fn corner_offset(input: PolygonVertex, half: f32) -> vec2<f32> {
+    let w = clamp(2.0 - input.edge_len / max(half, 1e-9), 0.0, 1.0);
+    return mix(input.extrude, input.miter, w);
+}
+
+// A stroke corner on whole pixels: `snap_outline` of the CPU canvas
+// (`scene_line_snap.rs`). Without it several samples would blur a thin
+// outline, which the CPU canvas keeps sharp. `width_px` is not rounded yet.
+fn snapped_corner(input: PolygonVertex, width_px: f32) -> vec4<f32> {
+    let width = max(floor(width_px + 0.5), 1.0);
+    let is_even = width - 2.0 * floor(width * 0.5) < 0.5;
+    let clip = camera.view_proj * vec4<f32>(input.position, 0.0, 1.0);
+    let exact = (clip.xy * vec2<f32>(0.5, -0.5) + 0.5) * camera.viewport + SNAP_BIAS_PX;
+    var px = floor(exact) + 0.5;
+    if (is_even) {
+        px = floor(exact + 0.5);
+    }
+    px += corner_offset(input, 0.5 * width * camera.mm_per_px) * 0.5 * width;
+    return vec4<f32>((px / camera.viewport - 0.5) * vec2<f32>(2.0, -2.0), clip.zw);
+}
 
 @vertex
 fn vs_main(input: PolygonVertex) -> VertexOut {
@@ -62,9 +95,16 @@ fn vs_main(input: PolygonVertex) -> VertexOut {
     // gap and no overlap, so a translucent stroke blends once there. For
     // `0 < w < 1` the corner moves part way: a smaller outer notch remains and
     // the inside still overlaps, no worse than a plain rectangle.
-    let w = clamp(2.0 - input.edge_len / max(half, 1e-9), 0.0, 1.0);
-    let world = input.position + mix(input.extrude, input.miter, w) * half;
+    let world = input.position + corner_offset(input, half) * half;
     out.clip_pos = camera.view_proj * vec4<f32>(world, 0.0, 1.0);
+    if (MULTISAMPLED) {
+        let width_px = 2.0 * half / camera.mm_per_px;
+        // A ring under a pixel across could snap to nothing.
+        let is_wide_enough = input.edge_len >= camera.mm_per_px;
+        if (input.rectilinear > 0.5 && is_wide_enough && width_px < SNAP_BELOW_PX) {
+            out.clip_pos = snapped_corner(input, width_px);
+        }
+    }
     out.color = input.color;
     return out;
 }

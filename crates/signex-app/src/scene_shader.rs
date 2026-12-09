@@ -35,6 +35,8 @@ use signex_gfx::camera::{CameraGpu, CameraUniform};
 use signex_gfx::pipeline::arc::ArcPipeline;
 use signex_gfx::pipeline::circle::CirclePipeline;
 use signex_gfx::pipeline::line::LinePipeline;
+use signex_gfx::pipeline::mesh::PixelRect;
+use signex_gfx::pipeline::msaa_layer::{MSAA_SAMPLES, MsaaLayer};
 use signex_gfx::pipeline::ordered::{KindPipelines, OrderedPipeline};
 use signex_gfx::pipeline::polygon::PolygonPipeline;
 use signex_gfx::pipeline::text::GlyphonTextPipeline;
@@ -244,26 +246,126 @@ pub struct ScenePipeline {
     /// immutably, and iced requires a `Pipeline` to be `Send + Sync`.
     text_upload_warned: AtomicBool,
     text_draw_warned: AtomicBool,
+    /// Where an antialiased scene is drawn; `None` draws into iced's pass.
+    /// See `docs/architecture/schematic-gpu-mount.md`, "Antialiasing".
+    msaa: Option<MsaaLayer>,
 }
 
-impl shader::Pipeline for ScenePipeline {
-    fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+impl ScenePipeline {
+    fn build(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        antialias: bool,
+    ) -> Self {
+        let samples = if antialias { MSAA_SAMPLES } else { 1 };
         // The camera bind-group layout is shared by every instanced pipeline.
         let camera = CameraGpu::new(device, CameraUniform::ortho([1.0, 1.0], [0.0, 0.0], 1.0));
         let layout = camera.bind_group_layout();
         Self {
-            line: LinePipeline::new(device, format, layout),
-            circle: CirclePipeline::new(device, format, layout),
-            arc: ArcPipeline::new(device, format, layout),
-            polygon: PolygonPipeline::new(device, format, layout),
+            line: LinePipeline::with_samples(device, format, layout, samples),
+            circle: CirclePipeline::with_samples(device, format, layout, samples),
+            arc: ArcPipeline::with_samples(device, format, layout, samples),
+            polygon: PolygonPipeline::with_samples(device, format, layout, samples),
             ordered: OrderedPipeline::new(device),
             ordered_front: OrderedPipeline::new(device),
+            // Drawn on iced's target either way.
             text: GlyphonTextPipeline::new(device, queue, format),
             camera,
             tracker: UploadTracker::default(),
             text_upload_warned: AtomicBool::new(false),
             text_draw_warned: AtomicBool::new(false),
+            msaa: antialias.then(|| MsaaLayer::new(device, format)),
         }
+    }
+
+    /// Everything but the texts.
+    fn draw_geometry<S: SceneSurface>(&self, render_pass: &mut wgpu::RenderPass<'_>) {
+        for &bucket in GPU_SCENE_DRAW_ORDER {
+            if bucket != SceneBucket::Texts {
+                self.draw_bucket::<S>(render_pass, bucket);
+            }
+        }
+        self.draw_overlays(render_pass);
+    }
+
+    fn draw_bucket<S: SceneSurface>(
+        &self,
+        render_pass: &mut wgpu::RenderPass<'_>,
+        bucket: SceneBucket,
+    ) {
+        let camera = self.camera.bind_group();
+        let kinds = KindPipelines {
+            line: &self.line,
+            circle: &self.circle,
+            arc: &self.arc,
+            polygon: &self.polygon,
+        };
+        match bucket {
+            SceneBucket::Polygons => self.polygon.draw(render_pass, camera),
+            SceneBucket::Drawings => self.ordered.draw_runs(render_pass, camera, &kinds),
+            SceneBucket::DrawingsFront => self.ordered_front.draw_runs(render_pass, camera, &kinds),
+            SceneBucket::Lines => self.line.draw(render_pass, camera),
+            SceneBucket::Arcs => self.arc.draw(render_pass, camera),
+            SceneBucket::Circles => self.circle.draw(render_pass, camera),
+            SceneBucket::TopPolygons => self.polygon.draw_top(render_pass, camera),
+            SceneBucket::Texts => {
+                // Same rationale as the `upload` in `prepare`: a failed
+                // text draw loses text for one frame, not the render pass.
+                if let Err(error) = self.text.draw(render_pass) {
+                    log_text_error_once(&self.text_draw_warned, S::LABEL, "draw", error);
+                }
+            }
+            // Not composited here — overlays get their own pass
+            // (always after every base bucket). The ERC buckets are
+            // schematic-only AND currently unpopulated by any production
+            // path: `SchematicRenderer::build_scene` fills them only under
+            // `DirtyFlags::OVERLAY`, and the one production caller that
+            // passes that flag (`schematic_runtime::overlay::draw_erc_markers`)
+            // routes its markers through `OverlayInputs` instead. Schematic
+            // ERC marks and PCB DRC marks are both overlay geometry, so the
+            // overlay pass already carries them.
+            //
+            // Handled for exhaustiveness so adding a Scene bucket forces a
+            // decision here. Note this does NOT fire when a new *surface*
+            // is mounted — that path needs its own review.
+            SceneBucket::OverlayLines
+            | SceneBucket::OverlayCircles
+            | SceneBucket::OverlayPolygons
+            | SceneBucket::ErcMarkerLines
+            | SceneBucket::ErcMarkerCircles
+            | SceneBucket::ErcMarkerPolygons => {}
+        }
+    }
+
+    /// Overlay pass: strictly after every base bucket, so overlay
+    /// content (active-layer zone highlight, selection highlight, DRC
+    /// markers, ratsnest) always renders on top — matching the CPU
+    /// `pcb_canvas::tessellate` overlay pass, which draws
+    /// OverlayLines/OverlayCircles/OverlayPolygons last. Order within the
+    /// pass mirrors the CPU's (lines, then circles, then polygon fills +
+    /// strokes on top).
+    fn draw_overlays(&self, render_pass: &mut wgpu::RenderPass<'_>) {
+        let camera = self.camera.bind_group();
+        self.line.draw_overlay(render_pass, camera);
+        self.circle.draw_overlay(render_pass, camera);
+        self.polygon.draw_overlay(render_pass, camera);
+    }
+}
+
+impl shader::Pipeline for ScenePipeline {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+        Self::build(device, queue, format, false)
+    }
+
+    /// Only an antialiased primitive has a key ([`ScenePrimitive::antialiased`]).
+    fn new_keyed(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        key: u64,
+    ) -> Self {
+        Self::build(device, queue, format, key != 0)
     }
 
     fn trim(&mut self) {
@@ -305,6 +407,8 @@ pub struct ScenePrimitive<S: SceneSurface> {
     pub scale_px_per_mm: f32,
     /// The view's turn on screen (#2316); the board view's only.
     pub rotation: ViewRotation,
+    /// 0 without antialiasing: see [`Self::antialiased`].
+    antialias_key: u64,
     surface: PhantomData<S>,
 }
 
@@ -324,13 +428,27 @@ impl<S: SceneSurface> ScenePrimitive<S> {
             offset_px,
             scale_px_per_mm,
             rotation: ViewRotation::IDENTITY,
+            antialias_key: 0,
             surface: PhantomData,
         }
+    }
+
+    /// Draw it antialiased (4x), on GPU state of its own: `key` is non-zero and
+    /// belongs to one mount, whose size the textures have.
+    #[must_use]
+    pub fn antialiased(mut self, key: u64) -> Self {
+        debug_assert_ne!(key, 0, "0 is the state of what is not antialiased");
+        self.antialias_key = key;
+        self
     }
 }
 
 impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
     type Pipeline = ScenePipeline;
+
+    fn pipeline_key(&self) -> u64 {
+        self.antialias_key
+    }
 
     fn prepare(
         &self,
@@ -410,6 +528,20 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         // rotate (`TextItem::is_axis_aligned`). The PCB scene carries no text; the
         // schematic's rotated items get their CPU pass from the overlay canvas
         // in `crate::canvas::gpu_mount`.
+        if let Some(msaa) = &mut pipeline.msaa {
+            if has_geometry(&self.scene) {
+                let bounds_px = PixelRect {
+                    x: bounds.x * dpi,
+                    y: bounds.y * dpi,
+                    width: vp_px[0],
+                    height: vp_px[1],
+                };
+                let target_px = [viewport.physical_width(), viewport.physical_height()];
+                msaa.prepare(device, queue, bounds_px, target_px);
+            } else {
+                msaa.release();
+            }
+        }
         let text_size = text_policy_device::<S>(dpi);
         let ScenePipeline {
             line,
@@ -454,7 +586,14 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
     }
 
     fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
-        let camera = pipeline.camera.bind_group();
+        if pipeline.msaa.is_some() {
+            if has_geometry(&self.scene) {
+                // It needs passes of its own: iced calls `render`.
+                return false;
+            }
+            pipeline.draw_bucket::<S>(render_pass, SceneBucket::Texts);
+            return true;
+        }
         // Composite in the shared `GPU_SCENE_DRAW_ORDER` (drawings at the very
         // back, then fills, then strokes, then pads, then text on top). The order lives in one const so it can be diffed
         // against the CPU replays: both `pcb_canvas::tessellate` and the
@@ -462,74 +601,54 @@ impl<S: SceneSurface> shader::Primitive for ScenePrimitive<S> {
         // #653), pinned by the `scene::order` parity tests. GPU parity stays
         // unconfirmed on hardware.
         for &bucket in GPU_SCENE_DRAW_ORDER {
-            match bucket {
-                SceneBucket::Polygons => pipeline.polygon.draw(render_pass, camera),
-                SceneBucket::Drawings => pipeline.ordered.draw_runs(
-                    render_pass,
-                    camera,
-                    &KindPipelines {
-                        line: &pipeline.line,
-                        circle: &pipeline.circle,
-                        arc: &pipeline.arc,
-                        polygon: &pipeline.polygon,
-                    },
-                ),
-                SceneBucket::DrawingsFront => pipeline.ordered_front.draw_runs(
-                    render_pass,
-                    camera,
-                    &KindPipelines {
-                        line: &pipeline.line,
-                        circle: &pipeline.circle,
-                        arc: &pipeline.arc,
-                        polygon: &pipeline.polygon,
-                    },
-                ),
-                SceneBucket::Lines => pipeline.line.draw(render_pass, camera),
-                SceneBucket::Arcs => pipeline.arc.draw(render_pass, camera),
-                SceneBucket::Circles => pipeline.circle.draw(render_pass, camera),
-                SceneBucket::TopPolygons => pipeline.polygon.draw_top(render_pass, camera),
-                SceneBucket::Texts => {
-                    // Same rationale as the `upload` in `prepare`: a failed
-                    // text draw loses text for one frame, not the render pass.
-                    if let Err(error) = pipeline.text.draw(render_pass) {
-                        log_text_error_once(&pipeline.text_draw_warned, S::LABEL, "draw", error);
-                    }
-                }
-                // Not composited here — overlays get their own pass below
-                // (always after every base bucket). The ERC buckets are
-                // schematic-only AND currently unpopulated by any production
-                // path: `SchematicRenderer::build_scene` fills them only under
-                // `DirtyFlags::OVERLAY`, and the one production caller that
-                // passes that flag (`schematic_runtime::overlay::draw_erc_markers`)
-                // routes its markers through `OverlayInputs` instead. Schematic
-                // ERC marks and PCB DRC marks are both overlay geometry, so the
-                // overlay pass below already carries them.
-                //
-                // Handled for exhaustiveness so adding a Scene bucket forces a
-                // decision here. Note this does NOT fire when a new *surface*
-                // is mounted — that path needs its own review.
-                SceneBucket::OverlayLines
-                | SceneBucket::OverlayCircles
-                | SceneBucket::OverlayPolygons
-                | SceneBucket::ErcMarkerLines
-                | SceneBucket::ErcMarkerCircles
-                | SceneBucket::ErcMarkerPolygons => {}
-            }
+            pipeline.draw_bucket::<S>(render_pass, bucket);
         }
-
-        // Overlay pass: strictly after every base bucket above, so overlay
-        // content (active-layer zone highlight, selection highlight, DRC
-        // markers, ratsnest) always renders on top — matching the CPU
-        // `pcb_canvas::tessellate` overlay pass, which draws
-        // OverlayLines/OverlayCircles/OverlayPolygons last. Order within the
-        // pass mirrors the CPU's (lines, then circles, then polygon fills +
-        // strokes on top).
-        pipeline.line.draw_overlay(render_pass, camera);
-        pipeline.circle.draw_overlay(render_pass, camera);
-        pipeline.polygon.draw_overlay(render_pass, camera);
-
+        pipeline.draw_overlays(render_pass);
         true
     }
+
+    /// An antialiased scene. The texts go on iced's own target, as without
+    /// antialiasing: their quads are cut from an atlas, which several samples
+    /// would read past. That puts an overlay below the texts, but a schematic
+    /// content scene has none (`build_schematic_scene`).
+    fn render(
+        &self,
+        pipeline: &Self::Pipeline,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        clip_bounds: &Rectangle<u32>,
+    ) {
+        let Some(msaa) = &pipeline.msaa else {
+            return;
+        };
+        let clip = [
+            clip_bounds.x,
+            clip_bounds.y,
+            clip_bounds.width,
+            clip_bounds.height,
+        ];
+        msaa.render_below(
+            encoder,
+            target,
+            clip,
+            |pass| pipeline.draw_geometry::<S>(pass),
+            |pass| pipeline.draw_bucket::<S>(pass, SceneBucket::Texts),
+        );
+    }
+}
+
+/// Whether `scene` draws anything but texts.
+fn has_geometry(scene: &Scene) -> bool {
+    !(scene.drawings.is_empty()
+        && scene.polygons.is_empty()
+        && scene.lines.is_empty()
+        && scene.arcs.is_empty()
+        && scene.circles.is_empty()
+        && scene.top_polygons.is_empty()
+        && scene.drawings_front.is_empty()
+        && scene.overlay_lines.is_empty()
+        && scene.overlay_circles.is_empty()
+        && scene.overlay_polygons.is_empty())
 }
 
 /// The `shader::Program` mounted when a view routes its `Scene` through the
@@ -594,6 +713,7 @@ impl<S: SceneSurface> shader::Program<Message> for SceneShaderProgram<S> {
             offset_px: self.offset_px,
             scale_px_per_mm: self.scale_px_per_mm,
             rotation: self.rotation,
+            antialias_key: 0,
             surface: PhantomData,
         }
     }
