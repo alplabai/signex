@@ -154,6 +154,12 @@ impl Default for GlyphMount {
 }
 
 impl GlyphMount {
+    /// Names the GPU state of this mount, process-wide; never 0. For every
+    /// primitive type it mounts: iced keeps the state of two types apart.
+    pub(crate) fn pipeline_key(&self) -> u64 {
+        self.pipeline_key
+    }
+
     /// Whether a font was loaded since the last call, for the canvas layer:
     /// what it retains may hold other texts than it now has to draw.
     pub(crate) fn take_font_change(&mut self) -> bool {
@@ -331,6 +337,10 @@ pub(crate) struct SchematicGlyphPipeline(GlyphPipeline<GlyphKey>);
 impl shader::Pipeline for SchematicGlyphPipeline {
     fn new(device: &wgpu::Device, _queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
         Self(GlyphPipeline::new(device, format))
+    }
+
+    fn trim(&mut self) {
+        self.0.end_frame();
     }
 }
 

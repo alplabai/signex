@@ -205,7 +205,9 @@ surface floor (`scene_shader::SchematicSurface`) and the Symbol Editor.
    `UiState::device_px_per_logical_px`) reaches its canvas through
    `CanvasViewPrefs` and `ScreenTransform`, and a window moved to another
    display re-renders with that display's factor. The GPU path floors at one
-   device pixel too. Only a surface with no window uses
+   device pixel too. It snaps only rectilinear outlines, and only when it is
+   antialiased (`docs/architecture/schematic-gpu-mount.md`, "Antialiasing").
+   Only a surface with no window uses
    `UNSCALED_DEVICE_PX_PER_LOGICAL_PX` (one device pixel per logical pixel).
 6. **Output** (PDF, SVG, print) uses mm widths only, with no pixel floor and
    no snap. Output resolves each stored width through the rule of item 1.

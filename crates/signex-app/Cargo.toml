@@ -146,6 +146,9 @@ signex-batch = { path = "../signex-batch" }
 signex-io-fs.workspace = true
 wiremock = "0.6"
 signex-i18n = { workspace = true, features = ["test-support"] }
+# Counts and refuses the textures of the antialiased layers
+# (`canvas::gpu_mount_tests::fills::shared_target`, #199).
+signex-gfx = { workspace = true, features = ["test-support"] }
 # The base-rule boards (#2474) for the check_drc and Run DRC tests.
 signex-drc-dsl = { workspace = true, features = ["test-support"] }
 signex-library = { workspace = true, features = ["test-identity", "test-support"] }

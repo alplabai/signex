@@ -875,6 +875,7 @@ pub async fn run_text_smoke_pass() -> Result<u32, String> {
 }
 
 mod composite;
+mod fills;
 mod glyph;
 mod golden;
 #[cfg(test)]

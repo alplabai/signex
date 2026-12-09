@@ -23,6 +23,16 @@ struct Camera {
 @group(0) @binding(0)
 var<uniform> camera: Camera;
 
+// Whether the target has several samples per pixel: see `line.wgsl`.
+override MULTISAMPLED: bool = false;
+
+// Whether a pixel centre `rel` from the middle of a square of this half side
+// is in it: its left and top edges are, the others are not.
+fn centre_is_in_square(rel: vec2<f32>, half_side: f32) -> bool {
+    let tie = camera.mm_per_px / 256.0;
+    return all(rel > vec2<f32>(-half_side - tie)) && all(rel < vec2<f32>(half_side - tie));
+}
+
 struct ArcInstance {
     @location(0) center: vec2<f32>,
     @location(1) radius: f32,
@@ -92,7 +102,10 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: ArcInstance) -> VertexOut {
     let width = max(inst.width, camera.min_stroke_px * camera.mm_per_px);
     // Quad sized from the floored width, or a widened arc gets clipped by an
     // extent computed for the original.
-    let half_extent = inst.radius + width * 0.5;
+    var half_extent = inst.radius + width * 0.5;
+    if (MULTISAMPLED) {
+        half_extent += camera.mm_per_px;
+    }
     let c0 = inst.center + vec2<f32>(-half_extent, -half_extent);
     let c1 = inst.center + vec2<f32>(-half_extent, half_extent);
     let c2 = inst.center + vec2<f32>(half_extent, -half_extent);
@@ -144,6 +157,10 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
         input.half_width,
     );
 
-    let alpha = 1.0 - smoothstep(-edge_soft, edge_soft, d);
+    var alpha = 1.0 - smoothstep(-edge_soft, edge_soft, d);
+    let half_side = input.radius + input.half_width;
+    if (MULTISAMPLED && !centre_is_in_square(input.world_pos - input.center, half_side)) {
+        alpha = 0.0;
+    }
     return vec4<f32>(input.color.rgb, input.color.a * alpha);
 }
