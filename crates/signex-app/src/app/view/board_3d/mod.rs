@@ -288,7 +288,7 @@ impl Signex {
             shader(program)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                .boxed()
         } else {
             let look = Look::of(&self.document_view.panel_ctx.tokens);
             overlays::needs_graphics_card(&self.ui_state.i18n, &look)
