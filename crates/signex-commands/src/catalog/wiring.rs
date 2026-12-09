@@ -233,6 +233,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::NONE,
         operands: operands::ROUTE_OPTIONS,
+        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
