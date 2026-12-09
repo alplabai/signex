@@ -239,7 +239,7 @@
 
 - title: "Community Release"
   description: "PCB output (Gerber X2, Excellon, ODB++, pick-and-place, STEP). Full schematic + PCB editor."
-  state: open
+  state: closed
   aliases: ["v2.2.0 — Community Release"]
 
 - title: "Assembly & 3D Export"
