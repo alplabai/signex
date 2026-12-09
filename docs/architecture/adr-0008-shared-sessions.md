@@ -1,6 +1,6 @@
 # ADR-0008 — Shared sessions: one authoritative core per project session, a subject on every request
 
-- **Status:** Proposed. It records maintainer decisions of 2026-12-08 (Hakan), marked *decided 2026-12-08*. Items marked *this record's choice* are not maintainer decisions; review settles them. Revised on 2026-12-08 after review on #3694.
+- **Status:** Proposed. It records maintainer decisions of 2026-12-08 and 2026-12-09 (Hakan), marked *decided 2026-12-08* or *decided 2026-12-09*. Items marked *this record's choice* are not maintainer decisions; review settles them. Where the maintainer left a choice to this record, it takes the option that fails closed and says so. Revised on 2026-12-08 and 2026-12-09 after the first and second reviews on #3694.
   - Acceptance needs Caner's ack on the reversal of the earlier collaboration design (see "What this reverses"). That design is kept in a hosting service's private record.
   - SS-0a (types only, no behaviour change) may land before acceptance. SS-0b and every later slice wait for acceptance.
 - **Scope:** how one application core instance (ADR-0006) serves several people and their agents in one open project session. It covers:
@@ -14,16 +14,18 @@
   - [ADR-0007](adr-0007-cloud-boundary.md): D1, D2, D3, D4, D6, D7.
   - [ADR-0003](adr-0003-deferred-work-and-consistent-history.md): D1, D2, D3, D4, D5.
 - **Amends:**
-  - ADR-0003 D3, by pointer.
-  - ADR-0006 l.273, l.374, l.377, l.378, l.380, l.483, l.525, l.526, l.528, l.537–550 (N11), l.602, l.686, H2 (l.693–697), l.728, l.770 and l.913.
+  - ADR-0003 D2 and D3, by pointer.
+  - ADR-0006 l.273, l.374, l.377, l.378, l.380, l.483, l.525, l.526, l.528, l.537–550 (N11), l.596–602, l.686, H2 (l.693–697), l.728, l.770 and l.913.
   - ADR-0007 D4, D6.4, D6.6 and D7.
   - `docs/DECISIONS.md` l.1934 and l.1936, for sessions with more than one member.
   - See "Changes to other records".
-- **Relates to:** #2253 (`Origin`), #2274 (permission modes), #3065 (`network-read`), #3076 (document lease hook), #3194 (settle), #3250 (user config off the channel), #3301, #3320, #3411 (row edit locks), #3577 (draft before an agent's edit), #3607 (mode per connection), #1923 (confine), #2977 (cells), #2429 (caller-minted ids), #2326 (epic)
+- **Relates to:** #2253 (`Origin`), #2274 (permission modes), #3065 (`network-read`), #3076 (document lease hook), #3194 (settle), #3250 (user config off the channel), #3301, #3320, #3411 (row edit locks), #3577 (draft before an agent's edit), #3607 (mode per connection), #1715 (`signex-vcs`), #1923 (confine), #2977 (cells), #2429 (caller-minted ids), #2326 (epic)
 - **Tracking:** named by the PR that lands this record.
 - **Code change:** none. This record only.
 
 Trunk references are to `17906647b` (2026-12-08). ADR-0003, ADR-0006 and ADR-0007 line numbers are those of that commit.
+
+Slice names: `SS-0a` to `SS-9` are this record's slices. A slice named "ADR-0006 slice 6", "ADR-0006 5a" (also 5c, 5e) or "ADR-0006 S-A" (also S-L, S-N) is ADR-0006's.
 
 ## Context
 
@@ -59,7 +61,7 @@ Admission has not landed:
 
 ## What this reverses
 
-The earlier collaboration design was op-based: engine commands as ops, merged per field, with advisory leases, local undo and offline work. Each of its invariants, as this record treats it:
+The earlier collaboration design was op-based: engine commands as ops, merged per field, with advisory leases, local undo and offline work. Each of its invariants, and each earlier decision in this repository's records that this record reverses, as this record treats it:
 
 | Earlier invariant | Here | Why |
 |---|---|---|
@@ -70,6 +72,13 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 | Undo is local, never shared | **Changed** | Undo is per document in the shared instance, limited to the requester's own top step (D12). Selective undo comes later (ADR-0007 D6.6). |
 | Presence, cursors and comments | **Kept** outside the core | They belong to the shell. The core carries none of them. |
 | Engine commands as ops in a server-ordered log, replayed by every client (ADR-0007 D6.1–D6.3 prepared for it) | **Deferred**, not rejected | The session's instance is the server that orders and validates commands; client replicas are a later relaxation. Their preconditions are not met yet: caller-minted ids (#2429 part 2 is open), per-object deltas in `CoreOutput` (D6.3), and a revision source per instance (D16). |
+| Concurrent edits merged per field | **Dropped** in v1 | No two members edit one document at the same time: one lease holder per document (D11, D20). Concurrent editing within one document is the later relaxation, with its own ADR (D20). |
+| Advisory region leases for routing, zones, push-and-shove and zone fill (ADR-0007 D4, l.67) | **Changed** | Leases are mandatory, per document and pessimistic in a session with more than one member, and the core enforces them (D11). Region, net and layer leases come back with the relaxation (D11, D20). |
+| One owner per core instance; "an instance that serves several people needs its own ADR" (ADR-0006 l.380) | **Replaced** | One instance per session serves every member (D1). The per-person ports route by acting user (D4). |
+| The acting user waits for ADR-0006 5c (ADR-0006 l.526, decided 2026-12-07) | **Reversed** one day after it was decided | The acting user is in `EffectScope` from SS-0a (D4). Effects added between SS-0a and ADR-0006 5c would otherwise ship without it (alternative (j)). |
+| Multi-user editing, presence and authorisation are out of scope for the core's records (ADR-0007 D7, l.110; ADR-0006 l.686) | **Reversed** | This record decides the core's part: the subject, admission, leases and per-member undo. Policy stays with the shell's policy source and enforcement is the core's (D6). Presence stays with the shell. |
+| Agent modes and session allowances are per client process (`docs/DECISIONS.md:1934`) | **Changed** | Per connection (D3, SS-1, #3607). On the desktop every window still answers an Ask. |
+| Network read is granted by the request's own `grants` field (`app/agent/allow.rs:159-171`) | **Changed** | Network read is a person's grant in `Grants` (D8, SS-2, #3065). A request's claim only narrows. |
 
 ## Decisions
 
@@ -108,8 +117,9 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   | `RuleProfile` | A profile reaches checks only once applied to the project's rules by a session-wide command. |
   | `DistributorPreferences` | Per user. Prices and stock read through a member's credentials are that member's results, not session state. |
   | `Grants`, `Snippet`, `Template`, `ChecklistTemplate` | Per user |
+  | The undo depth (`undo_depth` in `prefs.json`, 1–1000; `crates/signex-app/src/undo_depth.rs:15`, `crates/signex-history/src/history.rs:12, 18`) | Session-scoped, set by a session-wide command. It decides which members' steps the cap evicts (D12). |
 
-  SS-2 adds a golden list that classifies every kind and every `CoreSettings` field.
+  SS-2 adds a golden list that classifies every kind, every `CoreSettings` field and every `prefs.json` value the front end hands the core as a setting (the core never reads `prefs.json` itself, ADR-0006 l.412).
 
 ### D3. A subject on every request
 
@@ -144,7 +154,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - On such a shell, the acting user is the service's opaque internal id, never an identity provider's subject or an email.
 - **Routing.**
   - Driven adapters route `PersonalStore`, credentials, credential-derived caches and the git identity by acting user.
-  - `RecoveryStore` routes by session.
+  - `RecoveryStore` routes by a *recovery key that survives a restart* (*this record's choice, the fail-closed option*): the project's root `StoreKey` plus the document's `StoreKey`, computed by the core as ADR-0006 requires of every recovery key (l.567, l.573). It never contains a session, instance or connection id, so a restarted instance of the same project finds the copies the old one wrote (D21).
 
 ### D5. `Confine { read, write }`
 
@@ -172,6 +182,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 - **Later changes are full snapshots.**
   - Every policy input carries the whole membership and every member's ceiling, numbered by a *policy epoch*. The newest snapshot wins.
   - A snapshot whose policy epoch is not above the current one is refused, and the refusal is sent back to the policy source as an output to the handle's holder.
+  - **A restart cannot reset the order** (*this record's choice, the fail-closed option*). A snapshot names the lease fence of the instance it is for (D11). The core refuses a snapshot whose fence is not its own, and within one fence the policy epoch must rise. A restarted instance holds a higher fence (D21), so a snapshot sent to the old instance is never the first one it accepts, even if it arrives first. The desktop's fence is constant and it receives no snapshots.
   - **Why snapshots rather than per-member epochs:** a reordered or lost input can never leave stale rights in place, because the next snapshot restates everyone. Per-member epochs would still need one ordering for the member set itself (D19). Sessions are small, so snapshots are cheap.
 - **Two counters, two names.** The *policy epoch* (here) and the *lease fence* (D11). There is no other "epoch".
 - **There is no `Authorizer` port.**
@@ -201,19 +212,23 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   | a recorded answer from a `Person` of the same acting user, for this ticket and this request | not a member, or no project read |
   | a session allowance of the same acting user and connection | an unclassified row |
   | | a person-only or self-escalation row from a subject that is not a person |
-  | | a footprint document outside the writable prefixes, or leased by another holder |
+  | | a footprint document outside the writable prefixes, or leased by another holder (`footprint-leased`) |
+  | | a document whose lease ended before its settle completed (`settle-owed`, D11) |
+  | | an agent whose acting user has no live `Person` connection and no goal grant that covers the request (`no-goal-grant`, `outside-goal-grant`, D8) |
+  | | a write to a shared document by an agent whose acting user has no live `Person` connection (`unattended-shared-write`, D8) |
   | | a session-wide command without the session-wide flag |
   | | a client claim stricter than the mode |
   | | an agent running cells in a session with more than one member |
   | | an effect that exceeds its row's capability (`effect-exceeds-capability`) |
 
 - **`Service` rows.**
-  - `Service` may: apply a policy snapshot; write and remove recovery copies (autosave and eviction); renew, expire and release leases; and read for the external-change poll.
+  - `Service` may: apply a policy snapshot; write and remove recovery copies (autosave and eviction); renew, expire and release leases; settle owed work and drafts when a lease ends (D11); and read for the external-change poll.
+  - The settle row (*decided 2026-12-09*) allows exactly one thing: settling the owed work and drafts of a document whose lease ends, as the holder's own steps (ADR-0003 D2, l.54). It starts no new edit; a settle completes or cancels owed work "with the same semantics as when the result arrives" (ADR-0003 l.54).
   - It never writes a document, saves, exports, commits or runs an editing command.
   - The golden table lists these rows explicitly.
 - **Consent.**
   - An answer is recorded only from a `Person`-stamped `answer` call. A request carries only its ticket.
-  - The core looks the ticket up and checks it against a hash of the request (command id, arguments and the named document's revision). A ticket is used once.
+  - The core looks the ticket up and checks it against a hash of the request: the command id, the arguments, and the revision of every document in the command's footprint (D10), so a whole-project command hashes every document's revision (*this record's choice, the fail-closed option*). A ticket is used once.
   - The request is then admitted again under the current ceiling. The recorded answer counts only if the answering acting user is the request's acting user.
   - A session allowance is recorded the same way. It is kept per acting user, connection and permission class until the connection closes, and it turns Ask into Allow, never past the ceiling.
 - **Classification fails closed.**
@@ -244,6 +259,14 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   | Full auto | `full-auto` | Allow | Allow | Allow |
 
 - **Where an Ask goes.** An Ask goes to every `Person` connection of the agent's acting user, and only those connections can answer it (D7). On the desktop every window of the person answers, as today (`docs/DECISIONS.md:1934`).
+- **An unattended agent works under a goal grant, on its own branch** (*decided 2026-12-09*). This applies on a shell that serves several people, to an agent whose acting user has no live `Person` connection. On the desktop and the CLI the configurator's one person (the default id) counts as connected, so nothing changes there (D17).
+  1. **Goal grant.** Before leaving, the user writes a grant that names a goal, a scope (documents or a `StoreKey` prefix), an expiry and a mode. It is kept in the user's `Grants`, so only a `Person` call of that user writes it; an agent cannot issue, widen or extend one (no self-escalation, below). The agent keeps its user's rights and cannot exceed the grant: effective rights are min(ceiling, grant scope, grant mode, the rest of the chain). Expiry is checked against the time argument of each call, as the core reads no clock (S3).
+  2. **Own branch.** The agent writes only to its own project branch, never to a shared document of the session, and takes no lease on a shared document. So a lease's settle (D11) never involves it, and it blocks no member.
+  3. **Asks are parked.** An Ask is neither refused nor timed out after 60 s; it waits for the user's next `Person` connection. The step that asked stops; the agent's other work inside the grant continues.
+  4. **Integration on return.** The branch enters the session's shared state only when the user is back and approves it: a merge the person runs and reviews (D1), reaching the live core as an external change (D21), through normal admission and leases.
+  5. **No grant.** Without a live `Person` connection and without a grant that covers the request, the agent edits nothing (`no-goal-grant`, `outside-goal-grant`).
+  - **The run ends** when the grant expires or the user's membership or the grant is revoked. Its owed work and drafts on the branch are then settled as in D11, and owed work denied on re-admission rolls back as in D9.
+  - **Open dependency.** An agent branch needs pieces trunk does not have: `crates/` has no `signex-vcs` crate at `17906647b` (#1715); `VersionHistory`, `VersionRecorder` and `VersionRemote` arrive in ADR-0006 5c or later (ADR-0006 l.485–487); and no port names a branch to create, write on or merge. Where the agent's branch is written (an instance of its own, per D1, or a branch target inside the session's instance) is decided with those ports, not here. Until they land, an agent without a live `Person` connection edits nothing (rule 5).
 - **No self-escalation, even in `full-auto`.** An agent cannot:
   - change its own mode;
   - answer its own Ask;
@@ -259,6 +282,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 *Decided 2026-12-08 (Hakan).*
 
 - **Owed work is fully re-admitted** under its issuing subject and that subject's current ceiling, for every origin.
+- **Owed work denied on re-admission is rolled back** (*decided 2026-12-09*). The document returns to its last finished state, exactly as a rejected solve is taken back (ADR-0003 D3, l.90: `revert_to`, `redo_before`, `dirty_before`; D2, l.54). The holder is told with a Messages line and the rule id, as a lost result is reported (ADR-0003 D5, l.110). An unsolved state is never left for a later save to write (ADR-0003 D3, l.78).
 - **Revocation takes effect at the next admission point.**
 - **Writes in flight complete** through temp and rename (ADR-0006 l.571).
 - **Effects already returned.**
@@ -272,7 +296,8 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 *Decided 2026-12-08 (Hakan).*
 
 - **Classes.** Each catalog row declares one: the named document; the named document plus its linked board; or the whole project. A row with no declared footprint counts as the whole project.
-- **Admission** requires write access on every document in the footprint, and no other holder's lease on any of them.
+- **Admission** requires write access on every document in the footprint, and no other holder's lease on any of them (`footprint-leased`).
+- **Multi-document leases last for the command** (*decided 2026-12-09*). A command whose footprint spans more than one document (the linked-board class or the whole project, such as Annotate or an ECO) takes the leases of the footprint documents its requester does not already hold only for the command's own duration. When the command ends they are released, each with the settle of D11. The command is refused if any of those documents is held by someone else. The first-edit acquire of D11 applies only to a footprint of one document.
 - **The check after `execute`.**
   - It compares the changed documents with the admitted ones.
   - Until the SS-4 census marks every row's class verified, it only reports, with a diagnostic and a journal line.
@@ -284,15 +309,31 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 
 - **Project lease.** On a shell that serves several people, `ProjectLease` (ADR-0006 l.484) holds the project for one instance.
   - It returns a *lease fence*, a number that only grows. A `Service` wake-up renews the lease (ADR-0006 l.397).
-  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes. The adapter refuses a stale fence, as the library row lock refuses a write without the current lock id (`x-signex-lock`; `crates/signex-library/src/adapters/database/edit_lock.rs:1-13, 29-35`).
+  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes.
+  - **The store checks the fence, not the writer** (*this record's choice, the fail-closed option*). A stale instance's own adapter cannot know it is stale. The library row lock works because the server checks the `x-signex-lock` header and refuses everyone else (`crates/signex-library/src/adapters/database/edit_lock.rs:3-5`). So each write names its fence, and what verifies it is:
+
+    | Write | Verified by | Cannot be fenced |
+    |---|---|---|
+    | `DocumentStore` write | the store's server, comparing the write's fence with the project lease it holds, or the store's own conditional write | a local file system: a rename compares nothing |
+    | `VersionRecorder` commit | the server that holds the repository, by the same check | a commit into a local `.git` folder |
+    | `VersionRemote` push | the remote, through a lease on the remote ref that records the fence and refuses a lower one | a plain git remote with no ref lease |
+    | `JournalSink` append | the store's server | a local journal file |
+    | `ArtifactSink` write | the store's server | a local output folder |
+
+    On a shell that serves several people, the configurator refuses to install an adapter of the last column. On the desktop the fence is constant and nothing checks it; the registry lock (D1) keeps today's behaviour.
   - **On a lost lease,** the core goes read-only, notifies every member, and writes each dirty document as a set-aside recovery copy keyed by the fence that wrote it. Set-aside copies are never evicted while they differ (ADR-0006 l.573), and they never overwrite another fence's copies, so they need no fence check. The next session offers them, and restoring one is session-wide (D13).
 - **Document leases are mandatory in a session with more than one member.** Only the holder edits a document.
   - The holder is an acting user: a person and that person's agents.
-  - There are acquire and release commands. *This record's choice:* the first admitted edit of an unleased document also acquires it.
+  - There are acquire and release commands. *This record's choice:* the first admitted edit of an unleased document also acquires it. A command over several documents holds their leases only while it runs (D10).
   - A lease has a time-to-live, renewed by the holder's activity and the core's wake-up.
   - A lease is released by the release command, when the holder's last `Person` connection closes, on revocation, when its time-to-live runs out, or by a take-over command that needs the session-wide flag.
-  - Release and take-over are boundary commands: they first settle the document's owed work and drafts as the holder's own steps (ADR-0003 D2).
-- **Saving a document is a write.** A save of a document leased by another acting user is denied. Save All saves the documents the requester holds and the unleased dirty ones, and names each document it skipped with its holder. Autosave writes recovery copies, not documents.
+  - **Every way a lease ends is a settle boundary** (*decided 2026-12-09*): release, take-over, expiry, the holder's last `Person` connection closing, and revocation. Before the lease ends, the document's owed work and drafts are settled as the holder's own steps. This adds a boundary to ADR-0003 D2's list (l.56–60).
+    - Release and take-over settle first, as part of the command.
+    - Expiry, the last connection closing and revocation are settled by the `Service` settle row (D7). Under revocation the settle re-admits the owed work, and a denial rolls it back (D9).
+    - **If a settle cannot complete,** the document is not leased again until it is settled (`settle-owed`). The next completed settle frees it.
+    - **The session owner may roll a stuck document back** (*decided 2026-12-09*). The session owner is a `Person` of a member whose ceiling carries the session-wide flag. With their approval, a `Person`-only, session-wide command, the document returns to its last finished state by the same mechanism as a denied re-admission (D9), the original holder is told, and the document can be leased again. An agent cannot issue or answer it (D8, no self-escalation).
+    - Each path has its own exit-check test: release, take-over, expiry and disconnect in SS-7, revocation in SS-6.
+- **Saving a document is a write.** A save of a document leased by another acting user is denied. Save All saves the documents the requester holds and the unleased dirty ones, and names each document it skipped with its holder. A document holding another acting user's unsaved steps follows D13. Autosave writes recovery copies, not documents.
 - **Region, net and layer leases are not in v1.** With one holder per board, routing, zone and push-and-shove leases (ADR-0007 D4) are not needed. They come back with the relaxation in D20. SS-7 wires `check_lease` (`engine.rs:235-243`) to the document lease, so the holder check runs before every execute, undo and redo of a board.
 - **The extension lease hook** (#3076) gets the subject in SS-7.
 - **The desktop.**
@@ -312,7 +353,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - **Another member's step on top,** whether that member left, was revoked or handed the lease over: undo past it is refused, naming them. Steps recorded on top of it stay undoable by their owner. Under mandatory leases this happens only after a hand-over.
   - **A group over several documents** undoes only when it is the top step on every stack it spans, and all of those steps are the requester's.
   - **Redo:** any new step clears the document's redo stack, as today. Under mandatory leases this follows only a hand-over.
-  - **The cap of 100 steps per document** (`crates/signex-history/src/history.rs:12`; ADR-0003 l.82) evicts the oldest steps, whoever recorded them. The holder could not undo another member's older steps anyway.
+  - **The depth cap** evicts the oldest steps, whoever recorded them. The holder could not undo another member's older steps anyway. The cap is the `undo_depth` preference (1–1000, `crates/signex-app/src/undo_depth.rs:15`; `MAX_UNDO_DEPTH`, `crates/signex-history/src/history.rs:18`), and `DEFAULT_UNDO_DEPTH` = 100 (`history.rs:12`; ADR-0003 l.82) only when it is unset. In a session with more than one member it is session-scoped (D2), so one member's preference cannot evict another's steps sooner.
 - **Selective undo** gets its own ADR (ADR-0007 D6.6).
 - **The desktop** does not change.
 
@@ -326,8 +367,11 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - Discarding or reverting a document is a write that needs its lease.
   - It also needs the session-wide flag when the document holds unsaved steps of another acting user.
   - History restore of the project is session-wide.
+- **Saving another member's unsaved steps** (*this record's choice, the fail-closed option*). After a hand-over, or when a lease ended with the document still dirty, a document can hold unsaved steps of another acting user.
+  - Saving or committing such a document needs the session-wide flag, as discarding it does. Save All already needs the flag; it saves such documents and lists them.
+  - The commit is authored by the acting user who runs the save or commit (D15). Provenance names the acting user of each step it carries.
 - **No dialog gates a core command** (ADR-0006 l.390).
-- **The time budget.** `execute` has a time budget, and long work is a compute effect (ADR-0006 l.411). The core reads no clock (S3, l.717), so the shell measures. SS-8 names the reference projects and the budget value. A CI bench fails any row over budget, and a test proves the bench fails on a row made slow on purpose.
+- **The time budget.** `execute` has a time budget, and long work is a compute effect (ADR-0006 l.411). The core reads no clock (S3, l.717), so the shell measures. *This record's choice:* the budget is 100 ms per `execute` at the 95th percentile on each reference project, the response limit within which a user perceives a reaction as immediate (Card, Moran and Newell 1983; Nielsen 1993). A row over budget moves its long part into a compute effect. SS-8 names the reference projects. A CI bench fails any row over budget, and a test proves the bench fails on a row made slow on purpose.
 
 ### D14. Running code
 
@@ -352,7 +396,8 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - The author is the acting user's own identity, resolved in the `VersionRecorder` adapter.
   - For the default id, the order is today's: environment, repo config, global config (`git_identity.rs:13-15`).
   - For any other acting user, neither the process environment nor any git config is read. The repo config is excluded too, because every member of the project shares it. A missing identity fails with "identity not configured".
-  - An agent is never the author. The committer is the author (ADR-0007 D4). There are no co-author lines in v1.
+  - An agent is never the author: a commit from agent changes uses the user's git identity, never a bot's (ADR-0007 D4, l.63). ADR-0007 D4 says nothing about the committer; *this record's choice* is that the committer is the author. There are no co-author lines in v1.
+  - The author is the acting user who runs the save or commit, also when it carries another acting user's steps after a hand-over (D13).
 - **No account id in project files.** Journal, revert and commit attribution written into project files use the git identity, as today. On the desktop the opaque acting-user id is not written into shared files.
 
 ### D16. Process-wide state
@@ -378,7 +423,8 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   | `STATE` | `crates/signex-app/src/config_root.rs:123` | the config folder |
   | `NEXT_REVISION` | `crates/signex-engine/src/lib.rs:385` | the revision source |
   | `TMP_COUNTER` | `crates/signex-types/src/atomic_io.rs:68` | temp file names |
-  | `thread_local!` switches | `crates/signex-engine/src/transform/rubber_band/counters.rs:10, 58, 103` | guard checks; to classify. `exec/guarded.rs:64-65` and `rubber_band/env/grid.rs:163-164` are `cfg(test)` and outside the ratchet. |
+
+  Test-only, outside the ratchet: the `thread_local!`s of `crates/signex-engine/src/transform/rubber_band/counters.rs:10, 58, 103`, because the module is declared `#[cfg(test)] mod counters;` (`rubber_band/mod.rs:81-82`) and its re-export is `#[cfg(test)]` too (`rubber_band/guard.rs:34-35`), so a production use would not compile (checked at `17906647b`); also `exec/guarded.rs:64-65` and `rubber_band/env/grid.rs:163-164`.
 
 - **The S2 ratchet widens** (ADR-0006 l.770) to the `signex-app` modules that a shell serving several people links. No S2 ratchet script exists on trunk yet.
 
@@ -410,10 +456,14 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 
 ### D19. The multi-member gate
 
-*Decided 2026-12-08 (Hakan).*
+*Decided 2026-12-08 (Hakan); the opening condition decided 2026-12-09.*
 
 - **From SS-0b, the core refuses a membership with more than one member** (`multi-member-not-ready`), at construction or as a snapshot. The refusal is reported back (D6).
-- **The gate opens** when SS-2 (per-user identity), SS-4 (footprint), SS-5 (undo v1), SS-7 (leases), SS-8 (session-wide) and SS-9 (cells) have all landed. The PR that lands the last of them removes the refusal and its test.
+- **The gate opens** when all three hold:
+  - every slice from SS-0b to SS-9 has landed, including SS-1 (no shared ambient origin), SS-3 (no process-wide member state) and SS-6 (revocation reactions);
+  - the SS-4 census is green, so the footprint check rolls back instead of only reporting (D10);
+  - the members' front-end ADR (open question 3) is accepted.
+- The PR that meets the last of them removes the refusal and its test.
 - **The desktop** has one member and is unaffected.
 
 ### D20. Rules that assume one actor hold per document
@@ -424,7 +474,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - **ADR-0003 D3:** a drag batch's anchor and a rejected solve's restore (l.89-90) touch only the holder's steps.
   - **ADR-0006 classification step 2 (l.728, #3194):** the unfinished change settled is the holder's, in that document.
   - **`docs/DECISIONS.md:1936` (#3577):** the draft landed before an agent's `apply_edits` is the holder's, because an agent edits only documents its acting user holds.
-- **Release and take-over settle first** (D11).
+- **Every way a lease ends settles first** (D11), so the next holder never edits on top of another holder's owed work.
 - **The later relaxation** is concurrent editing of one document, with drafts and owed work per subject and preconditions per object for conflicting edits. It gets its own ADR.
 
 ### D21. Restarts and outside changes
@@ -434,7 +484,8 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 - **A restarted instance** starts with no ceiling (`no-ceiling`) until the policy source sends a full snapshot.
   - Document leases do not survive a restart.
   - The project lease is taken anew with a higher fence, so the old instance's writes are refused.
-  - Set-aside and autosave copies are offered, and restoring is session-wide.
+  - The first snapshot it accepts must carry that new fence (D6).
+  - Set-aside and autosave copies are found by their restart-stable recovery key (D4) and offered, and restoring is session-wide.
 - **A push or other external change** reaches a live core only as an external change (ADR-0006 l.572).
   - The core never writes over it silently.
   - Reloading the changed document is a write by its lease holder, or a session-wide command if it has no holder.
@@ -464,24 +515,25 @@ They land one PR at a time. Each slice can be reverted by reverting its PR. The 
 
 | # | What ships | Exit check | Gate |
 |---|---|---|---|
-| SS-0a | Types only: `EffectScope { origin, confine }` with the acting user; `OriginClass`; the `Confine { read, write }` shape; `Origin` without `Default`. No behaviour change. | `Origin` has no `Default`. `Confine` refuses `write` outside `read` at construction. The desktop and the CLI build the same roots as today. Every existing test passes unchanged. | may land before acceptance; before 5a |
-| SS-0b | Admission semantics: subject input; ceiling and membership types; `unrestricted()` with `{default id}` and its guard; `no-ceiling`; the `Service` handle; `Person` bound to transports; rule ids; journaling (D7); the explicit capability column, then the `Read` arm removed; `effect-exceeds-capability`; footprint defaulting to the whole project; the session-wide id list; consent through `answer`; owed work re-admitted, red test first; the multi-member gate; the ambient-read ratchet | (1) Owed agent work issued under `auto-edit` is denied after a drop to `plan` (red on the base). (2) A core with no ceiling denies with `no-ceiling`. (3) `unrestricted()` from an unlisted file fails the guard. (4) No transport test produces `Person` from an agent credential or from content, or `Service` without the handle. (5) A replayed or edited consent ticket is denied. (6) Every catalog row has an explicit capability. A write effect from a `Read` row is refused. (7) A two-member membership is refused. (8) The golden table, including the `Service` rows, and the monotonicity test pass. (9) The existing `agent::tests::permission` and `signex-commands` permission tests pass unchanged. | after acceptance; before 5a's first effect reachable by an agent |
-| SS-1 | The subject threaded through; modes and allowances per connection; Ask and diagnostics routing | The ambient-read ratchet is at 0. #3607 is closed. An Ask reaches the acting user's `Person` connections. "Undone: Agent: …" still reaches the person's Messages. | before slice 6 |
-| SS-2 | Per-user routing; kind locality and the conformance test; the session-scoped list (D2); network read as a person's grant; git identity (D15); the hosted configurator refuses the default id | A two-user test on `signex-io-memory` shows B cannot see A's personal kinds. A mirrored machine kind fails conformance. A non-default user with no identity fails with "identity not configured". `a_network_command_needs_the_network_read_grant` reads the person's grant. | per port: 5c, 5e, S-L |
-| SS-3 | The census and the S2 ratchet over D16's scope | Every census line is "goes" or "stays, no member data", with a reason, and the baseline of "goes" lines is empty. For each static that goes, a test runs two cores in one process with different acting users and asserts that neither core's output contains a value the other wrote. | after SS-2; fonts with N4 |
-| SS-4 | Footprint classes, the census, then enforcement | Every row has a class in the golden file. The check reports while the census is open and rolls back once it is green. A failed rollback restores the snapshot taken before the command. | per area, with slice 6 |
-| SS-5 | Provenance; undo v1 | The D12 cases each have a test, including a group over two documents and a hand-over. `revert` of a person's own step is denied. The desktop undo tests pass unchanged. | after SS-1 |
-| SS-7 | Project lease and fence over every listed write; set-aside copies on loss; document leases (commands, time-to-live, release on disconnect, take-over); `check_lease` wired; the lease hook gets the subject | A write, commit, push, journal append or artifact with a stale fence is refused. A lost lease leaves a set-aside copy of every dirty document. A non-holder's edit and save are denied. Save All names what it skipped. Two desktop windows still open one project. `API_VERSION` is bumped. | after SS-1 |
-| SS-6 | Policy snapshots with a policy epoch; refusals sent back; the reactions | A stale snapshot is refused and reported. A cut removes parked asks, owed work, agent sessions, leases and fan-out. A chained commit after a revocation is denied. The same inputs give the same decisions. | after SS-1 and SS-7 |
-| SS-8 | Session-wide rules; data-loss confirmations; discard and restore; the budget | The five commands are denied without the flag. An agent's data-loss confirmation passed as an argument is denied. The bench names its reference projects and its budget, and fails on a row made slow on purpose. | after slice 6 |
-| SS-9 | Running code in sessions with more than one member | Trust is keyed by acting user, project and hash. An agent's `run-cells` is denied in a session with two members. Extension work without an acting user writes only its own `ext.<name>` kinds. | after S-L and S-N |
+| SS-0a | Types only: `EffectScope { origin, confine }` with the acting user; `OriginClass`; the `Confine { read, write }` shape; `Origin` without `Default`. No behaviour change. | `Origin` has no `Default`. `Confine` refuses `write` outside `read` at construction. The desktop and the CLI build the same roots as today. Every existing test passes unchanged. | may land before acceptance; before ADR-0006 5a |
+| SS-0b | Admission semantics: subject input; ceiling and membership types; `unrestricted()` with `{default id}` and its guard; `no-ceiling`; the `Service` handle; `Person` bound to transports; rule ids; journaling (D7); the explicit capability column, then the `Read` arm removed; `effect-exceeds-capability`; footprint defaulting to the whole project; the session-wide id list; consent through `answer`; owed work re-admitted, red test first; the multi-member gate; the ambient-read ratchet | (1) Owed agent work issued under `auto-edit` is denied after a drop to `plan` (red on the base). (2) A core with no ceiling denies with `no-ceiling`. (3) `unrestricted()` from an unlisted file fails the guard. (4) No transport test produces `Person` from an agent credential or from content, or `Service` without the handle. (5) A replayed or edited consent ticket is denied, and so is a ticket for a whole-project command after any document's revision changed. (6) Every catalog row has an explicit capability. A write effect from a `Read` row is refused. (7) A two-member membership is refused. (8) The golden table, including the `Service` rows, and the monotonicity test pass. (9) The existing `agent::tests::permission` and `signex-commands` permission tests pass unchanged. | after acceptance; before ADR-0006 5a's first effect reachable by an agent |
+| SS-1 | The subject threaded through; modes and allowances per connection; Ask and diagnostics routing; the goal grant and parked Asks (D8) | The ambient-read ratchet is at 0. #3607 is closed. An Ask reaches the acting user's `Person` connections. "Undone: Agent: …" still reaches the person's Messages. An agent without a live `Person` connection and without a covering goal grant edits nothing. A goal grant's scope, mode and expiry are enforced, and an agent cannot write or widen one. No shared-document write is admitted from an agent without a live `Person` connection. A parked Ask is neither refused nor timed out, survives until the user's next `Person` connection, and only that user answers it; the agent's other in-scope work continues meanwhile. | before ADR-0006 slice 6 |
+| SS-2 | Per-user routing; kind locality and the conformance test; the session-scoped list (D2), `undo_depth` included; network read as a person's grant; git identity (D15); the hosted configurator refuses the default id | A two-user test on `signex-io-memory` shows B cannot see A's personal kinds. A mirrored machine kind fails conformance. A non-default user with no identity fails with "identity not configured". `a_network_command_needs_the_network_read_grant` reads the person's grant. The golden list classifies `undo_depth` as session-scoped. | per port: ADR-0006 5c, 5e, S-L |
+| SS-3 | The census and the S2 ratchet over D16's scope | Every census line is "goes" or "stays, no member data", with a reason, and the baseline of "goes" lines is empty. For each static that goes, a test runs two cores in one process with different acting users and asserts that neither core's output contains a value the other wrote. | after SS-2; fonts with ADR-0006 N4 |
+| SS-4 | Footprint classes, the census, then enforcement | Every row has a class in the golden file. The check reports while the census is open and rolls back once it is green. A failed rollback restores the snapshot taken before the command. | per area, with ADR-0006 slice 6 |
+| SS-5 | Provenance; undo v1 | The D12 cases each have a test, including a group over two documents; the hand-over case is SS-7's, because hand-over lands there. `revert` of a person's own step is denied. The desktop undo tests pass unchanged. | after SS-1 |
+| SS-7 | Project lease and fence over every listed write, checked by the store; set-aside copies on loss; document leases (commands, time-to-live, release on disconnect, take-over, settle on every end, command-long multi-document leases); `check_lease` wired; the lease hook gets the subject | A write, commit, push, journal append or artifact with a stale fence is refused by the store, and the hosted configurator refuses an adapter D11 lists as unfenceable. A lost lease leaves a set-aside copy of every dirty document. A non-holder's edit and save are denied. Save All names what it skipped. One test each for release, take-over, expiry and the last `Person` connection closing: the document's owed work and drafts are settled as the holder's steps before the lease ends. A document whose settle did not complete is never leased before it is settled or rolled back with the session owner's approval (`settle-owed`). That rollback leaves the last finished state, never an unsolved one, tells the original holder, and is refused when an agent or a member without the session-wide flag asks for it. A multi-document command holds the extra leases only while it runs and is refused while another holder has one. The D12 hand-over case passes. A restarted instance finds the old instance's recovery copies. Two desktop windows still open one project. `API_VERSION` is bumped. | after SS-1 |
+| SS-6 | Policy snapshots with a policy epoch and the instance's fence; refusals sent back; the reactions | A stale snapshot is refused and reported, and so is a first snapshot after a restart that carries the old fence. A cut removes parked asks, owed work, agent sessions, leases and fan-out. Revocation settles the holder's documents (D11). A save after a revocation never writes an unsolved state: owed work denied on re-admission rolls back to the last finished state and the holder gets a Messages line. A goal grant's revocation or expiry ends the agent's run and settles its branch. A chained commit after a revocation is denied. The same inputs give the same decisions. | after SS-1 and SS-7 |
+| SS-8 | Session-wide rules; data-loss confirmations; discard and restore; saving another member's steps; the budget | The five commands are denied without the flag. An agent's data-loss confirmation passed as an argument is denied. Saving or committing a document with another acting user's unsaved steps is denied without the flag, and the commit's author is the requester. The bench names its reference projects, holds every row to 100 ms at the 95th percentile, and fails on a row made slow on purpose. | after ADR-0006 slice 6 |
+| SS-9 | Running code in sessions with more than one member | Trust is keyed by acting user, project and hash. An agent's `run-cells` is denied in a session with two members. Extension work without an acting user writes only its own `ext.<name>` kinds. | after ADR-0006 S-L and S-N |
 
 ## Changes to other records
 
 The PR that lands this record adds a "proposed" pointer under each item below, and an "Amended" header line to ADR-0003, ADR-0006 and ADR-0007. If this record is not accepted, they are removed.
 
 **ADR-0003**
-1. **D3 (l.76–93).** In a session with more than one member, a document's batches and solves have one actor, its lease holder (D20).
+1. **D2 (l.52–60).** In a session with more than one member, every way a document lease ends is a boundary (D11), and owed work denied on re-admission is rolled back as a rejection (D9).
+2. **D3 (l.76–93).** In a session with more than one member, a document's batches and solves have one actor, its lease holder (D20).
 
 **ADR-0006**
 1. **l.273.** Cores of different trust domains share a process only once the S2 baseline is empty (D16).
@@ -495,10 +547,11 @@ The PR that lands this record adds a "proposed" pointer under each item below, a
 9. **l.528.** `Confine { read, write }` (D5).
 10. **l.537–550 (N11).** Kinds declare a locality, and a synced item is a claim (D18).
 11. **l.602.** All owed work is re-admitted; returned and chained effects follow D9.
-12. **l.686 and H2.** Per-member fan-out: document and check results go to every member; an Ask and an agent's diagnostics follow D8 and D15; another member's event never moves my view.
-13. **l.728.** Classification step 2 holds per document, with the holder as the actor (D20).
-14. **l.770.** The S2 ratchet's scope widens (D16).
-15. **l.913.** 5a needs SS-0a's types. *This record's reading:* until SS-0b lands, 5a's effects are admitted by today's rules (the allowlist and the mode gate) applied to the subject.
+12. **"Events are a return value, not a bus" (l.596–602) and H2 (l.693–697).** Per-member fan-out: document and check results go to every member; an Ask and an agent's diagnostics follow D8 and D15; another member's event never moves my view.
+13. **l.686.** Its sentence that multi-user editing, presence and authorisation are out of scope is replaced: this record decides the core's part, and presence stays with the shell.
+14. **l.728.** Classification step 2 holds per document, with the holder as the actor (D20).
+15. **l.770.** The S2 ratchet's scope widens (D16).
+16. **l.913.** 5a needs SS-0a's types. *This record's reading:* until SS-0b lands, 5a's effects are admitted by today's rules (the allowlist and the mode gate) applied to the subject.
 
 **ADR-0007**
 1. **D4.** Leases are enforced by the core, with a holder and a fence. Region leases come later (D11). The author rule of D15 applies.
@@ -507,14 +560,14 @@ The PR that lands this record adds a "proposed" pointer under each item below, a
 4. **D7.** Policy belongs to the shell's policy source, enforcement to the core.
 
 **`docs/DECISIONS.md`**
-1. **l.1934.** With more than one member, an Ask goes to the acting user's `Person` connections, and modes are kept per connection.
+1. **l.1934.** With more than one member, an Ask goes to the acting user's `Person` connections, and modes are kept per connection. On a shell that serves several people, an Ask from an agent whose user has no live `Person` connection is parked, not timed out (D8).
 2. **l.1936.** The draft is the holder's (D20).
 
 ## Open questions
 
 1. **How fine the footprint classes are.** Settled by the SS-4 census.
 2. **The memory of snapshot undo when one instance holds many members' documents.** **Recommendation:** measure snapshot size per document kind, and cap history per instance.
-3. **The members' front end.** ADR-0006 epic D10 and ADR-0007 D5 rule out an editing web front end. **Recommendation:** a desktop shell that drives a remote session over the S-A wire protocol (ADR-0006 l.502). It needs its own ADR before the D19 gate opens.
+3. **The members' front end.** ADR-0006 epic D10 and ADR-0007 D5 rule out an editing web front end. **Recommendation:** a desktop shell that drives a remote session over the ADR-0006 S-A wire protocol (ADR-0006 "Compatibility", the wire item at l.503). Its own ADR must be accepted before the D19 gate opens (D19).
 
 ## Consequences
 
@@ -530,7 +583,7 @@ The PR that lands this record adds a "proposed" pointer under each item below, a
 ## References
 
 - ADR-0003: D2, D3 (l.76–93), D4, D5
-- ADR-0006: "Driving ports" (l.370–390), "Driven ports" (l.392–412), the port table (l.475–495), "The effect contract" (l.507–518), "Admission and confine" (l.520–531), "Personal settings and grants" (l.533–550), "Native IO" (l.562–578), "Events are a return value, not a bus" (l.596–602), "Core and adapter state" (l.682–731), "Enforcement" (l.746–775), "Slice gates" (l.911–918)
+- ADR-0006: "Driving ports" (l.370–390), "Driven ports" (l.392–412), the port table (l.475–495), "Compatibility" (l.499–504), "The effect contract" (l.507–518), "Admission and confine" (l.520–531), "Personal settings and grants" (l.533–550), "Native IO" (l.562–578), "Events are a return value, not a bus" (l.596–602), "Core and adapter state" (l.682–731), "Enforcement" (l.746–775), "Slice gates" (l.911–918)
 - ADR-0007: D1, D2, D3, D4, D6, D7
 - `docs/DECISIONS.md` (l.1934, l.1936); `docs/AGENT_SOCKET.md`, "Permission modes"
-- Issues: #2253, #2274, #2429, #3065, #3076, #3194, #3250, #3301, #3320, #3411, #3577, #3607, #1923, #2977, #2326
+- Issues: #2253, #2274, #2429, #3065, #3076, #3194, #3250, #3301, #3320, #3411, #3577, #3607, #1715, #1923, #2977, #2326
