@@ -6,7 +6,7 @@
 //! project file; an entry this build cannot read is never moved, stays as
 //! it is and reads as 1.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -54,6 +54,9 @@ pub struct BomBoardsState {
     /// The projects whose entry was moved into the project this session:
     /// cut down to its leftover after the project's next save.
     pub moved: HashMap<ProjectId, MovedEntry>,
+    /// The cuts being written, by entry key: `kept` takes one only once
+    /// its write landed, so a failed write leaves it as read.
+    pub writing: BTreeMap<String, Option<Value>>,
 }
 
 /// A project's preferences entry moved into the project this session
@@ -66,9 +69,29 @@ pub struct MovedEntry {
     /// not take (a refused key, a value out of range or unreadable). `None`
     /// drops the entry.
     pub leftover: Option<Value>,
+    /// The values not copied because the project held its own: the saved
+    /// file must still hold each, or it goes back into the entry.
+    pub held: Vec<HeldValue>,
+    /// The entry was the bare number, not `{"project": .., "lines": ..}`.
+    pub is_bare: bool,
     /// The General history step that copied the values; `None` when there
     /// was nothing to copy.
     pub step: Option<signex_engine::GeneralStepRef>,
+}
+
+/// A value of an entry the move left alone because the project held one of
+/// its own (#3715), as the entry wrote it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HeldValue {
+    /// The project's overage or Build quantity.
+    Own(Value),
+    /// A line's overage: the line as the entry names it, its stored key and
+    /// the value.
+    Line {
+        line: String,
+        key: String,
+        value: Value,
+    },
 }
 
 /// Set `kept[key]` to `leftover`, or drop it with `None`. The key's whole
@@ -86,6 +109,21 @@ pub(crate) fn keep_only(
         None => kept.remove(key),
     };
     Some(Value::Object(kept.clone()))
+}
+
+/// The key's whole value to write: `kept` with the cuts being `writing`
+/// and `key` cut to `leftover`; `None` when that changes nothing.
+pub(crate) fn written_with(
+    kept: &Map<String, Value>,
+    writing: &BTreeMap<String, Option<Value>>,
+    key: &str,
+    leftover: Option<Value>,
+) -> Option<Value> {
+    let mut written = kept.clone();
+    for (cut, value) in writing {
+        keep_only(&mut written, cut, value.clone());
+    }
+    keep_only(&mut written, key, leftover)
 }
 
 impl BomBoardsState {
@@ -115,6 +153,7 @@ impl BomBoardsState {
             kept,
             store,
             moved: HashMap::new(),
+            writing: BTreeMap::new(),
         }
     }
 

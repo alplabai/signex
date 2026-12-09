@@ -25,7 +25,7 @@ mod view;
 pub(crate) use checkout::bom_studio_during_checkout;
 pub use export::{ExportEvent, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
-pub(crate) use prefs_move::BomPrefsMove;
+pub(crate) use prefs_move::{BomPrefsKey, BomPrefsMove};
 pub use state::BomStudioTab;
 
 #[cfg(test)]

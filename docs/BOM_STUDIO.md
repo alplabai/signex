@@ -231,7 +231,12 @@ entry is cut down to those leftovers (dropped when none are left); every other
 entry stays as read. A later open or session finds only leftovers and makes
 no step, so a moved value the person cleared does not come back. A move that
 an undo took back by that save is not cut: the next open moves it again (a
-redo before the save keeps it). A discard loses nothing: the next session
+redo before the save keeps it). A value the move left alone because the
+project held its own stays in the entry when the saved file no longer holds
+one (the edit was undone): the next open moves it. `prefs.json` is rewritten
+off the UI thread and the in-memory entry follows only once the write
+landed; a failed write is said in Messages and the next save tries again. A
+discard loses nothing: the next session
 moves the values again, skipping what the project already holds. A loose
 sheet keeps nothing.
 

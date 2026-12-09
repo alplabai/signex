@@ -21,7 +21,7 @@ pub(crate) fn bom_studio_during_checkout(message: &BomStudioMsg) -> DuringChecko
             RefreshMsg::Pressed(_) => DuringCheckout::Refuse,
             RefreshMsg::Finished { .. } | RefreshMsg::Reloaded(_) => DuringCheckout::Hold,
         },
-        BomStudioMsg::Built { .. } | BomStudioMsg::PrefsForgotten(_) => DuringCheckout::Hold,
+        BomStudioMsg::Built { .. } | BomStudioMsg::PrefsForgotten { .. } => DuringCheckout::Hold,
         BomStudioMsg::Export(export) => export_during_checkout(export),
     }
 }
