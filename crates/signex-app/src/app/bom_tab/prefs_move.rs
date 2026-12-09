@@ -202,6 +202,24 @@ fn with_lost(leftover: Option<Value>, lost: Vec<HeldValue>, is_bare: bool) -> Op
     Some(Value::Object(fields))
 }
 
+/// The values `entry` left alone because the project held its own that the
+/// saved file `written` no longer holds (the edit was undone).
+fn lost_held(entry: &MovedEntry, which: BomPrefsKey, written: &ProjectData) -> Vec<HeldValue> {
+    let holds_own = match which {
+        BomPrefsKey::Overage => written.holds_bom_overage(),
+        BomPrefsKey::Boards => written.holds_bom_build_quantity(),
+    };
+    entry
+        .held
+        .iter()
+        .filter(|held| match held {
+            HeldValue::Own(_) => !holds_own,
+            HeldValue::Line { key, .. } => written.bom_line_overage(key).is_none(),
+        })
+        .cloned()
+        .collect()
+}
+
 /// The settings a save must hold before the preferences are cut down.
 fn saved_settings(data: &ProjectData) -> (BomSettingsRaw, BTreeMap<String, u32>) {
     (data.bom_settings_raw(), data.bom_line_overages())
@@ -335,7 +353,8 @@ impl Signex {
     /// not cut: its mark goes, so the next open moves again. Else, when the
     /// file holds the BOM settings as the project does now, the entry is
     /// cut ([`Self::cut_moved_bom_entry`]). A save begun before the move,
-    /// or a project edited since, waits for the next save.
+    /// or a project edited since, cuts nothing and waits for the next save,
+    /// but a held value its file lost goes back all the same.
     fn forget_moved_bom_entry(
         &mut self,
         id: ProjectId,
@@ -357,51 +376,51 @@ impl Signex {
         let Some(project) = self.document_state.project_by_id(id) else {
             return Task::none();
         };
-        let written = parse_project_bytes(&project.path, saved, |_| false).ok();
-        let Some(written) =
-            written.filter(|written| saved_settings(written) == saved_settings(&project.data))
-        else {
+        let Ok(written) = parse_project_bytes(&project.path, saved, |_| false) else {
             return Task::none();
         };
-        self.cut_moved_bom_entry(id, which, entry, &written)
+        let lost = lost_held(&entry, which, &written);
+        if saved_settings(&written) == saved_settings(&project.data) {
+            // The cut: the leftover, with each held value the file lost.
+            let leftover = with_lost(entry.leftover, lost, entry.is_bare);
+            return self.write_bom_cut(id, which, entry.key, leftover);
+        }
+        if lost.is_empty() {
+            return Task::none();
+        }
+        // No cut, but what landed gets each lost held value back, and the
+        // mark goes once that is written: the next open moves them. When
+        // the preferences still hold them, the mark stays for the next save.
+        let (_, _, kept) = self.bom_prefs_parts(which);
+        let landed = kept.get(&entry.key).cloned();
+        let restored = with_lost(landed.clone(), lost, entry.is_bare);
+        if restored == landed {
+            return Task::none();
+        }
+        self.write_bom_cut(id, which, entry.key, restored)
     }
 
-    /// Cut project `id`'s moved `entry` of `which` down to its leftover,
-    /// with each held value `written` no longer holds put back, and rewrite
-    /// the key off the UI thread: `kept`, which is what landed, with this
-    /// cut and no other. The mark stays until the write lands, so a failed
-    /// one is retried by the next save.
-    fn cut_moved_bom_entry(
+    /// Rewrite the key off the UI thread with project `id`'s entry `key` set
+    /// to `entry_value` (`None` drops it): `kept`, which is what landed,
+    /// with this change and no other. When that changes nothing the entry
+    /// is done and its mark goes; else the mark stays until the write
+    /// lands, so a failed one is retried by the next save.
+    fn write_bom_cut(
         &mut self,
         id: ProjectId,
         which: BomPrefsKey,
-        entry: MovedEntry,
-        written: &ProjectData,
+        key: String,
+        entry_value: Option<Value>,
     ) -> Task<Message> {
-        let holds_own = match which {
-            BomPrefsKey::Overage => written.holds_bom_overage(),
-            BomPrefsKey::Boards => written.holds_bom_build_quantity(),
-        };
-        let lost: Vec<HeldValue> = entry
-            .held
-            .iter()
-            .filter(|held| match held {
-                HeldValue::Own(_) => !holds_own,
-                HeldValue::Line { key, .. } => written.bom_line_overage(key).is_none(),
-            })
-            .cloned()
-            .collect();
-        let leftover = with_lost(entry.leftover, lost, entry.is_bare);
         let (moved, cuts, kept) = self.bom_prefs_parts(which);
-        let Some(value) = keep_only(&mut kept.clone(), &entry.key, leftover.clone()) else {
-            // What landed already says this: the entry is done.
+        let Some(value) = keep_only(&mut kept.clone(), &key, entry_value.clone()) else {
             moved.remove(&id);
             return Task::none();
         };
         cuts.writing = Some(CutInFlight {
             project: id,
-            key: entry.key,
-            leftover,
+            key,
+            leftover: entry_value,
         });
         let done = move |result| {
             Message::from(BomStudioMsg::PrefsForgotten {
