@@ -1,21 +1,22 @@
-//! The BOM Studio tab's Overage kept per project (#2793): the `bom_overage`
-//! key of the user's `prefs.json`, one whole number of hundredths of a
-//! percent per project file (200 is 2 %), beside the Build quantity of
-//! [`crate::bom_boards`]. The project file never carries it, so it is not
-//! shared through git. A loose sheet keeps nothing, and the default, 2 %, is
-//! not stored. An entry this build cannot read reads as the default.
+//! The BOM Studio overages a build before #3715 kept in the user's
+//! `prefs.json`, read once to move them into the project, plus the overage
+//! text helpers. The project file keeps them now (`bom_overage` and each
+//! line's `overage`, DECISIONS 2026-12-09); nothing writes this key any
+//! more except to drop a project's entry after the move was saved.
 //!
-//! A line's own overage (decision 15) is kept in the same entry: a project
-//! with line overrides is `{"project": 250, "lines": {"<line id>": 500}}`
-//! (`project` is left out while it is the default); one without is the bare
-//! number or nothing, as before.
+//! The old `bom_overage` key held one entry per project file: the bare
+//! number of hundredths of a percent (200 is 2 %), or, with line overrides,
+//! `{"project": 250, "lines": {"<line id>": 500}}` (`project` left out at
+//! the default). An entry this build cannot read reads as the default.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use signex_output::bom::studio::Overage;
+
+use crate::app::ProjectId;
 
 /// The `prefs.json` key.
 pub const PREFS_KEY: &str = "bom_overage";
@@ -25,18 +26,18 @@ const PROJECT_FIELD: &str = "project";
 /// The line overrides of an entry, by line id.
 const LINES_FIELD: &str = "lines";
 
-/// What a project without an entry uses: 2 %.
+/// What a project without an overage of its own uses: 2 %.
 pub const DEFAULT: Overage = Overage::percent(2);
 
-/// Where the kept overages are written. The production store is
-/// [`PrefsBomOverageStore`]; tests substitute a recorder. Blocking: the app
-/// calls it from a `Task`, never inside `update`.
+/// Where the key is rewritten when a moved entry is dropped. The production
+/// store is [`PrefsBomOverageStore`]; tests substitute a recorder.
+/// Blocking: the app calls it from a `Task`, never inside `update`.
 pub trait BomOverageStore: Send + Sync {
     fn write(&self, value: &Value) -> Result<(), String>;
 }
 
-/// Writes the kept overages into `prefs.json`, keeping every other setting
-/// (an atomic write under the prefs IO lock).
+/// Writes the key into `prefs.json`, keeping every other setting (an atomic
+/// write under the prefs IO lock).
 pub struct PrefsBomOverageStore {
     path: PathBuf,
 }
@@ -61,17 +62,20 @@ impl BomOverageStore for PrefsBomOverageStore {
     }
 }
 
-/// The kept overages by project file, and where they are written.
+/// The overages `prefs.json` still keeps, by project file.
 pub struct BomOverageState {
-    /// The key's entries as read and as changed this session, raw, so an
-    /// entry this build cannot read survives a rewrite.
+    /// The key's entries as read, raw, so an entry this build cannot read
+    /// survives a rewrite.
     pub kept: Map<String, Value>,
     pub store: Arc<dyn BomOverageStore>,
+    /// The projects whose entry was moved into the project this session, by
+    /// the entry's key: dropped from `kept` after the project's next save.
+    pub moved: HashMap<ProjectId, String>,
 }
 
 impl BomOverageState {
     /// The state a launch starts with: the kept overages read from `prefs`
-    /// (its whole JSON), written back through `store`.
+    /// (its whole JSON), rewritten through `store`.
     pub fn boot(prefs: Option<&Value>, store: Arc<dyn BomOverageStore>) -> Self {
         let raw = prefs
             .and_then(|prefs| prefs.get(PREFS_KEY))
@@ -83,7 +87,11 @@ impl BomOverageState {
             .into_iter()
             .map(|(key, value)| (key.replace('\\', "/"), value))
             .collect();
-        Self { kept, store }
+        Self {
+            kept,
+            store,
+            moved: HashMap::new(),
+        }
     }
 
     /// The overage kept for `project`; 2 % when none is kept or the entry
@@ -113,62 +121,12 @@ impl BomOverageState {
             .collect()
     }
 
-    /// Keep `overage` for `project` (the default removes the entry). The
-    /// key's whole new value to write, or `None` when nothing changed. The
-    /// project's line overrides stay.
-    pub fn keep(&mut self, project: &Path, overage: Overage) -> Option<Value> {
-        let key = crate::bom_boards::project_key(project);
-        let lines = self.kept.get(&key).and_then(lines_part).cloned();
-        let value = (overage != DEFAULT).then(|| json!(overage.basis_points()));
-        self.set_entry(key, value, lines.unwrap_or_default())
-    }
-
-    /// Keep `overage` for the line `line` of `project`, or, with `None`,
-    /// take the override away so the line follows the project again. The
-    /// project's own overage stays. The key's whole new value to write, or
-    /// `None` when nothing changed.
-    pub fn keep_line(
-        &mut self,
-        project: &Path,
-        line: &str,
-        overage: Option<Overage>,
-    ) -> Option<Value> {
-        let key = crate::bom_boards::project_key(project);
-        let entry = self.kept.get(&key);
-        let value = entry.and_then(project_part).cloned();
-        let mut lines = entry.and_then(lines_part).cloned().unwrap_or_default();
-        match overage {
-            Some(overage) => lines.insert(line.to_string(), json!(overage.basis_points())),
-            None => lines.remove(line),
-        };
-        self.set_entry(key, value, lines)
-    }
-
-    /// Store the entry of `key` made of the project's `value` and its line
-    /// overrides, in the shortest form: nothing, the bare number, or the
-    /// object with `lines`.
-    fn set_entry(
-        &mut self,
-        key: String,
-        value: Option<Value>,
-        lines: Map<String, Value>,
-    ) -> Option<Value> {
-        let entry = if lines.is_empty() {
-            value
-        } else {
-            let mut both = Map::new();
-            if let Some(value) = value {
-                both.insert(PROJECT_FIELD.to_string(), value);
-            }
-            both.insert(LINES_FIELD.to_string(), Value::Object(lines));
-            Some(Value::Object(both))
-        };
-        let changed = self.kept.get(&key) != entry.as_ref();
-        match entry {
-            Some(entry) => self.kept.insert(key, entry),
-            None => self.kept.remove(&key),
-        };
-        changed.then(|| Value::Object(self.kept.clone()))
+    /// Drop the entry under `key`. The key's whole new value to write, or
+    /// `None` when there was none; every other entry stays as read.
+    pub fn forget(&mut self, key: &str) -> Option<Value> {
+        self.kept
+            .remove(key)
+            .map(|_| Value::Object(self.kept.clone()))
     }
 }
 
@@ -212,6 +170,7 @@ pub fn percent_text(overage: Overage) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use std::sync::Mutex;
 
     struct Recorder(Mutex<Vec<Value>>);
@@ -244,113 +203,64 @@ mod tests {
     }
 
     #[test]
-    fn keeping_writes_the_whole_key_and_the_default_is_not_stored() {
-        let prefs = json!({ "bom_overage": { "/w/c/C.snxprj": "much" } });
+    fn forgetting_writes_the_whole_key_and_leaves_other_entries_alone() {
+        let prefs = json!({ "bom_overage": {
+            "/w/a/A.snxprj": { "project": 500, "lines": { "mpn:P-1": 800 } },
+            "/w/c/C.snxprj": "much",
+        }});
         let mut kept = state(Some(&prefs));
-        let a = Path::new("/w/a/A.snxprj");
-        let written = kept
-            .keep(a, Overage::percent(5))
-            .expect("a change is written");
         assert_eq!(
-            written,
-            json!({ "/w/a/A.snxprj": 500, "/w/c/C.snxprj": "much" })
-        );
-        assert_eq!(kept.keep(a, Overage::percent(5)), None);
-        // No overage at all is not the default: it is stored.
-        assert_eq!(
-            kept.keep(a, Overage::NONE),
-            Some(json!({ "/w/a/A.snxprj": 0, "/w/c/C.snxprj": "much" }))
-        );
-        assert_eq!(kept.overage_for(a), Overage::NONE);
-        assert_eq!(
-            kept.keep(a, DEFAULT),
+            kept.forget("/w/a/A.snxprj"),
             Some(json!({ "/w/c/C.snxprj": "much" }))
         );
-        assert_eq!(kept.keep(a, DEFAULT), None);
+        assert_eq!(kept.overage_for(Path::new("/w/a/A.snxprj")), DEFAULT);
+        assert_eq!(kept.forget("/w/a/A.snxprj"), None, "nothing left to drop");
     }
 
     #[test]
-    fn what_is_written_reads_back_through_prefs_json() {
+    fn what_is_forgotten_reads_back_through_prefs_json() {
         let dir = tempfile::tempdir().expect("temp dir");
         let file = dir.path().join("prefs.json");
-        std::fs::write(&file, "{}").expect("seed prefs");
+        let seeded = json!({
+            "theme": "dark",
+            "bom_overage": { "/w/a/A.snxprj": 250, "/w/b/B.snxprj": 400 },
+        });
+        std::fs::write(&file, seeded.to_string()).expect("seed prefs");
         let store = PrefsBomOverageStore::at(file.clone());
-        let mut kept = state(None);
-        let project = Path::new("/w/a/A.snxprj");
-        let value = kept
-            .keep(project, Overage::from_basis_points(250))
-            .expect("kept");
+        let mut kept = state(Some(&seeded));
+        let value = kept.forget("/w/a/A.snxprj").expect("dropped");
         store.write(&value).expect("written");
         let prefs: Value =
             serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
+        assert_eq!(prefs["theme"], "dark", "every other setting stays");
         let again = state(Some(&prefs));
-        assert_eq!(again.overage_for(project), Overage::from_basis_points(250));
+        assert_eq!(again.overage_for(Path::new("/w/a/A.snxprj")), DEFAULT);
+        assert_eq!(
+            again.overage_for(Path::new("/w/b/B.snxprj")),
+            Overage::from_basis_points(400)
+        );
     }
 
     #[test]
-    fn a_line_override_is_set_cleared_and_leaves_the_project_overage_alone() {
-        let mut kept = state(None);
+    fn line_overrides_are_read_beside_the_project_overage() {
+        let prefs = json!({ "bom_overage": {
+            "/w/a/A.snxprj": { "project": 500, "lines": { "mpn:P-1": 800 } },
+            "/w/b/B.snxprj": { "lines": { "lib/p1b": 125, "x": "much" } },
+        }});
+        let kept = state(Some(&prefs));
         let a = Path::new("/w/a/A.snxprj");
-        // The project's own overage first, then a line's.
-        assert!(kept.keep(a, Overage::percent(5)).is_some());
-        let written = kept
-            .keep_line(a, "mpn:P-1", Some(Overage::percent(8)))
-            .expect("a change is written");
-        assert_eq!(
-            written,
-            json!({ "/w/a/A.snxprj": { "project": 500, "lines": { "mpn:P-1": 800 } } })
-        );
         assert_eq!(kept.overage_for(a), Overage::percent(5));
         assert_eq!(
             kept.line_overages_for(a),
             BTreeMap::from([("mpn:P-1".to_string(), Overage::percent(8))])
         );
-        // The same value again changes nothing.
+        let b = Path::new("/w/b/B.snxprj");
+        assert_eq!(kept.overage_for(b), DEFAULT, "`project` left out");
         assert_eq!(
-            kept.keep_line(a, "mpn:P-1", Some(Overage::percent(8))),
-            None
+            kept.line_overages_for(b),
+            BTreeMap::from([("lib/p1b".to_string(), Overage::from_basis_points(125))]),
+            "a line override that is no number reads as none"
         );
-        // A change of the project's overage keeps the line's.
-        let written = kept.keep(a, DEFAULT).expect("a change is written");
-        assert_eq!(
-            written,
-            json!({ "/w/a/A.snxprj": { "lines": { "mpn:P-1": 800 } } })
-        );
-        assert_eq!(kept.overage_for(a), DEFAULT);
-        // Clearing the line leaves nothing stored for the project.
-        let written = kept
-            .keep_line(a, "mpn:P-1", None)
-            .expect("a change is written");
-        assert_eq!(written, json!({}));
-        assert!(kept.line_overages_for(a).is_empty());
-        assert_eq!(kept.keep_line(a, "mpn:P-1", None), None);
-    }
-
-    #[test]
-    fn a_line_override_beside_a_bare_project_number_reads_back_through_prefs_json() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let file = dir.path().join("prefs.json");
-        std::fs::write(&file, "{}").expect("seed prefs");
-        let store = PrefsBomOverageStore::at(file.clone());
-        let project = Path::new("/w/a/A.snxprj");
-        // A bare number from an earlier session gains a line override.
-        let prefs = json!({ "bom_overage": { "/w/a/A.snxprj": 350 } });
-        let mut kept = state(Some(&prefs));
-        let value = kept
-            .keep_line(project, "lib/p1b", Some(Overage::from_basis_points(125)))
-            .expect("kept");
-        store.write(&value).expect("written");
-        let reread: Value =
-            serde_json::from_str(&std::fs::read_to_string(&file).expect("read")).expect("json");
-        let again = state(Some(&reread));
-        assert_eq!(again.overage_for(project), Overage::from_basis_points(350));
-        assert_eq!(
-            again.line_overages_for(project),
-            BTreeMap::from([("lib/p1b".to_string(), Overage::from_basis_points(125))])
-        );
-        // A line override that is no number reads as none.
-        let odd = json!({ "bom_overage": { "/w/a/A.snxprj": { "lines": { "x": "much" } } } });
-        assert!(state(Some(&odd)).line_overages_for(project).is_empty());
     }
 
     #[test]

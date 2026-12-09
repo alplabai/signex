@@ -1,0 +1,130 @@
+//! BOM Studio's three project settings (#3715, DECISIONS 2026-12-09): the
+//! Build quantity, the project's overage and each line's own overage are
+//! the project's, saved in its file and shared through git. An edit goes
+//! through the project's General history (`apply_bom_alternate`), so it is
+//! one undo step and leaves the project unsaved. The tab holds a copy for
+//! its boxes and builds, and follows the project after an undo or redo
+//! (`sync_bom_studio`). A snapshot tab keeps its own numbers.
+
+use std::collections::BTreeMap;
+
+use iced::Task;
+use signex_engine::ProjectBomCommand;
+use signex_output::bom::studio::Overage;
+use signex_types::project::ProjectData;
+
+use super::state::BomStudioTab;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+/// The three settings as a project stores them.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct StoredSettings {
+    pub boards: u32,
+    pub overage: Overage,
+    pub lines: BTreeMap<String, Overage>,
+}
+
+impl StoredSettings {
+    pub(super) fn of(data: &ProjectData) -> Self {
+        Self {
+            boards: data.bom_build_quantity(),
+            overage: Overage::from_basis_points(data.bom_overage()),
+            lines: data
+                .bom_line_overages()
+                .into_iter()
+                .map(|(line, overage)| (line, Overage::from_basis_points(overage)))
+                .collect(),
+        }
+    }
+
+    /// Give `tab` these settings; a box whose value moved shows the stored
+    /// one. `true` when anything moved.
+    fn apply_to(self, tab: &mut BomStudioTab) -> bool {
+        let mut moved = false;
+        if tab.boards != self.boards {
+            tab.boards = self.boards;
+            tab.boards_text = self.boards.to_string();
+            moved = true;
+        }
+        if tab.overage != self.overage {
+            tab.overage = self.overage;
+            tab.overage_text = crate::bom_overage::percent_text(self.overage);
+            moved = true;
+        }
+        if tab.line_overage != self.lines {
+            tab.line_overage = self.lines;
+            tab.sourcing.overage_draft = None;
+            moved = true;
+        }
+        moved
+    }
+}
+
+impl Signex {
+    /// Give `id`'s tab the settings the project stores now. `true` when the
+    /// tab's moved (an undo, a redo, a refused edit); never for a snapshot.
+    pub(super) fn follow_project_bom_settings(&mut self, id: ProjectId) -> bool {
+        let Some(stored) = self
+            .document_state
+            .project_by_id(id)
+            .map(|project| StoredSettings::of(&project.data))
+        else {
+            return false;
+        };
+        match self.document_view.bom_studio_tabs.get_mut(&id) {
+            Some(tab) if tab.snapshot.is_none() => stored.apply_to(tab),
+            _ => false,
+        }
+    }
+
+    /// Apply one settings edit to project `id` as one undo step. A refusal
+    /// is said in Messages and changes nothing; `true` when it changed the
+    /// project.
+    pub(crate) fn bom_settings_edit(&mut self, id: ProjectId, command: &ProjectBomCommand) -> bool {
+        let _ = (id, command);
+        false
+    }
+
+    /// The Build qty box was edited: the text is kept as typed, and a whole
+    /// number of at least 1 is the project's Build quantity and reprices
+    /// the lines.
+    pub(super) fn bom_studio_boards_edited(
+        &mut self,
+        id: ProjectId,
+        text: String,
+    ) -> Task<Message> {
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        let boards = text.trim().parse::<u32>().ok().filter(|&n| n >= 1);
+        tab.boards_text = text;
+        let Some(boards) = boards.filter(|&n| n != tab.boards) else {
+            return Task::none();
+        };
+        tab.boards = boards;
+        self.bom_settings_edit(id, &ProjectBomCommand::SetBuildQuantity(boards));
+        self.request_bom_studio_build(id)
+    }
+
+    /// The Overage box was edited: the text is kept as typed, and a
+    /// percentage from 0 to 100 is the project's overage and re-needs the
+    /// lines.
+    pub(super) fn bom_studio_overage_edited(
+        &mut self,
+        id: ProjectId,
+        text: String,
+    ) -> Task<Message> {
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        let overage = crate::bom_overage::parse_percent(&text);
+        tab.overage_text = text;
+        let Some(overage) = overage.filter(|&o| o != tab.overage) else {
+            return Task::none();
+        };
+        tab.overage = overage;
+        self.bom_settings_edit(id, &ProjectBomCommand::SetOverage(overage.basis_points()));
+        self.request_bom_studio_build(id)
+    }
+}

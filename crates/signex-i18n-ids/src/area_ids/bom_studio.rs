@@ -85,7 +85,7 @@ define_ids! {
     BOM_STUDIO_SEARCH_SUPPLIERS = "bom-studio-search-suppliers";
     BOM_STUDIO_NO_LINE_TITLE = "bom-studio-no-line-title";
     BOM_STUDIO_NO_LINE_TEXT = "bom-studio-no-line-text";
-    BOM_STUDIO_OVERAGE_NOT_KEPT = "bom-studio-overage-not-kept";
+    BOM_STUDIO_PREFS_NOT_FORGOTTEN = "bom-studio-prefs-not-forgotten";
     BOM_STUDIO_PRESET_TITLE = "bom-studio-preset-title";
     BOM_STUDIO_PRESET_NOT_SAVED = "bom-studio-preset-not-saved";
     // Refresh prices (#2793, live prices unit).

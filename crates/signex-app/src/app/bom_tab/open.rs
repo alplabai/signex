@@ -3,6 +3,8 @@
 use iced::Task;
 use signex_i18n::{I18n, ids, t};
 
+use super::prefs_move::BomPrefsMove;
+use super::settings::StoredSettings;
 use super::state::BomStudioTab;
 use crate::app::page_tab::{page_title, project_display_name};
 use crate::app::state::ProjectId;
@@ -84,27 +86,28 @@ impl Signex {
         }
     }
 
-    /// The project's tab state, started with its active variant, the
-    /// Build qty and the Overage kept for it.
+    /// The project's tab state, started with its active variant and the
+    /// Build qty and overages the project keeps, after moving what
+    /// `prefs.json` still keeps for it (#3715).
     fn ensure_bom_studio_tab(&mut self, id: ProjectId) {
+        self.move_bom_prefs_into_project(id, BomPrefsMove::All);
+        // A tab kept open follows the project in `sync_bom_studio`.
         if self.document_view.bom_studio_tabs.contains_key(&id) {
             return;
         }
         let seeded = match self.document_state.project_by_id(id) {
             Some(project) => {
+                let stored = StoredSettings::of(&project.data);
                 let mut tab = BomStudioTab::seeded(
                     project
                         .data
                         .active_variant
                         .clone()
                         .filter(|name| !signex_types::project::is_base_variant(name)),
-                    self.document_view.bom_boards.boards_for(&project.path),
-                    self.document_view.bom_overage.overage_for(&project.path),
+                    stored.boards,
+                    stored.overage,
                 );
-                tab.line_overage = self
-                    .document_view
-                    .bom_overage
-                    .line_overages_for(&project.path);
+                tab.line_overage = stored.lines;
                 tab
             }
             None => BomStudioTab::default(),

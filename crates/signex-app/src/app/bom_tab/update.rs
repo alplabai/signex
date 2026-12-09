@@ -1,20 +1,16 @@
 //! Routing a BOM Studio tab's messages. Every one changes the tab's own
 //! state; the ones that change what the model reads (variant, build
-//! quantity, overage, currency) ask for a new build off the update thread,
-//! and the two numbers are kept for the project in `prefs.json` through the
-//! ordered prefs write.
-
-use std::sync::Arc;
+//! quantity, overage, currency) ask for a new build off the update thread.
+//! The Build quantity and the overages are the project's (`settings`).
 
 use iced::Task;
-use signex_i18n::{ids, t};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::msg::{BomStudioMsg, TabEvent};
 use super::state::Menu;
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen};
 use crate::app::state::ProjectId;
-use crate::app::{BomPreviewMsg, Message, Signex};
+use crate::app::{Message, Signex};
 
 /// The widget id of the filter box, for Ctrl+F.
 pub(crate) const FILTER_ID: &str = "bom_studio.filter";
@@ -38,13 +34,8 @@ impl Signex {
                 self.bom_studio_built(project_id, generation, *result);
                 Task::none()
             }
-            BomStudioMsg::OverageKept(result) => {
-                if let Err(why) = result {
-                    let line =
-                        t!(self.ui_state.i18n, ids::BOM_STUDIO_OVERAGE_NOT_KEPT, "why" => why);
-                    crate::diagnostics::log_error_line(line.into_string());
-                    self.sync_diagnostics_panel_ctx();
-                }
+            BomStudioMsg::PrefsForgotten(result) => {
+                self.bom_prefs_forgotten(result);
                 Task::none()
             }
             BomStudioMsg::Export(event) => self.bom_export_event(event),
@@ -133,90 +124,6 @@ impl Signex {
             TabEvent::Sourcing(event) => return self.bom_studio_sourcing(id, event),
         }
         Task::none()
-    }
-
-    /// The Build qty box was edited: the text is kept as typed, and a whole
-    /// number of at least 1 reprices the lines and is kept for the project.
-    fn bom_studio_boards_edited(&mut self, id: ProjectId, text: String) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        let boards = text.trim().parse::<u32>().ok().filter(|&n| n >= 1);
-        tab.boards_text = text;
-        let Some(boards) = boards.filter(|&n| n != tab.boards) else {
-            return Task::none();
-        };
-        tab.boards = boards;
-        Task::batch([
-            self.keep_bom_studio_boards(id, boards),
-            self.request_bom_studio_build(id),
-        ])
-    }
-
-    /// The Overage box was edited: the text is kept as typed, and a
-    /// percentage from 0 to 100 re-needs the lines and is kept for the
-    /// project.
-    fn bom_studio_overage_edited(&mut self, id: ProjectId, text: String) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        let overage = crate::bom_overage::parse_percent(&text);
-        tab.overage_text = text;
-        let Some(overage) = overage.filter(|&o| o != tab.overage) else {
-            return Task::none();
-        };
-        tab.overage = overage;
-        Task::batch([
-            self.keep_bom_studio_overage(id, overage),
-            self.request_bom_studio_build(id),
-        ])
-    }
-
-    /// Keep `boards` for the project in `prefs.json`, off the UI thread, with
-    /// the BOM dialog's Boards quantity.
-    fn keep_bom_studio_boards(&mut self, id: ProjectId, boards: u32) -> Task<Message> {
-        let Some(project) = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.path.clone())
-        else {
-            return Task::none();
-        };
-        let kept = &mut self.document_view.bom_boards;
-        let Some(value) = kept.keep(&project, boards) else {
-            return Task::none();
-        };
-        let sink = Arc::clone(&kept.store);
-        crate::io_ports::prefs::keep_merged(
-            crate::bom_boards::PREFS_KEY,
-            move || sink.write(&value),
-            |result| Message::BomPreview(BomPreviewMsg::BoardsKept(result)),
-        )
-    }
-
-    /// Keep `overage` for the project in `prefs.json`, off the UI thread.
-    fn keep_bom_studio_overage(
-        &mut self,
-        id: ProjectId,
-        overage: signex_output::bom::studio::Overage,
-    ) -> Task<Message> {
-        let Some(project) = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.path.clone())
-        else {
-            return Task::none();
-        };
-        let kept = &mut self.document_view.bom_overage;
-        let Some(value) = kept.keep(&project, overage) else {
-            return Task::none();
-        };
-        let sink = Arc::clone(&kept.store);
-        crate::io_ports::prefs::keep_merged(
-            crate::bom_overage::PREFS_KEY,
-            move || sink.write(&value),
-            |result| Message::from(BomStudioMsg::OverageKept(result)),
-        )
     }
 
     /// Cross-probe to schematic: open the sheet of the line's first part and

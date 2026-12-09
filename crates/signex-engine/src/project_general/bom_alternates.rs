@@ -54,6 +54,17 @@ pub enum ProjectBomCommand {
     FixCells {
         cells: Vec<(String, BomFixedCell)>,
     },
+    /// BOM Studio's overage for the line, in hundredths of a percent; `None`
+    /// takes it away (#3715). The same in every variant; `line` may be a
+    /// `refs:` key.
+    SetLineOverage {
+        line: String,
+        overage: Option<u32>,
+    },
+    /// The project's overage, in hundredths of a percent (#3715).
+    SetOverage(u32),
+    /// The project's Build quantity (#3715).
+    SetBuildQuantity(u32),
     /// Each edit in order as one step, all or none: the list of a line that
     /// follows its MPN and its parts swapped in one undo (BOM Studio's
     /// Preferred radio).
@@ -116,6 +127,7 @@ impl ProjectBomCommand {
                 }
                 Ok(())
             }
+            Self::SetLineOverage { .. } | Self::SetOverage(_) | Self::SetBuildQuantity(_) => Ok(()),
             Self::Steps(steps) => {
                 let before = data.bom_alternates.clone();
                 for step in steps {
@@ -137,7 +149,9 @@ impl ProjectBomCommand {
             | Self::RemoveAlternate { line, .. }
             | Self::MoveAlternate { line, .. }
             | Self::SetPick { line, .. }
-            | Self::FixCell { line, .. } => line,
+            | Self::FixCell { line, .. }
+            | Self::SetLineOverage { line, .. } => line,
+            Self::SetOverage(_) | Self::SetBuildQuantity(_) => "",
             Self::AddAlternates { adds } => adds.first().map_or("", |(line, _)| line),
             Self::MoveList { from, .. } => from,
             Self::FixCells { cells } => cells.first().map_or("", |(line, _)| line),

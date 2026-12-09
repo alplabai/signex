@@ -246,3 +246,49 @@ fn pick_edits_are_undo_steps_and_a_bulk_pick_is_one() {
     assert!(data.bom_alternates.is_empty());
     assert!(!history.can_undo());
 }
+
+/// #3715: each BOM Studio setting is one undo step; a batch of them (the
+/// move from the preferences) is one, and a refused step in it puts every
+/// one back.
+#[test]
+fn the_bom_studio_settings_are_each_one_undo_step() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let edits = [
+        ProjectBomCommand::SetOverage(350),
+        ProjectBomCommand::SetBuildQuantity(25),
+        ProjectBomCommand::SetLineOverage {
+            line: "refs:R1".into(),
+            overage: Some(500),
+        },
+    ];
+    for edit in &edits {
+        assert_eq!(history.apply_bom_alternate(&mut data, edit), Ok(true));
+        assert_eq!(history.apply_bom_alternate(&mut data, edit), Ok(false));
+    }
+    assert_eq!(data.bom_overage(), 350);
+    assert_eq!(data.bom_build_quantity(), 25);
+    assert_eq!(data.bom_line_overage("refs:R1"), Some(500));
+    assert!(history.undo(&mut data));
+    assert_eq!(data.bom_line_overage("refs:R1"), None);
+    assert!(history.undo(&mut data));
+    assert_eq!(data.bom_build_quantity(), 1);
+    assert!(history.undo(&mut data));
+    assert_eq!(data.bom_overage(), 200);
+    assert!(!history.can_undo());
+
+    let batch = ProjectBomCommand::Steps(edits.to_vec());
+    assert_eq!(history.apply_bom_alternate(&mut data, &batch), Ok(true));
+    assert!(history.undo(&mut data), "the batch, in one step");
+    assert!(!data.holds_bom_settings() && data.bom_alternates.is_empty());
+
+    let mut refused = edits.to_vec();
+    refused.push(ProjectBomCommand::SetBuildQuantity(0));
+    assert!(
+        history
+            .apply_bom_alternate(&mut data, &ProjectBomCommand::Steps(refused))
+            .is_err()
+    );
+    assert!(!data.holds_bom_settings(), "every step put back");
+    assert!(data.bom_alternates.is_empty());
+}

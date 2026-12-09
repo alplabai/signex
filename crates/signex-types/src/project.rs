@@ -14,6 +14,9 @@ use crate::format_version::FormatVersionError;
 mod annotate_undo;
 mod annotation;
 mod bom_alternates;
+mod bom_settings;
+#[cfg(test)]
+mod bom_settings_tests;
 mod checklist;
 #[cfg(test)]
 mod checklist_library_tests;
@@ -71,7 +74,12 @@ pub use annotate_undo::AnnotateUndo;
 pub use annotation::{AnnotationSettings, AnnotationState};
 pub use bom_alternates::{
     BomAlternateProblem, BomFixedCell, BomLineAlternates, BomPickRule, BomVariantPick,
-    MAX_BOM_KEY_CHARS, MPN_LINE_PREFIX, bom_line_key, bom_mpn_key, bom_row_key,
+    MAX_BOM_KEY_CHARS, MAX_BOM_OVERAGE, MPN_LINE_PREFIX, REFS_LINE_PREFIX, bom_line_key,
+    bom_mpn_key, bom_overage_line_key, bom_row_key,
+};
+pub use bom_settings::{
+    BOM_BUILD_QUANTITY_KEY, BOM_OVERAGE_KEY, BomSettingsRaw, DEFAULT_BOM_BUILD_QUANTITY,
+    DEFAULT_BOM_OVERAGE,
 };
 pub use checklist::{
     CHECKLIST_KEY, CHECKLIST_TEMPLATES, CSV_COLUMNS, ChecklistField, ChecklistItem, ChecklistLink,

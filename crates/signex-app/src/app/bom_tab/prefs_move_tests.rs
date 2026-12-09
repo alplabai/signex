@@ -1,0 +1,245 @@
+//! #3715 (Caner, 2026-12-09): the BOM Studio settings a build before kept
+//! in `prefs.json` move into the project once. Opening the tab copies each
+//! value the project lacks, never one it holds, as one undo step that
+//! leaves the project unsaved, and writes nothing to the preferences. Only
+//! a successful save drops the project's entries there, keeping every other
+//! entry; after it nothing moves again, and a failed save keeps them all.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use signex_types::project::parse_project;
+
+use super::settings_tests::{is_unsaved, studio_in};
+use super::tests_data::tab;
+use crate::app::state::ProjectId;
+use crate::app::{Message, ProjectMsg, Signex};
+use crate::bom_boards::{BomBoardsState, BomBoardsStore};
+use crate::bom_overage::{BomOverageState, BomOverageStore};
+use crate::persist::run_task::outputs;
+
+/// The preferences writes, by key, in order.
+#[derive(Default)]
+struct Recorder {
+    boards: Mutex<Vec<Value>>,
+    overage: Mutex<Vec<Value>>,
+}
+
+impl BomBoardsStore for Recorder {
+    fn write(&self, value: &Value) -> Result<(), String> {
+        self.boards.lock().unwrap().push(value.clone());
+        Ok(())
+    }
+}
+
+impl BomOverageStore for Recorder {
+    fn write(&self, value: &Value) -> Result<(), String> {
+        self.overage.lock().unwrap().push(value.clone());
+        Ok(())
+    }
+}
+
+impl Recorder {
+    fn is_untouched(&self) -> bool {
+        self.boards.lock().unwrap().is_empty() && self.overage.lock().unwrap().is_empty()
+    }
+}
+
+const OTHER: &str = "/w/other/Other.snxprj";
+
+/// The project of `app`, its key in the preferences, and preferences that
+/// keep a project overage, three line overrides (one under a key no line
+/// can have) and a Build quantity for it, beside another project's entries.
+fn kept_prefs(app: &Signex) -> (String, Value) {
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let prefs = json!({
+        "bom_overage": {
+            key.clone(): { "project": 350, "lines": {
+                "mpn:P-1": 500, "refs:R1,R2": 800, "mpn:Q-1": 100, "R9": 50,
+            } },
+            OTHER: { "lines": { "mpn:X-1": 900 } },
+            "/w/c/C.snxprj": "much",
+        },
+        "bom_boards": { key.clone(): 25, OTHER: 4 },
+    });
+    (key, prefs)
+}
+
+fn with_prefs(app: &mut Signex, prefs: &Value) -> Arc<Recorder> {
+    let recorder = Arc::new(Recorder::default());
+    app.document_view.bom_overage = BomOverageState::boot(Some(prefs), recorder.clone());
+    app.document_view.bom_boards = BomBoardsState::boot(Some(prefs), recorder.clone());
+    recorder
+}
+
+fn line_overages(app: &Signex) -> BTreeMap<String, u32> {
+    app.document_state.projects[0].data.bom_line_overages()
+}
+
+fn save(app: &mut Signex, id: ProjectId) {
+    let task = app.begin_project_save(id).expect("the save starts");
+    crate::app::path_ops::settle_task(app, task);
+}
+
+#[test]
+fn opening_the_tab_moves_what_the_project_lacks_as_one_unsaved_step() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    // The project already keeps its own overage for one line.
+    app.document_state.projects[0]
+        .data
+        .set_bom_line_overage("mpn:Q-1", Some(900))
+        .unwrap();
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    let data = &app.document_state.projects[0].data;
+    assert_eq!(data.bom_overage(), 350);
+    assert_eq!(data.bom_build_quantity(), 25);
+    assert_eq!(
+        line_overages(&app),
+        BTreeMap::from([
+            ("mpn:P-1".to_string(), 500),
+            ("mpn:Q-1".to_string(), 900),
+            ("refs:R1,R2".to_string(), 800),
+        ]),
+        "the project's own value stays; a key no line has is left out"
+    );
+    assert_eq!(tab(&app, id).boards, 25);
+    assert_eq!(tab(&app, id).overage_text, "3.5");
+    assert_eq!(tab(&app, id).line_overage.len(), 3);
+    assert!(is_unsaved(&app), "the project shows unsaved changes");
+    assert!(recorder.is_untouched(), "nothing is written to prefs.json");
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(app.document_view.bom_boards.kept.contains_key(&key));
+
+    // One undo step takes the whole move back.
+    assert!(app.step_project_tab_history(id, true));
+    assert!(!app.document_state.projects[0].data.holds_bom_settings());
+    assert_eq!(
+        line_overages(&app),
+        BTreeMap::from([("mpn:Q-1".to_string(), 900)])
+    );
+    assert!(!app.step_project_tab_history(id, true), "one step");
+}
+
+#[test]
+fn values_the_project_holds_are_not_overwritten() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let data = &mut app.document_state.projects[0].data;
+    data.set_bom_overage(600).unwrap();
+    data.set_bom_build_quantity(3).unwrap();
+    let (key, _) = kept_prefs(&app);
+    let prefs = json!({
+        "bom_overage": { key.clone(): 350 },
+        "bom_boards": { key: 25 },
+    });
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    let data = &app.document_state.projects[0].data;
+    assert_eq!((data.bom_overage(), data.bom_build_quantity()), (600, 3));
+    assert!(!is_unsaved(&app), "nothing to move: no step");
+    assert_eq!(app.project_tab_history_available(id), (false, false));
+    assert!(recorder.is_untouched());
+}
+
+#[test]
+fn a_successful_save_drops_the_moved_entries_and_nothing_moves_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(recorder.is_untouched(), "nothing before the save");
+    save(&mut app, id);
+    assert!(!is_unsaved(&app), "saved");
+
+    // The project file holds the moved values.
+    let path = app.document_state.projects[0].path.clone();
+    let read = parse_project(&path).expect("the saved project reads");
+    assert_eq!(read.bom_overage(), 350);
+    assert_eq!(read.bom_build_quantity(), 25);
+    assert_eq!(read.bom_line_overage("refs:R1,R2"), Some(800));
+
+    // The preferences lose this project's entries; the others stay as read.
+    assert_eq!(
+        recorder.overage.lock().unwrap().last(),
+        Some(&json!({
+            OTHER: { "lines": { "mpn:X-1": 900 } },
+            "/w/c/C.snxprj": "much",
+        }))
+    );
+    assert_eq!(
+        recorder.boards.lock().unwrap().last(),
+        Some(&json!({ OTHER: 4 }))
+    );
+    assert!(!app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(!app.document_view.bom_boards.kept.contains_key(&key));
+
+    // A second open, and a launch on the preferences as written, move
+    // nothing.
+    let position = |app: &Signex| app.document_state.general_history[&id].position();
+    let saved_at = position(&app);
+    app.document_view.bom_studio_tabs.remove(&id);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(!is_unsaved(&app));
+    let written = json!({
+        "bom_overage": recorder.overage.lock().unwrap().last().cloned(),
+        "bom_boards": recorder.boards.lock().unwrap().last().cloned(),
+    });
+    let again = with_prefs(&mut app, &written);
+    app.document_view.bom_studio_tabs.remove(&id);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(!is_unsaved(&app));
+    assert_eq!(position(&app), saved_at, "no step");
+    assert!(again.is_untouched());
+}
+
+#[test]
+fn a_failed_save_leaves_the_preferences_as_they_were() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    let task = app.begin_project_save(id).expect("the save starts");
+    let mut done = outputs(task);
+    assert_eq!(done.len(), 1, "one completion");
+    let Message::Project(ProjectMsg::FileSaved(mut saved)) = done.remove(0) else {
+        panic!("a project save completion");
+    };
+    saved.result = Err("the disk is full".into());
+    let after = app.update(Message::Project(ProjectMsg::FileSaved(saved)));
+    crate::app::path_ops::settle_task(&mut app, after);
+    assert!(is_unsaved(&app), "still unsaved");
+    assert!(recorder.is_untouched(), "prefs.json as it was");
+    assert!(app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(app.document_view.bom_boards.kept.contains_key(&key));
+
+    // The next save that lands drops them.
+    save(&mut app, id);
+    assert!(!app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(!app.document_view.bom_boards.kept.contains_key(&key));
+}
+
+#[test]
+fn a_project_without_an_entry_moves_nothing_and_leaves_the_others_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let prefs = json!({
+        "bom_overage": { OTHER: 700 },
+        "bom_boards": { OTHER: 4 },
+    });
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    assert!(!is_unsaved(&app));
+    assert!(!app.document_state.projects[0].data.holds_bom_settings());
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    save(&mut app, id);
+    assert!(recorder.is_untouched(), "no entry of this project to drop");
+    assert_eq!(app.document_view.bom_overage.kept.len(), 1);
+    assert_eq!(app.document_view.bom_boards.kept.len(), 1);
+}

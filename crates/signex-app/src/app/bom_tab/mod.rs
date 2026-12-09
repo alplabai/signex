@@ -13,8 +13,10 @@ mod export;
 mod keys;
 mod msg;
 mod open;
+mod prefs_move;
 mod preset;
 mod refresh;
+mod settings;
 mod sourcing;
 mod state;
 mod update;
@@ -23,8 +25,13 @@ mod view;
 pub(crate) use checkout::bom_studio_during_checkout;
 pub use export::{ExportEvent, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
+pub(crate) use prefs_move::BomPrefsMove;
 pub use state::BomStudioTab;
 
+#[cfg(test)]
+mod prefs_move_tests;
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

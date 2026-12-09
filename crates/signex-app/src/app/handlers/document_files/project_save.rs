@@ -272,6 +272,8 @@ impl Signex {
         }
         // The file holds these library symbol bodies now (#2212).
         self.note_project_bodies_written(project_id, path, &bytes);
+        // And the BOM settings moved from `prefs.json` (#3715).
+        let forgotten = self.forget_moved_bom_prefs(project_id, &bytes);
         let newest = self
             .document_state
             .document_saves
@@ -293,7 +295,7 @@ impl Signex {
             };
             self.finish_clean_project_save(path, saved);
             // The file holds what the copy held: the copy goes (#2141).
-            return self.autosave_after_save(path);
+            return Task::batch([forgotten, self.autosave_after_save(path)]);
         } else {
             // The file now holds `bytes`: undoing back to them is clean unless
             // a non-history edit is pending.
@@ -306,7 +308,7 @@ impl Signex {
                 ));
             }
         }
-        Task::none()
+        forgotten
     }
 
     /// Record the write's outcome. True when the file was written, so the

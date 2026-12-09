@@ -1,13 +1,11 @@
 //! A line's own overage (decision 15: 2 % per project, a per-line override).
-//! It is a view setting kept for the project in `prefs.json` beside the
-//! project's overage (`crate::bom_overage`), not in the project file, so it
-//! is not shared through git. An empty box clears the override.
-
-use std::sync::Arc;
+//! The project keeps it in the line's `bom_alternates` entry (#3715), so it
+//! is shared through git; an edit is one undo step of the project's General
+//! history (`bom_tab::settings`). An empty box clears the override.
 
 use iced::Task;
+use signex_engine::ProjectBomCommand;
 
-use crate::app::bom_tab::msg::BomStudioMsg;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -42,36 +40,11 @@ impl Signex {
             Some(overage) => tab.line_overage.insert(line.clone(), overage),
             None => tab.line_overage.remove(&line),
         };
-        Task::batch([
-            self.keep_bom_studio_line_overage(id, &line, wanted),
-            self.request_bom_studio_build(id),
-        ])
-    }
-
-    /// Keep the line's overage for the project in `prefs.json`, off the UI
-    /// thread.
-    fn keep_bom_studio_line_overage(
-        &mut self,
-        id: ProjectId,
-        line: &str,
-        overage: Option<signex_output::bom::studio::Overage>,
-    ) -> Task<Message> {
-        let Some(project) = self
-            .document_state
-            .project_by_id(id)
-            .map(|project| project.path.clone())
-        else {
-            return Task::none();
+        let command = ProjectBomCommand::SetLineOverage {
+            line,
+            overage: wanted.map(|overage| overage.basis_points()),
         };
-        let kept = &mut self.document_view.bom_overage;
-        let Some(value) = kept.keep_line(&project, line, overage) else {
-            return Task::none();
-        };
-        let sink = Arc::clone(&kept.store);
-        crate::io_ports::prefs::keep_merged(
-            crate::bom_overage::PREFS_KEY,
-            move || sink.write(&value),
-            |result| Message::from(BomStudioMsg::OverageKept(result)),
-        )
+        self.bom_settings_edit(id, &command);
+        self.request_bom_studio_build(id)
     }
 }

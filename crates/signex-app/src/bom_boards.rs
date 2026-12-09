@@ -1,27 +1,31 @@
-//! The BOM export dialog's Boards quantity kept per project (#3463): the
-//! `bom_boards` key of the user's `prefs.json`, one whole number per project
-//! file, so a re-export prices the same build. The project file never
-//! carries it, so `.snxprj` does not change. A loose sheet keeps nothing,
-//! and 1 (the default) is not stored. An entry this build cannot read is
-//! left as it is and reads as 1.
+//! The Build quantities a build before #3715 kept in the user's
+//! `prefs.json` (#3463), read once to move them into the project. The
+//! project file keeps the quantity now (`bom_build_quantity`, DECISIONS
+//! 2026-12-09); nothing writes this key any more except to drop a project's
+//! entry after the move was saved. The key held one whole number per
+//! project file; an entry this build cannot read is left as it is and reads
+//! as 1.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
+
+use crate::app::ProjectId;
 
 /// The `prefs.json` key.
 pub const PREFS_KEY: &str = "bom_boards";
 
-/// Where the kept quantities are written. The production store is
-/// [`PrefsBomBoardsStore`]; tests substitute a recorder. Blocking: the app
-/// calls it from a `Task`, never inside `update`.
+/// Where the key is rewritten when a moved entry is dropped. The production
+/// store is [`PrefsBomBoardsStore`]; tests substitute a recorder. Blocking:
+/// the app calls it from a `Task`, never inside `update`.
 pub trait BomBoardsStore: Send + Sync {
     fn write(&self, value: &Value) -> Result<(), String>;
 }
 
-/// Writes the kept quantities into `prefs.json`, keeping every other
-/// setting (an atomic write under the prefs IO lock).
+/// Writes the key into `prefs.json`, keeping every other setting (an atomic
+/// write under the prefs IO lock).
 pub struct PrefsBomBoardsStore {
     path: PathBuf,
 }
@@ -41,17 +45,20 @@ impl BomBoardsStore for PrefsBomBoardsStore {
     }
 }
 
-/// The kept quantities by project file, and where they are written.
+/// The quantities `prefs.json` still keeps, by project file.
 pub struct BomBoardsState {
-    /// The key's entries as read and as changed this session, raw, so an
-    /// entry this build cannot read survives a rewrite.
+    /// The key's entries as read, raw, so an entry this build cannot read
+    /// survives a rewrite.
     pub kept: Map<String, Value>,
     pub store: Arc<dyn BomBoardsStore>,
+    /// The projects whose entry was moved into the project this session, by
+    /// the entry's key: dropped from `kept` after the project's next save.
+    pub moved: HashMap<ProjectId, String>,
 }
 
 impl BomBoardsState {
     /// The state a launch starts with: the kept quantities read from
-    /// `prefs` (its whole JSON), written back through `store`.
+    /// `prefs` (its whole JSON), rewritten through `store`.
     pub fn boot(prefs: Option<&Value>, store: Arc<dyn BomBoardsStore>) -> Self {
         let raw = prefs
             .and_then(|prefs| prefs.get(PREFS_KEY))
@@ -72,7 +79,11 @@ impl BomBoardsState {
                 kept.insert(key, value);
             }
         }
-        Self { kept, store }
+        Self {
+            kept,
+            store,
+            moved: HashMap::new(),
+        }
     }
 
     /// The boards kept for `project`; 1 when none is kept or the entry is
@@ -86,20 +97,16 @@ impl BomBoardsState {
             .unwrap_or(1)
     }
 
-    /// Keep `boards` for `project` (1 removes the entry). The key's whole
-    /// new value to write, or `None` when nothing changed.
-    pub fn keep(&mut self, project: &Path, boards: u32) -> Option<Value> {
-        let key = project_key(project);
-        let changed = if boards <= 1 {
-            self.kept.remove(&key).is_some()
-        } else {
-            self.kept.insert(key, json!(boards)) != Some(json!(boards))
-        };
-        changed.then(|| Value::Object(self.kept.clone()))
+    /// Drop the entry under `key`. The key's whole new value to write, or
+    /// `None` when there was none; every other entry stays as read.
+    pub fn forget(&mut self, key: &str) -> Option<Value> {
+        self.kept
+            .remove(key)
+            .map(|_| Value::Object(self.kept.clone()))
     }
 }
 
-/// The key a project's quantity is kept under: its project file, with `/`
+/// The key a project's entry is kept under: its project file, with `/`
 /// separators on every platform, so the same file always has one key.
 pub(crate) fn project_key(project: &Path) -> String {
     neutral_separators(&project.display().to_string())
@@ -112,6 +119,7 @@ fn neutral_separators(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     struct Nowhere;
 
@@ -141,24 +149,20 @@ mod tests {
     }
 
     #[test]
-    fn keeping_writes_the_whole_key_and_leaves_other_entries_alone() {
-        let prefs = json!({ "bom_boards": { "/w/c/C.snxprj": "ten" } });
+    fn forgetting_writes_the_whole_key_and_leaves_other_entries_alone() {
+        let prefs = json!({ "bom_boards": { "/w/a/A.snxprj": 4, "/w/c/C.snxprj": "ten" } });
         let mut kept = state(Some(&prefs));
         let a = Path::new("/w/a/A.snxprj");
-        let written = kept.keep(a, 4).expect("a change is written");
         assert_eq!(
-            written,
-            json!({ "/w/a/A.snxprj": 4, "/w/c/C.snxprj": "ten" })
+            kept.forget(&project_key(a)),
+            Some(json!({ "/w/c/C.snxprj": "ten" }))
         );
-        assert_eq!(kept.keep(a, 4), None, "the same quantity writes nothing");
-        // 1 is the default: it is not stored.
-        assert_eq!(kept.keep(a, 1), Some(json!({ "/w/c/C.snxprj": "ten" })));
-        assert_eq!(kept.keep(a, 1), None);
+        assert_eq!(kept.forget(&project_key(a)), None, "nothing left to drop");
         assert_eq!(kept.boards_for(a), 1);
     }
 
     #[test]
-    fn a_key_written_with_backslashes_is_found_and_rewritten_with_slashes() {
+    fn a_key_written_with_backslashes_is_found_and_forgotten() {
         // As a Windows build before the fix wrote it: `Path::join` puts a
         // backslash before the file name.
         let prefs = json!({ "bom_boards": { "/w/a\\A.snxprj": 4 } });
@@ -166,9 +170,9 @@ mod tests {
         let a = Path::new("/w/a/A.snxprj");
         assert_eq!(kept.boards_for(a), 4);
         assert_eq!(
-            kept.keep(a, 6),
-            Some(json!({ "/w/a/A.snxprj": 6 })),
-            "the entry is kept once, under the slash form"
+            kept.forget(&project_key(a)),
+            Some(json!({})),
+            "the entry is found under the slash form"
         );
     }
 
@@ -178,10 +182,13 @@ mod tests {
             project_key(Path::new("C:\\w\\a\\A.snxprj")),
             "C:/w/a/A.snxprj"
         );
-        let mut kept = state(None);
-        let written = kept.keep(Path::new("/w/a\\A.snxprj"), 3).expect("kept");
-        assert_eq!(written, json!({ "/w/a/A.snxprj": 3 }));
-        assert_eq!(kept.boards_for(Path::new("/w/a/A.snxprj")), 3);
+        let prefs = json!({ "bom_boards": { "/w/a/A.snxprj": 3 } });
+        let mut kept = state(Some(&prefs));
+        assert_eq!(kept.boards_for(Path::new("/w/a\\A.snxprj")), 3);
+        assert_eq!(
+            kept.forget(&project_key(Path::new("/w/a\\A.snxprj"))),
+            Some(json!({}))
+        );
     }
 
     #[test]
