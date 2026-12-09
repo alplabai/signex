@@ -55,4 +55,8 @@ impl Signex {
         }
         Task::none()
     }
+
+    /// Enter in the Boards field: the typing ends, so the next quantity
+    /// typed is an undo step of its own.
+    pub(crate) fn handle_bom_preview_boards_submitted(&mut self) {}
 }

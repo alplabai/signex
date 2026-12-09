@@ -98,6 +98,19 @@ fn each_setting_edit_is_one_undo_step_and_leaves_the_project_unsaved() {
         assert!(app.step_project_tab_history(id, false));
     }
     assert_eq!(stored(&app), all);
+    // The tab shows what the redo put back.
+    let _ = app.sync_bom_studio();
+    let shown = tab(&app, id);
+    assert_eq!((shown.boards, shown.boards_text.as_str()), (250, "250"));
+    assert_eq!(shown.overage, Overage::from_basis_points(350));
+    assert_eq!(shown.overage_text, "3.5");
+    assert_eq!(
+        shown.line_overage,
+        BTreeMap::from([
+            (LINE.to_string(), Overage::percent(5)),
+            (REFS.to_string(), Overage::percent(10)),
+        ])
+    );
 }
 
 /// Typing in one of the tab's boxes, and reading what the project holds for

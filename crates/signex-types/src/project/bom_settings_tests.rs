@@ -273,3 +273,43 @@ fn an_overage_alone_is_no_approved_list() {
         .unwrap();
     assert!(ruled.bom_alternates[0].holds_list());
 }
+
+/// A line's `overage` this build cannot read (a fraction from a hand edit or
+/// a merge, a value over 100 %) reads as no override and is kept as
+/// written; every other line, list and rule stays readable, and an edit of
+/// that line's overage replaces it.
+#[test]
+fn a_line_overage_this_build_cannot_read_is_kept_and_the_rest_stays_readable() {
+    for odd in [serde_json::json!(2.5), serde_json::json!(20000)] {
+        let text = serde_json::json!({
+            "format": SNXPRJ_FORMAT_BOM_PICKS,
+            "name": "P", "dir": "", "schematic_root": null, "pcb_file": null,
+            "bom_alternates": [
+                { "line": LINE, "rows": [ALT_A], "pick": "cheapest_in_stock" },
+                { "line": REFS, "overage": odd.clone() },
+            ],
+        })
+        .to_string();
+        let data =
+            parse_project_bytes(std::path::Path::new("P.snxprj"), text.as_bytes(), |_| false)
+                .expect("the project opens");
+        assert!(!data.has_unreadable_bom_alternates(), "{odd}");
+        assert_eq!(data.bom_alternates_of(LINE), [ALT_A]);
+        assert_eq!(data.bom_pick_of(LINE).0, BomPickRule::CheapestInStock);
+        assert_eq!(data.bom_line_overage(REFS), None, "{odd} reads as none");
+        assert!(data.bom_line_overages().is_empty());
+        let bytes = encode_project(&data).unwrap();
+        assert_eq!(written(&reread(&data)), written(&data));
+        assert_eq!(
+            encode_project(&reread(&data)).unwrap(),
+            bytes,
+            "byte for byte"
+        );
+        assert_eq!(written(&data)["bom_alternates"][1]["overage"], odd);
+        assert_eq!(written(&data)["format"], SNXPRJ_FORMAT_BOM_PICKS);
+        let mut edited = data;
+        edited.set_bom_line_overage(REFS, Some(300)).unwrap();
+        assert_eq!(edited.bom_line_overage(REFS), Some(300));
+        assert_eq!(written(&edited)["bom_alternates"][1]["overage"], 300);
+    }
+}

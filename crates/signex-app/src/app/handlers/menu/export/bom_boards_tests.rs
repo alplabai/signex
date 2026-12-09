@@ -143,3 +143,22 @@ fn a_quantity_typed_in_the_dialog_is_one_undo_step() {
     assert_eq!(kept(&app, 0).0, 1, "the typing is one step");
     assert!(!app.step_project_tab_history(a, true), "nothing more");
 }
+
+/// #3715 review: Enter in the Boards field ends the typing, so a quantity
+/// typed after it is a second undo step.
+#[test]
+fn enter_in_the_boards_field_ends_the_typing() {
+    let mut app = two_projects();
+    open_on(&mut app, &sheet_of("a"));
+    for text in ["2", "25"] {
+        type_boards(&mut app, text);
+    }
+    let _ = app.update(Message::BomPreview(BomPreviewMsg::BoardsSubmitted));
+    type_boards(&mut app, "3");
+    let a = id_of(&app, 0);
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 25, "the edit after Enter is its own step");
+    assert!(app.step_project_tab_history(a, true));
+    assert_eq!(kept(&app, 0).0, 1);
+    assert!(!app.step_project_tab_history(a, true), "nothing more");
+}
