@@ -282,7 +282,17 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(crate::kit::view_faces::backed(fill, 0.0));
-        let scene = shader(program).width(Length::Fill).height(Length::Fill);
+        // The 3D view has no CPU drawing: where the renderer drops shaders,
+        // a card says why the scene is missing (#3711).
+        let scene = if self.ui_state.schematic_gpu.draws_3d() {
+            shader(program)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
+        } else {
+            let look = Look::of(&self.document_view.panel_ctx.tokens);
+            overlays::needs_graphics_card(&self.ui_state.i18n, &look)
+        };
         // A screenshot hides the chrome; the stack keeps its three layers.
         let chrome = if session.is_capturing() {
             Space::new().boxed()

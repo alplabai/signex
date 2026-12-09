@@ -297,6 +297,29 @@ fn ringed<'a>(swatch: Element<'a, Message>, look: &Look) -> Element<'a, Message>
         .boxed()
 }
 
+/// In place of the scene where the windows' renderer cannot draw it
+/// (#3711): a card in the middle of the view saying it needs a graphics
+/// card.
+pub(super) fn needs_graphics_card<'a>(i18n: &I18n, look: &Look) -> Element<'a, Message> {
+    let card = container(
+        text(t!(i18n, ids::PCB_3D_NEEDS_GRAPHICS_CARD))
+            .size(TS.body)
+            .color(look.text),
+    )
+    .padding(Padding::from([M.toast_pad_v, M.toast_pad_h]))
+    .style(card_style(
+        look,
+        Radii::GRAPHITE.button,
+        shadow(look, M.toast_shadow),
+    ));
+    container(card)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .boxed()
+}
+
 /// The model-unread warn toast: the first part whose model could not be
 /// read, how many more, and a dismiss button. The Messages lines stay.
 pub(super) fn unread_toast<'a>(

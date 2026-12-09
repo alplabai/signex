@@ -316,6 +316,13 @@ fn a_board_draws_on_the_gpu_only_once_its_renderer_draws_shaders() {
 /// draws it.
 fn board_pixels(is_gpu_render_on: bool, graphics: Graphics) -> Vec<u8> {
     let mut app = launched_with_gpu_render(is_gpu_render_on);
+    let main = open_board(&mut app);
+    reported(&mut app, graphics);
+    middle_pixels(&app, main)
+}
+
+/// Open a board in a new main window of `app`, fitted; that window.
+fn open_board(app: &mut Signex) -> iced::window::Id {
     app.ui_state.first_run_tour_open = false;
     let main = iced::window::Id::unique();
     app.ui_state.main_window_id = Some(main);
@@ -333,8 +340,7 @@ fn board_pixels(is_gpu_render_on: bool, graphics: Graphics) -> Vec<u8> {
     let _ = app.update(Message::File(opened));
     app.sync_pcb_canvas_from_visible_board();
     app.interaction_state.pcb_canvas.fit_to_board();
-    reported(&mut app, graphics);
-    middle_pixels(&app, main)
+    main
 }
 
 /// The middle of the `main` window, clear of the bars and panels around the
@@ -398,4 +404,62 @@ fn a_board_kept_on_the_cpu_is_said_in_messages_once() {
     send(&mut app, PrefMsg::DraftPcbGpuRender(true));
     assert_eq!(said_on_this_thread(), said + 1);
     assert!(!board_on_gpu(&app));
+}
+
+// The 3D board view (#3711), with GPU Render off and sheets not offered.
+
+/// A board shown in 3D in the main window; that window, and how often
+/// entering the 3D view asked what draws the windows.
+fn in_3d(app: &mut Signex) -> (iced::window::Id, usize) {
+    let main = open_board(app);
+    (main, probes_in(toggle_3d(app)))
+}
+
+fn toggle_3d(app: &mut Signex) -> iced::Task<Message> {
+    use crate::app::{Board3dMsg, PcbMsg};
+
+    app.update(Message::Pcb(PcbMsg::Board3d(Board3dMsg::Toggled)))
+}
+
+/// Whether the `main` window says the 3D view needs a graphics card.
+fn says_3d_needs_a_card(app: &Signex, main: iced::window::Id) -> bool {
+    let window = iced::Size::new(1400.0, 900.0);
+    crate::layout_probe::lay_out_texts(app.view(main), window)
+        .iter()
+        .any(|t| t.text == "The 3D view needs a graphics card.")
+}
+
+#[test]
+fn the_3d_view_says_it_needs_a_graphics_card_only_on_the_software_renderer() {
+    for (graphics, is_said) in [
+        (report(GraphicsDevice::Discrete), false),
+        // A software driver draws shaders, slowly.
+        (report(GraphicsDevice::Software), false),
+        (on_opengl(GraphicsDevice::Integrated), false),
+        (fallen_back(), true),
+    ] {
+        let mut app = launched_with_gpu_render(false);
+        let (main, probes) = in_3d(&mut app);
+        assert!(app.board_3d_in_view().is_some());
+        assert_eq!(probes, 1, "entering the 3D view asks");
+        assert!(!says_3d_needs_a_card(&app, main), "no report yet");
+        reported(&mut app, graphics.clone());
+        assert_eq!(says_3d_needs_a_card(&app, main), is_said, "{graphics:?}");
+    }
+}
+
+#[test]
+fn the_3d_view_asks_once_and_a_headless_run_never() {
+    let mut app = launched_with_gpu_render(false);
+    let _ = in_3d(&mut app);
+    reported(&mut app, report(GraphicsDevice::Discrete));
+    let _ = toggle_3d(&mut app);
+    assert!(app.board_3d_in_view().is_none(), "back to the flat board");
+    assert_eq!(probes_in(toggle_3d(&mut app)), 0, "already known");
+
+    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    let (main, probes) = in_3d(&mut headless);
+    assert!(headless.board_3d_in_view().is_some());
+    assert_eq!(probes, 0);
+    assert!(!says_3d_needs_a_card(&headless, main));
 }

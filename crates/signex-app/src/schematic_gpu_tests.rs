@@ -245,6 +245,25 @@ fn a_window_asks_where_the_gpu_path_is_offered_until_it_is_answered() {
     }
 }
 
+/// The 3D view has no CPU drawing: only the software renderer, which drops
+/// shaders, keeps its scene out (#3711).
+#[test]
+fn the_3d_view_draws_its_scene_unless_the_renderer_drops_shaders() {
+    assert!(SchematicGpu::new(true).draws_3d(), "no report yet");
+    for (graphics, draws) in [
+        (report(GraphicsDevice::Discrete), true),
+        (report(GraphicsDevice::Software), true),
+        (on_opengl(GraphicsDevice::Integrated), true),
+        (fallen_back(), false),
+    ] {
+        for saved in [false, true] {
+            let mut gpu = SchematicGpu::new(saved);
+            gpu.keep_report(graphics.clone());
+            assert_eq!(gpu.draws_3d(), draws, "{graphics:?}");
+        }
+    }
+}
+
 #[test]
 fn the_first_report_stands() {
     let mut gpu = SchematicGpu::new(true);

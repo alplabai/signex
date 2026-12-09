@@ -45,10 +45,12 @@ impl Signex {
     }
 
     /// Ask what draws the windows, when sheets or boards could draw on the
-    /// graphics card. iced answers only once a window is open.
+    /// graphics card, or the 3D view is shown. iced answers only once a
+    /// window is open.
     pub(crate) fn probe_graphics(&self) -> Task<Message> {
-        let pcb_wanted = self.interaction_state.pcb_canvas.gpu_render;
-        if !self.ui_state.schematic_gpu.should_probe(pcb_wanted) {
+        let shaders_wanted =
+            self.interaction_state.pcb_canvas.gpu_render || self.board_3d_in_view().is_some();
+        if !self.ui_state.schematic_gpu.should_probe(shaders_wanted) {
             return Task::none();
         }
         iced::system::graphics().map(|report| Message::Window(WindowMsg::GraphicsReported(report)))

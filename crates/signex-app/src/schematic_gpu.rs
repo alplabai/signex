@@ -177,10 +177,10 @@ impl SchematicGpu {
     }
 
     /// Whether to ask iced what draws the windows: for sheets, or for boards
-    /// when GPU Render is on (`pcb_wanted`).
-    pub fn should_probe(&self, pcb_wanted: bool) -> bool {
+    /// when GPU Render is on or the 3D view is shown (`shaders_wanted`).
+    pub fn should_probe(&self, shaders_wanted: bool) -> bool {
         should_probe(
-            crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED || pcb_wanted,
+            crate::feature_flags::SCHEMATIC_GPU_RENDER_ENABLED || shaders_wanted,
             self.launched,
             self.report.as_ref(),
         )
@@ -191,6 +191,13 @@ impl SchematicGpu {
     /// does not. A software driver does, slowly.
     pub fn draws_shaders(&self) -> Option<bool> {
         self.report.as_ref().map(|report| report.fallback.is_none())
+    }
+
+    /// Whether the 3D board view draws its scene (#3711). It has no CPU
+    /// drawing, so only a renderer known not to draw shaders rules it out;
+    /// until iced has said, the scene draws.
+    pub fn draws_3d(&self) -> bool {
+        self.draws_shaders() != Some(false)
     }
 }
 
