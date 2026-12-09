@@ -586,12 +586,23 @@ from `update`, which takes the same path a menu click does; `Message`,
 - **`RequestOutcome`**: `Answered(data)`, `Ran`, `Refused { reason, cause }`,
   `Failed(reason)`, or `Waiting { ticket }` for a command that waits for its
   own file reads and answers later. `RefusalCause` says why nothing ran:
-  `NoSuchCommand`, `NotAvailable` or `Revision`.
+  `NoSuchCommand`, `NotAvailable`, `Revision`, or `Denied(rule)` when
+  admission denied it.
 
 Each surface keeps its own checks in front of the function and its own runner
-behind it. What the function adds for all of them is the revision check and
-one reading of the outcome. `headless::outcome_verdict` is that reading as the
-`status`, `reason` and `data` of a reply line.
+behind it. What the function adds for all of them is the subject step of
+admission, the revision check and one reading of the outcome.
+`headless::outcome_verdict` is that reading as the `status`, `reason` and
+`data` of a reply line.
+
+**Admission's subject step** (ADR-0008 D3, D6, D7; #3720). The surface stamps
+the request's subject: `Gui` is the person, `Headless` and `Agent` are agents
+acting for that person; nothing in the request picks it. Before the revision
+check, a request is refused with `RefusalCause::Denied(rule)` and the rule id
+in its reason when the core holds no ceiling (`no-ceiling`), the acting user
+is not a member (`not-a-member`) or has no project read (`no-project-read`).
+The desktop, the CLI and the tests boot with `unrestricted()`, so none of
+these refuses there.
 
 **`if_revision`.** A request with `if_revision = N` runs only while the
 document its `document` operand names is still at revision `N`, the revision

@@ -2,6 +2,7 @@
 //! outcome, and `if_revision` refuses a request whose document moved.
 
 use serde_json::json;
+use signex_commands::admission::{RuleId, Subject};
 
 use super::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
@@ -215,4 +216,47 @@ fn if_revision_without_a_document_is_refused() {
             RefusalCause::Revision
         )
     );
+}
+
+/// ADR-0008 D3 (#3720): the window's input is the person; the agent socket
+/// and a headless run are agents acting for that person. The surface picks
+/// the subject, never the request.
+#[test]
+fn the_window_stamps_the_person_and_the_socket_and_a_headless_run_an_agent() {
+    let (app, _task) = Signex::new();
+    let person = app.document_state.admission.person().clone();
+    assert!(person.is_default(), "every boot holds `unrestricted()`");
+    assert_eq!(app.surface_subject(GUI), Subject::person(person.clone()));
+    for surface in [RequestSurface::Headless, agent()] {
+        assert_eq!(
+            app.surface_subject(surface),
+            Subject::agent(person.clone()),
+            "{surface:?}"
+        );
+    }
+}
+
+/// ADR-0008 D6 (#3720): with no ceiling every request is denied on every
+/// surface, a read included, before anything runs.
+#[test]
+fn a_core_with_no_ceiling_refuses_every_surface_with_no_ceiling() {
+    let mut app = app_with(&[("a.snxsch", 100)]);
+    app.document_state.admission.forget_membership();
+    let at = revision_a(&app);
+    let document = document_a();
+    for surface in [GUI, RequestSurface::Headless, agent()] {
+        for request in [
+            request("document_info", &[document.as_str()]),
+            request("cycle_selection_mode", &[]),
+        ] {
+            let (outcome, task) = app.run_command_request(surface, request);
+            let RequestOutcome::Refused { reason, cause } = outcome else {
+                panic!("{surface:?} ran with no ceiling: {outcome:?}");
+            };
+            assert_eq!(cause, RefusalCause::Denied(RuleId::NoCeiling));
+            assert!(reason.contains("no-ceiling"), "{reason}");
+            assert_eq!(task.units(), 0, "nothing ran on {surface:?}");
+        }
+    }
+    assert_eq!(revision_a(&app), at);
 }

@@ -421,6 +421,8 @@ pub struct PdfExportRequest {
 }
 
 pub struct DocumentState {
+    /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
+    pub(crate) admission: crate::app::core::ports::admission::Admission,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,

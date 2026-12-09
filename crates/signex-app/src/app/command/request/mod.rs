@@ -2,12 +2,13 @@
 //! menu row, a key or the palette, the agent socket, a headless run, an
 //! extension) runs through [`Signex::run_command_request`] and comes back as
 //! one typed [`RequestOutcome`]. Each surface keeps its own gate in front of
-//! it and its own runner behind it; what they share is the `if_revision`
-//! check and the reading of the outcome. See `docs/EXTENSION_API.md`, "One
-//! request path".
+//! it and its own runner behind it; what they share is the subject step of
+//! admission (ADR-0008 D7), the `if_revision` check and the reading of the
+//! outcome. See `docs/EXTENSION_API.md`, "One request path".
 
 mod outcome;
 mod provenance;
+mod subject;
 #[cfg(test)]
 mod tests;
 mod undo_group;
@@ -81,8 +82,8 @@ impl AgentGatePassed {
 
 impl Signex {
     /// Run `request` as `surface` runs a command and say what it came to.
-    /// The `if_revision` check comes first: a request whose document moved
-    /// is refused before any runner sees it.
+    /// The subject step of admission, then the `if_revision` check, come
+    /// first: a request they refuse never reaches a runner.
     pub fn run_command_request(
         &mut self,
         surface: RequestSurface,
@@ -93,6 +94,9 @@ impl Signex {
             args,
             if_revision,
         } = request;
+        if let Some(refusal) = self.admission_refusal(&command, surface) {
+            return (refusal, Task::none());
+        }
         if let Some(expected) = if_revision
             && let Some(refusal) = self.revision_refusal(&args, expected)
         {

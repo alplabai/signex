@@ -327,6 +327,12 @@ impl Signex {
         let restored_geometry = remember_window_geometry
             .then(crate::app::window_geometry::load)
             .flatten();
+        // The desktop, the CLI and the test boot hold the unrestricted ceiling
+        // from construction, so their person is never denied (ADR-0008 D6).
+        // No policy or timer adapter takes the service handle yet.
+        let (membership, person) = signex_commands::admission::unrestricted();
+        let (admission, _service) =
+            crate::app::core::ports::admission::Admission::new(membership, person);
         let mut app = Box::new(Self {
             ui_state: UiState {
                 io: crate::io_ports::IoPorts::default(),
@@ -639,6 +645,7 @@ impl Signex {
                 image_cache: Default::default(),
             },
             document_state: DocumentState {
+                admission,
                 document_saves: crate::persist::DocumentSaves::default(),
                 parked_save_all_settles: Default::default(),
                 document_ids: Default::default(),

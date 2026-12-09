@@ -22,6 +22,8 @@ pub enum RefusalCause {
     /// The request's `if_revision` was not met: the document is at another
     /// revision, or has none to compare.
     Revision,
+    /// Admission denied the request, by this rule (ADR-0008 D7).
+    Denied(signex_commands::admission::RuleId),
 }
 
 /// The outcome of one command request.
