@@ -6,7 +6,7 @@ use iced::Subscription;
 
 use crate::app::handlers::canvas::ends_held_resume_esc;
 use crate::app::handlers::editing_commands::net_color_palette::is_pointer_press;
-use crate::app::{GerberViewerMsg, InputMsg, Message, NetColorMsg, WindowMsg};
+use crate::app::{ContextMenuMsg, GerberViewerMsg, InputMsg, Message, NetColorMsg, WindowMsg};
 
 /// Which window has focus: the system menu bar acts on it.
 pub(super) fn window_focus() -> Subscription<Message> {
@@ -73,6 +73,16 @@ pub(super) fn held_escape_end(is_held: bool) -> Subscription<Message> {
     iced::event::listen_with(|event, _status, _window| {
         ends_held_resume_esc(&event).then_some(Message::Input(InputMsg::HeldEscapeEnded))
     })
+}
+
+/// The tick that opens and closes a right-click menu's submenu on hover,
+/// while a menu that has one is open.
+pub(super) fn submenu_hover_tick(is_menu_open: bool) -> Subscription<Message> {
+    if !is_menu_open {
+        return Subscription::none();
+    }
+    iced::time::every(std::time::Duration::from_millis(50))
+        .map(|_| Message::ContextMenu(ContextMenuMsg::SubmenuTickHover))
 }
 
 /// Files dragged over and dropped on any window (mockup rows 193 and 193f):

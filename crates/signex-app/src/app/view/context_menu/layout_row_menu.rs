@@ -200,6 +200,17 @@ impl Signex {
             .is_some()
             .then(dismissed)
     }
+
+    /// Esc typed in the undocked or detached `window`: the close of the row
+    /// menu that window paints, if it paints one. One another window paints
+    /// stays (#3705).
+    pub(crate) fn layout_row_menu_escape_in(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> Option<Message> {
+        let owner = self.ui_state.schematic_layout.row_menu.as_ref()?.window;
+        (owner.is_some() && owner == window).then(dismissed)
+    }
 }
 
 #[cfg(test)]

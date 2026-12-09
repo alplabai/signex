@@ -114,11 +114,8 @@ impl Signex {
                 crate::app::ContextMenuMsg::CloseProjectTree,
             ));
         }
-        let layout_menu = self.ui_state.schematic_layout.row_menu.as_ref();
-        if layout_menu.is_some_and(|menu| paints(menu.window)) {
-            return self.layout_row_menu_escape();
-        }
-        self.part_menu_escape_in(window)
+        self.layout_row_menu_escape_in(window)
+            .or_else(|| self.part_menu_escape_in(window))
     }
 }
 

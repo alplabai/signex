@@ -121,18 +121,14 @@ impl Signex {
 
         // Hover-open timer for the right-click context-menu submenus.
         // Active while ANY menu that owns submenus is open — canvas
-        // right-click, project-tree right-click, or document-tab
-        // right-click. The dispatcher checks `pending_submenu`'s
-        // elapsed time on each tick.
+        // right-click, project-tree right-click, document-tab
+        // right-click, or a layout panel row's (#3705). The dispatcher
+        // checks `pending_submenu`'s elapsed time on each tick.
         let any_menu_open = self.interaction_state.context_menu.is_some()
             || self.interaction_state.project_tree_context_menu.is_some()
-            || self.interaction_state.tab_context_menu.is_some();
-        let hover_tick = if any_menu_open {
-            iced::time::every(std::time::Duration::from_millis(50))
-                .map(|_| Message::ContextMenu(ContextMenuMsg::SubmenuTickHover))
-        } else {
-            Subscription::none()
-        };
+            || self.interaction_state.tab_context_menu.is_some()
+            || self.ui_state.schematic_layout.row_menu.is_some();
+        let hover_tick = window_subscriptions::submenu_hover_tick(any_menu_open);
 
         // Hover-tooltip wake tick. The tooltip overlay only shows
         // after the cursor has dwelled on a placed symbol for 250 ms

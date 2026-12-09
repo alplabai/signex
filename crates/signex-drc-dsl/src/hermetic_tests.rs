@@ -163,19 +163,66 @@ fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
         };
         compile_rules(&board, &[], &layers).unwrap()
     };
-    let read = |_: &PcbBoard| (BodyModels::new(), vec![note.to_string()]);
-    let said = signex_drc::notes::english(note);
+    let read = |_: &PcbBoard| (BodyModels::new(), vec![unread_model("lib:U1", "gone")]);
+    let says = |report: &DrcReport| {
+        let mut notes = report.rules.notes.iter();
+        notes.any(|said| said.render_en_us() == note)
+    };
 
     let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read).unwrap();
-    assert!(
-        report.rules.notes.contains(&said),
-        "{:?}",
-        report.rules.notes
-    );
+    assert!(says(&report), "{:?}", report.rules.notes);
 
-    let unread = |_: &PcbBoard| -> (BodyModels, Vec<String>) {
+    let unread = |_: &PcbBoard| -> (BodyModels, Vec<Translatable>) {
         panic!("no rule measures a body, so nothing is read")
     };
     let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread).unwrap();
-    assert!(!report.rules.notes.contains(&said));
+    assert!(!says(&report));
+}
+
+/// The note of a model that could not be read, as
+/// `signex_library::footprint_model::unread_model_note` makes it.
+fn unread_model(source: &str, why: &str) -> Translatable {
+    Translatable::new(ids::DRC_MODEL_UNREAD)
+        .arg("source", source)
+        .arg("why", why)
+}
+
+/// #3681: a model that could not be read is a catalog note of the run, one
+/// line per model in the order read; its en-US text is the English it always
+/// was, and another language gets its own.
+#[test]
+fn unread_models_reach_the_notes_as_catalog_lines() {
+    let board = BaseRule::Clearance.board(true);
+    let said = |unread: Vec<Translatable>, i18n: &I18n| -> Vec<String> {
+        let read = |_: &PcbBoard| (BodyModels::new(), unread);
+        let (report, _) = run_reading_bodies(&board, compiled(HEIGHT), read).unwrap();
+        signex_drc::findings::run_notes(&report)
+            .iter()
+            .filter(|note| note.id() == Some(ids::DRC_MODEL_UNREAD))
+            .map(|note| note.render(i18n))
+            .collect()
+    };
+    let en = I18n::en_us();
+    let en = en.as_ref();
+
+    let one = vec![unread_model("lib:U1", "gone")];
+    let one_text =
+        ["DRC: the 3D model of lib:U1 could not be read (gone); its stored height is used"];
+    assert_eq!(said(one.clone(), en), one_text);
+
+    let several = vec![
+        unread_model("lib:U1", "gone"),
+        unread_model("lib:R1200", "line 1200: { $why } is not a number"),
+    ];
+    assert_eq!(
+        said(several, en),
+        [
+            "DRC: the 3D model of lib:U1 could not be read (gone); its stored height is used",
+            "DRC: the 3D model of lib:R1200 could not be read (line 1200: { $why } is not a number); its stored height is used",
+        ]
+    );
+
+    assert!(said(Vec::new(), en).is_empty());
+    let pseudo = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
+    assert_ne!(said(one, &pseudo), one_text);
 }

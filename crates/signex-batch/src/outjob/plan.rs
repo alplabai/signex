@@ -128,8 +128,8 @@ fn read_job(files: &dyn ProjectFiles, path: &Path) -> Result<OutputJob, Outcome>
                     "{} is larger than the {MAX_OUTPUT_JOB_BYTES} bytes an Export Job reads",
                     path.display()
                 ),
-                FileError::Other(detail) => {
-                    format!("the Export Job {} cannot be read: {detail}", path.display())
+                why @ (FileError::AlreadyExists | FileError::Other(_)) => {
+                    format!("the Export Job {} cannot be read: {why}", path.display())
                 }
             })
         })?;

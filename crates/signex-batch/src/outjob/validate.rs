@@ -18,7 +18,7 @@ use signex_drc::BodyModels;
 use signex_drc_dsl::hermetic::{
     Layers, compile_rules, drc_layers, hermetic_rule_set, run_reading_bodies,
 };
-use signex_i18n::{I18n, RenderTranslatable};
+use signex_i18n::{I18n, RenderTranslatable, Translatable};
 use signex_library::footprint_model::{board_model_sources, body_models};
 use signex_types::check::CheckReport;
 use signex_types::output_job::ValidateOutcome;
@@ -122,7 +122,7 @@ fn part_bodies(
     project: &Project,
     board: &PcbBoard,
     notes: &mut Vec<String>,
-) -> (BodyModels, Vec<String>) {
+) -> (BodyModels, Vec<Translatable>) {
     let mut libraries: Vec<PathBuf> = Vec::new();
     for (path, refused) in declared_libraries(files, project) {
         match refused {
@@ -137,11 +137,5 @@ fn part_bodies(
         return (BodyModels::new(), Vec::new());
     }
     let read = files.read_footprint_models(&board_model_sources(board), &libraries);
-    let (models, unread) = body_models(&read);
-    // Rendered in en-US as the app renders it, so both say the same bytes.
-    let unread = unread
-        .iter()
-        .map(RenderTranslatable::render_en_us)
-        .collect();
-    (models, unread)
+    body_models(&read)
 }
