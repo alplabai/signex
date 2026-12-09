@@ -114,6 +114,28 @@ fn sheets_stay_on_the_cpu_until_the_report_names_hardware() {
     }
 }
 
+/// The middle of the main window showing a sheet with one wire, as the
+/// software renderer draws it.
+fn sheet_pixels(is_switch_on: bool, graphics: Graphics) -> Vec<u8> {
+    let (app, main) = crate::canvas::overlay_camera_tests::graphite_app_with_selected_wire();
+    let mut app = app.with_schematic_gpu_switch(is_switch_on);
+    let canvas = app.interaction_state.active_canvas_mut();
+    canvas.selected.clear();
+    canvas.fit_to_content();
+    let viewport = iced::Rectangle::with_size(iced::Size::new(800.0, 600.0));
+    assert!(canvas.resolve_pending_fit(viewport));
+    reported(&mut app, graphics);
+    middle_pixels(&app, main)
+}
+
+#[test]
+fn a_sheet_is_mounted_where_the_decision_says() {
+    let plain = sheet_pixels(false, report(GraphicsDevice::Discrete));
+    assert!(sheet_pixels(true, fallen_back()) == plain);
+    // Mounted on the GPU, this renderer leaves the wire out.
+    assert!(sheet_pixels(true, report(GraphicsDevice::Discrete)) != plain);
+}
+
 #[test]
 fn a_fallback_is_said_in_messages_once_per_run() {
     let mut app = launched(true, None);
@@ -286,8 +308,6 @@ fn a_board_draws_on_the_gpu_only_once_its_renderer_draws_shaders() {
 /// The middle of the main window showing a board, as the software renderer
 /// draws it.
 fn board_pixels(is_gpu_render_on: bool, graphics: Graphics) -> Vec<u8> {
-    const WIDTH: usize = 1400;
-    const HEIGHT: usize = 900;
     let mut app = launched_with_gpu_render(is_gpu_render_on);
     app.ui_state.first_run_tour_open = false;
     let main = iced::window::Id::unique();
@@ -307,11 +327,17 @@ fn board_pixels(is_gpu_render_on: bool, graphics: Graphics) -> Vec<u8> {
     app.sync_pcb_canvas_from_visible_board();
     app.interaction_state.pcb_canvas.fit_to_board();
     reported(&mut app, graphics);
+    middle_pixels(&app, main)
+}
 
+/// The middle of the `main` window, clear of the bars and panels around the
+/// document, as the software renderer draws it.
+fn middle_pixels(app: &Signex, main: iced::window::Id) -> Vec<u8> {
+    const WIDTH: usize = 1400;
+    const HEIGHT: usize = 900;
     let window = iced::Size::new(WIDTH as f32, HEIGHT as f32);
     let pixels = crate::layout_probe::draw_pixels(app.view(main), window);
     assert_eq!(pixels.len(), WIDTH * HEIGHT * 4);
-    // Clear of the bars and panels around the board.
     (HEIGHT / 4..HEIGHT * 3 / 4)
         .flat_map(|y| {
             let row = y * WIDTH;
