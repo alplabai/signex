@@ -202,19 +202,18 @@ fn only_the_preference_moves_the_shaders_off_the_shared_gpu_state() {
     assert_eq!(primitive.pipeline_key(), 0, "the board");
 }
 
-/// The joins of an outline differ between the two, so no approved per-pixel
-/// limit fits the whole frame: the criterion's numbers are printed, and what is
-/// asserted is that the preference brings the GPU to the antialiased canvas.
+/// With the preference on the GPU meets the approved zoom pixel criterion
+/// against the antialiased canvas. The numbers are printed.
 #[test]
 fn the_preference_brings_the_gpu_fills_to_the_cpu_canvas() {
     let report = |what: &str, gpu: &Frame, cpu: &Frame, blank: &Frame| {
-        let measured = match zoom_criterion(gpu, cpu, blank) {
-            Ok(measured) => measured.summary(),
-            Err(tripped) => tripped,
+        let (measured, is_met) = match zoom_criterion(gpu, cpu, blank) {
+            Ok(measured) => (measured.summary(), true),
+            Err(tripped) => (tripped, false),
         };
         let distance = distance(gpu, cpu);
         eprintln!("{what}: distance {distance}; {measured}");
-        distance
+        (distance, is_met)
     };
     let sheet = filled_sheet();
     {
@@ -231,9 +230,11 @@ fn the_preference_brings_the_gpu_fills_to_the_cpu_canvas() {
         let nothing = shot.cpu(&mut gpu, &blank());
         let off = Shot { dpi, ..OFF }.stack(&mut gpu, &slot_with(&sheet));
         let on = shot.stack(&mut gpu, &slot_with(&sheet));
-        let off = report(&format!("{dpi}x, GPU off"), &off, &cpu, &nothing);
-        let on = report(&format!("{dpi}x, GPU on"), &on, &cpu, &nothing);
+        let (off, off_is_met) = report(&format!("{dpi}x, GPU off"), &off, &cpu, &nothing);
+        let (on, is_met) = report(&format!("{dpi}x, GPU on"), &on, &cpu, &nothing);
         assert!(on < off, "{dpi}x: {on} with antialiasing, {off} without");
+        assert!(is_met, "{dpi}x: the criterion tripped, see the output");
+        assert!(!off_is_met, "{dpi}x: hard edges must not meet it");
     }
 }
 
