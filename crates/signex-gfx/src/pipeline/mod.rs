@@ -6,10 +6,13 @@
 
 pub mod arc;
 pub mod circle;
+pub mod glyph;
+pub mod glyph_mesh;
 pub mod grid;
 pub(crate) mod growth;
 pub mod line;
 pub mod mesh;
+pub mod msaa_layer;
 pub mod ordered;
 pub mod polygon;
 pub mod text;

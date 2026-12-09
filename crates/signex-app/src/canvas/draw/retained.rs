@@ -371,7 +371,8 @@ impl SchematicCanvas<'_> {
                 || crate::renderer_scene_canvas::rotated_text::cpu_layer_draws_texts(
                     &scene, options,
                 );
-            outline_text_marks(&scene, options, drawn)
+            let split = self.text_split(&scene, Some(generation), view.transform);
+            outline_text_marks(&scene, options, drawn, split.as_deref())
         });
         Some(())
     }

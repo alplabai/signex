@@ -197,6 +197,28 @@ names, and post the same table in #2128 and #199.
 |---|---|---|---|---|---|---|---|---|---|
 | (not measured yet) | | | | | | | | | |
 
+## After #3590
+
+With #3590 the `gpu` path draws rotated text from glyph meshes
+(`schematic-gpu-mount.md`, "Text"). `gpu-cpu` is the same mount with that text
+on its CPU layer, as before, run at each MSAA setting so each `gpu` row has its
+baseline, and `glyphs` and `texts` are the two text layers alone. The numbers
+are due before the GPU mount becomes the default (#199), not with #3590 (Caner,
+2026-12-08):
+
+```text
+SIGNEX_BENCH_VARIANT=full SIGNEX_BENCH_AAS="off msaa4" SIGNEX_BENCH_AUX=1 bash scripts/bench_schematic_render_table.sh bench-out
+```
+
+`msaa4` also turns the glyph meshes' own 4x texture on. Read `zoom` as well as
+`pan`: a pan writes one uniform, but a zoom step builds a new scene and routes
+every text again. It uploads the glyphs again only when a text came into or
+left the scene or its tolerance bucket changed.
+
+| path | MSAA | view | cold | idle | pan | pan-frac | zoom | drag | footprint |
+|---|---|---|---|---|---|---|---|---|---|
+| (not measured yet) | | | | | | | | | |
+
 ## Not measurable here
 
 Vsync, surface present and the compositor; a live trackpad pan (whether the
