@@ -113,7 +113,8 @@ overlay among them, after a restart.
 All antialiased layers of a device, of every canvas and window, draw on one
 pair of textures (`msaa_layer/target.rs`): the samples, 16 bytes a pixel, and
 the resolved image, 4. That is about 166 MB in all for a 4K canvas, 42 MB at
-1080p. Where wgpu says it saves memory (Apple GPUs, some integrated ones) the
+1080p. It is as wide as the widest canvas and as high as the highest, so a
+landscape and a portrait 4K window together take about 295 MB. Where wgpu says it saves memory (Apple GPUs, some integrated ones) the
 samples exist only in tile memory, which leaves the 4 bytes.
 
 iced prepares every primitive of a frame before it renders the first, so
