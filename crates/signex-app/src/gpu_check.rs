@@ -20,6 +20,7 @@ use iced::widget::shader::{self, Viewport};
 use iced::{Element, Length, Rectangle, Widget as _, mouse, wgpu};
 
 use crate::app::Message;
+use crate::ignore::IgnoreResult as _;
 use crate::scene_glyph_shader::SchematicGlyphPipeline;
 use crate::scene_shader::SceneState;
 
@@ -65,8 +66,10 @@ impl PipelineCheck {
             (Some(_), _) => false,
         };
         if is_new {
-            // A closed receiver: nobody to tell, and nothing to do about it.
-            let _ = self.0.sender.unbounded_send(verdict.clone());
+            self.0
+                .sender
+                .unbounded_send(verdict.clone())
+                .ignore("a closed receiver: nobody is listening any more");
             *told = Some(verdict);
         }
     }
@@ -156,7 +159,8 @@ impl shader::Primitive for PreflightPrimitive {
 }
 
 /// `build` under an error scope, as the mount builds its pipelines; a refusal
-/// is logged once per kind and comes back as its reason.
+/// is logged, and comes back as its reason. Builds are rare (a new mount, the
+/// preference turned on, a state dropped while idle), so each one is logged.
 pub(crate) fn build_checked<T>(
     device: &wgpu::Device,
     what: &str,

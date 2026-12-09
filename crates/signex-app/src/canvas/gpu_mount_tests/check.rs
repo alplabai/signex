@@ -98,6 +98,9 @@ fn a_refusal_after_the_preflight_is_told() {
 fn a_device_that_builds_them_draws_the_sheet_as_before() {
     for antialiasing in [false, true] {
         let plain = mounted(&mut gpu(), &fixture(), None, antialiasing);
+        // So that the refusal test above, which finds an empty sheet, means it.
+        let empty = mounted(&mut gpu(), &SchematicSheet::default(), None, antialiasing);
+        assert!(plain.data != empty.data, "the fixture draws something");
         let (check, mut receiver) = PipelineCheck::new();
         let checked = mounted(&mut gpu(), &fixture(), Some(&check), antialiasing);
         assert!(checked.data == plain.data, "antialiasing {antialiasing}");

@@ -182,8 +182,9 @@ one `gpu_check::PipelineCheck`:
   keeps the rest of the window.
 
 The check hands its verdict to the app through a channel, at most once each:
-built, then refused. A refusal stands for the rest of the run, and the sheet
-goes back to the CPU canvas. The board's GPU Render builds its pipelines the
+built, then refused. A refusal stands for the rest of the run. Not yet wired:
+the app passes no check, so a refusal is only logged and the GPU sheet stays
+empty; the wiring sends it back to the CPU canvas. The board's GPU Render builds its pipelines the
 same way but reports to no check: a refusal is logged, and the board draws
 nothing on the GPU.
 
