@@ -96,9 +96,14 @@ iced's pass. The board's GPU Render never asks for the layer.
 - **Thin rectilinear outlines** (under 4 px, a symbol's body) would blur over
   two pixels. The polygon shader puts them on whole pixels, as the CPU canvas
   does (`RENDERING_RULES.md`, "Stroke law", item 4). Like the CPU canvas it
-  decides once per ring, from the ring's box, so a ring with a step under a
-  pixel still snaps whole; one that would snap to under a pixel across does
-  not snap at all (#3714).
+  decides once per ring, from the ring's box as it lies on screen, so a ring
+  with a step under a pixel still snaps whole (#3714). On a view turned by
+  anything but a quarter turn nothing snaps, as on the CPU canvas, where
+  such a ring is no longer rectilinear on screen.
+  A ring that would snap to under a pixel across differs: the CPU canvas
+  keeps its corners and still rounds its width to whole pixels, the shader
+  keeps both its corners and its width (0.8 px stays 0.8 px, where the CPU
+  canvas draws 1 px).
 - **Atlas text** is drawn on the frame, above the layer, single-sample as iced
   draws its own. It is the last bucket of a content scene.
 - **Paint order.** iced merges the content, glyph and drag shaders into one of
