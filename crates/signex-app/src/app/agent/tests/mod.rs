@@ -40,6 +40,7 @@ mod placed_move;
 mod presence;
 mod provenance;
 mod query_surfaces;
+mod readmission;
 mod refusals;
 mod request_path;
 mod round_trip;

@@ -195,7 +195,7 @@ fn plan_mode_refusal(command: &str) -> Translatable {
 
 /// Why admission denied `command` by `rule`, in en-US: a mode's refusal
 /// keeps its own words.
-fn denial_reason(command: &AppCommandId, rule: RuleId) -> String {
+pub(super) fn denial_reason(command: &AppCommandId, rule: RuleId) -> String {
     match rule {
         RuleId::ModeRefuses => plan_mode_refusal(command.as_str()).render_en_us(),
         rule => admission_reason(command, rule),
@@ -284,21 +284,20 @@ impl Signex {
 
     /// Work of `peer` let in before meets admission again before it runs
     /// (#3684; ADR-0008 D7, D9), under the `subject` it was stamped with: the
-    /// reason a new request gets when admission now denies it. A mode that
-    /// now asks lets it run: the person's recorded answer (`Answered`), or
-    /// the mode let it in (`NotStarted`). The client's own `mode` was met on
-    /// arrival and can only have refused then, so it is not needed here.
+    /// rule when admission now denies it. A mode that now asks lets it run:
+    /// the person's recorded answer (`Answered`), or the mode let it in
+    /// (`NotStarted`). The client's own `mode` was met on arrival and can
+    /// only have refused then, so it is not needed here.
     pub(super) fn owed_refusal(
         &mut self,
         subject: &Subject,
         peer: &AgentPeer,
         (command, args): (&AppCommandId, &CommandArgs),
         let_in: OwedWork,
-    ) -> Option<String> {
+    ) -> Option<RuleId> {
         let what = (command, args);
         let admitted = self.admit_agent(subject, peer, what, None, Some(let_in));
-        (admitted.decision.verdict == PermissionVerdict::Refuse)
-            .then(|| denial_reason(command, admitted.decision.rule))
+        (admitted.decision.verdict == PermissionVerdict::Refuse).then_some(admitted.decision.rule)
     }
 
     /// Admission's gate for a socket request (#2274; ADR-0008 D7), after the
