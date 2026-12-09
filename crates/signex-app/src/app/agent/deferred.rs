@@ -309,8 +309,7 @@ impl Signex {
     /// document open, admission again for the subject stamped when it
     /// arrived, its row and a mode that does not refuse it (ADR-0008 D7, D9;
     /// #3684), then its `if_revision`), then runs as `origin` and that
-    /// subject as it would
-    /// have at once, one undo step and journaled. An
+    /// subject as it would have at once, one undo step and journaled. An
     /// edit that now waits for its reads moves its reply to that ticket.
     /// `project` is the named document's project, whose journal a
     /// turned-away line goes to (`None`: every open project's).

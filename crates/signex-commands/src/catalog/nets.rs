@@ -90,7 +90,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Read),
+        capability: Some(crate::capability::Capability::Edit),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

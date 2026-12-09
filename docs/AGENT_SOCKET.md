@@ -116,7 +116,7 @@ allowed it); there a mode that now asks lets it run, as before. A refusal is
 | `no-catalog-row` | the command has no catalog row (the allowlist refuses such a request first) |
 | `unclassified-row` | the command's row has no capability |
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
-| `session-wide` | a session-wide command (Save All, the project's General settings, a design rule change) without the ceiling's session-wide flag (ADR-0008 D13) |
+| `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
 
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,

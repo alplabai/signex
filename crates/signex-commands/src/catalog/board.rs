@@ -129,7 +129,7 @@ pub(super) const BOARD: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Read),
+        capability: Some(crate::capability::Capability::Edit),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

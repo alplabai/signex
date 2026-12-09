@@ -54,9 +54,9 @@ impl Signex {
             let decision = self.document_state.admission.decide(subject, &action, None);
             // Every runner refuses a command with no catalog row as no such
             // command, with its Command Log row; no bridge arm exists
-            // without a row (`bridge.rs`).
-            if decision.verdict != PermissionVerdict::Refuse
-                || decision.rule == RuleId::NoCatalogRow
+            // without a row (`bridge.rs`). Anything but an Allow is refused
+            // here: with no mode nothing asks, and nothing runs unasked.
+            if decision.verdict == PermissionVerdict::Allow || decision.rule == RuleId::NoCatalogRow
             {
                 return None;
             }
