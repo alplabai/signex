@@ -34,7 +34,12 @@ impl Signex {
             Board3dMsg::Toggled if self.board_3d_in_view().is_some() => {
                 self.interaction_state.board_3d = None;
             }
-            Board3dMsg::Toggled => return self.enter_board_3d(),
+            Board3dMsg::Toggled => {
+                let entered = self.enter_board_3d();
+                // The 3D view asks what draws the windows if no one has yet:
+                // without shaders it cannot draw its scene (#3711).
+                return Task::batch([entered, self.probe_graphics()]);
+            }
             Board3dMsg::LeaveRequested => {
                 if self.board_3d_in_view().is_some() {
                     self.interaction_state.board_3d = None;
@@ -257,10 +262,9 @@ impl Signex {
         true
     }
 
-    /// Show the board in view in 3D, framed from Iso, read its parts'
-    /// models, and ask what draws the windows if no one has yet (#3711).
-    /// Sketch mode of that board is left first (its changes applied); a
-    /// refused apply keeps the board flat.
+    /// Show the board in view in 3D, framed from Iso, and read its parts'
+    /// models. Sketch mode of that board is left first (its changes
+    /// applied); a refused apply keeps the board flat.
     fn enter_board_3d(&mut self) -> Task<Message> {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
             return Task::none();
@@ -270,8 +274,7 @@ impl Signex {
         }
         self.interaction_state.board_3d = Some(Board3dSession::open(&path));
         self.fit_board_3d();
-        let models = self.read_board_3d_models(path);
-        Task::batch([models, self.probe_graphics()])
+        self.read_board_3d_models(path)
     }
 
     /// Read, off the update thread, the models of the library footprints
