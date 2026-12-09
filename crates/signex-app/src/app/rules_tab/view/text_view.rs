@@ -12,7 +12,7 @@ use iced::widget::text::LineHeight;
 use iced::widget::{Column, Row, Space, Stack, container, scrollable, text_editor};
 use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_drc_dsl::{Diagnostic, Level};
-use signex_i18n::{ids, t};
+use signex_i18n::{RenderTranslatable, ids, t};
 use signex_widgets::{button, text};
 
 use super::{Frame, SP, TS, up, user};
@@ -267,7 +267,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
         let message = Row::new()
             .spacing(SP.xs)
             .push(text(place).size(TS.body).font(medium()).boxed())
-            .push(text(user(d.message.clone())).size(TS.body).boxed());
+            .push(text(d.message.localized(i18n)).size(TS.body).boxed());
         body = body.push(banner(message.boxed(), tone, tokens));
     }
     if !any {

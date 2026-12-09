@@ -698,9 +698,10 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     // and false-flag a port that IS cross-referenced. The same-name merge is
     // what makes the "shares a net" claim below mean what `build_netlist`
     // means by it: without it, a port whose fragment is joined to the labelled
-    // fragment by a third same-name label false-positived (issue #404).
+    // fragment by a third same-name label false-positived (issue #404). A
+    // blank label still anchors its point, as in the netlist (#3692).
     conn.merge_named_labels(
-        named_labels
+        ctx.labels
             .iter()
             .map(|l| (l.position, l.label_type, l.text.as_str())),
         &wires,

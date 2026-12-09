@@ -144,6 +144,14 @@ impl Signex {
         if let Some(tab) = (resynced.as_ref()).and_then(|path| self.open_diagram_view_mut(path)) {
             tab.sync.resyncing = false;
         }
+        // A merge into the open tab is made before the answer, as it always
+        // was, so the mode is met again before it (#3703). A run with no tab
+        // wrote the file on its worker and only reports it.
+        let turned_away = match (&waiting, &merge, &result) {
+            (Some(waiting), Some(_), Ok(_)) => self.turn_away_owed_change(waiting, &project),
+            _ => None,
+        };
+        let merge = merge.filter(|_| turned_away.is_none());
         let result = match (merge, result) {
             (Some(merge), Ok(answer)) => self.merge_into_tab(merge).map(|()| answer),
             (_, result) => result,
@@ -152,14 +160,15 @@ impl Signex {
             Some(path) => self.check_block_diagram_sync(path),
             None => Task::none(),
         };
-        let answered = match waiting {
-            Some(waiting) => {
-                self.finish_waiting_command(waiting, &project, move |_| match result {
+        let answered = match (turned_away, waiting) {
+            (Some(turned_away), _) => turned_away,
+            (None, Some(waiting)) => {
+                self.finish_completed_command(waiting, &project, move |_| match result {
                     Ok(answer) => CommandOutcome::Answered(answer),
                     Err(reason) => CommandOutcome::Disabled { reason },
                 })
             }
-            None => {
+            (None, None) => {
                 self.say_block_diagram_result(&result);
                 Task::none()
             }

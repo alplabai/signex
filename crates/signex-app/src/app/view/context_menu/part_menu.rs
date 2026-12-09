@@ -56,27 +56,6 @@ impl Signex {
         let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
         Self::menu_overlay(self.part_menu_dismissed(site.owner), menu.element, anchor)
     }
-
-    /// `body` with the ⋯ menu over it when `window_id` paints the menu: a
-    /// Properties panel in a window of its own collects no other overlay.
-    pub(in crate::app::view) fn with_part_menu<'a>(
-        &'a self,
-        window_id: iced::window::Id,
-        body: Element<'a, Message>,
-    ) -> Element<'a, Message> {
-        let layers = self.part_menu_overlay(window_id);
-        if layers.is_empty() {
-            return body;
-        }
-        let mut stack = iced::widget::Stack::new()
-            .width(iced::Length::Fill)
-            .height(iced::Length::Fill)
-            .push(body);
-        for layer in layers {
-            stack = stack.push(layer);
-        }
-        stack.boxed()
-    }
 }
 
 #[cfg(test)]

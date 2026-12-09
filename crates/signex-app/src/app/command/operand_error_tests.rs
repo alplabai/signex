@@ -127,3 +127,37 @@ fn the_parser_names_the_form_it_expected() {
         }
     );
 }
+
+/// #3692: a refusal repeats the value as sent, bidi isolation marks
+/// (U+2068, U+2069) included; only the marks the catalog adds around its
+/// arguments are left out.
+#[test]
+fn a_refusal_repeats_a_value_with_isolation_marks_exactly() {
+    let command = crate::keymap::AppCommandId::new("place_net_label").unwrap();
+    let error =
+        super::CommandArgs::parse_operands(&command, &["at=1\u{2068},2", "text=A"]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "operand `at` must be x,y in mm within the drawing range, got `1\u{2068},2`"
+    );
+    let values = [
+        "\u{2069}",
+        "a\u{2068}b\u{2069}c",
+        "\u{FDD0}0\u{FDD1}\u{2068}",
+    ];
+    for got in values {
+        let invalid = OperandError::Invalid {
+            operand: "rotation".into(),
+            expected: ExpectedForm::RightAngle,
+            got: got.into(),
+        };
+        let english = format!("operand `rotation` must be a multiple of 90 degrees, got `{got}`");
+        assert_eq!(invalid.to_string(), english, "{got:?}");
+        let malformed = OperandError::Malformed(got.into());
+        assert_eq!(
+            malformed.to_string(),
+            format!("`{got}` is not key=value"),
+            "{got:?}"
+        );
+    }
+}

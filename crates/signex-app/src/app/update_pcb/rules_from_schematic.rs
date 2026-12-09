@@ -87,7 +87,7 @@ impl crate::app::Signex {
             .rules_text_of(project)
             .map(|(text, _)| text)
             .unwrap_or_default();
-        let text = merged_text(&dsl, rows).map_err(|e| e.to_string())?;
+        let text = merged_text(&dsl, rows).map_err(|e| crate::app::rules_tab::edit_refusal(&e))?;
         let names = rows.iter().map(|r| r.rule.name.clone()).collect();
         Ok(Some(PreparedRules { text, names }))
     }

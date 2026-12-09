@@ -133,7 +133,7 @@ impl Signex {
             Ok(answer) => CommandOutcome::Answered(answer),
             Err(why) => job_refusal(&job, why),
         };
-        self.finish_waiting_command(waiting, &job, move |_| outcome)
+        self.finish_completed_command(waiting, &job, move |_| outcome)
     }
 
     /// `read_output_job`'s answer for a held job: its content and its run.

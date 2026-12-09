@@ -105,7 +105,7 @@ impl Signex {
             waiting,
         } = read;
         let target = board.clone();
-        self.finish_waiting_command(waiting, &target, |app| {
+        self.finish_completed_command(waiting, &target, |app| {
             match app.document_state.pcb_board(&board) {
                 Some(pcb) => {
                     CommandOutcome::Answered(part_heights_json(&board, pcb, &models, &unread))

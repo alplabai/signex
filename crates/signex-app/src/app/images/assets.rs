@@ -353,7 +353,7 @@ impl Signex {
             return Task::none();
         };
         let (waiting, sheet) = *waiting;
-        self.finish_waiting_command(waiting, &sheet, move |_| match report {
+        self.finish_completed_command(waiting, &sheet, move |_| match report {
             Ok(report) => CommandOutcome::Answered(json!({
                 "root": root,
                 "folder": IMAGE_ASSET_DIR,

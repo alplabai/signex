@@ -362,7 +362,7 @@ impl Signex {
         let answer = compile_answer(note, key, &outcome, false);
         let refresh = self.sync_rich_notes();
         let answered =
-            self.finish_waiting_command(waiting, sheet, |_| CommandOutcome::Answered(answer));
+            self.finish_completed_command(waiting, sheet, |_| CommandOutcome::Answered(answer));
         Task::batch([refresh, answered])
     }
 }

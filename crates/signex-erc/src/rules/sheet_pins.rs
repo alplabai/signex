@@ -63,10 +63,11 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
     let pairs = wire_pairs(ctx);
     let index = SegmentIndex::new(&pairs);
     let mut conn = wire_connectivity(ctx);
+    // Every label anchors its point; `merge_named_labels` leaves a blank one
+    // out of the name join, as the netlist does (#3692).
     conn.merge_named_labels(
         ctx.labels
             .iter()
-            .filter(|l| net_label_name(&l.text).is_some())
             .map(|l| (l.position, l.label_type, l.text.as_str())),
         &pairs,
     );

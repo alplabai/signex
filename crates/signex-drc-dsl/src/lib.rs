@@ -11,6 +11,7 @@ mod compile;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixture;
 pub mod hermetic;
+pub mod messages;
 pub mod parser;
 pub mod schematic_rules;
 pub mod table;
@@ -18,7 +19,10 @@ pub mod table;
 use std::collections::BTreeSet;
 
 use signex_drc::UserRule;
+use signex_i18n_ids::Translatable;
 use signex_types::project::DrcRuleSet;
+
+use messages::RuleLayer;
 
 pub use ast::Span;
 pub use compile::length_nm;
@@ -32,14 +36,16 @@ pub enum Level {
 }
 
 /// One finding about the rule text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Diagnostic {
     pub level: Level,
     /// The rule's name; `None` for a syntax error.
     pub rule: Option<String>,
     /// Byte span in the text.
     pub span: Span,
-    pub message: String,
+    /// A catalog message (`messages`), or the parser's own words verbatim
+    /// for a syntax error; the caller renders it (#3681).
+    pub message: Translatable,
 }
 
 impl Diagnostic {
@@ -51,13 +57,10 @@ impl Diagnostic {
         (line, col)
     }
 
-    /// `line 2, column 5: rule 'hv': ...`.
-    pub fn render(&self, src: &str) -> String {
+    /// `line 2, column 5: rule 'hv': ...`, as a catalog message.
+    pub fn render(&self, src: &str) -> Translatable {
         let (line, col) = self.line_col(src);
-        match &self.rule {
-            Some(rule) => format!("line {line}, column {col}: rule '{rule}': {}", self.message),
-            None => format!("line {line}, column {col}: {}", self.message),
-        }
+        messages::at(line, col, self.rule.as_deref(), self.message.clone())
     }
 }
 
@@ -90,7 +93,7 @@ pub fn compile(src: &str) -> Compiled {
                     level: Level::Error,
                     rule: None,
                     span,
-                    message,
+                    message: messages::syntax(message),
                 })
                 .collect();
             return Compiled {
@@ -147,7 +150,7 @@ pub(crate) fn judge(asts: &[ast::RuleAst]) -> Vec<Judged> {
                     level: Level::Error,
                     rule: Some(name.to_string()),
                     span: ast.name.span.clone(),
-                    message: "a rule of this name is already defined".to_string(),
+                    message: messages::name_taken(),
                 }],
             });
             continue;
@@ -190,7 +193,8 @@ pub(crate) fn judge(asts: &[ast::RuleAst]) -> Vec<Judged> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LayeredRules {
     pub rules: Vec<UserRule>,
-    pub messages: Vec<String>,
+    /// Catalog lines (`messages::layer_line`); the caller renders them.
+    pub messages: Vec<Translatable>,
     /// Rules not applied, over every layer.
     pub not_applied: usize,
     /// Layers whose text has a syntax error, so none of it is applied.
@@ -202,7 +206,7 @@ pub struct LayeredRules {
 /// message names its layer and says what was not applied.
 pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>) -> LayeredRules {
     let mut out = LayeredRules::default();
-    let layers = [("profile", profile), ("project", project)];
+    let layers = [(RuleLayer::Profile, profile), (RuleLayer::Project, project)];
     for (layer, set) in layers {
         let Some(src) = set.and_then(|s| s.dsl.as_deref()) else {
             continue;
@@ -210,15 +214,8 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
         let compiled = compile(src);
         out.not_applied += compiled.not_applied;
         out.unparsed += usize::from(compiled.unparsed);
-        for d in &compiled.diagnostics {
-            let what = match (d.level, &d.rule) {
-                (Level::Error, None) => "; no rule of this text is applied",
-                (Level::Error, Some(_)) => "; the rule is skipped",
-                (Level::Warning, _) => "",
-            };
-            out.messages
-                .push(format!("DRC DSL ({layer}): {}{what}", d.render(src)));
-        }
+        let lines = (compiled.diagnostics.iter()).map(|d| messages::layer_line(layer, d, src));
+        out.messages.extend(lines);
         for rule in compiled.rules {
             out.rules.retain(|r| r.name != rule.name);
             out.rules.push(rule);
@@ -229,5 +226,7 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
 
 #[cfg(test)]
 mod base_rules_tests;
+#[cfg(test)]
+mod messages_tests;
 #[cfg(test)]
 mod tests;
