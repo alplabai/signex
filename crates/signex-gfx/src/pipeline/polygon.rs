@@ -272,10 +272,11 @@ fn corner_join(own: ([f32; 2], f32), neighbour: Option<([f32; 2], f32)>) -> ([f3
 
 /// Whether every edge of the closed ring is horizontal or vertical. Exactly:
 /// two ends of an edge that are not quite level could snap to two pixel rows.
+/// A ring needs three points, as on the CPU canvas (`scene_line_snap.rs`).
 fn is_rectilinear(points: &[[f32; 2]]) -> bool {
     let next = points.iter().cycle().skip(1);
     let mut edges = points.iter().zip(next);
-    edges.all(|(a, b)| a[0] == b[0] || a[1] == b[1])
+    points.len() >= 3 && edges.all(|(a, b)| a[0] == b[0] || a[1] == b[1])
 }
 
 /// The ring's bounding box, `[min x, min y, max x, max y]`.
@@ -367,7 +368,7 @@ impl PolygonPipeline {
 
     /// [`Self::new`], for a target with `samples` samples per pixel. More than
     /// one smooths the edges, and snaps thin rectilinear outlines to pixels
-    /// (`polygon.wgsl`); that is for a camera with no turn.
+    /// (`polygon.wgsl`) on a camera with no turn or a quarter turn.
     pub fn with_samples(
         device: &wgpu::Device,
         target_format: wgpu::TextureFormat,
@@ -663,7 +664,7 @@ mod holes_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{append_ring_stroke, triangulate_polygons};
+    use super::{append_ring_stroke, is_rectilinear, triangulate_polygons};
     use crate::primitive::polygon::GpuPolygon;
 
     /// Shoelace area of a closed contour — the ground truth a correct
@@ -839,6 +840,14 @@ mod tests {
         // One edge is slanted, the closing one.
         let flag = marks(&[[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.5, 2.0]]);
         assert!(flag.iter().all(|&mark| mark == 0.0), "{flag:?}");
+    }
+
+    /// Two points are no ring, as on the CPU canvas. `triangulate_polygons`
+    /// strokes no contour under three points anyway; this keeps the rule.
+    #[test]
+    fn two_points_are_no_rectilinear_ring() {
+        assert!(!is_rectilinear(&[[0.0, 0.0], [5.0, 0.0]]));
+        assert!(is_rectilinear(&[[0.0, 0.0], [5.0, 0.0], [0.0, 0.0]]));
     }
 
     /// The shader decides once per ring whether it snaps (#3714), so every

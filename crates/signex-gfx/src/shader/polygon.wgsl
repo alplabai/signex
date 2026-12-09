@@ -63,12 +63,36 @@ fn corner_offset(input: PolygonVertex, half: f32) -> vec2<f32> {
     return mix(input.extrude, input.miter, w);
 }
 
+// Whether the camera keeps world axes on screen axes: no turn, or a turn by a
+// quarter (`ortho_turned`), mirrored or not. Only then is a ring with only
+// horizontal and vertical edges such a ring on screen too, which is where
+// the CPU canvas decides (`snap_outline` works on the device ring). The
+// factors of such a turn are exactly 0 and 1 (`ViewRotation::from_degrees`).
+fn keeps_axes() -> bool {
+    let m = camera.view_proj;
+    let straight = m[0].y == 0.0 && m[1].x == 0.0;
+    let quarter = m[0].x == 0.0 && m[1].y == 0.0;
+    return straight || quarter;
+}
+
+// A world point on screen, in pixels from the top left.
+fn screen_px(position: vec2<f32>) -> vec2<f32> {
+    let clip = camera.view_proj * vec4<f32>(position, 0.0, 1.0);
+    return (clip.xy * vec2<f32>(0.5, -0.5) + 0.5) * camera.viewport;
+}
+
+// A world direction on screen, a world mm to a pixel: turned (and mirrored)
+// as the camera turns the view.
+fn screen_dir(v: vec2<f32>) -> vec2<f32> {
+    let clip = camera.view_proj * vec4<f32>(v, 0.0, 0.0);
+    return clip.xy * vec2<f32>(0.5, -0.5) * camera.viewport * camera.mm_per_px;
+}
+
 // Where the centre line through a world point lands on the pixel grid for a
 // stroke `width` whole pixels wide: a pixel middle for an odd width, a pixel
 // edge for an even one (`snap_centre` of the CPU canvas).
 fn snapped_px(position: vec2<f32>, is_even: bool) -> vec2<f32> {
-    let clip = camera.view_proj * vec4<f32>(position, 0.0, 1.0);
-    let exact = (clip.xy * vec2<f32>(0.5, -0.5) + 0.5) * camera.viewport + SNAP_BIAS_PX;
+    let exact = screen_px(position) + SNAP_BIAS_PX;
     if (is_even) {
         return floor(exact + 0.5);
     }
@@ -78,11 +102,13 @@ fn snapped_px(position: vec2<f32>, is_even: bool) -> vec2<f32> {
 // Whether snapping would squeeze the ring to under a pixel across on an axis
 // it has an extent on: `collapses` of the CPU canvas. A property of the ring,
 // not of the corner, so all its corners snap or none does (#3714): a ring
-// with a step under a pixel at one corner still snaps whole.
+// with a step under a pixel at one corner still snaps whole. Both extents are
+// measured on screen, as the CPU measures them, so a turned view compares
+// like with like.
 fn ring_collapses(input: PolygonVertex, is_even: bool) -> bool {
     let lo = input.ring_bounds.xy;
     let hi = input.ring_bounds.zw;
-    let exact = (hi - lo) / camera.mm_per_px;
+    let exact = abs(screen_px(hi) - screen_px(lo));
     let snapped = abs(snapped_px(hi, is_even) - snapped_px(lo, is_even));
     return any((exact > vec2<f32>(AXIS_EPS_PX)) & (snapped < vec2<f32>(1.0)));
 }
@@ -90,10 +116,12 @@ fn ring_collapses(input: PolygonVertex, is_even: bool) -> bool {
 // A stroke corner on whole pixels: `snap_outline` of the CPU canvas
 // (`scene_line_snap.rs`). Without it several samples would blur a thin
 // outline, which the CPU canvas keeps sharp. `width` is in whole pixels.
+// The corner's offset is a world direction, so it turns with the view.
 fn snapped_corner(input: PolygonVertex, width: f32, is_even: bool) -> vec4<f32> {
     let clip = camera.view_proj * vec4<f32>(input.position, 0.0, 1.0);
     var px = snapped_px(input.position, is_even);
-    px += corner_offset(input, 0.5 * width * camera.mm_per_px) * 0.5 * width;
+    let offset = corner_offset(input, 0.5 * width * camera.mm_per_px);
+    px += screen_dir(offset) * 0.5 * width;
     return vec4<f32>((px / camera.viewport - 0.5) * vec2<f32>(2.0, -2.0), clip.zw);
 }
 
@@ -121,7 +149,7 @@ fn vs_main(input: PolygonVertex) -> VertexOut {
     // the inside still overlaps, no worse than a plain rectangle.
     let world = input.position + corner_offset(input, half) * half;
     out.clip_pos = camera.view_proj * vec4<f32>(world, 0.0, 1.0);
-    if (MULTISAMPLED && input.rectilinear > 0.5) {
+    if (MULTISAMPLED && input.rectilinear > 0.5 && keeps_axes()) {
         let width_px = 2.0 * half / camera.mm_per_px;
         let width = max(floor(width_px + 0.5), 1.0);
         let is_even = width - 2.0 * floor(width * 0.5) < 0.5;
