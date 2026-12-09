@@ -130,8 +130,9 @@ several layers are waiting at once. **The rule that makes sharing safe:**
 - Draw and composite have the same scissor, inside the layer's own area, so
   nothing is read that this layer did not draw or clear.
 
-**Where they live.** Every `MsaaLayer` holds the target; a static list of weak
-references is only how a new layer finds it. With its last layer the target
+**Where they live.** Every `MsaaLayer` holds the target; a list of weak
+references per thread is only how a new layer finds it (iced draws every
+window on one thread, and on wasm32 a device cannot cross threads). With its last layer the target
 goes, and so nothing outlives a device. wgpu's `==` can call the devices of two
 instances equal, so `is_same_device` asks with an error scope instead.
 

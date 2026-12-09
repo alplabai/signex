@@ -2,6 +2,7 @@
 //! draws on, and what composites them. Why sharing is safe:
 //! `docs/architecture/schematic-gpu-mount.md`, "One shared target".
 
+use std::cell::RefCell;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::{Context, Poll, Waker};
@@ -10,9 +11,13 @@ use super::MSAA_SAMPLES;
 use super::plan::{Size, Step, TargetPlan, samples_usage};
 use crate::shader;
 
-/// The targets in use, found by the next layer of the same device. The layers
-/// own them, so a target goes, and its device with it, with its last layer.
-static TARGETS: Mutex<Vec<Weak<SharedTarget>>> = Mutex::new(Vec::new());
+thread_local! {
+    /// The targets in use, found by the next layer of the same device. The
+    /// layers own them, so a target goes, and its device with it, with its
+    /// last layer. Per thread: iced draws every window on one, and on wasm32
+    /// a device cannot be shared between threads at all.
+    static TARGETS: RefCell<Vec<Weak<SharedTarget>>> = const { RefCell::new(Vec::new()) };
+}
 
 pub(super) struct SharedTarget {
     device: wgpu::Device,
@@ -50,16 +55,17 @@ impl SharedTarget {
         if super::test_hooks::is_unshared() {
             return Arc::new(Self::new(device, format));
         }
-        let mut targets = lock(&TARGETS);
-        targets.retain(|target| target.strong_count() > 0);
-        let found = targets
-            .iter()
-            .filter_map(Weak::upgrade)
-            .find(|target| target.format == format && is_same_device(&target.device, device));
-        found.unwrap_or_else(|| {
-            let target = Arc::new(Self::new(device, format));
-            targets.push(Arc::downgrade(&target));
-            target
+        TARGETS.with_borrow_mut(|targets| {
+            targets.retain(|target| target.strong_count() > 0);
+            let found = targets
+                .iter()
+                .filter_map(Weak::upgrade)
+                .find(|target| target.format == format && is_same_device(&target.device, device));
+            found.unwrap_or_else(|| {
+                let target = Arc::new(Self::new(device, format));
+                targets.push(Arc::downgrade(&target));
+                target
+            })
         })
     }
 
