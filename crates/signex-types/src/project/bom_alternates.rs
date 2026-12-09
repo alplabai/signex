@@ -133,7 +133,7 @@ impl BomLineAlternates {
             || self
                 .unknown
                 .iter()
-                .any(|(key, _)| key != BOM_LINE_OVERAGE_KEY)
+                .any(|(key, _)| key.as_str() != BOM_LINE_OVERAGE_KEY)
     }
 
     /// Whether the entry holds anything a person set: alternates, a rule, a
