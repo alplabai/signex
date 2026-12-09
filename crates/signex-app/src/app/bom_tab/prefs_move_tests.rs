@@ -19,15 +19,27 @@ use crate::bom_boards::{BomBoardsState, BomBoardsStore};
 use crate::bom_overage::{BomOverageState, BomOverageStore};
 use crate::persist::run_task::outputs;
 
-/// The preferences writes, by key, in order.
+/// The preferences writes, by key, in order. While `failing` holds a
+/// reason, every write fails with it and records nothing.
 #[derive(Default)]
 struct Recorder {
     boards: Mutex<Vec<Value>>,
     overage: Mutex<Vec<Value>>,
+    failing: Mutex<Option<String>>,
+}
+
+impl Recorder {
+    fn refusal(&self) -> Result<(), String> {
+        match self.failing.lock().unwrap().clone() {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
 }
 
 impl BomBoardsStore for Recorder {
     fn write(&self, value: &Value) -> Result<(), String> {
+        self.refusal()?;
         self.boards.lock().unwrap().push(value.clone());
         Ok(())
     }
@@ -35,6 +47,7 @@ impl BomBoardsStore for Recorder {
 
 impl BomOverageStore for Recorder {
     fn write(&self, value: &Value) -> Result<(), String> {
+        self.refusal()?;
         self.overage.lock().unwrap().push(value.clone());
         Ok(())
     }
@@ -500,4 +513,126 @@ fn a_cut_move_past_the_undo_depth_is_not_forgotten_by_a_save() {
     assert!(recorder.is_untouched(), "prefs.json as it was");
     assert!(app.document_view.bom_overage.kept.contains_key(&key));
     assert!(app.document_view.bom_boards.kept.contains_key(&key));
+}
+
+/// A project edit made through the app, as a person's would be.
+fn edit_project(app: &mut Signex, id: ProjectId, command: signex_engine::ProjectBomCommand) {
+    let refused = signex_i18n::ids::BOM_STUDIO_SETTING_REFUSED;
+    assert_eq!(app.bom_project_edit(id, &command, refused), Some(true));
+}
+
+fn save_dirty(app: &mut Signex, id: ProjectId) {
+    let path = app.document_state.projects[0].path.clone();
+    app.document_state.mark_document_dirty(&path);
+    save(app, id);
+}
+
+/// Open the BOM dialog on the project's sheet.
+fn open_dialog(app: &mut Signex, dir: &std::path::Path) {
+    let _ = app.update(Message::BomPreview(crate::app::BomPreviewMsg::Close));
+    app.document_state.active_path = Some(dir.join("top.snxsch"));
+    let _ = app.handle_bom_preview_open();
+    assert!(app.document_view.bom_preview.is_some(), "the dialog opened");
+}
+
+/// #3715 review: the move skips a Build quantity the project holds, but
+/// that value is an unsaved edit the person then undoes. The save holds no
+/// quantity, so the preferences keep theirs, and the next open moves it.
+#[test]
+fn a_held_quantity_undone_before_the_save_keeps_the_preferences() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let recorder = with_prefs(&mut app, &json!({ "bom_boards": { key.clone(): 25 } }));
+    edit_project(
+        &mut app,
+        id,
+        signex_engine::ProjectBomCommand::SetBuildQuantity(10),
+    );
+    open_dialog(&mut app, tmp.path());
+    assert_eq!(
+        app.document_state.projects[0].data.bom_build_quantity(),
+        10,
+        "the project's value wins"
+    );
+    assert!(app.step_project_tab_history(id, true), "the edit undone");
+    save_dirty(&mut app, id);
+    assert!(recorder.is_untouched(), "the entry is not written");
+    assert_eq!(
+        app.document_view.bom_boards.kept.get(&key),
+        Some(&json!(25))
+    );
+    open_dialog(&mut app, tmp.path());
+    assert_eq!(app.document_state.projects[0].data.bom_build_quantity(), 25);
+}
+
+/// The same for a line's overage the project held when the tab opened.
+#[test]
+fn a_held_line_overage_undone_before_the_save_keeps_the_preferences() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let key = crate::bom_boards::project_key(&app.document_state.projects[0].path);
+    let entry = json!({ "lines": { "mpn:P-1": 500 } });
+    let recorder = with_prefs(
+        &mut app,
+        &json!({ "bom_overage": { key.clone(): entry.clone() } }),
+    );
+    let line = signex_engine::ProjectBomCommand::SetLineOverage {
+        line: "mpn:P-1".into(),
+        overage: Some(900),
+    };
+    edit_project(&mut app, id, line);
+    let _ = app.open_bom_studio_tab(id);
+    assert_eq!(
+        line_overages(&app)["mpn:P-1"],
+        900,
+        "the project's value wins"
+    );
+    assert!(app.step_project_tab_history(id, true), "the edit undone");
+    save_dirty(&mut app, id);
+    assert!(recorder.is_untouched(), "the entry is not written");
+    assert_eq!(app.document_view.bom_overage.kept.get(&key), Some(&entry));
+    reopen(&mut app, id);
+    assert_eq!(line_overages(&app)["mpn:P-1"], 500);
+}
+
+/// #3715 review: a preferences rewrite that fails leaves the entries as
+/// they were, in memory too, says so in Messages, and a later save with a
+/// working store cuts them.
+#[test]
+fn a_failed_preferences_write_is_retried_by_the_next_save() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let (key, prefs) = kept_prefs(&app);
+    let recorder = with_prefs(&mut app, &prefs);
+    let _ = app.open_bom_studio_tab(id);
+    let why = format!(
+        "no room for {}",
+        tmp.path().file_name().unwrap().to_string_lossy()
+    );
+    let before = crate::diagnostics::logged_count(&why);
+    *recorder.failing.lock().unwrap() = Some(why.clone());
+    save(&mut app, id);
+    assert!(recorder.is_untouched());
+    assert_eq!(
+        app.document_view.bom_overage.kept.get(&key),
+        prefs["bom_overage"].get(&key),
+        "kept as read"
+    );
+    assert_eq!(
+        app.document_view.bom_boards.kept.get(&key),
+        prefs["bom_boards"].get(&key)
+    );
+    assert!(
+        crate::diagnostics::logged_count(&why) > before,
+        "Messages says why"
+    );
+    *recorder.failing.lock().unwrap() = None;
+    save_dirty(&mut app, id);
+    assert!(!app.document_view.bom_overage.kept.contains_key(&key));
+    assert!(!app.document_view.bom_boards.kept.contains_key(&key));
+    assert_eq!(
+        recorder.boards.lock().unwrap().last(),
+        Some(&json!({ OTHER: 4 }))
+    );
 }
