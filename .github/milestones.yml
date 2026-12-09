@@ -239,8 +239,12 @@
 
 - title: "Community Release"
   description: "PCB output (Gerber X2, Excellon, ODB++, pick-and-place, STEP). Full schematic + PCB editor."
-  state: open
+  state: closed
   aliases: ["v2.2.0 — Community Release"]
+
+- title: "Community Follow-ups"
+  description: "Work left after the Community Release (v26.12.0): interface gaps against the mockups, desktop fixes, command-line follow-ups and the GPU schematic switch."
+  state: open
 
 - title: "Assembly & 3D Export"
   description: "Pick-and-place CSV, IPC-2581, STEP 3D export (board body), assembly SVG."
