@@ -713,6 +713,7 @@ pub enum Command {
         placement: signex_types::schematic::DrawingPlacement,
     },
     /// Place a Blanket, Compile Mask or Differential Pair directive (#2420).
+    /// Refused with `EngineError::IdInUse` when its id is already on the sheet.
     PlaceDirective {
         directive: signex_types::schematic::SchDirective,
     },
