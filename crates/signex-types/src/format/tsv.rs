@@ -62,17 +62,18 @@ pub(in crate::format) fn decode_cell(cell: &str) -> String {
         return String::new();
     }
     if cell.starts_with('"') && cell.ends_with('"') && cell.len() >= 2 {
-        let inner: Vec<char> = cell[1..cell.len() - 1].chars().collect();
+        let inner = &cell[1..cell.len() - 1];
         let mut out = String::with_capacity(inner.len());
-        let mut i = 0;
-        while i < inner.len() {
-            let c = inner[i];
-            if c == '"' && i + 1 < inner.len() && inner[i + 1] == '"' {
+        let mut chars = inner.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '"' && chars.peek() == Some(&'"') {
                 // Doubled quote (legacy CSV-style escape).
+                chars.next();
                 out.push('"');
-                i += 2;
-            } else if c == '\\' && i + 1 < inner.len() {
-                match inner[i + 1] {
+            } else if c == '\\'
+                && let Some(next) = chars.next()
+            {
+                match next {
                     'n' => out.push('\n'),
                     'r' => out.push('\r'),
                     't' => out.push('\t'),
@@ -84,10 +85,8 @@ pub(in crate::format) fn decode_cell(cell: &str) -> String {
                         out.push(other);
                     }
                 }
-                i += 2;
             } else {
                 out.push(c);
-                i += 1;
             }
         }
         return out;
@@ -143,34 +142,28 @@ fn split_row(line: &str) -> Vec<String> {
     let mut cells = Vec::new();
     let mut buf = String::new();
     let mut in_quotes = false;
-    let chars: Vec<char> = line.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
         if in_quotes {
             buf.push(c);
             if c == '"' {
-                if i + 1 < chars.len() && chars[i + 1] == '"' {
+                if chars.peek() == Some(&'"') {
                     // doubled quote — keep advancing, leave to decode_cell
+                    chars.next();
                     buf.push('"');
-                    i += 2;
                     continue;
                 }
                 in_quotes = false;
             }
-            i += 1;
         } else if c == '"' {
             buf.push(c);
             in_quotes = true;
-            i += 1;
         } else if c.is_whitespace() {
             if !buf.is_empty() {
                 cells.push(std::mem::take(&mut buf));
             }
-            i += 1;
         } else {
             buf.push(c);
-            i += 1;
         }
     }
     if !buf.is_empty() {
@@ -235,10 +228,8 @@ pub fn write_tsv_block<R: SnxTable>(block: &str, rows: &[R]) -> Result<String, F
     // Compute per-column widths. Two-space separator between columns.
     let mut widths = vec![0usize; columns.len() + foreign.len()];
     for row in &all_rows {
-        for (idx, cell) in row.iter().enumerate() {
-            if idx < widths.len() && cell.chars().count() > widths[idx] {
-                widths[idx] = cell.chars().count();
-            }
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
         }
     }
 
