@@ -48,7 +48,8 @@ define_ids! {
     NOTEBOOK_CELLS_WORKER_NOT_WATCHED = "notebook-cells-worker-not-watched";
     NOTEBOOK_CELLS_WORKER_INSIDE = "notebook-cells-worker-inside";
     NOTEBOOK_CELLS_WORKER_OTHER_PROTOCOL = "notebook-cells-worker-other-protocol";
-    NOTEBOOK_CELLS_WORKER_ENDED = "notebook-cells-worker-ended";
+    NOTEBOOK_CELLS_WORKER_FORGED_REPLY = "notebook-cells-worker-forged-reply";
+    NOTEBOOK_CELLS_WORKER_ENDED ="notebook-cells-worker-ended";
     NOTEBOOK_CELLS_WORKER_CRASHED = "notebook-cells-worker-crashed";
     NOTEBOOK_CELLS_WORKER_MOVED_PLACE = "notebook-cells-worker-moved-place";
     NOTEBOOK_CELLS_WORKER_PLANTED = "notebook-cells-worker-planted";

@@ -56,6 +56,7 @@ pub(crate) fn worker_problem_line(problem: &WorkerProblem) -> Translatable {
                 .arg("found", *found)
                 .arg("expected", *expected)
         }
+        WorkerProblem::ForgedReply => Translatable::new(ids::NOTEBOOK_CELLS_WORKER_FORGED_REPLY),
         WorkerProblem::Ended { status, last } => {
             Translatable::new(ids::NOTEBOOK_CELLS_WORKER_ENDED)
                 .arg("status", status.clone())
@@ -191,6 +192,7 @@ mod tests {
                 found: 2,
                 expected: 1,
             },
+            WorkerProblem::ForgedReply,
             WorkerProblem::Ended {
                 status: "exit 1".into(),
                 last: "x".into(),
