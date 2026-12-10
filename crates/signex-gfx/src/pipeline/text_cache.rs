@@ -127,18 +127,20 @@ impl OwnedKey {
 /// Entries are indexed by the key's 64-bit hash and verified against an owned
 /// copy, so a hit allocates nothing and a hash collision is only a miss.
 ///
-/// Every entry carries the frame it was last used in. A full cache drops the
-/// entries the current frame has not used, at most once per frame. When the
-/// current frame alone fills it, a further miss is shaped but not stored, so
-/// a frame with more labels than the capacity keeps its first `capacity`
-/// shapes from frame to frame instead of re-shaping almost all of them.
+/// Every entry carries the frame it was last used in. A miss on a full cache
+/// drops the entries unused in this frame and the last, at most once per
+/// frame, so the lookup order within a frame never evicts a label the frame
+/// still draws. When nothing is that stale, the miss is shaped but not
+/// stored; it is stored a frame later, once the labels that left the view
+/// have aged out. A frame with more labels than the capacity so keeps its
+/// first `capacity` shapes from frame to frame.
 pub(crate) struct ShapedBufferCache {
     entries: HashMap<u64, Entry>,
     capacity: usize,
     font_faces: usize,
     frame: u64,
-    /// Entries stamped with `frame`.
-    used_this_frame: usize,
+    /// Whether this frame already dropped its stale entries.
+    swept_this_frame: bool,
 }
 
 struct Entry {
@@ -158,7 +160,7 @@ impl ShapedBufferCache {
             capacity: capacity.max(1),
             font_faces: 0,
             frame: 0,
-            used_this_frame: 0,
+            swept_this_frame: false,
         }
     }
 
@@ -167,10 +169,11 @@ impl ShapedBufferCache {
         self.entries.len()
     }
 
-    /// Start a new frame: entries not used from here on become evictable.
+    /// Start a new frame: entries unused in this frame and the last one
+    /// become evictable.
     pub(crate) fn begin_frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
-        self.used_this_frame = 0;
+        self.swept_this_frame = false;
     }
 
     /// The cached buffer for `key`, or one shaped by `shape` and stored.
@@ -186,7 +189,6 @@ impl ShapedBufferCache {
         let faces = font_system.db().len();
         if faces != self.font_faces {
             self.entries.clear();
-            self.used_this_frame = 0;
             self.font_faces = faces;
         }
         let hash = key.hash64();
@@ -194,28 +196,23 @@ impl ShapedBufferCache {
         if let Some(entry) = self.entries.get_mut(&hash)
             && entry.key.matches(&key)
         {
-            if entry.last_used_frame != frame {
-                entry.last_used_frame = frame;
-                self.used_this_frame += 1;
-            }
+            entry.last_used_frame = frame;
             return Arc::clone(&entry.buffer);
         }
         let buffer = Arc::new(shape(font_system));
         // A hash collision overwrites the colliding entry in place.
-        let replaced_used = self
-            .entries
-            .get(&hash)
-            .map(|entry| entry.last_used_frame == frame);
-        if replaced_used.is_none() && self.entries.len() >= self.capacity {
-            if self.used_this_frame >= self.entries.len() {
-                // This frame alone fills the cache; keep its shapes.
+        if !self.entries.contains_key(&hash) && self.entries.len() >= self.capacity {
+            if !self.swept_this_frame {
+                // Entry ages only change at `begin_frame`, so one sweep a frame
+                // finds every stale entry.
+                self.swept_this_frame = true;
+                self.entries
+                    .retain(|_, entry| frame.wrapping_sub(entry.last_used_frame) < 2);
+            }
+            if self.entries.len() >= self.capacity {
+                // Every entry was used this frame or the last; keep them.
                 return buffer;
             }
-            self.entries
-                .retain(|_, entry| entry.last_used_frame == frame);
-        }
-        if replaced_used != Some(true) {
-            self.used_this_frame += 1;
         }
         self.entries.insert(
             hash,
@@ -346,8 +343,8 @@ mod tests {
         lookup(&mut cache, &mut fs, &item("L3"), 10.0, &mut shapes);
         assert_eq!(
             cache.len(),
-            1,
-            "a full cache drops the entries this frame has not used"
+            2,
+            "a full cache drops the entries unused this frame and the last"
         );
         for n in 10..200 {
             cache.begin_frame();
@@ -415,6 +412,9 @@ mod tests {
         cache.begin_frame();
         lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
         lookup(&mut cache, &mut fs, &b, 10.0, &mut shapes);
+        // B is unused for two frames, so frame 3 may drop it for C.
+        cache.begin_frame();
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
         cache.begin_frame();
         lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
         lookup(&mut cache, &mut fs, &c, 10.0, &mut shapes);
@@ -422,6 +422,24 @@ mod tests {
         lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
         lookup(&mut cache, &mut fs, &c, 10.0, &mut shapes);
         assert_eq!(shapes, 3, "A was used this frame and survives the eviction");
+        assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn a_miss_before_the_hits_keeps_the_entries_of_the_last_frame() {
+        let mut fs = empty_font_system();
+        let mut cache = ShapedBufferCache::with_capacity(2);
+        let (a, b, c) = (item("A"), item("B"), item("C"));
+        let mut shapes = 0;
+        cache.begin_frame();
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &b, 10.0, &mut shapes);
+        // A pan brings C into view ahead of A and B in scene order.
+        cache.begin_frame();
+        lookup(&mut cache, &mut fs, &c, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &b, 10.0, &mut shapes);
+        assert_eq!(shapes, 3, "A and B, used last frame, are not shaped again");
         assert_eq!(cache.len(), 2);
     }
 
