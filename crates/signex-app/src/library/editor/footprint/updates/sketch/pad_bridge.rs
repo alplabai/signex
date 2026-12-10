@@ -22,6 +22,18 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     }
 }
 
+fn entity_of(
+    editor: &crate::app::FootprintDocument,
+    id: signex_sketch::id::SketchEntityId,
+) -> Option<signex_sketch::entity::Entity> {
+    editor
+        .primitive()
+        .sketch
+        .as_ref()
+        .and_then(|s| s.entities.iter().find(|e| e.id == id))
+        .cloned()
+}
+
 fn set_role(
     editor: &mut crate::app::FootprintDocument,
     id: signex_sketch::id::SketchEntityId,
@@ -33,6 +45,7 @@ fn set_role(
     // Role=Pad on a line or arc is rewritten to MakePadFromProfile by
     // `profile_roles::route_role_pick`, so this arm only sees Point-targeted
     // Pad assignments + every other role.
+    let entity_before = entity_of(editor, id);
     let applied = editor.with_parts(|state, content, primitive| {
         apply_sketch_role_with_warnings(state, content, primitive, id, role)
     });
@@ -40,6 +53,10 @@ fn set_role(
     // other solve failure keeps the edit, so it falls through to the diff.
     if !applied {
         editor.gui.canvas_cache.clear();
+        return;
+    }
+    // The entity already has this role: nothing to mirror, nothing to save.
+    if entity_before.is_some() && entity_before == entity_of(editor, id) {
         return;
     }
 
