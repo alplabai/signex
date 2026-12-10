@@ -280,7 +280,7 @@ impl Writer<'_> {
             TextVAlign::Bottom => (-em * 0.2, 1.0),
         };
         let first_y =
-            t.position[1] + baseline - above * line_h * (lines.len().saturating_sub(1)) as f32;
+            t.position[1] + baseline - above * line_h * lines.len().saturating_sub(1) as f32;
         let turn = if t.rotation.abs() > 1e-6 {
             format!(
                 " transform=\"rotate({} {} {})\"",
