@@ -86,10 +86,18 @@ impl Extent {
     }
 }
 
+/// Whether a replay writes SVG elements or only measures the extent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Emit {
+    Elements,
+    ExtentOnly,
+}
+
 struct Writer<'a> {
     out: String,
     extent: Extent,
     opts: &'a SceneSvgOptions,
+    emit: Emit,
 }
 
 impl Writer<'_> {
@@ -97,10 +105,17 @@ impl Writer<'_> {
         w.max(self.opts.min_stroke_mm)
     }
 
+    fn emits(&self) -> bool {
+        self.emit == Emit::Elements
+    }
+
     fn line(&mut self, l: &LineSegment) {
         let w = self.width(l.width);
         self.extent.grow(l.p0[0], l.p0[1], w / 2.0);
         self.extent.grow(l.p1[0], l.p1[1], w / 2.0);
+        if !self.emits() {
+            return;
+        }
         let dash = if l.is_dashed() {
             format!(" stroke-dasharray=\"{} {}\"", num(w * 4.0), num(w * 3.0))
         } else if l.is_dotted() {
@@ -132,6 +147,9 @@ impl Writer<'_> {
         let r = c.radius.max(0.0);
         self.extent
             .grow(c.center[0], c.center[1], r + c.stroke_width.max(0.0) / 2.0);
+        if !self.emits() {
+            return;
+        }
         let look = if c.is_filled() {
             paint("fill", c.color)
         } else {
@@ -154,6 +172,9 @@ impl Writer<'_> {
         let w = self.width(a.width);
         self.extent
             .grow(a.center[0], a.center[1], a.radius + w / 2.0);
+        if !self.emits() {
+            return;
+        }
         let at = |t: f32| {
             (
                 a.center[0] + a.radius * t.cos(),
@@ -194,10 +215,17 @@ impl Writer<'_> {
         if p.vertices.len() < 2 {
             return;
         }
+        let contours =
+            || std::iter::once(&p.vertices).chain(p.holes.iter().filter(|h| h.len() >= 3));
+        for v in contours().flatten() {
+            self.extent.grow(v[0], v[1], 0.0);
+        }
+        if !self.emits() {
+            return;
+        }
         let mut d = String::new();
-        for contour in std::iter::once(&p.vertices).chain(p.holes.iter().filter(|h| h.len() >= 3)) {
+        for contour in contours() {
             for (i, v) in contour.iter().enumerate() {
-                self.extent.grow(v[0], v[1], 0.0);
                 let _ = write!(
                     d,
                     "{}{} {}",
@@ -235,6 +263,9 @@ impl Writer<'_> {
         let line_h = em * signex_types::font::TEXT_LINE_HEIGHT_EM;
         let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
         self.grow_text_box(t, [em * 0.6 * widest as f32, line_h * lines.len() as f32]);
+        if !self.emits() {
+            return;
+        }
         let anchor = match t.h_align {
             TextHAlign::Left => "start",
             TextHAlign::Center => "middle",
@@ -365,7 +396,7 @@ fn escape(s: &str) -> String {
 /// `None` when it draws nothing. Overlay and marker buckets are editing aids
 /// and are left out.
 pub fn scene_to_svg(scene: &Scene, opts: &SceneSvgOptions) -> Option<String> {
-    let w = replay(scene, opts);
+    let w = replay(scene, opts, Emit::Elements);
     let ([x0, y0, x1, y1], m) = match opts.frame_mm {
         Some(frame) => (frame, 0.0),
         None => (w.extent.0?, opts.margin_mm),
@@ -391,14 +422,15 @@ pub fn scene_to_svg(scene: &Scene, opts: &SceneSvgOptions) -> Option<String> {
 /// The extent `[x0, y0, x1, y1]`, mm, of what `scene` draws as
 /// [`scene_to_svg`] would, with no margin; `None` when it draws nothing.
 pub fn scene_extent_mm(scene: &Scene, opts: &SceneSvgOptions) -> Option<[f32; 4]> {
-    replay(scene, opts).extent.0
+    replay(scene, opts, Emit::ExtentOnly).extent.0
 }
 
-fn replay<'a>(scene: &Scene, opts: &'a SceneSvgOptions) -> Writer<'a> {
+fn replay<'a>(scene: &Scene, opts: &'a SceneSvgOptions, emit: Emit) -> Writer<'a> {
     let mut w = Writer {
         out: String::new(),
         extent: Extent::default(),
         opts,
+        emit,
     };
     for bucket in GPU_SCENE_DRAW_ORDER {
         match bucket {
@@ -491,6 +523,29 @@ mod tests {
         let svg = scene_to_svg(&scene, &SceneSvgOptions::new([1.0; 4])).unwrap();
         assert!(svg.contains("stroke-dasharray=\"0.2 0.6\""), "{svg}");
         assert!(svg.contains("stroke-linecap=\"round\""), "{svg}");
+    }
+
+    #[test]
+    fn measuring_the_extent_writes_no_elements() {
+        let mut scene = text_scene(label("NET\nA", TextHAlign::Right, TextVAlign::Center));
+        scene.circles.push(Circle {
+            center: [4.0, 4.0],
+            radius: 1.0,
+            stroke_width: 0.1,
+            color: [0.0, 0.0, 0.0, 1.0],
+        });
+        scene.polygons.push(GpuPolygon {
+            vertices: vec![[-3.0, 0.0], [-2.0, 0.0], [-2.0, 6.0]],
+            fill_color: [0.0, 0.0, 0.0, 1.0],
+            ..Default::default()
+        });
+        let opts = SceneSvgOptions::new([1.0; 4]);
+        let measured = replay(&scene, &opts, Emit::ExtentOnly);
+        assert!(measured.out.is_empty(), "{}", measured.out);
+        let written = replay(&scene, &opts, Emit::Elements);
+        assert!(!written.out.is_empty());
+        assert_eq!(measured.extent.0, written.extent.0);
+        assert_eq!(scene_extent_mm(&scene, &opts), written.extent.0);
     }
 
     fn text_scene(t: TextItem) -> Scene {
