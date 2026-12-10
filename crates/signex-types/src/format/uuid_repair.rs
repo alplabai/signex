@@ -175,10 +175,9 @@ pub(in crate::format) fn repair_duplicate_uuids(
 
 /// Refuse to save a sheet whose symbols or junctions repeat a uuid: their
 /// `[extras.*]` tables are keyed by it, so one object's extras would be
-/// written over another's (#3755).
-pub(in crate::format) fn refuse_repeated_extras_keys(
-    sheet: &SchematicSheet,
-) -> Result<(), super::FormatError> {
+/// written over another's (#3755). The engine refuses a `ReplaceDocument`
+/// with it too, so a sheet that cannot be saved is never installed.
+pub fn refuse_repeated_extras_keys(sheet: &SchematicSheet) -> Result<(), super::FormatError> {
     fn refuse_repeat(
         kind: &'static str,
         ids: impl IntoIterator<Item = Uuid>,
