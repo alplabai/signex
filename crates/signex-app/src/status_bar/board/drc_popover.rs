@@ -99,7 +99,9 @@ fn violation_row<'a>(
 }
 
 /// The notes above the rows: a run in progress; else what the last run left
-/// unchecked, in the DRC panel's words; else clean when it found nothing.
+/// unchecked, as the DRC panel words it but from popover ids, since the
+/// panel's run-on punctuation does not suit a line of its own; else clean
+/// when it found nothing.
 /// A run that left anything unchecked is never shown clean (#3764).
 fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     if list.running {
@@ -111,10 +113,10 @@ fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     let unchecked = list.unchecked;
     let mut notes = Vec::new();
     if unchecked.keepouts > 0 {
-        notes.push(t!(i18n, ids::DRC_PANEL_KEEPOUTS_SKIPPED, "count" => unchecked.keepouts));
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_KEEPOUTS_SKIPPED, "count" => unchecked.keepouts));
     }
     if unchecked.edge {
-        notes.push(t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED));
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_EDGE_NOT_CHECKED));
     }
     if unchecked.items > 0 {
         notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));
