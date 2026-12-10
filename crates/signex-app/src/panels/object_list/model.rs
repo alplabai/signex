@@ -562,6 +562,9 @@ pub struct ObjectRowsSource {
     /// Stamp of the documents and scope the rows were read for.
     pub stamp: Option<u64>,
     pub rows: Arc<Vec<ObjectRow>>,
+    /// The net index the rows were read with, held so it is compared by
+    /// identity: a freed index's address can come back.
+    pub nets: Option<Arc<crate::app::state::net_nav::ProjectNetData>>,
     /// The newest project read; an older one landing late is dropped.
     pub generation: u64,
     /// A project read is on its way; the last rows stay listed meanwhile.

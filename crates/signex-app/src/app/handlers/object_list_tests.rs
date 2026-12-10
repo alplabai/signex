@@ -573,3 +573,75 @@ fn rows_replaced_at_the_same_address_are_listed_again() {
 
     assert_eq!(names(&f.app.document_view.panel_ctx.object_list), ["R9"]);
 }
+
+/// The rows are keyed on the net index they were read with, held, not on
+/// its address. The index is replaced in place when nothing else holds it
+/// (the same allocation, as an address reused after a free would be), else
+/// by a new one; either way the wire row is read again and loses its net.
+#[test]
+fn a_net_index_replaced_at_the_same_address_reads_the_rows_again() {
+    use crate::app::handlers::menu::export::tests::{app_workspace, sheet_with_net};
+    use crate::app::state::net_nav::ProjectNetData;
+    use crate::panels::object_list::model::RowValue;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let file = dir.path().join("u.snxsch");
+    let sheet = sheet_with_net("R1", "SW", &[]);
+    let wire = sheet.wires[0].uuid;
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .expect("encode");
+    std::fs::write(&file, text).expect("write");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["u.snxsch"]);
+    assert!(app.open_or_focus_sheet_path(file));
+    let path = app.document_state.active_path.clone().expect("the sheet");
+    app.ui_state.object_list.scope = ObjectScope::ThisSheet;
+    app.document_view
+        .dock
+        .add_panel(PanelPosition::Right, PanelKind::ObjectList);
+    let value = |app: &Signex| {
+        let rows = &app.ui_state.object_list.source.rows;
+        rows.iter()
+            .find(|r| r.target.item.uuid == wire)
+            .map(|r| r.value.clone())
+    };
+    app.settle_net_index_blocking();
+    let _ = app.sync_object_list();
+    assert!(
+        matches!(value(&app), Some(RowValue::Length { net: Some(ref n), .. }) if n == "SW"),
+        "{:?}",
+        value(&app)
+    );
+
+    // An index that knows no sheet: the wire names no net with it.
+    let empty = ProjectNetData {
+        index: Default::default(),
+        paths: Default::default(),
+        base_dir: None,
+        fold: CaseFold::default(),
+        classes: Vec::new(),
+        cross_refs: Default::default(),
+    };
+    let project = app
+        .document_state
+        .document_project(&path)
+        .map(|p| p.id)
+        .expect("the project");
+    app.document_view.net_nav.inspector_source = None;
+    let held = app
+        .document_view
+        .net_nav
+        .index
+        .latest_mut(project)
+        .expect("the index");
+    match Arc::get_mut(held) {
+        Some(data) => *data = empty,
+        None => *held = Arc::new(empty),
+    }
+    let _ = app.sync_object_list();
+
+    assert!(
+        matches!(value(&app), Some(RowValue::Length { net: None, .. })),
+        "the rows kept the old index: {:?}",
+        value(&app)
+    );
+}

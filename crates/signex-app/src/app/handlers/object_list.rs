@@ -59,6 +59,15 @@ fn wire_net_of(nets: Option<&ProjectNetData>, path: &Path, id: Uuid) -> Option<S
     (!name.is_empty()).then(|| name.clone())
 }
 
+/// Whether `held` and `now` are the same net index, by identity.
+fn same_nets(held: &Option<Arc<ProjectNetData>>, now: &Option<Arc<ProjectNetData>>) -> bool {
+    match (held, now) {
+        (Some(held), Some(now)) => Arc::ptr_eq(held, now),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Whether `a` and `b` differ at most in their document facts (the clock
 /// and the files' modified dates).
 fn same_but_document_facts(
@@ -324,14 +333,13 @@ impl Signex {
     }
 
     /// Stamp of what the rows of `scope` are read from, listed for the sheet
-    /// at `active`.
+    /// at `active`. The net index is not in it: the source holds the index
+    /// it read with and compares it by identity.
     fn object_rows_stamp(&self, active: &Path, scope: ObjectScope) -> u64 {
         let ds = &self.document_state;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         scope.hash(&mut h);
         active.hash(&mut h);
-        let nets = self.object_list_nets(active);
-        nets.as_ref().map(|n| Arc::as_ptr(n) as usize).hash(&mut h);
         // What the names and values are drawn with (#2630).
         self.shown_placement(active).hash(&mut h);
         ds.designator_standard_for(active).hash(&mut h);
@@ -449,8 +457,9 @@ impl Signex {
         let canvas_special = self
             .list_canvas(slot)
             .and_then(|canvas| canvas.special_strings.as_ref());
+        let nets = self.object_list_nets(active);
         let source = self.ui_state.object_list.source_of(owner);
-        let read_from = source.filter(|s| s.stamp == Some(stamp));
+        let read_from = source.filter(|s| s.stamp == Some(stamp) && same_nets(&s.nets, &nets));
         if read_from.is_some_and(|s| s.special.as_ref() == canvas_special) {
             return Task::none();
         }
@@ -469,7 +478,6 @@ impl Signex {
             self.ui_state.object_list.source_of_mut(owner).special = special;
             return Task::none();
         }
-        let nets = self.object_list_nets(active);
         // Wire rows name their net from the project index (#3039): build one
         // when none is current; its landing moves the stamp and rereads.
         let warm = self.warm_net_index_of(active);
@@ -483,6 +491,7 @@ impl Signex {
             };
             let source = self.ui_state.object_list.source_of_mut(owner);
             source.stamp = Some(stamp);
+            source.nets = nets;
             source.special = special;
             source.generation += 1;
             source.rows = Arc::new(rows);
@@ -503,10 +512,11 @@ impl Signex {
             root,
             fold: crate::app::state::project_case::fold_of(project),
             active: Some(active.to_path_buf()),
-            nets,
+            nets: nets.clone(),
         };
         let source = self.ui_state.object_list.source_of_mut(owner);
         source.stamp = Some(stamp);
+        source.nets = nets;
         source.special = special;
         source.generation += 1;
         source.reading = true;
