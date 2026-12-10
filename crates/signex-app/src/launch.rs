@@ -4,12 +4,38 @@
 
 use std::cell::Cell;
 
-use crate::app::Signex;
+use iced::Task;
+
+use crate::app::{Message, Signex};
 pub use crate::branding::Branding;
 use crate::extension::{Extension, ExtensionHost};
 use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
 use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
+
+/// The window's boot, which iced runs once on the main thread: the app with
+/// the command-line documents (or the pan/zoom bench's board) opening, and
+/// `branding` and `extensions` installed. Public for the stack test (#3797).
+#[doc(hidden)]
+pub fn boot_window(
+    bench: Option<&pan_zoom_bench::BenchConfig>,
+    startup_paths: Vec<std::path::PathBuf>,
+    branding: Branding,
+    extensions: ExtensionHost,
+    schematic_gpu_switch: bool,
+) -> (Signex, Task<Message>) {
+    let (app, task) = match bench {
+        Some(config) => Signex::boot_pan_zoom_bench(config.clone()),
+        None => Signex::boot(startup_paths),
+    };
+    let app = app
+        .with_branding(branding)
+        .with_extensions(extensions)
+        .with_schematic_gpu_switch(schematic_gpu_switch);
+    // Logs and written files name this launch's product too.
+    signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
+    (app, task)
+}
 
 /// Run the application with `extensions` installed. The Community binary
 /// passes none. Returns when the last window closes; exits the process
@@ -92,22 +118,18 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
 
     iced::daemon(
         move || {
-            let (app, task) = match &bench {
-                Some(config) => Signex::boot_pan_zoom_bench(config.clone()),
-                None => Signex::boot(startup_paths.clone()),
-            };
             // iced boots once; a second boot would run without the
             // extensions, so it stops here instead.
             let host = extensions
                 .take()
                 .expect("the extensions are installed into the first boot only");
-            let app = app
-                .with_branding(branding.clone())
-                .with_extensions(host)
-                .with_schematic_gpu_switch(schematic_gpu_switch);
-            // Logs and written files name this launch's product too.
-            signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
-            (app, task)
+            boot_window(
+                bench.as_ref(),
+                startup_paths.clone(),
+                branding.clone(),
+                host,
+                schematic_gpu_switch,
+            )
         },
         Signex::update,
         Signex::view,
