@@ -17,14 +17,11 @@ use signex_types::pcb_layer::PcbLayer;
 
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
-use crate::waiver::{WaiverState, waiver_json, waiver_key, waiver_state};
+use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
 use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
-
-/// Hex digits of the key: 128 bits of the hash, as ERC's.
-const KEY_HEX_DIGITS: usize = 32;
 
 /// `report`, a run over `pcb`, the board file `board`, as a check report.
 /// `net_names` names the board's nets by number. The warnings are
@@ -349,28 +346,12 @@ fn key(v: &Violation, board: &str, message: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(board.as_bytes());
     hasher.update(b"\n");
-    hasher.update(rule_of(v).as_bytes());
-    // One written rule can set several limits; the kind tells them apart.
-    // A built-in rule's id is its kind already, so its key is unchanged.
-    if v.rule.is_some() {
-        hasher.update(b"\nkind:");
-        hasher.update(v.kind.rule_id().as_bytes());
-    }
-    for item in &v.items {
-        hasher.update(b"\nitem:");
-        hasher.update(item_label(item).as_bytes());
-    }
-    if let Some(keepout) = v.keepout {
-        hasher.update(b"\nkeepout:");
-        hasher.update(keepout.to_string().as_bytes());
-    }
+    hash_identity(&mut hasher, v);
     if v.items.is_empty() && v.keepout.is_none() {
         hasher.update(b"\nmessage:");
         hasher.update(message.as_bytes());
     }
-    let mut hex = format!("{:x}", hasher.finalize());
-    hex.truncate(KEY_HEX_DIGITS);
-    hex
+    short_hex(hasher)
 }
 
 /// What Run DRC says in Messages about the rules ([`crate::notes`]), in
