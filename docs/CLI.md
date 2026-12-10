@@ -1709,9 +1709,8 @@ checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
 in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
-never the user's (the one exception is the keyboard profile file that
-`keymap_assign` and `keymap_clear` write, see "No code execution, no
-network" below). It names no document, so the agent channel refuses it: a
+never the user's (see "No code execution, no network" below). It names no
+document, so the agent channel refuses it: a
 person's preference is theirs. The answer is the preference after the call
 and whether the call changed it:
 
@@ -4284,23 +4283,14 @@ is enforced before the app sees a command.
   document with unsaved changes closes its tab and parks the edits in memory,
   as in the GUI; the end-of-run log lists the sheet as unsaved.
 - **No code execution, no network.** The run uses a throwaway config root,
-  never the user's, with one carve-out (#2495, confirmed by Caner on
-  2026-11-27, #3036): `keymap_assign` and `keymap_clear` read and write
-  the user's own `keyboard_shortcuts.toml`, the file the app loads its
-  keyboard profiles from, through `atomic_write`. They need the `save`
-  capability, refuse a built-in profile and refuse a file that does not
-  load; and the agent socket still refuses both (they name no document).
-  They write only over a file that still holds what they read, under an
-  exclusive lock on the `keyboard_shortcuts.toml.lock` sidecar from the read
-  to the rename, and read it again when another run changed it in between,
-  so runs at once keep each other's keys (#3033). A Signex window already open does not pick the
-  change up until it is restarted, and does not write its older keymap over
-  it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
-  read-only one (#2977): a run that holds `run-cells` reads the Python-cell
-  answers kept in the user's `prefs.json`, so its export runs only the
-  cells the person allowed for that project folder. A third, read-only one,
-  used only on explicit request (#3625, decided by Hakan 2026-12-06 and
-  2026-12-07, replacing #3600's read at start): a headless run given
+  never the user's, and writes nothing in the user's config. A run never
+  reads or writes the user's keyboard shortcuts: they are set only in
+  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  that holds `run-cells` reads the Python-cell answers kept in the user's
+  `prefs.json`, so its export runs only the cells the person allowed for
+  that project folder (#2977). The second is used only on explicit request
+  (#3625, decided by Hakan 2026-12-06 and 2026-12-07, replacing #3600's
+  read at start): a headless run given
   `--rules user_default` or `--rules <name>` reads that one profile from the
   user's rule-profile library (`rule-profiles/`) once, before it boots (on a
   refusal it also lists the library's profile names). A run that names no
