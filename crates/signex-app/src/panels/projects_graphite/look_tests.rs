@@ -98,13 +98,13 @@ fn the_last_commit_caption_shows_once_the_history_has_loaded() {
         ctx.projects = vec![project_info(app.document_state.mint_project_id())];
         assert!(super::super::graphite::last_commit_line(&ctx).is_none());
         ctx.history.mode = crate::panels::history::HistoryRenderMode::Ready;
-        ctx.history.entries = vec![signex_widgets::HistoryEntry {
+        ctx.history.entries = std::sync::Arc::new(vec![signex_widgets::HistoryEntry {
             sha: "a3bbcc6".to_owned(),
             author_name: "A".to_owned(),
             author_email: "a@example.com".to_owned(),
             time: chrono::Utc::now() - chrono::Duration::hours(2),
             subject: "Raise L1".to_owned(),
-        }];
+        }]);
         let line = super::super::graphite::last_commit_line(&ctx).expect("the caption");
         let shown: Vec<String> = lay_out_texts(line, iced::Size::new(240.0, 30.0))
             .into_iter()

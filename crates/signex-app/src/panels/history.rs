@@ -63,7 +63,7 @@ pub struct HistoryPanelState {
     /// Newest-first per
     /// [`signex_library::project_file_history`]. Empty when the
     /// path has no history yet.
-    pub entries: Vec<signex_widgets::HistoryEntry>,
+    pub entries: std::sync::Arc<Vec<signex_widgets::HistoryEntry>>,
     /// Render mode for the active load. Distinguishes "not in a git
     /// repo" (NoRepo) and "the walk failed" (Error) from "no commits
     /// yet" (Ready with `entries.is_empty()`).
@@ -198,7 +198,7 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
                 ));
             } else {
                 let now = Utc::now();
-                for entry in &state.entries {
+                for entry in state.entries.iter() {
                     col = col.push(commit_card(
                         i18n,
                         entry,
