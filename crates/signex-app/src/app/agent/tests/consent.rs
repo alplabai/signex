@@ -274,8 +274,8 @@ fn a_request_runs_when_a_document_of_the_project_opens_meanwhile() {
     let mut answer = ask_color_on(&mut app, &sheet);
     let ticket = the_ticket(&app);
     let loaded = crate::app::command::queries::tests::sheet(102);
-    crate::app::handlers::editing_commands::net_color_driver::add_sheet_with(&mut app, &c, loaded);
-    app.document_state.mark_document_clean(&c);
+    app.open_schematic_tab(c.clone(), "c".to_string(), loaded);
+    assert!(app.document_state.engines.contains_key(&c), "opened");
 
     allow(&mut app, ticket);
 
@@ -461,4 +461,195 @@ fn a_ticket_goes_stale_when_a_dirty_sheet_is_discarded() {
 
     refused_by(&read(&mut answer), RuleId::ConsentStale);
     assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+fn tab_of(app: &Signex, path: &std::path::Path) -> usize {
+    let mut tabs = app.document_state.tabs.iter();
+    tabs.position(|tab| tab.path == path).expect("a tab")
+}
+
+/// The sheet fixture `id` as a Reload or a History restore reads it back,
+/// now on A3.
+fn restored_sheet(id: u128) -> crate::app::restore_job::RestoreJobDocument {
+    let mut sheet = crate::app::command::queries::tests::sheet(id);
+    sheet.paper_size = "A3".to_string();
+    crate::app::restore_job::RestoreJobDocument::Schematic(Box::new(sheet))
+}
+
+/// D7: a Reload or History restore of the active sheet installs a new
+/// engine with other content: a change.
+#[test]
+fn a_ticket_goes_stale_when_the_active_sheet_is_restored() {
+    let mut app = manual();
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let b = tab_of(&app, &path("b.snxsch"));
+    assert_eq!(b, app.document_state.active_tab, "b is in view");
+    let _task = app.apply_reloaded(b, Ok(restored_sheet(super::SHEET_B)), None);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+/// D7: the same for a sheet behind another tab.
+#[test]
+fn a_ticket_goes_stale_when_a_sheet_behind_a_tab_is_restored() {
+    let mut app = manual();
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let a = tab_of(&app, &path("a.snxsch"));
+    let _task = app.apply_reloaded(a, Ok(restored_sheet(super::SHEET_A)), None);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+/// D7: a step of a sheet's engine that no edit path notes is a change once
+/// the update it ran in ends, even when the sheet closes, clean again,
+/// before the answer.
+#[test]
+fn a_ticket_goes_stale_when_a_sheet_steps_and_closes_before_the_answer() {
+    let mut app = manual();
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let a = path("a.snxsch");
+    let junction = signex_types::schematic::Junction {
+        uuid: uuid::Uuid::now_v7(),
+        position: signex_types::schematic::Point::new(1.0, 1.0),
+        ..Default::default()
+    };
+    let engine = app.document_state.engines.get_mut(&a).expect("a is open");
+    let step = signex_engine::Command::PlaceJunction { junction };
+    engine.execute(step).expect("a step");
+    engine.undo().expect("undone");
+    let _task = app.update(Message::noop());
+    let _closed = app.close_tab_parking_dirty(tab_of(&app, &a));
+    assert!(!app.document_state.engines.contains_key(&a), "closed");
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+/// The fixture's project in `dir`, in Manual mode, with its empty board
+/// `P.snxpcb` open behind `b`.
+fn manual_with_board(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
+    let mut app = app_in(dir);
+    app.agent.permission.project_modes.clear();
+    let board = dir.join("P.snxpcb");
+    let empty = signex_types::project::SetupProfile::Standard
+        .pcb(4)
+        .new_board();
+    app.open_pcb_tab(board.clone(), "P.snxpcb".to_string(), empty);
+    app.document_state.projects[0].data.pcb_file = Some("P.snxpcb".to_string());
+    let project = app.document_state.projects[0].id;
+    for tab in &mut app.document_state.tabs {
+        tab.project_id = Some(project);
+    }
+    super::fixture::activate(&mut app, &dir.join("b.snxsch"));
+    (app, board)
+}
+
+/// D7: a step on the project's board changes it.
+#[test]
+fn a_ticket_goes_stale_when_the_projects_board_steps() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = manual_with_board(dir.path());
+    let sheet = dir.path().join("b.snxsch");
+    let before = colors_on(&app, &sheet);
+    let mut answer = ask_color_on(&mut app, &sheet);
+    let ticket = the_ticket(&app);
+    let engine = app.document_state.board_engine(&board).expect("the board");
+    let mut options = engine.board().options.clone();
+    options
+        .guides
+        .push(signex_types::pcb_options::BoardGuide::new(
+            uuid::Uuid::from_u128(0xB0),
+            signex_types::pcb_options::GuideKind::Vertical,
+            signex_types::pcb::Point::new(10.0, 0.0),
+        ));
+    let step = signex_engine::pcb::BoardCommand::SetBoardOptions {
+        options: Box::new(options),
+    };
+    let stepped = app.document_state.execute_board(&board, vec![step], None);
+    assert!(stepped.is_ok_and(|patches| !patches.is_empty()), "a step");
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(colors_on(&app, &sheet), before, "nothing ran");
+}
+
+/// D7: a History restore of the project's board replaces its content.
+#[test]
+fn a_ticket_goes_stale_when_the_projects_board_is_restored() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = manual_with_board(dir.path());
+    let sheet = dir.path().join("b.snxsch");
+    let before = colors_on(&app, &sheet);
+    let mut answer = ask_color_on(&mut app, &sheet);
+    let ticket = the_ticket(&app);
+    let restored = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    let restored = crate::app::restore_job::RestoreJobDocument::Pcb(Box::new(restored));
+    let _task = app.apply_reloaded(tab_of(&app, &board), Ok(restored), None);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(colors_on(&app, &sheet), before, "nothing ran");
+}
+
+/// An output job of one profile that validates first.
+fn validating_job() -> signex_types::output_job::OutputJob {
+    use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
+    let mut release = JobProfile::new("Release", vec!["PDF".into()]);
+    release.validate = true;
+    OutputJob {
+        default_profile: Some("Release".into()),
+        outputs: vec![JobOutput::new("PDF", OutputKind::SchematicPdf)],
+        profiles: vec![release],
+        ..OutputJob::default()
+    }
+}
+
+/// D7: a run from the window is kept in its job's history, which is part of
+/// the job document.
+#[test]
+fn a_ticket_goes_stale_when_a_run_of_the_projects_job_is_kept() {
+    use crate::app::output_job::{RunMsg, ValidateOutcome};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    app.agent.permission.project_modes.clear();
+    let job = dir.path().join("fab.snxout");
+    let content = validating_job();
+    crate::app::output_job::file::write_output_job(&job, &content).expect("the job file");
+    app.document_state.output_jobs.insert(job.clone(), content);
+    let sheet = dir.path().join("b.snxsch");
+    let before = colors_on(&app, &sheet);
+    let mut answer = ask_color_on(&mut app, &sheet);
+    let ticket = the_ticket(&app);
+    let _validating = app.start_tab_run(&job, false);
+    let run = (app.output_jobs().runs.running(&job)).expect("a run").id;
+    let outcome = ValidateOutcome {
+        errors: 1,
+        ..ValidateOutcome::default()
+    };
+    let validated = RunMsg::Validated {
+        run,
+        outcome: std::sync::Arc::new(outcome),
+    };
+    let _stopped = app.update(Message::from(validated));
+    assert!(app.output_jobs().runs.running(&job).is_none(), "it ended");
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(colors_on(&app, &sheet), before, "nothing ran");
 }

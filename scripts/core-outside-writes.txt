@@ -156,8 +156,9 @@ field dirty dirty_docs
 #   and the open consent tickets (D7).
 # evidence: 0: `admission` and `consents` are pub(crate), built once in the
 #   DocumentState literal of app/bootstrap/new.rs and changed only inside
-#   app/core/ports/admission/ and, for the tickets, through operations
-#   visible to app::state only (app/state/consent_tickets.rs).
+#   app/core/ports/admission/; the tickets' operations
+#   (app/core/ports/admission/tickets.rs) are called only from
+#   app/state/consent.rs.
 # principle: who may act is core state (ADR-0006 "Admission and confine
 #   (N12)": admission lives in the core).
 group admission 0

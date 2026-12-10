@@ -257,9 +257,14 @@ impl Signex {
         self.park_active_schematic_session();
         let scan_path = path.clone();
         let previous_path = self.document_state.active_path.clone();
+        let opened = !self.document_state.holds_document(&path);
         self.document_state.register_schematic_tab(path, title);
 
         let installed = self.apply_loaded_schematic(Some(sheet), true, true, true);
+        // Over a held engine this is a reload, a change (ADR-0008 D7).
+        if opened {
+            self.document_state.note_document_opened(&scan_path);
+        }
         // The selection belongs to the sheet it was picked in, as on a tab
         // switch (#102).
         if previous_path != self.document_state.active_path {

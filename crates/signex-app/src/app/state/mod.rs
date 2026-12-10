@@ -17,7 +17,6 @@ mod channel_views;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
-mod consent_tickets;
 pub(crate) mod cross_select;
 mod dirty;
 #[cfg(test)]
@@ -101,7 +100,6 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
-pub(crate) use consent_tickets::ConsentTickets;
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -434,8 +432,8 @@ pub struct DocumentState {
     /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
     pub(crate) admission: crate::app::core::ports::admission::Admission,
     /// The open consent tickets (ADR-0008 D7): only this state's ticket
-    /// operations reach them.
-    pub(crate) consents: ConsentTickets,
+    /// operations (`state/consent.rs`) call them.
+    pub(crate) consents: crate::app::core::ports::admission::ConsentTickets,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,

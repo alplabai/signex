@@ -7,6 +7,7 @@
 //! journaling join in the later parts (#3720).
 
 mod consent;
+mod tickets;
 
 use signex_commands::admission::{
     Ceiling, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, Subject, is_session_wide,
@@ -15,7 +16,8 @@ use signex_commands::capability::{Capability, capability_of};
 use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
 
-pub(crate) use consent::{ConsentProof, ConsentRequest, Consents, FootprintRevision};
+pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+pub(crate) use tickets::ConsentTickets;
 
 /// What admission holds for one core instance.
 pub(crate) struct Admission {

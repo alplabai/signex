@@ -210,9 +210,11 @@ by Caner on 2026-11-27). Four modes:
   document of its project, open or not: its sheets and board, its project
   file, its Design Notebook, its export jobs and the block diagrams in its
   folder. A revision moves on every change of the document's content (an
-  undo, a redo, an edit back to the saved state, a discard, a restore and a
-  read of a file another program wrote included) and never returns to an
-  earlier value; opening, closing or saving a document does not move it.
+  undo, a redo, an edit back to the saved state, a discard, a restore or
+  reload, a project-wide Replace into a closed sheet, a run kept in an
+  export job's history and a read of a file another program wrote included)
+  and never returns to an earlier value; opening, closing or saving a
+  document does not move it.
   The core computes the hash and checks the ticket itself. The window's
   answer is the person's `answer` call: admission records it only from the person,
   of the request's own acting user, and with a ceiling (`person-only`,

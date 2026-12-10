@@ -105,3 +105,21 @@ fn reading_a_clean_notebook_again_after_an_outside_write_moves_the_revision() {
     assert!(body(&app, id).contains("Charger"), "{}", body(&app, id));
     assert!(revision(&mut app, &path).is_some(), "it changed");
 }
+
+/// A read again drops the text it held when it starts and brings the file's
+/// in when it lands: each is a change, so a ticket asked while it runs goes
+/// stale too.
+#[test]
+fn a_read_again_moves_the_revision_when_it_starts_and_when_it_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id, path) = opened(dir.path());
+    std::fs::write(&path, theirs()).unwrap();
+
+    let read = app.reread_clean_notebook(&path).expect("read again");
+    let started = revision(&mut app, &path);
+    assert!(started.is_some(), "dropping the held text moved it");
+    settle(&mut app, read);
+
+    assert!(body(&app, id).contains("Charger"), "{}", body(&app, id));
+    assert!(revision(&mut app, &path) > started, "landing moved it");
+}

@@ -29,7 +29,10 @@ pub(crate) struct DirtyDocuments {
     pub(in crate::app) revisions: HashMap<PathBuf, (Option<PathBuf>, u64)>,
     /// What the revision tracker last saw of each held sheet (its engine's
     /// instance and revision) and library draft (instance `0`, its own
-    /// revision): a step of the same instance is a change, a new instance an
-    /// open.
+    /// revision), or was given by an open: any other state of a held
+    /// document is a change.
     pub(in crate::app) seen: HashMap<PathBuf, (u64, u64)>,
+    /// Documents whose running read drops content they held (a notebook read
+    /// again): its landing is a change too.
+    pub(in crate::app) rereads: HashSet<PathBuf>,
 }

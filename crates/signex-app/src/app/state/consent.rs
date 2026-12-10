@@ -1,8 +1,9 @@
 //! Consent tickets as the core holds them (ADR-0008 D7): the ticket
 //! operations the agent channel calls. The core computes every hash itself
 //! from the request and the revisions of its footprint, which in SS-0b is
-//! its whole project (D10, `state/revisions.rs`), and holds the tickets
-//! where no adapter reaches them (`state/consent_tickets.rs`).
+//! its whole project (D10, `state/revisions.rs`); the tickets are the
+//! core's one store (`core/ports/admission/tickets.rs`), and these are the
+//! only calls on it.
 
 use std::path::Path;
 
@@ -41,8 +42,7 @@ impl DocumentState {
         by: &Subject,
         allow: bool,
     ) -> Result<(), RuleId> {
-        self.admission.subject_step(by)?;
-        self.consents.record(ticket, by, allow)
+        (self.consents).record(&self.admission, ticket, by, allow)
     }
 
     /// `request` on `project` uses the recorded answer on `ticket`, once,

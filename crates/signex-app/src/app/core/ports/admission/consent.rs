@@ -2,8 +2,9 @@
 //! a hash of the request; only a `Person`-stamped `answer` call of the same
 //! acting user records an answer on it; the request then uses it once, and
 //! only while its hash still matches. The store computes every hash itself,
-//! from the request and the footprint revisions it is given; the one store
-//! of an app is held by `DocumentState`, out of every adapter's reach.
+//! from the request and the footprint revisions it is given. Only
+//! `admission` builds or drives a store: the one an app holds is its
+//! `ConsentTickets` (`tickets.rs`).
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -24,7 +25,7 @@ pub(crate) struct ConsentRequest<'a> {
 
 /// Proof that the request on `ticket` used its consent ticket: the core
 /// looked the ticket up and checked it against the request's hash (D7).
-/// Only [`Consents::take`] makes one, and it holds only for its own ticket.
+/// Only `Consents::take` makes one, and it holds only for its own ticket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ConsentProof {
     ticket: u64,
@@ -72,8 +73,8 @@ pub(super) fn request_hash(
 }
 
 /// The open consent tickets of one core instance.
-#[derive(Debug, Default)]
-pub(crate) struct Consents {
+#[derive(Debug)]
+pub(super) struct Consents {
     open: BTreeMap<u64, Ticket>,
 }
 
@@ -85,9 +86,16 @@ struct Ticket {
 }
 
 impl Consents {
+    /// A store with no ticket open.
+    pub(super) fn new() -> Self {
+        Self {
+            open: BTreeMap::new(),
+        }
+    }
+
     /// An Ask opens `ticket` for `request` on `footprint`, asked for
     /// `requester`.
-    pub(crate) fn open_ticket(
+    pub(super) fn open_ticket(
         &mut self,
         ticket: u64,
         request: &ConsentRequest<'_>,
@@ -104,7 +112,7 @@ impl Consents {
 
     /// Record `by`'s answer on `ticket`: an allowance marks it answered, a
     /// denial closes it. `by` already passed the subject step.
-    pub(crate) fn record_answer(
+    pub(super) fn record_answer(
         &mut self,
         ticket: u64,
         by: &Subject,
@@ -130,7 +138,7 @@ impl Consents {
     /// Use `ticket` for `request` on `footprint`, once, and only while it
     /// still hashes to what was asked. A ticket with no recorded answer stays
     /// open: no rule allows its request yet.
-    pub(crate) fn take(
+    pub(super) fn take(
         &mut self,
         ticket: u64,
         request: &ConsentRequest<'_>,
@@ -152,7 +160,7 @@ impl Consents {
     }
 
     /// The Ask on `ticket` ended without an answer.
-    pub(crate) fn close_ticket(&mut self, ticket: u64) {
+    pub(super) fn close_ticket(&mut self, ticket: u64) {
         self.open.remove(&ticket);
     }
 }

@@ -169,9 +169,3 @@ module crates/signex-app/src/app/footprint_history.rs
 # iced Task and its messages stay in sketch_solve_task.rs. Principle: owed work
 # is core-bound (ADR-0003 D1).
 module crates/signex-app/src/app/footprint_solve.rs
-# The open consent tickets (ConsentTickets, ADR-0008 D7; #3720). Evidence: it
-# names signex_commands and app/core/ports/admission's Consents; its
-# operations are visible to app::state only, so no adapter computes a hash or
-# takes a ticket. Principle: step 1, a second driver needs the open tickets to
-# get the same admission. Needs Caner's or Hakan's approval.
-module crates/signex-app/src/app/state/consent_tickets.rs

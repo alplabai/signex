@@ -64,11 +64,12 @@ pub struct SymbolDraft {
     /// until a save writes the repair, so the file is never rewritten
     /// without the user asking.
     repaired_read_only: bool,
-    /// `0` as read (a repaired read included: that is how it opened), then a
-    /// value from the engines' revision source on every change of the
-    /// content (an edit, an undo or redo), so it never returns to an old
-    /// value. The workspace turns a change into the document's revision
-    /// (`state/revisions.rs`, ADR-0008 D7).
+    /// A value from the engines' revision source when the draft is made
+    /// (a repaired read moves nothing more: that is how it opened), so a new
+    /// draft is never taken for an old one, then a new one on every change
+    /// of the content (an edit, an undo or redo). The workspace turns a
+    /// change into the document's revision (`state/revisions.rs`,
+    /// ADR-0008 D7).
     revision: u64,
 }
 
@@ -89,7 +90,7 @@ impl SymbolDraft {
             last_edit_key: None,
             move_run_open: false,
             repaired_read_only: false,
-            revision: 0,
+            revision: signex_engine::next_revision(),
         }
     }
 

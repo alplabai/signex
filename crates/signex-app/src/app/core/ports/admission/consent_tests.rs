@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use signex_commands::admission::{RuleId, Subject};
 use signex_io::ActorId;
 
-use super::consent::request_hash;
-use super::{ConsentProof, ConsentRequest, Consents, FootprintRevision};
+use super::consent::{Consents, request_hash};
+use super::{ConsentProof, ConsentRequest, FootprintRevision};
 
 const TICKET: u64 = 7;
 
@@ -42,7 +42,7 @@ fn person() -> ActorId {
 /// One open ticket the agent of `person()` asked, for `color_net` at
 /// revision 1.
 fn asked() -> Consents {
-    let mut consents = Consents::default();
+    let mut consents = Consents::new();
     let ops = color("#336699");
     let agent = Subject::agent(person());
     consents.open_ticket(TICKET, &request(&ops), &footprint(1), &agent);
