@@ -4,6 +4,7 @@ use super::helpers::*;
 use super::walk_error::{WalkErrorAction, walk_error_action};
 use super::*;
 use crate::git_identity::identity_for_repo;
+use crate::io_ports::{LocalSkipStamp, SkipStamp};
 
 impl LocalGitAdapter {
     /// Refuse before a write when the commit that must follow cannot be made.
@@ -702,12 +703,38 @@ impl LocalGitAdapter {
         }
         let suffix = format!(".{}", primitive_ext(kind));
         let mut out: Vec<PrimitiveSummary> = Vec::new();
+        let files: &dyn PrimitiveFiles = &DiskFiles;
+        let stamp: &dyn SkipStamp = &LocalSkipStamp;
         for entry in walkdir::WalkDir::new(&dir)
             .min_depth(1)
             .max_depth(1)
             .into_iter()
-            .filter_map(Result::ok)
         {
+            // An entry that cannot be listed is left out with a warning, once
+            // per file version; a folder that cannot be listed at all, or an
+            // error naming no entry, may hide any file and fails the listing.
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(err) => {
+                    let io_kind = err.io_error().map(std::io::Error::kind);
+                    match (
+                        walk_error_action(err.depth(), io_kind, err.path(), &suffix),
+                        err.path(),
+                    ) {
+                        (WalkErrorAction::Skip, _) => continue,
+                        (WalkErrorAction::Problem, Some(skipped)) => {
+                            self.warn_listing_skipped_once(stamp, skipped, &err.to_string());
+                            continue;
+                        }
+                        (WalkErrorAction::Problem | WalkErrorAction::Fail, _) => {
+                            return Err(LibraryError::Backend(format!(
+                                "list {}: {err}",
+                                dir.display()
+                            )));
+                        }
+                    }
+                }
+            };
             let path = entry.path();
             if !path.is_file() {
                 continue;
@@ -722,7 +749,13 @@ impl LocalGitAdapter {
             let Ok(uuid) = stem.parse::<Uuid>() else {
                 continue;
             };
-            let bytes = fs::read(path)?;
+            let bytes = match files.read(path) {
+                Ok(bytes) => bytes,
+                Err(unread) => {
+                    self.warn_listing_skipped_once(stamp, path, &unread.to_string());
+                    continue;
+                }
+            };
             let name = match primitive_name_in_envelope(kind, &bytes, name)? {
                 Ok(n) => n,
                 Err(e) => {
@@ -761,6 +794,43 @@ impl LocalGitAdapter {
             );
         }
         first
+    }
+
+    /// Warn about a file a listing could not list or read, once per (path,
+    /// mtime) like [`Self::warn_footprint_skipped_once`], with the file
+    /// version read through `stamp`. Returns whether this was the first.
+    pub(super) fn warn_listing_skipped_once(
+        &self,
+        stamp: &dyn SkipStamp,
+        path: &Path,
+        err: &str,
+    ) -> bool {
+        let first = self
+            .skipped_footprints
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((path.to_path_buf(), stamp.modified(path)));
+        if first {
+            tracing::warn!(
+                "Skipped unreadable footprint {} (left untouched): {err}",
+                path.display()
+            );
+        }
+        first
+    }
+}
+
+/// How a primitive listing reads one file, so the listing's own lines hold
+/// no file IO and can skip a file that cannot be read.
+trait PrimitiveFiles {
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
+}
+
+struct DiskFiles;
+
+impl PrimitiveFiles for DiskFiles {
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fs::read(path)
     }
 }
 
