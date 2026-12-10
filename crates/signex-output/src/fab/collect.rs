@@ -37,7 +37,7 @@ pub(crate) fn collect(
 ) -> Images {
     let mut images = Images::new();
     let frame = FabFrame::of(board);
-    let names = NetNames::of(board);
+    let names = NetNames::first_entry(board);
     zone_fills(&mut images, extras, frame, tally);
     for (index, footprint) in board.footprints.iter().enumerate() {
         footprint_marks(
