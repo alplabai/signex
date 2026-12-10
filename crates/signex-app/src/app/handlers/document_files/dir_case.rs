@@ -111,6 +111,19 @@ impl Signex {
         self.document_state.identity_decision(path)
     }
 
+    /// The rule a path list (`global_libraries.toml`) merges spellings by:
+    /// the identity rule once a probe decided it, else no folding. Under an
+    /// assumed fold two spellings can be two real libraries, and merging
+    /// them would drop one from the list.
+    pub(crate) fn listed_path_fold(&self, path: &Path) -> CaseFold {
+        let answer = self.identity_decision(path);
+        if answer.decided {
+            answer.fold
+        } else {
+            CaseFold::PRESERVE
+        }
+    }
+
     /// Store the directory probes a Save All just ran, so the plan's writes
     /// decide identity through [`Self::identity_fold_for`] like open and
     /// Ctrl+S. An undecided one is reported once, as open does.

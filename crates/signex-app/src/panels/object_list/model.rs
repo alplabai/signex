@@ -454,6 +454,26 @@ pub fn kind_counts(rows: &[ObjectRow], filter: &str, i18n: &I18n) -> KindCounts 
     counts
 }
 
+/// [`filtered`] and [`kind_counts`] in one pass: each row is matched
+/// against the text filter once.
+pub fn listing(
+    rows: &[ObjectRow],
+    filter: &str,
+    kinds: &FilterSet<ObjectKind>,
+    i18n: &I18n,
+) -> (Vec<ObjectRow>, KindCounts) {
+    let needle = i18n.fold_for_search(filter.trim());
+    let mut counts = KindCounts::default();
+    let mut kept = Vec::new();
+    for row in rows.iter().filter(|r| r.matches(&needle, i18n)) {
+        counts.0[row.kind.index()] += 1;
+        if kinds.matches(row.kind) {
+            kept.push(row.clone());
+        }
+    }
+    (kept, counts)
+}
+
 /// How many objects of `selected`, counted as the status bar counts them
 /// (`selected_objects`), have no row of `active_sheet` in `rows`.
 fn unlisted_objects(
@@ -542,6 +562,9 @@ pub struct ObjectRowsSource {
     /// Stamp of the documents and scope the rows were read for.
     pub stamp: Option<u64>,
     pub rows: Arc<Vec<ObjectRow>>,
+    /// The net index the rows were read with, held so it is compared by
+    /// identity: a freed index's address can come back.
+    pub nets: Option<Arc<crate::app::state::net_nav::ProjectNetData>>,
     /// The newest project read; an older one landing late is dropped.
     pub generation: u64,
     /// A project read is on its way; the last rows stay listed meanwhile.
@@ -632,6 +655,13 @@ pub struct ObjectListView {
     pub reading: bool,
     /// The cell being edited in place (#2953).
     pub editing: Option<super::cell_edit::CellEditing>,
+    /// Stamp of the picks and the language `rows` and `counts` were built
+    /// by, set by the caller: while it and `listed_from` hold, a new
+    /// selection or sheet in view only marks the rows again ([`Self::select`]).
+    pub listing_stamp: Option<u64>,
+    /// The read rows `rows` were built from. Held, so their address is
+    /// never reused by other rows while the view compares it ([`Self::lists`]).
+    pub listed_from: Arc<Vec<ObjectRow>>,
 }
 
 impl ObjectListView {
@@ -646,28 +676,57 @@ impl ObjectListView {
         selected: &[SelectedItem],
         i18n: &I18n,
     ) -> Self {
-        let all = &source.rows;
+        let (rows, counts) = listing(&source.rows, &state.filter, &state.kinds, i18n);
         let mut view = Self {
             filter: state.filter.clone(),
             scope: state.scope,
             kinds: state.kinds.clone(),
             more_open: state.more_open,
             status,
-            rows: Arc::new(filtered(all, &state.filter, &state.kinds, i18n)),
+            rows: Arc::new(rows),
             row_limit: state.row_limit(),
-            counts: kind_counts(all, &state.filter, i18n),
-            active_sheet,
-            selected: Arc::new(selected.iter().map(|s| s.uuid).collect()),
+            counts,
+            active_sheet: None,
+            selected: Arc::default(),
             selected_count: 0,
             selected_unlisted: 0,
             reading: source.reading,
             editing: state.editing.clone(),
+            listing_stamp: None,
+            listed_from: Arc::clone(&source.rows),
         };
-        view.selected_count = view.rows.iter().filter(|r| view.is_selected(r)).count();
-        if status == ObjectListStatus::Ready {
-            view.selected_unlisted = unlisted_objects(all, view.active_sheet.as_deref(), selected);
-        }
+        view.select(&source.rows, source.reading, status, active_sheet, selected);
         view
+    }
+
+    /// Whether the listing was built from the read rows `rows` by the picks
+    /// and language of `stamp`.
+    pub fn lists(&self, rows: &Arc<Vec<ObjectRow>>, stamp: u64) -> bool {
+        self.listing_stamp == Some(stamp) && Arc::ptr_eq(&self.listed_from, rows)
+    }
+
+    /// Mark the canvas selection `selected` on `active_sheet` against the
+    /// rows already listed, for a view built from the read rows `all`: a
+    /// selection change keeps the listing and its counts. `reading` is
+    /// whether a newer read is on its way.
+    pub fn select(
+        &mut self,
+        all: &[ObjectRow],
+        reading: bool,
+        status: ObjectListStatus,
+        active_sheet: Option<PathBuf>,
+        selected: &[SelectedItem],
+    ) {
+        self.status = status;
+        self.reading = reading;
+        self.active_sheet = active_sheet;
+        self.selected = Arc::new(selected.iter().map(|s| s.uuid).collect());
+        self.selected_count = self.rows.iter().filter(|r| self.is_selected(r)).count();
+        self.selected_unlisted = if status == ObjectListStatus::Ready {
+            unlisted_objects(all, self.active_sheet.as_deref(), selected)
+        } else {
+            0
+        };
     }
 
     /// Whether `row` is selected on the canvas.

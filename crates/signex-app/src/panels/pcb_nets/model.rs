@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use pcb_geom::ConnectionCounts;
-use signex_engine::pcb::route::{diff_pair_of, pair_name};
+use signex_engine::pcb::route::{PairIndex, pair_name};
 use signex_i18n::{I18n, MessageId, ids};
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::{NetClass, first_matching_class};
@@ -234,17 +234,26 @@ impl PcbNetsSummary {
     /// `board` under `classes` (`diff_pair_of`: by name ending, else by a
     /// class with a pair gap that holds two nets), each once, by name.
     #[must_use]
-    pub fn with_pairs(mut self, board: &PcbBoard, classes: &[NetClass]) -> Self {
+    pub fn with_pairs(self, board: &PcbBoard, classes: &[NetClass]) -> Self {
+        self.with_pairs_counted(board, classes).0
+    }
+
+    /// [`Self::with_pairs`] with the passes the pair lookup made over the
+    /// board's nets, for the test that holds them independent of the nets.
+    #[must_use]
+    pub fn with_pairs_counted(mut self, board: &PcbBoard, classes: &[NetClass]) -> (Self, usize) {
+        let index = PairIndex::new(board, classes);
+        let rows: HashMap<u32, &PcbNetRow> = self.nets.iter().map(|n| (n.number, n)).collect();
         let mut seen = HashSet::new();
         let mut pairs = Vec::new();
         for number in self.nets.iter().map(|n| n.number) {
-            let Some(pair) = diff_pair_of(board, classes, number) else {
+            let Some(pair) = index.pair_of(number) else {
                 continue;
             };
             if !seen.insert(pair.positive) {
                 continue;
             }
-            let net = |wanted: u32| self.nets.iter().find(|n| n.number == wanted);
+            let net = |wanted: u32| rows.get(&wanted).copied();
             let (Some(p), Some(n)) = (net(pair.positive), net(pair.negative)) else {
                 continue;
             };
@@ -258,7 +267,8 @@ impl PcbNetsSummary {
         }
         pairs.sort_by(|a, b| a.name.cmp(&b.name));
         self.pairs = pairs;
-        self
+        let scans = index.board_scans();
+        (self, scans)
     }
 
     /// The same nets with what `counts` says is still unrouted.
@@ -475,22 +485,38 @@ impl PcbPanelUi {
 /// The chips over the list with their counts: All, Unrouted once the counts
 /// are read, and each class with a net on this board.
 pub fn net_chips(summary: &PcbNetsSummary, classes: &[NetClass]) -> Vec<(PcbNetChip, usize)> {
+    net_chips_counted(summary, classes).0
+}
+
+/// [`net_chips`] with how many times it classified a net, for the test
+/// that holds it at one per net.
+pub fn net_chips_counted(
+    summary: &PcbNetsSummary,
+    classes: &[NetClass],
+) -> (Vec<(PcbNetChip, usize)>, usize) {
+    let mut classified = 0;
     let mut chips = vec![(PcbNetChip::All, summary.nets.len())];
     if summary.unrouted_known {
         let unrouted = summary.nets.iter().filter(|n| n.unrouted > 0).count();
         chips.push((PcbNetChip::Unrouted, unrouted));
     }
-    for class in classes {
-        let members = summary
-            .nets
-            .iter()
-            .filter(|n| class_of(classes, &n.name) == Some(class.name.as_str()))
-            .count();
-        if members > 0 {
-            chips.push((PcbNetChip::Class(class.name.clone()), members));
+    // Each net is classified once, not once per class.
+    let mut classify = |name: &str| {
+        classified += 1;
+        class_of(classes, name)
+    };
+    let mut members = HashMap::<&str, usize>::new();
+    for net in &summary.nets {
+        if let Some(class) = classify(&net.name) {
+            *members.entry(class).or_default() += 1;
         }
     }
-    chips
+    for class in classes {
+        if let Some(&count) = members.get(class.name.as_str()) {
+            chips.push((PcbNetChip::Class(class.name.clone()), count));
+        }
+    }
+    (chips, classified)
 }
 
 /// The net whose board highlight must toggle so the highlight follows the

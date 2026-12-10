@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::app::state::scope::CaseFold;
 use crate::app::state::{ErrorNotice, NoticeAction};
 use crate::panels::components_panel::global_prefs::{self, GlobalLibraryEntry};
 use crate::start_screen::{
@@ -185,10 +186,12 @@ impl Signex {
         // Resolved here, not on the worker, so the write goes to the file
         // this update reads (a test's isolated config root included).
         let prefs = global_prefs::prefs_path();
+        let folds: Vec<CaseFold> = global.iter().map(|p| self.listed_path_fold(p)).collect();
         Task::perform(
             async move {
                 let paths = global.clone();
-                crate::app::path_op_jobs::run_blocking(move || remove_global_paths(prefs, &global))
+                let run = move || remove_global_paths(prefs, &global, &folds);
+                crate::app::path_op_jobs::run_blocking(run)
                     .await
                     .unwrap_or_else(|e| (None, all_failed(&paths, &e)))
             },
@@ -251,18 +254,19 @@ fn has_git_dir(dir: &Path) -> bool {
 /// one locked write each, so a failed one does not keep the others. The list
 /// saved by the last write that landed (`None` when none did; it still lists
 /// any path whose write failed, as the file does), and each failed path with
-/// why. Blocking.
+/// why. `folds` holds each path's identity rule, in `paths` order. Blocking.
 fn remove_global_paths(
     prefs: Option<PathBuf>,
     paths: &[PathBuf],
+    folds: &[CaseFold],
 ) -> (Option<Vec<GlobalLibraryEntry>>, Vec<(PathBuf, String)>) {
     let Some(prefs) = prefs else {
         return (None, all_failed(paths, "no user config dir available"));
     };
     let mut saved = None;
     let mut failed = Vec::new();
-    for path in paths {
-        match global_prefs::remove_path_at(&prefs, path) {
+    for (path, fold) in paths.iter().zip(folds) {
+        match global_prefs::remove_path_at(&prefs, path, *fold) {
             Ok(list) => saved = Some(list),
             Err(e) => failed.push((path.clone(), e)),
         }

@@ -4,6 +4,9 @@
 //! differential-pair gap that holds exactly two of the board's nets. The
 //! pair is routed as a two-member bus (`super::bus`).
 
+use std::cell::{Cell, OnceCell};
+use std::collections::HashMap;
+
 use pcb_geom::net_routed_length_mm;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::PcbBoard;
@@ -45,6 +48,101 @@ pub fn diff_pair_of(board: &PcbBoard, classes: &[NetClass], net: u32) -> Option<
             .find(|n| n.name == wanted && n.number != 0 && n.number != net)
             .map(|n| n.number)
     };
+    pair_by_name(name, net, number_of).or_else(|| {
+        let class = pair_class(classes, name)?;
+        let mut members: Vec<(&str, u32)> = board
+            .nets
+            .iter()
+            .filter(|n| n.number != 0)
+            .filter(|n| {
+                first_matching_class(classes, &n.name).is_some_and(|c| c.name == class.name)
+            })
+            .map(|n| (n.name.as_str(), n.number))
+            .collect();
+        members.sort_unstable();
+        pair_of_members(&members)
+    })
+}
+
+/// The board's nets indexed once, so asking the pair of every net is
+/// linear in the nets; [`PairIndex::pair_of`] answers as [`diff_pair_of`].
+pub struct PairIndex<'b> {
+    board: &'b PcbBoard,
+    classes: &'b [NetClass],
+    /// Each net's name: the first the board lists for its number.
+    names: HashMap<u32, &'b str>,
+    /// The nets of each name, in board order.
+    numbers: HashMap<&'b str, Vec<u32>>,
+    /// The nets of each class by name, sorted; built on the first class
+    /// lookup, so a board paired by name alone never classifies its nets.
+    members: OnceCell<HashMap<&'b str, Vec<(&'b str, u32)>>>,
+    /// The passes made over the board's nets, see [`Self::board_scans`].
+    scans: Cell<usize>,
+}
+
+impl<'b> PairIndex<'b> {
+    pub fn new(board: &'b PcbBoard, classes: &'b [NetClass]) -> Self {
+        let mut names = HashMap::new();
+        let mut numbers: HashMap<&str, Vec<u32>> = HashMap::new();
+        for n in board.nets.iter().filter(|n| n.number != 0) {
+            names.entry(n.number).or_insert(n.name.as_str());
+            numbers.entry(n.name.as_str()).or_default().push(n.number);
+        }
+        Self {
+            board,
+            classes,
+            names,
+            numbers,
+            members: OnceCell::new(),
+            scans: Cell::new(1),
+        }
+    }
+
+    /// How many passes over the board's nets the index has made: one to
+    /// build, one more on the first class lookup, none per net asked.
+    pub fn board_scans(&self) -> usize {
+        self.scans.get()
+    }
+
+    /// The pair `net` belongs to, as [`diff_pair_of`] finds it.
+    pub fn pair_of(&self, net: u32) -> Option<PairNets> {
+        let name = *self.names.get(&net)?;
+        let number_of = |wanted: &str| {
+            self.numbers
+                .get(wanted)?
+                .iter()
+                .copied()
+                .find(|&n| n != net)
+        };
+        pair_by_name(name, net, number_of).or_else(|| {
+            let class = pair_class(self.classes, name)?;
+            pair_of_members(self.members().get(class.name.as_str())?)
+        })
+    }
+
+    fn members(&self) -> &HashMap<&'b str, Vec<(&'b str, u32)>> {
+        self.members.get_or_init(|| {
+            self.scans.set(self.scans.get() + 1);
+            let mut by_class: HashMap<&str, Vec<(&str, u32)>> = HashMap::new();
+            for n in self.board.nets.iter().filter(|n| n.number != 0) {
+                if let Some(class) = first_matching_class(self.classes, &n.name) {
+                    by_class
+                        .entry(class.name.as_str())
+                        .or_default()
+                        .push((n.name.as_str(), n.number));
+                }
+            }
+            for members in by_class.values_mut() {
+                members.sort_unstable();
+            }
+            by_class
+        })
+    }
+}
+
+/// The pair `net` (called `name`) makes by its name's ending, with the
+/// other net `number_of` finds by name.
+fn pair_by_name(name: &str, net: u32, number_of: impl Fn(&str) -> Option<u32>) -> Option<PairNets> {
     for (positive, negative) in SUFFIXES {
         if let Some(stem) = name.strip_suffix(positive)
             && let Some(other) = number_of(&format!("{stem}{negative}"))
@@ -63,17 +161,21 @@ pub fn diff_pair_of(board: &PcbBoard, classes: &[NetClass], net: u32) -> Option<
             });
         }
     }
-    let class = first_matching_class(classes, name).filter(|c| c.diff_pair_gap > 0.0)?;
-    let mut members: Vec<(&str, u32)> = board
-        .nets
-        .iter()
-        .filter(|n| n.number != 0)
-        .filter(|n| first_matching_class(classes, &n.name).is_some_and(|c| c.name == class.name))
-        .map(|n| (n.name.as_str(), n.number))
-        .collect();
-    members.sort_unstable();
-    match members[..] {
-        [(_, positive), (_, negative)] => Some(PairNets { positive, negative }),
+    None
+}
+
+/// The class of `name` when it sets a differential-pair gap.
+fn pair_class<'c>(classes: &'c [NetClass], name: &str) -> Option<&'c NetClass> {
+    first_matching_class(classes, name).filter(|c| c.diff_pair_gap > 0.0)
+}
+
+/// A pair when a class holds exactly two nets, sorted by name.
+fn pair_of_members(members: &[(&str, u32)]) -> Option<PairNets> {
+    match members {
+        [(_, positive), (_, negative)] => Some(PairNets {
+            positive: *positive,
+            negative: *negative,
+        }),
         _ => None,
     }
 }

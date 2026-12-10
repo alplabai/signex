@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use signex_library::{
     FootprintFile, LibraryAdapter as _, LibraryError, LocalGitAdapter, SymbolFile,
 };
+use signex_types::path_key::CaseFold;
 use uuid::Uuid;
 
 use crate::panels::components_panel::global_prefs;
@@ -39,6 +40,13 @@ pub struct StockCopyJob {
     pub copy_again: bool,
     /// Seeds the manifest of a library this copy creates.
     pub new_library_defaults: NewLibraryDefaults,
+    /// The `global_libraries.toml` a library this copy creates is recorded
+    /// in, resolved by `update` (never on the worker); `None` when no config
+    /// dir resolves.
+    pub global_prefs: Option<PathBuf>,
+    /// How the list merges spellings of the target library's path
+    /// (`Signex::listed_path_fold`).
+    pub library_fold: CaseFold,
     pub now: chrono::DateTime<chrono::Utc>,
 }
 
@@ -83,7 +91,13 @@ impl StockCopyJob {
                 return outcome;
             }
             outcome.created_library = true;
-            outcome.registered_global = Some(global_prefs::add_path(library.clone()).map(|_| ()));
+            let registered = match &self.global_prefs {
+                Some(prefs) => {
+                    global_prefs::add_path_at(prefs, library.clone(), self.library_fold).map(|_| ())
+                }
+                None => Err("no user config dir available".to_string()),
+            };
+            outcome.registered_global = Some(registered);
         }
         outcome.result = match self.copy() {
             Ok((path, reused)) => {

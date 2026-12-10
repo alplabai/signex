@@ -127,7 +127,9 @@ pub struct DetailsCache {
     /// category's saved setup from them.
     pub view: CategoryView,
     pub offered: Vec<ColumnKey>,
-    built_for: Option<(u64, Option<Vec<String>>)>,
+    /// The data version, the pins and the locale (the range texts are
+    /// worded in it) the lists were built for.
+    built_for: Option<(u64, Option<Vec<String>>, &'static str)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -610,7 +612,9 @@ fn sync_details(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I18n)
             .details
             .built_for
             .as_ref()
-            .is_some_and(|(version, pins)| *version == src.data_version && *pins == saved_pins);
+            .is_some_and(|(version, pins, locale)| {
+                *version == src.data_version && *pins == saved_pins && *locale == i18n.locale()
+            });
     if fresh {
         return;
     }
@@ -662,7 +666,7 @@ fn sync_details(table: &mut ComponentsTable, src: &TableSource<'_>, i18n: &I18n)
         choices,
         view,
         offered,
-        built_for: Some((src.data_version, saved_pins)),
+        built_for: Some((src.data_version, saved_pins, i18n.locale())),
     };
 }
 
