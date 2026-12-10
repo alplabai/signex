@@ -370,14 +370,15 @@ fn build_bom_context(
         .map(|part| (&part.symbol, part.designator.as_str()))
         .collect();
     let paths: Vec<&InstancePath> = shown.iter().map(|part| &part.path).collect();
+    let parts = placed_parts(&placed, &paths);
     let components = placed_components(
         &placed,
-        &paths,
+        &parts,
         &left_out,
         opts,
         &ctx.metadata.variant_settings,
     );
-    let variables = placed_parts(&placed, &paths)
+    let variables = parts
         .iter()
         .map(|part| shown[part.members[0]].variables.clone())
         .collect();
@@ -495,12 +496,13 @@ pub(crate) fn placed_parts(
     .collect()
 }
 
-/// The components of a placed-symbol list, one per physical part. A part takes
-/// what ANY of its units sets (see `units`), so an MPN typed on unit 2 or a DNP
-/// flag on unit 2 is not lost to unit 1.
+/// The components of a placed-symbol list, one per physical part of `parts`
+/// ([`placed_parts`] of `placed`). A part takes what ANY of its units sets
+/// (see `units`), so an MPN typed on unit 2 or a DNP flag on unit 2 is not
+/// lost to unit 1.
 fn placed_components(
     placed: &[(&Symbol, &str)],
-    paths: &[&InstancePath],
+    parts: &[PlacedPartUnits],
     left_out: &[bool],
     opts: &BomOptions,
     settings: &signex_types::project::VariantSettings,
@@ -511,7 +513,7 @@ fn placed_components(
     for PlacedPartUnits {
         members: part,
         link,
-    } in &placed_parts(placed, paths)
+    } in parts
     {
         let units: Vec<&Symbol> = part.iter().map(|&member| placed[member].0).collect();
         let sym = units[0];
