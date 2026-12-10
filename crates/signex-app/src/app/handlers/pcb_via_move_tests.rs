@@ -334,7 +334,8 @@ fn the_preview_draws_the_via_and_its_track_where_they_are_going() {
     // What the preview draws: the moved via and its track bent at one 45°
     // corner, as the drop bends it (Caner, 2026-11-25, #2513).
     let drawn = carried_board(&before, &carry.carried(), &following, carry.delta);
-    let drawn = with_stretched_tracks(drawn, &before, carry, &following);
+    let mut ids = signex_types::object_id::UuidV7Ids;
+    let drawn = with_stretched_tracks(drawn, &before, carry, &following, &mut ids);
     let runs = |a: (f64, f64), b: (f64, f64)| {
         (drawn.segments.iter()).any(|s| close(s.start, a.0, a.1) && close(s.end, b.0, b.1))
     };
@@ -352,6 +353,26 @@ fn the_preview_draws_the_via_and_its_track_where_they_are_going() {
     assert!(left.segments.is_empty(), "the track left its old place");
     assert!(left.vias.iter().all(|via| via.uuid != FREE));
     assert_eq!(rig.live(), saved, "nothing moves before the release");
+}
+
+/// The new leg of a stretched track takes its id from the id source the
+/// caller passes, not from the clock.
+#[test]
+fn the_stretch_preview_takes_its_leg_ids_from_the_id_source() {
+    let mut rig = rig();
+    let before = rig.board().clone();
+    rig.press(Point::new(20.0, 10.0));
+    rig.move_to(Point::new(24.0, 13.0));
+    let canvas = &rig.app.interaction_state.pcb_canvas;
+    let following = canvas.drag_preview_following().to_vec();
+    let carry = rig.app.interaction_state.pcb_carry.as_ref().expect("carry");
+    let drawn = carried_board(&before, &carry.carried(), &following, carry.delta);
+    let mut ids = signex_types::object_id::SequentialIds::default();
+    let drawn = with_stretched_tracks(drawn, &before, carry, &following, &mut ids);
+    assert!(
+        drawn.segments.iter().any(|s| s.uuid == Uuid::from_u128(1)),
+        "the leg is the first id the source issued"
+    );
 }
 
 #[test]

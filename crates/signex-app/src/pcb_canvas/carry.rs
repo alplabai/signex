@@ -16,6 +16,7 @@ use signex_engine::pcb::snap::{
 };
 use signex_engine::pcb::{BoardClipboard, BoardCommand};
 use signex_types::corner::CornerRule;
+use signex_types::object_id::IdSource;
 use signex_types::pcb::{PcbBoard, Point, Segment};
 use signex_types::pcb_arc::TrackArc;
 use signex_types::pcb_options::{GridUse, GuideKind};
@@ -627,11 +628,12 @@ pub fn with_stretched_tracks(
     board: &PcbBoard,
     carry: &PcbCarry,
     following: &[TrackEnds],
+    ids: &mut impl IdSource,
 ) -> PcbBoard {
     if following.is_empty() {
         return preview;
     }
-    let (tracks, legs) = followed_tracks(board, carry, following, carry.delta, Uuid::now_v7);
+    let (tracks, legs) = followed_tracks(board, carry, following, carry.delta, || ids.next_id());
     for track in tracks {
         if let Some(slot) = preview.segments.iter_mut().find(|s| s.uuid == track.uuid) {
             *slot = track;
