@@ -250,7 +250,7 @@ pub enum RunMsg {
     /// The run was kept in its job file's history, or why not.
     Recorded {
         job: PathBuf,
-        result: Result<(), String>,
+        result: Result<crate::app::output_job::file::RecordWrite, String>,
     },
 }
 
@@ -273,15 +273,7 @@ impl Signex {
             RunMsg::Packaged { run, result } => {
                 self.job_run_packaged(run, Arc::unwrap_or_clone(result))
             }
-            RunMsg::Recorded { job, result } => {
-                if let Err(why) = result {
-                    crate::diagnostics::log_warning(format!(
-                        "Export Job {}: the run was not kept in its history: {why}",
-                        job.display()
-                    ));
-                }
-                Task::none()
-            }
+            RunMsg::Recorded { job, result } => self.output_job_recorded(job, result),
         }
     }
 }

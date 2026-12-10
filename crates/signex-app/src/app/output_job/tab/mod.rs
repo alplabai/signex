@@ -77,6 +77,8 @@ pub struct OutputJobUi {
     pub tabs: HashMap<PathBuf, JobTabUi>,
     pub runs: RunBook,
     pub(crate) saves: SaveSlots,
+    /// Run records being added to job files, per job: a save waits for them.
+    pub(crate) recording: HashMap<PathBuf, usize>,
     pub auto: AutoRuns,
     /// Held by each read, change and write of a job file (`file.rs`).
     pub(crate) file_lock: JobFileLock,
