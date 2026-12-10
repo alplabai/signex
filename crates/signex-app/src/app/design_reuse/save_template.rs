@@ -62,6 +62,8 @@ impl TemplateSave {
                 Ok(name)
             }
             Self::Sheet { sheet, file, name } => {
+                // A template of that name in any extension case is taken (#3756).
+                let file = ReuseKind::SheetTemplate.file_on_disk(&file);
                 let text = signex_types::format::SnxSchematic::new(*sheet)
                     .write_string()
                     .map_err(|error| format!("{}: {error}", file.display()))?;

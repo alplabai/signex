@@ -173,6 +173,64 @@ fn a_snippet_of_a_taken_name_is_replaced_only_with_overwrite() {
     assert_ne!(std::fs::read(&file).expect("replaced"), first);
 }
 
+/// Snippet `ldo` saved in `app`'s project and renamed on disk to
+/// `snippets/ldo.SNXSCH`; that path.
+fn upper_case_ldo(app: &mut Signex, dir: &Path) -> PathBuf {
+    answered(run(app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+    real
+}
+
+/// The files of `dir`'s snippet folder, by name.
+fn snippet_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("snippets"))
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// #3756: with `ldo.SNXSCH` there, saving snippet `ldo` works on that file
+/// (refused without `overwrite`, replaced with it) and never makes a second
+/// file `ldo.snxsch`.
+#[test]
+fn a_snippet_save_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+
+    let why = refusal(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), format!("ids={WIRE}")],
+    ));
+    assert!(why.contains("overwrite=true"), "{why}");
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_ne!(std::fs::read(&real).expect("replaced"), first);
+}
+
 #[test]
 fn snippet_commands_refuse_what_they_cannot_name() {
     let dir = tempfile::tempdir().expect("tempdir");

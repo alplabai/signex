@@ -169,6 +169,44 @@ fn a_template_with_an_upper_case_extension_opens_by_name() {
     assert_eq!(sheet.paper_size, "A3");
 }
 
+/// #3756: saving sheet template `power` with `power.SNXSCH` there is
+/// refused as a taken name; no second file differing only in case is made.
+#[test]
+fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let folder = ReuseKind::SheetTemplate.folder(tmp.path());
+    std::fs::create_dir_all(&folder).expect("folder");
+    let real = folder.join("power.SNXSCH");
+    let before = sheet_text("A3");
+    std::fs::write(&real, &before).expect("template");
+
+    let refused = TemplateSave::Sheet {
+        sheet: Box::new(SchematicSheet {
+            uuid: uuid::Uuid::now_v7(),
+            version: 1,
+            paper_size: "A2".to_string(),
+            ..Default::default()
+        }),
+        file: ReuseKind::SheetTemplate.entry_path(tmp.path(), "power"),
+        name: "power".to_string(),
+    }
+    .write()
+    .expect_err("the name is taken");
+    assert!(refused.contains("exists"), "{refused}");
+    let names: Vec<String> = std::fs::read_dir(&folder)
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, ["power.SNXSCH"]);
+    assert_eq!(std::fs::read_to_string(&real).expect("kept"), before);
+}
+
 /// #3456 review: two sheets made from one template in one project share no
 /// part, pin or wire id with each other or with the template, and number on.
 #[test]
