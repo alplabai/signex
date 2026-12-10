@@ -2,6 +2,9 @@
 //! (no board row ticked) meets the same checks as one with rows, and a
 //! held project, or a class half the table refuses, stores neither half.
 
+use std::sync::{Arc, Mutex};
+
+use signex_i18n_ids::{Translatable, UserText};
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::schematic::{NetRules, Point, SchDirective, SchematicSheet};
 
@@ -9,6 +12,7 @@ use super::UpdatePcbMsg;
 use super::tests::headless_project_with_sheet;
 use crate::app::document_lease::tests::{hold, holder_host};
 use crate::app::{Message, Signex};
+use crate::extension::{EditKind, EditRequest, Extension, ExtensionHost, LeaseRefused};
 
 const BOARD: &str =
     include_str!("../../../../signex-types/tests/corpus/pcb/real/linear-regulator.snxpcb");
@@ -144,4 +148,71 @@ fn a_class_half_the_table_refuses_leaves_the_rules_unstored() {
         "the rules are not stored when the classes are refused"
     );
     assert!(validation_failed(&app), "the dialog says why");
+}
+
+/// Once armed, grants the first edit of a project file and refuses every
+/// later one: the rules commit lands and the class half after it fails.
+struct LateRefusal {
+    /// `None` until armed, then the project-file edits asked since.
+    asks: Arc<Mutex<Option<usize>>>,
+}
+
+impl Extension for LateRefusal {
+    fn name(&self) -> &str {
+        "late-refusal"
+    }
+
+    fn document_lease(&self, request: &EditRequest<'_>) -> Result<(), LeaseRefused> {
+        let project_file = request.document.extension().is_some_and(|e| e == "snxprj");
+        let mut asks = self.asks.lock().expect("the count");
+        let Some(asked) = asks.as_mut().filter(|_| project_file) else {
+            return Ok(());
+        };
+        if request.kind != EditKind::Edit {
+            return Ok(());
+        }
+        *asked += 1;
+        if *asked == 1 {
+            return Ok(());
+        }
+        let reason = Translatable::verbatim(UserText::new("held after the rules"));
+        Err(LeaseRefused::new(reason))
+    }
+}
+
+/// The class half fails after the rules were stored: the rules go back to
+/// what they were before Execute, with no undo or redo step left of them,
+/// and the dialog reports a failure.
+#[test]
+fn a_class_half_failing_after_the_rules_were_stored_rolls_them_back() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let asks = Arc::new(Mutex::new(None));
+    let refusal = LateRefusal {
+        asks: Arc::clone(&asks),
+    };
+    let host = ExtensionHost::install(vec![Box::new(refusal)]).expect("installs");
+    let mut app = fixture(tmp.path()).with_extensions(host);
+    open_dialog(&mut app);
+    let project = app.document_state.projects[0].id;
+    let before = app.rule_state_of(project).expect("the project");
+    *asks.lock().expect("the count") = Some(0);
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert_eq!(
+        *asks.lock().expect("the count"),
+        Some(2),
+        "the rules commit was granted and the class half refused"
+    );
+    assert!(!has_class(&app, "HS"));
+    assert_eq!(
+        app.rule_state_of(project),
+        Some(before),
+        "the rules are back as they were"
+    );
+    let history = app.document_state.rules_history.get(&project);
+    assert!(
+        history.is_none_or(|h| !h.can_undo() && !h.can_redo()),
+        "no step of the rolled-back rules is left"
+    );
+    assert!(validation_failed(&app), "the dialog reports a failure");
 }
