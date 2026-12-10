@@ -20,7 +20,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use signex_notebook::cell::{CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, MovedFile, WorkerProblem};
+use signex_notebook::cell::{
+    CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, MovedFile, WorkerProblem, names_signex_document,
+};
 use signex_notebook::{DEFAULT_NOTEBOOK_FILE, NOTEBOOK_DIR};
 
 use crate::CellLimits;
@@ -301,13 +303,8 @@ fn identity(_meta: &std::fs::Metadata) -> u64 {
 /// starting with `snx`, in any case, trailing dots and spaces and an NTFS
 /// stream taken off (the sandbox's own reading).
 fn names_document(path: &Path) -> bool {
-    let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
-        return false;
-    };
-    let name = name.trim_end_matches(['.', ' ']);
-    let name = name.split(':').next().unwrap_or(name);
-    name.rsplit_once('.')
-        .is_some_and(|(_, extension)| extension.to_ascii_lowercase().starts_with("snx"))
+    path.file_name()
+        .is_some_and(|name| names_signex_document(&name.to_string_lossy()))
 }
 
 /// The notebook files the app owns now: the main notebook and every file

@@ -352,6 +352,22 @@ fn the_source_hash_changes_with_the_source() {
 }
 
 #[test]
+fn a_signex_document_is_named_by_one_rule_for_the_sandbox_and_the_sweep() {
+    use crate::cell::names_signex_document;
+    for name in [
+        "board.snxsch",
+        "Board.SNXSCH.",
+        "x.snxsch:stream",
+        "a.snxnbk ",
+    ] {
+        assert!(names_signex_document(name), "{name}");
+    }
+    for name in ["board.csv", "snxsch", "notes.txt."] {
+        assert!(!names_signex_document(name), "{name}");
+    }
+}
+
+#[test]
 fn sha256_is_written_as_lower_case_hex() {
     let known = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     assert_eq!(crate::cell::sha256_hex(b"abc"), known);
