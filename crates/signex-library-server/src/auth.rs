@@ -520,7 +520,7 @@ fn write_private_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
     let mut out = opts
         .open(&tmp)
         .with_context(|| format!("writing {}", tmp.display()))?;
-    let written = write_private(&mut out, text)
+    let written = fill_private(&mut out, text)
         .and_then(|()| {
             drop(out);
             std::fs::rename(&tmp, path).map_err(anyhow::Error::from)
@@ -536,7 +536,7 @@ fn write_private_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
 }
 
 /// Write `text` to a fresh file, private to its owner, and sync it.
-fn write_private(out: &mut std::fs::File, text: &str) -> anyhow::Result<()> {
+fn fill_private(out: &mut std::fs::File, text: &str) -> anyhow::Result<()> {
     use std::io::Write;
     #[cfg(unix)]
     {
