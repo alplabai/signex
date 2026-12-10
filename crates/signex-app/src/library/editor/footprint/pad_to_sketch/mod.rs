@@ -17,6 +17,7 @@
 //! - [`ownership`] — the single answer to "which sketch entities does
 //!   this pad own?", shared by the move and delete mirrors.
 
+mod anchors;
 mod attr;
 mod helpers;
 mod mint;
@@ -24,6 +25,8 @@ mod ownership;
 mod remint_in_place;
 mod solve;
 
+#[cfg(test)]
+mod solve_tests;
 #[cfg(test)]
 mod tests;
 
