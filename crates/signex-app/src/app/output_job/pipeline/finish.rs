@@ -240,7 +240,9 @@ impl Signex {
             move |result| {
                 Message::from(RunMsg::Recorded {
                     job: reported,
-                    result: result.and_then(|written| written),
+                    result: result
+                        .and_then(|written| written)
+                        .map(|write| (write.before, write.after)),
                 })
             },
         )

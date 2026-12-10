@@ -38,7 +38,9 @@ pub(crate) use validate::ChecksJob;
 use super::write::JobReport;
 use crate::app::agent::WaitingCommand;
 use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
+use crate::app::output_job::file::RecordWrite;
 use crate::app::{Message, Signex};
+use crate::persist::ContentHash;
 
 /// Where a node of the run flow is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -247,10 +249,12 @@ pub enum RunMsg {
         run: u64,
         result: Arc<Result<Packaged, signex_i18n::Translatable>>,
     },
-    /// The run was kept in its job file's history, or why not.
+    /// The run was kept in its job file's history, or why not: the
+    /// fingerprints of the file before and after the record was added. A
+    /// plain pair keeps the crate-private `RecordWrite` out of this message.
     Recorded {
         job: PathBuf,
-        result: Result<crate::app::output_job::file::RecordWrite, String>,
+        result: Result<(ContentHash, ContentHash), String>,
     },
 }
 
@@ -273,7 +277,10 @@ impl Signex {
             RunMsg::Packaged { run, result } => {
                 self.job_run_packaged(run, Arc::unwrap_or_clone(result))
             }
-            RunMsg::Recorded { job, result } => self.output_job_recorded(job, result),
+            RunMsg::Recorded { job, result } => {
+                let result = result.map(|(before, after)| RecordWrite { before, after });
+                self.output_job_recorded(job, result)
+            }
         }
     }
 }
