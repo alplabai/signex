@@ -450,6 +450,17 @@ fn validate_user(user_id: &str, display_name: &str) -> anyhow::Result<()> {
 /// return the new token. The token is not stored, only its hash. The file is
 /// replaced atomically and is readable by its owner only.
 pub fn add_user(path: &Path, user_id: &str, display_name: &str) -> anyhow::Result<String> {
+    add_user_after_read(path, user_id, display_name, || {})
+}
+
+/// [`add_user`], calling `after_read` between reading the token file and
+/// replacing it: the window a concurrent run must not write into.
+fn add_user_after_read(
+    path: &Path,
+    user_id: &str,
+    display_name: &str,
+    after_read: impl FnOnce(),
+) -> anyhow::Result<String> {
     validate_user(user_id, display_name)?;
     // Held to the rename: two runs at once would each add to the file they
     // read, and the later rename would drop the other's user.
@@ -459,6 +470,7 @@ pub fn add_user(path: &Path, user_id: &str, display_name: &str) -> anyhow::Resul
     } else {
         TokenFile::default()
     };
+    after_read();
     anyhow::ensure!(
         file.users.iter().all(|u| u.user_id != user_id),
         "user `{user_id}` already exists in {}",
@@ -755,18 +767,40 @@ mod tests {
         assert!(read_token_file(&path).is_ok());
     }
 
-    /// Two `add-user` runs at once both land: neither rewrites the file
-    /// from a copy read before the other's user was added.
+    /// Two `add-user` runs at once both land: while the first sits between
+    /// reading the token file and replacing it, the writer lock is held, so
+    /// the second waits instead of writing from a copy without its user.
     #[test]
-    fn concurrent_add_user_runs_keep_every_user() {
+    fn a_second_add_user_waits_for_the_first_to_write() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("tokens.toml");
-        let ids: Vec<String> = (0..16).map(|i| format!("user{i}")).collect();
+        add_user(&path, "alice", "Alice A.").unwrap();
         std::thread::scope(|s| {
-            for id in &ids {
-                let path = &path;
-                s.spawn(move || add_user(path, id, id).unwrap());
-            }
+            let path = &path;
+            let (read_tx, read_rx) = std::sync::mpsc::channel();
+            // Dropped on a failed assertion, which releases the first run.
+            let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+            let first = s.spawn(move || {
+                add_user_after_read(path, "bob", "Bob B.", move || {
+                    read_tx.send(()).unwrap();
+                    let _ = go_rx.recv();
+                })
+            });
+            read_rx.recv().unwrap();
+            let lock = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(sibling(path, ".lock"))
+                .unwrap();
+            assert!(
+                matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+                "the writer lock is free between the first run's read and write"
+            );
+            let second = s.spawn(move || add_user(path, "carol", "Carol C."));
+            go_tx.send(()).unwrap();
+            first.join().unwrap().unwrap();
+            second.join().unwrap().unwrap();
         });
         let mut got: Vec<String> = read_token_file(&path)
             .unwrap()
@@ -775,9 +809,7 @@ mod tests {
             .map(|u| u.user_id)
             .collect();
         got.sort();
-        let mut want = ids.clone();
-        want.sort();
-        assert_eq!(got, want);
+        assert_eq!(got, ["alice", "bob", "carol"]);
     }
 
     /// #3064: a token file its group or other users may read or write
