@@ -14,7 +14,7 @@ use crate::drawn_copper::{board_graphic_copper, board_text_copper, drawn_copper}
 use crate::drill_slot::pad_hole_shape;
 use crate::footprint_copper::footprint_drawn_copper;
 use crate::free::arc_shapes;
-use crate::index::{ItemRef, track_shape, via_shape};
+use crate::index::{ItemRef, Rejected, track_shape, via_shape};
 use crate::pick_filter::PickKind;
 use crate::rect::RectNm;
 use crate::shape::Shape;
@@ -53,7 +53,29 @@ impl Nets {
 /// copper drawing that touches one of its own pads is copper of that pad's
 /// net (#2912).
 pub fn collect_copper(board: &PcbBoard) -> Vec<CopperItem> {
-    board_copper(board, Nets::Numbered)
+    board_copper(board, Nets::Numbered, &mut Vec::new())
+}
+
+/// The copper a design rule check reads: [`collect_copper`],
+/// [`no_net_copper`], and each pad, free pad or via whose copper did not
+/// convert, so it is listed as unchecked rather than left out unsaid.
+pub struct CheckedCopper {
+    pub netted: Vec<CopperItem>,
+    pub no_net: Vec<CopperItem>,
+    pub rejected: Vec<Rejected>,
+}
+
+/// The board's [`CheckedCopper`].
+pub fn checked_copper(board: &PcbBoard) -> CheckedCopper {
+    let mut rejected = Vec::new();
+    let netted = board_copper(board, Nets::Numbered, &mut rejected);
+    let mut no_net = board_copper(board, Nets::NoNet, &mut rejected);
+    no_net.extend(drawn_copper(board));
+    CheckedCopper {
+        netted,
+        no_net,
+        rejected,
+    }
 }
 
 /// The copper of no net (#2515): pads, free pads, tracks, copper arcs and
@@ -65,7 +87,7 @@ pub fn collect_copper(board: &PcbBoard) -> Vec<CopperItem> {
 /// clear of it. An unplated pad of no net is copper only on the copper
 /// layers it lists, as the Gerber flashes it.
 pub fn no_net_copper(board: &PcbBoard) -> Vec<CopperItem> {
-    let mut items = board_copper(board, Nets::NoNet);
+    let mut items = board_copper(board, Nets::NoNet, &mut Vec::new());
     items.extend(drawn_copper(board));
     items
 }
@@ -74,7 +96,7 @@ pub fn no_net_copper(board: &PcbBoard) -> Vec<CopperItem> {
 /// of no net and board drawing, and the board strings whose glyphs could
 /// reach it, so the glyphs of strings far off are never laid out.
 pub(crate) fn no_net_copper_near(board: &PcbBoard, bounds: &RectNm) -> Vec<CopperItem> {
-    let mut items = board_copper(board, Nets::NoNet);
+    let mut items = board_copper(board, Nets::NoNet, &mut Vec::new());
     for graphic in &board.graphics {
         let layers = layer_mask(std::iter::once(graphic.layer.as_str()));
         if let (true, Ok(shapes)) = (layers != 0, board_graphic_copper(graphic)) {
@@ -138,7 +160,9 @@ fn pad_reach(footprint: &Footprint, pad: &Pad, nets: Nets) -> u32 {
     }
 }
 
-fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
+/// The `nets` collection of the board's copper; a pad or via whose copper
+/// does not convert goes to `rejected`.
+fn board_copper(board: &PcbBoard, nets: Nets, rejected: &mut Vec<Rejected>) -> Vec<CopperItem> {
     let mut nodes = Vec::new();
     for footprint in &board.footprints {
         for pad in &footprint.pads {
@@ -147,16 +171,16 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             if !nets.takes(net) || layers == 0 {
                 continue;
             }
-            let (Ok(center), Ok(pieces)) =
-                (pad_world_center(footprint, pad), pad_pieces(footprint, pad))
-            else {
-                continue;
-            };
             let item = ItemRef::Pad {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
             };
-            push_pieces(&mut nodes, (item, net, layers), pieces, Some(center));
+            match pad_copper(footprint, pad) {
+                Ok((center, pieces)) => {
+                    push_pieces(&mut nodes, (item, net, layers), pieces, Some(center));
+                }
+                Err(error) => rejected.push(Rejected { item, error }),
+            }
         }
     }
     // A footprint's own drawings on copper (#2912), each of the net of the
@@ -181,18 +205,27 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             });
         }
     }
-    free_copper(board, nets, &mut nodes);
+    free_copper(board, nets, &mut nodes, rejected);
     for via in &board.vias {
-        if !nets.takes(via.net) {
+        let layers = via_layers(via);
+        if !nets.takes(via.net) || layers == 0 {
             continue;
         }
-        let layers = via_layers(via);
-        if let (Ok(pieces), true) = (via_pieces(via), layers != 0) {
-            let item = (ItemRef::Via(via.uuid), via.net, layers);
-            push_pieces(&mut nodes, item, pieces, None);
+        let item = ItemRef::Via(via.uuid);
+        match via_pieces(via) {
+            Ok(pieces) => push_pieces(&mut nodes, (item, via.net, layers), pieces, None),
+            Err(error) => rejected.push(Rejected { item, error }),
         }
     }
     nodes
+}
+
+/// A pad's centre and its copper pieces ([`pad_pieces`]).
+fn pad_copper(footprint: &Footprint, pad: &Pad) -> Result<(PointNm, Vec<(u32, Shape)>), GeomError> {
+    Ok((
+        pad_world_center(footprint, pad)?,
+        pad_pieces(footprint, pad)?,
+    ))
 }
 
 /// One [`CopperItem`] per piece of a pad's or via's copper ([`pad_pieces`]
@@ -224,8 +257,14 @@ fn push_pieces(
 
 /// The free pads and copper arcs (#2373) of the `nets` collection. A free
 /// pad is a pad in the board's frame, ending ratsnest lines like a
-/// footprint pad; an arc is one item per chord, all with its identity.
-fn free_copper(board: &PcbBoard, nets: Nets, nodes: &mut Vec<CopperItem>) {
+/// footprint pad; an arc is one item per chord, all with its identity. A
+/// free pad whose copper does not convert goes to `rejected`.
+fn free_copper(
+    board: &PcbBoard,
+    nets: Nets,
+    nodes: &mut Vec<CopperItem>,
+    rejected: &mut Vec<Rejected>,
+) {
     let frame = free_pad_frame();
     for pad in &board.free.pads {
         let net = pad_net(pad);
@@ -233,12 +272,11 @@ fn free_copper(board: &PcbBoard, nets: Nets, nodes: &mut Vec<CopperItem>) {
         if !nets.takes(net) || layers == 0 {
             continue;
         }
-        let (Ok(center), Ok(pieces)) = (pad_world_center(&frame, pad), pad_pieces(&frame, pad))
-        else {
-            continue;
-        };
-        let item = (ItemRef::FreePad(pad.uuid), net, layers);
-        push_pieces(nodes, item, pieces, Some(center));
+        let item = ItemRef::FreePad(pad.uuid);
+        match pad_copper(&frame, pad) {
+            Ok((center, pieces)) => push_pieces(nodes, (item, net, layers), pieces, Some(center)),
+            Err(error) => rejected.push(Rejected { item, error }),
+        }
     }
     for arc in &board.free.arcs {
         let layers = layer_mask(std::iter::once(arc.layer.as_str()));

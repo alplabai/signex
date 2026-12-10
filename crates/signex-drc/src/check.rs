@@ -8,8 +8,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CopperItem, IndexedItem, ItemRef, PointNm, ZoneFills, collect_copper,
-    no_net_copper, ratsnest_with_copper, zone_fills,
+    BoardIndex, CheckedCopper, CopperItem, IndexedItem, ItemRef, PointNm, Rejected, ZoneFills,
+    checked_copper, ratsnest_with_copper, zone_fills,
 };
 
 use super::{DrcReport, DrcRules, Violation, ViolationKind};
@@ -32,8 +32,11 @@ pub fn run_with_bodies(
     let fills = zone_fills(board);
     // A pad or via is one item per piece of its copper: its size on each
     // layer (#2401), and the bare barrel where its ring was removed (#3499).
-    let items = collect_copper(board);
-    let no_net = no_net_copper(board);
+    let CheckedCopper {
+        netted: items,
+        no_net,
+        rejected: unconverted,
+    } = checked_copper(board);
     let index = BoardIndex::build(board);
     let ties = net_tie_footprints(board);
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
@@ -57,23 +60,26 @@ pub fn run_with_bodies(
     let mut skipped = index.rejected().to_vec();
     skipped.extend(keepouts.bodies);
     // A body the keepout check could not convert either is listed once.
-    let unlisted: Vec<_> = unmeasured
-        .into_iter()
-        .filter(|r| !skipped.iter().any(|s| s.item == r.item))
-        .collect();
-    skipped.extend(unlisted);
-    // So is a part whose 3D body did not convert (#2939).
-    for rejected in bodies.rejected {
-        if !skipped.iter().any(|s| s.item == rejected.item) {
-            skipped.push(rejected);
-        }
-    }
+    list_once(&mut skipped, unmeasured);
+    // So is a part whose 3D body did not convert (#2939), and a pad or via
+    // whose copper pieces did not (#3764).
+    list_once(&mut skipped, bodies.rejected);
+    list_once(&mut skipped, unconverted);
     DrcReport {
         rules: rules.clone(),
         violations,
         skipped,
         skipped_keepouts: keepouts.keepouts,
         skipped_drawings: super::drawings::skipped_drawings(board),
+    }
+}
+
+/// Adds each of `more` to `skipped` unless its item is listed already.
+fn list_once(skipped: &mut Vec<Rejected>, more: impl IntoIterator<Item = Rejected>) {
+    for rejected in more {
+        if !skipped.iter().any(|s| s.item == rejected.item) {
+            skipped.push(rejected);
+        }
     }
 }
 
