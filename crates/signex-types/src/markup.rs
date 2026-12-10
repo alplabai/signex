@@ -343,6 +343,7 @@ fn read_paired_single(input: &str, start: usize, sigil: u8) -> Option<(String, u
 }
 
 /// Find a doubled sigil (e.g. `**` or `~~`) and capture the content between.
+/// An empty span (`****`, `~~~~`) is no span and stays literal text.
 fn read_paired_double(input: &str, start: usize, sigil: u8) -> Option<(String, usize)> {
     let bytes = input.as_bytes();
     let mut i = start;
@@ -354,6 +355,9 @@ fn read_paired_double(input: &str, start: usize, sigil: u8) -> Option<(String, u
             continue;
         }
         if bytes[i] == sigil && bytes[i + 1] == sigil {
+            if i == start {
+                return None;
+            }
             let raw = &input[start..i];
             return Some((unescape(raw), i + 2));
         }
@@ -364,6 +368,7 @@ fn read_paired_double(input: &str, start: usize, sigil: u8) -> Option<(String, u
 }
 
 /// Read the body of an overbar `_~ ... ~_` (already past the opening `_~`).
+/// An empty overbar `_~~_` is no span and stays literal text.
 fn read_overbar(input: &str, start: usize) -> Option<(String, usize)> {
     let bytes = input.as_bytes();
     let mut i = start;
@@ -375,6 +380,9 @@ fn read_overbar(input: &str, start: usize) -> Option<(String, usize)> {
             continue;
         }
         if bytes[i] == b'~' && bytes[i + 1] == b'_' {
+            if i == start {
+                return None;
+            }
             let raw = &input[start..i];
             return Some((unescape(raw), i + 2));
         }
@@ -801,6 +809,33 @@ mod tests {
                 "{input:?}"
             );
         }
+    }
+
+    /// #3756: an empty bold span `****` is literal text, not an empty span.
+    #[test]
+    fn empty_bold_is_literal() {
+        assert_eq!(
+            parse_signex_markup("a****b"),
+            vec![RichSegment::Normal("a****b".into())]
+        );
+    }
+
+    /// #3756: an empty strikethrough `~~~~` is literal text.
+    #[test]
+    fn empty_strikethrough_is_literal() {
+        assert_eq!(
+            parse_signex_markup("a~~~~b"),
+            vec![RichSegment::Normal("a~~~~b".into())]
+        );
+    }
+
+    /// #3756: an empty overbar `_~~_` is literal text.
+    #[test]
+    fn empty_overbar_is_literal() {
+        assert_eq!(
+            parse_signex_markup("a_~~_b"),
+            vec![RichSegment::Normal("a_~~_b".into())]
+        );
     }
 
     /// #3756: a U+0000 in the text keeps everything after it.
