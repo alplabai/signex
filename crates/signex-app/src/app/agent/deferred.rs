@@ -262,8 +262,7 @@ impl Signex {
     /// A command that waited for a read of its own (the project's reuse
     /// blocks, #2410) runs now that it landed, as the caller and channel that
     /// sent it, journaled like an edit that did not wait, and its caller is
-    /// answered (the socket, or a headless run by `ticket`). A run that
-    /// waits again (its reads, its write) moves the answer to that ticket.
+    /// answered (the socket, or a headless run by `ticket`).
     pub(crate) fn rerun_after_read(
         &mut self,
         ticket: u64,
@@ -273,6 +272,47 @@ impl Signex {
         origin: super::Origin,
         serving: bool,
     ) -> Task<Message> {
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// [`Self::rerun_after_read`] for a command run again on the reuse
+    /// listing it waited for (#3756): a run that waits again (its reads,
+    /// its write) moves its answer to that ticket.
+    pub(crate) fn rerun_on_reuse_listing(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        origin: super::Origin,
+        serving: bool,
+    ) -> Task<Message> {
+        let document = Path::new("");
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+            && next != ticket
+        {
+            self.move_waiting(ticket, next);
+            return task;
+        }
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// The run of [`Self::rerun_after_read`], before its caller is answered:
+    /// the journal mark and the snapshot the answer needs, and the outcome.
+    fn rerun_in_full(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        document: &Path,
+        origin: super::Origin,
+        serving: bool,
+    ) -> (Option<u64>, ChangeSnapshot, Waited, Task<Message>) {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
         // Nothing of the command ran before its read: it runs in full now.
@@ -287,19 +327,12 @@ impl Signex {
                 ran
             })
         });
-        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
-            && next != ticket
-        {
-            self.move_waiting(ticket, next);
-            return task;
-        }
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
-        task
+        (mark, before, outcome, task)
     }
 
     /// The request waiting on `ticket` now waits on `next`: a socket
-    /// request's reply moves there, and a headless run finds `next` as the
-    /// outcome of `ticket` and takes that one (`settle_deferred`).
+    /// request's reply moves there, and a headless run follows the move to
+    /// `next` (`settle_deferred`).
     fn move_waiting(&mut self, ticket: u64, next: u64) {
         match self.agent.waiting.remove(&ticket) {
             Some(waiting) => {

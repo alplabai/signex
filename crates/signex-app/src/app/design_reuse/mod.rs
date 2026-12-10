@@ -84,6 +84,16 @@ impl ListAnswer {
     }
 }
 
+/// How the command that waits for a listing came, so a by-name command
+/// runs again as it came (#3756).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RerunAs {
+    /// Over the agent socket.
+    pub serving: bool,
+    /// From the person's own surfaces (`command::translator`).
+    pub from_view: bool,
+}
+
 /// The user's library folder, `None` when the platform has no config folder.
 pub(crate) fn user_library_root() -> Option<PathBuf> {
     Some(crate::config_root::config_root()?.join(LIBRARY_FOLDER))
@@ -183,10 +193,13 @@ impl Signex {
         kinds: Vec<ReuseKind>,
         answer: ListAnswer,
     ) -> Ran {
-        let roots = self.reuse_roots_in_view();
+        let roots = self.reuse_roots_for(command, args);
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
-        let serving = self.agent.serving;
+        let rerun_as = RerunAs {
+            serving: self.agent.serving,
+            from_view: self.agent.from_view,
+        };
         let task = Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || signex_types::reuse::list(&roots, &kinds))
@@ -200,7 +213,7 @@ impl Signex {
                 Message::Edit(EditMsg::Extras(PlacementExtrasMsg::ReuseListed {
                     waiting: waiting.clone(),
                     answer,
-                    serving,
+                    rerun_as,
                     listing: Arc::new(listing),
                 }))
             },
@@ -214,11 +227,11 @@ impl Signex {
         &mut self,
         waiting: WaitingCommand,
         answer: ListAnswer,
-        serving: bool,
+        rerun_as: RerunAs,
         listing: Arc<ReuseListing>,
     ) -> Task<Message> {
         if waiting.command.as_str() != answer.command() {
-            return self.rerun_on_listing(waiting, serving, listing);
+            return self.rerun_on_listing(waiting, rerun_as, listing);
         }
         let folders = self.reuse_roots_in_view();
         let value = listing_answer(answer, &listing, &folders);
@@ -228,11 +241,12 @@ impl Signex {
     /// Run `waiting` again with `listing` in the Model, as the caller and
     /// channel that sent it; its names are looked up in that listing
     /// ([`Self::reuse_file`]), so a file made outside the app since the last
-    /// listing is found.
+    /// listing is found. The person's Save as Snippet runs again as the
+    /// person; nobody waits on its ticket.
     fn rerun_on_listing(
         &mut self,
         waiting: WaitingCommand,
-        serving: bool,
+        rerun_as: RerunAs,
         listing: Arc<ReuseListing>,
     ) -> Task<Message> {
         let WaitingCommand {
@@ -242,7 +256,11 @@ impl Signex {
             origin,
         } = waiting;
         let previous = self.document_state.swap_reuse_listing(Some(listing));
-        let task = self.rerun_after_read(ticket, &command, &args, Path::new(""), origin, serving);
+        let task = if rerun_as.from_view {
+            self.save_selection_on_listing(&command, &args)
+        } else {
+            self.rerun_on_reuse_listing(ticket, &command, &args, origin, rerun_as.serving)
+        };
         self.document_state.swap_reuse_listing(previous);
         task
     }

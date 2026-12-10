@@ -54,12 +54,12 @@ pub enum PlacementExtrasMsg {
         waiting: Option<crate::app::agent::WaitingCommand>,
     },
     /// The folders `list_snippets` or `list_templates` reads were listed off
-    /// the UI thread; `serving` is whether the waiting command came over the
-    /// agent socket (a by-name command runs again as it came, #3756).
+    /// the UI thread; `rerun_as` is how the waiting command came (a by-name
+    /// command runs again as it came, #3756).
     ReuseListed {
         waiting: crate::app::agent::WaitingCommand,
         answer: crate::app::design_reuse::ListAnswer,
-        serving: bool,
+        rerun_as: crate::app::design_reuse::RerunAs,
         listing: Arc<signex_types::reuse::ReuseListing>,
     },
     /// The Active Bar's Reuse Block picker (#3512): a reuse block is a

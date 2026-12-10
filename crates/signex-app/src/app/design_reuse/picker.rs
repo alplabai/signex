@@ -66,6 +66,9 @@ pub enum TemplatePickerMsg {
     Listed(Arc<ReuseListing>),
     /// The template folders were read with each template's facts.
     Read(Arc<TemplateRead>),
+    /// The folders read again for Save current as template… (#3756): the
+    /// picker takes them as a `Read`, and the save runs on them.
+    ReadForSave(Arc<TemplateRead>),
     /// A card was picked: a template's file, or `None` for the blank one.
     Picked(Option<PathBuf>),
     /// The search text changed.
@@ -74,6 +77,17 @@ pub enum TemplatePickerMsg {
     SaveCurrentRequested,
     /// The save finished: the template's name, or why it was not saved.
     Saved(Result<String, String>),
+}
+
+impl TemplatePickerMsg {
+    /// A read for Save current as template… as `ReadForSave`; any other
+    /// message as it is.
+    pub(crate) fn for_save(self) -> Self {
+        match self {
+            Self::Read(read) => Self::ReadForSave(read),
+            other => other,
+        }
+    }
 }
 
 /// The picker's state: the listing once read, the facts of each template,
@@ -89,9 +103,6 @@ pub struct TemplatePicker {
     pub(crate) query: String,
     /// The picked template; `None` is the blank built-in.
     pub(crate) picked: Option<PathBuf>,
-    /// Save current as template… was pressed: it saves once the folders,
-    /// read again, land (#3756).
-    pub(crate) save_after_read: bool,
 }
 
 impl TemplatePicker {
@@ -103,7 +114,6 @@ impl TemplatePicker {
             facts: HashMap::new(),
             query: String::new(),
             picked: None,
-            save_after_read: false,
         }
     }
 
@@ -112,7 +122,7 @@ impl TemplatePicker {
     pub(crate) fn apply(&mut self, msg: TemplatePickerMsg) {
         match msg {
             TemplatePickerMsg::Listed(listing) => self.take_listing(listing),
-            TemplatePickerMsg::Read(read) => {
+            TemplatePickerMsg::Read(read) | TemplatePickerMsg::ReadForSave(read) => {
                 self.facts = read.facts.clone();
                 self.take_listing(Arc::new(read.listing.clone()));
             }

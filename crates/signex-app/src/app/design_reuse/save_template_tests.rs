@@ -2,11 +2,20 @@
 //! template a New Project picker lists, and a sheet template; a name taken
 //! is refused and nothing is replaced.
 
+use std::path::{Path, PathBuf};
+
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
-use super::save_template::{TemplateSave, copy_project};
+use super::picker::TemplatePickerMsg;
+use super::save_template::{PickerOwner, TemplateSave, copy_project};
 use super::template_read::{TemplateRoot, read_templates};
+use crate::app::Signex;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::keymap::AppCommandId;
 
 fn sheet_text(paper: &str) -> String {
     let sheet = SchematicSheet {
@@ -153,59 +162,39 @@ fn a_sheet_template_is_written_once() {
     assert!(refused.contains("exists"), "{refused}");
 }
 
-/// The sheet templates of the project folder `root`, as a picker or a
-/// by-name command lists them.
-fn listed_sheet_templates(root: &std::path::Path) -> signex_types::reuse::ReuseListing {
-    let roots = [(ReuseScope::Project, root.to_path_buf())];
-    signex_types::reuse::list(&roots, &[ReuseKind::SheetTemplate])
-}
-
-/// #3756: a sheet template named by name opens through its real file,
-/// whatever the case of its extension, as the listing shows it.
-#[test]
-fn a_template_with_an_upper_case_extension_opens_by_name() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let folder = ReuseKind::SheetTemplate.folder(tmp.path());
-    std::fs::create_dir_all(&folder).expect("folder");
-    std::fs::write(folder.join("power.SNXSCH"), sheet_text("A3")).expect("template");
-
-    let listing = listed_sheet_templates(tmp.path());
-    let entry = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
-    let named = listing.file_of(ReuseKind::SheetTemplate, &entry);
-    let mut counters = std::collections::HashMap::new();
-    let sheet =
-        super::sheet_from_template(SchematicSheet::default(), &named, &mut counters).expect("made");
-    assert_eq!(sheet.paper_size, "A3");
-}
-
-/// #3756: saving sheet template `power` with `power.SNXSCH` there is
-/// refused as a taken name; no second file differing only in case is made.
-#[test]
-fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let folder = ReuseKind::SheetTemplate.folder(tmp.path());
+/// A project in `dir`, saved there, listing `sheets`, with the first open in
+/// view; the sheet template `power.SNXSCH` (paper A3) in its folder.
+fn project_with_power_template(dir: &Path, sheets: &[&str]) -> (Signex, PathBuf) {
+    let mut app = app_workspace(&dir.to_string_lossy(), sheets);
+    let project = &app.document_state.projects[0];
+    signex_types::project::write_project(&project.path, &project.data).expect("project");
+    let sheet = SchematicSheet {
+        uuid: uuid::Uuid::now_v7(),
+        version: 1,
+        paper_size: "A2".to_string(),
+        ..Default::default()
+    };
+    add_sheet_with(&mut app, &dir.join(sheets[0]), sheet);
+    let folder = ReuseKind::SheetTemplate.folder(dir);
     std::fs::create_dir_all(&folder).expect("folder");
     let real = folder.join("power.SNXSCH");
-    let before = sheet_text("A3");
-    std::fs::write(&real, &before).expect("template");
-    // The file the save writes, as the picker's listing names it.
-    let entry = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
-    let file = listed_sheet_templates(tmp.path()).file_of(ReuseKind::SheetTemplate, &entry);
+    std::fs::write(&real, sheet_text("A3")).expect("template");
+    (app, real)
+}
 
-    let refused = TemplateSave::Sheet {
-        sheet: Box::new(SchematicSheet {
-            uuid: uuid::Uuid::now_v7(),
-            version: 1,
-            paper_size: "A2".to_string(),
-            ..Default::default()
-        }),
-        file,
-        name: "power".to_string(),
-    }
-    .write()
-    .expect_err("the name is taken");
-    assert!(refused.contains("exists"), "{refused}");
-    let names: Vec<String> = std::fs::read_dir(&folder)
+/// [`project_with_power_template`] with its sheet `power.snxsch` in view and
+/// New Schematic from template's picker open and listed.
+fn picker_on_power(dir: &Path) -> (Signex, PathBuf) {
+    let (mut app, real) = project_with_power_template(dir, &["power.snxsch"]);
+    let project = app.document_state.projects[0].id;
+    let task = app.open_sheet_template_setup(project);
+    settle(&mut app, task);
+    (app, real)
+}
+
+/// The files of the sheet template folder of `dir`, by name.
+fn template_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(ReuseKind::SheetTemplate.folder(dir))
         .expect("listed")
         .map(|entry| {
             entry
@@ -215,8 +204,68 @@ fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
                 .into_owned()
         })
         .collect();
-    assert_eq!(names, ["power.SNXSCH"]);
+    names.sort();
+    names
+}
+
+/// #3756: a sheet template named by name opens through its real file,
+/// whatever the case of its extension, as the listing shows it:
+/// `new_schematic_sheet template=power` finds `power.SNXSCH`.
+#[test]
+fn a_template_with_an_upper_case_extension_opens_by_name() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (mut app, _) = project_with_power_template(tmp.path(), &["main.snxsch"]);
+
+    let id = AppCommandId::new("new_schematic_sheet").expect("a catalog id");
+    let args = CommandArgs::parse_operands(&id, &["name=Power", "template=power"]).expect("args");
+    let (outcome, task) = app.run_headless_command_in_test(&id, args);
+    settle(&mut app, task);
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+    let text = std::fs::read_to_string(tmp.path().join("Power.snxsch")).expect("the sheet");
+    let sheet = signex_types::format::SnxSchematic::parse(&text)
+        .expect("a sheet")
+        .sheet;
+    assert_eq!(sheet.paper_size, "A3");
+}
+
+/// #3756: saving sheet template `power` with `power.SNXSCH` there is
+/// refused as a taken name; no second file differing only in case is made.
+/// The save is the one New Schematic from template's picker makes.
+#[test]
+fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (app, real) = picker_on_power(tmp.path());
+    let before = std::fs::read_to_string(&real).expect("template");
+
+    let refused = app
+        .template_save(PickerOwner::DocumentSetup)
+        .expect("a save")
+        .write()
+        .expect_err("the name is taken");
+    assert!(refused.contains("exists"), "{refused}");
+    assert_eq!(template_files(tmp.path()), ["power.SNXSCH"]);
     assert_eq!(std::fs::read_to_string(&real).expect("kept"), before);
+}
+
+/// #3756: Save current as template… in the picker reads the folders again
+/// and saves on that read: with `power.SNXSCH` there it is refused as a
+/// taken name, and no `power.snxsch` is made beside it.
+#[test]
+fn save_current_as_template_refuses_a_name_taken_in_another_case() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (mut app, real) = picker_on_power(tmp.path());
+    let before = std::fs::read_to_string(&real).expect("template");
+    let needle = "a sheet template named";
+    let logged = crate::diagnostics::logged_count(needle);
+
+    let task = app.template_picker_message(
+        PickerOwner::DocumentSetup,
+        TemplatePickerMsg::SaveCurrentRequested,
+    );
+    settle(&mut app, task);
+    assert_eq!(template_files(tmp.path()), ["power.SNXSCH"]);
+    assert_eq!(std::fs::read_to_string(&real).expect("kept"), before);
+    assert!(crate::diagnostics::logged_count(needle) > logged);
 }
 
 /// #3456 review: two sheets made from one template in one project share no

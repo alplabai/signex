@@ -817,16 +817,15 @@ impl Signex {
                 Task::none(),
             );
         }
-        let mut outcome = self
+        // A by-name command run again on its reuse listing that waited once
+        // more left its outcome on the next ticket (#3756).
+        let mut ticket = ticket;
+        while let Some(next) = self.document_state.take_moved_edit(ticket) {
+            ticket = next;
+        }
+        let outcome = self
             .take_finished_edit(ticket)
             .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
-        // A command run again that waited once more left its outcome on the
-        // next ticket (`Signex::rerun_after_read`).
-        while let CommandOutcome::Deferred { ticket: next } = outcome {
-            outcome = self
-                .take_finished_edit(next)
-                .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
-        }
         (outcome, Task::none())
     }
 }

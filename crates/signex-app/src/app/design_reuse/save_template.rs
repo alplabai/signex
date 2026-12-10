@@ -36,6 +36,30 @@ impl PickerOwner {
     }
 }
 
+/// A read of a picker's template folders: the picker, and whether Save
+/// current as template… waits for this very read (#3756).
+#[derive(Debug, Clone, Copy)]
+struct PickerRead {
+    owner: PickerOwner,
+    then_save: bool,
+}
+
+impl PickerRead {
+    /// Where the read lands: the save's own read as `ReadForSave`, so an
+    /// older read still in flight cannot start the save.
+    fn wrap(self) -> fn(TemplatePickerMsg) -> Message {
+        match (self.owner, self.then_save) {
+            (owner, false) => owner.wrap(),
+            (PickerOwner::NewProject, true) => {
+                |msg| Message::from(NewProjectMsg::Template(msg.for_save()))
+            }
+            (PickerOwner::DocumentSetup, true) => {
+                |msg| Message::from(DocumentSetupMsg::Template(msg.for_save()))
+            }
+        }
+    }
+}
+
 /// What Save current as template… writes.
 #[derive(Debug, Clone)]
 pub(crate) enum TemplateSave {
@@ -185,22 +209,13 @@ impl Signex {
         match msg {
             // The folders are read again first, so the save sees a template
             // made outside the app since the picker listed them (#3756).
-            TemplatePickerMsg::SaveCurrentRequested => {
-                let Some(picker) = self.template_picker_mut(owner) else {
-                    return Task::none();
-                };
-                picker.save_after_read = true;
-                self.relist_templates(owner)
-            }
-            TemplatePickerMsg::Read(read) => {
+            TemplatePickerMsg::SaveCurrentRequested => self.relist_templates(owner, true),
+            TemplatePickerMsg::ReadForSave(read) => {
                 let Some(picker) = self.template_picker_mut(owner) else {
                     return Task::none();
                 };
                 picker.apply(TemplatePickerMsg::Read(read));
-                if std::mem::take(&mut picker.save_after_read) {
-                    return self.save_current_as_template(owner);
-                }
-                Task::none()
+                self.save_current_as_template(owner)
             }
             TemplatePickerMsg::Saved(result) => {
                 let i18n = &self.ui_state.i18n;
@@ -212,7 +227,7 @@ impl Signex {
                         t!(i18n, ids::SETUP_TEMPLATE_SAVE_FAILED, "why" => why).into_string(),
                     ),
                 }
-                self.relist_templates(owner)
+                self.relist_templates(owner, false)
             }
             other => {
                 if let Some(picker) = self.template_picker_mut(owner) {
@@ -223,8 +238,9 @@ impl Signex {
         }
     }
 
-    /// Read `owner`'s template folders again.
-    fn relist_templates(&mut self, owner: PickerOwner) -> Task<Message> {
+    /// Read `owner`'s template folders again; `then_save` runs Save current
+    /// as template… on that read when it lands.
+    fn relist_templates(&mut self, owner: PickerOwner, then_save: bool) -> Task<Message> {
         let project = match owner {
             PickerOwner::NewProject => None,
             PickerOwner::DocumentSetup => self.ui_state.document_setup.as_ref().map(|s| s.project),
@@ -233,6 +249,8 @@ impl Signex {
             return Task::none();
         };
         let roots = self.template_roots(target, project);
+        // The read's route: `owner` is the picker and the save waiting on it.
+        let owner = PickerRead { owner, then_save };
         list_templates_task(roots, target, owner.wrap())
     }
 
