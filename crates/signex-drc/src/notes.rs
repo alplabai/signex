@@ -56,6 +56,11 @@ pub fn edge_not_checked(error: &str) -> Translatable {
     Translatable::new(ids::DRC_NOTE_EDGE_NOT_CHECKED).arg("error", error)
 }
 
+/// The same, as the tail of Run DRC's summary line (#3764).
+pub fn summary_edge_not_checked() -> Translatable {
+    Translatable::new(ids::DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED)
+}
+
 /// A footprint's copper drawing (#2912) left out of the check: its place
 /// `index` among the footprint's drawings (text, no digit grouping), the
 /// footprint's `designator`, the drawing's `id` and why. A geometry error

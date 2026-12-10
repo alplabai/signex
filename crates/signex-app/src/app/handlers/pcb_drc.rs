@@ -367,7 +367,7 @@ pub(super) fn run_check_with(
 
 /// The summary line. Its wording changes only when the run has written
 /// rules, so a run without rule text logs what it always did.
-fn summary_line(report: &signex_drc::DrcReport) -> String {
+pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
     let count = |k| report.count(k);
     let rules = &report.rules;
     let board_mm = findings::mm(rules.clearance);
@@ -386,7 +386,7 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
     }
     if report.edge_unchecked.is_some() {
-        tail.push_str("; board-edge clearance not checked");
+        tail.push_str(&notes::summary_edge_not_checked().render_en_us());
     }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
