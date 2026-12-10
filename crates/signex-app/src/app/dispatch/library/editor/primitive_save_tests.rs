@@ -546,18 +546,19 @@ fn a_blocking_save_settles_the_draft_without_a_task() {
 }
 
 #[test]
-fn a_blocking_save_refuses_while_a_write_to_the_file_is_running() {
+fn a_blocking_save_writes_once_the_barrier_has_drained_a_started_save() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
+    // An async save was started and its write has ended (the barrier is
+    // clear), but its completion message is not handled yet, so the path
+    // still reads as saving. Project-close Save All lands here.
     let running = app.document_state.document_saves.begin_work(path.clone());
-
-    let refused = app.save_primitive_tab_blocking(&path);
-
-    assert!(refused.is_err(), "a running write must be waited for");
-    assert!(!path.exists(), "nothing may be written out of order");
     drop(running);
+    assert!(app.document_state.document_saves.is_saving(&path));
+
     app.save_primitive_tab_blocking(&path).expect("save");
-    assert!(path.exists());
+
+    assert!(path.exists(), "the blocking save writes last, not refused");
 }
 
 /// The flows that save blocking (Exclude prompt, project-close Save All)

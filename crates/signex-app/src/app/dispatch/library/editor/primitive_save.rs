@@ -158,8 +158,8 @@ impl Signex {
 
     /// Save the primitive at `path` now, on this thread, for the flows that
     /// must have the bytes on disk before they go on (the Exclude prompt's
-    /// Save). Refused while a write to `path` is still running: the caller
-    /// waits on the autosave barrier first, so this one lands last.
+    /// Save). The caller waits on the `document_saves` barrier first, which
+    /// is what orders this write after any running one.
     pub(crate) fn save_primitive_tab_blocking(
         &mut self,
         path: &std::path::Path,
@@ -193,14 +193,6 @@ impl Signex {
         limit: std::time::Duration,
         cause: SaveCause,
     ) -> anyhow::Result<()> {
-        // A write to this very file is still running and this save cannot
-        // wait for it on the UI thread: refuse rather than land out of order.
-        if self.document_state.document_saves.is_saving(path) {
-            anyhow::bail!(
-                "{}: a save is still running; try again once it finishes",
-                path.display()
-            );
-        }
         // This write runs on the UI thread, so it cannot wait for a library
         // write a worker still has: refuse instead of freezing the window.
         if let Some(library) = self
