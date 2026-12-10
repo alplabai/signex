@@ -127,8 +127,9 @@ pub fn patch_bump(version: &str) -> String {
             parts[1].parse::<u64>(),
             parts[2].parse::<u64>(),
         )
+        && let Some(next) = patch.checked_add(1)
     {
-        return format!("{major}.{minor}.{}", patch + 1);
+        return format!("{major}.{minor}.{next}");
     }
     format!("{version}.1")
 }
@@ -238,15 +239,19 @@ fn cascade_with(
     for (table, row) in adapter.iter_rows()? {
         let row_id = RowId::from_uuid(row.row_id);
         let mut bump = false;
+        let mut stale = false;
         for save in saves {
             if !needs_bump(&row, save) {
                 continue;
             }
             if !matches!(mode, WorkflowMode::Personal) && row.released {
-                report.stale.push(row_id);
+                stale = true;
                 continue;
             }
             bump = true;
+        }
+        if stale {
+            report.stale.push(row_id);
         }
         if bump {
             labels.insert(row_id, row_label(&row));
@@ -259,12 +264,20 @@ fn cascade_with(
     // The rows are re-read at write time, so each is checked again against
     // the saves: a row another writer already moved is left alone.
     let mut edit = |row: &mut ComponentRow| {
+        // A row released since the scan keeps its pins outside Personal mode.
+        if !matches!(mode, WorkflowMode::Personal) && row.released {
+            return false;
+        }
         let mut changed = false;
         for save in saves {
             if needs_bump(row, save) {
-                apply_cascade_bump(row, save);
+                apply_cascade_pins(row, save);
                 changed = true;
             }
+        }
+        if changed {
+            row.version = patch_bump(&row.version);
+            row.updated = chrono::Utc::now();
         }
         changed
     };
@@ -417,12 +430,18 @@ fn bump_footprint_pins(row: &mut ComponentRow, target: PrimitiveRef, version: &s
     }
 }
 
-pub(crate) fn apply_cascade_bump(row: &mut ComponentRow, save: &PrimitiveSave) {
+/// Re-pin the row's bindings of the saved primitive; the row's own version
+/// is left to the caller, which bumps it once per row.
+fn apply_cascade_pins(row: &mut ComponentRow, save: &PrimitiveSave) {
     match save.kind {
         CascadeKind::Symbol => bump_symbol_pins(row, save.target(), &save.version),
         CascadeKind::Footprint => bump_footprint_pins(row, save.target(), &save.version),
         CascadeKind::Sim => row.sim_version = save.version.clone(),
     }
+}
+
+pub(crate) fn apply_cascade_bump(row: &mut ComponentRow, save: &PrimitiveSave) {
+    apply_cascade_pins(row, save);
     row.version = patch_bump(&row.version);
     row.updated = chrono::Utc::now();
 }
@@ -489,6 +508,12 @@ mod tests {
         assert_eq!(patch_bump("draft"), "draft.1");
         assert_eq!(patch_bump("1.2"), "1.2.1");
         assert_eq!(patch_bump("1.2.3.4"), "1.2.3.4.1");
+    }
+
+    #[test]
+    fn patch_bump_at_the_largest_patch_takes_the_fallback_branch() {
+        let top = format!("1.2.{}", u64::MAX);
+        assert_eq!(patch_bump(&top), format!("{top}.1"));
     }
 
     fn save() -> PrimitiveSave {
@@ -807,6 +832,85 @@ mod tests {
             assert_eq!(report.stale, vec![id]);
             assert!(report.auto_bumped.is_empty());
             assert_eq!(read(&adapter, id).symbol_version, "0.0.1");
+        }
+
+        /// A row binding a symbol and a footprint, both saved in one batch.
+        fn two_bound_row(lib: Uuid, released: bool) -> (ComponentRow, Uuid, Uuid) {
+            let (symbol, footprint) = (Uuid::now_v7(), Uuid::now_v7());
+            let mut r = row("R-TWO", lib, symbol);
+            r.footprint_ref = Some(PrimitiveRef::new(lib, footprint));
+            r.footprint_version = "0.0.1".into();
+            r.released = released;
+            (r, symbol, footprint)
+        }
+
+        #[test]
+        fn a_released_row_binding_two_saved_primitives_is_stale_once() {
+            let dir = tempfile::tempdir().unwrap();
+            let (_file, adapter, lib) = library(dir.path());
+            let (r, symbol, footprint) = two_bound_row(lib, true);
+            let id = RowId::from_uuid(r.row_id);
+            adapter.insert_row("R", r, "seed").unwrap();
+
+            let report = cascade_after_saves(
+                &adapter,
+                &[save(lib, symbol), footprint_save(lib, footprint)],
+                WorkflowMode::Team,
+            )
+            .unwrap();
+            assert_eq!(report.stale, vec![id]);
+        }
+
+        #[test]
+        fn a_row_binding_two_saved_primitives_is_version_bumped_once() {
+            let dir = tempfile::tempdir().unwrap();
+            let (_file, adapter, lib) = library(dir.path());
+            let (r, symbol, footprint) = two_bound_row(lib, false);
+            let id = RowId::from_uuid(r.row_id);
+            adapter.insert_row("R", r, "seed").unwrap();
+
+            let report = cascade_after_saves(
+                &adapter,
+                &[save(lib, symbol), footprint_save(lib, footprint)],
+                WorkflowMode::Personal,
+            )
+            .unwrap();
+            assert_eq!(report.auto_bumped, vec![id]);
+            let after = read(&adapter, id);
+            assert_eq!(after.symbol_version, "0.0.2");
+            assert_eq!(after.footprint_version, "0.0.2");
+            assert_eq!(after.version, "0.0.2", "one patch bump, not one per save");
+        }
+
+        #[test]
+        fn a_row_released_since_the_scan_is_not_bumped_under_team() {
+            let dir = tempfile::tempdir().unwrap();
+            let (file, adapter, lib) = library(dir.path());
+            let symbol = Uuid::now_v7();
+            let r = row("R-1", lib, symbol);
+            let id = RowId::from_uuid(r.row_id);
+            adapter.insert_row("R", r, "seed").unwrap();
+            let other = LocalGitAdapter::open(&file).unwrap();
+
+            let report = cascade_with(
+                &adapter,
+                &[save(lib, symbol)],
+                WorkflowMode::Team,
+                &mut |targets, edit, msg| {
+                    for (table, id) in targets {
+                        let mut edited = other.read_row(table, *id).unwrap();
+                        edited.released = true;
+                        other.update_row(table, edited, "release").unwrap();
+                    }
+                    adapter.update_rows(targets, edit, msg)
+                },
+            )
+            .unwrap();
+
+            assert!(report.auto_bumped.is_empty());
+            let after = read(&adapter, id);
+            assert_eq!(after.symbol_version, "0.0.1");
+            assert_eq!(after.version, "0.0.1");
         }
 
         #[test]
