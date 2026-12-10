@@ -172,19 +172,12 @@ impl Signex {
             return Task::none();
         }
         if ticked == 0 {
-            let classes = |app: &mut Self| match snapshot.as_deref() {
-                Some(snapshot) => app.apply_update_pcb_classes(&board, snapshot),
-                None => Ok(()),
-            };
-            let applied = self
-                .apply_update_pcb_rules(project, &rule_rows)
-                .and_then(|()| classes(self));
-            if let Err(why) = applied {
-                self.refuse_execute(why);
-                return Task::none();
-            }
-            self.end_update_pcb_for(from_operands);
-            return Task::none();
+            return self.execute_rules_and_classes(
+                project,
+                &rule_rows,
+                &board,
+                snapshot.as_deref(),
+            );
         }
         if self.document_state.board_engine(&board).is_none() {
             return Task::none();
@@ -269,6 +262,47 @@ impl Signex {
             }
         }
         Ok(())
+    }
+
+    /// Execute with no board row ticked: both halves are checked before
+    /// either is stored, so a refused class half stores no rules. A class
+    /// half that still fails after the rules landed says so in Messages.
+    fn execute_rules_and_classes(
+        &mut self,
+        project: crate::app::state::ProjectId,
+        rule_rows: &[super::rules_from_schematic::SchematicRuleRow],
+        board: &std::path::Path,
+        snapshot: Option<&super::DesignSnapshot>,
+    ) -> Task<Message> {
+        let checked = self
+            .prepare_update_pcb_rules(project, rule_rows)
+            .and_then(|prepared| match snapshot {
+                Some(snapshot) => self
+                    .check_update_pcb_classes(board, snapshot)
+                    .map(|()| prepared),
+                None => Ok(prepared),
+            });
+        let prepared = match checked {
+            Ok(prepared) => prepared,
+            Err(why) => {
+                self.refuse_execute(why);
+                return Task::none();
+            }
+        };
+        if let Err(why) = self.commit_update_pcb_rules(project, prepared) {
+            self.refuse_execute(why);
+            return Task::none();
+        }
+        if let Some(snapshot) = snapshot
+            && let Err(why) = self.apply_update_pcb_classes(board, snapshot)
+        {
+            crate::diagnostics::log_warning(format!(
+                "Update PCB stored the schematic's rules, but not its net classes: {why}"
+            ));
+        }
+        let from_operands = self.is_update_pcb_run();
+        self.end_update_pcb_for(from_operands);
+        Task::none()
     }
 
     /// Execute did not run: Validate's line says why (a headless run ends).

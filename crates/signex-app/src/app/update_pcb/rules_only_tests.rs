@@ -1,6 +1,6 @@
 //! #3749: Execute with only the schematic's rules and net classes pending
 //! (no board row ticked) meets the same checks as one with rows, and a
-//! held project stores neither half.
+//! held project, or a class half the table refuses, stores neither half.
 
 use signex_types::format::{SnxPcb, SnxSchematic};
 use signex_types::schematic::{NetRules, Point, SchDirective, SchematicSheet};
@@ -114,4 +114,34 @@ fn a_refused_class_half_leaves_the_rules_unstored() {
         "nothing stored when Execute did not run"
     );
     assert!(validation_failed(&app));
+}
+
+/// The class half fails on its own (a directive names the reserved class
+/// "(none)", which the table refuses): the rules are not stored either, and
+/// the dialog says Execute did not run.
+#[test]
+fn a_class_half_the_table_refuses_leaves_the_rules_unstored() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let board = SnxPcb::parse(BOARD).expect("the corpus board parses").board;
+    let mut sheet = class_and_rule_sheet();
+    // Off every wire: it names a class and carries no rule.
+    sheet.directives.push(SchDirective::NetParameters {
+        uuid: uuid::Uuid::now_v7(),
+        position: Point::new(-500.0, -500.0),
+        net_class: Some(signex_types::net_class::NO_CLASS_ENTRY.to_string()),
+        diff_pair_class: None,
+        rules: NetRules::default(),
+        show_on_flag: false,
+        display: Default::default(),
+    });
+    let mut app = headless_project_with_sheet(tmp.path(), board, sheet);
+    open_dialog(&mut app);
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"));
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the rules are not stored when the classes are refused"
+    );
+    assert!(validation_failed(&app), "the dialog says why");
 }
