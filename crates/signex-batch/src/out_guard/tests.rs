@@ -217,3 +217,61 @@ fn a_blank_declared_page_does_not_protect_the_project_folder() {
     // The run got past the guard: the in-memory port wrote the report there.
     assert_eq!(files.written(), [std::path::PathBuf::from("/work/p")]);
 }
+
+/// Run `line` over the one-sheet project plus a design file at `/work/p/<name>`
+/// and check it is refused and left as it was.
+fn assert_design_file_refused(name: &str) {
+    let files = one_part_project(None).with(&format!("/work/p/{name}"), b"design".to_vec());
+
+    let outcome = run(&command(&format!("erc p/p.snxprj --out p/{name}")), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{name}");
+    let said = outcome.stderr.join("\n");
+    assert!(said.contains("refusing to replace"), "{name}: {said}");
+    assert!(files.written().is_empty(), "{name}");
+    assert_eq!(
+        files.get(&format!("/work/p/{name}")),
+        Some(b"design".to_vec()),
+        "{name}"
+    );
+}
+
+#[test]
+fn a_board_library_or_export_job_is_refused_as_out() {
+    assert_design_file_refused("board.snxpcb");
+    assert_design_file_refused("parts.snxlib");
+    assert_design_file_refused("job.snxout");
+    assert_design_file_refused("BOARD.SNXPCB");
+}
+
+#[test]
+fn a_design_file_not_yet_on_disk_is_refused_as_out() {
+    let files = one_part_project(None);
+
+    let outcome = run(&command("erc p/p.snxprj --out p/new.snxpcb"), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+}
+
+#[test]
+fn the_project_reached_through_a_symlinked_folder_is_refused_as_out() {
+    let files = one_part_project(None).linked("/work/alias", "/work/p");
+    let project = files.get("/work/p/p.snxprj").expect("project");
+
+    let outcome = run(&command("erc p/p.snxprj --out alias/p.snxprj"), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+    assert_eq!(files.get("/work/p/p.snxprj"), Some(project));
+}
+
+#[test]
+fn a_sheet_reached_through_a_symlinked_folder_is_refused_as_out() {
+    let files = one_part_project(None).linked("/work/alias", "/work/p");
+
+    let outcome = run(&command("bom p/p.snxprj --out alias/root.snxsch"), &files);
+
+    assert_eq!(outcome.status, ExitStatus::Usage);
+    assert!(files.written().is_empty());
+}
