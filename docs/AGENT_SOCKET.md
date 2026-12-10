@@ -415,8 +415,14 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel, as do the library row writes
+  dialogs"). Today the socket refuses the footprint commands
+  (`footprint_move_pads`, `footprint_align_pads` and `footprint_sketch_move`)
+  although they are on the allowlist: the project-ownership gate
+  (`document_gate`) passes only a document an open project lists, no project
+  lists an open footprint, so the request is refused before the command runs
+  (#3803). A headless run reaches them. The other library dialog commands
+  take a file path or name no document, so they stay off the channel, as do
+  the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
   `library_set_state` and `library_set_part`, [CLI.md](CLI.md), "Library
   rows"): they name a library, not a document. The Design Checklist's commands
