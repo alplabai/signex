@@ -38,11 +38,7 @@ struct Rows<'a> {
 
 impl Rows<'_> {
     fn get(&self, key: &str) -> String {
-        self.info
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default()
+        super::rows::info_row(self.info, key)
     }
 
     /// Silent on a non-finite value: the view reads the rows every redraw.
