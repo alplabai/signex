@@ -11,6 +11,7 @@ define_ids! {
     DRC_NOTE_DEFAULT_CLEARANCE_WRITTEN = "drc-note-default-clearance-written";
     DRC_NOTE_KEEPOUT_NOT_CHECKED = "drc-note-keepout-not-checked";
     DRC_NOTE_ITEM_NOT_CHECKED = "drc-note-item-not-checked";
+    DRC_NOTE_EDGE_NOT_CHECKED = "drc-note-edge-not-checked";
     DRC_NOTE_DRAWING_NOT_CHECKED = "drc-note-drawing-not-checked";
     DRC_NOTE_LIBRARY_SKIPPED = "drc-note-library-skipped";
     DRC_NOTE_NO_CLASS = "drc-note-no-class";

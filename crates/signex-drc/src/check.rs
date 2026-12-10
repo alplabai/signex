@@ -48,7 +48,13 @@ pub fn run_with_bodies(
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);
     violations.extend(hole_findings);
-    violations.extend(super::edge::violations(board, rules, &items, &no_net));
+    let edge_unchecked = match super::edge::violations(board, rules, &items, &no_net) {
+        Ok(found) => {
+            violations.extend(found);
+            None
+        }
+        Err(error) => Some(error),
+    };
     violations.extend(super::silk::violations(board, rules));
     violations.extend(super::mask::violations(board, rules));
     violations.extend(super::courtyard::violations(board, rules));
@@ -73,6 +79,7 @@ pub fn run_with_bodies(
         skipped,
         skipped_keepouts: keepouts.keepouts,
         skipped_drawings: super::drawings::skipped_drawings(board),
+        edge_unchecked,
     }
 }
 

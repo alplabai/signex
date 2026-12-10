@@ -60,3 +60,31 @@ fn edge_clearance_reads_a_net_and_layer_scoped_rule_as_the_check_does() {
     assert_eq!(none.edge_clearance(2, bottom), 0);
     assert_eq!(none.widest_edge_clearance(), 0);
 }
+
+/// #3764: a 10 mm square outline whose (10, 10) corner is not a number.
+/// Dropping the corner would join (10, 0) to (0, 10) through a track at
+/// (5, 5); the edge check is skipped with a note instead.
+#[test]
+fn an_outline_point_that_does_not_convert_skips_the_edge_check_with_a_note() {
+    use signex_types::pcb::Point;
+    let near_diagonal = super::tests::track(1, (4.0, 4.0), (5.0, 5.0), 1, "TopCopper");
+    let mut b = board(Vec::new(), vec![near_diagonal], Vec::new());
+    b.outline = vec![
+        Point::new(0.0, 0.0),
+        Point::new(10.0, 0.0),
+        Point::new(f64::NAN, f64::NAN),
+        Point::new(0.0, 10.0),
+    ];
+    let written = vec![rule("edge", NetScope::Board, None, 3 * MM / 10)];
+    let rules = DrcRules::new(200_000).with_user_rules(&b, &[], written);
+    let report = run(&b, &rules);
+    assert_eq!(report.count(ViolationKind::EdgeClearance), 0, "{report:?}");
+    assert!(report.edge_unchecked.is_some());
+    assert!(!report.is_clean());
+    let said = super::tests::en_us(&findings::run_notes(&report));
+    assert!(
+        said.iter()
+            .any(|line| line.starts_with("DRC: board-edge clearance was not checked")),
+        "{said:?}"
+    );
+}

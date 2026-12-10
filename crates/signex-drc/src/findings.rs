@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{ItemRef, NM_PER_MM, Rejected, copper_layers};
+use pcb_geom::{GeomError, ItemRef, NM_PER_MM, Rejected, copper_layers};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageRenderer, Translatable};
@@ -80,14 +80,22 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
 
 /// What `report`'s run says beside its findings, in [`check_report`]'s
 /// order: [`rule_warnings`], then each keepout and each item it could not
-/// check, then each footprint copper drawing left out (#2912).
+/// check, then each footprint copper drawing left out (#2912), then the
+/// board-edge check when it was skipped (#3764).
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     let mut out = rule_warnings(&report.rules);
     out.extend(report.skipped_keepouts.iter().map(skipped_keepout_warning));
     out.extend(report.skipped.iter().map(skipped_warning));
     out.extend(report.skipped_drawings.iter().map(skipped_drawing_warning));
+    out.extend(report.edge_unchecked.as_ref().map(edge_skipped_warning));
     out
+}
+
+/// The board-edge check skipped for an outline point that did not convert
+/// (#3764); shared with Run DRC's Messages.
+pub fn edge_skipped_warning(error: &GeomError) -> Translatable {
+    notes::edge_not_checked(&error.to_string())
 }
 
 /// `v` as a finding; `None` when its rule is switched off.

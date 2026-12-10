@@ -15,6 +15,8 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
+# A board outline point that did not convert, so the edge check was skipped.
+drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.

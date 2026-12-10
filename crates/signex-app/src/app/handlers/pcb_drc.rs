@@ -384,6 +384,9 @@ fn summary_line(report: &signex_drc::DrcReport) -> String {
     if n > 0 {
         tail.push_str(&format!("; {n} item(s) could not be checked"));
     }
+    if report.edge_unchecked.is_some() {
+        tail.push_str("; board-edge clearance not checked");
+    }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
         count(ViolationKind::Clearance),
@@ -475,6 +478,9 @@ fn log_report(
         crate::diagnostics::log_warning(
             signex_drc::skipped_drawing_warning(skipped).render_en_us(),
         );
+    }
+    if let Some(error) = &report.edge_unchecked {
+        crate::diagnostics::log_warning(findings::edge_skipped_warning(error).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

@@ -8,26 +8,28 @@ use std::collections::HashMap;
 
 use signex_types::pcb::PcbBoard;
 
-use pcb_geom::{CopperItem, ItemRef, PointNm, Shape};
+use pcb_geom::{CopperItem, GeomError, ItemRef, PointNm, Shape};
 
 use crate::near::{gap_under, near_pairs};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
 /// The edge findings of the board's netted copper `items` and its copper
-/// of no net `no_net`, the lists the run's copper check reads.
+/// of no net `no_net`, the lists the run's copper check reads. An error
+/// when an outline point does not convert: the check is skipped, never
+/// run against an outline that joins the point's neighbours.
 pub(crate) fn violations(
     board: &PcbBoard,
     rules: &DrcRules,
     items: &[CopperItem],
     no_net: &[CopperItem],
-) -> Vec<Violation> {
+) -> Result<Vec<Violation>, GeomError> {
     if !rules.sets(LimitKind::MinEdgeClearance) {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let edges = outline_edges(board);
+    let edges = outline_edges(board)?;
     if edges.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
     let mut shapes: Vec<Shape> = edges.clone();
@@ -68,18 +70,19 @@ pub(crate) fn violations(
             },
         );
     }
-    worst.into_values().collect()
+    Ok(worst.into_values().collect())
 }
 
-/// The outline's sides as zero-width capsules, closed.
-fn outline_edges(board: &PcbBoard) -> Vec<Shape> {
-    let points: Vec<PointNm> = board
+/// The outline's sides as zero-width capsules, closed; an error when a
+/// point does not convert.
+fn outline_edges(board: &PcbBoard) -> Result<Vec<Shape>, GeomError> {
+    let points = board
         .outline
         .iter()
-        .filter_map(|&p| PointNm::from_mm(p, "board outline").ok())
-        .collect();
+        .map(|&p| PointNm::from_mm(p, "board outline"))
+        .collect::<Result<Vec<PointNm>, GeomError>>()?;
     if points.len() < 2 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let mut edges: Vec<Shape> = points
         .windows(2)
@@ -96,5 +99,5 @@ fn outline_edges(board: &PcbBoard) -> Vec<Shape> {
             radius: 0,
         });
     }
-    edges
+    Ok(edges)
 }

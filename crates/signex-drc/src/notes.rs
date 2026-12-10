@@ -50,6 +50,12 @@ pub fn item_not_checked(item: &str, error: &str) -> Translatable {
         .arg("error", error)
 }
 
+/// The board-edge clearance check skipped: an outline point did not
+/// convert, and why (#3764).
+pub fn edge_not_checked(error: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_EDGE_NOT_CHECKED).arg("error", error)
+}
+
 /// A footprint's copper drawing (#2912) left out of the check: its place
 /// `index` among the footprint's drawings (text, no digit grouping), the
 /// footprint's `designator`, the drawing's `id` and why. A geometry error
