@@ -68,7 +68,7 @@ sketch-warning-body-profile-extra = Body3D extrude: { $count ->
 sketch-warning-body-open-chain-ignored = Body3D extrude: an open chain on the BodyTop plane is ignored; only a closed profile sets the outline
 sketch-warning-body-branching-chain-ignored = Body3D extrude: a chain on the BodyTop plane branches at a vertex and is ignored; only a closed profile sets the outline
 # A chain on the BodyTop plane that does not trace; $error is the trace's reason.
-sketch-warning-body-chain-ignored =Body3D extrude: a chain on the BodyTop plane did not trace ({ $error }) and is ignored
+sketch-warning-body-chain-ignored = Body3D extrude: a chain on the BodyTop plane did not trace ({ $error }) and is ignored
 
 ## Pads. $pad is the pad's designator.
 
