@@ -8,13 +8,22 @@
 use pcb_geom::PointNm;
 
 use super::macros::parse_macro;
-use super::state::{Reader, StepRepeat, Template};
+use super::state::{MAX_OBJECTS, Reader, StepRepeat, Template};
 use crate::image::{ApertureDef, Polarity, Units};
 use crate::number::{CoordFormat, Omitted, decimal_to_nm};
 use crate::problem::ProblemKind;
 
 /// The most objects one step and repeat may add.
 const MAX_REPEATED_OBJECTS: usize = 1_000_000;
+
+/// Whether `copies` of a block of `base` objects may be placed on an image
+/// that holds `placed`: one step and repeat adds at most
+/// `MAX_REPEATED_OBJECTS`, and all of them together stay within
+/// `MAX_OBJECTS`.
+pub(super) fn step_fits(placed: usize, copies: usize, base: usize) -> bool {
+    let added = copies.saturating_mul(base);
+    added <= MAX_REPEATED_OBJECTS && placed.saturating_add(added) <= MAX_OBJECTS
+}
 
 /// `FSLAX46Y46` as its format and whether coordinates are incremental.
 fn parse_format(statement: &str) -> Option<(CoordFormat, bool)> {
@@ -204,7 +213,7 @@ impl Reader<'_> {
             return;
         }
         let copies = (step.nx as usize).saturating_mul(step.ny as usize);
-        if copies.saturating_mul(base.len()) > MAX_REPEATED_OBJECTS {
+        if !step_fits(self.image.objects.len(), copies, base.len()) {
             self.unsupported(step.line, "SR with more copies than can be drawn");
             self.image.objects.extend(base);
             return;
