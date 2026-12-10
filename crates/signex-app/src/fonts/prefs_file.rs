@@ -241,6 +241,7 @@ pub(super) fn try_update_prefs_json(
             path.display()
         )
     })?;
+    forget_refusal(path);
     mutator(&mut prefs);
     let serialized = serde_json::to_string_pretty(&serde_json::Value::Object(prefs))
         .map_err(|error| format!("{context} could not be serialised: {error}"))?;
@@ -1146,5 +1147,21 @@ mod tests {
         // Assert
         let prefs = read_prefs_object(&path);
         assert_eq!(prefs.len(), 2 * WRITES, "no write may drop another's key");
+    }
+
+    /// A clean load through the reporting-free writer clears the latch,
+    /// so a later break of the file is reported, not taken as a repeat.
+    #[test]
+    fn a_clean_checked_write_clears_the_refusal_latch() {
+        let (_dir, path) = temp_prefs();
+        latch().insert(path.clone());
+        std::fs::write(&path, b"{}").expect("seed a valid prefs file");
+
+        try_update_prefs_json(&path, "key", |prefs| {
+            prefs.insert("key".to_string(), serde_json::json!(1));
+        })
+        .expect("the write lands");
+
+        assert!(!latch().contains(&path), "a later break must be reported");
     }
 }
