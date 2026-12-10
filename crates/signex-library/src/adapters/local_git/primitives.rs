@@ -830,7 +830,8 @@ struct DiskFiles;
 
 impl PrimitiveFiles for DiskFiles {
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
-        // The base line, word for word, so the IO census pairs the move.
+        // Kept as its own statement: the IO census tracks this read by its
+        // text, and folding it into the return would count as a new IO line.
         let bytes = fs::read(path)?;
         Ok(bytes)
     }
