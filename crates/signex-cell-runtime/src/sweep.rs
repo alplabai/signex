@@ -102,6 +102,10 @@ fn look_capped(project: &Path, cap: usize, peak: &mut usize) -> Snapshot {
     // platform's own separators throughout.
     let output = project_path(project, CELL_OUTPUT_DIR);
     for folder in CELL_WRITE_FOLDERS {
+        // Past the cut nothing more is handled, the later roots included.
+        if snapshot.cut.is_some() {
+            break;
+        }
         let mut walk = Walk {
             snapshot: &mut snapshot,
             seen: &mut seen,
@@ -111,6 +115,9 @@ fn look_capped(project: &Path, cap: usize, peak: &mut usize) -> Snapshot {
             output: output.clone(),
         };
         walk.folder(&project_path(project, folder), false);
+    }
+    if snapshot.cut.is_some() {
+        return snapshot;
     }
     let before = snapshot.bytes;
     let mut walk = Walk {
@@ -275,30 +282,62 @@ fn fits_quarantine(quarantined: u64, size: u64) -> bool {
 
 /// The bytes of the regular files under `path` (a file or a folder),
 /// through no link.
+///
+/// A tree of more than [`MAX_ENTRIES`] entries is not counted to its end:
+/// it counts as too big for any quarantine (`u64::MAX`), so it is left in
+/// place and named.
 fn tree_bytes(top: &Path) -> u64 {
-    // The paths still to look at wait in a list, not in a call per level:
-    // a cell can make a tree thousands of levels deep.
+    tree_bytes_capped(top, MAX_ENTRIES, &mut 0)
+}
+
+/// [`tree_bytes`] with the entry cap given; `peak` takes the most entries
+/// held, listed but not yet looked at, across the levels at once. Walked
+/// as [`Walk::folder`] is: no call, handle or list of the whole tree per
+/// level, each listing taken only as far as the cap leaves room.
+fn tree_bytes_capped(top: &Path, cap: usize, peak: &mut usize) -> u64 {
     let mut total = 0_u64;
-    let mut pending = vec![top.to_path_buf()];
-    while let Some(node) = pending.pop() {
-        let path = node.as_path();
-        let Ok(meta) = std::fs::symlink_metadata(path) else {
+    let (mut seen, mut held) = (0usize, 0usize);
+    let mut levels: Vec<std::vec::IntoIter<PathBuf>> = Vec::new();
+    let mut next = Some(top.to_path_buf());
+    loop {
+        if let Some(node) = next.take() {
+            let path = node.as_path();
+            let Ok(meta) = std::fs::symlink_metadata(path) else {
+                continue;
+            };
+            if meta.is_file() {
+                total = total.saturating_add(meta.len());
+                continue;
+            }
+            if !meta.is_dir() {
+                continue;
+            }
+            let room = cap.saturating_sub(seen).saturating_add(1);
+            let mut listing = Vec::new();
+            std::fs::read_dir(path)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .take(room)
+                .for_each(|entry| listing.push(entry.path()));
+            if seen + listing.len() > cap {
+                return u64::MAX;
+            }
+            seen += listing.len();
+            held += listing.len();
+            *peak = (*peak).max(held);
+            levels.push(listing.into_iter());
+        }
+        let Some(level) = levels.last_mut() else {
+            return total;
+        };
+        let Some(entry) = level.next() else {
+            levels.pop();
             continue;
         };
-        if meta.is_file() {
-            total = total.saturating_add(meta.len());
-            continue;
-        }
-        if !meta.is_dir() {
-            continue;
-        }
-        std::fs::read_dir(path)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .for_each(|entry| pending.push(entry.path()));
+        held -= 1;
+        next = Some(entry);
     }
-    total
 }
 
 #[cfg(unix)]
@@ -1064,15 +1103,73 @@ mod tests {
         ));
     }
 
-    /// What the levels hold at once never passes the cap, however deep the
-    /// chain and however many entries each folder lists before it.
+    /// `folders` folders of `files` one-byte files each, side by side under
+    /// `root`: the entries wait across levels whatever order they are listed
+    /// in (the root's rest, then a folder's whole listing).
+    fn crowded_folders(root: &Path, folders: usize, files: usize) {
+        for folder in 0..folders {
+            let folder = root.join(format!("d{folder}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            for file in 0..files {
+                std::fs::write(folder.join(format!("f{file}")), "x").unwrap();
+            }
+        }
+    }
+
+    /// What the levels hold at once never passes the cap: the first
+    /// crowded folder, with the rest of the root still waiting (9 + 10 =
+    /// 19 entries), is not listed under a cap of 15; the walk is cut in it
+    /// and no file in it is handled. A walk that counts an entry only when
+    /// it handles it holds 19 there, and walks on into the files.
     #[test]
-    fn the_entries_held_across_levels_stay_within_the_cap() {
-        let dir = chain_project(6, 3);
+    fn a_crowded_folder_under_a_waiting_root_is_not_held_past_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("notebook/cell-output");
+        crowded_folders(&output, 10, 10);
         let mut peak = 0;
         let snapshot = look_capped(dir.path(), 15, &mut peak);
-        assert!(snapshot.cut.is_some(), "{snapshot:?}");
-        assert!(peak > 0 && peak <= 15, "held {peak}");
+        let cut = snapshot.cut.as_deref().expect("a cut");
+        assert!(cut != output && cut.starts_with(&output), "{cut:?}");
+        assert_eq!(peak, 10, "the root's listing, no more");
+        assert_eq!(snapshot.bytes, 0, "no file of the crossing listing");
+    }
+
+    /// Past the cut nothing in the later roots is handled or counted, the
+    /// quarantine included.
+    #[test]
+    fn nothing_after_the_cut_is_walked() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = project_path(dir.path(), CELL_WRITE_FOLDERS[0]);
+        let second = project_path(dir.path(), CELL_WRITE_FOLDERS[1]);
+        let quarantine = project_path(dir.path(), QUARANTINE);
+        for folder in [&first, &second, &quarantine] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        for file in 0..5 {
+            std::fs::write(first.join(format!("f{file}")), "x").unwrap();
+        }
+        std::fs::write(second.join("later"), "x").unwrap();
+        std::fs::write(quarantine.join("moved"), "x").unwrap();
+        let snapshot = look_capped(dir.path(), 3, &mut 0);
+        assert_eq!(snapshot.cut, Some(first));
+        assert_eq!((snapshot.bytes, snapshot.quarantine_bytes), (0, 0));
+        assert!(snapshot.marks.is_empty(), "{snapshot:?}");
+    }
+
+    /// The bytes of a tree are counted from listings held within the cap;
+    /// a tree past it counts as too big for the quarantine.
+    #[test]
+    fn the_bytes_of_a_tree_are_counted_within_the_cap_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().join("tree");
+        crowded_folders(&top, 10, 10);
+        let mut peak = 0;
+        assert_eq!(tree_bytes_capped(&top, 15, &mut peak), u64::MAX);
+        assert_eq!(peak, 10, "the top's listing, no more");
+        let mut peak = 0;
+        assert_eq!(tree_bytes_capped(&top, 110, &mut peak), 100);
+        assert!(peak <= 110, "held {peak}");
+        assert!(!fits_quarantine(0, u64::MAX));
     }
 
     /// A tree that fits the cap is walked to its end: every file counted,
