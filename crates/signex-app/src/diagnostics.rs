@@ -249,7 +249,7 @@ pub fn log_part_warning(message: impl AsRef<str>, document: &std::path::Path, sy
 /// Tell the user which locked objects an edit passed over.
 pub fn log_locked_skips(skipped: &[String]) {
     if let Some(line) = crate::app::core::event::locked_skips(skipped) {
-        log_warning(line.render(&signex_i18n::I18n::en_us()));
+        log_warning(line.render(&signex_i18n::I18n::off_screen()));
     }
 }
 

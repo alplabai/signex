@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 
 use iced::widget::{Column, Widget, column, row, scrollable};
 use iced::{Element, Length};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_library::{
     ParamKind, ParamMap, ParamSlot, ParamValue, ParameterTemplate, TemplateViolation,
 };
@@ -68,11 +68,11 @@ enum Scope {
 }
 
 impl Scope {
-    fn label(self) -> &'static str {
+    fn label(self) -> MessageId {
         match self {
-            Scope::Required => "Required",
-            Scope::Optional => "Optional",
-            Scope::Custom => "Custom",
+            Scope::Required => ids::EDITORS_COMPONENT_SCOPE_REQUIRED,
+            Scope::Optional => ids::EDITORS_COMPONENT_SCOPE_OPTIONAL,
+            Scope::Custom => ids::EDITORS_COMPONENT_SCOPE_CUSTOM,
         }
     }
 }
@@ -132,11 +132,15 @@ fn status_note(scope: Scope, present: bool, problem: Option<&String>) -> Option<
 }
 
 /// Class summary shown beside the section title.
-fn class_label(class: &str, has_template: bool) -> String {
+fn class_label(i18n: &I18n, class: &str, has_template: bool) -> Localized {
     match (class, has_template) {
-        ("", _) => "no class".to_string(),
-        (class, true) => format!("class: {class}"),
-        (class, false) => format!("class: {class}, no template"),
+        ("", _) => t!(i18n, ids::EDITORS_COMPONENT_PARAMETERS_NO_CLASS),
+        (class, true) => t!(i18n, ids::EDITORS_COMPONENT_PARAMETERS_CLASS, "class" => class),
+        (class, false) => t!(
+            i18n,
+            ids::EDITORS_COMPONENT_PARAMETERS_CLASS_NO_TEMPLATE,
+            "class" => class
+        ),
     }
 }
 
@@ -226,10 +230,11 @@ pub fn view<'a>(
     let template = resolve_template(state, library_state, &address.library_path);
     let problems = slot_problems(state, library_state, &address.library_path);
 
-    let class_note = text(raw(class_label(
+    let class_note = text(class_label(
+        i18n,
         state.draft.row.class.as_str(),
         template.is_some(),
-    )))
+    ))
     .size(TS.body)
     .color(theme_ext::text_secondary(tokens));
 
@@ -300,7 +305,7 @@ fn param_row<'a>(
     } else {
         muted
     };
-    let scope_cell: Element<'a, LibraryMessage> = text(raw(spec.scope.label()))
+    let scope_cell: Element<'a, LibraryMessage> = text(t!(i18n, spec.scope.label()))
         .size(TS.body)
         .color(scope_color)
         .boxed();
@@ -313,10 +318,12 @@ fn param_row<'a>(
 
     let status_cell: Element<'a, LibraryMessage> =
         match status_note(spec.scope, value.is_some(), problem) {
-            Some(StatusNote::Missing) => text(raw("Missing value"))
-                .size(TS.body)
-                .color(theme_ext::warning_color(tokens))
-                .boxed(),
+            Some(StatusNote::Missing) => {
+                text(t!(i18n, ids::EDITORS_COMPONENT_PARAMETERS_MISSING_VALUE))
+                    .size(TS.body)
+                    .color(theme_ext::warning_color(tokens))
+                    .boxed()
+            }
             Some(StatusNote::Problem(why)) => text(raw(why))
                 .size(TS.body)
                 .color(theme_ext::error_color(tokens))
@@ -455,7 +462,7 @@ fn number_cell<'a>(
         .cloned()
         .unwrap_or_else(|| match state.draft.row.parameters.get(name) {
             Some(ParamValue::Number(n)) => n.to_string(),
-            Some(other) => display_param(other),
+            Some(other) => ParamValue::display(other),
             None => String::new(),
         });
     let (input_address, input_name) = (address.clone(), name.to_string());
@@ -503,13 +510,6 @@ fn bool_cell<'a>(
         .size(TS.heading)
         .spacing(SP.s)
         .boxed()
-}
-
-/// Cheap text view of a `ParamValue` for fallback rendering when the
-/// per-row buffer is empty. Replaces the previous `ParamValue::display`
-/// method whose name collided with type inference.
-fn display_param(v: &ParamValue) -> String {
-    ParamValue::display(v)
 }
 
 /// Add control: a name input and one button per value kind. The buttons
@@ -778,10 +778,15 @@ mod tests {
 
     #[test]
     fn header_and_empty_texts() {
-        assert_eq!(class_label("", false), "no class");
-        assert_eq!(class_label("", true), "no class");
-        assert_eq!(class_label("resistor", true), "class: resistor");
-        assert_eq!(class_label("widget", false), "class: widget, no template");
+        let class = |name, has_template| {
+            class_label(&I18n::en_us(), name, has_template)
+                .to_string()
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(class("", false), "no class");
+        assert_eq!(class("", true), "no class");
+        assert_eq!(class("resistor", true), "class: resistor");
+        assert_eq!(class("widget", false), "class: widget, no template");
         let english = |id| I18n::en_us().message(id, &[]).to_string();
         assert_eq!(
             english(empty_text(false)),
@@ -791,6 +796,27 @@ mod tests {
             english(empty_text(true)),
             "No parameters yet. Add a custom parameter below."
         );
+    }
+
+    /// The scope column and the missing-value note follow the language.
+    #[test]
+    fn grid_labels_come_from_the_catalog() {
+        let en = I18n::en_us();
+        let english = |id| en.message(id, &[]).to_string();
+        assert_eq!(english(Scope::Required.label()), "Required");
+        assert_eq!(english(Scope::Optional.label()), "Optional");
+        assert_eq!(english(Scope::Custom.label()), "Custom");
+        assert_eq!(
+            english(ids::EDITORS_COMPONENT_PARAMETERS_MISSING_VALUE),
+            "Missing value"
+        );
+        let xa = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".to_owned()));
+        assert_ne!(
+            xa.message(Scope::Required.label(), &[]).to_string(),
+            "Required"
+        );
+        let class = class_label(&xa, "resistor", true).to_string();
+        assert!(class.starts_with('['), "{class}");
     }
 
     #[test]

@@ -115,9 +115,10 @@ impl Ids {
     }
 }
 
-/// The width and height [`render_document`] gives `document`, from the
-/// layout alone, with no SVG built. A register diagram's size comes from
-/// its drawn ink, so it is drawn.
+/// The width and height [`render_document`] gives `document`: a timing
+/// diagram's from the layout alone, with no SVG built. A register
+/// diagram's size comes from its drawn ink, so it is rendered whole, SVG
+/// included.
 pub(crate) fn rendered_size(document: &Document, theme: &Theme) -> (f64, f64) {
     if let Some(reg) = &document.reg {
         let drawn = crate::reg::render(reg, theme, Vec::new());

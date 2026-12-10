@@ -7,13 +7,14 @@
 //!   - 2px vertical row padding, 6px right padding
 //!   - 10.5px body font, 9px badge
 //!   - text-secondary default → text-primary on selected
-//!   - hover bg, selection bg, "(empty)" indicator
+//!   - hover bg, selection bg, the caller's empty-folder indicator
 
 use std::sync::OnceLock;
 
 use crate::{button, raw, text};
 use iced::widget::{Column, Row, Space, container, mouse_area, scrollable, svg};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 
 use crate::theme_ext;
@@ -361,7 +362,7 @@ const ICON_SZ: f32 = 12.0; // Chamfered SVG silhouettes at compact density
 /// with `TreeView::text_size` relative to it.
 const FONT_SZ: f32 = 10.5;
 const BADGE_SZ: f32 = 9.0; // muted counts — track FONT_SZ down a half-step
-const EMPTY_SZ: f32 = 11.0; // "(empty)" placeholder
+const EMPTY_SZ: f32 = 11.0; // the empty-folder row
 const PAD_V: u16 = 2; // 16-18px row height — 1-2 px breathing room above + below the icon
 /// Foreground for the selected row's label, chevron and open-dot. Kept
 /// literal: it must contrast with `tokens.selection` on every theme and
@@ -417,6 +418,7 @@ pub struct TreeView<'a> {
     tokens: &'a ThemeTokens,
     text_size: f32,
     style: Option<TreeStyle>,
+    empty_label: Option<Localized>,
 }
 
 impl<'a> TreeView<'a> {
@@ -427,7 +429,15 @@ impl<'a> TreeView<'a> {
             tokens,
             text_size: FONT_SZ,
             style: None,
+            empty_label: None,
         }
+    }
+
+    /// The muted row under an open folder with no children, in the
+    /// caller's language. Without it such a folder shows no row.
+    pub fn empty_label(mut self, label: Localized) -> Self {
+        self.empty_label = Some(label);
+        self
     }
 
     /// Opt in to the themed row look (fixed height, rounded selection, inset).
@@ -436,7 +446,7 @@ impl<'a> TreeView<'a> {
         self
     }
 
-    /// Row label size in px; badge, "(empty)", indent, icon and padding scale with it.
+    /// Row label size in px; badge, the empty-folder row, indent, icon and padding scale with it.
     pub fn text_size(mut self, size: f32) -> Self {
         self.text_size = size;
         self
@@ -455,16 +465,14 @@ impl<'a> TreeView<'a> {
         };
         let mut col: Column<Element<'static, TreeMsg>> =
             Column::new().spacing(0.0).width(Length::Fill);
+        let draw = Draw {
+            selected: self.selected,
+            tokens: self.tokens,
+            m: metrics,
+            empty: self.empty_label.as_ref(),
+        };
         for node in self.roots {
-            col = render_node(
-                col,
-                node,
-                0,
-                std::slice::from_ref(&node.key),
-                self.selected,
-                self.tokens,
-                metrics,
-            );
+            col = render_node(col, node, 0, std::slice::from_ref(&node.key), draw);
         }
         // Right-click on the scrollable body (below the last row or in any
         // gap between rows that row-level mouse_areas don't cover) triggers
@@ -485,15 +493,29 @@ impl<'a> TreeView<'a> {
 
 // ─── Row Rendering ────────────────────────────────────────────
 
+/// What every row of one view is drawn with.
+#[derive(Clone, Copy)]
+struct Draw<'a> {
+    selected: Option<&'a [String]>,
+    tokens: &'a ThemeTokens,
+    m: Metrics,
+    /// [`TreeView::empty_label`].
+    empty: Option<&'a Localized>,
+}
+
 fn render_node(
     mut col: Column<Element<'static, TreeMsg>>,
     node: &TreeNode,
     depth: usize,
     key: &[String],
-    selected: Option<&[String]>,
-    tokens: &ThemeTokens,
-    m: Metrics,
+    draw: Draw<'_>,
 ) -> Column<Element<'static, TreeMsg>> {
+    let Draw {
+        selected,
+        tokens,
+        m,
+        empty,
+    } = draw;
     let is_sel = selected.is_some_and(|s| s == key);
     let has_kids = !node.children.is_empty();
     let is_expandable = has_kids || node.is_folder;
@@ -726,16 +748,16 @@ fn render_node(
             for child in &node.children {
                 let mut child_key = key.to_vec();
                 child_key.push(child.key.clone());
-                col = render_node(col, child, depth + 1, &child_key, selected, tokens, m);
+                col = render_node(col, child, depth + 1, &child_key, draw);
             }
-        } else {
-            // "(empty)" indicator — matches React's italic muted placeholder
+        } else if let Some(label) = empty {
+            // The empty-folder indicator — matches React's italic muted placeholder
             let empty_pad = ((depth + 1) as f32) * m.indent + BASE_PAD_LEFT + m.chevron + ELEM_GAP;
             let muted = theme_ext::text_secondary(tokens);
             let empty_c = Color::from_rgba(muted.r, muted.g, muted.b, 0.3);
             col = col.push(
                 container(
-                    text(raw("(empty)"))
+                    text(label.clone())
                         .size(m.empty)
                         .color(empty_c)
                         .wrapping(iced::widget::text::Wrapping::None),
@@ -850,6 +872,20 @@ mod tests {
             crate::chevron::side(m.font),
             "tree rows use the shared chevron box"
         );
+    }
+
+    /// The empty-folder row reads the caller's catalog text; the widget
+    /// holds no English of its own.
+    #[test]
+    fn the_empty_folder_label_comes_from_the_caller() {
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let roots = tree();
+        assert!(TreeView::new(&roots, &tokens).empty_label.is_none());
+        let en = signex_i18n::I18n::en_us();
+        let label = signex_i18n::t!(en, signex_i18n::ids::PANELS_TREE_EMPTY);
+        let view = TreeView::new(&roots, &tokens).empty_label(label);
+        let shown = view.empty_label.map(|label| label.to_string());
+        assert_eq!(shown.as_deref(), Some("(empty)"));
     }
 
     fn key(parts: &[&str]) -> TreeKey {

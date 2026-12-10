@@ -51,6 +51,33 @@ fn equal_dimensions_cancel_to_a_plain_number() {
     assert_eq!(value("6mm * 2mm / 3mm").unwrap(), Quantity::length(4.0));
 }
 
+/// The remainder is a piece of the dividend, so it keeps the dividend's
+/// unit: never a plain number in the hidden base unit.
+#[test]
+fn a_remainder_keeps_the_dividends_unit() {
+    let mm = value("5mm % 2mm").unwrap();
+    assert_eq!(mm.unit, Unit::Mm);
+    assert!(close(mm.value, 1.0));
+
+    let deg = value("370deg % 360deg").unwrap();
+    assert_eq!(deg.unit, Unit::Deg);
+    assert!(close(deg.value, 10.0));
+
+    // A divisor in another unit of the family is read in the dividend's.
+    let mil = value("300mil % 5.08mm").unwrap();
+    assert_eq!(mil.unit, Unit::Mil);
+    assert!(close(mil.value, 100.0));
+
+    let ohms = value("1kΩ % 300Ω").unwrap();
+    assert_eq!(ohms.unit, Unit::Derived(Dimension::RESISTANCE));
+    assert!(close(ohms.value, 100.0));
+
+    assert!(matches!(
+        value("5mm % 2deg"),
+        Err(ExprError::UnitMismatch { .. })
+    ));
+}
+
 #[test]
 fn scaling_keeps_the_written_length_unit() {
     let q = value("2 * 100mil").unwrap();
