@@ -17,6 +17,7 @@ mod channel_views;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
+mod consent_tickets;
 pub(crate) mod cross_select;
 mod dirty;
 #[cfg(test)]
@@ -100,7 +101,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
-pub(crate) use consent::ConsentTickets;
+pub(crate) use consent_tickets::ConsentTickets;
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};

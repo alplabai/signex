@@ -2,21 +2,14 @@
 //! operations the agent channel calls. The core computes every hash itself
 //! from the request and the revisions of its footprint, which in SS-0b is
 //! its whole project (D10, `state/revisions.rs`), and holds the tickets
-//! where no adapter reaches them.
+//! where no adapter reaches them (`state/consent_tickets.rs`).
 
 use std::path::Path;
 
 use signex_commands::admission::{RuleId, Subject};
 
 use super::DocumentState;
-use crate::app::core::ports::admission::{
-    ConsentProof, ConsentRequest, Consents, FootprintRevision,
-};
-
-/// The open consent tickets of the app: only `DocumentState`'s ticket
-/// operations below reach the store inside.
-#[derive(Debug, Default)]
-pub(crate) struct ConsentTickets(Consents);
+use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, FootprintRevision};
 
 impl DocumentState {
     /// The footprint revisions of the project whose file is `project`, with
@@ -36,7 +29,7 @@ impl DocumentState {
         requester: &Subject,
     ) {
         let footprint = self.consent_footprint(project);
-        (self.consents.0).open_ticket(ticket, request, &footprint, requester);
+        (self.consents).open(ticket, request, &footprint, requester);
     }
 
     /// The `answer` call on `ticket` by `by` (D7): admitted by the subject
@@ -49,7 +42,7 @@ impl DocumentState {
         allow: bool,
     ) -> Result<(), RuleId> {
         self.admission.subject_step(by)?;
-        self.consents.0.record_answer(ticket, by, allow)
+        self.consents.record(ticket, by, allow)
     }
 
     /// `request` on `project` uses the recorded answer on `ticket`, once,
@@ -63,11 +56,11 @@ impl DocumentState {
         project: Option<&Path>,
     ) -> Result<ConsentProof, RuleId> {
         let footprint = self.consent_footprint(project);
-        self.consents.0.take(ticket, request, &footprint)
+        self.consents.take(ticket, request, &footprint)
     }
 
     /// The Ask on `ticket` ended without an answer.
     pub(crate) fn withdraw_consent(&mut self, ticket: u64) {
-        self.consents.0.close_ticket(ticket);
+        self.consents.close(ticket);
     }
 }
