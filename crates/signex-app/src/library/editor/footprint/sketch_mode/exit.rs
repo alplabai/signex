@@ -399,6 +399,7 @@ pub fn footprint_count(fp: &Footprint, kind: BakedKind) -> Option<usize> {
         BakedKind::Keepouts => fp.keepouts.len(),
         BakedKind::Cutouts => fp.cutouts.len(),
         BakedKind::VScores => fp.v_scores.len(),
+        BakedKind::BodyOutline => usize::from(fp.body_3d.outline.is_some()),
         BakedKind::BoardOutline
         | BakedKind::MountingHoles
         | BakedKind::BoardPours

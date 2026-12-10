@@ -274,7 +274,7 @@ fn bake_samples() -> Vec<BakeWarning> {
 }
 
 /// Every baked kind, for the "cleared" warning.
-const KINDS: [BakedKind; 16] = [
+const KINDS: [BakedKind; 17] = [
     BakedKind::Pads,
     BakedKind::SilkF,
     BakedKind::SilkB,
@@ -291,6 +291,7 @@ const KINDS: [BakedKind; 16] = [
     BakedKind::BoardPours,
     BakedKind::Mechanical,
     BakedKind::ComponentAnchors,
+    BakedKind::BodyOutline,
 ];
 
 /// One of every tool refusal.

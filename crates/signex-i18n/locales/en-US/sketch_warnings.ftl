@@ -157,6 +157,7 @@ sketch-warning-kind-board-outline = board outline
 sketch-warning-kind-mounting-holes = mounting holes
 sketch-warning-kind-mechanical = mechanical layer
 sketch-warning-kind-component-anchors = component anchors
+sketch-warning-kind-body-outline = 3D body outline
 
 ## A failed solve or edit: $error is the solver's own message.
 

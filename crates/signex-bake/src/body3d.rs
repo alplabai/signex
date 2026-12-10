@@ -42,20 +42,25 @@ use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
 use crate::warning::BakeWarning;
 
+/// Bake the first closed BodyTop profile into `body_3d`. `Ok(true)` when it
+/// set the outline. Otherwise the outline is left alone: the caller clears
+/// one the sketch set before ([`BakedKind::BodyOutline`]).
+///
+/// [`BakedKind::BodyOutline`]: signex_sketch::baked_kinds::BakedKind::BodyOutline
 pub fn bake_body3d(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_canonical: &HashMap<String, f64>,
     body_3d: &mut Body3D,
     warnings: &mut Vec<BakeWarning>,
-) -> Result<(), SketchError> {
+) -> Result<bool, SketchError> {
     let body_top_planes: Vec<&signex_sketch::plane::Plane> = sketch
         .planes
         .iter()
         .filter(|p| matches!(p.kind, PlaneKind::BodyTop { .. }))
         .collect();
     if body_top_planes.is_empty() {
-        return Ok(()); // no BodyTop plane → nothing to bake
+        return Ok(false); // no BodyTop plane → nothing to bake
     }
     if body_top_planes.len() > 1 {
         warnings.push(BakeWarning::BodyTopPlanes {
@@ -94,7 +99,7 @@ pub fn bake_body3d(
             Some(TraceError::Branching) => warnings.push(BakeWarning::BodyProfileBranches),
             Some(error) => warnings.push(BakeWarning::BodyTraceFailed { error }),
         }
-        return Ok(());
+        return Ok(false);
     };
     if extra > 0 {
         warnings.push(BakeWarning::BodyProfileExtra { count: extra });
@@ -131,7 +136,7 @@ pub fn bake_body3d(
             kept: body_3d.offset_z_mm,
         }),
     }
-    Ok(())
+    Ok(true)
 }
 
 /// The baking Lines and Arcs on `plane_id`, in sketch order.

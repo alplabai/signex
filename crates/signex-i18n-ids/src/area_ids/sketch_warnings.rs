@@ -115,6 +115,7 @@ define_ids! {
     SKETCH_WARNING_KIND_MOUNTING_HOLES = "sketch-warning-kind-mounting-holes";
     SKETCH_WARNING_KIND_MECHANICAL = "sketch-warning-kind-mechanical";
     SKETCH_WARNING_KIND_COMPONENT_ANCHORS = "sketch-warning-kind-component-anchors";
+    SKETCH_WARNING_KIND_BODY_OUTLINE = "sketch-warning-kind-body-outline";
     SKETCH_WARNING_EDIT_FAILED = "sketch-warning-edit-failed";
     SKETCH_WARNING_LOG = "sketch-warning-log";
     SKETCH_WARNING_LOG_REJECTED = "sketch-warning-log-rejected";
