@@ -146,3 +146,21 @@ pub(super) fn schema_refusal(body: &serde_json::Value) -> Option<LibraryError> {
         "the library server refused the {what} write as a schema mismatch; {UPGRADE_HINT}"
     )))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The primitive refusal code maps to the upgrade message for a
+    /// primitive write; an unknown code is no schema refusal.
+    #[test]
+    fn primitive_schema_too_old_maps_to_the_upgrade_message() {
+        let body = serde_json::json!({ "code": PRIMITIVE_SCHEMA_REFUSED_CODE });
+        let Some(LibraryError::InvalidData(text)) = schema_refusal(&body) else {
+            panic!("not a schema refusal");
+        };
+        assert!(text.contains("primitive write"), "{text}");
+        assert!(text.ends_with(UPGRADE_HINT), "{text}");
+        assert!(schema_refusal(&serde_json::json!({ "code": "other" })).is_none());
+    }
+}
