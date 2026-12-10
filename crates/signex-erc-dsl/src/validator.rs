@@ -158,6 +158,7 @@ fn validate_expr(rule_id: &str, target: TargetKind, expr: &ExprAst, out: &mut Ve
             if is_pin_kind_field(field) {
                 validate_pin_kind(rule_id, value, out);
             }
+            validate_boolean(rule_id, field, value, out);
         }
         ExprAst::FieldMatches { field, .. } => validate_field(rule_id, target, field, out),
     }
@@ -167,6 +168,37 @@ fn validate_expr(rule_id: &str, target: TargetKind, expr: &ExprAst, out: &mut Ve
 fn validate_pin_kind(rule_id: &str, kind: &LiteralAst, out: &mut Vec<DslError>) {
     if let Err(error) = resolve_pin_kind(rule_id, kind) {
         out.push(error);
+    }
+}
+
+/// The pin fields that hold `true` or `false`.
+const BOOLEAN_FIELDS: &[(&str, &str)] = &[("pin", "required"), ("pin", "connected")];
+
+/// A boolean field compared with anything but `true` / `false` (a typo, a
+/// quoted `"true"`) would compare as false on every pin.
+fn validate_boolean(
+    rule_id: &str,
+    field: &FieldExprAst,
+    value: &LiteralAst,
+    out: &mut Vec<DslError>,
+) {
+    let FieldExprAst::Access { object, field } = field else {
+        return;
+    };
+    let is_boolean = BOOLEAN_FIELDS
+        .iter()
+        .any(|(o, f)| *o == object.as_str() && *f == field.as_str());
+    let shown = match value {
+        LiteralAst::Bool(_) => return,
+        LiteralAst::Str(s) => format!("\"{s}\""),
+        LiteralAst::Ident(s) => s.clone(),
+    };
+    if is_boolean {
+        out.push(DslError::NotABoolean {
+            rule: rule_id.to_string(),
+            field: format!("{object}.{field}"),
+            value: shown,
+        });
     }
 }
 
@@ -335,6 +367,29 @@ mod tests {
             .iter()
             .any(|e| matches!(e, crate::DslError::Parse(s, en, _) if en > s));
         assert!(any_wide, "{errors:?}");
+    }
+
+    /// A boolean pin field compared with anything but `true` / `false` is
+    /// rejected, not evaluated as false.
+    #[test]
+    fn a_boolean_field_compared_with_a_non_boolean_is_rejected() {
+        for src in [
+            r#"rule r on pin when pin.connected == ture then error "x""#,
+            r#"rule r on pin when pin.required != "true" then error "x""#,
+            r#"rule r on pin when pin.connected == Input then error "x""#,
+        ] {
+            let errors = errors_of(src);
+            assert!(
+                errors.iter().any(|e| e.contains("true or false")),
+                "{src}: {errors:?}"
+            );
+        }
+        for src in [
+            r#"rule r on pin when pin.connected == false then error "x""#,
+            r#"rule r on pin when pin.required != true then error "x""#,
+        ] {
+            assert!(errors_of(src).is_empty(), "{src}: {:?}", errors_of(src));
+        }
     }
 
     /// The default and an explicit `scope sheet` are what the engine does.
