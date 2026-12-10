@@ -154,9 +154,7 @@ fn a_gui_boot_on_macos_adds_the_prompt_unit_and_on_windows_does_not() {
         app.document_state
             .autosave
             .set_dir(Some(recovery.path().to_path_buf()));
-        Signex::boot_from_on(app, boot, Vec::new(), platform)
-            .1
-            .units()
+        Signex::boot_from_on(&mut app, boot, Vec::new(), platform).units()
     };
     assert_eq!(units_on(Platform::MacOs), units_on(Platform::Windows) + 1);
 }

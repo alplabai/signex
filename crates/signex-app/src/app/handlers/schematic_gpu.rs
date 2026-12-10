@@ -12,10 +12,17 @@ use crate::gpu_check::Verdict;
 
 impl Signex {
     /// The app in a window of its own, with the tester switch on or off.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn with_schematic_gpu_switch(mut self, is_on: bool) -> Self {
-        self.ui_state.schematic_gpu.launch(is_on);
+        self.set_schematic_gpu_switch(is_on);
         self
+    }
+
+    /// [`Self::with_schematic_gpu_switch`] on the app in place, for the
+    /// window's boxed boot (#3797).
+    pub(crate) fn set_schematic_gpu_switch(&mut self, is_on: bool) {
+        self.ui_state.schematic_gpu.launch(is_on);
     }
 
     /// Whether schematic sheets draw on the graphics card now.

@@ -13,9 +13,47 @@ use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
 use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
 
+/// The app as iced holds it: in its box. iced keeps its state in frames on
+/// the main stack (its `Instance`, then its main future), and the app is
+/// about 75 KB, so a by-value app overflowed Windows' 1 MB main stack before
+/// the first window (#3797).
+#[doc(hidden)]
+pub struct WindowApp(Box<Signex>);
+
+impl WindowApp {
+    fn update(&mut self, message: Message) -> Task<Message> {
+        self.0.update(message)
+    }
+
+    fn view(&self, window: iced::window::Id) -> iced::Element<'_, Message> {
+        self.0.view(window)
+    }
+
+    fn title(&self, window: iced::window::Id) -> String {
+        self.0.title(window)
+    }
+
+    fn theme(&self, window: iced::window::Id) -> Option<iced::Theme> {
+        self.0.theme(window)
+    }
+
+    fn subscription(&self) -> iced::Subscription<Message> {
+        self.0.subscription()
+    }
+
+    fn scale_factor(&self, window: iced::window::Id) -> f32 {
+        self.0.scale_factor(window)
+    }
+
+    fn native_menu(&self) -> iced::menu::Menu<Message> {
+        self.0.native_menu()
+    }
+}
+
 /// The window's boot, which iced runs once on the main thread: the app with
 /// the command-line documents (or the pan/zoom bench's board) opening, and
-/// `branding` and `extensions` installed. Public for the stack test (#3797).
+/// `branding` and `extensions` installed. The app stays in the box it is
+/// built in (#3797). Public for the stack test.
 #[doc(hidden)]
 pub fn boot_window(
     bench: Option<&pan_zoom_bench::BenchConfig>,
@@ -23,18 +61,17 @@ pub fn boot_window(
     branding: Branding,
     extensions: ExtensionHost,
     schematic_gpu_switch: bool,
-) -> (Signex, Task<Message>) {
-    let (app, task) = match bench {
+) -> (WindowApp, Task<Message>) {
+    let (mut app, task) = match bench {
         Some(config) => Signex::boot_pan_zoom_bench(config.clone()),
-        None => Signex::boot(startup_paths),
+        None => Signex::boot_boxed(startup_paths),
     };
-    let app = app
-        .with_branding(branding)
-        .with_extensions(extensions)
-        .with_schematic_gpu_switch(schematic_gpu_switch);
+    app.set_branding(branding);
+    app.install_extensions(extensions);
+    app.set_schematic_gpu_switch(schematic_gpu_switch);
     // Logs and written files name this launch's product too.
     signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
-    (app, task)
+    (WindowApp(app), task)
 }
 
 /// Run the application with `extensions` installed. The Community binary
@@ -131,8 +168,8 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
                 schematic_gpu_switch,
             )
         },
-        Signex::update,
-        Signex::view,
+        WindowApp::update,
+        WindowApp::view,
     )
     // macOS: the app installs its own menu bar (`.menu` below), so winit's
     // default one is off, and Command+Q / Dock Quit / logout reach
@@ -143,11 +180,11 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
         exit_on_quit_request: false,
         ..iced::Settings::default()
     })
-    .menu(Signex::native_menu)
-    .title(Signex::title)
-    .theme(Signex::theme)
-    .subscription(Signex::subscription)
-    .scale_factor(Signex::scale_factor)
+    .menu(WindowApp::native_menu)
+    .title(WindowApp::title)
+    .theme(WindowApp::theme)
+    .subscription(WindowApp::subscription)
+    .scale_factor(WindowApp::scale_factor)
     // 4x multisampling for canvas meshes (vector outlines of oversize text,
     // polygon fills). Only iced's mesh pass is multisampled, and it resolves
     // into the single-sample frame, so signex-gfx's own pipelines are unaffected.

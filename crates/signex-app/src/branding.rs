@@ -60,12 +60,18 @@ impl Signex {
     /// name, and later language switches keep it.
     #[must_use]
     pub fn with_branding(mut self, branding: Branding) -> Self {
+        self.set_branding(branding);
+        self
+    }
+
+    /// [`Self::with_branding`] on the app in place, for the window's boxed
+    /// boot (#3797).
+    pub fn set_branding(&mut self, branding: Branding) {
         let changed = *self.ui_state.branding != branding;
         self.ui_state.branding = Box::new(branding);
         if changed {
             self.relocalize_for_extensions();
         }
-        self
     }
 
     /// The names this launch carries.
