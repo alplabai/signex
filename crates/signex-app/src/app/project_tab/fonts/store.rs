@@ -21,10 +21,8 @@ use signex_types::project::{
     project_font_extension,
 };
 
-use super::ProjectFontsMsg;
 use crate::app::Message;
 use crate::app::handlers::canvas::escapes_through_symlink;
-use crate::app::state::ProjectId;
 use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
 use crate::ignore::IgnoreResult;
 
@@ -136,22 +134,18 @@ pub(super) fn store_font_files(
 /// Remove `path` (relative to `project_dir`), a font file an add copied that
 /// the project did not list, on a worker. Only a file of the project's font
 /// folder is removed, never one reached through a link out of the project;
-/// a failure is said in Messages. `CopyRemoved` tells the project when it is
-/// done, so a branch switch does not start meanwhile.
+/// a failure is said in Messages.
 pub(super) fn remove_unlisted_copy(
-    project_id: ProjectId,
     project_dir: PathBuf,
     path: String,
     i18n: Arc<I18n>,
 ) -> Task<Message> {
-    Task::perform(
-        async move {
-            tokio::task::spawn_blocking(move || remove_copy_now(&project_dir, &path, &i18n))
-                .await
-                .ignore("the removal says its own failure");
-        },
-        move |()| super::message(project_id, ProjectFontsMsg::CopyRemoved),
-    )
+    Task::future(async move {
+        tokio::task::spawn_blocking(move || remove_copy_now(&project_dir, &path, &i18n))
+            .await
+            .ignore("the removal says its own failure");
+    })
+    .discard()
 }
 
 fn remove_copy_now(project_dir: &Path, path: &str, i18n: &I18n) {

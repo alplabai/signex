@@ -35,7 +35,7 @@ use signex_types::project::{
     ProjectFontFamily, is_project_font_asset_path,
 };
 
-use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
+use crate::app::state::untrusted_file::read_regular_file;
 use crate::fonts::catalog::FontCatalog;
 use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
@@ -296,29 +296,21 @@ pub(super) fn read_font_files(
                 read.warnings.push(RefusedFont { path, why });
                 continue;
             }
-            let bytes = match read_regular_file(&target, MAX_PROJECT_FONT_BYTES) {
-                Ok(bytes) => bytes,
-                // Over the cap: refused for good, not missing.
-                Err(UntrustedRead::TooLarge { .. }) => {
-                    let why = Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
-                        .arg("file", path.clone())
-                        .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024));
-                    read.refused.push(path.clone());
-                    read.warnings.push(RefusedFont { path, why });
-                    continue;
-                }
-                // The file is there but cannot be read: say why, once per read.
-                Err(UntrustedRead::Io(error)) if error.kind() != std::io::ErrorKind::NotFound => {
-                    let why = Translatable::new(ids::PROJECT_FONTS_IO)
-                        .arg("file", path.clone())
-                        .arg("why", error.to_string());
-                    read.warnings.push(RefusedFont { path, why });
-                    continue;
-                }
-                Err(_) => {
-                    read.missing.push(path);
-                    continue;
-                }
+            // Over the cap: refused for good, not missing.
+            if size > MAX_PROJECT_FONT_BYTES {
+                let why = Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
+                    .arg("file", path.clone())
+                    .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024));
+                read.refused.push(path.clone());
+                read.warnings.push(RefusedFont { path, why });
+                continue;
+            }
+            let Ok(bytes) = read_regular_file(&target, MAX_PROJECT_FONT_BYTES) else {
+                // Listed, a regular file a moment ago, and not readable now:
+                // say so, once per read, instead of calling it missing.
+                let why = Translatable::new(ids::PROJECT_FONTS_UNREAD).arg("file", path.clone());
+                read.warnings.push(RefusedFont { path, why });
+                continue;
             };
             // What was read is spent, accepted or not.
             count += 1;

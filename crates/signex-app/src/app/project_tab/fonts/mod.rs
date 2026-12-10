@@ -255,15 +255,7 @@ impl Signex {
                     }),
                     None => Task::none(),
                 };
-                let removal = match &*stored {
-                    Ok(font) if font.copied => store::remove_unlisted_copy(
-                        project_id,
-                        font.dir.clone(),
-                        font.path.clone(),
-                        Arc::clone(&self.ui_state.i18n),
-                    ),
-                    _ => Task::none(),
-                };
+                let removal = self.discard_unlisted_copy(project_id, &stored);
                 Task::batch([answered, removal])
             }
             _ => {
@@ -405,33 +397,52 @@ impl Signex {
     /// ours and nothing names it, so it is removed on a worker. A file that
     /// was already there, or that the list names or cannot be read for, is
     /// left alone.
+    ///
+    /// The removal counts as a running write for its open project until it
+    /// ends (`CopyRemoved`), so a branch switch does not start meanwhile.
     fn discard_unlisted_copy(
         &mut self,
+        project_id: ProjectId,
+        stored: &Result<StoredFont, Translatable>,
+    ) -> Task<Message> {
+        let removal = self.unlisted_copy_removal(project_id, stored);
+        if self.document_state.project_by_id(project_id).is_none() {
+            return removal;
+        }
+        self.fonts_tab(project_id).removals += 1;
+        removal.chain(Task::done(message(
+            project_id,
+            ProjectFontsMsg::CopyRemoved,
+        )))
+    }
+
+    /// The worker that removes the copy, or nothing to do. A project that
+    /// closed lists nothing, so its copy is removed from the folder it was
+    /// stored in.
+    fn unlisted_copy_removal(
+        &self,
         project_id: ProjectId,
         stored: &Result<StoredFont, Translatable>,
     ) -> Task<Message> {
         let Ok(font) = stored else {
             return Task::none();
         };
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return Task::none();
+        let dir = match self.document_state.project_by_id(project_id) {
+            Some(project) => {
+                // A list that cannot be read may name it: left alone.
+                let listed = match listed_font_paths(&project.data) {
+                    Ok(paths) => paths.contains(&font.path),
+                    Err(_) => true,
+                };
+                if !font.copied || listed {
+                    return Task::none();
+                }
+                project.dir().to_path_buf()
+            }
+            None if font.copied => font.dir.clone(),
+            None => return Task::none(),
         };
-        // A list that cannot be read may name it: left alone.
-        let listed = match listed_font_paths(&project.data) {
-            Ok(paths) => paths.contains(&font.path),
-            Err(_) => true,
-        };
-        if !font.copied || listed {
-            return Task::none();
-        }
-        let dir = project.dir().to_path_buf();
-        self.fonts_tab(project_id).removals += 1;
-        store::remove_unlisted_copy(
-            project_id,
-            dir,
-            font.path.clone(),
-            Arc::clone(&self.ui_state.i18n),
-        )
+        store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&self.ui_state.i18n))
     }
 
     /// List a copied file under its families as one General step and say so
