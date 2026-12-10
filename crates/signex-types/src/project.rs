@@ -1062,6 +1062,20 @@ pub fn parse_project_bytes(
 /// mid-write must never truncate it to a partial file — that would
 /// silently drop the project's contents on the next open.
 pub fn write_project(path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
+    write_project_with(path, data, crate::atomic_io::atomic_write)
+}
+
+/// [`write_project`] for a `.snxprj` that already exists: a link to it is
+/// written through and kept, and a missing folder is refused, not re-made.
+fn write_existing_project(path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
+    write_project_with(path, data, crate::atomic_io::atomic_write_existing_dir)
+}
+
+fn write_project_with(
+    path: &Path,
+    data: &ProjectData,
+    write: fn(&Path, &[u8]) -> std::io::Result<()>,
+) -> Result<(), ProjectError> {
     data.refuse_save()
         .map_err(|source| ProjectError::ReadOnly {
             path: path.display().to_string(),
@@ -1071,7 +1085,7 @@ pub fn write_project(path: &Path, data: &ProjectData) -> Result<(), ProjectError
         path: path.display().to_string(),
         source: std::io::Error::other(err.to_string()),
     })?;
-    crate::atomic_io::atomic_write(path, &json).map_err(|source| ProjectError::Io {
+    write(path, &json).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,
     })
@@ -1198,6 +1212,6 @@ pub fn retarget_library_entry(
             LibraryRetarget::NotListed
         });
     }
-    write_project(project_file, &data)?;
+    write_existing_project(project_file, &data)?;
     Ok(LibraryRetarget::Patched)
 }

@@ -186,3 +186,33 @@ fn a_project_without_an_id_key_re_saves_without_one() {
     let after = saved_json(&path);
     assert!(!after.as_object().unwrap().contains_key("document_id"));
 }
+
+#[cfg(unix)]
+#[test]
+fn retarget_through_a_symlinked_project_file_keeps_the_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let real_dir = dir.path().join("real");
+    let link_dir = dir.path().join("linked");
+    std::fs::create_dir_all(&real_dir).unwrap();
+    std::fs::create_dir_all(&link_dir).unwrap();
+    let real = retarget_fixture(
+        &real_dir,
+        json!([{"path": "L.snxlib", "kind": "project_local", "library_id": null}]),
+    );
+    let link = link_dir.join("Proj.snxprj");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let old = parse_project(&link).unwrap();
+    let old_lib = old.resolve_library_path(&old.libraries[0]);
+
+    let out = retarget_library_entry(&link, &old_lib, "M.snxlib".as_ref()).unwrap();
+
+    assert_eq!(out, LibraryRetarget::Patched);
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the link was replaced by a regular file"
+    );
+    assert_eq!(saved_json(&real)["libraries"][0]["path"], json!("M.snxlib"));
+}
