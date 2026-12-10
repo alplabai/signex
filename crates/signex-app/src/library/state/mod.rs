@@ -258,7 +258,11 @@ impl LibraryBrowserState {
             edit_modal: None,
             cell_edit: HashMap::new(),
             delete_confirm: None,
-            sort_by: None,
+            // Opens sorted by Internal PN, ascending (mockup row 118, #2262).
+            sort_by: Some(BrowserSort {
+                key: "internal_pn".to_string(),
+                descending: false,
+            }),
             adding_table: None,
             delete_error: None,
             renaming_table: None,
@@ -1089,6 +1093,8 @@ pub struct LibraryCreateOptionsState {
 
 mod broken_bindings;
 mod browser_preview;
+#[cfg(test)]
+mod browser_sort_tests;
 mod closing;
 mod id_precedence;
 mod methods;

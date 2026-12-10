@@ -86,6 +86,10 @@ pub(crate) struct SurfaceReadout {
     /// A project is open and this window shows no document (mockup row 2):
     /// the bar keeps the cursor columns, empty, and Panels.
     pub no_document: bool,
+    /// A Library Browser or component editor tab's state summary (#2262):
+    /// the bar shows it in place of the cursor, grid, tool and zoom, which
+    /// such a tab has none of.
+    pub library: Option<Localized>,
     /// Skipped libraries still missing (mockup row 138); above zero the bar
     /// shows the Library Missing chip.
     pub missing_libraries: usize,
