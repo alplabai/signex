@@ -54,14 +54,13 @@ pub(super) fn round_rect_centre_positions(bbox: Bbox, r: f64) -> [(f64, f64); 4]
     ]
 }
 
+/// Oval edge anchors (four) and arc centres (two).
+pub(super) type OvalPositions = ([(f64, f64); 4], [(f64, f64); 2]);
+
 /// The four oval edge anchors and two arc centres. `wide` lays the
 /// stadium out along x, otherwise along y; `inset` is half the
 /// difference between the long and the short axis.
-pub(super) fn oval_positions(
-    bbox: Bbox,
-    wide: bool,
-    inset: f64,
-) -> ([(f64, f64); 4], [(f64, f64); 2]) {
+pub(super) fn oval_positions(bbox: Bbox, wide: bool, inset: f64) -> OvalPositions {
     let (xmin, ymin, xmax, ymax) = bbox;
     let (xmid, ymid) = ((xmin + xmax) / 2.0, (ymin + ymax) / 2.0);
     if wide {
