@@ -335,7 +335,10 @@ fn the_directive_classes_and_rules_reach_update_pcb() {
 
     let rows = signex_drc_dsl::schematic_rules::rule_rows(&snapshot.schematic_rules, "");
     let project = app.document_state.projects[0].id;
-    app.apply_update_pcb_rules(project, &rows)
+    let prepared = app
+        .prepare_update_pcb_rules(project, &rows)
+        .expect("Execute stores the rules");
+    app.commit_update_pcb_rules(project, prepared)
         .expect("Execute stores the rules");
     let drc = &(app.document_state.projects[0].data.rules.as_ref())
         .expect("the project has rules now")
