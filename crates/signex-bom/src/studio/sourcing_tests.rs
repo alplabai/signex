@@ -320,3 +320,22 @@ fn picks_in_another_currency_are_flagged_not_added_into_the_total() {
     assert!(model.lines[1].issues.contains(&StudioIssue::NoPrice));
     assert_eq!(model.stats.total, Some(10.0));
 }
+
+/// #3758: the currency the sourcing chose is the model's, so every view of
+/// the total names it.
+#[test]
+fn the_model_takes_the_currency_the_sourcing_chose() {
+    let table = BomTable {
+        rows: vec![row(&["R1"], "lib/x1", "X-1", &["lib/eur"])],
+        ..Default::default()
+    };
+    let mut book = PriceBook::default();
+    book.by_row
+        .insert("lib/eur".into(), vec![quote("LCSC", 1000, &[(1, 0.10)])]);
+    let mut model = StudioModel::build(Some(&table), &book, &settings());
+    assert_eq!(model.currency, None, "no line of its own is priced");
+    let sourcing = Sourcing::build(&table, &model, &book, &RowFactsBook::new(), &[], None);
+    model.apply_sourcing(&sourcing);
+    assert_eq!(model.currency.as_deref(), Some("EUR"));
+    assert_eq!(model.stats.total, Some(10.0));
+}
