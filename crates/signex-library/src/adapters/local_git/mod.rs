@@ -687,7 +687,7 @@ mod tests {
             },
         )
         .unwrap();
-        let folder = adapter.primitive_dir(PrimitiveKind::Footprint);
+        let folder = adapter.root_dir.join(FOOTPRINTS_DIR);
         std::fs::create_dir_all(&folder).unwrap();
         let bad = folder.join(format!("{}.snxfpt", Uuid::now_v7()));
         std::fs::write(&bad, b"x").unwrap();
