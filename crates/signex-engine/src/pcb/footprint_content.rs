@@ -106,12 +106,15 @@ fn carried_component(
 }
 
 /// Put `footprint` back over the board footprint with its uuid, whole; the
-/// inverse of [`BoardCommand::ReplaceFootprint`].
+/// inverse of [`BoardCommand::ReplaceFootprint`]. Refused, as a replace is,
+/// for a pad uuid used elsewhere on the board (#3779).
 pub(super) fn restore(
     board: &mut PcbBoard,
     footprint: Footprint,
 ) -> Result<Applied, BoardCommandError> {
     let id = footprint.uuid;
+    find(board, id)?;
+    items::check_pad_uuids(board, footprint.pads.iter(), Some(id), &[])?;
     let slot = find(board, id)?;
     let previous = std::mem::replace(slot, footprint);
     Ok(Applied {
