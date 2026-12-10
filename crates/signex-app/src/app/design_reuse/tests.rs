@@ -426,6 +426,38 @@ fn a_snippet_save_on_a_project_not_in_view_finds_the_file_in_any_extension_case(
     assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
 }
 
+/// #3756: `place_snippet document=..` on a sheet of a project not in view
+/// places that project's `ldo.SNXSCH` on that sheet: the listing reads the
+/// folder the command names, not only the ones in view.
+#[test]
+fn a_snippet_place_on_a_project_not_in_view_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let other = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let sheet_b = other_project_not_in_view(&mut app, dir.path(), other.path());
+    let document = format!("document={}", sheet_b.display());
+    let ids = format!("ids={OTHER_PART},{OTHER_WIRE}");
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids],
+    ));
+    let folder = other.path().join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), document, "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    let on_b = app.document_state.engines.get(&sheet_b).expect("sheet b");
+    assert_eq!(on_b.document().symbols.len(), 2);
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
+}
+
 #[test]
 fn snippet_commands_refuse_what_they_cannot_name() {
     let dir = tempfile::tempdir().expect("tempdir");

@@ -136,7 +136,7 @@ impl Signex {
     /// Save as Snippet run again on the reuse listing it waited for (#3756):
     /// as the person, as `translator::run` runs it, so the name finds its
     /// file in any extension case; a refusal is said in Messages.
-    pub(crate) fn save_selection_on_listing(
+    pub(super) fn save_selection_on_listing(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
