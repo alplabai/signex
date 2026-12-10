@@ -152,30 +152,14 @@ impl Signex {
         {
             return Vec::new();
         }
-        let built;
-        let sections = match &ui.shortcut_sections {
-            Some(cached) => cached.as_slice(),
-            None => {
-                built = crate::keyboard_shortcuts_modal::build_sections_with(
-                    &ui.i18n,
-                    &ui.keymap_profiles,
-                    &ui.extension_commands,
-                );
-                built.as_slice()
-            }
-        };
-        let facts = crate::keyboard_shortcuts_modal::SheetFacts::read(
-            &ui.keymap_profiles,
-            &ui.active_keymap,
-            &ui.i18n,
-        );
+        let (sections, facts) = self.shortcut_sheet_inputs();
         let tokens = &self.document_view.panel_ctx.tokens;
         Self::dismiss_and_centre_dialog(
             Message::Overlay(OverlayMsg::CloseKeyboardShortcuts),
             crate::keyboard_shortcuts_modal::view(
                 &ui.i18n,
                 tokens,
-                sections,
+                &sections,
                 &ui.shortcut_sheet,
                 &facts,
             ),
@@ -186,30 +170,39 @@ impl Signex {
     /// The shortcuts sheet as the content of its own OS window.
     pub(in crate::app::view) fn view_keyboard_shortcuts_window(&self) -> Element<'_, Message> {
         let ui = &self.ui_state;
-        let built;
+        let (sections, facts) = self.shortcut_sheet_inputs();
+        crate::keyboard_shortcuts_modal::window_view(
+            &ui.i18n,
+            &self.document_view.panel_ctx.tokens,
+            &sections,
+            &ui.shortcut_sheet,
+            &facts,
+        )
+    }
+
+    /// What the shortcuts sheet draws: the cached sections (built on the spot
+    /// when the cache is empty) and the sheet's header facts.
+    fn shortcut_sheet_inputs(
+        &self,
+    ) -> (
+        std::borrow::Cow<'_, [crate::keyboard_shortcuts_modal::ShortcutSection]>,
+        crate::keyboard_shortcuts_modal::SheetFacts,
+    ) {
+        let ui = &self.ui_state;
         let sections = match &ui.shortcut_sections {
-            Some(cached) => cached.as_slice(),
-            None => {
-                built = crate::keyboard_shortcuts_modal::build_sections_with(
-                    &ui.i18n,
-                    &ui.keymap_profiles,
-                    &ui.extension_commands,
-                );
-                built.as_slice()
-            }
+            Some(cached) => std::borrow::Cow::Borrowed(cached.as_slice()),
+            None => std::borrow::Cow::Owned(crate::keyboard_shortcuts_modal::build_sections_with(
+                &ui.i18n,
+                &ui.keymap_profiles,
+                &ui.extension_commands,
+            )),
         };
         let facts = crate::keyboard_shortcuts_modal::SheetFacts::read(
             &ui.keymap_profiles,
             &ui.active_keymap,
             &ui.i18n,
         );
-        crate::keyboard_shortcuts_modal::window_view(
-            &ui.i18n,
-            &self.document_view.panel_ctx.tokens,
-            sections,
-            &ui.shortcut_sheet,
-            &facts,
-        )
+        (sections, facts)
     }
 
     /// Help ▸ About Signex dialog.
