@@ -19,10 +19,10 @@
 
 use std::collections::HashMap;
 
-use signex_net::{ConnectedPoints, pt_key};
+use signex_net::pt_key;
 use signex_types::schematic::{SelectedKind, net_label_name};
 
-use crate::context::{ErcContext, ErcPin, ErcSymbol};
+use crate::context::{ErcContext, ErcPin, ErcSymbol, connection_gate};
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
@@ -50,11 +50,7 @@ fn port_pair(a: &ErcSymbol, b: &ErcSymbol) -> bool {
 
 pub(crate) fn pins_touch_not_connected(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     // The shared gate: the same anchors `build_netlist` treats as a connection.
-    let mut anchors = ConnectedPoints::new();
-    anchors.add_anchors(ctx.wires.iter().flat_map(|w| [w.start, w.end]));
-    anchors.add_anchors(ctx.junctions.iter().map(|j| j.position));
-    anchors.add_anchors(ctx.labels.iter().map(|l| l.position));
-    anchors.add_anchors(ctx.no_connects.iter().map(|nc| nc.position));
+    let anchors = connection_gate(&ctx.wires, &ctx.junctions, &ctx.labels, &ctx.no_connects);
 
     let mut by_point: HashMap<(i64, i64), Vec<(&ErcSymbol, &ErcPin)>> = HashMap::new();
     for symbol in &ctx.symbols {

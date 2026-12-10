@@ -17,7 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_net::{best_net_name_of, is_power_flag, pt_key};
+use signex_net::{best_net_name_of, pt_key};
 use signex_types::schematic::{LabelType, Point, SelectedKind, net_label_name};
 
 use crate::context::ErcContext;
@@ -39,11 +39,7 @@ struct NameSource<'a> {
 pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let (mut conn, _) =
         crate::context::merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
-    let port_symbols = || {
-        ctx.symbols.iter().filter(|s| {
-            s.is_power && net_label_name(&s.value).is_some() && !is_power_flag(&s.lib_id)
-        })
-    };
+    let port_symbols = || ctx.symbols.iter().filter(|s| s.names_net());
 
     let mut by_root: HashMap<(i64, i64), Vec<NameSource>> = HashMap::new();
     for l in ctx
