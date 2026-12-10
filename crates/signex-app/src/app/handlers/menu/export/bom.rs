@@ -90,7 +90,7 @@ impl Signex {
         if self.refused_for_channel_naming(&issues) {
             return Task::none();
         }
-        let (table, validation_report) = self.bom_table_of(ctx, &opts, None);
+        let (table, validation_report) = self.bom_table_of(ctx, &opts, None, Some(&source));
         // Default sort: ascending by the Designator column when it exists
         // in the column set, so lines open in designator order.
         let default_sort = opts
@@ -234,9 +234,12 @@ impl Signex {
             return;
         };
         preview.options.rule_options.set_enabled(rule, enabled);
+        let source = preview.source.clone();
         let mut opts = preview.options.clone();
-        opts.board_left_out = self.active_board_left_out_of_bom();
-        let Some(ctx) = super::build_bom_export_context(&self.document_state) else {
+        opts.board_left_out = self.board_left_out_of_bom(&source);
+        let Some((ctx, _)) =
+            super::build_bom_export_scope_for_source(&self.document_state, &source)
+        else {
             return;
         };
         if let Some(preview) = self.document_view.bom_preview.as_mut() {
@@ -492,33 +495,36 @@ impl Signex {
         self.close_detached_modal(crate::app::state::ModalId::BomPreview)
     }
 
-    /// Build (or rebuild) the BomTable from the current document
-    /// state and the supplied options. Returns `None` when there's
-    /// no active schematic to roll up.
-    fn rebuild_bom_table(
+    /// Build (or rebuild) the BomTable of the sheets `source` belongs to from
+    /// the supplied options. Returns `None` when `source` has no sheet to
+    /// roll up.
+    pub(super) fn rebuild_bom_table(
         &self,
+        source: &std::path::Path,
         opts: &BomOptions,
     ) -> Option<(signex_output::BomTable, signex_output::BomValidationReport)> {
-        let ctx = super::build_bom_export_context(&self.document_state)?;
-        Some(self.bom_table_of(ctx, opts, None))
+        let (ctx, _issues) =
+            super::build_bom_export_scope_for_source(&self.document_state, source)?;
+        Some(self.bom_table_of(ctx, opts, None, Some(source)))
     }
 
-    /// The rolled-up table and its validation of an assembled scope.
+    /// The rolled-up table and its validation of an assembled scope; the
+    /// alternates and the board's left-out parts are those of `source`'s project.
     pub(crate) fn bom_table_of(
         &self,
         mut ctx: signex_output::ExportContext,
         opts: &BomOptions,
         scope: Option<&std::collections::HashSet<uuid::Uuid>>,
+        source: Option<&std::path::Path>,
     ) -> (signex_output::BomTable, signex_output::BomValidationReport) {
         signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope));
         let opts = BomOptions {
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope),
             lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, scope),
-            board_left_out: self.active_board_left_out_of_bom(),
-            alternates: self
-                .document_state
-                .active_path
-                .as_deref()
+            board_left_out: source
+                .map(|source| self.board_left_out_of_bom(source))
+                .unwrap_or_default(),
+            alternates: source
                 .map(|source| self.bom_alternates_of(source))
                 .unwrap_or_default(),
             ..opts.clone()
@@ -527,15 +533,15 @@ impl Signex {
     }
 
     fn rerollup_bom_preview(&mut self) {
-        let Some(opts) = self
+        let Some((source, opts)) = self
             .document_view
             .bom_preview
             .as_ref()
-            .map(|p| p.options.clone())
+            .map(|p| (p.source.clone(), p.options.clone()))
         else {
             return;
         };
-        if let Some((table, report)) = self.rebuild_bom_table(&opts)
+        if let Some((table, report)) = self.rebuild_bom_table(&source, &opts)
             && let Some(preview) = self.document_view.bom_preview.as_mut()
         {
             preview.table = table;
@@ -660,14 +666,6 @@ impl Signex {
         self.document_state
             .document_project(source)
             .map(|project| project.data.bom_alternates.clone())
-            .unwrap_or_default()
-    }
-
-    fn active_board_left_out_of_bom(&self) -> Vec<signex_types::pcb::SymbolLink> {
-        self.document_state
-            .active_path
-            .as_deref()
-            .map(|source| self.board_left_out_of_bom(source))
             .unwrap_or_default()
     }
 
