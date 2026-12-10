@@ -489,9 +489,20 @@ pub struct FloodElements {
 /// previous inline union-find did, and it paints *every* wire on the net,
 /// including a physically disjoint one joined only by a same-name label
 /// (issue #404 — a physical-only flood contradicted the netlist it claims to
-/// colour).
+/// colour). The sheet is read with its Compile Masks applied, as
+/// [`build_netlist`] reads it; a wire a mask takes out paints only itself.
 pub fn flood_net_elements(sheet: &SchematicSheet, target_wire: Uuid) -> Option<FloodElements> {
-    let target = sheet.wires.iter().find(|w| w.uuid == target_wire)?;
+    if !sheet.wires.iter().any(|w| w.uuid == target_wire) {
+        return None;
+    }
+    let compiled = crate::directives::compile_masked(sheet);
+    let sheet: &SchematicSheet = &compiled;
+    let Some(target) = sheet.wires.iter().find(|w| w.uuid == target_wire) else {
+        return Some(FloodElements {
+            wires: vec![target_wire],
+            junctions: Vec::new(),
+        });
+    };
     let mut conn = merged_connectivity(sheet);
     let root = conn.root_of(&target.start);
     let wires = sheet
