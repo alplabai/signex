@@ -14,6 +14,15 @@ VERSION="${2:?missing version}"
 ARCH="${3:?missing arch}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# The libc6 floor is the glibc ceiling the binary was checked against
+# (scripts/glibc-ceiling.txt, #3718): it needs no newer glibc, so no older
+# one may install it.
+GLIBC_FLOOR="$({ grep -v '^#' "$SCRIPT_DIR/../../scripts/glibc-ceiling.txt" || true; } | { grep -v '^[[:space:]]*$' || true; })"
+if [[ ! "$GLIBC_FLOOR" =~ ^[0-9]+\.[0-9]+$ ]]; then
+  echo "scripts/glibc-ceiling.txt must hold one version line, as 2.35" >&2
+  exit 1
+fi
+
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -149,7 +158,7 @@ Version: $DEB_VERSION
 Section: electronics
 Priority: optional
 Architecture: $ARCH
-Depends: libc6 (>= 2.35), libgcc-s1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libvulkan1
+Depends: libc6 (>= $GLIBC_FLOOR), libgcc-s1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libx11-6, libxcursor1, libxrandr2, libxi6, libxinerama1, libvulkan1
 Installed-Size: $INSTALLED_SIZE
 Maintainer: alpCaner <alpcaner92@gmail.com>
 Homepage: https://github.com/alplabai/signex

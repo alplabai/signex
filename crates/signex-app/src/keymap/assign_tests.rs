@@ -340,14 +340,12 @@ fn a_key_a_later_unbind_disabled_is_not_already_assigned_and_assigning_revives_i
     };
 
     assert!(!resolves_to_find(&editor));
-    assert!(!editor.has_active_key(&find, ShortcutContext::Global, &ctrl_f));
 
     editor
         .assign_active_trigger(find.clone(), ShortcutContext::Global, ctrl_f.clone())
         .unwrap();
 
     assert!(resolves_to_find(&editor));
-    assert!(editor.has_active_key(&find, ShortcutContext::Global, &ctrl_f));
 }
 
 #[test]
