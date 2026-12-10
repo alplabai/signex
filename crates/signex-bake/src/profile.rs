@@ -129,6 +129,11 @@ pub fn trace_closed_profile_entities(
     let adj = build_adjacency(&edges);
 
     let (start_a, start_b) = edge_endpoints(start_entity).ok_or(TraceError::NotAnEdge)?;
+    // The walk closes on `start_a` without choosing an edge there, so a
+    // fork at it is checked here; otherwise the result depends on the seed.
+    if adj.get(&start_a).is_some_and(|incident| incident.len() > 2) {
+        return Err(TraceError::Branching);
+    }
 
     let mut walk = vec![ProfileEdge {
         id: start,
@@ -693,6 +698,45 @@ mod tests {
             trace_closed_profile(&data, &solved, l1),
             Err(TraceError::Branching)
         );
+    }
+
+    #[test]
+    fn a_stray_edge_at_the_seed_corner_branches_whichever_edge_seeds() {
+        let (mut sketch, l1) = rectangle_sketch();
+        let plane = sketch.planes[0].id;
+        let line_ids: Vec<SketchEntityId> = sketch
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .map(|e| e.id)
+            .collect();
+        // p1 is the start of l1: the corner the walk closes on.
+        let p1 = match sketch.entities.iter().find(|e| e.id == l1).unwrap().kind {
+            EntityKind::Line { start, .. } => start,
+            _ => unreachable!(),
+        };
+        let tail = SketchEntityId::new();
+        sketch.entities.push(Entity::new(
+            tail,
+            plane,
+            EntityKind::Point { x: -1.0, y: -1.0 },
+        ));
+        let stray = SketchEntityId::new();
+        sketch.entities.push(Entity::new(
+            stray,
+            plane,
+            EntityKind::Line {
+                start: p1,
+                end: tail,
+            },
+        ));
+        for seed in line_ids {
+            assert_eq!(
+                trace_closed_profile_entities(&sketch, seed),
+                Err(TraceError::Branching),
+                "seed {seed:?}"
+            );
+        }
     }
 
     #[test]
