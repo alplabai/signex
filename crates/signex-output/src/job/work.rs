@@ -162,7 +162,7 @@ pub fn bom_file(
     }
     options.format = BomFormat::from_output_path(Path::new(file));
     let bom = BomExporter
-        .export(&ctx, &options)
+        .export(ctx, &options)
         .map_err(|e| format!("{name}: BOM export failed: {e}"))?;
     let report = &bom.validation_report;
     let (check_errors, check_warnings) = (report.error_count(), report.warning_count());
