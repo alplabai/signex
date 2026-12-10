@@ -137,9 +137,9 @@ pub(crate) fn append_run_record(
 /// of the job's draft takes the write for the app's own only when the file
 /// held the save's baseline before it (#3749).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct RecordWrite {
-    pub(crate) before: ContentHash,
-    pub(crate) after: ContentHash,
+pub struct RecordWrite {
+    pub before: ContentHash,
+    pub after: ContentHash,
 }
 
 #[cfg(test)]
