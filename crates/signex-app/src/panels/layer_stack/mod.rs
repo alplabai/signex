@@ -100,11 +100,18 @@ impl StackUnit {
             ("μm", StackUnit::Um),
             ("mil", StackUnit::Mil),
         ];
-        let lower = text.trim().to_lowercase();
+        let text = text.trim();
+        // A suffix matches without regard to ASCII case (`MM`, `Mil`); the
+        // `µ` of `µm` and `μm` must match exactly.
         let (number, unit) = SUFFIXES
             .iter()
-            .find_map(|(suffix, unit)| lower.strip_suffix(suffix).map(|n| (n, *unit)))
-            .unwrap_or((lower.as_str(), self));
+            .find_map(|(suffix, unit)| {
+                let split = text.len().checked_sub(suffix.len())?;
+                let tail = text.get(split..)?;
+                tail.eq_ignore_ascii_case(suffix)
+                    .then(|| (&text[..split], *unit))
+            })
+            .unwrap_or((text, self));
         let mm = unit.to_mm(parse_bare_number(number)?);
         mm.is_finite().then_some(mm)
     }
@@ -480,5 +487,28 @@ mod tests {
     fn one_mil_is_exactly_25_4_micrometres() {
         assert!((StackUnit::Mil.to_mm(1.0) - 0.0254).abs() < 1e-12);
         assert_eq!(StackUnit::Um.show(0.035), "35");
+    }
+
+    /// A unit suffix in capitals reads as its lower-case form, whatever the
+    /// panel's own unit is.
+    #[test]
+    fn a_unit_suffix_is_read_without_regard_to_case() {
+        let forms = [
+            ("0.2MM", "0.2mm"),
+            (" 8 Mil ", "8mil"),
+            ("35UM", "35um"),
+            ("35µM", "35µm"),
+            ("35μM", "35μm"),
+        ];
+        for panel in StackUnit::ALL {
+            for (typed, lower) in forms {
+                let got = panel.parse_mm(typed).expect(typed);
+                let want = panel.parse_mm(lower).expect(lower);
+                assert!((got - want).abs() < 1e-12, "{typed} on {panel:?}");
+            }
+        }
+        assert!((StackUnit::Um.parse_mm("0.2MM").unwrap() - 0.2).abs() < 1e-12);
+        assert!((StackUnit::Mm.parse_mm("8Mil").unwrap() - 0.2032).abs() < 1e-12);
+        assert_eq!(StackUnit::Mm.parse_mm("MM"), None);
     }
 }
