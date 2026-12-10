@@ -1242,3 +1242,25 @@ fn a_parked_board_that_repeats_an_id_is_given_a_new_one() {
     );
     assert_eq!(app.document_state.pcb_board(&first).unwrap().uuid, uid(901));
 }
+
+/// A pipe named like a sheet is refused, not waited on: the head read runs on
+/// a worker that one blocked open would hold for good.
+#[cfg(unix)]
+#[test]
+fn a_pipe_named_as_a_sheet_is_refused_without_blocking() {
+    let dir = temp_dir();
+    let fifo = dir.path().join("Pipe.snxsch");
+    let c_path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    // SAFETY: `c_path` is a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(super::headers::try_read_header_id(&fifo));
+    });
+
+    let answer = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the head read blocked on a pipe");
+    assert!(answer.is_err(), "{answer:?}");
+}

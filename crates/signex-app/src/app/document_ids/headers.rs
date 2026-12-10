@@ -33,16 +33,36 @@ pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
 }
 
 /// [`read_header_id`] saying why a file could not be read: `Err` for a file
-/// that is missing or does not read, `Ok(None)` for one that holds no id.
+/// that is missing, is not a regular file or does not read, `Ok(None)` for
+/// one that holds no id.
 pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<DocumentId>> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    use crate::io_ports::{LocalRegularFiles, RegularFileRead};
     let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
         return Ok(None);
     };
     let extension = extension.to_ascii_lowercase();
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)?
-        .take(HEAD_BYTES)
-        .read_to_end(&mut bytes)?;
+    // The port opens without blocking and judges the opened handle: a pipe
+    // named like a sheet is refused, never waited on.
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    let mut bytes = match disk.read_capped(path, HEAD_BYTES) {
+        Ok(bytes) => bytes,
+        // A regular file longer than the head: only its head is wanted.
+        Err(UntrustedRead::TooLarge { .. }) => {
+            let mut bytes = Vec::new();
+            std::fs::File::open(path)?
+                .take(HEAD_BYTES)
+                .read_to_end(&mut bytes)?;
+            bytes
+        }
+        Err(UntrustedRead::NotARegularFile) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "not a regular file",
+            ));
+        }
+        Err(UntrustedRead::Io(error)) => return Err(error),
+    };
     if bytes.len() as u64 == HEAD_BYTES {
         // Cut at a line end: the read may have stopped inside a line.
         let end = bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0);
@@ -64,10 +84,13 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
                 paths
                     .into_iter()
                     .map(|path| HeaderRead {
-                        id: read_header_id(&path),
+                        // The time is taken before the id is read: a write in
+                        // between leaves a time older than the id, so the file
+                        // is read again later.
                         modified: std::fs::metadata(&path)
                             .and_then(|meta| meta.modified())
                             .ok(),
+                        id: read_header_id(&path),
                         path,
                     })
                     .collect::<Vec<_>>()
@@ -155,10 +178,11 @@ impl Signex {
             .map(|(_, path)| path)
             .collect();
         for path in wanted {
-            let id = read_header_id(&path);
+            // The time first, then the id (see `spawn_reads`).
             let modified = std::fs::metadata(&path)
                 .and_then(|meta| meta.modified())
                 .ok();
+            let id = read_header_id(&path);
             self.document_state
                 .document_ids
                 .set_header(path, id, modified);

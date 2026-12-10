@@ -69,3 +69,49 @@ fn overlapping_saves_all_land() {
     }
     assert_eq!(read_library_file(&path).unwrap().templates.len(), count);
 }
+
+/// A library file far past any real one is refused unread (it is read on a
+/// worker, and a huge or endless file must not fill memory).
+#[test]
+fn an_oversized_library_file_is_refused_not_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(TEMPLATE_LIBRARY_FILE);
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(64 * 1024 * 1024).unwrap();
+
+    let refused = read_library_file(&path).unwrap_err();
+
+    assert!(refused.contains("too large"), "{refused}");
+}
+
+/// A save into an oversized library file is refused, leaves the file as it
+/// is, and gives up the save turn: the next save, of another library, still
+/// lands (#3743 with #3750).
+#[test]
+fn a_refused_oversized_save_gives_up_the_save_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let oversized = dir.path().join(TEMPLATE_LIBRARY_FILE);
+    let file = std::fs::File::create(&oversized).unwrap();
+    file.set_len(64 * 1024 * 1024).unwrap();
+
+    let refused = save_into_library_file(&oversized, template("A", "one")).unwrap_err();
+    assert!(refused.contains("too large"), "{refused}");
+    assert_eq!(
+        std::fs::metadata(&oversized).unwrap().len(),
+        64 * 1024 * 1024
+    );
+
+    // A turn still held would block this save for good, so it runs on a
+    // thread that must finish in time.
+    let other = dir.path().join("other").join(TEMPLATE_LIBRARY_FILE);
+    let (done, landed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let saved = save_into_library_file(&other, template("B", "two"));
+        done.send(saved.map(|library| library.templates.len()))
+            .unwrap();
+    });
+    let saved = landed
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the save after a refused one finishes");
+    assert_eq!(saved, Ok(1));
+}
