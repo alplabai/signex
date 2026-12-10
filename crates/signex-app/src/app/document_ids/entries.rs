@@ -138,7 +138,7 @@ fn file_stem(path: &Path) -> String {
 
 impl Signex {
     fn project_ref_of(&self, path: &Path) -> Option<ProjectRef> {
-        self.document_state.document_project(path).map(project_ref)
+        self.document_state.project_of(path).map(project_ref)
     }
 
     /// The entry of the document held under `key`, listed with the id and
@@ -284,7 +284,7 @@ impl Signex {
         let docs = &self.document_state;
         let diagrams = &docs.block_diagrams;
         for (path, editor) in &diagrams.editors {
-            let project = crate::app::block_diagram::project_holding(docs, path).map(project_ref);
+            let project = docs.project_of(path).map(project_ref);
             entries.push(DocumentEntry {
                 id: Some(editor.diagram.id),
                 kind: DocumentKind::BlockDiagram,

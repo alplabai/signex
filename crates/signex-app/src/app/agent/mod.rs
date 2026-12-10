@@ -12,6 +12,7 @@
 
 mod allow;
 pub mod client;
+mod consent;
 mod deferred;
 mod document_gate;
 mod files;

@@ -216,6 +216,8 @@ impl Signex {
     /// after it writes the record: the file is written by one save at a
     /// time, so neither write reads as an outside change to the other.
     fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
+        // The job's run history is part of the document (ADR-0008 D7).
+        self.document_state.note_document_changed(job);
         let dirty = self.document_state.is_document_dirty(job);
         if let Some(draft) = self.document_state.output_jobs.get_mut(job) {
             draft.record_run(record.clone());

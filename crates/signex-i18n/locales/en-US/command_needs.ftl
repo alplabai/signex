@@ -63,6 +63,9 @@ command-needs-agent-bad-mode = `mode` is `{ $mode }`, which is not a permission 
 # Admission (ADR-0008 D7) denied the request. $rule is the rule id, as the
 # ADR names it (for example no-ceiling); it is not translated.
 command-needs-admission = `{ $command }` is refused by the admission rule `{ $rule }`. Nothing changed.
+# Admission (ADR-0008 D7) denied the person's answer to an agent's request,
+# so it was not recorded and the request still waits. $rule as above.
+command-needs-admission-answer = Your answer to `{ $command }` was not recorded: admission rule `{ $rule }`. The request still waits.
 # `view_rotate` on the agent channel (#2550): the named board must be in a
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.

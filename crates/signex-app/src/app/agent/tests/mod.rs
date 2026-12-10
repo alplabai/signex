@@ -12,6 +12,7 @@ mod check_requirements;
 #[cfg(unix)]
 mod client;
 mod command_log_script;
+mod consent;
 mod deferred;
 #[cfg(unix)]
 mod hold;

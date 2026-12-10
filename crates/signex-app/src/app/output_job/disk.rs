@@ -190,6 +190,8 @@ impl Signex {
         self.document_view.drop_disk_cards(&path);
         self.output_jobs_mut().auto.remember(&path, &job);
         self.document_state.mark_document_clean(&path);
+        // The edits it drops are a change of the job (ADR-0008 D7).
+        self.document_state.note_document_changed(&path);
         let held = self.has_output_job_tab(&path).then_some(job);
         self.document_state.set_output_job(path, held);
         crate::diagnostics::log_info(format!(

@@ -128,6 +128,8 @@ fn apply_solved(
     }
     let outcome = Arc::try_unwrap(outcome).unwrap_or_else(|shared| (*shared).clone());
     let (mut unsolved, after_revert) = editor.draft.content.sketch_solve.take_settled();
+    // A current answer changes the content: baked, put back or reported.
+    editor.draft.note_change();
     if !after_revert {
         editor.gui.state.solve_warnings.clear();
     }

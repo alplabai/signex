@@ -64,6 +64,13 @@ pub struct SymbolDraft {
     /// until a save writes the repair, so the file is never rewritten
     /// without the user asking.
     repaired_read_only: bool,
+    /// A value from the engines' revision source when the draft is made
+    /// (a repaired read moves nothing more: that is how it opened), so a new
+    /// draft is never taken for an old one, then a new one on every change
+    /// of the content (an edit, an undo or redo). The workspace turns a
+    /// change into the document's revision (`state/revisions.rs`,
+    /// ADR-0008 D7).
+    revision: u64,
 }
 
 impl SymbolDraft {
@@ -83,7 +90,18 @@ impl SymbolDraft {
             last_edit_key: None,
             move_run_open: false,
             repaired_read_only: false,
+            revision: signex_engine::next_revision(),
         }
+    }
+
+    /// See the `revision` field.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The content changed: the revision moves.
+    pub(in crate::app) fn note_change(&mut self) {
+        self.revision = signex_engine::next_revision();
     }
 
     /// The file was repaired as it was read: it differs from the disk, so
@@ -132,6 +150,7 @@ impl SymbolDraft {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.history.forget_if_current();
+        self.note_change();
     }
 
     /// Set the flag outright: a save or discard clears it.

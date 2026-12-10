@@ -416,6 +416,9 @@ impl Signex {
         // The Rules tab in view re-reads its flags when its rules changed (#2398).
         self.sync_rules_analysis();
         self.sync_undo_depth();
+        // A sheet's or a library draft's step this message made moves its
+        // revision, whichever path made it (ADR-0008 D7).
+        self.document_state.track_document_revisions();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.

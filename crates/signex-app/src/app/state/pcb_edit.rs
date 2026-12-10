@@ -145,6 +145,7 @@ impl DocumentState {
             return;
         };
         self.note_pcb_revision(path, revision);
+        self.note_document_changed(path);
         self.sync_history_dirty(path);
     }
 

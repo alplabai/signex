@@ -177,18 +177,28 @@ pub(crate) fn apply(
 }
 
 impl DocumentState {
-    /// Mark the diagram at `path` dirty exactly when it differs from its
-    /// file, so an undo back to the saved state reads clean.
+    /// The diagram at `path` changed (an edit, an undo or redo, a merge, an
+    /// editor made or put back): its revision moves, one that leaves it
+    /// clean again included (ADR-0008 D7), and it is dirty exactly when it
+    /// differs from its file.
     pub(crate) fn sync_block_diagram_dirty(&mut self, path: &Path) {
+        self.note_document_changed(path);
+        self.sync_block_diagram_dirty_flag(path);
+    }
+
+    /// Mark the diagram at `path` dirty exactly when it differs from its
+    /// file, so an undo back to the saved state reads clean. Alone for a
+    /// save that landed, which changed no content.
+    pub(crate) fn sync_block_diagram_dirty_flag(&mut self, path: &Path) {
         let dirty = self
             .block_diagrams
             .editors
             .get(path)
             .is_some_and(|editor| editor.is_dirty());
         if dirty {
-            self.mark_document_dirty_display_only(path);
+            self.hold_document_dirty(path);
         } else {
-            self.clear_document_dirty(path);
+            self.clear_saved_document_dirty(path);
         }
     }
 }

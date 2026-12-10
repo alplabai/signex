@@ -241,7 +241,7 @@ impl Signex {
                 }
                 docs.document_saves.set_baseline(path.clone(), hash);
                 docs.document_saves.clear_failure(&path);
-                docs.sync_block_diagram_dirty(&path);
+                docs.sync_block_diagram_dirty_flag(&path);
                 let line = t!(
                     self.ui_state.i18n,
                     ids::BLOCK_DIAGRAM_LOG_SAVED,

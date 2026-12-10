@@ -68,6 +68,12 @@ pub struct FootprintDraft {
     /// The id the last history step was given; see
     /// [`FootprintHistorySnapshot::step_id`].
     last_step_id: u64,
+    /// A value from the engines' revision source when the draft is made,
+    /// so a new draft is never taken for an old one, then a new one on
+    /// every change of the content (an edit, an undo or redo, a rejection
+    /// put back, a solve applied). The workspace turns a change into the
+    /// document's revision (`state/revisions.rs`, ADR-0008 D7).
+    revision: u64,
 }
 
 impl FootprintDraft {
@@ -98,12 +104,24 @@ impl FootprintDraft {
             },
             last_edit_key: None,
             last_step_id: 0,
+            revision: signex_engine::next_revision(),
         }
     }
 
     /// Does this draft hold edits that are not on disk?
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    /// See the `revision` field.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The content changed in a way no edit marks (a solve baked): only the
+    /// revision moves.
+    pub(crate) fn note_change(&mut self) {
+        self.revision = signex_engine::next_revision();
     }
 
     /// An edit changed the draft. A change at the saved depth that no
@@ -113,6 +131,7 @@ impl FootprintDraft {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.history.forget_if_current();
+        self.note_change();
     }
 
     /// Set the flag outright: a save or discard clears it.
@@ -132,12 +151,14 @@ impl FootprintDraft {
     pub(crate) fn give_back_rejected_edit(&mut self, point: super::SavePoint, dirty_before: bool) {
         self.history.set_point(point);
         self.dirty = dirty_before || !self.cascade_owed.is_empty();
+        self.note_change();
     }
 
     /// Dirty exactly when the history is away from the saved depth (or rows
     /// are still owed): the flag after an Undo or Redo.
     pub(in crate::app) fn sync_dirty_to_history(&mut self) {
         self.dirty = self.history.is_dirty() || !self.cascade_owed.is_empty();
+        self.note_change();
     }
 
     /// Record `snap` as an undo step: clears redo and evicts the oldest step
