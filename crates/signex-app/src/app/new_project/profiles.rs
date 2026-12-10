@@ -47,6 +47,9 @@ pub(crate) enum StoreNote {
 pub enum ProfileUndo {
     Saved {
         id: String,
+        /// The value this write set: taken back only while it still is the
+        /// profile in memory, so a later edit is not rolled back.
+        set: UserProfile,
         previous: Option<UserProfile>,
     },
     Removed {
@@ -166,7 +169,8 @@ impl Signex {
                     profile: profile.clone(),
                 },
                 ProfileUndo::Saved {
-                    id: profile.id,
+                    id: profile.id.clone(),
+                    set: profile,
                     previous,
                 },
             ),
@@ -254,8 +258,11 @@ impl Signex {
     fn undo_profile_change(&mut self, undo: ProfileUndo) {
         let users = &mut self.document_state.setup_profiles;
         match undo {
-            ProfileUndo::Saved { id, previous } => {
+            ProfileUndo::Saved { id, set, previous } => {
                 match (users.iter().position(|p| p.id == id), previous) {
+                    // A later edit replaced what this write set: it stands,
+                    // and its own write decides what the file holds.
+                    (Some(at), _) if users[at] != set => {}
                     (Some(at), Some(previous)) => users[at] = previous,
                     (Some(at), None) => {
                         users.remove(at);
@@ -269,6 +276,8 @@ impl Signex {
                 }
             }
             ProfileUndo::Removed { profile, at } => {
+                // The profile is back: it is no longer a removed one.
+                self.document_state.removed_profile_names.remove(&profile.id);
                 if !users.iter().any(|p| p.id == profile.id) {
                     let at = at.min(users.len());
                     users.insert(at, profile);
