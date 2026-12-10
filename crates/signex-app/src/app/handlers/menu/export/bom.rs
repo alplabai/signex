@@ -15,6 +15,9 @@ mod boards_tests;
 #[cfg(test)]
 #[path = "bom_column_set_tests.rs"]
 mod column_set_tests;
+#[cfg(test)]
+#[path = "bom_column_state_tests.rs"]
+mod column_state_tests;
 #[path = "bom_computed_form.rs"]
 mod computed_form;
 #[cfg(test)]
@@ -255,7 +258,8 @@ impl Signex {
         let mut added = false;
         if let Some(preview) = self.document_view.bom_preview.as_mut() {
             if let Some(idx) = preview.options.columns.iter().position(|c| c == &col) {
-                preview.options.columns.remove(idx);
+                // The sort and the widths follow the columns after it.
+                computed_form::remove_column_at(preview, idx);
             } else {
                 preview.options.columns.push(col);
                 added = true;
@@ -342,21 +346,16 @@ impl Signex {
                 // between headers, which this header-drop UI has no use for.)
                 let insert_at = dest.min(preview.options.columns.len());
                 preview.options.columns.insert(insert_at, col);
-                // Sort spec follows the moved column. If the
-                // sort was on a different column, indices may
-                // have shifted under it.
+                // The sort and the widths follow the moved column; the ones
+                // on the columns between shift by one slot.
                 if let Some((sort_idx, asc)) = preview.sort {
-                    let new_idx = if sort_idx == src {
-                        insert_at
-                    } else if src < sort_idx && insert_at >= sort_idx {
-                        sort_idx - 1
-                    } else if src > sort_idx && insert_at <= sort_idx {
-                        sort_idx + 1
-                    } else {
-                        sort_idx
-                    };
-                    preview.sort = Some((new_idx, asc));
+                    preview.sort = Some((moved_slot(sort_idx, src, insert_at), asc));
                 }
+                preview.column_widths = preview
+                    .column_widths
+                    .drain()
+                    .map(|(idx, w)| (moved_slot(idx, src, insert_at), w))
+                    .collect();
             }
         }
     }
@@ -694,6 +693,20 @@ impl Signex {
         docs.pcb_board(&project.dir().join(file))
             .map(signex_output::bom::board_left_out)
             .unwrap_or_default()
+    }
+}
+
+/// Where the column that sat at `idx` sits once the column at `src` moved to
+/// `insert_at`.
+fn moved_slot(idx: usize, src: usize, insert_at: usize) -> usize {
+    if idx == src {
+        insert_at
+    } else if src < idx && insert_at >= idx {
+        idx - 1
+    } else if src > idx && insert_at <= idx {
+        idx + 1
+    } else {
+        idx
     }
 }
 
