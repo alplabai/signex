@@ -652,10 +652,13 @@ pub struct ObjectListView {
     pub reading: bool,
     /// The cell being edited in place (#2953).
     pub editing: Option<super::cell_edit::CellEditing>,
-    /// Stamp of what `rows` and `counts` were built from (the rows read,
-    /// the picks, the language), set by the caller: while it holds, a new
+    /// Stamp of the picks and the language `rows` and `counts` were built
+    /// by, set by the caller: while it and `listed_from` hold, a new
     /// selection or sheet in view only marks the rows again ([`Self::select`]).
     pub listing_stamp: Option<u64>,
+    /// The read rows `rows` were built from. Held, so their address is
+    /// never reused by other rows while the view compares it ([`Self::lists`]).
+    pub listed_from: Arc<Vec<ObjectRow>>,
 }
 
 impl ObjectListView {
@@ -687,9 +690,16 @@ impl ObjectListView {
             reading: source.reading,
             editing: state.editing.clone(),
             listing_stamp: None,
+            listed_from: Arc::clone(&source.rows),
         };
         view.select(&source.rows, source.reading, status, active_sheet, selected);
         view
+    }
+
+    /// Whether the listing was built from the read rows `rows` by the picks
+    /// and language of `stamp`.
+    pub fn lists(&self, rows: &Arc<Vec<ObjectRow>>, stamp: u64) -> bool {
+        self.listing_stamp == Some(stamp) && Arc::ptr_eq(&self.listed_from, rows)
     }
 
     /// Mark the canvas selection `selected` on `active_sheet` against the

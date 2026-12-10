@@ -536,19 +536,25 @@ impl Signex {
     fn refresh_object_list_view(&mut self, slot: ListSlot, active: PathBuf) {
         let owner = self.list_owner(slot);
         let state = &self.ui_state.object_list;
-        let (Some(canvas), Some(source)) = (self.list_canvas(slot), state.source_of(owner)) else {
+        let (Some(canvas), Some(source), Some(shown)) = (
+            self.list_canvas(slot),
+            state.source_of(owner),
+            self.list_view(slot),
+        ) else {
             return;
         };
         let selected = &canvas.selected;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         state.picks_stamp().hash(&mut h);
-        (Arc::as_ptr(&source.rows) as usize).hash(&mut h);
         // The filter folds by the language's rules.
         self.ui_state.i18n.locale().hash(&mut h);
         let listing = h.finish();
         (source.reading, &active, selected).hash(&mut h);
         let stamp = h.finish();
-        if source.view_stamp == Some(stamp) {
+        // The rows are compared by the Arc the view holds, never by an
+        // address hashed into a stamp: a freed address can come back.
+        let listed = shown.lists(&source.rows, listing);
+        if listed && source.view_stamp == Some(stamp) {
             return;
         }
         let status = if source.reading && source.rows.is_empty() {
@@ -556,9 +562,6 @@ impl Signex {
         } else {
             ObjectListStatus::Ready
         };
-        let listed = self
-            .list_view(slot)
-            .is_some_and(|view| view.listing_stamp == Some(listing));
         let view = if listed {
             None
         } else {

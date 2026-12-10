@@ -555,3 +555,19 @@ fn a_selection_change_keeps_the_listed_rows() {
     );
     assert_eq!(view.counts, counts);
 }
+
+/// app-panels-2-5: the listing is keyed on the read rows the view holds,
+/// not on their address. Rows replaced in place (the same allocation, as
+/// an address reused after a free would be) are listed again.
+#[test]
+fn rows_replaced_at_the_same_address_are_listed_again() {
+    let mut f = undocked();
+    let _ = f.app.sync_object_list();
+    assert_eq!(names(&f.app.document_view.panel_ctx.object_list), ["R1"]);
+
+    let source = &mut f.app.ui_state.object_list.source;
+    Arc::make_mut(&mut source.rows)[0].name = RowName::Text("R9".into());
+    let _ = f.app.sync_object_list();
+
+    assert_eq!(names(&f.app.document_view.panel_ctx.object_list), ["R9"]);
+}
