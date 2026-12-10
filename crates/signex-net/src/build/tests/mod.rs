@@ -5,6 +5,7 @@ use crate::fixtures::{empty_sheet, junction, label, pt, wire};
 mod blank_labels;
 mod bus_members;
 mod connected_items;
+mod dedup_names;
 mod directives;
 mod incremental;
 mod incremental_harness;

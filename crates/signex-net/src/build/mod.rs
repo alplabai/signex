@@ -681,14 +681,16 @@ pub(crate) fn collect_membership(
 /// `Hierarchical` labels of one name on a sheet), and an auto `N$k` colliding
 /// with a user label spelt `N$k`.
 ///
-/// The suffix starts at the net's own `id` (stable across builds) and only
-/// bumps in the pathological case a user label already occupies it, so the
-/// result is deterministic and itself collision-free. Both entry points —
+/// The suffix starts at the net's own `id` (stable across builds) and bumps
+/// past any name some net already carries, a user label on a later net
+/// included, so a suffix never renames a net the user labelled. The result
+/// is deterministic and itself collision-free. Both entry points —
 /// [`build_netlist`] and the cross-sheet stitcher — run this same pass, so the
 /// names they emit agree. Returns each base name that collided, in net order,
 /// for callers that surface it (the stitcher's `NameCollision`); single-sheet
 /// callers discard it.
 pub(crate) fn dedup_net_names(nets: &mut [Net]) -> Vec<String> {
+    let original: HashSet<String> = nets.iter().map(|n| n.name.clone()).collect();
     let mut used: HashSet<String> = HashSet::with_capacity(nets.len());
     let mut collided: Vec<String> = Vec::new();
     let mut reported: HashSet<String> = HashSet::new();
@@ -702,7 +704,7 @@ pub(crate) fn dedup_net_names(nets: &mut [Net]) -> Vec<String> {
         let base = net.name.clone();
         let mut n = net.id.0;
         let mut candidate = format!("{base}_{n}");
-        while !used.insert(candidate.clone()) {
+        while original.contains(&candidate) || !used.insert(candidate.clone()) {
             n += 1;
             candidate = format!("{base}_{n}");
         }
