@@ -5,8 +5,9 @@
 //! pattern and pad ledger (`owned`, custom shape and paste sources) that
 //! named the removed end names the kept one, and a constraint left naming
 //! one point twice (a coincidence of the two ends) goes. An end carrying an
-//! attribute is the one kept; two such ends are not joined. Only a gap up to [`HEAL_TOLERANCE_MM`] heals; a wider one is a
-//! drawing error, not a rounding one. Rules: `docs/PCB_SKETCH.md` and
+//! attribute is the one kept; two such ends are not joined. Only a gap up
+//! to [`HEAL_TOLERANCE_MM`] heals; a wider one is a drawing error, not a
+//! rounding one. Rules: `docs/PCB_SKETCH.md` and
 //! `docs/FOOTPRINT_SKETCH.md`, "Close gap".
 
 use thiserror::Error;
@@ -98,8 +99,8 @@ pub fn gap_mm(
 /// between them, at the positions of `solve`, is within
 /// [`HEAL_TOLERANCE_MM`]. An end carrying an attribute (a pad, silk, ...)
 /// is the one kept, then a fixed end, else `end_a`; two ends that both
-/// carry one are refused. The
-/// sketch is unchanged on an error; the caller solves it again after.
+/// carry one are refused. The sketch is unchanged on an error; the caller
+/// solves it again after.
 pub fn close_gap(
     sketch: &mut SketchData,
     solve: &FullSolveOutput,
