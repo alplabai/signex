@@ -406,7 +406,7 @@ fn a_read_landing_during_a_record_write_is_taken_again_once_the_record_lands() {
         0,
         "no read while the record is written"
     );
-    assert!(app.document_state.output_jobs.get(&job).is_none());
+    assert!(!app.document_state.output_jobs.contains_key(&job));
 
     let lock = app.output_jobs().file_lock.clone();
     let write = append_run_record(&lock, &job, run_record()).unwrap();
