@@ -212,8 +212,6 @@ import_parameters	Schematic	f8bd7a5cb84e915b
 import_pin_assignments	Schematic	f8bd7a5cb84e915b
 keep_workspace_snapshot	-	f2929686b07ef725
 keepout_from_selection	PcbSelection	002f10a3036e32f8
-keymap_assign	-	f2929686b07ef725
-keymap_clear	-	f2929686b07ef725
 lasso_select	-	f2929686b07ef725
 layout_plan_get	-	f2929686b07ef725
 layout_plan_set	-	4e7c417219dca1bf

@@ -200,8 +200,6 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `import_graphics` | Import graphics | place | — | `Mod+Shift+F` |
 | `import_library` | Import a library made in another tool | file | — | — |
 | `keep_workspace_snapshot` | Save a snapshot of the whole workspace | window | — | — |
-| `keymap_assign` | Give a command a key in a custom keyboard profile | preferences | — | — |
-| `keymap_clear` | Take a command's keys away in a custom keyboard profile | preferences | — | — |
 | `leave_full_window_surface` | Leave the full-window view | window | — | — |
 | `library_add_row` | Add a row to a library table | library | — | — |
 | `library_remove_row` | Remove a row from a library | library | — | — |

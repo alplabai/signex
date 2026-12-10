@@ -417,7 +417,7 @@ the answers they gave (Q66). `signex-cli notebook export-pdf` runs them only
 when the run holds the `run-cells` capability as well as `export`, and then
 only cells the person allowed for that project folder in Signex: the CLI
 reads the person's kept answers from their own preferences (read-only, the
-second carve-out from the throwaway config root, `docs/CLI.md`). Otherwise,
+first carve-out from the throwaway config root, `docs/CLI.md`). Otherwise,
 and wherever cells do not run, the export prints the results the app
 itself cached (see below) and the run's Messages say why (no `run-cells`,
 no kept answer, or no OS confinement). An agent runs them only when
