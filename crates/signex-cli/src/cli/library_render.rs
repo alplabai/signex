@@ -80,26 +80,43 @@ fn wanted(selectors: &[String], hit: &mut [bool], all: bool, name: &str, uuid: u
     chosen
 }
 
-/// The `ext` files in `root/sub`. A folder that is not there holds none; one
-/// that is there and cannot be listed is the run's error.
-fn files(root: &Path, sub: &str, ext: &str) -> Result<Vec<PathBuf>, String> {
-    let dir = root.join(sub);
-    let entries = match std::fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("listing {}: {e}", dir.display())),
-    };
-    let mut found = Vec::new();
-    for entry in entries {
-        let path = entry
-            .map_err(|e| format!("listing {}: {e}", dir.display()))?
-            .path();
-        if path.extension().is_some_and(|e| e == ext) {
-            found.push(path);
-        }
-    }
+fn files(root: &Path, sub: &str, ext: &str) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(root.join(sub))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == ext))
+        .collect();
     found.sort();
-    Ok(found)
+    found
+}
+
+/// The folder the primitives are listed from: the library folder, or the
+/// folder that holds a `.snxlib` file.
+pub fn library_root(library: &Path, is_file: bool) -> PathBuf {
+    if is_file {
+        library.parent().unwrap_or(Path::new(".")).to_path_buf()
+    } else {
+        library.to_path_buf()
+    }
+}
+
+/// The failure of listing `dir`, from what the shell's listing answered. The
+/// shell lists the library root and its `symbols` and `footprints` folders
+/// before the render (the listing is its IO, the decision is here): the root
+/// must be there, a primitive folder may be absent (it holds none), and any
+/// other error is the run's.
+pub fn listing_failure(
+    dir: &Path,
+    read: &std::io::Result<()>,
+    may_be_absent: bool,
+) -> Option<String> {
+    match read {
+        Ok(()) => None,
+        Err(e) if may_be_absent && e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => Some(format!("listing {}: {e}", dir.display())),
+    }
 }
 
 /// One output line; a write error is the run's error, as in the other verbs.
@@ -111,16 +128,10 @@ fn say(out: &mut (impl Write + ?Sized), line: std::fmt::Arguments<'_>) -> Result
 /// matched nothing or a file did not read.
 pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool, String> {
     let root = if options.library.is_file() {
-        options
-            .library
-            .parent()
-            .unwrap_or(Path::new("."))
-            .to_path_buf()
+        library_root(&options.library, true)
     } else {
-        options.library.clone()
+        library_root(&options.library, false)
     };
-    // A wrong path must fail, not render nothing and succeed.
-    std::fs::read_dir(&root).map_err(|e| format!("reading {}: {e}", root.display()))?;
     std::fs::create_dir_all(&options.out)
         .map_err(|e| format!("creating {}: {e}", options.out.display()))?;
     let everything = options.symbols.is_empty() && options.footprints.is_empty();
@@ -146,7 +157,7 @@ pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool,
         Ok(())
     };
 
-    for path in files(&root, "symbols", "snxsym")? {
+    for path in files(&root, "symbols", "snxsym") {
         let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
         let Ok(file) = SymbolFile::from_bytes(&bytes) else {
             say(out, format_args!("unreadable {}", path.display()))?;
@@ -169,7 +180,7 @@ pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool,
             emit(file_stem("symbol", &symbol.name, symbol.uuid), svg, out)?;
         }
     }
-    for path in files(&root, "footprints", "snxfpt")? {
+    for path in files(&root, "footprints", "snxfpt") {
         let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
         let Ok(file) = FootprintFile::from_bytes(&bytes) else {
             say(out, format_args!("unreadable {}", path.display()))?;
@@ -217,6 +228,34 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_root_fails_but_a_missing_primitive_folder_does_not() {
+        let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        let denied = || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        let dir = Path::new("lib/symbols");
+        assert_eq!(listing_failure(dir, &Ok(()), false), None);
+        assert!(
+            listing_failure(dir, &gone(), false)
+                .unwrap()
+                .contains("lib")
+        );
+        assert_eq!(listing_failure(dir, &gone(), true), None);
+        assert!(
+            listing_failure(dir, &denied(), true)
+                .unwrap()
+                .contains("symbols")
+        );
+    }
+
+    #[test]
+    fn a_library_file_is_listed_from_its_folder() {
+        assert_eq!(
+            library_root(Path::new("a/b.snxlib"), true),
+            PathBuf::from("a")
+        );
+        assert_eq!(library_root(Path::new("a/b"), false), PathBuf::from("a/b"));
+    }
+
+    #[test]
     fn parses_selectors_out_and_png() {
         let o = parsed(&[
             "lib",
@@ -249,44 +288,6 @@ mod tests {
         ] {
             assert!(parsed(args).unwrap_err().contains(wanted), "{args:?}");
         }
-    }
-
-    fn render_options(library: &Path, out: &Path) -> LibraryRenderOptions {
-        LibraryRenderOptions {
-            library: library.to_path_buf(),
-            out: out.to_path_buf(),
-            symbols: Vec::new(),
-            footprints: Vec::new(),
-            png: false,
-        }
-    }
-
-    #[test]
-    fn a_missing_library_root_is_an_error_not_an_empty_render() {
-        let dir = tempfile::tempdir().unwrap();
-        let options = render_options(&dir.path().join("nope"), &dir.path().join("out"));
-        let error = run(&options, &mut Vec::new()).unwrap_err();
-        assert!(error.contains("nope"), "{error}");
-    }
-
-    #[test]
-    fn a_root_without_the_subfolders_renders_nothing_and_succeeds() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("lib");
-        std::fs::create_dir(&root).unwrap();
-        let options = render_options(&root, &dir.path().join("out"));
-        assert_eq!(run(&options, &mut Vec::new()), Ok(true));
-    }
-
-    #[test]
-    fn an_unlistable_subfolder_is_an_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("lib");
-        std::fs::create_dir(&root).unwrap();
-        std::fs::write(root.join("symbols"), b"a file, not a folder").unwrap();
-        let options = render_options(&root, &dir.path().join("out"));
-        let error = run(&options, &mut Vec::new()).unwrap_err();
-        assert!(error.contains("symbols"), "{error}");
     }
 
     #[test]

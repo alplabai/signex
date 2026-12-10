@@ -168,3 +168,48 @@ fn an_unknown_selector_fails_and_a_bad_flag_is_a_usage_error() {
     let (code, _) = render(&["lib", "--bogus"]);
     assert_eq!(code, 2);
 }
+
+fn render_stderr(args: &[&str]) -> (i32, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
+        .args(["library", "render"])
+        .args(args)
+        .output()
+        .expect("run signex-cli");
+    (
+        out.status.code().expect("exit code"),
+        String::from_utf8(out.stderr).expect("utf-8"),
+    )
+}
+
+#[test]
+fn a_missing_library_folder_fails_instead_of_rendering_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("nope");
+    let out = dir.path().join("out");
+    let (code, stderr) =
+        render_stderr(&[missing.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("nope"), "{stderr}");
+}
+
+#[test]
+fn a_folder_without_primitive_folders_renders_nothing_and_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    let out = dir.path().join("out");
+    let (code, stderr) = render_stderr(&[lib.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{stderr}");
+}
+
+#[test]
+fn a_primitive_folder_that_cannot_be_listed_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = dir.path().join("lib");
+    std::fs::create_dir(&lib).unwrap();
+    std::fs::write(lib.join("symbols"), b"a file, not a folder").unwrap();
+    let out = dir.path().join("out");
+    let (code, stderr) = render_stderr(&[lib.to_str().unwrap(), "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("symbols"), "{stderr}");
+}

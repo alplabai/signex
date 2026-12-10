@@ -260,9 +260,13 @@ impl Session {
         } = self;
         let mut named = Vec::new();
         authorize_edits(policy, project_dir, roots, approved, |checked| {
-            named.extend(named_document_paths(policy, roots, checked, false, |text| {
-                app.document_path(text)
-            })?);
+            named.extend(named_document_paths(
+                policy,
+                roots,
+                checked,
+                false,
+                |text| app.document_path(text),
+            )?);
             Ok(())
         })?;
         Ok(named)
