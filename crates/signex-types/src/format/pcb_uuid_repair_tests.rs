@@ -347,3 +347,40 @@ fn a_board_whose_pads_share_a_uuid_is_not_saved() {
         "{err}"
     );
 }
+
+/// #3779: a file already saved with two pads on one uuid has one
+/// `[extras.pads]` row for both, so the pad given a new uuid on load took a
+/// row that may not be its own. The load says so.
+#[test]
+fn a_reminted_pad_that_took_a_shared_pad_row_is_noted() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "round")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
+    let pad = &loaded.footprints[1].pads[0];
+    assert_ne!(pad.uuid, id(30));
+    let shape = pad.drill.as_ref().map(|d| d.shape.as_str());
+    assert_eq!(shape, Some("round"), "fixture: R2's pad took R1's row");
+    let notes: Vec<String> = loaded
+        .take_load_repairs()
+        .iter()
+        .map(SheetLoadRepair::describe)
+        .collect();
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains("on footprint R2"), "{notes:?}");
+    assert!(notes[1].contains("already damaged"), "{notes:?}");
+}
+
+/// A re-minted pad with no `[extras.pads]` row took nothing: no note.
+#[test]
+fn a_reminted_pad_without_a_pad_row_has_no_note() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let loaded = reopen_with_id_repeated(&b, 31, 30);
+    assert_eq!(loaded.unknown.load_repairs.len(), 1);
+}
