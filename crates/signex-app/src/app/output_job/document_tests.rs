@@ -9,10 +9,10 @@ use signex_types::output_job::{
     JobOutput, OutputJob, OutputKind, RunRecord, RunResult, RunTrigger,
 };
 
-use super::super::RunMsg;
 use super::super::pipeline_tests::{profile_job, write_job};
 use super::super::tab::JobTabMsg;
 use super::super::tests::project_app;
+use super::super::{OutputJobMsg, RunMsg};
 use super::JobDocMsg;
 use crate::app::command::CommandArgs;
 use crate::app::handlers::menu::export::settle;
@@ -20,9 +20,10 @@ use crate::app::output_job::file::{
     append_run_record, read_output_job, read_output_job_hashed, write_output_job,
 };
 use crate::app::state::{ErrorNotice, NoticeAction, verbatim};
-use crate::app::{Message, OverlayMsg, Signex};
+use crate::app::{ExportMsg, Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
+use crate::task_driver::TaskDriver;
 
 fn open(app: &mut Signex, job: &Path) {
     let task = app.open_output_job_tab(job.to_path_buf());
@@ -96,6 +97,45 @@ fn the_apps_own_writes_are_no_outside_change() {
     let saved = read_output_job(&job).unwrap();
     assert!(saved.outputs[0].enabled, "the second edit is written");
     assert_eq!(saved.history.len(), 1);
+    assert!(!app.document_state.is_document_dirty(&job));
+}
+
+/// Ctrl+S writes a clean job's draft too, so a run can end while that
+/// write is in flight with nothing unsaved. The record goes into the
+/// draft, not into the file under the save, and the write after the save
+/// adds it to the file (#3790).
+#[test]
+fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    assert!(!app.document_state.is_document_dirty(&job));
+    // The save is in flight; its task runs after the run ended.
+    let saving = app.save_active_document().expect("the save is asked for");
+
+    let run = app.update(
+        JobTabMsg::RunPressed {
+            job: job.clone(),
+            selected: false,
+        }
+        .into(),
+    );
+    settle(&mut app, run);
+    assert_eq!(app.document_state.output_jobs[&job].history.len(), 1);
+    assert!(
+        app.output_jobs().saves[&job].again,
+        "the write after the save carries the record"
+    );
+    assert_eq!(
+        read_output_job(&job).unwrap().history.len(),
+        0,
+        "the run did not write the file under the save"
+    );
+
+    settle(&mut app, saving);
+    assert_eq!(read_output_job(&job).unwrap().history.len(), 1);
+    assert!(!app.output_jobs().saves.contains_key(&job));
     assert!(!app.document_state.is_document_dirty(&job));
 }
 
@@ -327,6 +367,77 @@ fn a_read_from_before_a_run_record_is_taken_again() {
     assert_eq!(saved.history.len(), 1, "with the record");
 }
 
+/// How many reads of `job` for its tab `messages` hold.
+fn reads_for_tab(messages: &[Message], job: &Path) -> usize {
+    let read_of_job = |message: &&Message| {
+        matches!(
+            message,
+            Message::Export(ExportMsg::OutputJob(OutputJobMsg::Document(
+                JobDocMsg::Loaded { path, .. }
+            ))) if path == job
+        )
+    };
+    messages.iter().filter(read_of_job).count()
+}
+
+/// The tab's read lands while a run record is still being written: the
+/// file is not read again until the record lands, then read once, so no
+/// read repeats back to back while the write runs (#3782).
+#[test]
+fn a_read_landing_during_a_record_write_is_taken_again_once_the_record_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    let before = read_output_job_hashed(&job).unwrap();
+    // The tab's read is in flight; what it read is `before`.
+    let _reading = app.open_output_job_tab(job.clone());
+    app.output_jobs_mut().begin_recording(&job);
+
+    let loaded = app.update(
+        JobDocMsg::Loaded {
+            path: job.clone(),
+            result: Ok(before),
+        }
+        .into(),
+    );
+    let messages = TaskDriver::new().outputs(loaded).unwrap();
+    assert_eq!(
+        reads_for_tab(&messages, &job),
+        0,
+        "no read while the record is written"
+    );
+    assert!(app.document_state.output_jobs.get(&job).is_none());
+
+    let lock = app.output_jobs().file_lock.clone();
+    let write = append_run_record(&lock, &job, run_record()).unwrap();
+    let recorded = app.update(
+        RunMsg::Recorded {
+            job: job.clone(),
+            result: Ok((write.before, write.after)),
+        }
+        .into(),
+    );
+    let messages = TaskDriver::new().outputs(recorded).unwrap();
+    assert_eq!(
+        reads_for_tab(&messages, &job),
+        1,
+        "read once the record landed"
+    );
+    for message in messages {
+        let task = app.update(message);
+        settle(&mut app, task);
+    }
+    let draft = &app.document_state.output_jobs[&job];
+    assert_eq!(draft.history.len(), 1, "the draft holds the record");
+
+    toggle_pdf(&mut app, &job);
+    let task = app.save_active_document().unwrap();
+    settle(&mut app, task);
+    let saved = read_output_job(&job).unwrap();
+    assert!(!saved.outputs[0].enabled, "the save lands");
+    assert_eq!(saved.history.len(), 1, "with the record");
+}
+
 fn save(app: &mut Signex) {
     let task = app.save_active_document().expect("the save is asked for");
     settle(app, task);
@@ -426,4 +537,85 @@ fn a_queued_card_is_compared_with_the_file_before_it_shows() {
     assert!(app.document_view.error_notice.is_none(), "no stale card");
     assert_eq!(disk_cards(&app, &job), 0);
     assert!(app.document_state.is_document_dirty(&job));
+}
+
+/// How the File Changed on Disk card that is up says the file differs.
+fn card_drift(app: &Signex) -> Option<DiskDrift> {
+    match (app.document_view.error_notice.as_ref())?.action.as_ref()? {
+        NoticeAction::DiskChanged { drift, .. } => Some(*drift),
+        _ => None,
+    }
+}
+
+/// A queued card whose file cannot be compared again shows as it was
+/// queued, so the refusal is not lost (#3781).
+#[test]
+fn a_queued_card_whose_file_cannot_be_read_shows_as_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, _) = refused_behind_a_card(dir.path());
+    // The dismissal starts the re-check read; its task is not run here.
+    let _rechecking = app.update(Message::Overlay(OverlayMsg::DismissErrorNotice));
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "the card waits for its re-check"
+    );
+
+    let task = app.update(
+        JobDocMsg::DiskCardRechecked {
+            path: job.clone(),
+            result: Err("Access is denied. (os error 5)".into()),
+        }
+        .into(),
+    );
+    settle(&mut app, task);
+    assert!(card_for(&app, &job), "the card shows");
+    assert_eq!(
+        card_drift(&app),
+        Some(DiskDrift::Changed),
+        "as it was queued"
+    );
+    assert!(app.document_view.disk_card_recheck.is_none());
+    assert_eq!(disk_cards(&app, &job), 1);
+}
+
+/// A second refusal of a job whose card is up replaces that card: one card
+/// for the job, saying the file is gone now (#3781).
+#[test]
+fn a_newer_refusal_replaces_the_card_that_is_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    assert_eq!(card_drift(&app), Some(DiskDrift::Changed));
+
+    std::fs::remove_file(&job).unwrap();
+    save(&mut app);
+    assert!(card_for(&app, &job), "the card is still up");
+    assert_eq!(card_drift(&app), Some(DiskDrift::Missing), "the newer one");
+    assert_eq!(disk_cards(&app, &job), 1, "one card for the job");
+    assert!(app.document_view.queued_notices.is_empty());
+}
+
+/// A queued card's re-check waits while the job is being saved: the save
+/// that lands drops the card, so it never shows over what was written
+/// (#3781).
+#[test]
+fn a_queued_cards_recheck_waits_while_the_job_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, opened) = refused_behind_a_card(dir.path());
+    std::fs::write(&job, &opened).unwrap();
+    // The save is in flight; its task runs after the dismissal.
+    let saving = app.write_output_job_draft(&job, None);
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    let due = app.document_view.disk_card_recheck.as_ref();
+    assert!(
+        due.is_some_and(|due| !due.reading),
+        "the re-check has not started: {due:?}"
+    );
+    assert!(app.document_view.error_notice.is_none());
+
+    settle(&mut app, saving);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled, "saved");
+    assert!(app.document_view.disk_card_recheck.is_none());
+    assert!(app.document_view.error_notice.is_none(), "no card shows");
+    assert_eq!(disk_cards(&app, &job), 0);
 }

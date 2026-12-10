@@ -235,3 +235,16 @@ impl DocumentViewState {
         (self.disk_card_recheck.as_ref()).is_some_and(|recheck| recheck.path() == Some(path))
     }
 }
+
+#[cfg(test)]
+impl DocumentViewState {
+    /// A queued File Changed on Disk card of `path` taken off the queue,
+    /// its re-check read started: the card slot is held with no card up.
+    pub(crate) fn hold_slot_for_a_disk_card_recheck(&mut self, path: &Path) {
+        let drift = crate::persist::DiskDrift::Changed;
+        self.disk_card_recheck = Some(DiskCardRecheck {
+            notice: ErrorNotice::disk_changed(path.to_path_buf(), drift),
+            reading: true,
+        });
+    }
+}
