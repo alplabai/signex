@@ -397,3 +397,24 @@ fn a_tag_is_picked_on_the_text_its_net_gives_it() {
     assert!(hit(&snap, Some(&nets), id, right));
     assert!(!hit(&snap, None, id, right));
 }
+
+/// An edit that moves no connectivity (a note, a drawing) leaves the Tag
+/// nets as they were instead of building the netlist again; one that does
+/// (a wire) works them out anew.
+#[test]
+fn the_tag_nets_are_rebuilt_only_for_a_connectivity_edit() {
+    let before = tagged_pair_on_wire();
+    let mut cache = SchematicRenderCache::from_sheet_at(&before, 1);
+    let kept = cache.directive_nets().clone();
+    assert_eq!(kept.len(), 1, "the Tag sits on the wire's net");
+
+    let mut moved = before.clone();
+    moved.wires[0].start = Point::new(160.0, 170.0);
+    moved.wires[0].end = Point::new(190.0, 170.0);
+
+    cache.update_from_sheet(&moved, RenderInvalidation::TEXT_NOTES, 1, 2);
+    assert_eq!(cache.directive_nets(), &kept);
+
+    cache.update_from_sheet(&moved, RenderInvalidation::WIRES, 2, 3);
+    assert!(cache.directive_nets().is_empty(), "the Tag lost its wire");
+}
