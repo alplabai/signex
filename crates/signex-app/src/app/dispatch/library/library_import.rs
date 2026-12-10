@@ -41,13 +41,13 @@ fn record_global_task(
     Task::perform(
         async move {
             let path = file.clone();
-            let result = tokio::task::spawn_blocking(move || {
+            let result = crate::io_ports::worker::run_job(move || {
                 let prefs = prefs.ok_or_else(|| "no user config dir available".to_string())?;
                 crate::panels::components_panel::global_prefs::add_path_at(&prefs, path, fold)
                     .map(|_| ())
             })
             .await
-            .unwrap_or_else(|e| Err(e.to_string()));
+            .unwrap_or_else(Err);
             (file, result)
         },
         |(file, result)| import_message(LibraryImportMsg::GlobalRecorded { file, result }),

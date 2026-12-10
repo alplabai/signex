@@ -97,26 +97,15 @@ pub fn load_reported(i18n: &signex_i18n::I18n) -> Vec<GlobalLibraryEntry> {
 
 /// Load from a specific path, as [`load`] does.
 pub fn load_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
-    read_list(path).map_err(|unreadable| match unreadable {
-        Unreadable::Read(e) | Unreadable::Parse(e) => e,
-    })
-}
-
-/// Why a list file that exists gave no list: the system's reason.
-enum Unreadable {
-    Read(String),
-    Parse(String),
-}
-
-/// The list in the file at `path`; empty when there is no file.
-fn read_list(path: &Path) -> Result<Vec<GlobalLibraryEntry>, Unreadable> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let text = std::fs::read_to_string(path).map_err(|e| Unreadable::Read(e.to_string()))?;
-    toml::from_str::<GlobalPrefsFile>(&text)
-        .map(|file| file.libraries)
-        .map_err(|e| Unreadable::Parse(e.to_string()))
+    match std::fs::read_to_string(path) {
+        Ok(text) => toml::from_str::<GlobalPrefsFile>(&text)
+            .map(|f| f.libraries)
+            .map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Write the whole list. Private: a caller must hold [`with_list_lock`]
@@ -138,21 +127,28 @@ fn save_at(path: &Path, entries: &[GlobalLibraryEntry]) -> Result<(), String> {
     Ok(())
 }
 
-/// Load for a read-modify-write: [`load_at`] with an error that says the
-/// file was left unchanged, so a caller about to write never replaces the
-/// user's list with a near-empty one (#1352). A missing file is an empty
-/// list.
+/// Load for a read-modify-write: like [`load_at`], but a file that exists
+/// and cannot be read or parsed is an error rather than an empty list, so a
+/// caller about to write never replaces the user's list with a near-empty
+/// one (#1352). A missing file is an empty list.
 pub fn load_for_update_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
-    read_list(path).map_err(|unreadable| match unreadable {
-        Unreadable::Read(e) => format!(
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        format!(
             "{} could not be read ({e}); it was left unchanged",
             path.display()
-        ),
-        Unreadable::Parse(e) => format!(
-            "{} could not be parsed ({e}); it was left unchanged. Fix or remove the file, then try again",
-            path.display()
-        ),
-    })
+        )
+    })?;
+    toml::from_str::<GlobalPrefsFile>(&text)
+        .map(|file| file.libraries)
+        .map_err(|e| {
+            format!(
+                "{} could not be parsed ({e}); it was left unchanged. Fix or remove the file, then try again",
+                path.display()
+            )
+        })
 }
 
 /// Run `update` while holding an exclusive OS lock on a sidecar file
