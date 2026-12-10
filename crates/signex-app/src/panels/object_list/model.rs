@@ -557,7 +557,7 @@ impl ObjectListState {
 
 /// The rows of the current scope, unfiltered, and the stamp of the documents
 /// they were read from.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct ObjectRowsSource {
     /// Stamp of the documents and scope the rows were read for.
     pub stamp: Option<u64>,
@@ -577,6 +577,26 @@ pub struct ObjectRowsSource {
     /// What `${TOKEN}`s resolved to on the sheet in view when the rows were
     /// read; the canvas resolving them otherwise reads the rows again.
     pub special: Option<SpecialStrings>,
+}
+
+/// Counts in place of the rows and the net index, so a debug log of a large
+/// board stays one line.
+impl std::fmt::Debug for ObjectRowsSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObjectRowsSource")
+            .field("stamp", &self.stamp)
+            .field("row_count", &self.rows.len())
+            .field(
+                "net_count",
+                &self.nets.as_ref().map(|nets| nets.index.net_count()),
+            )
+            .field("generation", &self.generation)
+            .field("reading", &self.reading)
+            .field("failed", &self.failed)
+            .field("view_stamp", &self.view_stamp)
+            .field("special", &self.special)
+            .finish()
+    }
 }
 
 impl ObjectRowsSource {
