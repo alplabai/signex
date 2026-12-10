@@ -678,20 +678,22 @@ fn a_failed_profile_write_is_undone() {
         NewProjectMsg::SaveProfileNameEdited("Undo 2317".into()),
     );
     setup(&mut f.app, NewProjectMsg::SaveProfileConfirmed);
-    let id = f
+    let set = f
         .app
         .document_state
         .setup_profiles
         .iter()
         .find(|p| p.name == "Undo 2317")
-        .map(|p| p.id.clone())
+        .cloned()
         .expect("saved in the app");
+    let id = set.id.clone();
     send(
         &mut f.app,
         Message::Project(ProjectMsg::SetupProfilesWritten {
             note: String::new(),
             undo: Box::new(ProfileUndo::Saved {
                 id: id.clone(),
+                set,
                 previous: None,
             }),
             result: Err("disk full".into()),

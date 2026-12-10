@@ -16,6 +16,8 @@ pub struct FontsTabState {
     pub problem: Option<Translatable>,
     /// A file is being read and copied.
     pub adding: bool,
+    /// Unlisted copies being removed on a worker.
+    pub removals: usize,
     /// Listed font files the last read of the folder did not find (#3358).
     pub missing_files: Vec<String>,
     /// Font files a read of this tab refused (a name the machine has, a
@@ -32,6 +34,12 @@ pub struct FontsTabState {
 }
 
 impl FontsTabState {
+    /// Whether a font file is being copied into the project or removed from
+    /// it: a branch switch waits for it.
+    pub(crate) fn is_writing(&self) -> bool {
+        self.adding || self.removals > 0
+    }
+
     /// Forget what was typed: the boxes show the stored values again.
     pub(crate) fn clear_drafts(&mut self) {
         self.license_drafts.clear();

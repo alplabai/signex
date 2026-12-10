@@ -23,7 +23,7 @@ pub(super) fn read_library_file(path: &Path) -> Result<TemplateLibrary, String> 
 /// Add `template` to the library file at `path` and write it back
 /// atomically; the library as written. A file that does not read as a
 /// library is refused, never written over.
-pub(super) fn save_into_library_file(
+fn save_while_holding_the_turn(
     path: &Path,
     template: SavedTemplate,
 ) -> Result<TemplateLibrary, String> {
@@ -32,6 +32,21 @@ pub(super) fn save_into_library_file(
     signex_types::atomic_io::atomic_write(path, &bytes)
         .map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(library)
+}
+
+/// Held from a save's read to its write: two overlapping saves would both
+/// read the old file, and the later rename would drop the other's template.
+static SAVE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The save above, one save at a time.
+pub(super) fn save_into_library_file(
+    path: &Path,
+    template: SavedTemplate,
+) -> Result<TemplateLibrary, String> {
+    let _turn = SAVE_TURN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    save_while_holding_the_turn(path, template)
 }
 
 #[cfg(test)]

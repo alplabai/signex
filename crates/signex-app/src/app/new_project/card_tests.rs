@@ -152,10 +152,12 @@ fn a_failed_settings_write_takes_the_override_back() {
     );
     send(&mut app, NewProjectMsg::ProfileEditSaved);
     assert!(SetupProfile::Hdi.is_edited(&app.document_state.setup_profiles));
+    let set = app.document_state.setup_profiles[0].clone();
     app.setup_profiles_written(
         String::new(),
         ProfileUndo::Saved {
             id: "hdi".into(),
+            set,
             previous: None,
         },
         Err("disk full".into()),
@@ -186,6 +188,71 @@ fn a_failed_settings_write_takes_the_override_back() {
         Err("disk full".into()),
     );
     assert_eq!(app.document_state.setup_profiles, kept);
+}
+
+/// #3743: a write that failed takes back only what it set; an edit made
+/// after it stays in memory.
+#[test]
+fn a_failed_write_does_not_roll_back_a_later_edit() {
+    let mut app = open();
+    let edit_track = |app: &mut Signex, value: &str| {
+        send(
+            app,
+            NewProjectMsg::ProfileEditRequested(ProfileTarget::BuiltIn(SetupProfile::Hdi)),
+        );
+        send(
+            app,
+            NewProjectMsg::RuleEdited(PcbField::TrackWidth, value.into()),
+        );
+        send(app, NewProjectMsg::ProfileEditSaved);
+    };
+    edit_track(&mut app, "0.09");
+    let first = app.document_state.setup_profiles[0].clone();
+    edit_track(&mut app, "0.095");
+    let later = app.document_state.setup_profiles.clone();
+    assert_ne!(later[0], first, "the later edit changed the profile");
+
+    app.setup_profiles_written(
+        String::new(),
+        ProfileUndo::Saved {
+            id: "hdi".into(),
+            set: first,
+            previous: None,
+        },
+        Err("disk full".into()),
+    );
+    assert_eq!(app.document_state.setup_profiles, later);
+}
+
+/// #3743: a Remove whose write failed brings the profile back, so its name
+/// is no longer one a project's missing-profile note is worded from.
+#[test]
+fn a_failed_remove_forgets_the_removed_name() {
+    let mut app = open();
+    send(&mut app, NewProjectMsg::SaveProfileOpened);
+    send(
+        &mut app,
+        NewProjectMsg::SaveProfileNameEdited("Power".into()),
+    );
+    send(&mut app, NewProjectMsg::SaveProfileConfirmed);
+    let profile = app.document_state.setup_profiles[0].clone();
+    app.document_state
+        .removed_profile_names
+        .insert(profile.id.clone(), profile.name.clone());
+
+    app.setup_profiles_written(
+        String::new(),
+        ProfileUndo::Removed {
+            profile: profile.clone(),
+            at: 0,
+        },
+        Err("disk full".into()),
+    );
+    assert!(
+        !app.document_state
+            .removed_profile_names
+            .contains_key(&profile.id)
+    );
 }
 
 #[test]
