@@ -52,9 +52,30 @@ pub(super) use view::view;
 use super::ProjectTabMsg;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
+use crate::app::state::LoadedProject;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::ignore::IgnoreResult;
+
+/// A folder a project's font files live in, open project or not.
+trait ProjectFolder {
+    fn dir(&self) -> &Path;
+}
+
+impl ProjectFolder for LoadedProject {
+    fn dir(&self) -> &Path {
+        LoadedProject::dir(self)
+    }
+}
+
+/// The folder of a project that closed, as the copy recorded it.
+struct ClosedProjectDir<'a>(&'a PathBuf);
+
+impl ProjectFolder for ClosedProjectDir<'_> {
+    fn dir(&self) -> &Path {
+        self.0
+    }
+}
 
 /// Messages of the Fonts section, under `ProjectTabMsg::Fonts`.
 #[derive(Debug, Clone)]
@@ -427,21 +448,26 @@ impl Signex {
         let Ok(font) = stored else {
             return Task::none();
         };
-        let dir = match self.document_state.project_by_id(project_id) {
-            Some(project) => {
-                // A list that cannot be read may name it: left alone.
-                let listed = match listed_font_paths(&project.data) {
-                    Ok(paths) => paths.contains(&font.path),
-                    Err(_) => true,
-                };
-                if !font.copied || listed {
-                    return Task::none();
-                }
-                project.dir().to_path_buf()
-            }
-            None if font.copied => font.dir.clone(),
-            None => return Task::none(),
+        let Some(project) = self.document_state.project_by_id(project_id) else {
+            return match font.copied {
+                true => self.remove_copy_from(&ClosedProjectDir(&font.dir), font),
+                false => Task::none(),
+            };
         };
+        // A list that cannot be read may name it: left alone.
+        let listed = match listed_font_paths(&project.data) {
+            Ok(paths) => paths.contains(&font.path),
+            Err(_) => true,
+        };
+        if !font.copied || listed {
+            return Task::none();
+        }
+        self.remove_copy_from(project, font)
+    }
+
+    /// Remove `font`'s copy from the folder `project` names.
+    fn remove_copy_from(&self, project: &impl ProjectFolder, font: &StoredFont) -> Task<Message> {
+        let dir = project.dir().to_path_buf();
         store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&self.ui_state.i18n))
     }
 
