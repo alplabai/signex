@@ -61,6 +61,7 @@ sketch-warning-body-offset-failed = BodyTop plane offset_z_expr `{ $expr }` fail
 sketch-warning-body-profile-open = Body3D extrude: profile on BodyTop plane is not closed (open chain); keeping prior outline
 sketch-warning-body-profile-branches = Body3D extrude: profile on BodyTop plane branches at a vertex; keeping prior outline
 sketch-warning-body-trace-failed = Body3D extrude: trace failed ({ $error }); keeping prior outline
+sketch-warning-body-profile-extra = Body3D extrude: { $count } more closed profiles on the BodyTop plane ignored; only the first sets the outline
 
 ## Pads. $pad is the pad's designator.
 

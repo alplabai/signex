@@ -41,6 +41,7 @@ define_ids! {
     SKETCH_WARNING_BODY_PROFILE_OPEN = "sketch-warning-body-profile-open";
     SKETCH_WARNING_BODY_PROFILE_BRANCHES = "sketch-warning-body-profile-branches";
     SKETCH_WARNING_BODY_TRACE_FAILED = "sketch-warning-body-trace-failed";
+    SKETCH_WARNING_BODY_PROFILE_EXTRA = "sketch-warning-body-profile-extra";
     SKETCH_WARNING_FIDUCIAL_PASTE_IGNORED = "sketch-warning-fiducial-paste-ignored";
     SKETCH_WARNING_FIDUCIAL_DRILL_IGNORED = "sketch-warning-fiducial-drill-ignored";
     SKETCH_WARNING_FIDUCIAL_SHAPE_FORCED = "sketch-warning-fiducial-shape-forced";

@@ -17,14 +17,15 @@
 //!
 //! v0.14.1 scope:
 //! - Find the first `PlaneKind::BodyTop` plane.
-//! - Find the first non-construction Line / Arc on that plane.
-//! - Trace a closed profile through the walker.
+//! - Trace every non-construction Line / Arc on that plane; the first
+//!   closed profile bakes and the others warn.
 //! - Set `body_3d.outline = Some(Polygon)` and
 //!   `body_3d.offset_z_mm = eval(plane.offset_z_expr)`.
 //! - `height_mm` stays at whatever the caller had pre-set (Body3D
 //!   defaults to 1.0 mm; user-edited values are preserved).
 //! - Multiple BodyTop planes / multiple closed profiles per plane:
-//!   first wins; subsequent emit warnings.
+//!   first wins; subsequent emit warnings. An open or branching edge
+//!   warns only when no closed profile bakes.
 
 use std::collections::HashMap;
 
@@ -37,7 +38,8 @@ use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 
 use crate::eval_util::{build_ctx, eval_mm};
-use crate::profile::{TraceError, trace_closed_profile};
+use crate::profile::TraceError;
+use crate::traced_loops::TracedLoops;
 use crate::warning::BakeWarning;
 
 pub fn bake_body3d(
@@ -67,57 +69,80 @@ pub fn bake_body3d(
         _ => unreachable!("filtered to BodyTop above"),
     };
 
-    let seed = match find_seed_on_plane(sketch, plane_id) {
-        Some(id) => id,
-        None => return Ok(()), // BodyTop plane exists but no edges on it
+    // Every edge on the plane seeds a trace: the first closed profile bakes,
+    // the others warn, and a failure warns only when nothing closes.
+    let mut loops = TracedLoops::default();
+    let mut outline = None;
+    let mut extra = 0;
+    let mut first_error = None;
+    for seed in edges_on_plane(sketch, plane_id) {
+        if loops.contains("", seed) {
+            continue;
+        }
+        match loops.trace("", sketch, solve, seed) {
+            Ok(vertices) if outline.is_none() => outline = Some(vertices),
+            Ok(_) => extra += 1,
+            Err(error) if first_error.is_none() => first_error = Some(error),
+            Err(_) => {}
+        }
+    }
+    let Some(vertices) = outline else {
+        match first_error {
+            // BodyTop plane exists but no edges on it.
+            None => {}
+            Some(TraceError::OpenChain) => warnings.push(BakeWarning::BodyProfileOpen),
+            Some(TraceError::Branching) => warnings.push(BakeWarning::BodyProfileBranches),
+            Some(error) => warnings.push(BakeWarning::BodyTraceFailed { error }),
+        }
+        return Ok(());
     };
+    if extra > 0 {
+        warnings.push(BakeWarning::BodyProfileExtra { count: extra });
+    }
 
-    match trace_closed_profile(sketch, solve, seed) {
-        Ok(vertices) => {
-            body_3d.outline = Some(Polygon::new(vertices));
-            // Evaluate offset_z_expr to mm; on failure, leave whatever
-            // the caller had set and warn.
-            let ctx = build_ctx(sketch, params_canonical);
-            match eval_mm(&offset_z_expr, &ctx) {
-                Ok(z_mm) => {
-                    // MD-9: guard against NaN / Inf / overflow before
-                    // narrowing to f32. A typo like `=1e40mm` would
-                    // otherwise produce ±Inf with no warning.
-                    if !z_mm.is_finite() {
-                        warnings.push(BakeWarning::BodyOffsetNotFinite {
-                            expr: offset_z_expr,
-                            value: z_mm,
-                            kept: body_3d.offset_z_mm,
-                        });
-                    } else if z_mm.abs() > f32::MAX as f64 {
-                        warnings.push(BakeWarning::BodyOffsetOutOfRange {
-                            expr: offset_z_expr,
-                            value: z_mm,
-                            kept: body_3d.offset_z_mm,
-                        });
-                    } else {
-                        body_3d.offset_z_mm = z_mm as f32;
-                    }
-                }
-                Err(detail) => warnings.push(BakeWarning::BodyOffsetFailed {
+    body_3d.outline = Some(Polygon::new(vertices));
+    // Evaluate offset_z_expr to mm; on failure, leave whatever
+    // the caller had set and warn.
+    let ctx = build_ctx(sketch, params_canonical);
+    match eval_mm(&offset_z_expr, &ctx) {
+        Ok(z_mm) => {
+            // MD-9: guard against NaN / Inf / overflow before
+            // narrowing to f32. A typo like `=1e40mm` would
+            // otherwise produce ±Inf with no warning.
+            if !z_mm.is_finite() {
+                warnings.push(BakeWarning::BodyOffsetNotFinite {
                     expr: offset_z_expr,
-                    detail,
+                    value: z_mm,
                     kept: body_3d.offset_z_mm,
-                }),
+                });
+            } else if z_mm.abs() > f32::MAX as f64 {
+                warnings.push(BakeWarning::BodyOffsetOutOfRange {
+                    expr: offset_z_expr,
+                    value: z_mm,
+                    kept: body_3d.offset_z_mm,
+                });
+            } else {
+                body_3d.offset_z_mm = z_mm as f32;
             }
         }
-        Err(TraceError::OpenChain) => warnings.push(BakeWarning::BodyProfileOpen),
-        Err(TraceError::Branching) => warnings.push(BakeWarning::BodyProfileBranches),
-        Err(error) => warnings.push(BakeWarning::BodyTraceFailed { error }),
+        Err(detail) => warnings.push(BakeWarning::BodyOffsetFailed {
+            expr: offset_z_expr,
+            detail,
+            kept: body_3d.offset_z_mm,
+        }),
     }
     Ok(())
 }
 
-fn find_seed_on_plane(sketch: &SketchData, plane_id: PlaneId) -> Option<SketchEntityId> {
+/// The baking Lines and Arcs on `plane_id`, in sketch order.
+fn edges_on_plane(
+    sketch: &SketchData,
+    plane_id: PlaneId,
+) -> impl Iterator<Item = SketchEntityId> + '_ {
     sketch
         .entities
         .iter()
-        .find(|e| {
+        .filter(move |e| {
             e.plane == plane_id
                 && !e.bake_skipped()
                 && matches!(e.kind, EntityKind::Line { .. } | EntityKind::Arc { .. })
@@ -244,6 +269,83 @@ mod tests {
             )),
             "expected offset_z parse warning, got {warnings:?}"
         );
+    }
+
+    /// A closed square on `plane`, corners `(x0, y0)` and `(x0 + 1, y0 + 1)`.
+    fn push_square(data: &mut SketchData, plane: PlaneId, x0: f64, y0: f64) {
+        let corners: Vec<SketchEntityId> = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .map(|(dx, dy)| {
+                let id = SketchEntityId::new();
+                data.entities.push(Entity::new(
+                    id,
+                    plane,
+                    EntityKind::Point {
+                        x: x0 + dx,
+                        y: y0 + dy,
+                    },
+                ));
+                id
+            })
+            .collect();
+        for i in 0..4 {
+            data.entities.push(Entity::new(
+                SketchEntityId::new(),
+                plane,
+                EntityKind::Line {
+                    start: corners[i],
+                    end: corners[(i + 1) % 4],
+                },
+            ));
+        }
+    }
+
+    #[test]
+    fn a_stray_open_edge_first_does_not_hide_the_closed_profile() {
+        let mut data = sketch_with_body_top_rectangle("0.5mm");
+        let body = data.planes[1].id;
+        let (a, b) = (SketchEntityId::new(), SketchEntityId::new());
+        data.entities.insert(
+            0,
+            Entity::new(
+                SketchEntityId::new(),
+                body,
+                EntityKind::Line { start: a, end: b },
+            ),
+        );
+        data.entities.insert(
+            0,
+            Entity::new(a, body, EntityKind::Point { x: 5.0, y: 5.0 }),
+        );
+        data.entities.insert(
+            0,
+            Entity::new(b, body, EntityKind::Point { x: 6.0, y: 5.0 }),
+        );
+        let solved = solve(&data);
+        let mut body3d = Body3D::default();
+        let mut warnings = Vec::new();
+        bake_body3d(&data, &solved, &HashMap::new(), &mut body3d, &mut warnings).unwrap();
+        let outline = body3d.outline.as_ref().expect("the square still bakes");
+        assert_eq!(outline.points.len(), 4);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    #[test]
+    fn extra_closed_body_profiles_warn() {
+        let mut data = sketch_with_body_top_rectangle("0.5mm");
+        let body = data.planes[1].id;
+        push_square(&mut data, body, 5.0, 5.0);
+        push_square(&mut data, body, 10.0, 5.0);
+        let solved = solve(&data);
+        let mut body3d = Body3D::default();
+        let mut warnings = Vec::new();
+        bake_body3d(&data, &solved, &HashMap::new(), &mut body3d, &mut warnings).unwrap();
+        let outline = body3d.outline.as_ref().expect("the first profile bakes");
+        assert!(
+            outline.points.iter().all(|p| p[0].abs() <= 1.0),
+            "{outline:?}"
+        );
+        assert_eq!(warnings, vec![BakeWarning::BodyProfileExtra { count: 2 }]);
     }
 
     #[test]

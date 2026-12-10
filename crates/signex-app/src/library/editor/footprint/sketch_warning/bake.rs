@@ -220,6 +220,9 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
         W::BodyTraceFailed { error } => {
             msg(ids::SKETCH_WARNING_BODY_TRACE_FAILED).arg("error", format!("{error:?}"))
         }
+        W::BodyProfileExtra { count } => {
+            msg(ids::SKETCH_WARNING_BODY_PROFILE_EXTRA).arg("count", count.to_string())
+        }
 
         W::FiducialPasteIgnored { pad } => on_pad(ids::SKETCH_WARNING_FIDUCIAL_PASTE_IGNORED, pad),
         W::FiducialDrillIgnored { pad } => on_pad(ids::SKETCH_WARNING_FIDUCIAL_DRILL_IGNORED, pad),

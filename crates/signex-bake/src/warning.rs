@@ -265,6 +265,10 @@ pub enum BakeWarning {
     BodyTraceFailed {
         error: TraceError,
     },
+    /// More closed profiles on the BodyTop plane than the one that bakes.
+    BodyProfileExtra {
+        count: usize,
+    },
     // Pads.
     FiducialPasteIgnored {
         pad: String,
