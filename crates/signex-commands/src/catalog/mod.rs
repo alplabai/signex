@@ -644,6 +644,15 @@ mod tests {
         }
     }
 
+    /// #3451: shortcuts are edited only in the desktop Preferences; the
+    /// headless catalog carries no key-editing command.
+    #[test]
+    fn the_catalog_has_no_keymap_editing_commands() {
+        for id in ["keymap_assign", "keymap_clear"] {
+            assert!(metadata_for_str(id).is_none(), "{id} is still in the catalog");
+        }
+    }
+
     #[test]
     fn indexed_metadata_lookup_equals_the_linear_scan_for_every_id() {
         let mut count = 0;
