@@ -353,11 +353,7 @@ impl Engine {
     ) -> Result<CommandResult, EngineError> {
         match cmd {
             Command::DeleteSelection { items } => {
-                let mut changed = false;
-
-                for item in &items {
-                    changed |= self.remove_selected_item(item);
-                }
+                let changed = self.remove_selected_items(&items);
 
                 if !changed {
                     return Ok(CommandResult::unchanged());
