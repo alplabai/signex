@@ -574,7 +574,9 @@ fn sync_parent(path: &Path) -> anyhow::Result<()> {
             .and_then(|dir| dir.sync_all())
             .with_context(|| format!("syncing {}", parent.display()))?;
     }
+    // `path` is read only by the unix branch.
     #[cfg(not(unix))]
+    // ast-grep-ignore: no-binding-silencer
     let _ = path;
     Ok(())
 }
