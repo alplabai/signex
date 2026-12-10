@@ -49,6 +49,8 @@ mod bom_alternates_tests;
 #[cfg(test)]
 mod commands_tests;
 #[cfg(test)]
+mod held_section_tests;
+#[cfg(test)]
 mod layout_modules_tests;
 #[cfg(test)]
 mod layout_rules_tests;
