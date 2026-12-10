@@ -702,22 +702,25 @@ impl LocalGitAdapter {
         }
         let suffix = format!(".{}", primitive_ext(kind));
         let mut out: Vec<PrimitiveSummary> = Vec::new();
-        for entry in walkdir::WalkDir::new(&dir).min_depth(1).max_depth(1) {
-            let entry = match entry {
-                Ok(entry) => entry,
+        let files: &dyn PrimitiveFiles = &DiskFiles;
+        for entry in walkdir::WalkDir::new(&dir)
+            .min_depth(1)
+            .max_depth(1)
+            .into_iter()
+        {
+            // An entry of the folder that cannot be listed or read is left
+            // out with a warning, like an unreadable file; a folder that
+            // cannot be listed at all, or an error naming no entry, may hide
+            // any file and fails the listing.
+            let (found, walk_problem) = match entry {
+                Ok(entry) => (entry.into_path(), None),
                 Err(e) => {
                     let io_kind = e.io_error().map(std::io::Error::kind);
                     match walk_error_action(e.depth(), io_kind, e.path(), &suffix) {
-                        WalkErrorAction::Skip => {}
-                        // An entry of the folder that cannot be listed or
-                        // read is left out, like an unreadable file below;
-                        // a folder that cannot be listed at all, or an error
-                        // naming no entry, may hide any file.
+                        WalkErrorAction::Skip => continue,
                         WalkErrorAction::Problem if e.path().is_some() => {
-                            self.warn_footprint_skipped_once(
-                                e.path().unwrap_or(&dir),
-                                &e.to_string(),
-                            );
+                            let at = e.path().unwrap_or(&dir).to_path_buf();
+                            (at, Some(e.to_string()))
                         }
                         WalkErrorAction::Problem | WalkErrorAction::Fail => {
                             return Err(LibraryError::Backend(format!(
@@ -726,31 +729,33 @@ impl LocalGitAdapter {
                             )));
                         }
                     }
-                    continue;
                 }
             };
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            if !name.ends_with(&suffix) {
-                continue;
-            }
-            let stem = &name[..name.len() - suffix.len()];
-            let Ok(uuid) = stem.parse::<Uuid>() else {
-                continue;
-            };
-            let bytes = match fs::read(path) {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    self.warn_footprint_skipped_once(path, &e.to_string());
-                    continue;
+            let path = found.as_path();
+            let (uuid, named) = match walk_problem {
+                Some(problem) => (Uuid::nil(), Err(problem)),
+                None => {
+                    if !path.is_file() {
+                        continue;
+                    }
+                    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                        continue;
+                    };
+                    if !name.ends_with(&suffix) {
+                        continue;
+                    }
+                    let stem = &name[..name.len() - suffix.len()];
+                    let Ok(uuid) = stem.parse::<Uuid>() else {
+                        continue;
+                    };
+                    let named = match files.read(path) {
+                        Ok(bytes) => primitive_name_in_envelope(kind, &bytes, name)?,
+                        Err(e) => Err(e.to_string()),
+                    };
+                    (uuid, named)
                 }
             };
-            let name = match primitive_name_in_envelope(kind, &bytes, name)? {
+            let name = match named {
                 Ok(n) => n,
                 Err(e) => {
                     self.warn_footprint_skipped_once(path, &e);
@@ -788,6 +793,20 @@ impl LocalGitAdapter {
             );
         }
         first
+    }
+}
+
+/// How a primitive listing reads one file, so the listing's own lines hold
+/// no file IO and can skip a file that cannot be read.
+trait PrimitiveFiles {
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
+}
+
+struct DiskFiles;
+
+impl PrimitiveFiles for DiskFiles {
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        fs::read(path)
     }
 }
 
