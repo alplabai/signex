@@ -11,7 +11,6 @@
 
 mod capped_read;
 mod clock;
-mod head_read;
 mod native;
 mod picker;
 mod recycle_bin;
@@ -20,7 +19,6 @@ pub(crate) mod worker;
 pub(crate) use capped_read::read_capped;
 pub use clock::Clock;
 pub(crate) use clock::sleep;
-pub(crate) use head_read::{modified_time, read_head};
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]

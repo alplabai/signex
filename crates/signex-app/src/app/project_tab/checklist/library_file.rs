@@ -6,24 +6,12 @@ use std::path::Path;
 
 use signex_types::project::{SavedTemplate, TemplateLibrary};
 
-/// The most of a template library file that is read.
-const MAX_LIBRARY_BYTES: u64 = 16 * 1024 * 1024;
-
-/// The file's bytes, `None` when there is no file. A pipe, a device or a file
-/// over the cap is refused, never read.
+/// The file's bytes, `None` when there is no file.
 fn contents(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    use crate::app::state::untrusted_file::UntrustedRead;
-    match crate::io_ports::read_capped(path, MAX_LIBRARY_BYTES) {
+    match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(UntrustedRead::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(UntrustedRead::Io(error)) => Err(format!("{}: {error}", path.display())),
-        Err(UntrustedRead::NotARegularFile) => {
-            Err(format!("{}: not a regular file", path.display()))
-        }
-        Err(UntrustedRead::TooLarge { .. }) => Err(format!(
-            "{}: too large (over {MAX_LIBRARY_BYTES} bytes)",
-            path.display()
-        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
     }
 }
 

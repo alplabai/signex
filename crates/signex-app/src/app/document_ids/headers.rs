@@ -4,6 +4,7 @@
 //! sit at the head of each file, so a bounded read of the head is enough:
 //! nothing is parsed in full and no tab or engine is made.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
@@ -27,48 +28,28 @@ pub struct HeaderRead {
 
 /// The id at the head of the file at `path`; `None` for a file that is
 /// missing, unreadable, of a kind without an id, or holds none.
-#[cfg(test)]
 pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
     try_read_header_id(path).ok().flatten()
 }
 
-/// The id at the head of `path`, saying why a file could not be read: `Err`
-/// for a file that is missing, is not a regular file or does not read,
-/// `Ok(None)` for one that holds no id.
+/// [`read_header_id`] saying why a file could not be read: `Err` for a file
+/// that is missing or does not read, `Ok(None)` for one that holds no id.
 pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<DocumentId>> {
-    try_read_header(path).map(|(id, _)| id)
-}
-
-/// The id at the head of `path` and the file's modification time. Both come
-/// from the one opened handle, the time taken before the read, so a write
-/// during the read leaves a time older than the bytes and the file is read
-/// again later. Without a handle time, or when the file does not read, the
-/// time is taken by path.
-pub(crate) fn read_header(path: &Path) -> (Option<DocumentId>, Option<std::time::SystemTime>) {
-    let (id, modified) = try_read_header(path).unwrap_or((None, None));
-    let modified = modified.or_else(|| crate::io_ports::modified_time(path));
-    (id, modified)
-}
-
-/// [`try_read_header_id`] with the modification time of the opened handle.
-fn try_read_header(
-    path: &Path,
-) -> std::io::Result<(Option<DocumentId>, Option<std::time::SystemTime>)> {
     let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
-        return Ok((None, None));
+        return Ok(None);
     };
     let extension = extension.to_ascii_lowercase();
-    // The port opens without blocking and judges the handle: a pipe named
-    // like a sheet cannot hold the worker.
-    let (mut bytes, modified) = crate::io_ports::read_head(path, HEAD_BYTES)?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(HEAD_BYTES)
+        .read_to_end(&mut bytes)?;
     if bytes.len() as u64 == HEAD_BYTES {
         // Cut at a line end: the read may have stopped inside a line.
         let end = bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0);
         bytes.truncate(end);
     }
-    Ok((
-        signex_types::format::document_id_in_header(&extension, &bytes),
-        modified,
+    Ok(signex_types::format::document_id_in_header(
+        &extension, &bytes,
     ))
 }
 
@@ -82,9 +63,15 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
             tokio::task::spawn_blocking(move || {
                 paths
                     .into_iter()
-                    .map(|path| {
-                        let (id, modified) = read_header(&path);
-                        HeaderRead { path, id, modified }
+                    .map(|path| HeaderRead {
+                        // The time is taken before the id is read: a write in
+                        // between leaves a time older than the id, so the file
+                        // is read again later.
+                        modified: std::fs::metadata(&path)
+                            .and_then(|meta| meta.modified())
+                            .ok(),
+                        id: read_header_id(&path),
+                        path,
                     })
                     .collect::<Vec<_>>()
             })
@@ -171,7 +158,11 @@ impl Signex {
             .map(|(_, path)| path)
             .collect();
         for path in wanted {
-            let (id, modified) = read_header(&path);
+            // The time first, then the id (see `spawn_reads`).
+            let modified = std::fs::metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok();
+            let id = read_header_id(&path);
             self.document_state
                 .document_ids
                 .set_header(path, id, modified);

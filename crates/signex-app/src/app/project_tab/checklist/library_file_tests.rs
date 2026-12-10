@@ -44,17 +44,3 @@ fn the_library_file_is_read_saved_and_never_written_over() {
     assert!(save_into_library_file(&path, template("C", "four")).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"[not a library");
 }
-
-/// A library file far past any real one is refused unread (it is read on a
-/// worker, and a huge or endless file must not fill memory).
-#[test]
-fn an_oversized_library_file_is_refused_not_read() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(TEMPLATE_LIBRARY_FILE);
-    let file = std::fs::File::create(&path).unwrap();
-    file.set_len(64 * 1024 * 1024).unwrap();
-
-    let refused = read_library_file(&path).unwrap_err();
-
-    assert!(refused.contains("too large"), "{refused}");
-}
