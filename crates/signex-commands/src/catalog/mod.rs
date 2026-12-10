@@ -649,7 +649,10 @@ mod tests {
     #[test]
     fn the_catalog_has_no_keymap_editing_commands() {
         for id in ["keymap_assign", "keymap_clear"] {
-            assert!(metadata_for_str(id).is_none(), "{id} is still in the catalog");
+            assert!(
+                metadata_for_str(id).is_none(),
+                "{id} is still in the catalog"
+            );
         }
     }
 

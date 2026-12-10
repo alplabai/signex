@@ -131,7 +131,9 @@ fn flush_quit_writes_then_waits_for_the_keymap_write_save_started() {
             .expect("the test holds the shortcuts file's lock")
         })
     };
-    locked_rx.recv().expect("the lock is held before the write starts");
+    locked_rx
+        .recv()
+        .expect("the lock is held before the write starts");
     crate::fonts::install_wait_probe(past_keymap_wait);
     let at_quit_end = Arc::new(Mutex::new(None));
     let quit_end = {

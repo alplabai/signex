@@ -342,8 +342,11 @@ a profile file there; `signex-cli` and the headless catalog have no command
 that edits them (#3451). A headless run never reads or writes
 `keyboard_shortcuts.toml`.
 
-The file is read again just before a write, and the write goes ahead only
-while it still holds the set the window read (#3033). Every write of the
+A Preferences save reads the file again just before it writes, and writes
+only while the file still holds the set the window read (#3033). Three other
+writes replace the file without that check, each after keeping the old file
+as a backup: the first save over a file that failed to load (#595), the move
+to the Command key and Restore from backup. Every write of the
 file (a Preferences save, the move to the Command key and Restore from
 backup) holds an exclusive lock on `keyboard_shortcuts.toml.lock` beside the
 file from the read to the rename, so no other write lands in between; the OS
