@@ -1,15 +1,15 @@
 //! The footprint canvas's sketch drag as `footprint_sketch_move` (SS-0b
 //! part 4, #3720; Hakan 2026-12-10): its ticks join one row whose `by` is
-//! their sum, the row replays on the sketch as it found it, each tick meets
-//! admission, and a drag sent as the editor's own message keeps its
-//! `move_selection` row.
+//! their sum, Replay refuses that row as every editor row (2026-11-22,
+//! #2840), each tick meets admission, and a drag sent as the editor's own
+//! message keeps its `move_selection` row.
 
 use std::path::{Path, PathBuf};
 
 use signex_library::FootprintFile;
 use signex_sketch::id::SketchEntityId;
 
-use super::fixtures::{assert_not_replayable, failure, newest, replay};
+use super::fixtures::{assert_not_replayable, newest, replay};
 use crate::app::footprint_fixture_tests::{editor, one_point_footprint, open_footprint, point_at};
 use crate::app::path_ops::settle;
 use crate::app::{EditMsg, Message, Signex};
@@ -89,38 +89,24 @@ fn a_canvas_drag_of_three_ticks_is_one_footprint_sketch_move_row_with_their_summ
 }
 
 #[test]
-fn a_replayed_canvas_drag_row_puts_the_point_where_the_drag_left_it() {
+fn a_canvas_drag_is_one_row_and_its_replay_is_refused() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (mut app, path, point) = app_with_sketch(dir.path());
     canvas_tick(&mut app, &path, point, (0.5, 0.0));
-    canvas_tick(&mut app, &path, point, (0.25, 0.5));
-    let seq = newest(&app).seq;
-    undo_the_drag(&mut app, &path, point);
-
-    replay(&mut app, seq);
-
-    assert_eq!(point_at(editor(&app, &path), point), (0.75, 0.5));
     let row = newest(&app);
     assert_eq!(row.command, "footprint_sketch_move");
-    assert!(!row.outcome.is_failed(), "{:?}", row.outcome);
-}
+    canvas_tick(&mut app, &path, point, (0.25, 0.0));
+    assert_eq!(newest(&app).seq, row.seq, "one drag, one row");
+    undo_the_drag(&mut app, &path, point);
 
-/// For `every_listed_command_is_refused_once_its_target_changed`: a drag
-/// replayed on its own result would move the point on, so it is refused.
-pub(super) fn refused_once_its_sketch_changed() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let (mut app, path, point) = app_with_sketch(dir.path());
-    canvas_tick(&mut app, &path, point, (0.5, 0.0));
-    let seq = newest(&app).seq;
-
-    replay(&mut app, seq);
+    replay(&mut app, row.seq);
 
     assert_eq!(
         point_at(editor(&app, &path), point),
-        (0.5, 0.0),
-        "not moved on"
+        (0.0, 0.0),
+        "editor rows are off the list"
     );
-    assert!(failure(&newest(&app)).contains("changed after"));
+    assert_not_replayable(&app);
 }
 
 #[test]

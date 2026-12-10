@@ -1,20 +1,16 @@
-//! The target check of a sketch drag (`footprint_sketch_move`, #3720): the
-//! footprint's whole sketch before the row's first tick. The row runs again
-//! only on that sketch, so it cannot move an entity on from where it left it.
+//! The row of a footprint canvas sketch drag (`footprint_sketch_move`,
+//! #3720): its first tick logs it, and each tick after adds its offset to the
+//! row's `by`, so one drag reads as one row. Replay refuses it, as every
+//! editor row.
 
-use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Map, Value};
-use signex_i18n::{Translatable, ids};
 
 use super::editors::DRAG_RUN;
-use super::run::{document_closed, document_name};
-use super::sheet_guard::TargetGuard;
 use crate::app::Signex;
-use crate::panels::command_log::LogRow;
 
-/// The row a canvas drag logs, its ticks joined (#3720).
+/// The row a canvas drag logs, its ticks joined.
 const DRAG_ROW: &str = "footprint_sketch_move";
 
 /// The `by` offset of `operands`, as (dx, dy) mm.
@@ -69,43 +65,5 @@ impl Signex {
         log.set_recorded(seq, "by", Value::String(format!("{},{}", x + dx, y + dy)));
         self.ui_state.command_replay.last_gesture = Some((seq, Instant::now()));
         self.sync_command_log_panel_ctx();
-    }
-
-    /// The sketch of the footprint open at `document`, as the drag finds it.
-    pub(super) fn read_sketch_guard(&self, document: &Path) -> Option<TargetGuard> {
-        let editor = self.document_state.footprint_editors.get(document)?;
-        let sketch = editor.primitive().sketch.clone()?;
-        Some(TargetGuard::Sketch(Box::new(sketch)))
-    }
-
-    /// Why row `row` of a sketch drag cannot run now: it has no operands or
-    /// no guard, its footprint is closed, or the sketch changed since.
-    pub(super) fn sketch_refusal(&self, row: &LogRow) -> Option<Translatable> {
-        let label = || row.label.clone();
-        if !row.has_given_operands() {
-            return Some(
-                Translatable::new(ids::COMMAND_LOG_REPLAY_NOT_REPLAYABLE).arg("command", label()),
-            );
-        }
-        let guard = self.ui_state.command_replay.target_guard_of(row.seq);
-        let Some(TargetGuard::Sketch(found)) = guard.as_deref() else {
-            return Some(
-                Translatable::new(ids::COMMAND_LOG_REPLAY_NOTHING_TO_CHECK).arg("command", label()),
-            );
-        };
-        let Some(document) = row.document.as_deref() else {
-            return Some(Translatable::new(ids::COMMAND_LOG_REPLAY_NO_TARGETS));
-        };
-        let Some(editor) = self.document_state.footprint_editors.get(document) else {
-            return Some(document_closed(document));
-        };
-        if editor.primitive().sketch.as_ref() == Some(found.as_ref()) {
-            return None;
-        }
-        Some(
-            Translatable::new(ids::COMMAND_LOG_REPLAY_STATE_CHANGED)
-                .arg("command", label())
-                .arg("document", document_name(document)),
-        )
     }
 }

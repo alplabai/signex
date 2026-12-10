@@ -36,7 +36,8 @@ The model is `panels::command_log::model` (UI-free); the app records rows in
   for each tick (Hakan 2026-12-10, #3720), and its ticks share one row while
   each comes within two seconds of the last: the row's `by` is their sum.
   It was a `move_selection` row before. A board sketch's drag, which no
-  catalog command names, keeps its `move_selection` row.
+  catalog command names, keeps its `move_selection` row. Replay refuses
+  both, as every editor row (below).
 - **Not logged:** other pointer gestures (a click on the canvas, a placement
   click), other panel interactions, and the panel's own actions.
 
@@ -215,14 +216,12 @@ bar (mockup row 161); More opens its strip under the filter row.
   | `set_layer_color`, `reset_layer_colors` | A colour keyed by its layer token; all board options are guarded. |
   | `set_layer_stack` | The whole stack. Its rows name the layer each was, so a rerun on its own result would rename copper: it runs only on the stack, layers and thickness it found, and is refused while a via or pad holds a per-layer size on a layer it removes. |
   | `toggle_part_fit` | The recorded parts on a sheet, toggled in the active variant (#3372). Run on its own result the toggle would take it back, so it runs only in the project and active variant the row ran in, on the placement (channel) the sheet showed, with each recorded part exactly as found and the variant's fit settings as found (a fit set on any part of that variant since refuses it). Another project, another active variant (Base included) or another placement shown each refuse with their own reason. A toggle of board footprints records no state to check and is refused. |
-  | `footprint_sketch_move` | A sketch drag (#3720): the summed offset on a sketch Point or Line named by its stable id, in the footprint the row names. Run on its own result it would move the entity on, so it runs only on that footprint's whole sketch exactly as the row found it before its first tick (after an undo of the drag, say), and the solve runs again from there. A row that recorded no sketch (an agent's, say) is refused as recording no state. |
 
   Off the list until a guard proves them: every other relative or selection
   command (rotate, mirror, flip, cut, `move_object`, `move_selection_xy`,
   `drag_keep_connections`); view commands and tools; `undo` and `redo`; every
-  other footprint and symbol editor row, Move and Delete included (a board
-  sketch's `move_selection` drag row too), since they name pads and pins by
-  index or hold no guard; `board_shape_from_selection` and `arrange_in_box`
+  footprint and symbol editor row, Move and Delete included, since they name
+  pads and pins by index; `board_shape_from_selection` and `arrange_in_box`
   (absolute writes over later edits); `set_board_graphic`, `add_board_graphic`
   and `set_footprint_text` (operands resolve through the live origin or
   designator); `set_via_span` and `set_layer_sizes` (layer names resolve by

@@ -246,9 +246,6 @@ pub(crate) enum TargetGuard {
     Board(BoardReplayGuard),
     /// A fit toggle's parts and its variant's fits (#3372).
     Fit(Box<super::fit_guard::FitTargetGuard>),
-    /// A sketch drag's footprint sketch, whole, before its first tick
-    /// (#3720).
-    Sketch(Box<signex_sketch::SketchData>),
 }
 
 impl TargetGuard {
@@ -257,7 +254,6 @@ impl TargetGuard {
             Self::Sheet(guard) => guard.is_checkable(),
             Self::Board(guard) => guard.is_checkable(),
             Self::Fit(guard) => guard.sheet.is_checkable(),
-            Self::Sketch(_) => true,
         }
     }
 }
