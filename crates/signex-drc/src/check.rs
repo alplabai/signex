@@ -12,6 +12,7 @@ use pcb_geom::{
     checked_copper, ratsnest_with_copper, zone_fills,
 };
 
+use super::near::{midpoint, overlap_centre};
 use super::{DrcReport, DrcRules, Violation, ViolationKind};
 
 /// Check `board` against `rules`, each part's 3D body taken from its stored
@@ -271,17 +272,11 @@ fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Option<Violat
 /// the first fall on neither; with none on both, the first is used.
 fn shared_point(a: &CopperItem, b: &CopperItem) -> PointNm {
     let (ra, rb) = (a.shape.aabb(), b.shape.aabb());
-    let lo = PointNm::new(ra.min.x.max(rb.min.x), ra.min.y.max(rb.min.y));
-    let hi = PointNm::new(ra.max.x.min(rb.max.x), ra.max.y.min(rb.max.y));
-    let meet = mid(lo, hi);
-    [meet, mid(ra.min, ra.max), mid(rb.min, rb.max)]
+    let meet = overlap_centre(&ra, &rb);
+    [meet, midpoint(ra.min, ra.max), midpoint(rb.min, rb.max)]
         .into_iter()
         .find(|&p| a.shape.contains(p, 0) && b.shape.contains(p, 0))
         .unwrap_or(meet)
-}
-
-fn mid(a: PointNm, b: PointNm) -> PointNm {
-    PointNm::new(a.x + (b.x - a.x) / 2, a.y + (b.y - a.y) / 2)
 }
 
 /// One violation per link the ratsnest of the netted `items` and the
@@ -316,10 +311,7 @@ fn unconnected(
                 items,
                 nets: (line.net, line.net),
                 layers: 0,
-                at: PointNm::new(
-                    line.from.x + (line.to.x - line.from.x) / 2,
-                    line.from.y + (line.to.y - line.from.y) / 2,
-                ),
+                at: midpoint(line.from, line.to),
                 measured_nm: length,
                 required_nm: 0,
                 keepout: None,
