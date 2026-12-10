@@ -44,11 +44,17 @@ version -> sbom (read-only token)      -> release (tags only)
 
 The Linux legs are x86_64 (`ubuntu-22.04`) and aarch64 (`ubuntu-22.04-arm`,
 built natively, not cross-compiled). They stay on 22.04 so the binary needs
-glibc 2.35 at most; `scripts/check_glibc_ceiling.sh` fails the leg if a newer
-glibc symbol slips in (#1688). When GitHub retires the 22.04 images, move to
-the next oldest image and raise `GLIBC_CEILING`, the `.deb`'s `libc6 (>= 2.35)`
-and the changelog note together. They sign nothing; `SHA256SUMS.txt` is the
-only integrity artifact.
+no newer glibc than the ceiling in `scripts/glibc-ceiling.txt` (2.35, the one
+place it is stated); `scripts/check_glibc_ceiling.sh` fails the leg if a newer
+glibc symbol slips in (#1688), and the `.deb`'s `libc6` floor is written from
+the same file. CI's `test · cell sandbox escapes` job builds the Notebook's
+Python runtime on the same image and holds every binary in it to the ceiling
+(#3718), and `scripts/check_glibc_images.sh` fails when either names an image
+with a newer glibc. When GitHub retires the 22.04 images, move the Linux legs
+and that job to the next oldest image, raise the ceiling file, add the image
+to `check_glibc_images.sh`, and update the changelog note and the glibc
+version the READMEs give users (`README.md`, `README.zh-CN.md`), together. They sign
+nothing; `SHA256SUMS.txt` is the only integrity artifact.
 
 `build` compiles (every dependency `build.rs` runs there) and only hands the
 unsigned `signex.exe` / `signex` to the `package-*` jobs as `unsigned-*`
