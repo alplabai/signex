@@ -136,6 +136,43 @@ fn agent_log_names_a_partial_last_line_and_a_newer_version_and_prints_the_rest()
 }
 
 #[test]
+fn a_closed_stdout_still_ends_the_session_journal() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let runtime = tempfile::tempdir().expect("runtime dir");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
+        .args(["run", fx.project.to_str().unwrap(), "--headless", "--save"])
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn signex-cli");
+    // Nobody reads the results: the first result line cannot be written.
+    drop(child.stdout.take());
+    let mut stdin = child.stdin.take().expect("stdin");
+    let command = json!({"id": "open_document", "args": {"path": "main.snxsch"}});
+    // The child may already have stopped reading; the run's end is what counts.
+    let _ = writeln!(stdin, "{command}");
+    drop(stdin);
+    let status = child.wait().expect("signex-cli ends");
+
+    assert_ne!(status.code(), Some(0));
+    let access = std::fs::read_to_string(fx.dir.join(".signex/agent-access.jsonl")).unwrap();
+    let events: Vec<String> = access
+        .lines()
+        .map(|line| {
+            let v: Value = serde_json::from_str(line).unwrap();
+            v["event"].as_str().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(events, ["started", "ended"], "{access}");
+}
+
+#[test]
 fn a_journal_that_cannot_be_written_never_stops_the_command() {
     let (_guard, root) = temp_root();
     let fx = fixture(&root);
