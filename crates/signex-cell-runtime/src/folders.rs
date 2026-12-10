@@ -104,23 +104,25 @@ pub const MAX_CHECKED_ENTRIES: usize = 200_000;
 /// folders have `REFER` among themselves, which no link call reaches), so
 /// this check before the run is what holds.
 pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
-    hard_linked_file_noting(project, |_| {})
+    looked_twice(&Disk(|_: &Path| {}), project)
 }
 
-/// [`hard_linked_file`], telling `listed` each path just after it is listed
-/// and before it is looked at (a test removes a file there).
-fn hard_linked_file_noting(
-    project: &Path,
-    mut listed: impl FnMut(&Path),
-) -> Result<(), WorkerProblem> {
-    let unreadable = |path: &Path| WorkerProblem::HelperFiles {
-        path: path.display().to_string(),
-        issue: HelperIssue::Unreadable,
-    };
-    // A file removed between being listed and looked at fails one look as
-    // unreadable; the next does not list it. A file that stays unreadable
-    // fails both.
-    retried_when_unreadable(|| {
+/// One look at the write folders for a hard link, called through this trait
+/// so the check's file access has one place.
+trait LinkedFiles {
+    fn look(&self, project: &Path) -> Result<(), WorkerProblem>;
+}
+
+/// The real file system. The closure is told each path just after it is
+/// listed and before it is looked at (a test removes a file there).
+struct Disk<F>(F);
+
+impl<F: Fn(&Path)> LinkedFiles for Disk<F> {
+    fn look(&self, project: &Path) -> Result<(), WorkerProblem> {
+        let unreadable = |path: &Path| WorkerProblem::HelperFiles {
+            path: path.display().to_string(),
+            issue: HelperIssue::Unreadable,
+        };
         let mut seen = 0usize;
         let mut folders: Vec<PathBuf> = CELL_WRITE_FOLDERS
             .iter()
@@ -139,7 +141,7 @@ fn hard_linked_file_noting(
                     });
                 }
                 let path = entry.path();
-                listed(&path);
+                (self.0)(&path);
                 let meta = std::fs::symlink_metadata(&path).map_err(|_| unreadable(&path))?;
                 if meta.is_dir() {
                     folders.push(path);
@@ -151,19 +153,19 @@ fn hard_linked_file_noting(
             }
         }
         Ok(())
-    })
+    }
 }
 
-/// Run `look` again once when it failed as unreadable; any other outcome
-/// stands.
-fn retried_when_unreadable(
-    mut look: impl FnMut() -> Result<(), WorkerProblem>,
-) -> Result<(), WorkerProblem> {
-    match look() {
+/// Look, and once more when the look failed as unreadable; any other
+/// outcome stands. A file removed between being listed and looked at fails
+/// one look; the next does not list it. A file that stays unreadable fails
+/// both.
+fn looked_twice(files: &impl LinkedFiles, project: &Path) -> Result<(), WorkerProblem> {
+    match files.look(project) {
         Err(WorkerProblem::HelperFiles {
             issue: HelperIssue::Unreadable,
             ..
-        }) => look(),
+        }) => files.look(project),
         outcome => outcome,
     }
 }
@@ -312,15 +314,22 @@ mod tests {
         let vanishing = folder.join("vanishing.csv");
         std::fs::write(&vanishing, "x\n").unwrap();
         std::fs::write(folder.join("stays.csv"), "x\n").unwrap();
-        let mut removed = 0;
-        let checked = hard_linked_file_noting(project.path(), |path| {
-            if path == vanishing {
-                removed += 1;
-                let _gone = std::fs::remove_file(path);
-            }
-        });
+        let removed = std::cell::Cell::new(0);
+        let checked = looked_twice(
+            &Disk(|path: &Path| {
+                if path == vanishing {
+                    removed.set(removed.get() + 1);
+                    let _gone = std::fs::remove_file(path);
+                }
+            }),
+            project.path(),
+        );
         assert_eq!(checked, Ok(()));
-        assert_eq!(removed, 1, "the first look listed it, the second did not");
+        assert_eq!(
+            removed.get(),
+            1,
+            "the first look listed it, the second did not"
+        );
     }
 
     /// A hard link is not retried: the first look names it and ends.
@@ -331,13 +340,16 @@ mod tests {
         let folder = make_real_folder(project.path(), "notebook/cell-output").unwrap();
         std::fs::write(folder.join("a.csv"), "x\n").unwrap();
         std::fs::hard_link(folder.join("a.csv"), folder.join("b.csv")).unwrap();
-        let mut listed = 0;
-        let checked = hard_linked_file_noting(project.path(), |_| listed += 1);
+        let listed = std::cell::Cell::new(0);
+        let checked = looked_twice(
+            &Disk(|_: &Path| listed.set(listed.get() + 1)),
+            project.path(),
+        );
         assert!(
             matches!(checked, Err(WorkerProblem::HardLinkedFile { .. })),
             "{checked:?}"
         );
-        assert_eq!(listed, 1, "one look, which ended at the first name");
+        assert_eq!(listed.get(), 1, "one look, which ended at the first name");
     }
 
     #[cfg(unix)]
