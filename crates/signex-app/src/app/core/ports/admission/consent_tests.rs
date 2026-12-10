@@ -66,7 +66,7 @@ fn an_answered_ticket_is_used_once() {
         admission.record_answer(TICKET, &Subject::person(person), true),
         Ok(())
     );
-    assert_eq!(admission.take_consent(TICKET, hash_of(1)), Ok(()));
+    assert!(admission.take_consent(TICKET, hash_of(1)).is_ok());
     assert_eq!(
         admission.take_consent(TICKET, hash_of(1)),
         Err(RuleId::ConsentUsed),

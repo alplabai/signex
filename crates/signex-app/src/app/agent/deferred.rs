@@ -21,6 +21,7 @@ use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
     RequestSurface,
 };
+use crate::app::core::ports::admission::{ConsentProof, ConsentRequest};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -65,8 +66,9 @@ pub(crate) enum OwedWork {
     /// full): it meets the mode again first.
     NotStarted,
     /// A request the person's recorded answer let in (ADR-0008 D7), about
-    /// to run in full: it meets admission again first.
-    Answered,
+    /// to run in full: it meets admission again first, with the core's proof
+    /// that it used its consent ticket.
+    Answered(ConsentProof),
     /// The work had its effect off the UI thread, or only answers: what is
     /// left reports it.
     Done,
@@ -328,13 +330,20 @@ impl Signex {
         let before = self.change_snapshot();
         // The request uses its consent ticket, once, and only while it still
         // hashes to what the person was asked (ADR-0008 D7).
-        let hash = self.consent_hash(&request, project.as_deref());
-        let consent = self.document_state.take_consent(ticket, hash);
+        let operands = super::consent::consent_operands(&request);
+        let asked = ConsentRequest {
+            command: request.command.as_str(),
+            operands: &operands,
+        };
+        let consent = (self.document_state).take_consent(ticket, &asked, project.as_deref());
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
         let gate = match consent {
             Err(rule) => Some(admission_reason(&command, rule)),
-            Ok(()) => self.agent_gate_closed(ticket, &command, &args, OwedWork::Answered),
+            Ok(proof) => {
+                let answered = OwedWork::Answered(proof);
+                self.agent_gate_closed(ticket, &command, &args, answered)
+            }
         };
         if let Some(reason) = gate {
             let (outcome, task) = self.turned_away_in(ticket, project, reason);
@@ -497,7 +506,7 @@ impl Signex {
             return Some(why);
         }
         match owed {
-            OwedWork::NotStarted | OwedWork::Answered => {
+            OwedWork::NotStarted | OwedWork::Answered(_) => {
                 self.owed_refusal(&subject, &peer, (command, args), owed)
             }
             OwedWork::Done => None,

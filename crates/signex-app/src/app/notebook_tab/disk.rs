@@ -232,6 +232,8 @@ impl Signex {
         if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
             tab.disk.reported = None;
         }
+        // The text is replaced by the file's: a change (ADR-0008 D7).
+        self.document_state.note_document_changed(&path);
         self.document_state.clear_document_dirty(&path);
         self.land_notebook_read(id, Ok(read))
     }

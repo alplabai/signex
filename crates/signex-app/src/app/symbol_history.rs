@@ -105,6 +105,7 @@ impl SymbolDraft {
     /// are still owed): the flag after an Undo or Redo (#1854).
     fn sync_dirty_to_history(&mut self) {
         self.set_dirty(self.history.is_dirty() || !self.cascade_owed.is_empty());
+        self.note_change();
     }
 
     /// Record `snap` as an undo step: clears redo, evicts the oldest step

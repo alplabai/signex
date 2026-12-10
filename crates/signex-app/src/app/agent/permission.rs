@@ -24,7 +24,7 @@ use super::reply::Status;
 use super::{AgentMsg, Origin};
 use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
-use crate::app::core::ports::admission::{Action, ModeFacts};
+use crate::app::core::ports::admission::{Action, ConsentRequest, ModeFacts};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict};
@@ -265,7 +265,10 @@ impl Signex {
         let facts = ModeFacts {
             mode: self.agent.permission.mode_for(peer, project, asked),
             allowance,
-            answered: let_in == Some(OwedWork::Answered),
+            answered: match let_in {
+                Some(OwedWork::Answered(proof)) => Some(proof),
+                _ => None,
+            },
             owed: let_in == Some(OwedWork::NotStarted),
         };
         let decision = self
@@ -366,9 +369,13 @@ impl Signex {
             if_revision: pending.request.if_revision,
         });
         // The Ask opens a consent ticket bound to this very request (D7).
-        let hash = self.consent_hash(&pending.request, pending.project.as_deref());
-        self.document_state
-            .ask_consent(ticket, hash, &pending.subject);
+        let operands = super::consent::consent_operands(&pending.request);
+        let request = ConsentRequest {
+            command: pending.request.command.as_str(),
+            operands: &operands,
+        };
+        let project = pending.project.as_deref();
+        (self.document_state).ask_consent(ticket, &request, project, &pending.subject);
         self.agent.permission.pending.insert(ticket, pending);
         // A wait, not a refusal at the gate: no access line for it.
         self.agent.reached_handler = true;
@@ -448,7 +455,10 @@ impl Signex {
             ApprovalAnswer::AllowForSession => {
                 if let Some(actor) = pending.subject.actor() {
                     let allowance = (actor.clone(), pending.peer.clone(), pending.class);
-                    self.agent.permission.allowances.push(allowance);
+                    let allowances = &mut self.agent.permission.allowances;
+                    if !allowances.contains(&allowance) {
+                        allowances.push(allowance);
+                    }
                 }
                 "approved_for_session"
             }

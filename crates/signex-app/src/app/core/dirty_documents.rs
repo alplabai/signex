@@ -20,9 +20,11 @@ pub(crate) struct DirtyDocuments {
     /// A `.snxprj`'s saved cursor: the bytes it encodes to when it equals the
     /// file (`project_history.rs`). Absent means unknown, so it stays dirty.
     pub(in crate::app) project_saved: ProjectSavedBytes,
-    /// How many times a change was marked on each document since boot: the
-    /// revision of a document that has no held one (a notebook, a project
-    /// file, a library primitive), which a consent ticket hashes (ADR-0008
-    /// D7). Never reset, so it only grows.
-    pub(in crate::app) changes: HashMap<PathBuf, u64>,
+    /// Each document's revision as the dirty funnel moves it: a fresh value
+    /// from the engines' revision source on every content change it sees (a
+    /// dirty mark, a project history step, a notebook or block diagram edit,
+    /// one that leaves it clean again included), so it never returns to an
+    /// old value. A consent ticket hashes it beside any revision the document
+    /// holds itself (ADR-0008 D7).
+    pub(in crate::app) revisions: HashMap<PathBuf, u64>,
 }

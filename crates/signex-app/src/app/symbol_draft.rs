@@ -64,6 +64,10 @@ pub struct SymbolDraft {
     /// until a save writes the repair, so the file is never rewritten
     /// without the user asking.
     repaired_read_only: bool,
+    /// Moves on every change of the content (an edit, an undo or redo, a
+    /// repaired read), from the engines' revision source, so it never
+    /// returns to an old value: what a consent ticket hashes (ADR-0008 D7).
+    revision: u64,
 }
 
 impl SymbolDraft {
@@ -83,7 +87,18 @@ impl SymbolDraft {
             last_edit_key: None,
             move_run_open: false,
             repaired_read_only: false,
+            revision: signex_engine::next_revision(),
         }
+    }
+
+    /// See the `revision` field.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// The content changed: the revision moves.
+    pub(in crate::app) fn note_change(&mut self) {
+        self.revision = signex_engine::next_revision();
     }
 
     /// The file was repaired as it was read: it differs from the disk, so
@@ -92,6 +107,7 @@ impl SymbolDraft {
         self.dirty = true;
         self.history = signex_history::History::unknown(history_depth);
         self.repaired_read_only = true;
+        self.note_change();
     }
 
     /// Are edits refused until a save writes the load repair? Only an
@@ -132,6 +148,7 @@ impl SymbolDraft {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.history.forget_if_current();
+        self.note_change();
     }
 
     /// Set the flag outright: a save or discard clears it.

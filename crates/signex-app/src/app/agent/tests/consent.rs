@@ -8,11 +8,12 @@ use iced::futures::channel::oneshot;
 use serde_json::{Value, json};
 use signex_commands::admission::RuleId;
 
-use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work, path};
+use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work, app_in, line, path};
 use crate::app::agent::{ApprovalAnswer, Origin};
-use crate::app::command::{CommandArgs, CommandRequest};
+use crate::app::command::{CommandArgs, CommandOutcome, CommandRequest};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
+use crate::task_driver::TaskDriver;
 
 const PID: u32 = 4242;
 
@@ -161,4 +162,162 @@ fn an_agent_cannot_answer_its_own_ask() {
     let answered = app.document_state.record_answer(ticket, &agent, true);
     assert_eq!(answered, Err(RuleId::PersonOnly));
     assert_eq!(app.agent.permission.pending.len(), 1, "it still waits");
+}
+
+fn allow(app: &mut Signex, ticket: u64) {
+    let _task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
+        ticket,
+        answer: ApprovalAnswer::Allow,
+    }));
+}
+
+/// D10 in SS-0b: the project's Design Notebook is one of its documents, so a
+/// change to it while the request waits makes the ticket stale.
+#[test]
+fn a_ticket_goes_stale_when_the_projects_notebook_changes() {
+    let mut app = manual();
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let notebook = signex_notebook::notebook_path(app.document_state.projects[0].dir());
+    app.document_state.mark_document_dirty(&notebook);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+fn add_task(app: &mut Signex, text: &str) {
+    let id = app.document_state.projects[0].id;
+    let command = signex_engine::ProjectTaskCommand::Add {
+        text: text.to_string(),
+        target: None,
+    };
+    assert_eq!(
+        app.document_state.apply_project_task(id, &command),
+        Ok(true)
+    );
+}
+
+/// D7: a step on the project's own history changes the project file's
+/// revision, with the project already dirty from an earlier step.
+#[test]
+fn a_ticket_goes_stale_when_a_project_history_step_changes_the_project() {
+    let mut app = manual();
+    add_task(&mut app, "first");
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    add_task(&mut app, "second");
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}
+
+/// Run `id` with `operands` as a headless run does, its tasks driven.
+fn headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+    let command = AppCommandId::new(id).expect("an id");
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands");
+    let (outcome, task) = app.run_headless_command_in_test(&command, args);
+    TaskDriver::new().settle(app, task).expect("settles");
+    outcome
+}
+
+fn document(path: &std::path::Path) -> String {
+    format!("document={}", path.display())
+}
+
+/// The fixture's project in `dir`, in Manual mode, with the block diagram
+/// `System.snxblk` in its folder, saved.
+fn manual_with_diagram(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
+    let mut app = app_in(dir);
+    app.agent.permission.project_modes.clear();
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let CommandOutcome::Answered(made) = headless(&mut app, "new_block_diagram", &["name=System"])
+    else {
+        panic!("the diagram is made");
+    };
+    let diagram = std::path::PathBuf::from(made["path"].as_str().expect("a path"));
+    let _saved = headless(&mut app, "save_document", &[&document(&diagram)]);
+    assert!(!app.document_state.is_document_dirty(&diagram), "saved");
+    (app, diagram)
+}
+
+fn add_block(app: &mut Signex, diagram: &std::path::Path, name: &str) {
+    let name = format!("name={name}");
+    let added = headless(app, "block_add", &[&document(diagram), &name]);
+    assert!(matches!(added, CommandOutcome::Answered(_)), "{added:?}");
+}
+
+/// The agent's `block_add` on `diagram`; in Manual it waits for the person.
+fn ask_block_add(app: &mut Signex, diagram: &std::path::Path) -> oneshot::Receiver<String> {
+    let args = json!({"document": diagram.display().to_string(), "name": "Agent"});
+    let text = line(app, "block_add", args);
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(PID),
+        input: Input::Line(text),
+        reply,
+    };
+    let _task = app.update(Message::Agent(AgentMsg::Request(call)));
+    answer
+}
+
+fn blocks(app: &Signex, diagram: &std::path::Path) -> usize {
+    let editor = &app.document_state.block_diagrams.editors[diagram];
+    editor.diagram.blocks.len()
+}
+
+/// D10 in SS-0b: a block diagram in the project's folder is one of its
+/// documents, the one the request names included, so a change to it while
+/// the request waits makes the ticket stale.
+#[test]
+fn a_ticket_goes_stale_when_a_block_diagram_of_the_project_changes() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, diagram) = manual_with_diagram(dir.path());
+    let mut answer = ask_block_add(&mut app, &diagram);
+    let ticket = the_ticket(&app);
+    add_block(&mut app, &diagram, "Person");
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(blocks(&app, &diagram), 1, "only the person's block");
+}
+
+/// D7: an edit that leaves a document clean again still changes it, so its
+/// revision moves on and never comes back: the ticket is stale.
+#[test]
+fn a_ticket_goes_stale_when_a_document_is_edited_back_to_its_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, diagram) = manual_with_diagram(dir.path());
+    add_block(&mut app, &diagram, "Person");
+    let mut answer = ask_block_add(&mut app, &diagram);
+    let ticket = the_ticket(&app);
+    let _undone = headless(&mut app, "undo", &[&document(&diagram)]);
+    assert!(
+        !app.document_state.is_document_dirty(&diagram),
+        "clean again"
+    );
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(blocks(&app, &diagram), 0, "nothing ran");
+}
+
+/// Control: with nothing changed meanwhile the request on the diagram runs.
+#[test]
+fn a_request_on_a_block_diagram_runs_when_nothing_changed_meanwhile() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, diagram) = manual_with_diagram(dir.path());
+    let mut answer = ask_block_add(&mut app, &diagram);
+    let ticket = the_ticket(&app);
+
+    allow(&mut app, ticket);
+
+    let reply = read(&mut answer);
+    assert_ne!(reply["status"], "refused", "{reply}");
+    assert_eq!(blocks(&app, &diagram), 1, "the agent's block");
 }

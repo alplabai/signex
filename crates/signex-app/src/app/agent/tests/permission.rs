@@ -97,8 +97,9 @@ fn guard_passes(app: &mut Signex) {
 
 /// #3320 (Caner, 2026-12-06): after an answer, an answer to the next
 /// request within 400 ms (the second click of a double-click on Allow) does
-/// nothing; once the guard's time passed it runs. An older guard's end
-/// leaves a newer one on.
+/// nothing; once the guard's time passed the answer counts, and the request,
+/// whose project the first one changed, is refused as stale (ADR-0008 D7).
+/// An older guard's end leaves a newer one on.
 #[test]
 fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
     let mut app = app_in_mode(Mode::Manual);

@@ -1,31 +1,20 @@
 //! The agent channel's side of consent tickets (ADR-0008 D7, "Consent"):
-//! the hash an Ask binds its ticket to, and the window's `answer` call.
-
-use std::path::Path;
+//! the request's arguments as the core's ticket operations take them, and
+//! the window's `answer` call. The core computes the hash itself.
 
 use signex_i18n::{ids, t};
-use signex_io::ContentHash;
 
 use crate::app::Signex;
 use crate::app::command::CommandRequest;
-use crate::app::core::ports::admission::request_hash;
+
+/// `request`'s arguments as text, for the core's consent operations.
+pub(super) fn consent_operands(request: &CommandRequest) -> Vec<(String, String)> {
+    (request.args.operand_texts().iter())
+        .map(|(name, text)| (name.clone(), text.clone()))
+        .collect()
+}
 
 impl Signex {
-    /// The hash a consent ticket binds `request` to: its command id, its
-    /// arguments and the revision of every document of its footprint, which
-    /// in SS-0b is the whole project whose file is `project` (D10).
-    pub(super) fn consent_hash(
-        &self,
-        request: &CommandRequest,
-        project: Option<&Path>,
-    ) -> ContentHash {
-        let operands: Vec<(String, String)> = (request.args.operand_texts().iter())
-            .map(|(name, text)| (name.clone(), text.clone()))
-            .collect();
-        let footprint = self.document_state.footprint_revisions(project);
-        request_hash(request.command.as_str(), &operands, &footprint)
-    }
-
     /// The window's `answer` call on `ticket`, stamped as the person: `true`
     /// when admission recorded it. Otherwise Messages says why, and the
     /// request still waits.

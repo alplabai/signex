@@ -9,10 +9,32 @@ use std::path::PathBuf;
 use signex_commands::admission::{RuleId, Subject};
 use signex_io::{ActorId, ContentHash, OriginClass};
 
-/// One document of a request's footprint: its path, its held revision (a
-/// sheet's or a board's, if it has one) and the count of changes marked on
-/// it.
+/// One document of a request's footprint: its path, the revision it holds
+/// itself (a sheet's, a board's or a library draft's, if it has one) and the
+/// revision the dirty funnel moved it to (`0` before any change).
 pub(crate) type FootprintRevision = (PathBuf, Option<u64>, u64);
+
+/// What a consent ticket binds besides the footprint, which the core reads
+/// itself: the command id and its arguments as text (D7).
+pub(crate) struct ConsentRequest<'a> {
+    pub(crate) command: &'a str,
+    pub(crate) operands: &'a [(String, String)],
+}
+
+/// Proof that a request used its consent ticket: the core looked the ticket
+/// up and checked it against the request's hash (D7). Only
+/// [`Consents::take`] makes one, so `decide` grants `recorded-answer` on
+/// this proof and on no flag an adapter sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ConsentProof(());
+
+impl ConsentProof {
+    /// A proof for the decision table's tests, which take no ticket.
+    #[cfg(test)]
+    pub(crate) fn for_tests() -> Self {
+        Self(())
+    }
+}
 
 /// The hash a consent ticket is bound to: the command id, the arguments
 /// (canonical: sorted by name) and the revision of every document in the
@@ -36,14 +58,14 @@ pub(crate) fn request_hash(
     }
     let mut footprint: Vec<&FootprintRevision> = footprint.iter().collect();
     footprint.sort();
-    for (path, revision, changes) in footprint {
+    for (path, revision, moved) in footprint {
         part(path.as_os_str().as_encoded_bytes());
         part(&revision.map_or([0xff; 9], |r| {
             let mut held = [0; 9];
             held[1..].copy_from_slice(&r.to_le_bytes());
             held
         }));
-        part(&changes.to_le_bytes());
+        part(&moved.to_le_bytes());
     }
     ContentHash::of(&bytes)
 }
@@ -99,7 +121,7 @@ impl Consents {
 
     /// Use `ticket` for the request hashing to `hash`, once. A ticket with no
     /// recorded answer stays open: no rule allows its request yet.
-    pub(super) fn take(&mut self, ticket: u64, hash: ContentHash) -> Result<(), RuleId> {
+    pub(super) fn take(&mut self, ticket: u64, hash: ContentHash) -> Result<ConsentProof, RuleId> {
         let Some(open) = self.open.get(&ticket) else {
             return Err(RuleId::ConsentUsed);
         };
@@ -109,7 +131,7 @@ impl Consents {
         let matches = open.hash == hash;
         self.open.remove(&ticket);
         if matches {
-            Ok(())
+            Ok(ConsentProof(()))
         } else {
             Err(RuleId::ConsentStale)
         }

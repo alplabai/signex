@@ -258,6 +258,8 @@ impl Signex {
         if doc.is_unsaved() {
             self.document_state.mark_document_dirty(&path);
         } else {
+            // Back to the file is still a change of the text (ADR-0008 D7).
+            self.document_state.note_document_changed(&path);
             self.document_state.clear_document_dirty(&path);
         }
         self.request_notebook_compile(id)

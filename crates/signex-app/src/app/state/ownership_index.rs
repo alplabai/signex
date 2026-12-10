@@ -205,6 +205,31 @@ impl DocumentState {
         self.ownership_index().owner(&self.projects, path)
     }
 
+    /// The open project the document at `path` belongs to, whatever its
+    /// kind: the project file itself, a document the project lists or
+    /// reaches ([`Self::document_project`]), its Design Notebook, or a block
+    /// diagram in its folder (a diagram is not listed in `.snxprj`). The
+    /// one answer for a document's entry and for the documents a consent
+    /// ticket hashes (ADR-0008 D7, D10), so the two always agree.
+    pub(crate) fn project_of(&self, path: &std::path::Path) -> Option<&LoadedProject> {
+        if let Some(project) = self.projects.iter().find(|p| p.path == path) {
+            return Some(project);
+        }
+        if let Some(project) = self.document_project(path) {
+            return Some(project);
+        }
+        if crate::app::block_diagram::is_block_diagram_path(path) {
+            return crate::app::block_diagram::project_holding(self, path);
+        }
+        let notebook = (self.notebooks.iter()).find(|(_, doc)| doc.path == path);
+        match notebook {
+            Some((id, _)) => self.project_by_id(*id),
+            None => {
+                (self.projects.iter()).find(|p| signex_notebook::notebook_path(p.dir()) == path)
+            }
+        }
+    }
+
     /// The ownership index for the current projects and engines, rebuilt only
     /// when the data it is built from changed (compared by content stamp, so
     /// no edit path has to remember to invalidate it).

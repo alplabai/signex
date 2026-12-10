@@ -207,8 +207,12 @@ by Caner on 2026-11-27). Four modes:
   allowances and its own mode go with it.
 - **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
   hash of the request: its command, its arguments and the revision of every
-  open document of its project (a sheet's or a board's revision, and for
-  any other document the number of changes made to it). The window's answer
+  open document of its project: its sheets and board, its project file, its
+  Design Notebook and the block diagrams in its folder. A revision moves on
+  every change of the document's content, an undo, a redo or an edit back
+  to the saved state included, and never returns to an earlier value; a
+  save alone does not move it. The core computes the hash and checks the
+  ticket itself. The window's answer
   is the person's `answer` call: admission records it only from the person,
   of the request's own acting user, and with a ceiling (`person-only`,
   `not-the-requester`, `no-ceiling`); otherwise Messages says the answer was

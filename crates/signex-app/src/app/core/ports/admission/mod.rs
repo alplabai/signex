@@ -16,7 +16,7 @@ use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
 use signex_io::ContentHash;
 
-pub(crate) use consent::{FootprintRevision, request_hash};
+pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision, request_hash};
 
 /// What admission holds for one core instance.
 pub(crate) struct Admission {
@@ -54,14 +54,14 @@ impl Action {
 
 /// An agent's mode on a channel that can ask the person (D8): the mode it
 /// meets, whether its acting user and connection hold a session allowance
-/// for the class, whether the request uses a recorded answer (its consent
-/// ticket was taken, D7), and whether it is owed work the mode let in before
-/// (#3684).
+/// for the class, the core's proof that the request used a recorded answer
+/// (its consent ticket was taken, D7), and whether it is owed work the mode
+/// let in before (#3684).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ModeFacts {
     pub(crate) mode: AgentPermissionMode,
     pub(crate) allowance: bool,
-    pub(crate) answered: bool,
+    pub(crate) answered: Option<ConsentProof>,
     pub(crate) owed: bool,
 }
 
@@ -99,8 +99,13 @@ impl Admission {
     }
 
     /// The request on `ticket` uses its recorded answer, once, and only while
-    /// it still hashes to what was asked (D7).
-    pub(crate) fn take_consent(&mut self, ticket: u64, hash: ContentHash) -> Result<(), RuleId> {
+    /// it still hashes to what was asked (D7): the proof `decide` needs to
+    /// grant `recorded-answer`.
+    pub(crate) fn take_consent(
+        &mut self,
+        ticket: u64,
+        hash: ContentHash,
+    ) -> Result<ConsentProof, RuleId> {
         self.consents.take(ticket, hash)
     }
 
@@ -187,7 +192,9 @@ fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -
     match verdict(mode, capability.permission_class()) {
         PermissionVerdict::Allow => Decision::allow(RuleId::ModeAllows),
         PermissionVerdict::Refuse => Decision::deny(RuleId::ModeRefuses),
-        PermissionVerdict::Ask if facts.answered => Decision::allow(RuleId::RecordedAnswer),
+        PermissionVerdict::Ask if facts.answered.is_some() => {
+            Decision::allow(RuleId::RecordedAnswer)
+        }
         PermissionVerdict::Ask if facts.owed => Decision::allow(RuleId::OwedWork),
         PermissionVerdict::Ask if facts.allowance => Decision::allow(RuleId::SessionAllowance),
         PermissionVerdict::Ask => Decision::ask(RuleId::ModeAsks),

@@ -385,8 +385,10 @@ pub struct Engine {
 /// The next value of the revision source.
 static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Process-wide revision source: values are never reused across engines.
-pub(crate) fn next_revision() -> u64 {
+/// Process-wide revision source: values are never reused across engines,
+/// nor across the app's other documents that take their revisions from it
+/// (a consent ticket hashes them, ADR-0008 D7).
+pub fn next_revision() -> u64 {
     NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -26,7 +26,7 @@ fn mode(mode: Mode) -> ModeFacts {
     ModeFacts {
         mode,
         allowance: false,
-        answered: false,
+        answered: None,
         owed: false,
     }
 }
@@ -171,7 +171,7 @@ fn the_agents_mode_decides_by_the_rows_permission_class() {
                 ..facts
             };
             let answered = ModeFacts {
-                answered: true,
+                answered: Some(super::ConsentProof::for_tests()),
                 ..facts
             };
             for (facts, rule) in [

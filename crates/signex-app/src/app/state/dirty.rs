@@ -108,12 +108,14 @@ impl DocumentState {
         self.mark_dirty_inner(path, false);
     }
 
+    /// The content of the document at `path` changed, dirty or clean again:
+    /// its revision moves to a value it never had (ADR-0008 D7).
+    pub(crate) fn note_document_changed(&mut self, path: &Path) {
+        (self.dirty_docs.revisions).insert(path.to_path_buf(), signex_engine::next_revision());
+    }
+
     fn mark_dirty_inner(&mut self, path: &Path, affects_erc: bool) {
-        *self
-            .dirty_docs
-            .changes
-            .entry(path.to_path_buf())
-            .or_default() += 1;
+        self.note_document_changed(path);
         if let Some(editor) = self.symbol_editors.get_mut(path) {
             editor.mark_dirty();
         } else if let Some(editor) = self.footprint_editors.get_mut(path) {
