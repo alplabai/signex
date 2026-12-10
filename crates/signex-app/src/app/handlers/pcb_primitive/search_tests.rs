@@ -16,7 +16,10 @@ fn a_typed_search_filters_the_rows_through_the_facts_needle() {
     let i18n = signex_i18n::I18n::en_us_ref();
 
     let facts = track_facts(&mut app, &path);
-    assert!(facts.common.shows(i18n, "Layer"), "no search keeps every row");
+    assert!(
+        facts.common.shows(i18n, "Layer"),
+        "no search keeps every row"
+    );
 
     app.handle_pcb_primitive(&PcbPrimitiveMsg::SearchTyped(" WID ".into()));
     let facts = track_facts(&mut app, &path);
