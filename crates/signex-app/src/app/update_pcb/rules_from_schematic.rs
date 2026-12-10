@@ -61,7 +61,9 @@ impl crate::app::Signex {
 
     /// Execute's rule half: write the changed and added rules into the
     /// project's DRC rules as one rule-history step, each marked as from
-    /// the schematic. Nothing pending writes nothing.
+    /// the schematic. Nothing pending writes nothing. Test-only: Execute
+    /// runs prepare and commit as separate steps.
+    #[cfg(test)]
     pub(crate) fn apply_update_pcb_rules(
         &mut self,
         project: crate::app::state::ProjectId,
