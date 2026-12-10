@@ -328,6 +328,68 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
     assert_eq!(time.len(), "14:12:58".len());
 }
 
+/// The texts of the DRC popover after a run that found no violation but
+/// left something unchecked.
+fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<String> {
+    let (mut app, path, main) = app_with_board();
+    let revision = app.board_revision(&path);
+    let mut report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(1),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+    };
+    edit(&mut report);
+    assert!(!report.is_clean());
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
+    click(&mut app, main, BoardCounter::Drc);
+    let card = app.board_popover_card(main).expect("the DRC popover");
+    crate::layout_probe::lay_out_texts(card, iced::Size::new(1600.0, 900.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #3764: a run that skipped the board-edge check is not shown clean; the
+/// popover says so in the DRC panel's words.
+#[test]
+fn the_drc_popover_never_shows_a_skipped_board_edge_clean() {
+    let texts = drc_popover_texts(|report| {
+        report.edge_unchecked = Some(pcb_geom::GeomError::Unrepresentable("board outline"));
+    });
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Board-edge clearance was not checked;"),
+        "{texts:?}"
+    );
+}
+
+/// #3764: a run with items it could not check is not shown clean either.
+#[test]
+fn the_drc_popover_never_shows_skipped_items_clean() {
+    let texts = drc_popover_texts(|report| {
+        report.skipped = vec![pcb_geom::Rejected {
+            item: pcb_geom::ItemRef::Footprint(C1),
+            error: pcb_geom::GeomError::Unrepresentable("pad"),
+        }];
+    });
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    assert!(
+        texts.iter().any(|t| t == "1 item could not be checked."),
+        "{texts:?}"
+    );
+}
+
 #[test]
 fn clear_deselects_and_closes_the_popover() {
     let (mut app, _path, main) = app_with_board();
