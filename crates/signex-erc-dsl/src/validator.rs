@@ -392,6 +392,26 @@ mod tests {
         }
     }
 
+    /// Only plain lowercase `true` / `false` is a boolean: a quoted or
+    /// capitalised spelling is refused, with no legacy acceptance.
+    #[test]
+    fn a_boolean_field_takes_only_plain_lowercase_true_or_false() {
+        let src = r#"rule r on pin when pin.connected == true then error "x""#;
+        assert!(errors_of(src).is_empty(), "{src}: {:?}", errors_of(src));
+        for src in [
+            r#"rule r on pin when pin.connected == "true" then error "x""#,
+            r#"rule r on pin when pin.required == TRUE then error "x""#,
+            r#"rule r on pin when pin.connected == "tru" then error "x""#,
+            r#"rule r on pin when pin.required != "tru" then error "x""#,
+        ] {
+            let errors = errors_of(src);
+            assert!(
+                errors.iter().any(|e| e.contains("true or false")),
+                "{src}: {errors:?}"
+            );
+        }
+    }
+
     /// The default and an explicit `scope sheet` are what the engine does.
     #[test]
     fn per_sheet_scope_still_compiles() {
