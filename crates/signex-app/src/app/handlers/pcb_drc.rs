@@ -212,6 +212,24 @@ impl Signex {
         path: &std::path::Path,
         pcb: &signex_types::pcb::PcbBoard,
     ) -> crate::panels::DrcPanel {
+        self.pcb_drc_panel_limited(path, pcb, crate::panels::DRC_MAX_ROWS)
+    }
+
+    /// [`Self::pcb_drc_panel`] with every finding as a row, for an answer
+    /// to a command: the panel lists a capped number, an answer does not.
+    pub(crate) fn pcb_drc_panel_all(&self) -> Option<crate::panels::DrcPanel> {
+        let path = self.active_tab_path()?;
+        let pcb = self.active_pcb()?;
+        Some(self.pcb_drc_panel_limited(&path, pcb, usize::MAX))
+    }
+
+    /// [`Self::pcb_drc_panel_for`] listing at most `max_rows` findings.
+    fn pcb_drc_panel_limited(
+        &self,
+        path: &std::path::Path,
+        pcb: &signex_types::pcb::PcbBoard,
+        max_rows: usize,
+    ) -> crate::panels::DrcPanel {
         let path = path.to_path_buf();
         let waivers = &pcb.options.drc_waivers;
         let drc = &self.document_state.pcb_drc;
@@ -254,10 +272,7 @@ impl Signex {
         // A footprint copper drawing left out (#2912) is an item not checked.
         panel.skipped = report.skipped.len() + report.skipped_drawings.len();
         panel.skipped_keepouts = report.skipped_keepouts.len();
-        panel.hidden = report
-            .violations
-            .len()
-            .saturating_sub(crate::panels::DRC_MAX_ROWS);
+        panel.hidden = report.violations.len().saturating_sub(max_rows);
         // Net 0 is no net: left empty for the panel to word.
         let name = |net: u32| match net {
             0 => String::new(),
@@ -272,7 +287,7 @@ impl Signex {
             .violations
             .iter()
             .enumerate()
-            .take(crate::panels::DRC_MAX_ROWS)
+            .take(max_rows)
             .map(|(index, v)| {
                 let layers = pcb_geom::copper_layers(v.layers);
                 crate::panels::DrcRow {

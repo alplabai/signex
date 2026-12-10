@@ -62,13 +62,18 @@ fn board() -> PcbBoard {
 
 /// The board open in its tab, in the project, on an 800 x 600 canvas.
 fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+    board_app_with(dir, board())
+}
+
+/// [`board_app`] with `board` in the tab.
+fn board_app_with(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     // The built-in severities, whatever the shared test prefs hold.
     app.document_state.machine_rules.drc = Default::default();
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     let path = dir.path().join(BOARD);
-    app.open_pcb_tab(path.clone(), BOARD.into(), board());
+    app.open_pcb_tab(path.clone(), BOARD.into(), board);
     app.interaction_state
         .pcb_canvas
         .set_viewport(iced::Rectangle::new(
@@ -766,4 +771,45 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     assert_eq!(rules_domain_of(K::Unconnected), Domain::Clearance);
     assert_eq!(BaseRule::Edge.domain(), Domain::Manufacturing);
     assert_eq!(BaseRule::Courtyard.domain(), Domain::Placement);
+}
+
+/// #3736: a board with more findings than the panel lists answers with all
+/// of them, filtered over all of them, and with the true counts.
+#[test]
+fn the_answer_of_a_board_with_many_findings_is_not_cut_at_the_panel_cap() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut many = board();
+    // Adjacent tracks of two nets 0.1 mm apart: one clearance each pair.
+    many.segments = (0..520u32)
+        .map(|i| {
+            let y = f64::from(i) * 0.35;
+            track(
+                Uuid::from_u128(0x9000 + u128::from(i)),
+                1 + i % 2,
+                (0.0, y),
+                (10.0, y),
+            )
+        })
+        .collect();
+    let (mut app, path) = board_app_with(&dir, many);
+    run_drc(&mut app);
+    let cap = crate::panels::DRC_MAX_ROWS;
+
+    let shown = app.drc_results_json();
+    let total = shown["violations"].as_u64().expect("a count") as usize;
+    assert!(total > cap, "{shown}");
+    assert_eq!(
+        shown["rows"].as_array().map(Vec::len),
+        Some(total),
+        "{shown}"
+    );
+
+    let got = answer(run(
+        &mut app,
+        "filter_drc_results",
+        &[&document(&path), "rule=builtin::clearance"],
+    ));
+    assert_eq!(got["violations"], shown["violations"], "{got}");
+    assert_eq!(got["rows"].as_array().map(Vec::len), Some(total), "{got}");
 }
