@@ -31,12 +31,6 @@ fn click_restore(app: &mut Signex, sha: &str) -> iced::Task<Message> {
     )))
 }
 
-fn said(fragment: &str) -> bool {
-    crate::diagnostics::recent_entries()
-        .iter()
-        .any(|entry| entry.message.contains(fragment))
-}
-
 /// On a folding volume a path spelled in another case belongs to the project,
 /// so the restore starts instead of ending in a silent no-op.
 #[test]
@@ -50,10 +44,14 @@ fn a_restore_of_a_differently_cased_path_starts_on_a_folding_volume() {
     let spelled = dir.path().join("proj").join("Sub").join("part.snxfpt");
     open_footprint_tab(&mut app, &spelled);
 
+    // The temp folder makes the needle this test's own; the ring is shared.
+    let needle = format!("{} does not belong", spelled.display());
+    let before = crate::diagnostics::logged_count(&needle);
+
     let task = click_restore(&mut app, "abc");
 
     assert!(task.units() > 0, "the restore worker was not started");
-    assert!(!said("does not belong to an open project"));
+    assert_eq!(crate::diagnostics::logged_count(&needle), before);
 }
 
 /// With nested open projects the restore reads and commits in the deepest
