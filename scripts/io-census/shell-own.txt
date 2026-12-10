@@ -147,3 +147,14 @@ crates/signex-batch/src/main.rs
 # principle: ADR-0006 "One IO path", Scope: a separate system that hosts no
 #   core (signex-library-server) is outside the census.
 crates/signex-library-server
+
+# what: TEMPORARY adapter home of the library adapter's own file access (the
+#   modification stamp of a skipped primitive file), until ADR-0006 slice 5a
+#   moves it into signex-io-fs. Not a shell-own kind of IO.
+# evidence: crates/signex-library/src/io_ports/skip_stamp.rs
+#   (LocalSkipStamp::modified: the mtime stat that lets a listing warn once per
+#   file version).
+# principle: an adapter is where IO lives. It is held here only until the
+#   configurators pass signex-io-fs as a port (follow-up issue in
+#   review-fix/followups.md); callers reach it through the SkipStamp trait.
+crates/signex-library/src/io_ports

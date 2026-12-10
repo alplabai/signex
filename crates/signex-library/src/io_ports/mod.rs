@@ -1,0 +1,9 @@
+//! The library adapter's own file access, held in the open (#3750).
+//!
+//! A temporary home until ADR-0006 slice 5a moves it into `signex-io-fs`
+//! (registered in `scripts/io-census/shell-own.txt`). Callers take a trait and
+//! are handed the real implementation at the edge, so a test can stand in.
+
+mod skip_stamp;
+
+pub(crate) use skip_stamp::{LocalSkipStamp, SkipStamp};
