@@ -558,7 +558,7 @@ fn a_selection_change_keeps_the_listed_rows() {
 
 /// app-panels-2-5: the listing is keyed on the read rows the view holds,
 /// not on their address. The rows are replaced through `Arc::make_mut`.
-/// On the base, where the view held no rows, that edited the allocation in
+/// Before #3747 the view held no rows, so that edited the allocation in
 /// place, as an address reused after a free would; now the view holds
 /// them, so the replacement is a copy. Either way it is listed again.
 #[test]

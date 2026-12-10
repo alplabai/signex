@@ -479,7 +479,8 @@ impl Signex {
             return Task::none();
         }
         // Wire rows name their net from the project index (#3039): build one
-        // when none is current; its landing moves the stamp and rereads.
+        // when none is current; when it lands, `same_nets` no longer matches
+        // the held index, so the rows are read again.
         let warm = self.warm_net_index_of(active);
         if scope == ObjectScope::ThisSheet {
             let look = self.sheet_look(active, special.clone());
