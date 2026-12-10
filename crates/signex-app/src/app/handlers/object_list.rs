@@ -252,6 +252,17 @@ impl Signex {
     }
 
     /// The panel view `slot` draws.
+    fn list_view(&self, slot: ListSlot) -> Option<&ObjectListView> {
+        match slot {
+            ListSlot::Main => Some(&self.document_view.panel_ctx.object_list),
+            ListSlot::Window(window) => self
+                .document_view
+                .window_panel_ctx
+                .get(&window)
+                .map(|ctx| &ctx.object_list),
+        }
+    }
+
     fn list_view_mut(&mut self, slot: ListSlot) -> Option<&mut ObjectListView> {
         match slot {
             ListSlot::Main => Some(&mut self.document_view.panel_ctx.object_list),
@@ -531,11 +542,11 @@ impl Signex {
         let selected = &canvas.selected;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         state.picks_stamp().hash(&mut h);
-        (Arc::as_ptr(&source.rows) as usize, source.reading).hash(&mut h);
-        active.hash(&mut h);
+        (Arc::as_ptr(&source.rows) as usize).hash(&mut h);
         // The filter folds by the language's rules.
         self.ui_state.i18n.locale().hash(&mut h);
-        selected.hash(&mut h);
+        let listing = h.finish();
+        (source.reading, &active, selected).hash(&mut h);
         let stamp = h.finish();
         if source.view_stamp == Some(stamp) {
             return;
@@ -545,11 +556,27 @@ impl Signex {
         } else {
             ObjectListStatus::Ready
         };
-        let i18n = &self.ui_state.i18n;
-        let view = ObjectListView::build(state, source, status, Some(active), selected, i18n);
+        let listed = self
+            .list_view(slot)
+            .is_some_and(|view| view.listing_stamp == Some(listing));
+        let view = if listed {
+            None
+        } else {
+            let i18n = &self.ui_state.i18n;
+            let mut view =
+                ObjectListView::build(state, source, status, Some(active.clone()), selected, i18n);
+            view.listing_stamp = Some(listing);
+            Some(view)
+        };
+        let (rows, reading) = (Arc::clone(&source.rows), source.reading);
+        let selected = selected.clone();
         self.ui_state.object_list.source_of_mut(owner).view_stamp = Some(stamp);
-        if let Some(slot_view) = self.list_view_mut(slot) {
-            *slot_view = view;
+        let Some(slot_view) = self.list_view_mut(slot) else {
+            return;
+        };
+        match view {
+            Some(view) => *slot_view = view,
+            None => slot_view.select(&rows, reading, status, Some(active), &selected),
         }
     }
 }

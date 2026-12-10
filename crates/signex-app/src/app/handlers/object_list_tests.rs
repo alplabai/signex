@@ -531,3 +531,27 @@ fn a_wire_row_names_its_net_once_the_listing_builds_the_index() {
     .collect();
     assert!(shown.iter().any(|t| t.starts_with("SW, ")), "{shown:?}");
 }
+
+/// app-panels-2-5: a selection change marks the listed rows again; it does
+/// not filter, count and clone every row again.
+#[test]
+fn a_selection_change_keeps_the_listed_rows() {
+    let mut f = undocked();
+    let _ = f.app.sync_object_list();
+    let listed = Arc::clone(&f.app.document_view.panel_ctx.object_list.rows);
+    let counts = f.app.document_view.panel_ctx.object_list.counts.clone();
+    assert_eq!(f.app.document_view.panel_ctx.object_list.selected_count, 0);
+
+    let item = listed[0].target.item.clone();
+    f.app.interaction_state.canvas.selected = vec![item];
+    let _ = f.app.sync_object_list();
+
+    let view = &f.app.document_view.panel_ctx.object_list;
+    assert_eq!(view.selected_count, 1);
+    assert!(view.is_selected(&listed[0]));
+    assert!(
+        Arc::ptr_eq(&view.rows, &listed),
+        "the rows were filtered and cloned again"
+    );
+    assert_eq!(view.counts, counts);
+}
