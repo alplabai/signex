@@ -12,14 +12,16 @@ use iced::{Point, Rectangle, Size};
 use signex_i18n::{Arg, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::schematic::{
-    PinMark, Point as SheetPoint, SchematicDefaults, SchematicSheet, SelectedItem, SelectedKind,
-    Symbol, SymbolPrimitive, arc_polyline, lower_placed_symbol,
+    Bus, Junction, Label, NoConnect, PinMark, Point as SheetPoint, SchematicDefaults,
+    SchematicSheet, SelectedItem, SelectedKind, Symbol, SymbolPrimitive, Wire, arc_polyline,
+    lower_placed_symbol,
 };
 use signex_widgets::LengthFormat;
 use signex_widgets::property_illustration::{
     Anchor, Callout, Illustration, IllustrationHover, Ink, Paint, Part, Primitive, Style,
     TextLabel, TextRole, Tint, Weight,
 };
+use std::collections::HashMap;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -252,16 +254,53 @@ fn selection_art(
     designator: impl Fn(&Symbol) -> String,
 ) -> Vec<Art> {
     let mut seen = std::collections::HashSet::new();
+    let index = SheetIndex::new(sheet);
     let mut art = Vec::new();
     for item in selected.iter().filter(|item| seen.insert(item.uuid)) {
-        item_art(sheet, item, &designator, &mut art);
+        item_art(sheet, &index, item, &designator, &mut art);
     }
     art
+}
+
+/// The sheet's objects by uuid, built once per preview so each selected
+/// item is found by a lookup, not a scan.
+struct SheetIndex<'a> {
+    symbols: HashMap<uuid::Uuid, &'a Symbol>,
+    labels: HashMap<uuid::Uuid, &'a Label>,
+    wires: HashMap<uuid::Uuid, &'a Wire>,
+    buses: HashMap<uuid::Uuid, &'a Bus>,
+    junctions: HashMap<uuid::Uuid, &'a Junction>,
+    no_connects: HashMap<uuid::Uuid, &'a NoConnect>,
+}
+
+impl<'a> SheetIndex<'a> {
+    fn new(sheet: &'a SchematicSheet) -> Self {
+        // `or_insert` keeps the first object of a uuid, as a scan would.
+        fn by_uuid<'a, T>(
+            items: &'a [T],
+            uuid_of: impl Fn(&T) -> uuid::Uuid,
+        ) -> HashMap<uuid::Uuid, &'a T> {
+            let mut map = HashMap::with_capacity(items.len());
+            for item in items {
+                map.entry(uuid_of(item)).or_insert(item);
+            }
+            map
+        }
+        Self {
+            symbols: by_uuid(&sheet.symbols, |s| s.uuid),
+            labels: by_uuid(&sheet.labels, |l| l.uuid),
+            wires: by_uuid(&sheet.wires, |w| w.uuid),
+            buses: by_uuid(&sheet.buses, |b| b.uuid),
+            junctions: by_uuid(&sheet.junctions, |j| j.uuid),
+            no_connects: by_uuid(&sheet.no_connects, |n| n.uuid),
+        }
+    }
 }
 
 /// The art of one selected object, appended to `out`.
 fn item_art(
     sheet: &SchematicSheet,
+    index: &SheetIndex<'_>,
     item: &SelectedItem,
     designator: &impl Fn(&Symbol) -> String,
     out: &mut Vec<Art>,
@@ -274,23 +313,23 @@ fn item_art(
     let id = item.uuid;
     match item.kind {
         SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
-            if let Some(symbol) = sheet.symbols.iter().find(|s| s.uuid == id) {
-                let name = item_name(sheet, item, designator);
+            if let Some(&symbol) = index.symbols.get(&id) {
+                let name = shown_name(symbol_name(symbol, designator));
                 symbol_art(sheet, symbol, name, out);
             }
         }
         SelectedKind::Wire => {
-            if let Some(w) = sheet.wires.iter().find(|w| w.uuid == id) {
+            if let Some(w) = index.wires.get(&id) {
                 out.push(wire(w.start, w.end));
             }
         }
         SelectedKind::Bus => {
-            if let Some(b) = sheet.buses.iter().find(|b| b.uuid == id) {
+            if let Some(b) = index.buses.get(&id) {
                 out.push(wire(b.start, b.end));
             }
         }
         SelectedKind::Junction => {
-            if let Some(j) = sheet.junctions.iter().find(|j| j.uuid == id) {
+            if let Some(j) = index.junctions.get(&id) {
                 out.push(Art::Circle {
                     center: j.position,
                     radius: JUNCTION_RADIUS_MM,
@@ -298,7 +337,7 @@ fn item_art(
             }
         }
         SelectedKind::NoConnect => {
-            if let Some(nc) = sheet.no_connects.iter().find(|nc| nc.uuid == id) {
+            if let Some(nc) = index.no_connects.get(&id) {
                 let (p, h) = (nc.position, NO_CONNECT_HALF_MM);
                 for s in [-1.0, 1.0] {
                     out.push(Art::Path {
@@ -313,8 +352,9 @@ fn item_art(
             }
         }
         SelectedKind::Label => {
-            let label = sheet.labels.iter().find(|l| l.uuid == id);
-            if let (Some(label), Some(text)) = (label, item_name(sheet, item, designator)) {
+            if let Some(label) = index.labels.get(&id)
+                && let Some(text) = shown_name(label.text.clone())
+            {
                 out.push(Art::Name {
                     at: label.position,
                     text: shorten(&text),
@@ -417,28 +457,16 @@ fn art_bounds(art: &[Art]) -> Option<(SheetPoint, SheetPoint)> {
 }
 
 /// A part's shown designator (a power port's net name) or a label's text.
-fn item_name(
-    sheet: &SchematicSheet,
-    item: &SelectedItem,
-    designator: &impl Fn(&Symbol) -> String,
-) -> Option<String> {
-    let name = match item.kind {
-        SelectedKind::Symbol | SelectedKind::SymbolRefField | SelectedKind::SymbolValField => {
-            let symbol = sheet.symbols.iter().find(|s| s.uuid == item.uuid)?;
-            if symbol.is_power {
-                symbol.value.clone()
-            } else {
-                designator(symbol)
-            }
-        }
-        SelectedKind::Label => sheet
-            .labels
-            .iter()
-            .find(|l| l.uuid == item.uuid)?
-            .text
-            .clone(),
-        _ => return None,
-    };
+fn symbol_name(symbol: &Symbol, designator: &impl Fn(&Symbol) -> String) -> String {
+    if symbol.is_power {
+        symbol.value.clone()
+    } else {
+        designator(symbol)
+    }
+}
+
+/// `name` trimmed; `None` when nothing is left to draw.
+fn shown_name(name: String) -> Option<String> {
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_owned())
 }
@@ -673,6 +701,28 @@ mod tests {
                 "{expected:?} not in {texts:?}"
             );
         }
+    }
+
+    /// The index finds each object by uuid and, for a repeated uuid, keeps
+    /// the first one, as the scan it replaces did.
+    #[test]
+    fn sheet_index_finds_by_uuid_and_keeps_the_first() {
+        use signex_types::schematic::{Point, SchematicSheet, Symbol};
+        let id = uuid::Uuid::from_u128;
+        let part = |n: u128, reference: &str| Symbol {
+            uuid: id(n),
+            reference: reference.into(),
+            position: Point::new(0.0, 0.0),
+            ..Default::default()
+        };
+        let sheet = SchematicSheet {
+            symbols: vec![part(1, "R1"), part(2, "R2"), part(1, "R9")],
+            ..Default::default()
+        };
+        let index = super::SheetIndex::new(&sheet);
+        assert_eq!(index.symbols[&id(1)].reference, "R1");
+        assert_eq!(index.symbols[&id(2)].reference, "R2");
+        assert!(!index.symbols.contains_key(&id(3)));
     }
 
     /// A sheet with part R3 (no library body), net label VOUT and a
