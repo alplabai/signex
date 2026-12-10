@@ -9,10 +9,10 @@ use signex_types::output_job::{
     JobOutput, OutputJob, OutputKind, RunRecord, RunResult, RunTrigger,
 };
 
-use super::super::RunMsg;
 use super::super::pipeline_tests::{profile_job, write_job};
 use super::super::tab::JobTabMsg;
 use super::super::tests::project_app;
+use super::super::{OutputJobMsg, RunMsg};
 use super::JobDocMsg;
 use crate::app::command::CommandArgs;
 use crate::app::handlers::menu::export::settle;
@@ -20,9 +20,10 @@ use crate::app::output_job::file::{
     append_run_record, read_output_job, read_output_job_hashed, write_output_job,
 };
 use crate::app::state::{ErrorNotice, NoticeAction, verbatim};
-use crate::app::{Message, OverlayMsg, Signex};
+use crate::app::{ExportMsg, Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
+use crate::task_driver::TaskDriver;
 
 fn open(app: &mut Signex, job: &Path) {
     let task = app.open_output_job_tab(job.to_path_buf());
@@ -316,6 +317,77 @@ fn a_read_from_before_a_run_record_is_taken_again() {
         .into(),
     );
     settle(&mut app, loaded);
+    let draft = &app.document_state.output_jobs[&job];
+    assert_eq!(draft.history.len(), 1, "the draft holds the record");
+
+    toggle_pdf(&mut app, &job);
+    let task = app.save_active_document().unwrap();
+    settle(&mut app, task);
+    let saved = read_output_job(&job).unwrap();
+    assert!(!saved.outputs[0].enabled, "the save lands");
+    assert_eq!(saved.history.len(), 1, "with the record");
+}
+
+/// How many reads of `job` for its tab `messages` hold.
+fn reads_for_tab(messages: &[Message], job: &Path) -> usize {
+    let read_of_job = |message: &&Message| {
+        matches!(
+            message,
+            Message::Export(ExportMsg::OutputJob(OutputJobMsg::Document(
+                JobDocMsg::Loaded { path, .. }
+            ))) if path == job
+        )
+    };
+    messages.iter().filter(read_of_job).count()
+}
+
+/// The tab's read lands while a run record is still being written: the
+/// file is not read again until the record lands, then read once, so no
+/// read repeats back to back while the write runs (#3782).
+#[test]
+fn a_read_landing_during_a_record_write_is_taken_again_once_the_record_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    let before = read_output_job_hashed(&job).unwrap();
+    // The tab's read is in flight; what it read is `before`.
+    let _reading = app.open_output_job_tab(job.clone());
+    app.output_jobs_mut().begin_recording(&job);
+
+    let loaded = app.update(
+        JobDocMsg::Loaded {
+            path: job.clone(),
+            result: Ok(before),
+        }
+        .into(),
+    );
+    let messages = TaskDriver::new().outputs(loaded).unwrap();
+    assert_eq!(
+        reads_for_tab(&messages, &job),
+        0,
+        "no read while the record is written"
+    );
+    assert!(app.document_state.output_jobs.get(&job).is_none());
+
+    let lock = app.output_jobs().file_lock.clone();
+    let write = append_run_record(&lock, &job, run_record()).unwrap();
+    let recorded = app.update(
+        RunMsg::Recorded {
+            job: job.clone(),
+            result: Ok((write.before, write.after)),
+        }
+        .into(),
+    );
+    let messages = TaskDriver::new().outputs(recorded).unwrap();
+    assert_eq!(
+        reads_for_tab(&messages, &job),
+        1,
+        "read once the record landed"
+    );
+    for message in messages {
+        let task = app.update(message);
+        settle(&mut app, task);
+    }
     let draft = &app.document_state.output_jobs[&job];
     assert_eq!(draft.history.len(), 1, "the draft holds the record");
 
