@@ -198,7 +198,7 @@ impl DocumentState {
         if dirty {
             self.hold_document_dirty(path);
         } else {
-            self.clear_document_dirty(path);
+            self.clear_saved_document_dirty(path);
         }
     }
 }

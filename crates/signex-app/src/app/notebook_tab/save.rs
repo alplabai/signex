@@ -309,7 +309,7 @@ impl Signex {
             // Typed while it was written: still dirty, and no change now.
             self.document_state.hold_document_dirty(&path);
         } else {
-            self.document_state.clear_document_dirty(&path);
+            self.document_state.clear_saved_document_dirty(&path);
         }
     }
 

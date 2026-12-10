@@ -112,7 +112,8 @@ impl Signex {
             .is_some_and(|held| held.text == text);
         if same {
             self.document_state.generated_reports.remove(&id);
-            self.document_state.clear_document_dirty(&path);
+            // A save that landed: no change (ADR-0008 D7).
+            self.document_state.clear_saved_document_dirty(&path);
         }
     }
 

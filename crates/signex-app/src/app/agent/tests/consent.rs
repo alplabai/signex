@@ -417,3 +417,48 @@ fn a_request_on_a_block_diagram_runs_when_nothing_changed_meanwhile() {
     assert_ne!(reply["status"], "refused", "{reply}");
     assert_eq!(blocks(&app, &diagram), 1, "the agent's block");
 }
+
+/// D7: a discard takes a document's unsaved content away, a change, so a
+/// ticket asked while it was dirty goes stale. Here a block diagram whose
+/// restore could not be read back is let go, the project still open.
+#[test]
+fn a_ticket_goes_stale_when_a_dirty_block_diagram_is_discarded() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, diagram) = manual_with_diagram(dir.path());
+    add_block(&mut app, &diagram, "Person");
+    let sheet = dir.path().join("b.snxsch");
+    let before = colors_on(&app, &sheet);
+    let mut answer = ask_color_on(&mut app, &sheet);
+    let ticket = the_ticket(&app);
+    app.document_state.drop_block_diagram(&diagram);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(colors_on(&app, &sheet), before, "nothing ran");
+}
+
+/// D7: Discard All's per-file discard of a dirty sheet is a change too.
+#[test]
+fn a_ticket_goes_stale_when_a_dirty_sheet_is_discarded() {
+    let mut app = manual();
+    let a = path("a.snxsch");
+    let junction = signex_types::schematic::Junction {
+        uuid: uuid::Uuid::now_v7(),
+        position: signex_types::schematic::Point::new(1.0, 1.0),
+        ..Default::default()
+    };
+    let engine = app.document_state.engines.get_mut(&a).expect("a is open");
+    engine
+        .execute(signex_engine::Command::PlaceJunction { junction })
+        .expect("an edit");
+    app.document_state.mark_document_dirty(&a);
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let _discarded = app.discard_document_draft(&a);
+
+    allow(&mut app, ticket);
+
+    refused_by(&read(&mut answer), RuleId::ConsentStale);
+    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+}

@@ -233,7 +233,7 @@ impl DocumentState {
     /// whose editor may have moved on since, uses
     /// [`Self::mark_landed_draft_clean`].
     pub fn mark_document_clean(&mut self, path: &Path) {
-        self.clear_document_dirty(path);
+        self.clear_saved_document_dirty(path);
         if let Some(engine) = self.engines.get_mut(path) {
             engine.mark_saved();
         }
@@ -251,13 +251,24 @@ impl DocumentState {
     /// draft's save point where the save snapshot put it (edits made while
     /// the write ran are past it and stay unsaved).
     pub fn mark_landed_draft_clean(&mut self, path: &Path) {
-        self.clear_document_dirty(path);
+        self.clear_saved_document_dirty(path);
     }
 
     /// Clear every stored dirty mark of `path` without touching the engine's
     /// save point: for a discard, where an engine at `path` is not known to
-    /// equal the file. A board parked for `path` goes with the mark.
+    /// equal the file. A board parked for `path` goes with the mark. Unsaved
+    /// content that goes is a change of the document, so a dirty document's
+    /// revision moves (ADR-0008 D7); a clean one's does not.
     pub fn clear_document_dirty(&mut self, path: &Path) {
+        if self.is_document_dirty(path) {
+            self.note_document_changed(path);
+        }
+        self.clear_saved_document_dirty(path);
+    }
+
+    /// [`Self::clear_document_dirty`] for a save that landed: the document
+    /// now matches its file and nothing of it changed, so its revision stays.
+    pub(crate) fn clear_saved_document_dirty(&mut self, path: &Path) {
         self.parked_pcb_boards.remove(path);
         self.dirty_docs.paths.remove(path);
         self.dirty_docs.external.remove(path);
@@ -293,8 +304,6 @@ impl DocumentState {
             .filter(|path| matches(path))
             .collect();
         for path in hit {
-            // Its unsaved content goes: a change (ADR-0008 D7).
-            self.note_document_changed(&path);
             self.clear_document_dirty(&path);
         }
     }

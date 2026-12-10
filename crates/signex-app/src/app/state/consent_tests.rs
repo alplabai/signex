@@ -131,19 +131,24 @@ fn a_rejected_edit_given_back_moves_the_drafts_revision() {
     assert_ne!(editor.draft.revision(), edited);
 }
 
-/// A symbol draft's own edit and its undo each move its revision; opening
-/// it moves none.
+/// A symbol draft's own edit moves its revision; opening it moves none.
 #[test]
-fn a_symbol_edit_and_its_undo_move_the_drafts_revision() {
+fn a_symbol_edit_moves_the_drafts_revision() {
     let mut doc = symbol_doc(Path::new("consent.snxsym"));
     assert_eq!(doc.draft.revision(), 0, "as read");
-    let before = doc.snapshot();
     doc.draft.mark_dirty();
+    assert_ne!(doc.draft.revision(), 0);
+}
+
+/// A symbol draft's undo moves its revision.
+#[test]
+fn a_symbol_undo_moves_the_drafts_revision() {
+    let mut doc = symbol_doc(Path::new("consent.snxsym"));
+    let before = doc.snapshot();
     doc.commit_history(before);
-    let edited = doc.draft.revision();
-    assert_ne!(edited, 0);
+    let stepped = doc.draft.revision();
     assert!(doc.undo(), "a step to undo");
-    assert_ne!(doc.draft.revision(), edited);
+    assert_ne!(doc.draft.revision(), stepped);
 }
 
 /// D6, D7: with no ceiling the person's answer is denied like any call, and
