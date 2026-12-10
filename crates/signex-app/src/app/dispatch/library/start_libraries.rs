@@ -191,7 +191,7 @@ impl Signex {
             async move {
                 let paths = global.clone();
                 let run = move || remove_global_paths(prefs, &global, &folds);
-                crate::app::path_op_jobs::run_blocking(run)
+                crate::io_ports::worker::run_job(run)
                     .await
                     .unwrap_or_else(|e| (None, all_failed(&paths, &e)))
             },
