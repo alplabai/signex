@@ -481,23 +481,27 @@ fn a_later_switch_leaves_the_folder_an_earlier_failure_kept() {
         rel: PathBuf::from("m.step"),
         repo_path: b"m.step".to_vec(),
         incoming: Incoming::Absent,
-        blob: git2::Oid::zero(),
+        blob: git2::Oid::ZERO_SHA1,
         mode: 0o100644,
     };
+    // The earlier failure's file has bytes the later switch's file lacks, so
+    // an overwrite of the kept copy is seen whatever the folder is called.
+    const ONLY_COPY: &[u8] = b"the only copy";
+    fs::write(dir.path().join("m.step"), ONLY_COPY).unwrap();
     // A switch that failed: the working file went into its stash folder, and
     // a folder now sits where it belongs, so it cannot be put back.
     let mut stash = Stash::begin(&repo, dir.path(), &[change]).unwrap();
-    let kept = stash.dir.clone().unwrap();
+    let kept = stash.dir.clone();
     fs::create_dir(dir.path().join("m.step")).unwrap();
     fs::write(dir.path().join("m.step").join("blocker"), b"x").unwrap();
     assert_eq!(stash.put_back(dir.path(), &[]), vec!["m.step".to_owned()]);
-    assert_eq!(fs::read(kept.join("0")).unwrap(), MODEL_MAIN);
+    assert_eq!(fs::read(kept.join("0")).unwrap(), ONLY_COPY);
     fs::remove_dir_all(dir.path().join("m.step")).unwrap();
     fs::write(dir.path().join("m.step"), MODEL_MAIN).unwrap();
 
     assert_eq!(switch(dir.path(), &side(), &[]).unwrap(), "side");
 
-    assert_eq!(fs::read(kept.join("0")).unwrap(), MODEL_MAIN);
+    assert_eq!(fs::read(kept.join("0")).unwrap(), ONLY_COPY);
     assert_eq!(fs::read_dir(&kept).unwrap().count(), 1);
     assert_eq!(fs::read(dir.path().join("m.step")).unwrap(), MODEL_SIDE);
 }
@@ -528,11 +532,11 @@ fn an_unreadable_index_refuses_the_switch_before_any_write() {
 #[test]
 fn restoring_the_index_waits_for_index_lock() {
     let (dir, repo) = lfs_repo();
-    let saved = fs::read(repo.path().join("index")).unwrap();
+    let saved = read_saved_index(&repo).unwrap();
     fs::write(repo.path().join("index"), b"changed meanwhile").unwrap();
     fs::write(repo.path().join("index.lock"), b"").unwrap();
 
-    let result = restore_index(&repo, Some(&saved));
+    let result = restore_index(&repo, &saved);
 
     assert!(result.is_err());
     assert_eq!(
@@ -542,31 +546,20 @@ fn restoring_the_index_waits_for_index_lock() {
     drop(dir);
 }
 
-/// A switch that changes a library's files waits for that library's write
-/// lock and refuses when another writer still holds it (#3757).
+/// Two switches in one process do not share a stash folder (#3757).
 #[test]
-fn a_switch_refuses_while_a_touched_library_is_write_locked() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = init_repo(dir.path());
-    repo.set_head("refs/heads/main").unwrap();
-    let library = dir.path().join("lib").join("Lib.snxlib");
-    fs::create_dir_all(library.parent().unwrap()).unwrap();
-    fs::write(&library, "main\n").unwrap();
-    let first = commit_all(&repo, "first");
-    repo.branch("side", &repo.find_commit(first).unwrap(), false)
-        .unwrap();
-    check_out(&repo, "side");
-    fs::write(&library, "side\n").unwrap();
-    commit_all(&repo, "on side");
-    check_out(&repo, "main");
-    let _held = crate::adapters::local_git::hold_library_write_lock(&library).unwrap();
+fn two_switches_in_one_process_get_different_folders() {
+    let (dir, repo) = lfs_repo();
+    let change = || LfsChange {
+        rel: PathBuf::from("m.step"),
+        repo_path: b"m.step".to_vec(),
+        incoming: Incoming::Absent,
+        blob: git2::Oid::ZERO_SHA1,
+        mode: 0o100644,
+    };
 
-    let result = switch(dir.path(), &side(), &[]);
+    let first = Stash::begin(&repo, dir.path(), &[change()]).unwrap();
+    let second = Stash::begin(&repo, dir.path(), &[change()]).unwrap();
 
-    assert!(
-        matches!(result, Err(SwitchRefusal::Failed(_))),
-        "{result:?}"
-    );
-    assert_eq!(head(&repo), "main");
-    assert_eq!(fs::read_to_string(&library).unwrap(), "main\n");
+    assert_ne!(first.dir, second.dir);
 }
