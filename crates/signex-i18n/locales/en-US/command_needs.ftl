@@ -69,3 +69,5 @@ command-needs-board-view-not-shown = No window shows { $document }; open it in a
 command-needs-board-view-not-a-board = { $document } is not a board; `view_rotate` turns a board view.
 # A full-window view hides the documents an edit would change (#3175).
 command-needs-documents-shown = A full-window view hides the documents; leave it to edit them.
+# Bring to Front / Send to Back with every selected item already in place.
+command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.
