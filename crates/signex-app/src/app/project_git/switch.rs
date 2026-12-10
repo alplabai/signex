@@ -139,6 +139,7 @@ impl Signex {
             || d.agent_edits.in_flight > 0
             || self.library.import.running.is_some()
             || d.autosave.is_restoring()
+            || (self.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing())
     }
 
     /// The unsaved documents a switch of `root` puts at risk, sorted: those in

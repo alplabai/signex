@@ -21,6 +21,10 @@ mod view;
 #[cfg(test)]
 mod collection_tests;
 #[cfg(test)]
+mod late_work_tests;
+#[cfg(test)]
+mod read_errors_tests;
+#[cfg(test)]
 mod tests;
 
 /// Test fonts for the font notices' tests, which read a real collection.
@@ -87,6 +91,8 @@ pub enum ProjectFontsMsg {
     },
     /// The project's font files were read off the UI thread (#3358).
     FontsRead(Arc<ProjectFontRead>),
+    /// An unlisted copy was removed on its worker (#3743).
+    CopyRemoved,
     /// iced took a face into its font system, or could not.
     FaceLoaded {
         loaded: bool,
@@ -161,10 +167,7 @@ impl Signex {
     ) -> Task<Message> {
         // A late message for a closed project must not recreate its state.
         if self.document_state.project_by_id(project_id).is_none() {
-            crate::diagnostics::log_warning(
-                "Project tab: the project was closed; the fonts edit was dropped",
-            );
-            return Task::none();
+            return self.drop_closed_fonts_message(project_id, msg);
         }
         match msg {
             ProjectFontsMsg::AddRequested => return self.pick_project_font(project_id),
@@ -190,6 +193,10 @@ impl Signex {
             }
             ProjectFontsMsg::FontsRead(read) => {
                 return self.finish_project_fonts_read(project_id, read);
+            }
+            ProjectFontsMsg::CopyRemoved => {
+                let tab = self.fonts_tab(project_id);
+                tab.removals = tab.removals.saturating_sub(1);
             }
             ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
             ProjectFontsMsg::UsesRead { epoch, uses } => {
@@ -223,6 +230,49 @@ impl Signex {
             }
         }
         Task::none()
+    }
+
+    /// A late message for a closed project (#3743). An add waiting on its
+    /// copy is answered Disabled, never left to time out, and the file the
+    /// copy made is removed by path: no project lists it.
+    fn drop_closed_fonts_message(
+        &mut self,
+        project_id: ProjectId,
+        msg: ProjectFontsMsg,
+    ) -> Task<Message> {
+        match msg {
+            ProjectFontsMsg::CopyRemoved => Task::none(),
+            ProjectFontsMsg::FileStored {
+                source,
+                stored,
+                waiting,
+            } => {
+                let answered = match waiting {
+                    Some(waiting) => self.finish_completed_command(*waiting, &source, |_| {
+                        CommandOutcome::Disabled {
+                            reason: Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE),
+                        }
+                    }),
+                    None => Task::none(),
+                };
+                let removal = match &*stored {
+                    Ok(font) if font.copied => store::remove_unlisted_copy(
+                        project_id,
+                        font.dir.clone(),
+                        font.path.clone(),
+                        Arc::clone(&self.ui_state.i18n),
+                    ),
+                    _ => Task::none(),
+                };
+                Task::batch([answered, removal])
+            }
+            _ => {
+                crate::diagnostics::log_warning(
+                    "Project tab: the project was closed; the fonts edit was dropped",
+                );
+                Task::none()
+            }
+        }
     }
 
     fn fonts_tab(&mut self, project_id: ProjectId) -> &mut FontsTabState {
@@ -356,7 +406,7 @@ impl Signex {
     /// was already there, or that the list names or cannot be read for, is
     /// left alone.
     fn discard_unlisted_copy(
-        &self,
+        &mut self,
         project_id: ProjectId,
         stored: &Result<StoredFont, Translatable>,
     ) -> Task<Message> {
@@ -375,7 +425,13 @@ impl Signex {
             return Task::none();
         }
         let dir = project.dir().to_path_buf();
-        store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&self.ui_state.i18n))
+        self.fonts_tab(project_id).removals += 1;
+        store::remove_unlisted_copy(
+            project_id,
+            dir,
+            font.path.clone(),
+            Arc::clone(&self.ui_state.i18n),
+        )
     }
 
     /// List a copied file under its families as one General step and say so
