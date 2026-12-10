@@ -140,6 +140,12 @@ pub const CELL_WRITE_FOLDERS: [&str; 2] = [CELL_OUTPUT_DIR, ".signex/cells"];
 /// `.snxprj`, `.snxnbk`, ...); a cell never writes one.
 const SIGNEX_EXTENSION_PREFIX: &str = "snx";
 
+/// Whether the last part of a path, `name`, names a Signex document: the
+/// sandbox's own reading, which the sweep after a run uses as well.
+pub fn names_signex_document(name: &str) -> bool {
+    paths::names_document(name, SIGNEX_EXTENSION_PREFIX)
+}
+
 /// The rules for one cell run: the project folder it may read, the
 /// folders it may write in and the folders it may only read (the
 /// runtime's own library, the only place native code may load from).
