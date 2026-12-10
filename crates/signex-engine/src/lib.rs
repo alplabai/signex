@@ -889,6 +889,11 @@ impl Engine {
             _ => None,
         };
         self.refuse_if_read_only(incoming)?;
+        // A sheet its save would refuse is never installed (#3755).
+        if let Some(document) = incoming {
+            signex_types::format::refuse_repeated_extras_keys(document)
+                .map_err(EngineError::RepeatedObjectUuid)?;
+        }
         // A refusal touches nothing, so it moves no revision.
         let refusal = self.locked_item_refusal(&cmd);
         if let Some(refusal) = refusal.or_else(|| self.id_in_use_refusal(&cmd)) {

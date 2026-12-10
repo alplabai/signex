@@ -99,6 +99,10 @@ pub enum EngineError {
     BreakWireBlocked,
     #[error("an object with id {0} is already in the sheet; the new object needs a fresh id")]
     IdInUse(uuid::Uuid),
+    /// A `ReplaceDocument` whose sheet repeats a symbol or junction uuid,
+    /// refused as its save would be (#3755).
+    #[error("{0}")]
+    RepeatedObjectUuid(#[source] signex_types::format::FormatError),
     #[error("{}", locked_message(references, action))]
     ItemLocked {
         references: Vec<String>,
