@@ -247,11 +247,13 @@ fn only_files_not_yet_read_are_read() {
     let project = app.document_state.projects[0].id;
     assert!(app.read_missing_document_headers(project).units() > 0);
     for name in ["Top.snxsch", "Sub.snxsch", "Board.snxpcb"] {
-        app.document_state.document_ids.set_header(
-            dir.path().join(name),
-            DocumentId::from_uuid(uid(9)),
-            None,
-        );
+        // The files exist, so each head is held with the time it was read at.
+        let path = dir.path().join(name);
+        std::fs::write(&path, "x").unwrap();
+        let modified = std::fs::metadata(&path).unwrap().modified().ok();
+        app.document_state
+            .document_ids
+            .set_header(path, DocumentId::from_uuid(uid(9)), modified);
     }
     // The update thread no longer stats a held head; the worker finds the
     // file unchanged and reads nothing (#3745).
@@ -260,11 +262,11 @@ fn only_files_not_yet_read_are_read() {
             let path = dir.path().join(name);
             super::headers::HeadProbe {
                 recheck: app.document_state.document_ids.header_recheck(&path),
-                confine: None,
                 path,
             }
         })
         .to_vec();
+    assert!(probes.iter().all(|probe| probe.recheck.is_some()));
     assert!(super::headers::read_probed_heads(probes).is_empty());
 }
 
@@ -278,7 +280,6 @@ fn a_worker_reads_a_held_head_only_when_the_file_changed() {
     let probe = |recheck| HeadProbe {
         path: file.clone(),
         recheck,
-        confine: None,
     };
     assert!(read_probed_heads(vec![probe(Some(Some(modified)))]).is_empty());
     let earlier = modified - std::time::Duration::from_secs(5);
