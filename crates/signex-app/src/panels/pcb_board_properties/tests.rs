@@ -952,6 +952,8 @@ fn a_degenerate_ring_is_not_a_rectangle() {
     assert!(!outline_is_rectangle(&flat));
     let point = [p(1.0, 1.0); 4];
     assert!(!outline_is_rectangle(&point));
+    let bow_tie = [p(0.0, 0.0), p(10.0, 10.0), p(10.0, 0.0), p(0.0, 10.0)];
+    assert!(!outline_is_rectangle(&bow_tie));
 }
 
 /// #2523: an outline that is not a rectangle reads as its bounding box.
