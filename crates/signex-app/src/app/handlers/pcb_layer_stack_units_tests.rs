@@ -57,6 +57,8 @@ fn a_thickness_with_a_mil_suffix_is_mil_whatever_the_panel_unit() {
     assert!((stored - 0.2032).abs() < 1e-9, "{stored}");
 }
 
+/// Guard, not a red test: this passes on the base commit too. It pins the
+/// existing bare-number behaviour so the typed-unit fix cannot regress it.
 #[test]
 fn a_bare_thickness_is_in_the_panel_unit() {
     let stored = thickness_after(StackUnit::Mil, "8").expect("applied");
