@@ -24,6 +24,9 @@ pub(crate) trait AttributesFile {
     /// Where `path` really is, set against `root`.
     fn confine(&self, root: &Path, path: &Path) -> io::Result<Confined>;
 
+    /// Blocking: the text of the file `path` names (a link is followed).
+    fn read_to_string(&self, path: &Path) -> io::Result<String>;
+
     /// Blocking: write `bytes` to the file `path` ends at, only if it is
     /// still [`Confined::Inside`] `root`. False when it is not: nothing was
     /// written. A link is written through and kept.
@@ -51,6 +54,10 @@ impl AttributesFile for LocalAttributesFile {
         } else {
             Confined::Refused
         })
+    }
+
+    fn read_to_string(&self, path: &Path) -> io::Result<String> {
+        std::fs::read_to_string(path)
     }
 
     fn write_confined(&self, root: &Path, path: &Path, bytes: &[u8]) -> io::Result<bool> {

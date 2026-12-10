@@ -674,14 +674,15 @@ pub(super) fn ensure_lfs_attributes_with(
 ) -> Result<bool, LibraryError> {
     use crate::io_ports::Confined;
     let path = root_dir.join(GITATTRIBUTES_FILE);
-    if disk.confine(root_dir, &path)? == Confined::Refused {
+    let place = disk.confine(root_dir, &path)?;
+    if place == Confined::Refused {
         return Ok(false);
     }
-    if !path.exists() {
+    if place == Confined::Absent {
         write_lfs_attributes(root_dir)?;
         return Ok(true);
     }
-    let mut text = fs::read_to_string(&path)?;
+    let mut text = disk.read_to_string(&path)?;
     let mut changed = false;
     for ext in LFS_EXTENSIONS {
         let rule = format!("*.{ext} filter=lfs diff=lfs merge=lfs -text");

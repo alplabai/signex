@@ -142,6 +142,10 @@ impl AttributesFile for MovedBeforeTheWrite {
         Ok(Confined::Inside)
     }
 
+    fn read_to_string(&self, path: &Path) -> std::io::Result<String> {
+        std::fs::read_to_string(path)
+    }
+
     fn write_confined(&self, _root: &Path, _path: &Path, _bytes: &[u8]) -> std::io::Result<bool> {
         Ok(false)
     }
