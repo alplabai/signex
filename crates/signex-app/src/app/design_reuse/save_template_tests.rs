@@ -153,6 +153,22 @@ fn a_sheet_template_is_written_once() {
     assert!(refused.contains("exists"), "{refused}");
 }
 
+/// #3756: a sheet template named by name opens through its real file,
+/// whatever the case of its extension, as the listing shows it.
+#[test]
+fn a_template_with_an_upper_case_extension_opens_by_name() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let folder = ReuseKind::SheetTemplate.folder(tmp.path());
+    std::fs::create_dir_all(&folder).expect("folder");
+    std::fs::write(folder.join("power.SNXSCH"), sheet_text("A3")).expect("template");
+
+    let named = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
+    let mut counters = std::collections::HashMap::new();
+    let sheet =
+        super::sheet_from_template(SchematicSheet::default(), &named, &mut counters).expect("made");
+    assert_eq!(sheet.paper_size, "A3");
+}
+
 /// #3456 review: two sheets made from one template in one project share no
 /// part, pin or wire id with each other or with the template, and number on.
 #[test]

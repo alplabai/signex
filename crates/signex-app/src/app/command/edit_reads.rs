@@ -113,6 +113,8 @@ struct ReadPlan {
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     children: Vec<PathBuf>,
+    /// Snippet files by their entry path, read from the real file (#3756).
+    snippets: Vec<PathBuf>,
     /// `(project folder, path)` to check for a link out of the folder.
     links: Vec<(PathBuf, PathBuf)>,
     texts: Vec<PathBuf>,
@@ -127,6 +129,7 @@ impl ReadPlan {
             && self.subtree.is_none()
             && self.parts.is_empty()
             && self.children.is_empty()
+            && self.snippets.is_empty()
             && self.links.is_empty()
             && self.texts.is_empty()
             && self.images.is_empty()
@@ -161,6 +164,11 @@ impl ReadPlan {
                 let read = crate::app::project_sheets::load_sheet_file(&path);
                 (path, read)
             })
+            .chain(self.snippets.into_iter().map(|path| {
+                let real = signex_types::reuse::ReuseKind::Snippet.file_on_disk(&path);
+                let read = crate::app::project_sheets::load_sheet_file(&real);
+                (path, read)
+            }))
             .collect();
         let escapes = self
             .links
@@ -591,7 +599,7 @@ impl Signex {
                 if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target)
                     && !self.document_state.engines.contains_key(&file)
                 {
-                    plan.children.push(file);
+                    plan.snippets.push(file);
                 }
             }
             // #2937: the library footprint a swap or an assignment names.
