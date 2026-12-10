@@ -751,4 +751,11 @@ fn a_rail_budget_passes_on_one_project_and_fails_on_another() {
     assert_eq!(rail("450mA").keys(), rail("480mA").keys(), "the key holds");
 }
 
+#[test]
+fn a_length_drops_trailing_zeros_and_a_bare_minus() {
+    assert_eq!(mm(48.5), "48.5");
+    assert_eq!(mm(36.0), "36");
+    assert_eq!(mm(-0.0001), "0");
+}
+
 mod verdicts;

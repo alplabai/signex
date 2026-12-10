@@ -375,3 +375,15 @@ pub(super) fn view_grid_manager<'a>(
         tokens,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::trim_mm;
+
+    #[test]
+    fn a_grid_length_drops_trailing_zeros_and_a_bare_minus() {
+        assert_eq!(trim_mm(1.27), "1.27");
+        assert_eq!(trim_mm(2.0), "2");
+        assert_eq!(trim_mm(-0.0001), "0");
+    }
+}

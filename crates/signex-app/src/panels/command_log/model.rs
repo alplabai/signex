@@ -1129,6 +1129,15 @@ mod tests {
         assert_eq!(jump(json!({"path": "/x"})), None);
     }
 
+    /// A NaN centre would break the camera until the next fit.
+    #[test]
+    fn jump_refuses_a_point_that_is_not_finite() {
+        let jump = |args: Value| with_args(gui("x"), args).jump_target();
+        for at in ["NaN, 2", "1, inf", "-infinity,0", "1e999, 1"] {
+            assert_eq!(jump(json!({ "at": at })), None, "{at}");
+        }
+    }
+
     #[test]
     fn a_late_reply_settles_the_waiting_row() {
         let mut log = CommandLog::default();
