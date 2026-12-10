@@ -1,6 +1,7 @@
 //! What a failed blocking worker becomes: a line in Messages, never an empty
-//! result or a "still running" claim. The workers run through
-//! `io_ports::worker::run_job`, which hands a panic back as text.
+//! result or a "still running" claim. The workers hand a panic back as text:
+//! through `io_ports::worker::run_job`, or, for the two quit waits, as the
+//! join error of their spawned task.
 
 /// Say in Messages that the `what` worker failed.
 pub(crate) fn log_worker_failure(what: &str, error: &str) {
