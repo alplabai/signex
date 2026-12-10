@@ -253,3 +253,35 @@ pub async fn version() -> Json<serde_json::Value> {
         "primitive_schema": signex_library::PRIMITIVE_SCHEMA,
     }))
 }
+
+/// The value `raw` of the on/off environment variable `name`: `1` / `true` /
+/// `yes` (any case, spaces trimmed) turn it on; unset, empty, `0`, `false`
+/// and `no` leave it off, and any other value is warned about and counts as
+/// off.
+pub fn env_flag(name: &str, raw: Option<&str>) -> bool {
+    let Some(v) = raw else { return false };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" => true,
+        "" | "0" | "false" | "no" => false,
+        other => {
+            tracing::warn!("{name}=`{other}` not recognised (use 1/true/yes); ignored");
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::env_flag;
+
+    #[test]
+    fn env_flag_reads_every_switch_the_same_way() {
+        for on in ["1", " TRUE ", "Yes", "yes"] {
+            assert!(env_flag("SIGNEX_X", Some(on)), "{on:?}");
+        }
+        for off in ["", "0", "false", "No", "on"] {
+            assert!(!env_flag("SIGNEX_X", Some(off)), "{off:?}");
+        }
+        assert!(!env_flag("SIGNEX_X", None));
+    }
+}
