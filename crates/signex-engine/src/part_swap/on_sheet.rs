@@ -243,9 +243,8 @@ struct PlacedPart<'a> {
 
 impl<'a> PlacedPart<'a> {
     fn of(sheet: &'a SchematicSheet, symbol: Uuid) -> Result<Self, SheetSwapRefusal> {
-        let units: Vec<&Symbol> = crate::placed_unit_ids(sheet, symbol)
+        let units: Vec<&Symbol> = crate::exec::change_component::placed_units(sheet, symbol)
             .into_iter()
-            .filter_map(|id| sheet.symbols.iter().find(|s| s.uuid == id))
             .filter(|s| !s.is_power)
             .collect();
         let first = *units.first().ok_or(SheetSwapRefusal::NoSymbol(symbol))?;
