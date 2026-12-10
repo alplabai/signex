@@ -141,11 +141,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Task<Message> {
-        let serving = std::mem::replace(&mut self.agent.serving, false);
-        let from_view = std::mem::replace(&mut self.agent.from_view, true);
-        let (outcome, task) = self.run_operands(command, args);
-        self.agent.serving = serving;
-        self.agent.from_view = from_view;
+        let (outcome, task) = translator::rerun(self, command, args);
         if let CommandOutcome::Disabled { reason } = outcome {
             let what = t!(self.ui_state.i18n, command_ids::CMD_MENU_SAVE_SNIPPET).into_string();
             let why = reason.render(&self.ui_state.i18n);
