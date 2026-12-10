@@ -11,7 +11,7 @@ use signex_types::project::{Requirement, RequirementEntry, WAIVER_KEY};
 
 use crate::{
     Facts, Miss, REQUIREMENTS_CHECK, entry_label, entry_rule, evaluate, finding, rule_set,
-    run_warnings,
+    run_only, run_warnings,
 };
 
 /// What the run has found so far.
@@ -58,7 +58,7 @@ impl Entry<'_> {
 
 /// See [`crate::check_report`].
 pub(crate) fn check_report(facts: &Facts) -> CheckReport {
-    let only = facts.only.as_deref().map(str::trim);
+    let only = run_only(facts.only.as_deref());
     let mut run = Run::default();
     let mut seen: HashSet<&str> = HashSet::new();
     if facts.unreadable_list {

@@ -59,7 +59,7 @@ impl Needs {
     /// when it names one.
     pub fn of_run(entries: &[RequirementEntry], only: Option<&str>) -> Self {
         let mut needs = Self::default();
-        let only = only.map(str::trim);
+        let only = run_only(only);
         let enabled = entries
             .iter()
             .filter(|entry| only.is_none() || entry.id().map(str::trim) == only)
@@ -394,10 +394,16 @@ pub(crate) fn rule_set(facts: &Facts) -> Value {
         "requirements": facts.requirements.len(),
         "sha256": digest,
     });
-    if let Some(only) = &facts.only {
-        set["only"] = json!(only.trim());
+    if let Some(only) = run_only(facts.only.as_deref()) {
+        set["only"] = json!(only);
     }
     set
+}
+
+/// The id a run of one requirement names, trimmed; an all-blank `only`
+/// names none, so the run checks the whole list.
+pub(crate) fn run_only(only: Option<&str>) -> Option<&str> {
+    only.map(str::trim).filter(|id| !id.is_empty())
 }
 
 /// `value` in mm as a person reads it: up to three decimals, no trailing

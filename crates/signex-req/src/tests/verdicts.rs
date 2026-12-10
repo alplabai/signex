@@ -332,6 +332,25 @@ fn a_run_of_one_requirement_checks_it_alone_and_needs_only_what_it_needs() {
     assert!(report.passed.is_empty(), "a repeated id is never passed");
 }
 
+/// An `only` that is all blank names no requirement: the run checks the
+/// whole list, as with no `only`.
+#[test]
+fn a_blank_only_runs_every_requirement() {
+    let mut facts = facts(json!([
+        {"id": "size", "kind": "board_size", "max_width_mm": 100, "max_height_mm": 80},
+    ]));
+    assert_eq!(
+        Needs::of_run(&facts.requirements, Some("   ")),
+        Needs::of(&facts.requirements)
+    );
+    facts.board = read_board(board(100.0, 80.0, &[]));
+    facts.only = Some("   ".into());
+    let report = check_report(&facts);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    assert_eq!(report.passed, ["req::size"]);
+    assert!(report.rule_set.as_ref().unwrap().get("only").is_none());
+}
+
 /// A run of one requirement whose id no entry has checked nothing, so it
 /// does not pass.
 #[test]
