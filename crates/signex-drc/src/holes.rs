@@ -233,7 +233,7 @@ fn pad_hole(
     Ok(Some(Hole {
         object: Object {
             item,
-            net: pad.net.as_ref().map_or(0, |n| n.number),
+            net: pad.net_number(),
             layers,
             at,
         },
@@ -324,7 +324,7 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
             return;
         }
         if let Ok(shape) = pad_shape(footprint, pad) {
-            let net = pad.net.as_ref().map_or(0, |n| n.number);
+            let net = pad.net_number();
             pads.push((item, net, pad_layers(footprint, pad), shape));
         }
     };

@@ -147,10 +147,6 @@ fn text_may_reach(text: &BoardText, bounds: &RectNm) -> bool {
     RectNm::around(at, reach, reach).intersects(bounds)
 }
 
-fn pad_net(pad: &Pad) -> u32 {
-    pad.net.as_ref().map_or(0, |n| n.number)
-}
-
 /// The copper layers a pad of the `nets` collection reaches: for no net,
 /// an unplated pad only on the copper layers it lists.
 fn pad_reach(footprint: &Footprint, pad: &Pad, nets: Nets) -> u32 {
@@ -166,7 +162,7 @@ fn board_copper(board: &PcbBoard, nets: Nets, rejected: &mut Vec<Rejected>) -> V
     let mut nodes = Vec::new();
     for footprint in &board.footprints {
         for pad in &footprint.pads {
-            let net = pad_net(pad);
+            let net = pad.net_number();
             let layers = pad_reach(footprint, pad, nets);
             if !nets.takes(net) || layers == 0 {
                 continue;
@@ -267,7 +263,7 @@ fn free_copper(
 ) {
     let frame = free_pad_frame();
     for pad in &board.free.pads {
-        let net = pad_net(pad);
+        let net = pad.net_number();
         let layers = pad_reach(&frame, pad, nets);
         if !nets.takes(net) || layers == 0 {
             continue;
