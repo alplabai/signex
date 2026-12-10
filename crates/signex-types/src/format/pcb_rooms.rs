@@ -201,13 +201,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
         .rooms
         .iter()
         .enumerate()
-        .map(|(row, room)| {
-            write_room(room).map_err(|e| FormatError::NonFiniteField {
-                block: ROOMS.to_string(),
-                row,
-                field: e.0.to_string(),
-            })
-        })
+        .map(|(row, room)| write_room(room).map_err(|e| super::non_finite_error(ROOMS, row, e)))
         .collect::<Result<Vec<_>, _>>()?;
     #[derive(Serialize)]
     struct Wrapper {

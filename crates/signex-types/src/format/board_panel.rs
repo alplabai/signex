@@ -66,11 +66,7 @@ pub(in crate::format) fn read(raw: PanelRaw) -> Result<BoardPanel, FormatError> 
 /// The table for `panel`.
 pub(in crate::format) fn write(panel: &BoardPanel) -> Result<PanelRaw, FormatError> {
     let nm = |mm: f64, field: &'static str| {
-        mm_to_nm(mm, field).map_err(|e| FormatError::NonFiniteField {
-            block: PANEL.to_string(),
-            row: 0,
-            field: e.0.to_string(),
-        })
+        mm_to_nm(mm, field).map_err(|e| super::non_finite_error(PANEL, 0, e))
     };
     let (rails, bites) = (&panel.rails, &panel.bites);
     Ok(PanelRaw {

@@ -235,11 +235,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
             why: "this build does not know the dimension kind; the board is read-only".to_string(),
         });
     }
-    let refuse = |block: &str, row: usize, e: NonFiniteField| FormatError::NonFiniteField {
-        block: block.to_string(),
-        row,
-        field: e.0.to_string(),
-    };
+    let refuse = super::non_finite_error;
     let arcs = free
         .arcs
         .iter()

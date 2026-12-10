@@ -255,11 +255,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
     if options.is_default() {
         return Ok(());
     }
-    let refuse = |block: &str, row: usize, e: NonFiniteField| FormatError::NonFiniteField {
-        block: block.to_string(),
-        row,
-        field: e.0.to_string(),
-    };
+    let refuse = super::non_finite_error;
     let sheet = &options.sheet;
     let sheet = (*sheet != BoardSheet::default())
         .then(|| {

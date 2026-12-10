@@ -81,13 +81,7 @@ pub(in crate::format) fn write(groups: &[LengthGroup]) -> Result<Vec<LengthGroup
     groups
         .iter()
         .enumerate()
-        .map(|(row, g)| {
-            write_group(g).map_err(|e| FormatError::NonFiniteField {
-                block: BLOCK.to_string(),
-                row,
-                field: e.0.to_string(),
-            })
-        })
+        .map(|(row, g)| write_group(g).map_err(|e| super::non_finite_error(BLOCK, row, e)))
         .collect()
 }
 

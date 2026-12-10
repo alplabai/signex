@@ -209,13 +209,9 @@ pub fn write_tsv_block<R: SnxTable>(block: &str, rows: &[R]) -> Result<String, F
     header.extend(foreign.iter().map(|name| encode_cell(name)));
     all_rows.push(header);
     for row in rows {
-        let mut cells =
-            row.to_row()
-                .map_err(|NonFiniteField(field)| FormatError::NonFiniteField {
-                    block: block.to_string(),
-                    row: all_rows.len() - 1,
-                    field: field.to_string(),
-                })?;
+        let mut cells = row
+            .to_row()
+            .map_err(|e| super::non_finite_error(block, all_rows.len() - 1, e))?;
         debug_assert_eq!(
             cells.len(),
             columns.len(),
