@@ -24,13 +24,14 @@
 //! - `height_mm` stays at whatever the caller had pre-set (Body3D
 //!   defaults to 1.0 mm; user-edited values are preserved).
 //! - Multiple BodyTop planes / multiple closed profiles per plane:
-//!   first wins; subsequent emit warnings. An open or branching edge
-//!   warns only when no closed profile bakes.
+//!   first wins; subsequent emit warnings. Each kind of chain that does
+//!   not close (open, branching) warns once that it is ignored.
 
 use std::collections::HashMap;
 
 use signex_library::primitive::footprint::{Body3D, Polygon};
 use signex_sketch::SketchError;
+use signex_sketch::baked_kinds::BakedKind;
 use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::plane::{PlaneId, PlaneKind};
@@ -45,8 +46,6 @@ use crate::warning::BakeWarning;
 /// Bake the first closed BodyTop profile into `body_3d`. `Ok(true)` when it
 /// set the outline. Otherwise the outline is left alone: the caller clears
 /// one the sketch set before ([`BakedKind::BodyOutline`]).
-///
-/// [`BakedKind::BodyOutline`]: signex_sketch::baked_kinds::BakedKind::BodyOutline
 pub fn bake_body3d(
     sketch: &SketchData,
     solve: &FullSolveOutput,
@@ -75,11 +74,11 @@ pub fn bake_body3d(
     };
 
     // Every edge on the plane seeds a trace: the first closed profile bakes,
-    // the others warn, and a failure warns only when nothing closes.
+    // the others warn, and so does each kind of chain that does not close.
     let mut loops = TracedLoops::default();
     let mut outline = None;
     let mut extra = 0;
-    let mut first_error = None;
+    let mut errors: Vec<TraceError> = Vec::new();
     for seed in edges_on_plane(sketch, plane_id) {
         if loops.contains("", seed) {
             continue;
@@ -87,12 +86,27 @@ pub fn bake_body3d(
         match loops.trace("", sketch, solve, seed) {
             Ok(vertices) if outline.is_none() => outline = Some(vertices),
             Ok(_) => extra += 1,
-            Err(error) if first_error.is_none() => first_error = Some(error),
-            Err(_) => {}
+            Err(error) => {
+                let kind = std::mem::discriminant(&error);
+                if !errors.iter().any(|e| std::mem::discriminant(e) == kind) {
+                    errors.push(error);
+                }
+            }
         }
     }
+    let ignored = |errors: Vec<TraceError>| {
+        errors
+            .into_iter()
+            .map(|error| BakeWarning::BodyChainIgnored { error })
+    };
     let Some(vertices) = outline else {
-        match first_error {
+        if sketch.was_baked(BakedKind::BodyOutline) {
+            // The caller clears the outline the sketch set, so no warning
+            // may say it is kept.
+            warnings.extend(ignored(errors));
+            return Ok(false);
+        }
+        match errors.into_iter().next() {
             // BodyTop plane exists but no edges on it.
             None => {}
             Some(TraceError::OpenChain) => warnings.push(BakeWarning::BodyProfileOpen),
@@ -104,6 +118,7 @@ pub fn bake_body3d(
     if extra > 0 {
         warnings.push(BakeWarning::BodyProfileExtra { count: extra });
     }
+    warnings.extend(ignored(errors));
 
     body_3d.outline = Some(Polygon::new(vertices));
     // Evaluate offset_z_expr to mm; on failure, leave whatever
@@ -332,7 +347,86 @@ mod tests {
         bake_body3d(&data, &solved, &HashMap::new(), &mut body3d, &mut warnings).unwrap();
         let outline = body3d.outline.as_ref().expect("the square still bakes");
         assert_eq!(outline.points.len(), 4);
-        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(
+            warnings.len(),
+            1,
+            "the open edge was dropped without a warning: {warnings:?}"
+        );
+        assert_eq!(
+            warnings,
+            vec![BakeWarning::BodyChainIgnored {
+                error: TraceError::OpenChain
+            }]
+        );
+    }
+
+    /// A Y of three edges meeting at `(cx, cy)`.
+    fn push_y(data: &mut SketchData, plane: PlaneId, cx: f64, cy: f64) {
+        let centre = SketchEntityId::new();
+        data.entities.push(Entity::new(
+            centre,
+            plane,
+            EntityKind::Point { x: cx, y: cy },
+        ));
+        for (dx, dy) in [(-1.0, 1.0), (1.0, 1.0), (0.0, -1.0)] {
+            let tip = SketchEntityId::new();
+            data.entities.push(Entity::new(
+                tip,
+                plane,
+                EntityKind::Point {
+                    x: cx + dx,
+                    y: cy + dy,
+                },
+            ));
+            data.entities.push(Entity::new(
+                SketchEntityId::new(),
+                plane,
+                EntityKind::Line {
+                    start: centre,
+                    end: tip,
+                },
+            ));
+        }
+    }
+
+    #[test]
+    fn a_branching_chain_beside_the_closed_profile_warns() {
+        let mut data = sketch_with_body_top_rectangle("0.5mm");
+        let body = data.planes[1].id;
+        push_y(&mut data, body, 10.0, 10.0);
+        let solved = solve(&data);
+        let mut body3d = Body3D::default();
+        let mut warnings = Vec::new();
+        bake_body3d(&data, &solved, &HashMap::new(), &mut body3d, &mut warnings).unwrap();
+        assert!(body3d.outline.is_some(), "the square still bakes");
+        assert!(
+            warnings.contains(&BakeWarning::BodyChainIgnored {
+                error: TraceError::Branching
+            }),
+            "{warnings:?}"
+        );
+    }
+
+    /// Once the sketch set the outline, a profile that opens clears it (the
+    /// caller does), so the warning must not claim the outline is kept.
+    #[test]
+    fn an_open_profile_after_a_baked_one_does_not_claim_the_outline_is_kept() {
+        let mut data = sketch_with_body_top_rectangle("0.5mm");
+        let last_edge = data.entities.len() - 1;
+        data.entities.remove(last_edge);
+        data.record_baked(BakedKind::BodyOutline, true);
+        let solved = solve(&data);
+        let mut body3d = Body3D::default();
+        let mut warnings = Vec::new();
+        let baked =
+            bake_body3d(&data, &solved, &HashMap::new(), &mut body3d, &mut warnings).unwrap();
+        assert!(!baked);
+        assert_eq!(
+            warnings,
+            vec![BakeWarning::BodyChainIgnored {
+                error: TraceError::OpenChain
+            }]
+        );
     }
 
     #[test]

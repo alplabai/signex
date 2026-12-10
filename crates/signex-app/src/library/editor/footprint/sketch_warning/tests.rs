@@ -206,6 +206,15 @@ fn bake_samples() -> Vec<BakeWarning> {
             error: TraceError::CircleInProfile,
         },
         W::BodyProfileExtra { count: 2 },
+        W::BodyChainIgnored {
+            error: TraceError::OpenChain,
+        },
+        W::BodyChainIgnored {
+            error: TraceError::Branching,
+        },
+        W::BodyChainIgnored {
+            error: TraceError::Runaway,
+        },
         W::FiducialPasteIgnored { pad: pad() },
         W::FiducialDrillIgnored { pad: pad() },
         W::FiducialShapeForced { pad: pad() },
@@ -441,9 +450,10 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::GridNamesRanOut { .. } => 55,
         W::CutoutDepthFailed { .. } => 58,
         W::BodyProfileExtra { .. } => 59,
+        W::BodyChainIgnored { .. } => 60,
     }
 }
-const BAKE_VARIANTS: usize = 60;
+const BAKE_VARIANTS: usize = 61;
 
 /// [`bake_variant`] for the tool refusals.
 fn tool_variant(r: &ToolRefusal) -> usize {

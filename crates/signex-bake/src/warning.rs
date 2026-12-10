@@ -269,6 +269,11 @@ pub enum BakeWarning {
     BodyProfileExtra {
         count: usize,
     },
+    /// A chain on the BodyTop plane that does not close, ignored by the body
+    /// bake. One per kind of `error`.
+    BodyChainIgnored {
+        error: TraceError,
+    },
     // Pads.
     FiducialPasteIgnored {
         pad: String,
