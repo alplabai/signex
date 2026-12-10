@@ -118,17 +118,18 @@ impl Signex {
         }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                let joined = tokio::task::spawn_blocking(move || {
                     PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
                 })
-                .await
-                .unwrap_or(false)
+                .await;
+                crate::app::worker_join::wait_finished("Quit: price refresh wait", joined)
             },
             |finished| {
                 if !finished {
-                    crate::diagnostics::log_warning(
-                        "Quit: a price refresh was still saving after 5 s; exiting anyway.",
-                    );
+                    crate::diagnostics::log_warning(format!(
+                        "Quit: a price refresh was still saving after {} s; exiting anyway.",
+                        QUIT_WAIT.as_secs()
+                    ));
                 }
                 Message::noop()
             },

@@ -60,7 +60,7 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
     }
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            let joined = tokio::task::spawn_blocking(move || {
                 paths
                     .into_iter()
                     .map(|path| HeaderRead {
@@ -72,8 +72,8 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
                     })
                     .collect::<Vec<_>>()
             })
-            .await
-            .unwrap_or_default()
+            .await;
+            crate::app::worker_join::joined_or_default("Document header scan", joined)
         },
         move |reads| Message::Project(ProjectMsg::DocumentHeadersRead { project_id, reads }),
     )

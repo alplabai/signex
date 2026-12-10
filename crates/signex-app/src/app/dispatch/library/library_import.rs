@@ -325,9 +325,9 @@ impl Signex {
         let stage = run.stage.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
-                    .await
-                    .unwrap_or(false)
+                let joined =
+                    tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT)).await;
+                crate::app::worker_join::wait_finished("Quit: library import wait", joined)
             },
             |done| {
                 if !done {

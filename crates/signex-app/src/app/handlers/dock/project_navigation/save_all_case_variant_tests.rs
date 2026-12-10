@@ -201,3 +201,52 @@ fn probing_logs_nothing_and_returns_the_undecided_directory() {
     assert_eq!(crate::diagnostics::logged_count("gone-1423"), before);
     assert!(!decided.contains_key(&missing) || undecided.is_empty());
 }
+
+/// app-handlers-1-7: a file with no name part is listed by its full path, as
+/// every other Messages file label is, not as "(unnamed file)".
+#[test]
+fn a_failed_file_without_a_name_is_listed_by_its_path() {
+    use crate::app::contracts::{SaveAllNext, SaveAllSettle};
+
+    let nameless = PathBuf::from("/");
+    let (mut app, _task) = Signex::new();
+    app.document_state.mark_document_dirty(&nameless);
+    let needle = "/ \u{2014} it changed while it was being saved";
+    let before = crate::diagnostics::logged_count(needle);
+    let _ = app.handle_save_all_settled(SaveAllSettle {
+        next: SaveAllNext::Nothing,
+        items: 1,
+        paths: vec![nameless],
+        failed: Vec::new(),
+        rows: Vec::new(),
+        batch: 0,
+        case_variants: Vec::new(),
+        stopped: Vec::new(),
+    });
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+}
+
+/// M-join: a probe worker that panicked leaves each directory undecided, so
+/// the undecided warning fires, instead of an empty answer.
+#[test]
+fn a_panicked_probe_worker_leaves_every_directory_undecided() {
+    use crate::app::state::project_case::CaseProbeOutcome;
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let joined = rt.block_on(async {
+        tokio::task::spawn_blocking(|| -> super::save_all::DirProbes { panic!("probe-boom-3734") })
+            .await
+    });
+    let dirs = vec![PathBuf::from("/w/a-3734"), PathBuf::from("/w/b-3734")];
+    let (decided, undecided) = super::save_all::probes_landed(dirs.clone(), joined);
+    assert!(decided.is_empty());
+    let named: Vec<_> = undecided.iter().map(|(dir, _)| dir.clone()).collect();
+    assert_eq!(named, dirs);
+    assert!(
+        undecided
+            .iter()
+            .all(|(_, outcome)| matches!(outcome, CaseProbeOutcome::StatFailed(_)))
+    );
+}
