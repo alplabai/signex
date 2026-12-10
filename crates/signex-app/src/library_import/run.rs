@@ -332,8 +332,8 @@ fn stream_run(
 ) -> Result<Finished, RunFailure> {
     let mut running =
         Running::spawn(command, args, cwd, RUN_STDOUT_CAP).map_err(RunFailure::new)?;
-    // Cleared by `Running` itself as the converter is reaped, before the
-    // pipe drain that may follow for up to `PIPE_GRACE`.
+    // Cleared by `Running` itself as the converter's exit is seen, before
+    // the pipe drain that may follow for up to `PIPE_GRACE`.
     running.publish(group);
     let result = stream_loop(&mut running, limits, cancel, on_event);
     group.clear();

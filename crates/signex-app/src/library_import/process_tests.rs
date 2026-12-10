@@ -10,12 +10,11 @@ use super::run_tests::sh;
 
 /// Whether `pid` is our child that has exited and is not yet reaped.
 fn unreaped(pid: u32) -> bool {
-    let id = libc::id_t::try_from(pid).expect("pid fits id_t");
     // SAFETY: a zeroed siginfo_t is a valid out-buffer for waitid.
     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
     let options = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
     // SAFETY: waitid only writes `info`; WNOWAIT leaves the child unreaped.
-    let found = unsafe { libc::waitid(libc::P_PID, id, &mut info, options) };
+    let found = unsafe { libc::waitid(libc::P_PID, pid, &mut info, options) };
     // SAFETY: waitid filled `info` (or it is still zeroed).
     found == 0 && unsafe { info.si_pid() } != 0
 }
