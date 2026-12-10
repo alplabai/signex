@@ -469,24 +469,8 @@ fn convert_to(q: Quantity, target_unit: Unit) -> Result<f64, ExprError> {
         return Ok(q.value);
     }
     match target_unit.family() {
-        UnitFamily::Length => {
-            let mm = q.as_mm()?;
-            Ok(match target_unit {
-                Unit::Mm => mm,
-                Unit::Mil => mm / 0.0254,
-                Unit::In => mm / 25.4,
-                Unit::Um => mm / 0.001,
-                _ => unreachable!("target_unit family was Length"),
-            })
-        }
-        UnitFamily::Angle => {
-            let rad = q.as_rad()?;
-            Ok(match target_unit {
-                Unit::Rad => rad,
-                Unit::Deg => rad * 180.0 / std::f64::consts::PI,
-                _ => unreachable!("target_unit family was Angle"),
-            })
-        }
+        UnitFamily::Length => Ok(q.as_mm()? / target_unit.base_factor()),
+        UnitFamily::Angle => Ok(q.as_rad()? / target_unit.base_factor()),
         UnitFamily::Count => Ok(q.as_count()?),
         // Derived values are stored in base units already.
         UnitFamily::Derived => Ok(q.value),
