@@ -280,14 +280,11 @@ pub fn install_from_archive(
     let root = data_dir.join(RUNTIME_FOLDER);
     let staging = data_dir.join(format!("{RUNTIME_FOLDER}.partial"));
     let old = data_dir.join(format!("{RUNTIME_FOLDER}.old"));
-    let clear = |leftover: &Path| -> Result<(), InstallError> {
-        remove_tree(leftover)?;
-        Ok(())
-    };
-    clear(&staging)?;
+    let leftovers: &dyn Leftovers = &Disk;
+    leftovers.remove(&staging)?;
     // A `.old` left by an earlier install is only in the way if it stays;
     // the swap below says so then.
-    let _removed = clear(&old);
+    let _removed = leftovers.remove(&old);
     std::fs::create_dir_all(&staging)?;
     // `open_at` has checked every file against the manifest.
     let unpacked = unpack(archive, &staging).and_then(|()| {
@@ -303,7 +300,7 @@ pub fn install_from_archive(
     let runtime = match unpacked {
         Ok(runtime) => runtime,
         Err(error) => {
-            remove_tree(&staging)?;
+            leftovers.remove(&staging)?;
             return Err(error);
         }
     };
@@ -319,11 +316,28 @@ pub fn install_from_archive(
     }
     // The new runtime is in place: the old folder not going away is not a
     // failed install, and the next one clears it.
-    let _removed = clear(&old);
+    let _removed = leftovers.remove(&old);
     Ok(InstalledRuntime {
         root,
         manifest: runtime.manifest,
     })
+}
+
+/// The folders an install clears, reached through this trait so the
+/// removal's file access has one place.
+trait Leftovers {
+    /// Remove `leftover` and what is in it; nothing when it is not there.
+    fn remove(&self, leftover: &Path) -> Result<(), InstallError>;
+}
+
+/// The real file system.
+struct Disk;
+
+impl Leftovers for Disk {
+    fn remove(&self, leftover: &Path) -> Result<(), InstallError> {
+        remove_tree(leftover)?;
+        Ok(())
+    }
 }
 
 /// Unpack `archive` into `dest`: regular files and folders only, each
