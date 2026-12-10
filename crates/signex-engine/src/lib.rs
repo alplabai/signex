@@ -21,6 +21,10 @@ mod lock;
 mod multi_edit;
 mod net_class_table;
 pub mod part_swap;
+#[cfg(test)]
+mod pass_count_tests;
+#[cfg(test)]
+mod pass_counts;
 mod paste_edit;
 mod pin_label;
 pub use pin_label::pin_label;

@@ -83,68 +83,34 @@ impl Engine {
 
     pub fn collect_selection_clipboard(&self, items: &[SelectedItem]) -> ClipboardSelection {
         let mut clipboard = ClipboardSelection::default();
+        let doc = &self.document;
+        // One id index per collection, built on first use; the copies still
+        // follow the selection's order.
+        let wires = ById::new(&doc.wires, |w| w.uuid);
+        let buses = ById::new(&doc.buses, |b| b.uuid);
+        let labels = ById::new(&doc.labels, |l| l.uuid);
+        let symbols = ById::new(&doc.symbols, |s| s.uuid);
+        let junctions = ById::new(&doc.junctions, |j| j.uuid);
+        let no_connects = ById::new(&doc.no_connects, |n| n.uuid);
+        let no_erc_directives = ById::new(&doc.no_erc_directives, |d| d.uuid);
+        let text_notes = ById::new(&doc.text_notes, |t| t.uuid);
 
         for item in items {
             let Some(slot) = clipboard_slot(item.kind) else {
                 continue;
             };
+            let id = item.uuid;
             match slot {
-                ClipboardSlot::Wire => {
-                    if let Some(wire) = self.document.wires.iter().find(|w| w.uuid == item.uuid) {
-                        clipboard.wires.push(wire.clone());
-                    }
-                }
-                ClipboardSlot::Bus => {
-                    if let Some(bus) = self.document.buses.iter().find(|b| b.uuid == item.uuid) {
-                        clipboard.buses.push(bus.clone());
-                    }
-                }
-                ClipboardSlot::Label => {
-                    if let Some(label) = self.document.labels.iter().find(|l| l.uuid == item.uuid) {
-                        clipboard.labels.push(label.clone());
-                    }
-                }
-                ClipboardSlot::Symbol => {
-                    if let Some(symbol) = self.document.symbols.iter().find(|s| s.uuid == item.uuid)
-                    {
-                        clipboard.symbols.push(symbol.clone());
-                    }
-                }
-                ClipboardSlot::Junction => {
-                    if let Some(j) = self.document.junctions.iter().find(|j| j.uuid == item.uuid) {
-                        clipboard.junctions.push(j.clone());
-                    }
-                }
-                ClipboardSlot::NoConnect => {
-                    if let Some(nc) = self
-                        .document
-                        .no_connects
-                        .iter()
-                        .find(|nc| nc.uuid == item.uuid)
-                    {
-                        clipboard.no_connects.push(nc.clone());
-                    }
-                }
-                ClipboardSlot::NoErcDirective => {
-                    if let Some(d) = self
-                        .document
-                        .no_erc_directives
-                        .iter()
-                        .find(|d| d.uuid == item.uuid)
-                    {
-                        clipboard.no_erc_directives.push(d.clone());
-                    }
-                }
-                ClipboardSlot::TextNote => {
-                    if let Some(tn) = self
-                        .document
-                        .text_notes
-                        .iter()
-                        .find(|t| t.uuid == item.uuid)
-                    {
-                        clipboard.text_notes.push(tn.clone());
-                    }
-                }
+                ClipboardSlot::Wire => clipboard.wires.extend(wires.cloned(id)),
+                ClipboardSlot::Bus => clipboard.buses.extend(buses.cloned(id)),
+                ClipboardSlot::Label => clipboard.labels.extend(labels.cloned(id)),
+                ClipboardSlot::Symbol => clipboard.symbols.extend(symbols.cloned(id)),
+                ClipboardSlot::Junction => clipboard.junctions.extend(junctions.cloned(id)),
+                ClipboardSlot::NoConnect => clipboard.no_connects.extend(no_connects.cloned(id)),
+                ClipboardSlot::NoErcDirective => clipboard
+                    .no_erc_directives
+                    .extend(no_erc_directives.cloned(id)),
+                ClipboardSlot::TextNote => clipboard.text_notes.extend(text_notes.cloned(id)),
                 // Gathered below in one pass, in sheet order.
                 ClipboardSlot::Harness => {}
             }
@@ -760,6 +726,38 @@ fn push_power_port_text_rows(symbol: &Symbol, info: &mut Vec<(String, String)>) 
 // ---------------------------------------------------------------------------
 // Cut = copy + delete, but the two must agree on what they carry
 // ---------------------------------------------------------------------------
+
+/// A sheet collection looked up by id, the index built on the first lookup.
+/// A repeated id finds its first item, as a search in sheet order would.
+struct ById<'a, T> {
+    items: &'a [T],
+    id_of: fn(&T) -> uuid::Uuid,
+    index: std::cell::OnceCell<std::collections::HashMap<uuid::Uuid, &'a T>>,
+}
+
+impl<'a, T: Clone> ById<'a, T> {
+    fn new(items: &'a [T], id_of: fn(&T) -> uuid::Uuid) -> Self {
+        Self {
+            items,
+            id_of,
+            index: std::cell::OnceCell::new(),
+        }
+    }
+
+    /// A copy of the item with `id`, if the collection holds one.
+    fn cloned(&self, id: uuid::Uuid) -> Option<T> {
+        let index = self.index.get_or_init(|| {
+            #[cfg(test)]
+            crate::pass_counts::note(crate::pass_counts::Pass::ClipboardLookup);
+            self.items
+                .iter()
+                .rev()
+                .map(|item| ((self.id_of)(item), item))
+                .collect()
+        });
+        index.get(&id).copied().cloned()
+    }
+}
 
 /// Which `ClipboardSelection` field a kind is copied into by
 /// `collect_selection_clipboard` (above). The match is exhaustive over
