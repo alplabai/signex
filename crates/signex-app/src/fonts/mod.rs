@@ -324,12 +324,11 @@ pub fn write_ui_font_pref(font_name: &str) {
 }
 
 pub fn write_ui_font_pref_at(path: &Path, font_name: &str) {
-    update_prefs_json(path, "ui_font", |prefs| {
-        prefs.insert(
-            "ui_font".to_string(),
-            serde_json::Value::String(font_name.to_string()),
-        );
-    })
+    write_pref_value(
+        path,
+        "ui_font",
+        serde_json::Value::String(font_name.to_string()),
+    )
 }
 
 /// Read the user's component-class list from the prefs file. Falls
@@ -406,12 +405,11 @@ pub fn write_grid_style_pref_at(path: &Path, style: GridStyle) {
         GridStyle::Lines => "lines",
         GridStyle::SmallCrosses => "crosses",
     };
-    update_prefs_json(path, "grid_style", |prefs| {
-        prefs.insert(
-            "grid_style".to_string(),
-            serde_json::Value::String(token.to_string()),
-        );
-    })
+    write_pref_value(
+        path,
+        "grid_style",
+        serde_json::Value::String(token.to_string()),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -565,9 +563,7 @@ pub fn write_grid_visible_pref(visible: bool) {
 }
 
 pub fn write_grid_visible_pref_at(path: &Path, visible: bool) {
-    update_prefs_json(path, "grid_visible", |prefs| {
-        prefs.insert("grid_visible".to_string(), serde_json::Value::Bool(visible));
-    })
+    write_pref_value(path, "grid_visible", serde_json::Value::Bool(visible))
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -596,9 +592,7 @@ pub fn write_antialiasing_pref(enabled: bool) {
 }
 
 pub fn write_antialiasing_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "antialiasing", |prefs| {
-        prefs.insert("antialiasing".to_string(), serde_json::Value::Bool(enabled));
-    })
+    write_pref_value(path, "antialiasing", serde_json::Value::Bool(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -627,12 +621,7 @@ pub fn write_pcb_gpu_render_pref(enabled: bool) {
 }
 
 pub fn write_pcb_gpu_render_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "pcb_gpu_render", |prefs| {
-        prefs.insert(
-            "pcb_gpu_render".to_string(),
-            serde_json::Value::Bool(enabled),
-        );
-    })
+    write_pref_value(path, "pcb_gpu_render", serde_json::Value::Bool(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -658,9 +647,7 @@ pub fn write_snap_enabled_pref(enabled: bool) {
 }
 
 pub fn write_snap_enabled_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "snap_enabled", |prefs| {
-        prefs.insert("snap_enabled".to_string(), serde_json::Value::Bool(enabled));
-    })
+    write_pref_value(path, "snap_enabled", serde_json::Value::Bool(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -686,9 +673,7 @@ pub fn write_grid_size_mm_pref(grid_size_mm: f32) {
 }
 
 pub fn write_grid_size_mm_pref_at(path: &Path, grid_size_mm: f32) {
-    update_prefs_json(path, "grid_size_mm", |prefs| {
-        prefs.insert("grid_size_mm".to_string(), serde_json::json!(grid_size_mm));
-    })
+    write_pref_value(path, "grid_size_mm", serde_json::json!(grid_size_mm))
 }
 
 /// Read the default symbol-editor grid size (mm). Falls back to 1.27 mm.
@@ -702,12 +687,11 @@ pub fn read_symbol_grid_size_mm_pref_from(json: Option<&serde_json::Value>) -> f
 }
 
 pub fn write_symbol_grid_size_mm_pref(grid_size_mm: f32) {
-    update_prefs_json(&prefs_path(), "symbol_grid_size_mm", |prefs| {
-        prefs.insert(
-            "symbol_grid_size_mm".to_string(),
-            serde_json::json!(grid_size_mm),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        "symbol_grid_size_mm",
+        serde_json::json!(grid_size_mm),
+    )
 }
 
 /// Read the symbol-editor grid style preference. Defaults to `Dots`.
@@ -737,12 +721,11 @@ pub fn write_symbol_grid_style_pref(style: GridStyle) {
         GridStyle::Lines => "lines",
         GridStyle::SmallCrosses => "crosses",
     };
-    update_prefs_json(&prefs_path(), "symbol_grid_style", |prefs| {
-        prefs.insert(
-            "symbol_grid_style".to_string(),
-            serde_json::Value::String(token.to_string()),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        "symbol_grid_style",
+        serde_json::Value::String(token.to_string()),
+    )
 }
 
 /// Read the symbol-editor pin-selection preference. Defaults to `PinOnly`.
@@ -758,12 +741,11 @@ pub fn read_symbol_pin_selection_pref_from(json: Option<&serde_json::Value>) -> 
 }
 
 pub fn write_symbol_pin_selection_pref(mode: PinSelectionMode) {
-    update_prefs_json(&prefs_path(), "symbol_pin_selection", |prefs| {
-        prefs.insert(
-            "symbol_pin_selection".to_string(),
-            serde_json::Value::String(mode.pref_token().to_string()),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        "symbol_pin_selection",
+        serde_json::Value::String(mode.pref_token().to_string()),
+    )
 }
 
 mod agent_modes;
@@ -803,7 +785,10 @@ pub(crate) use prefs_file::PrefsIoHold;
 /// The one read-modify-write every preference writer in this module
 /// tree goes through (#594). Imported here rather than re-exported —
 /// the sibling modules pick it up through their own `use super::*;`.
-use prefs_file::{try_update_prefs_json, update_prefs_json, update_prefs_json_checked};
+use prefs_file::{
+    read_token_pref, try_update_prefs_json, update_prefs_json, update_prefs_json_checked,
+    write_pref_value,
+};
 
 #[cfg(feature = "__internal_tests")]
 pub use prefs_file::replace_prefs_file_for_test;

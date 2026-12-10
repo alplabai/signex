@@ -189,6 +189,27 @@ pub(super) fn update_prefs_json(
     update_prefs_json_checked(path, context, mutator);
 }
 
+/// Set the single key `key` of `prefs.json` at `path` to `value`, through
+/// [`update_prefs_json`].
+pub(super) fn write_pref_value(path: &Path, key: &str, value: serde_json::Value) {
+    update_prefs_json(path, key, |prefs| {
+        prefs.insert(key.to_string(), value);
+    })
+}
+
+/// The string token stored under `key`, turned into a setting by
+/// `from_pref`; the setting's default when the key is missing or not a
+/// string.
+pub(super) fn read_token_pref<T: Default>(
+    json: Option<&serde_json::Value>,
+    key: &str,
+    from_pref: impl FnOnce(&str) -> T,
+) -> T {
+    json.and_then(|json| json[key].as_str())
+        .map(from_pref)
+        .unwrap_or_default()
+}
+
 /// [`update_prefs_json`] that says whether the file was written.
 pub(super) fn update_prefs_json_checked(
     path: &Path,
