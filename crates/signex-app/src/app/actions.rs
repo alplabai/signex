@@ -95,9 +95,11 @@ impl Signex {
     /// closed ones from the cached designator scan (`designator_scan.rs`),
     /// so there is no disk read here; until the first scan lands only open
     /// sheets count. A free-standing sheet only looks at itself. Annotate
-    /// still does the full renumber.
+    /// still does the full renumber. Past the last number the part is left
+    /// unannotated (`R?`), as Paste does, rather than given one in use.
     pub(crate) fn next_designator_in_sheet(&self, sheet: &std::path::Path, prefix: &str) -> String {
         signex_types::designator::next_reference(prefix, self.used_designators(sheet))
+            .unwrap_or_else(|| format!("{prefix}?"))
     }
 
     /// [`Self::next_designator_in_sheet`] numbered against `scan`, an edit's
@@ -109,6 +111,7 @@ impl Signex {
         scan: &super::designator_scan::DesignatorScan,
     ) -> String {
         signex_types::designator::next_reference(prefix, self.used_designators_in(sheet, scan))
+            .unwrap_or_else(|| format!("{prefix}?"))
     }
 
     /// Cancel the in-flight placement session and every armed mode.
