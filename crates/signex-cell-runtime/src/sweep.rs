@@ -90,6 +90,12 @@ pub(crate) struct Snapshot {
 
 /// The cell folders of `project` now, and the quarantine's bytes.
 pub(crate) fn look(project: &Path) -> Snapshot {
+    look_capped(project, MAX_ENTRIES, &mut 0)
+}
+
+/// [`look`] with the entry cap given; `peak` takes the most entries the
+/// walk held, listed but not yet handled, across its levels at once.
+fn look_capped(project: &Path, cap: usize, peak: &mut usize) -> Snapshot {
     let mut snapshot = Snapshot::default();
     let mut seen = 0usize;
     // Each root one part at a time: the paths the sweep names carry the
@@ -99,6 +105,8 @@ pub(crate) fn look(project: &Path) -> Snapshot {
         let mut walk = Walk {
             snapshot: &mut snapshot,
             seen: &mut seen,
+            cap,
+            peak: &mut *peak,
             mark: true,
             output: output.clone(),
         };
@@ -108,6 +116,8 @@ pub(crate) fn look(project: &Path) -> Snapshot {
     let mut walk = Walk {
         snapshot: &mut snapshot,
         seen: &mut seen,
+        cap,
+        peak,
         mark: false,
         output,
     };
@@ -120,7 +130,12 @@ pub(crate) fn look(project: &Path) -> Snapshot {
 /// document's folder too (review 4, major 3).
 struct Walk<'a> {
     snapshot: &'a mut Snapshot,
+    /// The entries read so far, handled or still waiting in a level.
     seen: &'a mut usize,
+    /// The most entries the walk reads, [`MAX_ENTRIES`] outside tests.
+    cap: usize,
+    /// The most entries held in the levels at once.
+    peak: &'a mut usize,
     /// Whether entries are marked (the write folders) or only counted
     /// (the quarantine).
     mark: bool,
@@ -146,6 +161,7 @@ impl Walk<'_> {
     /// frame per level.
     fn folder(&mut self, root: &Path, in_document: bool) {
         let mut levels: Vec<Level> = Vec::new();
+        let mut held = 0usize;
         let mut next = Some((root.to_path_buf(), in_document));
         loop {
             if let Some((opened, in_document)) = next.take() {
@@ -157,9 +173,18 @@ impl Walk<'_> {
                         continue;
                     }
                 };
-                // No level needs more than the walk has room for.
-                let room = MAX_ENTRIES.saturating_sub(*self.seen).saturating_add(1);
-                let entries = entries.take(room).collect::<Vec<_>>().into_iter();
+                // Each entry counts as it is read into a level; a listing
+                // that would pass the cap is not kept, and cuts the walk.
+                let room = self.cap.saturating_sub(*self.seen).saturating_add(1);
+                let entries = entries.take(room).collect::<Vec<_>>();
+                if *self.seen + entries.len() > self.cap {
+                    self.snapshot.cut.get_or_insert_with(|| dir.to_path_buf());
+                    return;
+                }
+                *self.seen += entries.len();
+                held += entries.len();
+                *self.peak = (*self.peak).max(held);
+                let entries = entries.into_iter();
                 levels.push(Level {
                     dir: opened,
                     in_document,
@@ -173,6 +198,7 @@ impl Walk<'_> {
                 levels.pop();
                 continue;
             };
+            held -= 1;
             let dir = level.dir.as_path();
             let in_document = level.in_document;
             let entry = match entry {
@@ -182,13 +208,6 @@ impl Walk<'_> {
                     continue;
                 }
             };
-            *self.seen += 1;
-            if *self.seen > MAX_ENTRIES {
-                if self.snapshot.cut.is_none() {
-                    self.snapshot.cut = Some(dir.to_path_buf());
-                }
-                return;
-            }
             let path = entry.path();
             let meta = match std::fs::symlink_metadata(&path) {
                 Ok(meta) => meta,
@@ -1010,6 +1029,63 @@ mod tests {
         deep_tree(&dir, 300);
         let top = dir.path().join("notebook/cell-output/d");
         assert_eq!(on_small_stack(move || tree_bytes(&top)), 5);
+    }
+
+    /// A project with a chain of `levels` folders under the cell output,
+    /// each holding `files` one-byte files and the next folder: `levels *
+    /// (files + 1)` entries in all.
+    fn chain_project(levels: usize, files: usize) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let mut folder = dir.path().join("notebook/cell-output");
+        for level in 0..levels {
+            std::fs::create_dir_all(&folder).unwrap();
+            for file in 0..files {
+                std::fs::write(folder.join(format!("f{file}")), "x").unwrap();
+            }
+            folder.push(format!("d{level}"));
+        }
+        // The last folder, the one the final level lists.
+        std::fs::create_dir_all(&folder).unwrap();
+        dir
+    }
+
+    /// Entries are counted as they are read into a level, so a chain of
+    /// folders that together pass the cap cuts the walk; the cut names a
+    /// folder, and `over_quota` reads it as too many entries.
+    #[test]
+    fn a_chain_of_folders_past_the_cap_cuts_the_walk() {
+        let dir = chain_project(6, 3);
+        let mut peak = 0;
+        let snapshot = look_capped(dir.path(), 15, &mut peak);
+        assert!(snapshot.cut.is_some(), "{snapshot:?}");
+        assert!(matches!(
+            over_quota(0, &snapshot),
+            Some(WorkerProblem::TooManyEntries { .. })
+        ));
+    }
+
+    /// What the levels hold at once never passes the cap, however deep the
+    /// chain and however many entries each folder lists before it.
+    #[test]
+    fn the_entries_held_across_levels_stay_within_the_cap() {
+        let dir = chain_project(6, 3);
+        let mut peak = 0;
+        let snapshot = look_capped(dir.path(), 15, &mut peak);
+        assert!(snapshot.cut.is_some(), "{snapshot:?}");
+        assert!(peak > 0 && peak <= 15, "held {peak}");
+    }
+
+    /// A tree that fits the cap is walked to its end: every file counted,
+    /// no cut.
+    #[test]
+    fn a_tree_just_under_the_cap_is_walked_fully() {
+        // 6 levels of 3 files and a folder: 24 entries.
+        let dir = chain_project(6, 3);
+        let mut peak = 0;
+        let snapshot = look_capped(dir.path(), 24, &mut peak);
+        assert_eq!(snapshot.cut, None);
+        assert_eq!(snapshot.bytes, 18);
+        assert!(peak <= 24, "held {peak}");
     }
 
     /// The first path the walk names (a hard link) is the first in the
