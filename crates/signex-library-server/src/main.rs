@@ -157,7 +157,8 @@ fn check_bind_policy(
     }
     if !db_url_set {
         anyhow::bail!(
-            "refusing to bind to non-loopback address `{bind}` with ephemeral in-memory storage;              set `{DATABASE_URL_ENV}` to a persistent database (postgres:// or sqlite://<file>)"
+            "refusing to bind to non-loopback address `{bind}` with ephemeral in-memory storage; \
+             set `{DATABASE_URL_ENV}` to a persistent database (postgres:// or sqlite://<file>)"
         );
     }
     Ok(())
@@ -339,6 +340,14 @@ mod tests {
             .to_string();
         assert!(no_db.contains("ephemeral"), "{no_db}");
         assert!(check_bind_policy(public, true, true, true).is_ok());
+    }
+
+    #[test]
+    fn no_database_refusal_has_no_runs_of_spaces() {
+        let msg = check_bind_policy("0.0.0.0:3535", true, false, true)
+            .unwrap_err()
+            .to_string();
+        assert!(!msg.contains("  "), "{msg}");
     }
 
     #[test]
