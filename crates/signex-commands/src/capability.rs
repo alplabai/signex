@@ -443,8 +443,6 @@ mod tests {
             (Capability::Save, "attach_notebook_file"),
             (Capability::Save, "generate_design_notebook"),
             (Capability::Save, "project_add_font"),
-            (Capability::Save, "keymap_assign"),
-            (Capability::Save, "keymap_clear"),
             (Capability::Save, "remove_recent_project"),
             (Capability::Save, "locate_project"),
             (Capability::Export, "print"),
@@ -538,8 +536,6 @@ mod tests {
             "attach_notebook_file",
             "generate_design_notebook",
             "project_add_font",
-            "keymap_assign",
-            "keymap_clear",
             "remove_recent_project",
             "locate_project",
         ];

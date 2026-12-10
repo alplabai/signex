@@ -9,7 +9,7 @@ use iced::Task;
 use super::keymap_save::{KeymapCommit, write_keymap_draft};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::config_root::isolated::IsolatedConfigRoot;
-use crate::keymap::{AppCommandId, KeymapEditorModel, ShortcutBindingAction};
+use crate::keymap::{AppCommandId, KeymapEditorModel, ShortcutBindingAction, ShortcutContext};
 use crate::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
 
 fn send(app: &mut Signex, msg: PrefMsg) -> Task<Message> {
@@ -353,36 +353,33 @@ fn keys_on_disk(path: &Path, command: &str) -> Vec<String> {
         .collect()
 }
 
-/// #3033: a window reads the file at boot. A `signex-cli` run then gives a
-/// command a key. Neither a Save with no keyboard change nor one with a
-/// keyboard change writes the window's older set over that key.
+/// #3033: a window reads the file at boot. Another program then gives a
+/// command a key in the file. Neither a Save with no keyboard change nor one
+/// with a keyboard change writes the window's older set over that key.
 #[test]
-fn a_save_never_writes_over_a_cli_edit_made_after_the_window_read_the_file() {
+fn a_save_never_writes_over_an_outside_edit_made_after_the_window_read_the_file() {
     let _root = IsolatedConfigRoot::new();
     let path = crate::keymap::config_path().unwrap();
     let mut seed = KeymapEditorModel::built_ins().unwrap();
     let active = seed.active_profile().id.clone();
     seed.create_custom_from_active("mine", "Mine").unwrap();
     seed.set_active_profile(active).unwrap();
+    let mut outside = seed.clone();
     crate::keymap::save_profile_set_at(&path, &seed.into_profiles()).unwrap();
     let (mut window, _boot) = Signex::new();
-    let (mut cli, _boot) = Signex::new();
-    cli.edit_user_shortcuts_at(path.clone());
-    let assign = AppCommandId::new("keymap_assign").unwrap();
-    let args = crate::app::command::CommandArgs::parse_operands(
-        &assign,
-        &[
-            "command=open_compiled_design",
-            "keys=Ctrl+Alt+Q",
-            "profile=mine",
-        ],
-    )
-    .unwrap();
-    let _ = cli.run_headless_command_in_test(&assign, args);
+    outside.set_active_profile("mine").unwrap();
+    outside
+        .assign_active_trigger(
+            AppCommandId::new("open_compiled_design").unwrap(),
+            ShortcutContext::Global,
+            crate::keymap::ShortcutTrigger::parse("Ctrl+Alt+Q").unwrap(),
+        )
+        .unwrap();
+    crate::keymap::save_profile_set_at(&path, &outside.into_profiles()).unwrap();
     assert_eq!(
         keys_on_disk(&path, "open_compiled_design"),
         ["Ctrl+Alt+Q"],
-        "fixture: the CLI run wrote its key"
+        "fixture: the outside edit wrote its key"
     );
 
     // Preferences OK with nothing changed on the keyboard page.

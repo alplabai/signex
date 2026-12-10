@@ -97,11 +97,6 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`apply_selection_filter_preset` needs the operand `name` — \
              click the preset in the Filter panel",
         ),
-        // #2495: a person records the key in Preferences.
-        "keymap_assign" | "keymap_clear" => Some(
-            "this command needs the operands `command` and `profile` — \
-             use Preferences ▸ Keyboard shortcuts",
-        ),
         "set_object_position" => Some(
             "`set_object_position` needs the operands `id` and `at` — \
              use the Position row in Properties (a wire's or bus's Start row)",

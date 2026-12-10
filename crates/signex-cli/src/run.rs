@@ -178,10 +178,6 @@ fn run_headless(
     if let Err(error) = diagnostics::init_logging() {
         eprintln!("[signex-cli] logging was already set up: {error:#}");
     }
-    // The one carve-out (docs/CLI.md, #2495): `keymap_assign` and
-    // `keymap_clear` edit the user's own keyboard_shortcuts.toml. Its path is
-    // taken before the override, and only those two commands read it.
-    let user_shortcuts = signex_app::keymap::user_config_path();
     // A throwaway config root: otherwise the run never reads or writes the
     // user's.
     let config_root = tempfile::Builder::new()
@@ -203,9 +199,6 @@ fn run_headless(
         .transpose()?;
 
     let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref())?;
-    if let Some(path) = user_shortcuts {
-        session.edit_user_shortcuts_at(path);
-    }
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person
     // allowed for this project folder in Signex.
