@@ -1,5 +1,5 @@
 use super::*;
-use signex_renderer::pcb::{PcbAppEvent, dirty_flags_for_events};
+use signex_renderer::pcb::{PcbAppEvent, needs_redraw};
 
 const PCB_EVENTS_NONE: &[PcbAppEvent] = &[];
 const PCB_EVENTS_THEME: &[PcbAppEvent] = &[PcbAppEvent::ThemeChanged];
@@ -59,12 +59,7 @@ impl Signex {
         }
 
         let events = pcb_renderer_events_for_message(message);
-        if events.is_empty() {
-            return;
-        }
-
-        let dirty = dirty_flags_for_events(events);
-        if dirty.is_empty() {
+        if !events.iter().copied().any(needs_redraw) {
             return;
         }
 
@@ -91,7 +86,6 @@ impl Signex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use signex_renderer::pcb::dirty_flags_for_events;
     use signex_types::theme::ThemeId;
 
     #[test]
@@ -104,7 +98,7 @@ mod tests {
         let events = pcb_renderer_events_for_message(&message);
 
         assert_eq!(events, &[PcbAppEvent::FootprintMoved]);
-        assert!(!dirty_flags_for_events(events).is_empty());
+        assert!(events.iter().copied().any(needs_redraw));
     }
 
     #[test]
@@ -113,7 +107,7 @@ mod tests {
         let events = pcb_renderer_events_for_message(&message);
 
         assert_eq!(events, &[PcbAppEvent::ThemeChanged]);
-        assert!(!dirty_flags_for_events(events).is_empty());
+        assert!(events.iter().copied().any(needs_redraw));
     }
 
     /// #3787: a theme change drops the board's drawn content, so the next
@@ -151,7 +145,7 @@ mod tests {
         let events = pcb_renderer_events_for_message(&message);
 
         assert_eq!(events, &[PcbAppEvent::CameraMoved]);
-        assert!(dirty_flags_for_events(events).is_empty());
+        assert!(!events.iter().copied().any(needs_redraw));
     }
 
     /// #1922: View ▸ Fit All runs `zoom_to_fit`, which the PCB renderer hears
@@ -168,7 +162,7 @@ mod tests {
         let events = pcb_renderer_events_for_message(&message);
 
         assert_eq!(events, &[PcbAppEvent::CameraMoved]);
-        assert!(dirty_flags_for_events(events).is_empty());
+        assert!(!events.iter().copied().any(needs_redraw));
     }
 
     #[test]
