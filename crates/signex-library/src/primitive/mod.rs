@@ -41,6 +41,20 @@ pub use symbol::{
     normalize_arc_endpoints_deg,
 };
 
+/// Primitive wire-schema level. Bump it whenever a `Symbol`, `Footprint` or
+/// `SimModel` field is added that an older build would drop on save. 1 is
+/// the first level sent; builds before it send none, and their footprints
+/// lack fields added since.
+pub const PRIMITIVE_SCHEMA: u32 = 1;
+
+/// Request header carrying the sender's [`PRIMITIVE_SCHEMA`] on a primitive
+/// write.
+pub const PRIMITIVE_SCHEMA_HEADER: &str = "x-signex-primitive-schema";
+
+/// `code` in the error body of a primitive write refused for a schema
+/// mismatch.
+pub const PRIMITIVE_SCHEMA_REFUSED_CODE: &str = "primitive_schema_too_old";
+
 /// Discriminator surfaced on `PrimitiveSummary` so a single `list_*` API can
 /// describe heterogeneous primitive collections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

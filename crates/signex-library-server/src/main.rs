@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use signex_library_server::{
     API_TOKEN_ENV, API_TOKENS_FILE_ENV, AppState, AuthConfig, DATABASE_URL_ENV,
-    LOCK_SWEEP_INTERVAL, LockPolicy, REQUIRE_LOCKS_ENV, add_user, router_with_auth,
+    LOCK_SWEEP_INTERVAL, LockPolicy, REQUIRE_LOCKS_ENV, add_user, env_flag, router_with_auth,
     with_rate_limit_trusted,
 };
 
@@ -26,22 +26,6 @@ const TRUSTED_PROXIES_ENV: &str = "SIGNEX_TRUSTED_PROXIES";
 /// `x-forwarded-for` | `forwarded`: the one header the trusted proxy writes.
 /// Required when `SIGNEX_TRUSTED_PROXIES` is non-empty; the other is ignored.
 const TRUSTED_PROXY_HEADER_ENV: &str = "SIGNEX_TRUSTED_PROXY_HEADER";
-
-/// `1` / `true` / `yes` (any case) enable the opt-in; any other set value is
-/// warned about and treated as off.
-fn insecure_env_enabled(raw: Option<&str>) -> bool {
-    let Some(v) = raw else { return false };
-    match v.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" => true,
-        "" | "0" | "false" | "no" => false,
-        other => {
-            tracing::warn!(
-                "{INSECURE_BIND_ENV}=`{other}` not recognised (use 1/true/yes); ignored"
-            );
-            false
-        }
-    }
-}
 
 /// Header setting is mandatory exactly when proxies are trusted.
 fn parse_proxy_header(
@@ -193,7 +177,10 @@ async fn main() -> anyhow::Result<()> {
         .ok()
         .filter(|s| !s.is_empty());
     let allow_insecure = std::env::args().any(|a| a == INSECURE_BIND_FLAG)
-        || insecure_env_enabled(std::env::var(INSECURE_BIND_ENV).ok().as_deref());
+        || env_flag(
+            INSECURE_BIND_ENV,
+            std::env::var(INSECURE_BIND_ENV).ok().as_deref(),
+        );
     check_bind_policy(&bind, token_set, db_url.is_some(), allow_insecure)?;
     if allow_insecure && !is_loopback_bind(&bind) {
         tracing::warn!(
@@ -254,7 +241,7 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        check_bind_policy, insecure_env_enabled, is_loopback_bind, parse_add_user,
+        INSECURE_BIND_ENV, check_bind_policy, env_flag, is_loopback_bind, parse_add_user,
         parse_proxy_header, parse_trusted_proxies,
     };
 
@@ -343,12 +330,13 @@ mod tests {
 
     #[test]
     fn insecure_env_values() {
-        assert!(insecure_env_enabled(Some("1")));
-        assert!(insecure_env_enabled(Some("TRUE")));
-        assert!(insecure_env_enabled(Some(" Yes ")));
-        assert!(!insecure_env_enabled(Some("0")));
-        assert!(!insecure_env_enabled(Some("on")));
-        assert!(!insecure_env_enabled(None));
+        let insecure = |raw| env_flag(INSECURE_BIND_ENV, raw);
+        assert!(insecure(Some("1")));
+        assert!(insecure(Some("TRUE")));
+        assert!(insecure(Some(" Yes ")));
+        assert!(!insecure(Some("0")));
+        assert!(!insecure(Some("on")));
+        assert!(!insecure(None));
     }
 
     #[test]
