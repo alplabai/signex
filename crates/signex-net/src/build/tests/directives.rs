@@ -230,6 +230,25 @@ fn a_blanket_lists_the_nets_inside_it_and_none_out_of_reach() {
     assert_eq!(listed[0].catch, crate::BlanketCatch::Inside);
 }
 
+/// #3760: the sheet's objects are looked up once by uuid; where two share a
+/// uuid the first in sheet order is the one judged, as a scan finds it.
+#[test]
+fn a_blanket_judges_the_first_object_of_a_uuid() {
+    let mut sheet = empty_sheet();
+    sheet
+        .wires
+        .push(wire_id(pt(0.0, 0.0), pt(10.0, 0.0), id(1)));
+    sheet
+        .wires
+        .push(wire_id(pt(50.0, 0.0), pt(60.0, 0.0), id(1)));
+    let items = crate::directives::SheetItems::of(&sheet);
+    let inside = blanket(pt(-1.0, -1.0), pt(11.0, 1.0), Some("HS"));
+    let far = blanket(pt(49.0, -1.0), pt(61.0, 1.0), Some("HS"));
+    let catch = |b: &SchDirective| crate::directives::catch_of(&items, b, &[id(1)], &[]);
+    assert_eq!(catch(&inside), Some(crate::BlanketCatch::Inside));
+    assert_eq!(catch(&far), None);
+}
+
 #[test]
 fn a_blanket_never_catches_a_power_net() {
     let mut sheet = two_nets("GND", "B");
