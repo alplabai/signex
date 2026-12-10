@@ -681,7 +681,8 @@ pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryErro
         }
     }
     if changed {
-        signex_types::atomic_io::atomic_write(&path, text.as_bytes())?;
+        // A link to the file is written through and kept.
+        signex_types::atomic_io::atomic_write_existing_dir(&path, text.as_bytes())?;
     }
     Ok(changed)
 }

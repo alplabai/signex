@@ -585,6 +585,8 @@ pub(crate) use write_lock::lock_library_file;
 #[cfg(test)]
 mod ledger_hygiene_tests;
 pub(crate) mod lfs;
+#[cfg(test)]
+mod lfs_attributes_tests;
 mod pinned_assets;
 mod primitives;
 mod provenance;
