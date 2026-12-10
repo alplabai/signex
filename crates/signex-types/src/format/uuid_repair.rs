@@ -173,6 +173,26 @@ pub(in crate::format) fn repair_duplicate_uuids(
     made
 }
 
+/// Refuse to save a sheet whose symbols or junctions repeat a uuid: their
+/// `[extras.*]` tables are keyed by it, so one object's extras would be
+/// written over another's (#3755).
+pub(in crate::format) fn refuse_repeated_extras_keys(
+    sheet: &SchematicSheet,
+) -> Result<(), super::FormatError> {
+    let repeat = |kind: &'static str, ids: &mut dyn Iterator<Item = Uuid>| {
+        let mut seen = HashSet::new();
+        match ids.find(|id| !seen.insert(*id)) {
+            Some(uuid) => Err(super::FormatError::RepeatedObjectUuid {
+                kind,
+                uuid: uuid.to_string(),
+            }),
+            None => Ok(()),
+        }
+    };
+    repeat(kind::SYMBOL, &mut sheet.symbols.iter().map(|s| s.uuid))?;
+    repeat(kind::JUNCTION, &mut sheet.junctions.iter().map(|j| j.uuid))
+}
+
 /// The objects a sheet lists, one kind after another.
 fn repair_objects(ids: &mut IdSpace, sheet: &mut SchematicSheet) {
     ids.check(

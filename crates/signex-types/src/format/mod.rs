@@ -383,6 +383,7 @@ impl SnxSchematic {
         if let Some(src) = &self.sheet.unknown.newer_minor_source {
             SNXSCH_VERSION.refuse_save(src)?;
         }
+        uuid_repair::refuse_repeated_extras_keys(&self.sheet)?;
         let mut out = String::new();
 
         // Manifest header — emit as a small TOML document.
