@@ -18,7 +18,7 @@ use super::pad_shape_cells::{
 };
 use super::pad_slot_cells::{drill_slot_cell, read_drill_slot};
 use super::pcb_cells::{LAYER_SIZES_COLUMN, layer_sizes_cell, read_layer_sizes};
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use super::units::{NonFiniteField, checked_nm_point, checked_nm_to_mm, mm_to_nm};
 use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard};
 use crate::pcb_arc::TrackArc;

@@ -290,6 +290,16 @@ fn non_finite_error(block: &str, row: usize, e: NonFiniteField) -> FormatError {
     }
 }
 
+/// Refuse `value` in `field` of `block`'s `row`, saying `why`.
+fn row_field_error(block: &str, row: usize, field: &str, value: &str, why: &str) -> FormatError {
+    FormatError::TsvFieldParse {
+        block: block.to_string(),
+        row,
+        field: field.to_string(),
+        message: format!("value {value:?}: {why}"),
+    }
+}
+
 /// Translate every item of `items` to its TSV row, failing on the first
 /// value the wire format cannot hold.
 fn build_rows<T, R>(

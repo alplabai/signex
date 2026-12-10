@@ -342,21 +342,6 @@ fn parse_pad_shape(text: &str, block: &str, row: usize) -> Result<PadShape, Form
     })
 }
 
-pub(in crate::format) fn row_field_error(
-    block: &str,
-    row: usize,
-    field: &str,
-    value: &str,
-    why: &str,
-) -> FormatError {
-    FormatError::TsvFieldParse {
-        block: block.to_string(),
-        row,
-        field: field.to_string(),
-        message: format!("value {value:?}: {why}"),
-    }
-}
-
 // Strict: a buried via read as `through` would connect every layer.
 crate::token_enum! {
     fn via_type_str / parse_via_type for ViaType, strict {

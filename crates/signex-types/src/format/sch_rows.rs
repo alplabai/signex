@@ -10,7 +10,6 @@
 //! the container `SnxSchematic` can reach them.
 
 use super::extras::{JunctionExtras, SymbolExtras};
-use super::pcb_rows::row_field_error;
 use super::tsv::{format_f64, parse_f64, parse_nm, parse_uuid};
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use super::unknown_columns::impl_unknown_columns_accessors;
