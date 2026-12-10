@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::FormatError;
-use super::units::{mm_to_nm, nm_to_mm};
+use super::units::{checked_nm_to_mm, mm_to_nm};
 use crate::pcb_panel::{BoardPanel, MouseBites, PanelRails, PanelSeparation};
 
 const PANEL: &str = "board_options.panel";
@@ -33,24 +33,25 @@ pub(in crate::format) struct PanelRaw {
 
 /// The panel the table holds, checked.
 pub(in crate::format) fn read(raw: PanelRaw) -> Result<BoardPanel, FormatError> {
+    let mm = |nm: i64, field: &str| checked_nm_to_mm(nm, PANEL, 0, field);
     let panel = BoardPanel {
         columns: raw.columns,
         rows: raw.rows,
-        spacing_x: nm_to_mm(raw.spacing_x),
-        spacing_y: nm_to_mm(raw.spacing_y),
+        spacing_x: mm(raw.spacing_x, "spacing_x")?,
+        spacing_y: mm(raw.spacing_y, "spacing_y")?,
         rails: PanelRails {
-            top: nm_to_mm(raw.rail_top),
-            bottom: nm_to_mm(raw.rail_bottom),
-            left: nm_to_mm(raw.rail_left),
-            right: nm_to_mm(raw.rail_right),
+            top: mm(raw.rail_top, "rail_top")?,
+            bottom: mm(raw.rail_bottom, "rail_bottom")?,
+            left: mm(raw.rail_left, "rail_left")?,
+            right: mm(raw.rail_right, "rail_right")?,
         },
-        fiducial_diameter: nm_to_mm(raw.fiducial_diameter),
-        tooling_hole_diameter: nm_to_mm(raw.tooling_hole_diameter),
+        fiducial_diameter: mm(raw.fiducial_diameter, "fiducial_diameter")?,
+        tooling_hole_diameter: mm(raw.tooling_hole_diameter, "tooling_hole_diameter")?,
         separation: raw.separation,
         bites: MouseBites {
-            hole_diameter: nm_to_mm(raw.bite_hole_diameter),
-            pitch: nm_to_mm(raw.bite_pitch),
-            tab_width: nm_to_mm(raw.tab_width),
+            hole_diameter: mm(raw.bite_hole_diameter, "bite_hole_diameter")?,
+            pitch: mm(raw.bite_pitch, "bite_pitch")?,
+            tab_width: mm(raw.tab_width, "tab_width")?,
             tabs_per_edge: raw.tabs_per_edge,
         },
     };

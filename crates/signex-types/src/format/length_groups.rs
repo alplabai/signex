@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
-use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
+use super::units::{NonFiniteField, checked_nm_to_mm, mm_to_nm};
 use crate::pcb_length::{LengthGroup, LengthTopology};
 
 const BLOCK: &str = "board_options.length_groups";
@@ -68,8 +68,8 @@ fn read_group(row: usize, g: LengthGroupRaw) -> Result<LengthGroup, FormatError>
     Ok(LengthGroup {
         uuid: g.uuid,
         name: g.name,
-        target_mm: nm_to_mm(g.target),
-        tolerance_mm: nm_to_mm(g.tolerance),
+        target_mm: checked_nm_to_mm(g.target, BLOCK, row, "target")?,
+        tolerance_mm: checked_nm_to_mm(g.tolerance, BLOCK, row, "tolerance")?,
         topology,
         members: g.members,
     })

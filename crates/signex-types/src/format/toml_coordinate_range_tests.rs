@@ -8,7 +8,9 @@ use super::tests::empty_board;
 use super::*;
 use crate::pcb::{PadShape, PadType, PcbBoard, Point, Room, RoomOutline};
 use crate::pcb_arc::TrackArc;
+use crate::pcb_length::{LengthGroup, LengthTopology};
 use crate::pcb_options::{BoardGrid, BoardGuide, BoardOrigin, BoardSheet, GuideKind, MARK_COLORS};
+use crate::pcb_panel::BoardPanel;
 
 const OUT_OF_RANGE: &str = "9223372036854775807";
 
@@ -115,6 +117,38 @@ fn an_out_of_range_free_arc_or_pad_length_is_refused_on_load() {
     });
     let err = load_with_out_of_range(board, "6789123");
     assert_out_of_range(&err, "free.pads", "x");
+}
+
+#[test]
+fn an_out_of_range_panel_length_is_refused_on_load() {
+    let mut board = empty_board();
+    board.options.panel = Some(BoardPanel {
+        spacing_y: 3.456789,
+        ..BoardPanel::default()
+    });
+    let err = load_with_out_of_range(board, "3456789");
+    assert_out_of_range(&err, "board_options.panel", "spacing_y");
+}
+
+#[test]
+fn an_out_of_range_length_group_length_is_refused_on_load() {
+    let group = |target_mm, tolerance_mm| LengthGroup {
+        uuid: Uuid::from_u128(21),
+        name: "DDR_DQ".into(),
+        target_mm,
+        tolerance_mm,
+        topology: LengthTopology::FlyBy,
+        members: vec!["DDR_DQ0".into()],
+    };
+    let mut board = empty_board();
+    board.options.length_groups = vec![group(28.123456, 0.25)];
+    let err = load_with_out_of_range(board, "28123456");
+    assert_out_of_range(&err, "board_options.length_groups", "target");
+
+    let mut board = empty_board();
+    board.options.length_groups = vec![group(28.5, 0.345678)];
+    let err = load_with_out_of_range(board, "345678");
+    assert_out_of_range(&err, "board_options.length_groups", "tolerance");
 }
 
 #[test]
