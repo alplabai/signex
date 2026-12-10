@@ -273,6 +273,40 @@ fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
     assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 }
 
+/// #3780: with `snippets/ldo.SNXSCH` open in a tab with edits not saved,
+/// `place_snippet name=ldo` places the tab's content, not the file on disk:
+/// the read plan and the placement look the open sheet up by the file the
+/// listing found, not by the entry path `ldo.snxsch`.
+#[test]
+fn a_snippet_open_in_a_tab_is_placed_from_the_tab_not_the_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let on_disk = std::fs::read(&real).expect("on disk");
+    let mut edited = sheet();
+    edited.wires.push(Wire {
+        uuid: Uuid::from_u128(0x53),
+        start: Point::new(38.1, 25.4),
+        end: Point::new(38.1, 38.1),
+        ..Default::default()
+    });
+    add_sheet_with(&mut app, &real, edited);
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(
+        placed["placed"], 3,
+        "the tab's three objects, not the file's two"
+    );
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(std::fs::read(&real).expect("kept"), on_disk);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
 /// #3756: a snippet file made outside the app after the last listing is
 /// still found by name: the command lists the folders again first, so the
 /// listing it looks the name up in is never stale.
