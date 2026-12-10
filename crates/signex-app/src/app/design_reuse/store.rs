@@ -20,13 +20,15 @@ use crate::app::state::scope::path_key_with;
 /// Write `text` as the snippet file `file`, its folder made if missing. An
 /// existing snippet of that name is replaced only when `overwrite`; else the
 /// write is refused and the file left as it is. A snippet of that name in
-/// any extension case is that file, so no second one is made (#3756).
-pub(crate) fn write_snippet(file: &Path, text: &str, overwrite: bool) -> Result<(), String> {
-    let file = ReuseKind::Snippet.file_on_disk(file);
-    let file = file.as_path();
+/// any extension case is that file, so no second one is made (#3756). `Ok`
+/// is the file written.
+pub(crate) fn write_snippet(file: &Path, text: &str, overwrite: bool) -> Result<PathBuf, String> {
+    let written = ReuseKind::Snippet.file_on_disk(file);
+    let file = written.as_path();
     if overwrite {
-        return signex_types::atomic_io::atomic_write(file, text.as_bytes())
-            .map_err(|error| error.to_string());
+        signex_types::atomic_io::atomic_write(file, text.as_bytes())
+            .map_err(|error| error.to_string())?;
+        return Ok(written);
     }
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
@@ -37,7 +39,8 @@ pub(crate) fn write_snippet(file: &Path, text: &str, overwrite: bool) -> Result<
         } else {
             error.to_string()
         }
-    })
+    })?;
+    Ok(written)
 }
 
 /// `sheet` with the sheet template at `template` on it: its frame and its

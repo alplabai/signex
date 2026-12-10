@@ -231,6 +231,28 @@ fn a_snippet_save_finds_the_file_in_any_extension_case() {
     assert_ne!(std::fs::read(&real).expect("replaced"), first);
 }
 
+/// #3756: an overwrite of `ldo.SNXSCH` names that file, the one written, in
+/// the answer and in Messages, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_overwrite_names_the_file_it_wrote() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+
+    let saved = answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(saved["file"], json!(real));
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
 /// #3756: `place_snippet name=ldo` places the snippet in
 /// `snippets/ldo.SNXSCH`, read through its real file.
 #[test]

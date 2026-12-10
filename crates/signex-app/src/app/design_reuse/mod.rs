@@ -47,6 +47,8 @@ const LIBRARY_FOLDER: &str = "library";
 pub struct SavedSnippet {
     pub name: String,
     pub scope: ReuseScope,
+    /// The file asked for; once written, the file written, in its case on
+    /// disk (#3756).
     pub file: PathBuf,
     /// How many objects it holds.
     pub items: usize,
