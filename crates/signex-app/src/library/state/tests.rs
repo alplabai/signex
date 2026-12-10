@@ -617,3 +617,22 @@ fn library_holding_requires_the_primitive_folder_of_the_owner() {
     assert!(!holds("/p/footprints/a.snxsym", Symbol));
     assert!(!holds("/p/symbols/a.snxfpt", Footprint));
 }
+
+/// The Start screen's library list runs in `view`, so it reads the stock
+/// mount `update` recorded instead of resolving paths on disk per redraw.
+#[test]
+fn start_screen_libraries_read_the_stock_mount_recorded_at_mount() {
+    let root = "/nowhere/stock/Stock.snxlib";
+    let mut state = LibraryState {
+        open_libraries: vec![bare_library(root)],
+        stock_library_root: Some(PathBuf::from(root)),
+        ..Default::default()
+    };
+    let start = crate::start_screen::StartScreenState::default();
+    let scope =
+        |state: &LibraryState| crate::start_screen::loaded_libraries(state, &start)[0].scope;
+
+    assert_eq!(scope(&state), ComponentsMountSource::Installed);
+    state.stock_library = Some(PathBuf::from(root));
+    assert_eq!(scope(&state), ComponentsMountSource::Stock);
+}

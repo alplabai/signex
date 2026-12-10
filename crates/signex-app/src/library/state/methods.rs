@@ -739,6 +739,24 @@ impl LibraryState {
         if self.is_stock_root(path) {
             return ComponentsMountSource::Stock;
         }
+        self.non_stock_mount_source(path, project_paths)
+    }
+
+    /// [`Self::mount_source_for`] of the mounted library at `root`, for
+    /// `view`: the stock library is the mount `update` recorded in
+    /// `stock_library`, so no path is resolved on disk.
+    pub fn open_mount_source(&self, root: &Path) -> ComponentsMountSource {
+        if self.stock_library.as_deref() == Some(root) {
+            return ComponentsMountSource::Stock;
+        }
+        self.non_stock_mount_source(root, &[])
+    }
+
+    fn non_stock_mount_source(
+        &self,
+        path: &Path,
+        project_paths: &[PathBuf],
+    ) -> ComponentsMountSource {
         if project_paths.iter().any(|p| p == path) {
             return ComponentsMountSource::Project;
         }
