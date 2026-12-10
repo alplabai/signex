@@ -106,6 +106,40 @@ impl ReuseKind {
         }
     }
 
+    /// The real file of the entry at `entry` (an [`Self::entry_path`]), as
+    /// [`list`] lists it: the file in its folder with the same name and
+    /// this kind's extension in any case, the exact spelling first. `entry`
+    /// itself when no such file is there, or for a project template.
+    /// Blocking.
+    pub fn file_on_disk(self, entry: &Path) -> PathBuf {
+        let (Some(wanted), Some(folder), Some(stem)) = (
+            self.file_extension(),
+            entry.parent(),
+            entry.file_stem().and_then(|s| s.to_str()),
+        ) else {
+            return entry.to_path_buf();
+        };
+        let Ok(read) = std::fs::read_dir(folder) else {
+            return entry.to_path_buf();
+        };
+        let mut found: Vec<PathBuf> = read
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|path| {
+                path.file_stem().and_then(|s| s.to_str()) == Some(stem)
+                    && path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
+                    && path.is_file()
+            })
+            .collect();
+        found.sort_by_key(|path| (path.as_path() != entry, path.clone()));
+        found
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| entry.to_path_buf())
+    }
+
     /// A project template lives in the library only: a project folder holds
     /// one project. So does a device sheet.
     pub const fn kept_in(self, scope: ReuseScope) -> bool {
@@ -218,6 +252,7 @@ fn entry_name(kind: ReuseKind, path: &Path) -> Option<String> {
         | ReuseKind::SheetTemplate
         | ReuseKind::DeviceSheet
         | ReuseKind::FrameTemplate => {
+            // Any case: `ReuseKind::file_on_disk` finds the entry by name.
             let wanted = kind.file_extension()?;
             let is_sheet = path
                 .extension()

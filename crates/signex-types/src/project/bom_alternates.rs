@@ -711,7 +711,8 @@ impl ProjectData {
     /// - the overage when it has none of its own;
     /// - the keys of a newer build it does not have.
     ///
-    /// Nothing is dropped. A `from` with no entry, or `from == to`, changes
+    /// No list, base or override, keeps `to` itself as an alternate. Nothing
+    /// else is dropped. A `from` with no entry, or `from == to`, changes
     /// nothing. Refused, like every edit, while the value is unreadable.
     pub fn move_bom_list(&mut self, from: &str, to: &str) -> Result<(), BomAlternateProblem> {
         if self.has_unreadable_bom_alternates() {
@@ -728,6 +729,9 @@ impl ProjectData {
             let entry = &mut self.bom_alternates[at];
             entry.line = to.clone();
             entry.rows.retain(|row| *row != to);
+            for over in entry.variants.values_mut() {
+                over.rows.retain(|row| *row != to);
+            }
             self.prune_bom_line(at);
             return Ok(());
         };
@@ -737,9 +741,10 @@ impl ProjectData {
         append_missing_rows(&mut kept.rows, moved.rows, &to);
         take_unset_pick((&mut kept.pick, &mut kept.fixed), (moved.pick, moved.fixed));
         // The overage is in the key bag: taken below when `to` has none.
-        for (name, over) in moved.variants {
+        for (name, mut over) in moved.variants {
             match kept.variants.entry(name) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
+                    over.rows.retain(|row| *row != to);
                     slot.insert(over);
                 }
                 std::collections::btree_map::Entry::Occupied(mut slot) => {

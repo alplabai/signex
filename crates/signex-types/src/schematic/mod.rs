@@ -10,10 +10,10 @@ use crate::property::SchematicProperty;
 // Schematic text constants
 // ---------------------------------------------------------------------------
 
-/// Default schematic text height: 1.27 mm = 50 mils = 10 Altium pt.
+/// Default schematic text height: 1.27 mm = 50 mils = 10 schematic pt.
 pub const SCHEMATIC_TEXT_MM: f64 = 1.27;
 
-/// Altium schematic point → mm: 1 pt = 0.127 mm (10 pt = 1.27 mm).
+/// Schematic font point → mm: 1 pt = 0.127 mm (10 pt = 1.27 mm).
 pub const SCHEMATIC_PT_TO_MM: f64 = 0.127;
 
 /// Schematic coarse grid step: 2.54 mm = 100 mils. Used as pin length,

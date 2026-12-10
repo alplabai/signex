@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use signex_i18n::{Arg, I18n, MessageId, ids};
 use signex_types::object_id::UuidV7Ids;
 use signex_types::project::{ProjectData, SheetEntry};
+use signex_types::reuse::ReuseKind;
 use signex_types::reuse::template::{apply_project_template, apply_sheet_template_content};
 use signex_types::schematic::SchematicSheet;
 
@@ -18,8 +19,11 @@ use crate::app::state::scope::path_key_with;
 
 /// Write `text` as the snippet file `file`, its folder made if missing. An
 /// existing snippet of that name is replaced only when `overwrite`; else the
-/// write is refused and the file left as it is.
+/// write is refused and the file left as it is. A snippet of that name in
+/// any extension case is that file, so no second one is made (#3756).
 pub(crate) fn write_snippet(file: &Path, text: &str, overwrite: bool) -> Result<(), String> {
+    let file = ReuseKind::Snippet.file_on_disk(file);
+    let file = file.as_path();
     if overwrite {
         return signex_types::atomic_io::atomic_write(file, text.as_bytes())
             .map_err(|error| error.to_string());
@@ -43,7 +47,7 @@ pub(crate) fn sheet_from_template(
     template: &Path,
     counters: &mut HashMap<String, u32>,
 ) -> Result<SchematicSheet, String> {
-    let source = load_sheet_file(template)?
+    let source = load_sheet_file(&ReuseKind::SheetTemplate.file_on_disk(template))?
         .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NO_SHEET, template))?;
     apply_sheet_template_content(&source, &mut sheet, &mut UuidV7Ids, counters);
     Ok(sheet)

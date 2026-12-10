@@ -826,7 +826,7 @@ pub enum VScoreSide {
 ///
 /// When a RoundRect pad is minted into a sketch, all four corner Arcs
 /// share a single `corner_r_<pad_id>` parameter so changing it updates
-/// every corner in lockstep — Fusion-parity behaviour. The user can
+/// every corner in lockstep. The user can
 /// later right-click an individual corner and "Unlink" to override one
 /// or more corners independently; that flips the variant from
 /// `Shared` to `PerCorner`.

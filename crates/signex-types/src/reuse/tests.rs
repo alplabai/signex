@@ -305,6 +305,44 @@ fn a_listing_reads_each_scope_skips_strays_and_sorts() {
     assert_eq!(listing.of_kind(ReuseKind::Snippet).count(), 3);
 }
 
+/// #3756: an extension in another case is listed, and the by-name lookup
+/// opens that entry through its real file, so listing and lookup agree.
+#[test]
+fn a_listed_entry_is_found_again_by_name() {
+    let root = tempfile::tempdir().unwrap();
+    let snippets = ReuseKind::Snippet.folder(root.path());
+    std::fs::create_dir_all(&snippets).unwrap();
+    std::fs::write(snippets.join("amp.snxsch"), "amp").unwrap();
+    std::fs::write(snippets.join("ldo.SNXSCH"), "ldo").unwrap();
+    let frames = ReuseKind::FrameTemplate.folder(root.path());
+    std::fs::create_dir_all(&frames).unwrap();
+    std::fs::write(frames.join("acme.SnxSht"), "acme").unwrap();
+
+    let roots = [(ReuseScope::Project, root.path().to_path_buf())];
+    let listing = list(&roots, &[ReuseKind::Snippet, ReuseKind::FrameTemplate]);
+    let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["amp", "ldo", "acme"]);
+    for entry in &listing.entries {
+        let found = entry
+            .kind
+            .file_on_disk(&entry.kind.entry_path(root.path(), &entry.name));
+        assert_eq!(found, entry.file, "{entry:?}");
+        assert_eq!(std::fs::read_to_string(&found).unwrap(), entry.name);
+    }
+    assert_eq!(
+        ReuseKind::Snippet.file_on_disk(&ReuseKind::Snippet.entry_path(root.path(), "ldo")),
+        snippets.join("ldo.SNXSCH")
+    );
+}
+
+/// #3756: a name no file carries keeps the path a new entry is written at.
+#[test]
+fn a_missing_entry_is_looked_for_at_its_entry_path() {
+    let root = tempfile::tempdir().unwrap();
+    let wanted = ReuseKind::Snippet.entry_path(root.path(), "none");
+    assert_eq!(ReuseKind::Snippet.file_on_disk(&wanted), wanted);
+}
+
 #[test]
 fn a_missing_folder_lists_nothing() {
     let root = tempfile::tempdir().unwrap();
