@@ -20,9 +20,7 @@ use crate::persist::SaveBarrier;
 pub async fn run_blocking<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
-    tokio::task::spawn_blocking(job)
-        .await
-        .map_err(|e| format!("the background task failed: {e}"))
+    crate::io_ports::worker::run_job(job).await
 }
 
 /// Blocking: write `bytes` to `path` unless a file is there already. The
