@@ -447,6 +447,11 @@ impl Signex {
             self.agent.runtime_dir().cloned(),
             std::fs::canonicalize(project),
         ) else {
+            // With a runtime folder it was the path that did not resolve: not
+            // tried again before the retry tick.
+            if self.agent.runtime_dir().is_ok() {
+                self.agent.lock_failed.insert(project.to_path_buf());
+            }
             return Ok(());
         };
         // The lock here first, then a look at the user's other runtime folders

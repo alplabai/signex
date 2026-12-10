@@ -174,9 +174,11 @@ field histories next_undo_group
 field histories undo_depth
 
 # what: the agent journal.
-# evidence: 37 on e72fe7d47, mostly app/command/agent_edits/.
+# evidence: 35 on 0210bd8e81e, mostly app/command/agent_edits/ (37 on
+#   e72fe7d47; run_with_reads runs through with_gui_reads, which already sets
+#   and clears `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 37
+group agent_journal 35
 field agent_journal agent_edits
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the

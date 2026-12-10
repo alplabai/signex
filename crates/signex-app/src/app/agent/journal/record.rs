@@ -65,7 +65,12 @@ pub(crate) fn rights_within(rights: &[String], project_dir: &Path) -> Vec<String
     let mut dropped = 0_usize;
     for right in rights {
         match right.strip_prefix("allow-path:") {
-            Some(root) if !Path::new(root).starts_with(project_dir) => dropped += 1,
+            Some(root)
+                if !signex_types::lexical_path::lexically_normalize(Path::new(root))
+                    .starts_with(project_dir) =>
+            {
+                dropped += 1;
+            }
             _ => kept.push(right.clone()),
         }
     }

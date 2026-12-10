@@ -940,3 +940,22 @@ fn rights_within_keeps_inside_roots_and_counts_the_rest() {
     // Nothing dropped, nothing counted.
     assert_eq!(rights_within(&["edit".to_string()], dir), ["edit"]);
 }
+
+/// A root that climbs out of the project with `..` lies in another project:
+/// it is judged by where it points, not by how it is spelled.
+#[test]
+fn rights_within_judges_a_root_by_its_normalised_path() {
+    use crate::app::agent::journal::record::rights_within;
+    let dir = std::path::Path::new("/w/P");
+    let rights = [
+        "allow-path:/w/P/../Q/x".to_string(),
+        "allow-path:/w/P/./sub/../out".into(),
+    ];
+    assert_eq!(
+        rights_within(&rights, dir),
+        [
+            "allow-path:/w/P/./sub/../out",
+            "allow-path:(1 outside this project not recorded)"
+        ]
+    );
+}
