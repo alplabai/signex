@@ -115,7 +115,12 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
         .filter(|folder| std::fs::symlink_metadata(folder).is_ok())
         .collect();
     while let Some(folder) = folders.pop() {
-        let entries = std::fs::read_dir(&folder).map_err(|_| unreadable(&folder))?;
+        let entries = match std::fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            // A folder removed since it was listed has nothing to check.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(unreadable(&folder)),
+        };
         for entry in entries {
             let entry = entry.map_err(|_| unreadable(&folder))?;
             seen += 1;
@@ -126,7 +131,9 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
                 });
             }
             let path = entry.path();
-            let meta = std::fs::symlink_metadata(&path).map_err(|_| unreadable(&path))?;
+            let Some(meta) = entry_meta(&path).map_err(|_| unreadable(&path))? else {
+                continue;
+            };
             if meta.is_dir() {
                 folders.push(path);
             } else if link_count(&meta) > 1 {
@@ -137,6 +144,16 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
         }
     }
     Ok(())
+}
+
+/// What `path` is, through no link; `None` when it is not there (removed
+/// since it was listed), an error for anything else.
+fn entry_meta(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// How many names the file has (1 where the OS does not say).
@@ -271,6 +288,20 @@ mod tests {
             ),
             "{checked:?}"
         );
+    }
+
+    /// A file removed between listing and checking is no reason to refuse
+    /// the run; any other failure to look still is.
+    #[test]
+    fn an_entry_that_vanished_is_skipped_and_other_errors_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("f");
+        std::fs::write(&file, "x").unwrap();
+        assert!(matches!(entry_meta(&file), Ok(Some(_))));
+        assert!(matches!(entry_meta(&dir.path().join("gone")), Ok(None)));
+        // Windows reports a path through a file as not found.
+        #[cfg(unix)]
+        assert!(entry_meta(&file.join("below")).is_err(), "not a folder");
     }
 
     #[cfg(unix)]
