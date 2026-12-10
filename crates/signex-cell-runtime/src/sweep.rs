@@ -111,6 +111,7 @@ fn look_capped(project: &Path, cap: usize, peak: &mut usize) -> Snapshot {
             seen: &mut seen,
             cap,
             peak: &mut *peak,
+            disk: &RealDisk,
             mark: true,
             output: output.clone(),
         };
@@ -125,6 +126,7 @@ fn look_capped(project: &Path, cap: usize, peak: &mut usize) -> Snapshot {
         seen: &mut seen,
         cap,
         peak,
+        disk: &RealDisk,
         mark: false,
         output,
     };
@@ -143,6 +145,8 @@ struct Walk<'a> {
     cap: usize,
     /// The most entries held in the levels at once.
     peak: &'a mut usize,
+    /// The file system the walk lists and looks at.
+    disk: &'a dyn Disk,
     /// Whether entries are marked (the write folders) or only counted
     /// (the quarantine).
     mark: bool,
@@ -167,18 +171,15 @@ impl Walk<'_> {
     /// levels deep (a cell can make one) holds no handle and no stack
     /// frame per level.
     fn folder(&mut self, root: &Path, in_document: bool) {
+        let disk = self.disk;
         let mut levels: Vec<Level> = Vec::new();
         let mut held = 0usize;
         let mut next = Some((root.to_path_buf(), in_document));
         loop {
             if let Some((opened, in_document)) = next.take() {
                 let dir = opened.as_path();
-                let entries = match std::fs::read_dir(dir) {
-                    Ok(entries) => entries,
-                    Err(error) => {
-                        self.unlisted(dir, &error);
-                        continue;
-                    }
+                let Some(entries) = disk.listed(dir, self) else {
+                    continue;
                 };
                 // Each entry counts as it is read into a level; a listing
                 // that would pass the cap is not kept, and cuts the walk.
@@ -215,13 +216,8 @@ impl Walk<'_> {
                     continue;
                 }
             };
-            let path = entry.path();
-            let meta = match std::fs::symlink_metadata(&path) {
-                Ok(meta) => meta,
-                Err(error) => {
-                    self.unlisted(&path, &error);
-                    continue;
-                }
+            let Some((path, meta)) = disk.stated(&entry, self) else {
+                continue;
             };
             let kind = kind_of(&path, &meta, in_document);
             if meta.is_file() {
@@ -295,38 +291,26 @@ fn tree_bytes(top: &Path) -> u64 {
 /// as [`Walk::folder`] is: no call, handle or list of the whole tree per
 /// level, each listing taken only as far as the cap leaves room.
 fn tree_bytes_capped(top: &Path, cap: usize, peak: &mut usize) -> u64 {
+    let disk: &dyn Disk = &RealDisk;
     let mut total = 0_u64;
     let (mut seen, mut held) = (0usize, 0usize);
     let mut levels: Vec<std::vec::IntoIter<PathBuf>> = Vec::new();
     let mut next = Some(top.to_path_buf());
     loop {
-        if let Some(node) = next.take() {
-            let path = node.as_path();
-            let Ok(meta) = std::fs::symlink_metadata(path) else {
-                continue;
-            };
-            if meta.is_file() {
-                total = total.saturating_add(meta.len());
-                continue;
-            }
-            if !meta.is_dir() {
-                continue;
-            }
+        if let Some(path) = next.take() {
             let room = cap.saturating_sub(seen).saturating_add(1);
-            let mut listing = Vec::new();
-            std::fs::read_dir(path)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .take(room)
-                .for_each(|entry| listing.push(entry.path()));
-            if seen + listing.len() > cap {
-                return u64::MAX;
+            match disk.node(&path, room) {
+                Node::Bytes(bytes) => total = total.saturating_add(bytes),
+                Node::Folder(listing) => {
+                    if seen + listing.len() > cap {
+                        return u64::MAX;
+                    }
+                    seen += listing.len();
+                    held += listing.len();
+                    *peak = (*peak).max(held);
+                    levels.push(listing.into_iter());
+                }
             }
-            seen += listing.len();
-            held += listing.len();
-            *peak = (*peak).max(held);
-            levels.push(listing.into_iter());
         }
         let Some(level) = levels.last_mut() else {
             return total;
@@ -337,6 +321,88 @@ fn tree_bytes_capped(top: &Path, cap: usize, peak: &mut usize) -> u64 {
         };
         held -= 1;
         next = Some(entry);
+    }
+}
+
+/// What one path counts as in a tree's bytes.
+enum Node {
+    /// A file's bytes; nothing for what is neither a file nor a folder.
+    Bytes(u64),
+    /// A folder's entries, the first `room` of them.
+    Folder(Vec<PathBuf>),
+}
+
+/// The sweep's file access, reached through this trait (a generic or `dyn`
+/// call) so it has one place.
+trait Disk {
+    /// The entries of `dir`; `None`, noted on `walk`, when it cannot be
+    /// listed.
+    fn listed(&self, dir: &Path, walk: &mut Walk<'_>) -> Option<std::fs::ReadDir>;
+
+    /// The path of `entry` and its own metadata, through no link; `None`,
+    /// noted on `walk`, when it cannot be read.
+    fn stated(
+        &self,
+        entry: &std::fs::DirEntry,
+        walk: &mut Walk<'_>,
+    ) -> Option<(PathBuf, std::fs::Metadata)>;
+
+    /// `path` as a tree counts it, through no link.
+    fn node(&self, path: &Path, room: usize) -> Node;
+}
+
+/// The real file system.
+struct RealDisk;
+
+impl Disk for RealDisk {
+    fn listed(&self, dir: &Path, walk: &mut Walk<'_>) -> Option<std::fs::ReadDir> {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                walk.unlisted(dir, &error);
+                return None;
+            }
+        };
+        Some(entries)
+    }
+
+    fn stated(
+        &self,
+        entry: &std::fs::DirEntry,
+        walk: &mut Walk<'_>,
+    ) -> Option<(PathBuf, std::fs::Metadata)> {
+        let path = entry.path();
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) => {
+                walk.unlisted(&path, &error);
+                return None;
+            }
+        };
+        Some((path, meta))
+    }
+
+    fn node(&self, path: &Path, room: usize) -> Node {
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            return Node::Bytes(0);
+        };
+        if meta.is_file() {
+            return Node::Bytes(meta.len());
+        }
+        if !meta.is_dir() {
+            return Node::Bytes(0);
+        }
+        Node::Folder(
+            std::fs::read_dir(path)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .take(room)
+                        .map(|entry| entry.path())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        )
     }
 }
 
