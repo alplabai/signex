@@ -39,6 +39,7 @@ pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod output_jobs;
 pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;

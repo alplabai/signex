@@ -109,9 +109,7 @@ impl crate::app::Signex {
         if current == before {
             return;
         }
-        if let Some(history) = self.document_state.rules_history.get_mut(&project) {
-            history.take_back(current);
-        }
+        self.document_state.take_back_rules_step(project, current);
         // Not recorded, so no lease is asked: this undoes the app's own step.
         if let Err(why) = self.replace_rule_state_of(project, before, false) {
             crate::diagnostics::log_warning(format!(

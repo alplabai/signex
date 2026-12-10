@@ -56,22 +56,40 @@ fn open_regular(path: &Path) -> Result<std::fs::File, OutputJobError> {
     Ok(file)
 }
 
-/// The job file's text: refused unless `path` is a regular file (a link, a
-/// device or a pipe is never opened), and when it is larger than an Export
-/// Job reads, by its size and again by what the read returns.
-fn read_text(path: &Path) -> Result<String, OutputJobError> {
-    let meta = std::fs::symlink_metadata(path).map_err(|e| io_error(path, e))?;
-    if !meta.is_file() {
-        return Err(io_error(path, "not a regular file"));
+/// Where a job file's text is read from (#3749). Production is
+/// [`DiskJobFile`]; a test may answer for a file the host cannot make.
+trait JobFileRead {
+    /// The job file's text: refused unless `path` is a regular file (a
+    /// link, a device or a pipe is never opened), and when it is larger
+    /// than an Export Job reads, by its size and again by what the read
+    /// returns.
+    fn read_text(&self, path: &Path) -> Result<String, OutputJobError>;
+}
+
+/// The job file on disk.
+struct DiskJobFile;
+
+impl JobFileRead for DiskJobFile {
+    fn read_text(&self, path: &Path) -> Result<String, OutputJobError> {
+        let meta = std::fs::symlink_metadata(path).map_err(|e| io_error(path, e))?;
+        if !meta.is_file() {
+            return Err(io_error(path, "not a regular file"));
+        }
+        check_output_job_size(path, meta.len())?;
+        let file = open_regular(path)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_OUTPUT_JOB_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| io_error(path, e))?;
+        check_output_job_size(path, bytes.len() as u64)?;
+        String::from_utf8(bytes).map_err(|e| io_error(path, e))
     }
-    check_output_job_size(path, meta.len())?;
-    let file = open_regular(path)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_OUTPUT_JOB_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| io_error(path, e))?;
-    check_output_job_size(path, bytes.len() as u64)?;
-    String::from_utf8(bytes).map_err(|e| io_error(path, e))
+}
+
+/// [`JobFileRead::read_text`] of the job file on disk.
+fn read_text(path: &Path) -> Result<String, OutputJobError> {
+    let file: &dyn JobFileRead = &DiskJobFile;
+    file.read_text(path)
 }
 
 /// Write `text` to `path` crash-safely (temp, fsync, rename).

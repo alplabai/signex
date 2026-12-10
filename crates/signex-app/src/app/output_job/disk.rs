@@ -62,7 +62,7 @@ impl Signex {
         let reading = path.clone();
         let lock = self.output_jobs().file_lock.clone();
         Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _held = lock.hold();
                 crate::persist::drift_from(&reading, &[baseline]).map_err(|e| e.to_string())
             }),
@@ -143,7 +143,7 @@ impl Signex {
         let path = path.to_path_buf();
         let lock = self.output_jobs().file_lock.clone();
         Some(Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _held = lock.hold();
                 read_output_job_hashed(&reading).map_err(|e| e.to_string())
             }),
@@ -186,16 +186,12 @@ impl Signex {
             return Task::none();
         }
         self.document_state
-            .document_saves
-            .set_baseline_from_read(path.clone(), hash);
+            .set_save_baseline_from_read(path.clone(), hash);
         self.document_view.drop_disk_cards(&path);
         self.output_jobs_mut().auto.remember(&path, &job);
         self.document_state.mark_document_clean(&path);
-        if self.has_output_job_tab(&path) {
-            self.document_state.output_jobs.insert(path.clone(), job);
-        } else {
-            self.document_state.output_jobs.remove(&path);
-        }
+        let held = self.has_output_job_tab(&path).then_some(job);
+        self.document_state.set_output_job(path, held);
         crate::diagnostics::log_info(format!(
             "Export Job {name} reloaded from disk as the user chose; the unsaved edits were \
              dropped"

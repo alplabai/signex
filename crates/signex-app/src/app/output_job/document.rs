@@ -208,7 +208,7 @@ impl Signex {
         let reading = job.clone();
         let lock = self.output_jobs().file_lock.clone();
         Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _held = lock.hold();
                 read_output_job_hashed(&reading).map_err(|e| e.to_string())
             }),
@@ -344,10 +344,7 @@ impl Signex {
                 self.output_jobs_mut().auto.remember(&path, &job);
                 // A draft held meanwhile keeps its own baseline.
                 if !self.document_state.output_jobs.contains_key(&path) {
-                    self.document_state
-                        .document_saves
-                        .set_baseline_from_read(path.clone(), hash);
-                    self.document_state.output_jobs.insert(path, job);
+                    self.document_state.install_read_output_job(path, job, hash);
                 }
             }
             Err(why) => {
@@ -388,12 +385,7 @@ impl Signex {
 
     /// A new, empty job at `path`, unsaved, in its tab: Save writes it.
     pub(crate) fn new_output_job_draft(&mut self, path: PathBuf) -> Task<Message> {
-        // No file was read for it: an earlier job's baseline is not its own.
-        self.document_state.document_saves.forget_baseline(&path);
-        self.document_state
-            .output_jobs
-            .insert(path.clone(), OutputJob::default());
-        self.document_state.mark_document_dirty(&path);
+        self.document_state.start_output_job_draft(&path);
         self.open_output_job_tab(path)
     }
 
@@ -448,15 +440,15 @@ impl Signex {
         slot.in_flight = true;
         let hold = self.document_state.autosave.hold_for_save();
         let hash = ContentHash::of(text.as_bytes());
-        let saves = &mut self.document_state.document_saves;
-        let expected = saves.baseline(job).filter(|_| !overwrite);
-        let save = saves
-            .begin(job.to_path_buf(), text.into_bytes())
-            .expecting(expected);
+        let save = self.document_state.begin_document_save(
+            job.to_path_buf(),
+            text.into_bytes(),
+            overwrite,
+        );
         let path = job.to_path_buf();
         let lock = self.output_jobs().file_lock.clone();
         Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _held = lock.hold();
                 save.run()
             }),
@@ -492,7 +484,7 @@ impl Signex {
         hash: ContentHash,
         result: Result<SaveOutcome, String>,
     ) -> Task<Message> {
-        self.document_state.document_saves.finish(&path);
+        self.document_state.finish_document_save(&path);
         let drift = match &result {
             Ok(SaveOutcome::DiskChanged(drift)) => Some(*drift),
             _ => None,
@@ -517,9 +509,7 @@ impl Signex {
             // An earlier refusal's card would offer Overwrite over what
             // this save now knows the file holds.
             self.document_view.drop_disk_cards(&path);
-            self.document_state
-                .document_saves
-                .set_baseline(path.clone(), hash);
+            self.document_state.set_save_baseline(path.clone(), hash);
             self.output_jobs_mut().auto.remember(&path, &saved);
             let unchanged = self.document_state.output_jobs.get(&path) == Some(&saved);
             if unchanged {
@@ -597,12 +587,11 @@ impl Signex {
         {
             ui.record_landed = true;
         }
-        let saves = &mut self.document_state.document_saves;
         match result {
-            Ok(write) if saves.baseline(&job) == Some(write.before) => {
-                saves.set_baseline(job.clone(), write.after);
+            Ok(write) => {
+                self.document_state
+                    .advance_save_baseline(&job, write.before, write.after);
             }
-            Ok(_) => {}
             Err(why) => crate::diagnostics::log_warning(format!(
                 "Export Job {}: the run was not kept in its history: {why}",
                 job.display()
