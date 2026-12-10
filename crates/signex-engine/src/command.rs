@@ -836,7 +836,8 @@ pub enum AnnotateMode {
 impl Command {
     /// Whether executing this command reads the pre-edit sheet beyond
     /// recording it: the move/turn commands check their rubber-banded result
-    /// against the nets as they were.
+    /// against the nets as they were, and a designator edit finds the old
+    /// designators there to rename the field expressions that name them.
     pub(crate) fn reads_pre_image(&self) -> bool {
         matches!(
             self,
@@ -845,6 +846,10 @@ impl Command {
                 | Self::RotateSelection { .. }
                 | Self::MirrorSelection { .. }
                 | Self::TransformSelection { .. }
+                | Self::UpdateText {
+                    target: TextTarget::SymbolReference(_),
+                    ..
+                }
         )
     }
 
