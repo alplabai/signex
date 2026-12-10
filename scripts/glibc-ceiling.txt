@@ -1,0 +1,9 @@
+# The newest glibc a Linux binary Signex ships may need (#1688, #3718): the
+# glibc of the oldest supported distribution. Ubuntu 22.04 has 2.35, and the
+# Linux release legs and the Python runtime's build run on it.
+#
+# Read by scripts/check_glibc_ceiling.sh (the app binary, the Python runtime),
+# scripts/check_glibc_images.sh (the runner images that build them) and
+# installer/linux/build-deb.sh (the .deb's libc6 dependency). When GitHub
+# retires the 22.04 images, see docs/RELEASE_SIGNING.md.
+2.35
