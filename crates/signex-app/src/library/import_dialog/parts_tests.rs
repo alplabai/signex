@@ -225,6 +225,31 @@ fn the_drawn_preview_lists_the_parts_and_draws_the_selected_one() {
     assert!(staging.join("Conformance.snxlib").exists(), "reads only");
 }
 
+/// The part filter folds as the library browser's search does
+/// (`fold_for_search`): `STRASSE` finds a part whose MPN holds `Straße`.
+#[test]
+fn the_part_filter_folds_like_the_library_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = staged_fixture(dir.path());
+    let staging = staged.dir().to_path_buf();
+    let mut app = previewing(staged);
+    let task = app.read_preview_parts();
+    settle(&mut app, task);
+    let mut parts = dialog(&app).preview_parts().to_vec();
+    parts[1].mpn = "Straße-1K".into();
+    drop(app.update(d(ImportDialogMsg::PartsRead {
+        dir: staging,
+        parts: Ok(parts),
+    })));
+    drop(app.update(d(ImportDialogMsg::PartFilterEdited(" STRASSE ".into()))));
+    let shown: Vec<usize> = dialog(&app)
+        .visible_parts()
+        .iter()
+        .map(|(i, _)| *i)
+        .collect();
+    assert_eq!(shown, [1]);
+}
+
 /// Back, Cancel, Close and a vanished window each remove the staged
 /// preview and the parent folder it made; so does quitting.
 #[test]
