@@ -29,16 +29,29 @@ fn set_role(
 ) {
     use crate::library::editor::footprint::sketch_dispatch::apply_sketch_role_with_warnings;
     use crate::library::editor::footprint::state::EditorPad;
-    use signex_library::primitive::footprint::{
-        LayerId, PadKind as LibPadKind, PadShape as LibPadShape,
+
+    let entity_of = |editor: &crate::app::FootprintDocument| {
+        editor
+            .primitive()
+            .sketch
+            .as_ref()
+            .and_then(|s| s.entities.iter().find(|e| e.id == id))
+            .cloned()
     };
+    let before = entity_of(editor);
 
     // Role=Pad on a line or arc is rewritten to MakePadFromProfile by
     // `profile_roles::route_role_pick`, so this arm only sees Point-targeted
     // Pad assignments + every other role.
-    editor.with_parts(|state, content, primitive| {
-        apply_sketch_role_with_warnings(state, content, primitive, id, role);
+    let applied = editor.with_parts(|state, content, primitive| {
+        apply_sketch_role_with_warnings(state, content, primitive, id, role)
     });
+    // A failed solve was reverted and reported: the pad list stays as it was.
+    if !applied {
+        editor.gui.canvas_cache.clear();
+        return;
+    }
+    let changed = before != entity_of(editor);
 
     // Diff `content.pads` against the entity's new role so the
     // canvas's pad list mirrors role assignments. Per-entity
@@ -75,34 +88,15 @@ fn set_role(
                     (x, y, num)
                 })
                 .unwrap_or((0.0, 0.0, String::new()));
-            editor.draft.content.pads.push(EditorPad {
-                number,
-                position_mm: (x, y),
-                size_mm: (1.0, 1.0),
-                kind: LibPadKind::Smd,
-                shape: LibPadShape::Rect,
-                layers: vec![LayerId::new("Top Layer")],
-                sketch_entity_id: Some(id),
-                corner_entity_ids: None,
-                rotation_deg: 0.0,
-                drill_diameter_mm: None,
-                stack: crate::library::editor::footprint::state::PadStackUi::default(),
-                feature_top: signex_sketch::attr::PadFeature::None,
-                feature_bottom: signex_sketch::attr::PadFeature::None,
-                testpoint: signex_sketch::attr::TestpointFlags::default(),
-                template: String::new(),
-                template_library: String::new(),
-                electrical_type: signex_sketch::attr::ElectricalType::Load,
-                net: String::new(),
-                locked: false,
-                hole_tolerance_plus_mm: None,
-                hole_tolerance_minus_mm: None,
-                hole_rotation_deg: None,
-                copper_offset_x_mm: None,
-                copper_offset_y_mm: None,
-                shape_params: crate::library::editor::footprint::state::ShapeParamMap::new(),
-                passthrough: crate::library::editor::footprint::state::PadPassthrough::default(),
-            });
+            let mut pad = EditorPad::new_default(number, (x, y));
+            pad.sketch_entity_id = Some(id);
+            if let Some(sketch) = editor.primitive().sketch.as_ref() {
+                crate::app::footprint_draft::seed_pads_from_sketch_attrs(
+                    std::slice::from_mut(&mut pad),
+                    sketch,
+                );
+            }
+            editor.draft.content.pads.push(pad);
         }
         (false, Some(idx)) => {
             editor.draft.content.pads.remove(idx);
@@ -117,7 +111,9 @@ fn set_role(
         _ => {}
     }
     editor.gui.canvas_cache.clear();
-    editor.mark_dirty();
+    if changed {
+        editor.mark_dirty();
+    }
 }
 
 // Reachable from the Sketch ▸ Modify dropdown as well as the bar itself,
@@ -165,7 +161,7 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
     };
     use signex_sketch::entity::{Entity, EntityKind};
     use signex_sketch::id::SketchEntityId;
-    use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
+    use signex_sketch::plane::PlaneId;
 
     // v0.27 — walk the full sketch selection (primary +
     // secondary + extras) for the first Line. The
@@ -296,62 +292,20 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
             return;
         }
     };
-    // v0.27 — area-weighted centroid + axis-aligned bbox of
-    // the closed-loop polygon. The arithmetic mean of vertex
-    // positions only matches the geometric centroid for
-    // regular polygons; for an arbitrary triangle / outline
-    // it lands biased toward whichever side has the most
-    // densely-spaced vertices (which is why the user saw
-    // the pad mint near a corner instead of inside the
-    // shape). The shoelace centroid is the proper EDA
-    // answer — pad sits at the geometric middle of its own
-    // copper outline.
-    let n_v = vertices.len();
-    let mut signed_area = 0.0_f64;
-    let mut cx_acc = 0.0_f64;
-    let mut cy_acc = 0.0_f64;
-    for i in 0..n_v {
-        let (x0, y0) = (vertices[i][0], vertices[i][1]);
-        let (x1, y1) = (vertices[(i + 1) % n_v][0], vertices[(i + 1) % n_v][1]);
-        let cross = x0 * y1 - x1 * y0;
-        signed_area += cross;
-        cx_acc += (x0 + x1) * cross;
-        cy_acc += (y0 + y1) * cross;
-    }
-    let area = signed_area * 0.5;
-    let (cx, cy) = if area.abs() > 1e-12 {
-        let s = 1.0 / (6.0 * area);
-        (cx_acc * s, cy_acc * s)
-    } else {
-        // Degenerate polygon — fall back to mean.
-        let n = n_v as f64;
-        (
-            vertices.iter().map(|p| p[0]).sum::<f64>() / n,
-            vertices.iter().map(|p| p[1]).sum::<f64>() / n,
-        )
-    };
+    // The pad sits at the area-weighted centroid of its own copper
+    // outline (a vertex mean skews toward the densely-spaced side).
+    let [cx, cy] = signex_sketch::geom::polygon_centroid(&vertices);
     // Axis-aligned bbox — drives `size_x_expr` / `size_y_expr`
-    // so the synced `content.pads` row is at least bbox-sized
-    // (instead of the default 1mm × 1mm). Polygon-shape
-    // rendering on the editor canvas is a follow-up.
-    let mut min_x = f64::INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for p in &vertices {
-        if p[0] < min_x {
-            min_x = p[0];
-        }
-        if p[1] < min_y {
-            min_y = p[1];
-        }
-        if p[0] > max_x {
-            max_x = p[0];
-        }
-        if p[1] > max_y {
-            max_y = p[1];
-        }
-    }
+    // so the synced `content.pads` row is at least bbox-sized.
+    let (min_x, min_y, max_x, max_y) = vertices.iter().fold(
+        (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ),
+        |(x0, y0, x1, y1), p| (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1])),
+    );
     let bbox_w = (max_x - min_x).max(0.05);
     let bbox_h = (max_y - min_y).max(0.05);
 
@@ -369,22 +323,9 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
                 .map(|p| p.id)
                 .unwrap_or_else(PlaneId::new)
         });
-    // Ensure plane exists (defensive — almost always already
-    // in `sketch.planes`).
-    let _ = Plane {
-        id: plane_id,
-        kind: PlaneKind::BoardTop,
-    };
 
-    // Next pad designator from existing pad attrs.
-    let next_pad_num = sketch_for_walk
-        .entities
-        .iter()
-        .filter_map(|e| e.pad.as_ref())
-        .filter_map(|attr| attr.number.parse::<u32>().ok())
-        .max()
-        .unwrap_or(0)
-        + 1;
+    let next_pad_num =
+        crate::library::editor::footprint::sketch_dispatch::next_pad_number(sketch_for_walk, None);
 
     let centre_id = SketchEntityId::new();
     let mut centre = Entity::new(centre_id, plane_id, EntityKind::Point { x: cx, y: cy });
@@ -439,8 +380,8 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
 //   4. Trigger a `ForceRebuild` so the solver re-runs and the bake
 //      reflects the new parametric link.
 //
-// Defensive: arc not part of any pad → tracing::warn + no-op. Pad has no
-// shared `corner_r` binding (e.g. legacy data) → tracing::warn + no-op.
+// Defensive: arc not part of any pad → warning + no-op. Pad has no
+// shared `corner_r` binding (e.g. legacy data) → warning + no-op.
 fn unlink_corner_radius(
     editor: &mut crate::app::FootprintDocument,
     arc_entity_id: signex_sketch::id::SketchEntityId,
@@ -475,11 +416,11 @@ fn unlink_corner_radius(
         });
 
     let Some((pad_idx, corner_key)) = pad_corner else {
-        tracing::warn!(
-            target: "signex::v024",
-            "FootprintSketchUnlinkCornerRadius: arc {arc_entity_id:?} doesn't belong \
-             to any pad's shape_params; ignoring"
-        );
+        // The arc sidecars are session-only: a reopened footprint has none.
+        crate::diagnostics::log_warning(format!(
+            "Unlink corner radius: arc {arc_entity_id:?} is not tied to a pad's corner \
+             binding in this session; nothing changed"
+        ));
         return;
     };
 
@@ -504,11 +445,10 @@ fn unlink_corner_radius(
     {
         Some(n) => n,
         None => {
-            tracing::warn!(
-                target: "signex::v024",
-                "FootprintSketchUnlinkCornerRadius: pad {pad_idx} has no shared \
-                 corner_r binding; ignoring"
-            );
+            crate::diagnostics::log_warning(format!(
+                "Unlink corner radius: pad {pad_idx} has no shared corner radius binding; \
+                 nothing changed"
+            ));
             return;
         }
     };

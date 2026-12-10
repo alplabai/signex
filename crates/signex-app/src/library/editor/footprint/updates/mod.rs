@@ -26,6 +26,8 @@ mod layer_graphics;
 mod layer_graphics_tests;
 #[cfg(test)]
 mod no_edit_tests;
+#[cfg(test)]
+mod pad_bridge_tests;
 mod pad_moves;
 #[cfg(test)]
 mod pad_moves_tests;
