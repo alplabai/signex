@@ -58,7 +58,13 @@ impl Signex {
             let Some(_) = confine else {
                 return Ok(session);
             };
-            return Ok(session.confined_to_own_folders());
+            // An open library's files stay in its own folder; one whose
+            // file no longer resolves is not read at all (fail closed).
+            let mut confined = DrcLibraries::confined();
+            for root in session.roots.into_iter().filter_map(confined_open) {
+                confined.push(root.0, root.1);
+            }
+            return Ok(confined);
         };
         let Some(confine) = confine else {
             return Ok(DrcLibraries::open(roots));
@@ -146,17 +152,6 @@ impl DrcLibraries {
             roots: Vec::new(),
             folders: Some(HashMap::new()),
         }
-    }
-
-    /// These libraries for a confined run: an open library's files stay in
-    /// its own folder; one whose file no longer resolves is not read at all
-    /// (fail closed).
-    pub(crate) fn confined_to_own_folders(self) -> Self {
-        let mut confined = Self::confined();
-        for (root, folder) in self.roots.into_iter().filter_map(confined_open) {
-            confined.push(root, folder);
-        }
-        confined
     }
 
     fn push(&mut self, root: LibraryRoot, folder: PathBuf) {

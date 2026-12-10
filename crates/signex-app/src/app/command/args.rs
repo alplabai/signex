@@ -74,6 +74,24 @@ impl CommandArgs {
             operands: Operands::default(),
         }
     }
+
+    /// An internal run that names `document` as its one operand, so the
+    /// library scope of that document's project applies (#3571). Never
+    /// built by a GUI surface.
+    pub(crate) fn naming_document(document: crate::app::document_ids::DocumentTarget) -> Self {
+        let mut operands = Operands::default();
+        operands
+            .texts
+            .insert("document".to_string(), document.to_string());
+        operands.values.insert(
+            "document".to_string(),
+            super::operands::OperandValue::Document(document),
+        );
+        Self {
+            context: InvocationContext::default(),
+            operands,
+        }
+    }
 }
 
 #[cfg(test)]

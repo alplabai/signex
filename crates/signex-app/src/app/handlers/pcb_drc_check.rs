@@ -21,6 +21,8 @@ use signex_types::project::ProjectRules;
 use super::pcb_drc::{Layers, drc_layers, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
+use crate::app::command::CommandArgs;
+use crate::app::document_ids::DocumentTarget;
 use crate::app::state::LoadedProject;
 
 /// The id a report names its check by.
@@ -49,14 +51,22 @@ impl Signex {
     /// one) reads each library's files only inside its own folder, as
     /// `check_drc` does (`drc_library_roots`).
     pub(crate) fn drc_check_libraries(&self, project: Option<&LoadedProject>) -> DrcLibraries {
-        let libraries = match self.project_library_ids(project) {
+        if self.headless_answers().is_some() || self.agent.serving {
+            // `drc_library_roots` does the confining, scoped to the
+            // project's libraries by naming its file as the document.
+            let args = project.map_or_else(CommandArgs::none, |p| {
+                let file = p.path.to_string_lossy().into_owned();
+                CommandArgs::naming_document(DocumentTarget::Path(file))
+            });
+            // Of the folder only whether a run is confined matters here.
+            let folder = project.map_or(Path::new("."), |p| p.dir());
+            return self
+                .drc_library_roots(&args, Some(folder), Path::new(""))
+                .unwrap_or_default();
+        }
+        match self.project_library_ids(project) {
             Some(ids) => self.session_library_roots_of(&ids),
             None => self.session_library_roots(),
-        };
-        if self.headless_answers().is_some() || self.agent.serving {
-            libraries.confined_to_own_folders()
-        } else {
-            libraries
         }
     }
 
