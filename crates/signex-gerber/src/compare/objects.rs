@@ -60,6 +60,9 @@ pub(super) struct PinIndex {
 impl PinIndex {
     fn of(pins: Vec<Pin>, tolerance: i64) -> Self {
         let tolerance = tolerance.max(0);
+        // A rotated rectangle grown by the tolerance keeps its square corners,
+        // which reach `tolerance * sqrt(2)` past the box: two tolerances cover it.
+        let margin = tolerance.saturating_mul(2);
         let mut cells: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
         let mut wide = Vec::new();
         for (i, pin) in pins.iter().enumerate() {
@@ -75,12 +78,12 @@ impl PinIndex {
             };
             let cell = |v: i64| v.div_euclid(PIN_CELL_NM);
             let (x0, x1) = (
-                cell(reach.min.x.saturating_sub(tolerance)),
-                cell(reach.max.x.saturating_add(tolerance)),
+                cell(reach.min.x.saturating_sub(margin)),
+                cell(reach.max.x.saturating_add(margin)),
             );
             let (y0, y1) = (
-                cell(reach.min.y.saturating_sub(tolerance)),
-                cell(reach.max.y.saturating_add(tolerance)),
+                cell(reach.min.y.saturating_sub(margin)),
+                cell(reach.max.y.saturating_add(margin)),
             );
             let count = (x1 - x0 + 1).saturating_mul(y1 - y0 + 1);
             if count > MAX_PIN_CELLS {
@@ -627,6 +630,26 @@ mod tests {
         }
         let named = index.pin_at(&top, p(4_900_000, 0)).map(|(d, _)| d);
         assert_eq!(named.as_deref(), Some("J1"), "far from the pad's centre");
+
+        // A rectangle turned 45 degrees: its grown corner reaches past the box
+        // by more than the tolerance, across a cell edge.
+        let tolerance = 100_000;
+        let turned = || {
+            let mut d1 = pad("D1", 1, p(0, 0));
+            d1.shapes = vec![Shape::Rect {
+                center: p(0, 0),
+                half_w: 1_053_589,
+                half_h: 1_053_589,
+                rotation_deg: 45.0,
+            }];
+            d1
+        };
+        let linear = vec![turned()];
+        let index = PinIndex::of(vec![turned()], tolerance);
+        let at = p(0, 1_610_000);
+        let expected = pin_at(&linear, &top, at, tolerance);
+        assert!(expected.is_some(), "the linear scan names the pad");
+        assert_eq!(index.pin_at(&top, at), expected);
     }
 
     /// #3519: a Top track ending over a bottom-side pad names no pin; the
