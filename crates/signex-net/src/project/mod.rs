@@ -46,9 +46,9 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use crate::build::{
-    POWER_PORT_PRIORITY, SegmentIndex, anchor_point, collect_membership, collect_net_labels,
-    collect_terminals_at, dedup_net_names, label_priority, merged_sheet_parent, name_outranks,
-    power_name_carriers, pt_key,
+    MergedSheet, POWER_PORT_PRIORITY, SegmentIndex, anchor_point, collect_membership,
+    collect_net_labels, collect_terminals_at, dedup_net_names, label_priority, merged_sheet,
+    name_outranks, port_carriers, pt_key,
 };
 use crate::uf::{Key, find as uf_find, union as uf_union};
 
@@ -392,10 +392,13 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
     detect_shared_references(&occs, naming, &mut issues);
 
     // ---- Level 1: per-occurrence analysis (all unions before any sampling) --
+    // The unions do not depend on the placement: one per sheet, cloned.
+    let mut bases: HashMap<&SheetKey, MergedSheet<'_>> = HashMap::new();
     let analyses: Vec<Analysis> = occs
         .iter()
         .map(|o| {
-            let mut a = analyze(o.sheet, &o.path, want_members);
+            let base = bases.entry(&o.key).or_insert_with(|| sheet_base(o.sheet));
+            let mut a = analyze(o.sheet, &o.path, base, want_members);
             channels::rename_terminals(&mut a, o, naming);
             a
         })
@@ -723,20 +726,31 @@ fn assemble_net(
     }
 }
 
-/// Level-1 analysis for one sheet: the per-sheet derivation plus sheet-pin
-/// anchoring, sampled into the tables the stitcher reads.
-fn analyze<'a>(sheet: &'a SchematicSheet, path: &InstancePath, want_members: bool) -> Analysis<'a> {
-    let mut parent = merged_sheet_parent(sheet);
-
+/// The placement-independent part of a sheet's level-1 analysis: the
+/// per-sheet derivation plus sheet-pin anchoring, every union done.
+fn sheet_base(sheet: &SchematicSheet) -> MergedSheet<'_> {
+    let mut base = merged_sheet(sheet);
     // Anchor every child-sheet pin to the wire it sits on (endpoint or
     // interior), like a label — before sampling any root.
     let wire_pairs: Vec<(Point, Point)> = sheet.wires.iter().map(|w| (w.start, w.end)).collect();
     let wire_index = SegmentIndex::new(&wire_pairs);
     for cs in &sheet.child_sheets {
         for sp in &cs.pins {
-            anchor_point(&mut parent, pt_key(&sp.position), &wire_index);
+            anchor_point(&mut base.parent, pt_key(&sp.position), &wire_index);
         }
     }
+    base
+}
+
+/// Level-1 analysis for one placement of a sheet: its [`sheet_base`]
+/// sampled into the tables the stitcher reads.
+fn analyze<'a>(
+    sheet: &'a SchematicSheet,
+    path: &InstancePath,
+    base: &MergedSheet<'_>,
+    want_members: bool,
+) -> Analysis<'a> {
+    let mut parent = base.parent.clone();
 
     let mut terminals: HashMap<Key, Vec<Terminal>> = HashMap::new();
     let mut terminal_at: HashMap<Key, Vec<Point>> = HashMap::new();
@@ -748,7 +762,7 @@ fn analyze<'a>(sheet: &'a SchematicSheet, path: &InstancePath, want_members: boo
     let membership = collect_membership(sheet, &mut parent);
 
     let mut power_by_root: HashMap<Key, Vec<(String, Point, Uuid)>> = HashMap::new();
-    for (root, value, tip, id) in power_name_carriers(sheet, &mut parent) {
+    for (root, value, tip, id) in port_carriers(&base.ports, &mut parent) {
         power_by_root
             .entry(root)
             .or_default()
