@@ -1221,6 +1221,9 @@ panels-messages-net-parameter-invalid = net { $net } had parameter { $name } = {
 # A parameter kept under a net's number ($net, N$ and digits), which changes
 # as the wiring does; $name is the parameter.
 panels-messages-net-parameter-unnamed = parameter { $name } is kept under net { $net }, which has no name of its own and renumbers as the wiring changes; move it to a net a label or power port names
+# A discarded step had made the drawing whose field was being typed, so the
+# typed value was dropped with it.
+panels-messages-typed-drawing-edit-dropped = the drawing you were editing was removed by the discarded step, so the value you typed was dropped
 # The end of a list cut after its first few entries.
 panels-messages-list-more = { $names } and { $count } more
 

@@ -80,3 +80,21 @@ fn just_above_the_item_below_it_changes_nothing() {
     assert!(!done.changed);
     assert!(!engine.can_undo());
 }
+
+#[test]
+fn bringing_every_item_already_at_the_front_to_front_changes_nothing() {
+    let mut engine = engine();
+    let items = [2, 3]
+        .map(|n| SelectedItem::new(Uuid::from_u128(n), SelectedKind::Wire))
+        .to_vec();
+    let done = engine
+        .execute(Command::ReorderObjects {
+            items,
+            direction: ReorderDirection::ToFront,
+        })
+        .unwrap();
+    assert!(!done.changed);
+    assert!(!engine.can_undo());
+    assert!(engine.is_at_save_point());
+    assert_eq!(order(&engine), [1, 2, 3]);
+}

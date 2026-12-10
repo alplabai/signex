@@ -676,6 +676,7 @@ fn a_failed_batch_leaves_no_notices_of_its_rolled_back_edits() {
     let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
     add_pin(&mut sheet, "J3", (20.0, 10.0));
     add_wire(&mut sheet, (20.0, 10.0), (50.0, 10.0));
+    let mut control = Engine::new(sheet.clone()).unwrap();
     let mut engine = Engine::new(sheet).unwrap();
 
     let place = Command::PlaceNoConnect {
@@ -691,6 +692,12 @@ fn a_failed_batch_leaves_no_notices_of_its_rolled_back_edits() {
         keep_wires: true,
         wiring: signex_types::corner::DragWiringMode::Auto,
     };
+    // Control: the same move in a batch that succeeds does raise a warning
+    // and a notice, so the empty lists below come from the rollback.
+    control.execute_batch([moved.clone()]).unwrap();
+    assert!(!control.take_warnings().is_empty());
+    assert!(!control.take_notices().is_empty());
+
     // The second placement reuses the id, so the batch fails after the move.
     engine
         .execute_batch([moved, place.clone(), place])

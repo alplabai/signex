@@ -23,7 +23,55 @@ pub(crate) struct LiveEdit {
 /// A typed drawing laid aside for an undo, with when it was opened.
 pub(crate) struct SetAsideEdit {
     drawing: SchDrawing,
+    /// The drawing as it was when the typing began.
+    base: Option<SchDrawing>,
     opened: crate::provenance::StepMark,
+}
+
+/// `current` with the fields `typed` changed from `base` set on it, so a
+/// change the drawing took since `base` is not overwritten. `None` when the
+/// result cannot be read back.
+fn carry_typed_fields(
+    base: &SchDrawing,
+    typed: &SchDrawing,
+    current: &SchDrawing,
+) -> Option<SchDrawing> {
+    let (base, typed) = (
+        serde_json::to_value(base).ok()?,
+        serde_json::to_value(typed).ok()?,
+    );
+    let mut merged = serde_json::to_value(current).ok()?;
+    carry_changed(&base, &typed, &mut merged);
+    serde_json::from_value(merged).ok()
+}
+
+fn carry_changed(
+    base: &serde_json::Value,
+    typed: &serde_json::Value,
+    onto: &mut serde_json::Value,
+) {
+    use serde_json::Value;
+    if base == typed {
+        return;
+    }
+    let (Value::Object(base), Value::Object(typed), Value::Object(onto_fields)) =
+        (base, typed, &mut *onto)
+    else {
+        *onto = typed.clone();
+        return;
+    };
+    for (key, typed_value) in typed {
+        match (base.get(key), onto_fields.contains_key(key)) {
+            (Some(base_value), true) => {
+                if let Some(onto_value) = onto_fields.get_mut(key) {
+                    carry_changed(base_value, typed_value, onto_value);
+                }
+            }
+            _ => {
+                onto_fields.insert(key.clone(), typed_value.clone());
+            }
+        }
+    }
 }
 
 impl Engine {
@@ -111,8 +159,18 @@ impl Engine {
         let (id, opened) = (live.drawing, live.opened);
         let typed = self.document.drawings.iter().find(|d| d.uuid() == id);
         let typed = typed.cloned();
+        let base = live
+            .before
+            .drawings
+            .iter()
+            .find(|d| d.uuid() == id)
+            .cloned();
         self.cancel_live_edit();
-        typed.map(|drawing| SetAsideEdit { drawing, opened })
+        typed.map(|drawing| SetAsideEdit {
+            drawing,
+            base,
+            opened,
+        })
     }
 
     /// Land a drawing set aside by [`Engine::set_aside_live_edit`] as its own
@@ -122,15 +180,31 @@ impl Engine {
         typed: Option<SetAsideEdit>,
         undone: Option<PatchPair>,
     ) -> Result<Option<PatchPair>, EngineError> {
-        let Some(SetAsideEdit { drawing, opened }) = typed else {
+        let Some(SetAsideEdit {
+            drawing,
+            base,
+            opened,
+        }) = typed
+        else {
             return Ok(undone);
         };
-        if !self
+        let Some(current) = self
             .document
             .drawings
             .iter()
-            .any(|d| d.uuid() == drawing.uuid())
-        {
+            .find(|d| d.uuid() == drawing.uuid())
+        else {
+            // The undone step made the drawing; its typed value has nowhere to go.
+            self.notices.push(EngineNotice::TypedDrawingEditDropped);
+            return Ok(undone);
+        };
+        // Only what was typed goes back: the undone step may have changed
+        // other fields of this drawing, and those stay undone.
+        let drawing = match &base {
+            Some(base) => carry_typed_fields(base, &drawing, current).unwrap_or(drawing),
+            None => drawing,
+        };
+        if &drawing == current {
             return Ok(undone);
         }
         let landed = if self.history_suppressed || self.transaction.is_some() {
@@ -445,5 +519,61 @@ mod tests {
         engine.preview_drawing(rect(id, 30.0)).unwrap();
         engine.commit_live_edit();
         assert_eq!(engine.stamp_steps_after(mark, &by("set_drawing")), 1);
+    }
+
+    fn width_of(engine: &Engine) -> f64 {
+        match &engine.document().drawings[0] {
+            SchDrawing::Rect { width, .. } => *width,
+            other => panic!("not a rectangle: {other:?}"),
+        }
+    }
+
+    /// The discarded group changed the line width of the drawing the person
+    /// then typed a size into: the width goes back, the typed size stays.
+    #[test]
+    fn a_discard_keeps_only_the_typed_field_of_a_drawing_the_group_changed() {
+        let (mut engine, id) = engine();
+        let group = crate::UndoGroupId::new(9);
+        let mut wider = rect(id, 20.0);
+        if let SchDrawing::Rect { width, .. } = &mut wider {
+            *width = 1.5;
+        }
+        engine
+            .execute_batch_grouped([Command::UpdateSchDrawing { drawing: wider }], Some(group))
+            .unwrap();
+        let mut typed = rect(id, 30.0);
+        if let SchDrawing::Rect { width, .. } = &mut typed {
+            *width = 1.5;
+        }
+        engine.preview_drawing(typed).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert_eq!(width_of(&engine), 0.2, "the group's width change is gone");
+        assert_eq!(right(&engine), 30.0, "the typed size stays");
+    }
+
+    /// The discarded group made the drawing being typed into: it is gone with
+    /// the group, and the dropped value is reported.
+    #[test]
+    fn a_discard_of_the_group_that_made_the_drawing_reports_the_dropped_typing() {
+        let id = uuid::Uuid::now_v7();
+        let mut engine = Engine::new(test_sheet()).unwrap();
+        let group = crate::UndoGroupId::new(11);
+        engine
+            .execute_batch_grouped(
+                [Command::PlaceSchDrawing {
+                    drawing: rect(id, 20.0),
+                }],
+                Some(group),
+            )
+            .unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert!(engine.document().drawings.is_empty());
+        assert_eq!(
+            engine.take_notices(),
+            vec![EngineNotice::TypedDrawingEditDropped]
+        );
     }
 }

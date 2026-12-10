@@ -138,10 +138,12 @@ impl Engine {
                 }
 
                 let doc = &mut self.document;
-                let mut changed = false;
+                // Items moved one by one can end where they began (every one
+                // already at the front), so compare the orders, not the moves.
+                let orders_before = z_orders(doc);
                 for item in &items {
                     let id = item.uuid;
-                    changed |= match item.kind {
+                    match item.kind {
                         SelectedKind::Symbol => {
                             reorder_in(&mut doc.symbols, id, |s| s.uuid, direction)
                         }
@@ -154,9 +156,10 @@ impl Engine {
                         }
                         // Drawings are arranged below, once for the whole selection.
                         // Junctions, no-connects and bus entries have no z-order.
-                        _ => false,
-                    };
+                        _ => {}
+                    }
                 }
+                let mut changed = z_orders(doc) != orders_before;
                 let drawing_arrange = match direction {
                     ReorderDirection::ToFront => Some(DrawingArrange::ToFront),
                     ReorderDirection::ToBack => Some(DrawingArrange::ToBack),
@@ -514,18 +517,27 @@ impl Engine {
     }
 }
 
-/// Move the item `id` of `items` to where `direction` puts it. `true` only
-/// when it ends in another slot. A missing reference item leaves it where it
-/// was.
+/// The uuid order of each collection a reorder can touch.
+fn z_orders(doc: &SchematicSheet) -> [Vec<uuid::Uuid>; 4] {
+    [
+        doc.symbols.iter().map(|s| s.uuid).collect(),
+        doc.wires.iter().map(|w| w.uuid).collect(),
+        doc.labels.iter().map(|l| l.uuid).collect(),
+        doc.text_notes.iter().map(|t| t.uuid).collect(),
+    ]
+}
+
+/// Move the item `id` of `items` to where `direction` puts it. A missing
+/// reference item leaves it where it was.
 fn reorder_in<T>(
     items: &mut Vec<T>,
     id: uuid::Uuid,
     uuid_of: impl Fn(&T) -> uuid::Uuid,
     direction: crate::command::ReorderDirection,
-) -> bool {
+) {
     use crate::command::ReorderDirection;
     let Some(idx) = items.iter().position(|x| uuid_of(x) == id) else {
-        return false;
+        return;
     };
     let item = items.remove(idx);
     let slot = match direction {
@@ -539,5 +551,4 @@ fn reorder_in<T>(
     };
     let slot = slot.map_or(idx, |slot| slot.min(items.len()));
     items.insert(slot, item);
-    slot != idx
 }
