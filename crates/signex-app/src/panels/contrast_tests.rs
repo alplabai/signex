@@ -51,7 +51,7 @@ fn selected_segment_text_is_readable_on_every_light_theme() {
 /// label rules below exist for. No shipped theme has it any more, but the
 /// rules stay, so they are pinned on these inputs.
 fn collision_tokens() -> ThemeTokens {
-    let c = |hex: &str| signex_types::theme::Color::from_hex(hex);
+    let c = |hex: &str| signex_types::theme::Color::parse_hex(hex).expect("a hex colour");
     ThemeTokens {
         bg: c("#FDF6E3"),
         paper: c("#EEE8D5"),

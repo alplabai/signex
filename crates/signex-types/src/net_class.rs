@@ -239,7 +239,7 @@ pub fn glob_matches(pattern: &str, text: &str) -> bool {
 }
 
 /// Parse `#RRGGBB` / `#RRGGBBAA` (leading `#` optional). `None` on anything
-/// malformed — unlike `Color::from_hex`, never panics on short input.
+/// malformed; never panics on short input.
 pub fn parse_hex_color(text: &str) -> Option<Color> {
     let hex = text.trim().trim_start_matches('#');
     if !(hex.len() == 6 || hex.len() == 8) || !hex.is_ascii() {

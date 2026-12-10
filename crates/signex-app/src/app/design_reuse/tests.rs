@@ -10,7 +10,7 @@ use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind,
 use uuid::Uuid;
 
 use super::{ListAnswer, listing_answer};
-use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, translator};
 use crate::app::handlers::document_files::new_project::{
     NewProjectLayout, NewProjectPlan, RuleSeed, write_new_project_files_with,
 };
@@ -273,6 +273,40 @@ fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
     assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 }
 
+/// #3780: with `snippets/ldo.SNXSCH` open in a tab with edits not saved,
+/// `place_snippet name=ldo` places the tab's content, not the file on disk:
+/// the read plan and the placement look the open sheet up by the file the
+/// listing found, not by the entry path `ldo.snxsch`.
+#[test]
+fn a_snippet_open_in_a_tab_is_placed_from_the_tab_not_the_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let on_disk = std::fs::read(&real).expect("on disk");
+    let mut edited = sheet();
+    edited.wires.push(Wire {
+        uuid: Uuid::from_u128(0x53),
+        start: Point::new(38.1, 25.4),
+        end: Point::new(38.1, 38.1),
+        ..Default::default()
+    });
+    add_sheet_with(&mut app, &real, edited);
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(
+        placed["placed"], 3,
+        "the tab's three objects, not the file's two"
+    );
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(std::fs::read(&real).expect("kept"), on_disk);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
 /// #3756: a snippet file made outside the app after the last listing is
 /// still found by name: the command lists the folders again first, so the
 /// listing it looks the name up in is never stale.
@@ -364,6 +398,55 @@ fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
     assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
     assert_eq!(std::fs::read(&real).expect("kept"), first);
     assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+}
+
+/// #3778: the person's save over `ldo.SNXSCH` (Save as Snippet's operands
+/// with `overwrite`) lists the folders first, so it answers nothing before
+/// the name is looked up; run again on the listing it answers with the file
+/// it writes, and Messages names that file, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_save_from_the_view_names_the_file_it_wrote() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let operands = vec![
+        ("name", OperandValue::Text("ldo".to_string())),
+        ("ids", OperandValue::Targets(vec![WIRE])),
+        ("overwrite", OperandValue::Bool(true)),
+    ];
+
+    let main = dir.path().join("main.snxsch");
+    let (outcome, task) = translator::run(&mut app, "save_snippet", &main, operands);
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "{outcome:?}"
+    );
+    settle(&mut app, task);
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+
+    let listing = ReuseListing {
+        entries: vec![ReuseEntry {
+            name: "ldo".to_string(),
+            kind: ReuseKind::Snippet,
+            scope: ReuseScope::Project,
+            file: real.clone(),
+        }],
+        ..ReuseListing::default()
+    };
+    let previous = app
+        .document_state
+        .swap_reuse_listing(Some(std::sync::Arc::new(listing)));
+    let id = AppCommandId::new("save_snippet").expect("a catalog id");
+    let ids = format!("ids={WIRE}");
+    let args = CommandArgs::parse_operands(&id, &["name=ldo", ids.as_str(), "overwrite=true"])
+        .expect("operands");
+    let (outcome, task) = translator::rerun(&mut app, &id, &args);
+    app.document_state.swap_reuse_listing(previous);
+    assert_eq!(answered(outcome)["file"], json!(real));
+    settle(&mut app, task);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 }
 
 const OTHER_PART: Uuid = Uuid::from_u128(0x61);

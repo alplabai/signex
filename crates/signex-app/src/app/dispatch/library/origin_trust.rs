@@ -15,9 +15,10 @@ use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 impl Signex {
     /// A mount of `path` stopped at the unconfirmed server `origin`. Raise the
     /// card the first time this origin is met; while it is open (or when
-    /// another card holds the slot) the library is reported in Messages.
+    /// another card, or one waiting for its re-check, holds the slot) the
+    /// library is reported in Messages.
     pub(super) fn ask_origin_trust(&mut self, origin: String, path: PathBuf, intent: MountIntent) {
-        let slot_free = self.document_view.error_notice.is_none();
+        let slot_free = self.document_view.card_slot_free();
         if slot_free && self.library.database.should_ask_to_confirm(&origin) {
             self.document_view.error_notice =
                 Some(ErrorNotice::trust_library_server(&origin, &path, intent));
