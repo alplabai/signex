@@ -47,20 +47,17 @@ impl Signex {
     }
 
     /// A snippet write landed: say it in Messages and answer the command
-    /// that waits for it, naming the file written (#3756).
+    /// that waits for it.
     pub(crate) fn snippet_written(
         &mut self,
-        mut saved: SavedSnippet,
-        result: Result<std::path::PathBuf, String>,
+        saved: SavedSnippet,
+        result: Result<(), String>,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
         self.end_project_write(&saved.file);
-        if let Ok(written) = &result {
-            saved.file = written.clone();
-        }
         let file = saved.file.display().to_string();
         let outcome = match &result {
-            Ok(_) => {
+            Ok(()) => {
                 let line = t!(
                     self.ui_state.i18n,
                     ids::SNIPPET_SAVED,
@@ -130,6 +127,27 @@ impl Signex {
         ];
         let (outcome, task) = translator::run(self, "save_snippet", &sheet, operands);
         if let CommandOutcome::Disabled { reason } = outcome {
+            let why = reason.render(&self.ui_state.i18n);
+            self.refuse_snippet(&what, &why);
+        }
+        task
+    }
+
+    /// Save as Snippet run again on the reuse listing it waited for (#3756):
+    /// as the person, as `translator::run` runs it, so the name finds its
+    /// file in any extension case; a refusal is said in Messages.
+    pub(super) fn save_selection_on_listing(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Task<Message> {
+        let serving = std::mem::replace(&mut self.agent.serving, false);
+        let from_view = std::mem::replace(&mut self.agent.from_view, true);
+        let (outcome, task) = self.run_operands(command, args);
+        self.agent.serving = serving;
+        self.agent.from_view = from_view;
+        if let CommandOutcome::Disabled { reason } = outcome {
+            let what = t!(self.ui_state.i18n, command_ids::CMD_MENU_SAVE_SNIPPET).into_string();
             let why = reason.render(&self.ui_state.i18n);
             self.refuse_snippet(&what, &why);
         }
