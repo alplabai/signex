@@ -551,6 +551,21 @@ impl Signex {
         }
     }
 
+    /// Whether the card of `modal` fills a window of its own.
+    pub(in crate::app::view) fn dialog_fills_window(
+        &self,
+        modal: crate::app::state::ModalId,
+        owner: Option<&std::path::Path>,
+    ) -> bool {
+        use crate::app::state::ModalId;
+        // A per-browser dialog is detached per browser: another browser's
+        // window does not make this browser's in-window card a window card.
+        match modal {
+            ModalId::LibraryEditRow | ModalId::LibraryDeleteConfirm => owner.is_some(),
+            _ => owner.is_some() || self.modal_detached(modal),
+        }
+    }
+
     /// The card of a library dialog, shared by the in-window overlay (on a
     /// scrim) and the dialog's own window (centred, no scrim). `owner` names the
     /// browser for the two per-browser dialogs; `None` there means the first
@@ -564,7 +579,7 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let lib = &self.library;
         // In a dialog's own window the card fills the window.
-        let windowed = owner.is_some() || self.modal_detached(modal);
+        let windowed = self.dialog_fills_window(modal, owner);
         let card: Element<'_, Message> = match modal {
             ModalId::LibraryPicker => crate::library::picker::view(
                 lib.picker.as_ref()?,
