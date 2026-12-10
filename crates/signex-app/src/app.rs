@@ -347,6 +347,8 @@ impl Signex {
         // A close or quit that waited behind a card asks now, before the
         // hooks below follow up on what it closed (#3579).
         tasks.push(self.resume_held_drafts_wait());
+        // A queued File Changed on Disk card reads its file before it shows.
+        tasks.push(self.start_disk_card_recheck());
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
         // A row whose tab closed gives up its library-server edit lock (#3425).

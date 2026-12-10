@@ -902,6 +902,7 @@ impl Signex {
                 raster_queue: Default::default(),
                 error_notice: None,
                 queued_notices: Default::default(),
+                disk_card_recheck: None,
                 netlist_incomplete_prompt: None,
                 bom_preview: None,
                 gerber_viewer: Default::default(),
