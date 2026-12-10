@@ -384,3 +384,29 @@ fn a_reminted_pad_without_a_pad_row_has_no_note() {
     let loaded = reopen_with_id_repeated(&b, 31, 30);
     assert_eq!(loaded.unknown.load_repairs.len(), 1);
 }
+
+/// Messages names only the first 20 repairs, so each shared-row note comes
+/// right after its pad's re-mint, not after every re-mint.
+#[test]
+fn shared_row_notes_follow_their_remints_so_the_first_twenty_show_one() {
+    let mut b = board();
+    b.footprints = (0..22u128)
+        .map(|n| {
+            let shape = if n == 0 { "round" } else { "" };
+            let reference = format!("R{}", n + 1);
+            footprint(0x100 + n, &reference, vec![drilled(0x200 + n, "1", shape)])
+        })
+        .collect();
+    let mut text = SnxPcb::new(b).write_string().unwrap();
+    for n in 1..22u128 {
+        text = text.replace(&id(0x200 + n).to_string(), &id(0x200).to_string());
+    }
+    let repairs = SnxPcb::parse(&text).unwrap().board.unknown.load_repairs;
+    assert_eq!(repairs.len(), 42, "21 re-mints, each with its note");
+    assert!(
+        repairs[..20]
+            .iter()
+            .any(|r| matches!(r, SheetLoadRepair::PadRowShared { .. })),
+        "{repairs:?}"
+    );
+}

@@ -26,31 +26,28 @@ pub(super) fn repair_duplicate_uuids(
     board: &mut PcbBoard,
     pad_rows: &BTreeMap<String, PadExtras>,
 ) -> Vec<SheetLoadRepair> {
-    let mut made = repair_ids(board);
-    let shared = shared_pad_rows(board, pad_rows, &made);
-    made.extend(shared);
-    made
+    let made = repair_ids(board);
+    with_shared_pad_rows(board, pad_rows, made)
 }
 
 /// A pad re-minted off an id another pad also held took the one pad row
-/// saved under it, which may be the other pad's (#3779): a note for each.
-fn shared_pad_rows(
+/// saved under it, which may be the other pad's (#3779). Each such note
+/// follows its pad's re-mint, so a cut-short list still shows them.
+fn with_shared_pad_rows(
     board: &PcbBoard,
     pad_rows: &BTreeMap<String, PadExtras>,
-    made: &[SheetLoadRepair],
+    made: Vec<SheetLoadRepair>,
 ) -> Vec<SheetLoadRepair> {
-    let reminted = || {
-        made.iter().filter_map(|repair| match repair {
-            SheetLoadRepair::UuidReminted {
-                object, old, owner, ..
-            } if object.kind == kind::PAD => Some((object, *old, owner)),
-            _ => None,
-        })
+    let pad_remint = |repair: &SheetLoadRepair| match repair {
+        SheetLoadRepair::UuidReminted {
+            object, old, owner, ..
+        } if object.kind == kind::PAD => Some((object.clone(), *old, owner.clone())),
+        _ => None,
     };
     // How many pads held each re-minted id in the file: the re-minted ones
     // and the one that kept it.
     let mut holders: HashMap<Uuid, usize> = HashMap::new();
-    for (_, old, _) in reminted() {
+    for (_, old, _) in made.iter().filter_map(pad_remint) {
         *holders.entry(old).or_default() += 1;
     }
     for pad in board.footprints.iter().flat_map(|fp| &fp.pads) {
@@ -58,14 +55,19 @@ fn shared_pad_rows(
             *count += 1;
         }
     }
-    reminted()
-        .filter(|(_, old, _)| holders[old] > 1 && pad_rows.contains_key(&old.to_string()))
-        .map(|(object, old, owner)| SheetLoadRepair::PadRowShared {
-            object: object.clone(),
-            uuid: old,
-            owner: owner.clone(),
-        })
-        .collect()
+    let mut out = Vec::with_capacity(made.len());
+    for repair in made {
+        let note = pad_remint(&repair)
+            .filter(|(_, old, _)| holders[old] > 1 && pad_rows.contains_key(&old.to_string()))
+            .map(|(object, uuid, owner)| SheetLoadRepair::PadRowShared {
+                object,
+                uuid,
+                owner,
+            });
+        out.push(repair);
+        out.extend(note);
+    }
+    out
 }
 
 fn repair_ids(board: &mut PcbBoard) -> Vec<SheetLoadRepair> {
