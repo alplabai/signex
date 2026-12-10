@@ -71,13 +71,24 @@ fn the_fills_passed_in_are_the_ones_used() {
     assert_eq!(ratsnest_with_fills(&board, &ZoneFills::default()), apart());
 }
 
+/// A track joins the two pads. With the board's own index the copper is one
+/// island; with the index of the board stripped of its copper no touch is
+/// found, so the pads stay apart: the index passed in is the one queried.
 #[test]
 fn the_copper_and_index_passed_in_are_the_ones_used() {
-    let board = two_pads_with(Vec::new(), Vec::new(), Vec::new());
-    let (fills, index) = (ZoneFills::default(), BoardIndex::build(&board));
+    let joined = track(9, (0.0, 0.0), (20.0, 0.0), 1, "TopCopper");
+    let board = two_pads_with(vec![joined], Vec::new(), Vec::new());
+    let fills = ZoneFills::default();
     let copper = collect_copper(&board);
+    let index = BoardIndex::build(&board);
+    assert!(ratsnest_with_copper(&board, &fills, &copper, &index).is_empty());
+
+    let mut bare = board.clone();
+    bare.footprints.clear();
+    bare.segments.clear();
+    let other_index = BoardIndex::build(&bare);
     assert_eq!(
-        ratsnest_with_copper(&board, &fills, &copper, &index),
+        ratsnest_with_copper(&board, &fills, &copper, &other_index),
         apart()
     );
     assert!(ratsnest_with_copper(&board, &fills, &[], &index).is_empty());
