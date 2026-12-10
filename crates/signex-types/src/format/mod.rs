@@ -809,6 +809,7 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pcb_footprints::check_unique_pad_uuids(&self.board.footprints)?;
         pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
@@ -1054,7 +1055,8 @@ impl SnxPcb {
                 .newer_minor_source
                 .get_or_insert_with(|| format.clone());
         }
-        board.unknown.load_repairs = pcb_uuid_repair::repair_duplicate_uuids(&mut board);
+        board.unknown.load_repairs =
+            pcb_uuid_repair::repair_duplicate_uuids(&mut board, &extras.pads);
 
         Ok(SnxPcb { format, board })
     }

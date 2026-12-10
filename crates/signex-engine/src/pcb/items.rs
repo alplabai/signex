@@ -462,6 +462,13 @@ pub(super) fn restore(
     let ids: Vec<BoardItemId> = removed.iter().map(|r| r.item.id()).collect();
     removed.sort_by_key(|r| (r.item.id().split().0, r.index));
     check_restorable(board, &removed, &ids)?;
+    // A restored footprint's pads take ids as an added one's do (#3779).
+    let pads = removed.iter().flat_map(|r| match &r.item {
+        BoardItem::Footprint(fp) => fp.pads.as_slice(),
+        _ => &[],
+    });
+    let restored: Vec<Uuid> = ids.iter().map(|id| id.split().1).collect();
+    check_pad_uuids(board, pads, None, &restored)?;
     // Front to back: each item lands at its index once the earlier ones of
     // its list are back, which is the list it was removed from.
     for r in removed {
