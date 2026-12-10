@@ -250,7 +250,7 @@ impl Signex {
             }
             let message = save_skipped_message(&path);
             crate::diagnostics::log_warning(&message);
-            if self.document_view.error_notice.is_none() {
+            if self.document_view.card_slot_free() {
                 self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(
                     crate::app::state::untranslated(message),
                 ));

@@ -284,6 +284,44 @@ fn a_failed_save_puts_the_error_chain_in_the_system_block() {
     );
 }
 
+/// A File Changed on Disk card waiting for its re-check holds the card slot
+/// with nothing up. A save that fails then queues its Save Failed card; it
+/// is not left in the log alone (#110, #3749).
+#[test]
+fn a_failed_save_during_a_disk_card_recheck_queues_its_card() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _task) = Signex::new();
+    let disk_card = |name: &str| {
+        let mut card = ErrorNotice::new(
+            signex_i18n::ids::NOTICE_DISK_CHANGED_TITLE,
+            signex_i18n::ids::NOTICE_DISK_CHANGED_TITLE,
+        );
+        card.action = Some(crate::app::state::NoticeAction::DiskChanged {
+            path: PathBuf::from(name),
+            drift: DiskDrift::Changed,
+        });
+        card
+    };
+    app.document_view
+        .raise_or_queue_notice(disk_card("/w/up.snxsch"));
+    app.document_view
+        .raise_or_queue_notice(disk_card("/w/queued.snxsch"));
+    app.document_view.close_error_notice();
+    assert!(
+        app.document_view.disk_card_recheck.is_some(),
+        "re-check due"
+    );
+    let error = anyhow::anyhow!("Access is denied. (os error 5)").context("writing /w/a.snxsch");
+    app.report_save_failure("Failed to save active document", &error);
+    let queued = &app.document_view.queued_notices;
+    assert!(
+        queued
+            .iter()
+            .any(|n| n.title.render_en_us() == "Save Failed"),
+        "the Save Failed card waits its turn"
+    );
+}
+
 /// Mockup row 11: the system block puts each cause of the chain on its own
 /// line, outermost first; the copied text keeps the lines and the one line
 /// that leaves the screen joins them with a colon.

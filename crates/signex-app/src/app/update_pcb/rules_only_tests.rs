@@ -159,7 +159,7 @@ struct LateRefusal {
 
 impl Extension for LateRefusal {
     fn name(&self) -> &str {
-        "late-refusal"
+        "late_refusal"
     }
 
     fn document_lease(&self, request: &EditRequest<'_>) -> Result<(), LeaseRefused> {

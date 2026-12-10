@@ -21,7 +21,7 @@ use crate::app::command::CommandOutcome;
 use crate::app::output_job::file::{RecordWrite, read_output_job_hashed};
 use crate::app::output_job::tab::OutputJobUi;
 use crate::app::{Message, Signex, TabInfo, TabKind};
-use crate::persist::{ContentHash, SaveOutcome};
+use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
 /// One job's write in flight, and whether the draft changed since.
 #[derive(Debug, Default)]
@@ -80,6 +80,12 @@ pub enum JobDocMsg {
         path: PathBuf,
         draft: Box<OutputJob>,
         result: Result<(OutputJob, ContentHash), String>,
+    },
+    /// A queued File Changed on Disk card's file was compared again with
+    /// its last read or save: how it differs now, or why it was not read.
+    DiskCardRechecked {
+        path: PathBuf,
+        result: Result<Option<DiskDrift>, String>,
     },
     /// A draft write finished: what was written and its fingerprint, and
     /// what the write did, or why it failed.
@@ -292,6 +298,10 @@ impl Signex {
                 draft,
                 result,
             } => self.output_job_reloaded(path, *draft, result),
+            JobDocMsg::DiskCardRechecked { path, result } => {
+                self.output_job_disk_card_rechecked(path, result);
+                Task::none()
+            }
             JobDocMsg::Written {
                 path,
                 saved,
@@ -504,6 +514,9 @@ impl Signex {
             }
         } else {
             log::info!("Export Job saved: {}", path.display());
+            // An earlier refusal's card would offer Overwrite over what
+            // this save now knows the file holds.
+            self.document_view.drop_disk_cards(&path);
             self.document_state
                 .document_saves
                 .set_baseline(path.clone(), hash);
@@ -625,6 +638,9 @@ impl Signex {
     ) -> Task<Message> {
         let path = self.document_state.tabs.remove(idx).path;
         self.output_jobs_mut().tabs.remove(&path);
+        // A card still waiting its turn goes with the tab; one that is up
+        // stays, and the next save asks again either way.
+        self.document_view.drop_queued_disk_cards(&path);
         let dirty = self.document_state.is_document_dirty(&path);
         if !(park_dirty && dirty) {
             self.document_state.output_jobs.remove(&path);

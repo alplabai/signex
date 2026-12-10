@@ -2,11 +2,13 @@
 //! per-window views. Moved out of `DocumentState`, the proto-core, in ADR-0006
 //! slice 4a (#2326).
 
+use std::path::Path;
+
 use crate::dock::DockArea;
 
 use super::{
-    BomPreviewState, ErrorNotice, LiveDrawingEdit, NetlistIncompletePrompt, PageSetupMemory,
-    PreviewState, ProjectId, RasterQueue, TabPlacements, navigator_job, net_nav,
+    BomPreviewState, ErrorNotice, LiveDrawingEdit, NetlistIncompletePrompt, NoticeAction,
+    PageSetupMemory, PreviewState, ProjectId, RasterQueue, TabPlacements, navigator_job, net_nav,
     window_hierarchies,
 };
 
@@ -83,6 +85,10 @@ pub struct DocumentViewState {
     /// Cards raised through [`Self::raise_or_queue_notice`] while another
     /// was up, shown in turn as each card closes (#3749).
     pub queued_notices: std::collections::VecDeque<ErrorNotice>,
+    /// A queued File Changed on Disk card whose turn came: it shows only
+    /// once its file was compared again, so its Overwrite never acts on a
+    /// refusal that no longer holds (#3749).
+    pub(crate) disk_card_recheck: Option<DiskCardRecheck>,
     /// #431 — pending "Export anyway (incomplete)?" prompt. `Some` while the
     /// netlist-incomplete modal is up, waiting on the user's choice. Set by
     /// `handle_export_netlist_finished` when the derived netlist has a hole;
@@ -118,19 +124,114 @@ pub struct DocumentViewState {
     pub block_diagram_checks: u64,
 }
 
+/// A queued File Changed on Disk card taken off the queue, waiting for its
+/// file to be compared again (#3749).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DiskCardRecheck {
+    /// The card as it was queued, shown as it is when the file cannot be read.
+    pub(crate) notice: ErrorNotice,
+    /// Whether the read that compares the file has started.
+    pub(crate) reading: bool,
+}
+
+impl DiskCardRecheck {
+    pub(crate) fn path(&self) -> Option<&Path> {
+        disk_card_path(&self.notice)
+    }
+}
+
+/// The file a File Changed on Disk card is about.
+fn disk_card_path(notice: &ErrorNotice) -> Option<&Path> {
+    match &notice.action {
+        Some(NoticeAction::DiskChanged { path, .. }) => Some(path),
+        _ => None,
+    }
+}
+
 impl DocumentViewState {
     /// Show `notice`, or queue it behind the card that is up, so neither
-    /// card is lost. A card already up or queued is not queued again.
+    /// card is lost. A card already up or queued is not queued again, and a
+    /// file has one File Changed on Disk card: a newer refusal replaces it.
+    /// A card waiting for its re-check holds the place of the card up.
     pub(crate) fn raise_or_queue_notice(&mut self, notice: ErrorNotice) {
-        match &self.error_notice {
-            None => self.error_notice = Some(notice),
-            Some(up) if *up == notice || self.queued_notices.contains(&notice) => {}
-            Some(_) => self.queued_notices.push_back(notice),
+        if let Some(path) = disk_card_path(&notice).map(Path::to_path_buf) {
+            if self.recheck_is_for(&path) {
+                self.disk_card_recheck = None;
+            }
+            if self.error_notice.as_ref().and_then(disk_card_path) == Some(path.as_path()) {
+                self.error_notice = Some(notice);
+                return;
+            }
+            let same_file = |queued: &&mut ErrorNotice| disk_card_path(queued) == Some(&*path);
+            if let Some(queued) = self.queued_notices.iter_mut().find(same_file) {
+                *queued = notice;
+                return;
+            }
+        }
+        let occupied = !self.card_slot_free();
+        let known =
+            self.error_notice.as_ref() == Some(&notice) || self.queued_notices.contains(&notice);
+        if !occupied {
+            self.error_notice = Some(notice);
+        } else if !known {
+            self.queued_notices.push_back(notice);
         }
     }
 
-    /// Close the card that is up; the next queued card takes its place.
+    /// Close the card that is up; the next queued card takes its place. A
+    /// File Changed on Disk card waits for its re-check instead, and while
+    /// one does the queue stays where it is.
     pub(crate) fn close_error_notice(&mut self) {
-        self.error_notice = self.queued_notices.pop_front();
+        self.error_notice = None;
+        if self.disk_card_recheck.is_none() {
+            self.show_next_queued_notice();
+        }
+    }
+
+    /// The queue's next card goes up, or to its re-check.
+    pub(crate) fn show_next_queued_notice(&mut self) {
+        let Some(next) = self.queued_notices.pop_front() else {
+            return;
+        };
+        if disk_card_path(&next).is_some() {
+            self.disk_card_recheck = Some(DiskCardRecheck {
+                notice: next,
+                reading: false,
+            });
+        } else {
+            self.error_notice = Some(next);
+        }
+    }
+
+    /// Drop the File Changed on Disk cards of `path` still queued or
+    /// waiting for their re-check: their refusal no longer holds (#3749).
+    pub(crate) fn drop_queued_disk_cards(&mut self, path: &Path) {
+        self.queued_notices
+            .retain(|queued| disk_card_path(queued) != Some(path));
+        if self.recheck_is_for(path) {
+            self.disk_card_recheck = None;
+            if self.error_notice.is_none() {
+                self.show_next_queued_notice();
+            }
+        }
+    }
+
+    /// [`Self::drop_queued_disk_cards`], and close the card of `path` when
+    /// it is up: a save of the file landed, so nothing is left to choose.
+    pub(crate) fn drop_disk_cards(&mut self, path: &Path) {
+        self.drop_queued_disk_cards(path);
+        if self.error_notice.as_ref().and_then(disk_card_path) == Some(path) {
+            self.close_error_notice();
+        }
+    }
+
+    /// Whether no card is up and none waits for its re-check: a card raised
+    /// now would not go ahead of a queued File Changed on Disk card.
+    pub(crate) fn card_slot_free(&self) -> bool {
+        self.error_notice.is_none() && self.disk_card_recheck.is_none()
+    }
+
+    fn recheck_is_for(&self, path: &Path) -> bool {
+        (self.disk_card_recheck.as_ref()).is_some_and(|recheck| recheck.path() == Some(path))
     }
 }
