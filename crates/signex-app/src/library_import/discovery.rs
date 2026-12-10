@@ -337,8 +337,12 @@ mod tests {
 
     #[test]
     fn a_bad_single_variable_is_named() {
+        // Absolute on every OS: "/no/such" has no drive on Windows, so the
+        // relative-path refusal would come first.
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("no-such-converter");
         let env = DiscoveryEnv {
-            singles: vec![("SNX_X".into(), "/no/such/converter".into())],
+            singles: vec![("SNX_X".into(), missing.into_os_string())],
             ..Default::default()
         };
         let (found, bad) = candidates(&env);
