@@ -244,8 +244,9 @@ pub fn apply_sketch_role(
 
 /// `_with_warnings` companion to [`apply_sketch_role`] — captures the
 /// solver error into `state.solve_warnings` instead of propagating.
-/// Returns whether the role was applied (`false`: the solve failed and
-/// the edit was reverted).
+/// Returns whether the role edit stands: `false` only when a named
+/// conflict reverted the sketch. Any other solve failure is reported but
+/// keeps the edit, so the caller must still treat the document as changed.
 pub fn apply_sketch_role_with_warnings(
     state: &mut FootprintEditorState,
     content: &mut FootprintContent,
@@ -257,7 +258,7 @@ pub fn apply_sketch_role_with_warnings(
         Ok(()) => true,
         Err(e) => {
             report_solve_failure(state, &e);
-            false
+            !was_reverted(&e)
         }
     }
 }

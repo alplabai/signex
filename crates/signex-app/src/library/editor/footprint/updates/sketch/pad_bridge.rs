@@ -30,28 +30,18 @@ fn set_role(
     use crate::library::editor::footprint::sketch_dispatch::apply_sketch_role_with_warnings;
     use crate::library::editor::footprint::state::EditorPad;
 
-    let entity_of = |editor: &crate::app::FootprintDocument| {
-        editor
-            .primitive()
-            .sketch
-            .as_ref()
-            .and_then(|s| s.entities.iter().find(|e| e.id == id))
-            .cloned()
-    };
-    let before = entity_of(editor);
-
     // Role=Pad on a line or arc is rewritten to MakePadFromProfile by
     // `profile_roles::route_role_pick`, so this arm only sees Point-targeted
     // Pad assignments + every other role.
     let applied = editor.with_parts(|state, content, primitive| {
         apply_sketch_role_with_warnings(state, content, primitive, id, role)
     });
-    // A failed solve was reverted and reported: the pad list stays as it was.
+    // A conflict reverted the sketch: the pad list stays as it was. Any
+    // other solve failure keeps the edit, so it falls through to the diff.
     if !applied {
         editor.gui.canvas_cache.clear();
         return;
     }
-    let changed = before != entity_of(editor);
 
     // Diff `content.pads` against the entity's new role so the
     // canvas's pad list mirrors role assignments. Per-entity
@@ -111,9 +101,8 @@ fn set_role(
         _ => {}
     }
     editor.gui.canvas_cache.clear();
-    if changed {
-        editor.mark_dirty();
-    }
+    // A no-op role is undone by `settle`, which restores the old dirty flag.
+    editor.mark_dirty();
 }
 
 // Reachable from the Sketch ▸ Modify dropdown as well as the bar itself,
