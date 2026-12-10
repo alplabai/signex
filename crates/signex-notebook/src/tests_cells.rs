@@ -350,3 +350,11 @@ fn the_source_hash_changes_with_the_source() {
     assert_ne!(source_hash("x = 1"), source_hash("x = 2"));
     assert_eq!(source_hash("").len(), 64);
 }
+
+#[test]
+fn sha256_is_written_as_lower_case_hex() {
+    let known = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(crate::cell::sha256_hex(b"abc"), known);
+    assert_eq!(crate::cell::cache_file_hash(b"abc"), known);
+    assert_eq!(source_hash("abc"), known);
+}

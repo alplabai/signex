@@ -24,7 +24,7 @@ mod worker;
 
 pub use cache::{
     CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CacheRecord, CachedCell, CellCache,
-    cache_file_hash, cache_state, source_hash, trusted_cache,
+    cache_file_hash, cache_state, sha256_hex, source_hash, trusted_cache,
 };
 pub use figure_preview::{PREVIEW_GROUP_ID, PREVIEW_INK, ValueShift, preview_svg, value_shifts};
 pub use inputs::{DesignValues, Field, InputValue, ValueRead, current_inputs, value_reads};
