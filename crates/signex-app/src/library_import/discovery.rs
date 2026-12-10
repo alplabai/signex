@@ -123,8 +123,8 @@ fn absolute_entries(path: Option<&OsString>) -> impl Iterator<Item = PathBuf> + 
 }
 
 /// Every candidate program, in discovery order, de-duplicated by
-/// canonical path; a single-converter variable that names no file is
-/// reported in the second list.
+/// canonical path; a single-converter variable that names no file, or a
+/// relative path, is reported in the second list.
 pub fn candidates(env: &DiscoveryEnv) -> (Vec<PathBuf>, Vec<(PathBuf, ImportError)>) {
     let mut found = Vec::new();
     let mut bad = Vec::new();
@@ -133,7 +133,17 @@ pub fn candidates(env: &DiscoveryEnv) -> (Vec<PathBuf>, Vec<(PathBuf, ImportErro
         if value.is_empty() {
             continue;
         }
-        if path.is_file() {
+        if !path.is_absolute() {
+            // Checked here and run elsewhere, a relative path could name
+            // two files; list and PATH entries are refused the same way.
+            bad.push((
+                path.clone(),
+                ImportError::OverrideNotAbsolute {
+                    env: var.clone(),
+                    path,
+                },
+            ));
+        } else if path.is_file() {
             found.push(path);
         } else {
             bad.push((

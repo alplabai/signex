@@ -196,6 +196,16 @@ impl ClaimedOutput {
         if self.held != Held::Created {
             return false;
         }
+        let gone = self.remove_created();
+        self.release_preview_lock();
+        self.remove_created_parents();
+        gone
+    }
+
+    /// Remove the folder this run created through the identity recorded
+    /// when it was made; one whose identity is unknown, or another folder
+    /// at its path, is kept. True when it is gone.
+    fn remove_created(&self) -> bool {
         let Some(id) = &self.created_id else {
             log::error!(
                 "library import: {} not removed: its identity is unknown",
@@ -203,7 +213,7 @@ impl ClaimedOutput {
             );
             return false;
         };
-        let gone = match empty_folder(&self.folder, id) {
+        match empty_folder(&self.folder, id) {
             Err(e) if e.kind() == ErrorKind::NotFound => true,
             Err(e) => {
                 log::error!("library import: {} not emptied: {e}", self.folder.display());
@@ -220,27 +230,16 @@ impl ClaimedOutput {
                     false
                 }
             },
-        };
-        self.release_preview_lock();
-        self.remove_created_parents();
-        gone
+        }
     }
 
     /// After a failed or cancelled run: remove what this run created and
-    /// empty a folder it adopted. True when nothing the run wrote is left.
+    /// empty a folder it adopted, each only while it is still the folder
+    /// the run took. True when nothing the run wrote is left.
     pub fn release_after_failure(&self) -> bool {
         let released = match self.held {
             Held::NotOwned => return false,
-            Held::Created => match std::fs::remove_dir_all(&self.folder) {
-                Ok(()) => true,
-                Err(e) => {
-                    log::warn!(
-                        "library import: could not remove {}: {e}",
-                        self.folder.display()
-                    );
-                    false
-                }
-            },
+            Held::Created => self.remove_created(),
             Held::Adopted(id) => self.empty_adopted(&id),
         };
         self.release_preview_lock();

@@ -67,6 +67,8 @@ fn read_staged_parts(library_file: &Path) -> Result<Vec<PreviewPart>, String> {
             part_number: row.internal_pn.to_string(),
             row_id: RowId(row.row_id),
             table,
+            // Folded by `update` when the read lands.
+            search_keys: Vec::new(),
         })
         .collect();
     parts.sort_by(|a, b| {
@@ -151,8 +153,12 @@ impl Signex {
         if let Some(d) = self.library.import_dialog.as_deref_mut()
             && d.staged.as_deref().is_some_and(|s| s.dir() == dir)
         {
+            let i18n = &self.ui_state.i18n;
             d.parts = Some(match parts {
-                Ok(parts) => PartsState::Ready(parts),
+                Ok(mut parts) => {
+                    parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
+                    PartsState::Ready(parts)
+                }
                 Err(why) => PartsState::Failed(why),
             });
         }

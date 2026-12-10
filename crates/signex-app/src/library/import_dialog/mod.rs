@@ -182,6 +182,11 @@ pub struct ImportDialogState {
     /// The staged library's part table.
     pub parts: Option<parts::PartsState>,
     pub part_filter: String,
+    /// `part_filter` trimmed and folded for matching, set with it.
+    pub part_filter_key: String,
+    /// The message locale `part_filter_key` and the parts' search keys
+    /// were last refolded in ([`Self::sync_search_keys`]).
+    pub keys_folded_in: Option<&'static str>,
     /// The selected part and its drawing.
     pub part_view: Option<parts::PartView>,
     /// Why Import did not move the staged library (the target changed);
@@ -243,6 +248,8 @@ impl ImportDialogState {
             preview_tab: parts::PreviewTab::Parts,
             parts: None,
             part_filter: String::new(),
+            part_filter_key: String::new(),
+            keys_folded_in: None,
             part_view: None,
             move_problem: None,
             filter: String::new(),

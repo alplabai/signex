@@ -198,3 +198,20 @@ fn another_folder_at_the_adopted_path_keeps_everything() {
     assert!(!claimed.release_after_failure());
     assert!(out.join("theirs.txt").exists());
 }
+
+/// Another folder at the path of the folder the run created is not the
+/// run's: a failed run keeps it and everything in it.
+#[test]
+fn another_folder_at_the_created_path_keeps_everything() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("New");
+    let claimed = claim(&out, RunMode::Import).unwrap();
+    assert_eq!(claimed.held, Held::Created);
+    // The created folder lives on under another name, so the new one
+    // cannot reuse its identity.
+    std::fs::rename(&out, dir.path().join("old")).unwrap();
+    std::fs::create_dir(&out).unwrap();
+    std::fs::write(out.join("theirs.txt"), "keep").unwrap();
+    assert!(!claimed.release_after_failure());
+    assert!(out.join("theirs.txt").exists());
+}
