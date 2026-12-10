@@ -298,11 +298,12 @@ pub fn format_difference(value: f64, target: f64) -> String {
     difference_text(value, target, format_number)
 }
 
-/// [`format_difference`] with the percentage in the locale's number format.
-/// The difference itself is a component value and keeps `.` in every locale.
+/// [`format_difference`] with the percentage's decimal separator in the
+/// locale's format, ungrouped like [`format_number`]. The difference itself
+/// is a component value and keeps `.` in every locale.
 pub fn format_local_difference(i18n: &I18n, value: f64, target: f64) -> String {
     difference_text(value, target, |percentage| {
-        i18n.number(LocalNumber(round_for_display(percentage)))
+        i18n.ungrouped_number(LocalNumber(round_for_display(percentage)), 0)
     })
 }
 
@@ -323,12 +324,13 @@ fn difference_text(value: f64, target: f64, percentage_text: impl Fn(f64) -> Str
     )
 }
 
-/// The off-target pill: `percent` to two decimals in the locale's format.
+/// The off-target pill: `percent` to exactly two decimals, ungrouped, with
+/// the locale's decimal separator.
 pub fn off_target_label(i18n: &I18n, percent: f64) -> Localized {
     let rounded = (percent * 100.0).round() / 100.0;
     t!(
         i18n,
         ids::PASSIVE_CALCULATOR_OFF_TARGET,
-        "percent" => i18n.number(LocalNumber(rounded))
+        "percent" => i18n.ungrouped_number(LocalNumber(rounded), 2)
     )
 }

@@ -61,6 +61,32 @@ fn the_off_target_and_delta_percentages_follow_the_locale() {
     assert!(!label.contains("1.23"), "{label}");
 }
 
+// The pill keeps two decimals, and neither percentage is grouped: only the
+// decimal separator follows the locale.
+#[test]
+fn the_off_target_pill_keeps_two_decimals_and_percentages_are_not_grouped() {
+    let en = I18n::en_us_ref();
+    let de = I18n::new(&LanguagePref::Locale("de".to_owned()));
+    for (i18n, percent, shown) in [
+        (en, 2.5, "2.50"),
+        (en, 0.0, "0.00"),
+        (&de, 2.5, "2,50"),
+        (en, 1234.5, "1234.50"),
+        (&de, 1234.5, "1234,50"),
+    ] {
+        let label = off_target_label(i18n, percent).into_string();
+        assert!(label.contains(shown), "{label} lacks {shown}");
+    }
+    assert_eq!(
+        format_local_difference(en, 1334.5, 100.0),
+        "1234.5 (+1234.5%)"
+    );
+    assert_eq!(
+        format_local_difference(&de, 1334.5, 100.0),
+        "1234.5 (+1234,5%)"
+    );
+}
+
 #[test]
 fn invalid_or_negative_input_is_rejected() {
     for input in ["", "abc", "-2", "NaN", "-inf"] {

@@ -20,7 +20,7 @@ use icu_list::options::{ListFormatterOptions, ListLength};
 
 use crate::LocalNumber;
 use crate::i18n::I18n;
-use crate::numbers::{format_decimal, format_exact};
+use crate::numbers::{format_decimal, format_exact, format_ungrouped};
 
 /// How much of a date or time to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +60,14 @@ impl I18n {
     /// ```
     pub fn number(&self, value: LocalNumber) -> String {
         format_decimal(self.format_locale(), value.0).unwrap_or_else(|| value.0.to_string())
+    }
+
+    /// [`Self::number`] with no grouping and at least `min_fraction_digits`
+    /// decimals (`1234,50` in `de` for 2), for a percentage shown to a fixed
+    /// precision. Round `value` first; this pads, it never rounds.
+    pub fn ungrouped_number(&self, value: LocalNumber, min_fraction_digits: u8) -> String {
+        format_ungrouped(self.format_locale(), value.0, min_fraction_digits)
+            .unwrap_or_else(|| value.0.to_string())
     }
 
     /// An integer count with the locale's grouping (`1,234`; `1.234` in `de`),
