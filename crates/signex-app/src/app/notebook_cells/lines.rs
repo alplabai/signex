@@ -192,7 +192,6 @@ mod tests {
                 found: 2,
                 expected: 1,
             },
-            WorkerProblem::ForgedReply,
             WorkerProblem::Ended {
                 status: "exit 1".into(),
                 last: "x".into(),
@@ -274,6 +273,8 @@ mod tests {
                 limit: 20,
             },
             WorkerProblem::MemoryCap { mib: 1024 },
+            // Last: the checks below index the list by position.
+            WorkerProblem::ForgedReply,
         ];
         let lines: Vec<Translatable> = runtime
             .iter()
