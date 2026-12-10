@@ -100,6 +100,45 @@ fn the_apps_own_writes_are_no_outside_change() {
     assert!(!app.document_state.is_document_dirty(&job));
 }
 
+/// Ctrl+S writes a clean job's draft too, so a run can end while that
+/// write is in flight with nothing unsaved. The record goes into the
+/// draft, not into the file under the save, and the write after the save
+/// adds it to the file (#3790).
+#[test]
+fn a_run_ending_during_a_save_of_a_clean_job_is_written_by_the_next_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    assert!(!app.document_state.is_document_dirty(&job));
+    // The save is in flight; its task runs after the run ended.
+    let saving = app.save_active_document().expect("the save is asked for");
+
+    let run = app.update(
+        JobTabMsg::RunPressed {
+            job: job.clone(),
+            selected: false,
+        }
+        .into(),
+    );
+    settle(&mut app, run);
+    assert_eq!(app.document_state.output_jobs[&job].history.len(), 1);
+    assert!(
+        app.output_jobs().saves[&job].again,
+        "the write after the save carries the record"
+    );
+    assert_eq!(
+        read_output_job(&job).unwrap().history.len(),
+        0,
+        "the run did not write the file under the save"
+    );
+
+    settle(&mut app, saving);
+    assert_eq!(read_output_job(&job).unwrap().history.len(), 1);
+    assert!(!app.output_jobs().saves.contains_key(&job));
+    assert!(!app.document_state.is_document_dirty(&job));
+}
+
 /// A call that asks for a save while an earlier write runs waits for the
 /// follow-up write that carries its changes, not for the earlier one.
 #[test]
