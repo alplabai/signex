@@ -318,3 +318,57 @@ fn a_reread_library_asks_for_its_thumbnails_again() {
         [symbol]
     );
 }
+
+fn cached_rows(state: &LibraryState, root: &Path, table: &str) -> Vec<ComponentRow> {
+    state.library_at(root).expect("library open").tables[table].clone()
+}
+
+/// A saved row shown ahead of the re-read replaces the cached copy whole
+/// and carries the revision the save answered, `None` included; a row or
+/// table the cache does not hold is left alone (#3783).
+#[test]
+fn a_patched_row_replaces_the_cached_copy_with_the_saved_revision() {
+    use super::tests::fixture_row;
+    let (mut state, root, _symbols) = mounted();
+    let mut first = fixture_row("R1");
+    first.server_revision = Some(3);
+    let second = fixture_row("R2");
+    state
+        .library_at_mut(&root)
+        .expect("library open")
+        .tables
+        .insert("resistors".into(), vec![first.clone(), second.clone()]);
+    let mut saved = first.clone();
+    saved.description = "10k 0603".into();
+    saved.server_revision = Some(1);
+    let version = state.data_version;
+
+    state.patch_cached_row(&root, "resistors", saved.clone(), Some(7));
+
+    let mut shown = saved.clone();
+    shown.server_revision = Some(7);
+    assert_eq!(
+        cached_rows(&state, &root, "resistors"),
+        [shown, second.clone()]
+    );
+    assert!(state.data_version > version, "the browser rebuilds");
+
+    state.patch_cached_row(&root, "resistors", saved.clone(), None);
+    let mut cleared = saved.clone();
+    cleared.server_revision = None;
+    assert_eq!(
+        cached_rows(&state, &root, "resistors"),
+        [cleared.clone(), second.clone()]
+    );
+
+    state.patch_cached_row(&root, "resistors", fixture_row("R3"), Some(9));
+    state.patch_cached_row(&root, "capacitors", saved, Some(9));
+    assert_eq!(cached_rows(&state, &root, "resistors"), [cleared, second]);
+    assert!(
+        !state
+            .library_at(&root)
+            .expect("library open")
+            .tables
+            .contains_key("capacitors")
+    );
+}
