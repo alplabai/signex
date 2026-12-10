@@ -554,10 +554,7 @@ impl Signex {
             self.document_state.remove_engine(path);
             self.document_state.document_saves.forget_disk_records(path);
         }
-        let label = path
-            .file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
+        let label = crate::app::state::sheet_refs::file_label(path);
         self.commit_bytes_to_project_git(path, &format!("Save {label}"), saved);
     }
 
