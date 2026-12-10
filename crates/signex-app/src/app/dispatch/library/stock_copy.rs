@@ -202,7 +202,7 @@ impl Signex {
             copy_again,
             new_library_defaults: self.library.new_library_defaults.clone(),
             global_prefs: crate::panels::components_panel::global_prefs::prefs_path(),
-            library_fold: self.identity_fold_for(&library),
+            library_fold: self.listed_path_fold(&library),
             now: chrono::Utc::now(),
         };
         self.library.stock_copies_in_flight.insert(key.clone());
@@ -237,7 +237,7 @@ impl Signex {
         // library from the Components panel while the worker ran (#1758).
         match outcome.registered_global {
             Some(Ok(())) => {
-                let fold = self.identity_fold_for(&outcome.library);
+                let fold = self.listed_path_fold(&outcome.library);
                 crate::panels::components_panel::global_prefs::merge_path(
                     &mut self.library.global_libraries,
                     outcome.library.clone(),

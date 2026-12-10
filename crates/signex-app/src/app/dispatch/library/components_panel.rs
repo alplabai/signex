@@ -524,7 +524,7 @@ impl Signex {
                 }
             }
             ComponentsMountSource::Global => {
-                let fold = self.identity_fold_for(&path);
+                let fold = self.listed_path_fold(&path);
                 match crate::panels::components_panel::global_prefs::add_path(path.clone(), fold) {
                     Ok(updated) => {
                         self.library.global_libraries = updated;
@@ -586,7 +586,7 @@ impl Signex {
         // Persist first: the library leaves the Installed list only once
         // it is safely recorded as Global, otherwise a failed write would
         // leave it in neither list and gone from the panel.
-        let fold = self.identity_fold_for(&path);
+        let fold = self.listed_path_fold(&path);
         match crate::panels::components_panel::global_prefs::add_path(path, fold) {
             Ok(updated) => {
                 self.library.installed_libraries.remove(idx);

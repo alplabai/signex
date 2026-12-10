@@ -186,7 +186,7 @@ impl Signex {
         // Resolved here, not on the worker, so the write goes to the file
         // this update reads (a test's isolated config root included).
         let prefs = global_prefs::prefs_path();
-        let folds: Vec<CaseFold> = global.iter().map(|p| self.identity_fold_for(p)).collect();
+        let folds: Vec<CaseFold> = global.iter().map(|p| self.listed_path_fold(p)).collect();
         Task::perform(
             async move {
                 let paths = global.clone();

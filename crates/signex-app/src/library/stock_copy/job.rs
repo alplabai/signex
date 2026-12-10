@@ -44,7 +44,8 @@ pub struct StockCopyJob {
     /// in, resolved by `update` (never on the worker); `None` when no config
     /// dir resolves.
     pub global_prefs: Option<PathBuf>,
-    /// The identity rule of the target library's path, for the list.
+    /// How the list merges spellings of the target library's path
+    /// (`Signex::listed_path_fold`).
     pub library_fold: CaseFold,
     pub now: chrono::DateTime<chrono::Utc>,
 }

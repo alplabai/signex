@@ -31,7 +31,8 @@ fn import_message(msg: LibraryImportMsg) -> Message {
 }
 
 /// Record `file` in `global_libraries.toml` on a worker: in the list file
-/// `prefs` that `update` resolved, with `file`'s identity rule `fold`.
+/// `prefs` that `update` resolved, merging spellings by `fold`
+/// (`Signex::listed_path_fold`).
 fn record_global_task(
     prefs: Option<std::path::PathBuf>,
     file: std::path::PathBuf,
@@ -231,7 +232,7 @@ impl Signex {
             LibraryImportMsg::GlobalRecorded { file, result } => {
                 match result {
                     Ok(()) => {
-                        let fold = self.identity_fold_for(&file);
+                        let fold = self.listed_path_fold(&file);
                         crate::panels::components_panel::global_prefs::merge_path(
                             &mut self.library.global_libraries,
                             file,
@@ -404,7 +405,7 @@ impl Signex {
                 tasks.push(record_global_task(
                     crate::panels::components_panel::global_prefs::prefs_path(),
                     file.clone(),
-                    self.identity_fold_for(&file),
+                    self.listed_path_fold(&file),
                 ));
                 Mounted::AllProjects
             }
