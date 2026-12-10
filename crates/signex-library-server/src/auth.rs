@@ -451,6 +451,9 @@ fn validate_user(user_id: &str, display_name: &str) -> anyhow::Result<()> {
 /// replaced atomically and is readable by its owner only.
 pub fn add_user(path: &Path, user_id: &str, display_name: &str) -> anyhow::Result<String> {
     validate_user(user_id, display_name)?;
+    // Held to the rename: two runs at once would each add to the file they
+    // read, and the later rename would drop the other's user.
+    let _writer = lock_token_file(path)?;
     let mut file = if path.exists() {
         read_token_file(path)?
     } else {
@@ -479,13 +482,36 @@ fn generate_token() -> anyhow::Result<String> {
     Ok(format!("snx_{}", hex(&raw)))
 }
 
+/// `path` with `suffix` appended to its file name.
+fn sibling(path: &Path, suffix: &str) -> std::path::PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    std::path::PathBuf::from(name)
+}
+
+/// Lock `<path>.lock` for writing the token file; released when the
+/// returned handle drops.
+fn lock_token_file(path: &Path) -> anyhow::Result<std::fs::File> {
+    let lock_path = sibling(path, ".lock");
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .with_context(|| format!("opening {}", lock_path.display()))?;
+    lock.lock()
+        .with_context(|| format!("locking {}", lock_path.display()))?;
+    Ok(lock)
+}
+
+/// Replace `path` with `text`, readable by its owner only: a fresh temp
+/// file (never one left behind, whose mode would carry over), synced,
+/// renamed over `path`, and the folder synced so the rename survives a crash.
 fn write_private_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
-    use std::io::Write;
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".new");
-    let tmp = std::path::PathBuf::from(tmp);
+    let suffix = crate::random::random_bytes::<8>().context("no OS randomness for a temp name")?;
+    let tmp = sibling(path, &format!(".{}.new", hex(&suffix)));
     let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    opts.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -494,10 +520,51 @@ fn write_private_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
     let mut out = opts
         .open(&tmp)
         .with_context(|| format!("writing {}", tmp.display()))?;
+    let written = write_private(&mut out, text)
+        .and_then(|()| {
+            drop(out);
+            std::fs::rename(&tmp, path).map_err(anyhow::Error::from)
+        })
+        .with_context(|| format!("replacing {}", path.display()));
+    if written.is_err()
+        && let Err(e) = std::fs::remove_file(&tmp)
+    {
+        tracing::warn!(error = %e, file = %tmp.display(), "temp token file left behind");
+    }
+    written?;
+    sync_parent(path)
+}
+
+/// Write `text` to a fresh file, private to its owner, and sync it.
+fn write_private(out: &mut std::fs::File, text: &str) -> anyhow::Result<()> {
+    use std::io::Write;
+    #[cfg(unix)]
+    {
+        // The creation mode is masked by the umask; this sets it exactly.
+        use std::os::unix::fs::PermissionsExt;
+        out.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
     out.write_all(text.as_bytes())?;
     out.sync_all()?;
-    drop(out);
-    std::fs::rename(&tmp, path).with_context(|| format!("replacing {}", path.display()))
+    Ok(())
+}
+
+/// Sync the folder holding `path`, so a rename into it is durable. Unix
+/// only: other systems give no folder handle to sync.
+fn sync_parent(path: &Path) -> anyhow::Result<()> {
+    #[cfg(unix)]
+    {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        std::fs::File::open(parent)
+            .and_then(|dir| dir.sync_all())
+            .with_context(|| format!("syncing {}", parent.display()))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 // ── Hashing ────────────────────────────────────────────────────────────────
@@ -669,6 +736,48 @@ mod tests {
         add_user(&path, "alice", "Alice A.").unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0, "mode {mode:o}");
+    }
+
+    /// A temp file a crashed run left behind, readable by others, does not
+    /// pass its mode on: the next start would refuse the token file.
+    #[cfg(unix)]
+    #[test]
+    fn a_leftover_temp_file_does_not_pass_its_mode_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tokens.toml");
+        let leftover = dir.path().join("tokens.toml.new");
+        std::fs::write(&leftover, "stale").unwrap();
+        std::fs::set_permissions(&leftover, std::fs::Permissions::from_mode(0o644)).unwrap();
+        add_user(&path, "alice", "Alice A.").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "mode {mode:o}");
+        assert!(read_token_file(&path).is_ok());
+    }
+
+    /// Two `add-user` runs at once both land: neither rewrites the file
+    /// from a copy read before the other's user was added.
+    #[test]
+    fn concurrent_add_user_runs_keep_every_user() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tokens.toml");
+        let ids: Vec<String> = (0..16).map(|i| format!("user{i}")).collect();
+        std::thread::scope(|s| {
+            for id in &ids {
+                let path = &path;
+                s.spawn(move || add_user(path, id, id).unwrap());
+            }
+        });
+        let mut got: Vec<String> = read_token_file(&path)
+            .unwrap()
+            .users
+            .into_iter()
+            .map(|u| u.user_id)
+            .collect();
+        got.sort();
+        let mut want = ids.clone();
+        want.sort();
+        assert_eq!(got, want);
     }
 
     /// #3064: a token file its group or other users may read or write
