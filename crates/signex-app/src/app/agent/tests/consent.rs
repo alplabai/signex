@@ -172,13 +172,15 @@ fn allow(app: &mut Signex, ticket: u64) {
 }
 
 /// D10 in SS-0b: the project's Design Notebook is one of its documents, so a
-/// change to it while the request waits makes the ticket stale.
+/// change to it while the request waits makes the ticket stale, with the
+/// notebook already unsaved when the request was asked.
 #[test]
 fn a_ticket_goes_stale_when_the_projects_notebook_changes() {
     let mut app = manual();
+    let notebook = signex_notebook::notebook_path(app.document_state.projects[0].dir());
+    app.document_state.mark_document_dirty(&notebook);
     let mut answer = ask_color(&mut app, "b.snxsch");
     let ticket = the_ticket(&app);
-    let notebook = signex_notebook::notebook_path(app.document_state.projects[0].dir());
     app.document_state.mark_document_dirty(&notebook);
 
     allow(&mut app, ticket);
