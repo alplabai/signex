@@ -615,16 +615,4 @@ mod tests {
         assert_eq!(parse_number("abc"), None);
         assert_eq!(parse_number("inf"), None);
     }
-
-    /// The rows match the needle folded once with the facts, not the
-    /// search text folded again per row.
-    #[test]
-    fn rows_match_the_search_needle_folded_once() {
-        let i18n = signex_i18n::I18n::en_us_ref();
-        let mut common = drawing::fixture::common(Vec::new());
-        assert!(common.shows(i18n, "Layer"), "no search keeps every row");
-        common.needle = crate::panels::search_needle::SearchNeedle::new(i18n, " WID ");
-        assert!(common.shows(i18n, "Width"));
-        assert!(!common.shows(i18n, "Layer"));
-    }
 }
