@@ -93,7 +93,7 @@ impl BandColor {
         }
     }
 
-    pub const fn for_multiplier(exponent: i8) -> Option<Self> {
+    pub const fn for_multiplier(exponent: i16) -> Option<Self> {
         match exponent {
             -3 => Some(Self::Pink),
             -2 => Some(Self::Silver),
@@ -265,9 +265,9 @@ impl ResistorColorCode {
 
 fn adjusted_significand(
     mut significand: u16,
-    mut multiplier_exponent: i8,
+    mut multiplier_exponent: i16,
     desired_digits: usize,
-) -> Option<(String, i8)> {
+) -> Option<(String, i16)> {
     let mut digits = significand.to_string();
     while digits.len() < desired_digits {
         significand = significand.checked_mul(10)?;

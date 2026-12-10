@@ -167,8 +167,10 @@ impl PreferredComponent {
         self.number.normalized() * 10_f64.powi(i32::from(self.decade))
     }
 
-    pub fn multiplier_exponent(self) -> i8 {
-        self.decade - self.number.decimal_places as i8
+    /// Wider than `decade`: the bottom decade minus the decimal places
+    /// does not fit an `i8`.
+    pub fn multiplier_exponent(self) -> i16 {
+        i16::from(self.decade) - i16::from(self.number.decimal_places)
     }
 }
 
