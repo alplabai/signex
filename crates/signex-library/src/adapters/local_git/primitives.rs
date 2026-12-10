@@ -711,20 +711,41 @@ impl LocalGitAdapter {
             // An entry of the folder that cannot be listed or read is left
             // out with a warning, like an unreadable file; a folder that
             // cannot be listed at all, or an error naming no entry, may hide
-            // any file and fails the listing.
-            let entry = match entry {
-                Ok(entry) => entry,
+            // any file and fails the listing. Each skip goes through the one
+            // once-per-mtime warning below, as at base.
+            let (path, uuid, named) = match &entry {
+                Ok(entry) => {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
+                    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                        continue;
+                    };
+                    if !name.ends_with(&suffix) {
+                        continue;
+                    }
+                    let stem = &name[..name.len() - suffix.len()];
+                    let Ok(uuid) = stem.parse::<Uuid>() else {
+                        continue;
+                    };
+                    let named = match files.read(path) {
+                        Ok(bytes) => primitive_name_in_envelope(kind, &bytes, name)?,
+                        Err(e) => Err(e.to_string()),
+                    };
+                    (path, uuid, named)
+                }
                 Err(e) => {
                     let io_kind = e.io_error().map(std::io::Error::kind);
-                    match walk_error_action(e.depth(), io_kind, e.path(), &suffix) {
-                        WalkErrorAction::Skip => continue,
-                        WalkErrorAction::Problem if e.path().is_some() => {
-                            tracing::warn!(
-                                "Skipped unlistable library entry (left untouched): {e}"
-                            );
-                            continue;
+                    match (
+                        walk_error_action(e.depth(), io_kind, e.path(), &suffix),
+                        e.path(),
+                    ) {
+                        (WalkErrorAction::Skip, _) => continue,
+                        (WalkErrorAction::Problem, Some(path)) => {
+                            (path, Uuid::nil(), Err(e.to_string()))
                         }
-                        WalkErrorAction::Problem | WalkErrorAction::Fail => {
+                        (WalkErrorAction::Problem | WalkErrorAction::Fail, _) => {
                             return Err(LibraryError::Backend(format!(
                                 "list {}: {e}",
                                 dir.display()
@@ -733,31 +754,7 @@ impl LocalGitAdapter {
                     }
                 }
             };
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            if !name.ends_with(&suffix) {
-                continue;
-            }
-            let stem = &name[..name.len() - suffix.len()];
-            let Ok(uuid) = stem.parse::<Uuid>() else {
-                continue;
-            };
-            let bytes = match files.read(path) {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    tracing::warn!(
-                        "Skipped unreadable library file {} (left untouched): {e}",
-                        path.display()
-                    );
-                    continue;
-                }
-            };
-            let name = match primitive_name_in_envelope(kind, &bytes, name)? {
+            let name = match named {
                 Ok(n) => n,
                 Err(e) => {
                     self.warn_footprint_skipped_once(path, &e);
