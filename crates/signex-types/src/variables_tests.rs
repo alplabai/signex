@@ -7,6 +7,24 @@ fn table(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// #3758: a text compiled once shows what `display_text` shows, through
+/// each resolver it is evaluated with.
+#[test]
+fn a_compiled_text_shows_what_display_text_shows_for_every_resolver() {
+    let compiled = CompiledText::of("= VCC / 2").expect("parses");
+    for vcc in ["3.3V", "5V"] {
+        let project = table(&[("VCC", vcc)]);
+        let resolver = TextTable(&project);
+        assert_eq!(
+            compiled.display(&resolver),
+            display_text("= VCC / 2", &resolver)
+        );
+    }
+    let literal = CompiledText::of("==A").expect("a literal");
+    assert_eq!(literal.display(&TextTable(&table(&[]))), Ok("=A".into()));
+    assert!(CompiledText::of("= (").is_err());
+}
+
 #[test]
 fn a_literal_variable_shows_as_written() {
     let project = table(&[("REVISION_TEXT", "Rev B"), ("ESCAPED", "==A")]);
