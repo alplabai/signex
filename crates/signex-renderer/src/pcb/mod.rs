@@ -252,21 +252,6 @@ pub use used_layers::used_layers;
 pub use zone_fill::ZoneFillPiece;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PcbSliceFamily {
-    Traces,
-    Vias,
-    Pads,
-    Zones,
-    RuleAreas,
-    Ratsnest,
-    Drc,
-    /// Footprint and board drawings (#2387).
-    Graphics,
-    Theme,
-    Camera,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PcbAppEvent {
     TraceEdited,
     ViaEdited,
@@ -280,75 +265,10 @@ pub enum PcbAppEvent {
     CameraMoved,
 }
 
-const FAMILIES_TRACE_EDITED: &[PcbSliceFamily] =
-    &[PcbSliceFamily::Traces, PcbSliceFamily::Ratsnest];
-const FAMILIES_VIA_EDITED: &[PcbSliceFamily] = &[PcbSliceFamily::Vias, PcbSliceFamily::Traces];
-// Traces stay in the set on purpose: a pad edit (size, shape, net) changes
-// where attached trace ends terminate and how they are net-coloured, and
-// the table feeds real `DirtyFlags` (Traces -> LINES), not just an
-// is-empty check. Pads alone would leave stale trace lines on screen.
-const FAMILIES_PAD_EDITED: &[PcbSliceFamily] = &[PcbSliceFamily::Pads, PcbSliceFamily::Traces];
-const FAMILIES_FOOTPRINT_MOVED: &[PcbSliceFamily] = &[
-    PcbSliceFamily::Pads,
-    PcbSliceFamily::Traces,
-    PcbSliceFamily::Graphics,
-];
-const FAMILIES_ZONE_REFILLED: &[PcbSliceFamily] = &[PcbSliceFamily::Zones];
-const FAMILIES_RULE_AREA_UPDATED: &[PcbSliceFamily] =
-    &[PcbSliceFamily::RuleAreas, PcbSliceFamily::Drc];
-const FAMILIES_RATSNEST_REBUILT: &[PcbSliceFamily] = &[PcbSliceFamily::Ratsnest];
-const FAMILIES_DRC_RESULTS_UPDATED: &[PcbSliceFamily] = &[PcbSliceFamily::Drc];
-const FAMILIES_THEME_CHANGED: &[PcbSliceFamily] = &[PcbSliceFamily::Theme];
-const FAMILIES_CAMERA_MOVED: &[PcbSliceFamily] = &[PcbSliceFamily::Camera];
-
-pub fn families_for_event(event: PcbAppEvent) -> &'static [PcbSliceFamily] {
-    match event {
-        PcbAppEvent::TraceEdited => FAMILIES_TRACE_EDITED,
-        PcbAppEvent::ViaEdited => FAMILIES_VIA_EDITED,
-        PcbAppEvent::PadEdited => FAMILIES_PAD_EDITED,
-        PcbAppEvent::FootprintMoved => FAMILIES_FOOTPRINT_MOVED,
-        PcbAppEvent::ZoneRefilled => FAMILIES_ZONE_REFILLED,
-        PcbAppEvent::RuleAreaUpdated => FAMILIES_RULE_AREA_UPDATED,
-        PcbAppEvent::RatsnestRebuilt => FAMILIES_RATSNEST_REBUILT,
-        PcbAppEvent::DrcResultsUpdated => FAMILIES_DRC_RESULTS_UPDATED,
-        PcbAppEvent::ThemeChanged => FAMILIES_THEME_CHANGED,
-        PcbAppEvent::CameraMoved => FAMILIES_CAMERA_MOVED,
-    }
-}
-
-pub fn dirty_flags_for_families(families: &[PcbSliceFamily]) -> DirtyFlags {
-    let mut dirty = DirtyFlags::empty();
-
-    for family in families {
-        dirty |= match family {
-            PcbSliceFamily::Traces => DirtyFlags::LINES,
-            PcbSliceFamily::Vias => DirtyFlags::CIRCLES,
-            PcbSliceFamily::Pads | PcbSliceFamily::Zones | PcbSliceFamily::RuleAreas => {
-                DirtyFlags::POLYGONS
-            }
-            PcbSliceFamily::Ratsnest | PcbSliceFamily::Drc | PcbSliceFamily::Graphics => {
-                DirtyFlags::OVERLAY
-            }
-            PcbSliceFamily::Theme => DirtyFlags::THEME,
-            PcbSliceFamily::Camera => DirtyFlags::empty(),
-        };
-    }
-
-    dirty
-}
-
-pub fn dirty_flags_for_event(event: PcbAppEvent) -> DirtyFlags {
-    dirty_flags_for_families(families_for_event(event))
-}
-
-pub fn dirty_flags_for_events(events: &[PcbAppEvent]) -> DirtyFlags {
-    let mut dirty = DirtyFlags::empty();
-
-    for event in events {
-        dirty |= dirty_flags_for_event(*event);
-    }
-
-    dirty
+/// Whether an app event changes what the board draws. The canvas then
+/// rebuilds every layer at once; only a camera move leaves them as drawn.
+pub fn needs_redraw(event: PcbAppEvent) -> bool {
+    !matches!(event, PcbAppEvent::CameraMoved)
 }
 
 pub struct PcbRenderer;
@@ -406,9 +326,8 @@ mod net_focus_tests;
 #[cfg(test)]
 mod tests {
     use super::{
-        CopperInk, DrcMarkerInput, PcbAppEvent, PcbRenderer, PcbSliceFamily, PcbSnapshot,
-        RatsnestInput, TraceInput, ViaInput, ZonePolygonInput, dirty_flags_for_event,
-        dirty_flags_for_events, dirty_flags_for_families, sort_zone_stack,
+        CopperInk, DrcMarkerInput, PcbAppEvent, PcbRenderer, PcbSnapshot, RatsnestInput,
+        TraceInput, ViaInput, ZonePolygonInput, needs_redraw, sort_zone_stack,
     };
     use crate::schematic::ViewRenderer;
     use crate::theme::ResolvedTheme;
@@ -839,43 +758,24 @@ mod tests {
     }
 
     #[test]
-    fn pcb_slice_dirty_mapping_resolves_expected_flags() {
-        let dirty = dirty_flags_for_families(&[
-            PcbSliceFamily::Traces,
-            PcbSliceFamily::Zones,
-            PcbSliceFamily::Ratsnest,
-            PcbSliceFamily::Theme,
-        ]);
-
-        assert!(dirty.contains(DirtyFlags::LINES));
-        assert!(dirty.contains(DirtyFlags::POLYGONS));
-        assert!(dirty.contains(DirtyFlags::OVERLAY));
-        assert!(dirty.contains(DirtyFlags::THEME));
-        assert!(!dirty.contains(DirtyFlags::CIRCLES));
+    fn every_board_edit_and_a_theme_change_need_a_redraw() {
+        for event in [
+            PcbAppEvent::TraceEdited,
+            PcbAppEvent::ViaEdited,
+            PcbAppEvent::PadEdited,
+            PcbAppEvent::FootprintMoved,
+            PcbAppEvent::ZoneRefilled,
+            PcbAppEvent::RuleAreaUpdated,
+            PcbAppEvent::RatsnestRebuilt,
+            PcbAppEvent::DrcResultsUpdated,
+            PcbAppEvent::ThemeChanged,
+        ] {
+            assert!(needs_redraw(event), "{event:?} must redraw the board");
+        }
     }
 
     #[test]
-    fn pcb_event_mapping_routes_to_expected_dirty_flags() {
-        let trace_dirty = dirty_flags_for_event(PcbAppEvent::TraceEdited);
-        assert!(trace_dirty.contains(DirtyFlags::LINES));
-        assert!(trace_dirty.contains(DirtyFlags::OVERLAY));
-
-        let zone_dirty = dirty_flags_for_event(PcbAppEvent::ZoneRefilled);
-        assert!(zone_dirty.contains(DirtyFlags::POLYGONS));
-        assert!(!zone_dirty.contains(DirtyFlags::LINES));
-
-        let camera_dirty = dirty_flags_for_event(PcbAppEvent::CameraMoved);
-        assert_eq!(camera_dirty, DirtyFlags::empty());
-
-        let combined = dirty_flags_for_events(&[
-            PcbAppEvent::ViaEdited,
-            PcbAppEvent::DrcResultsUpdated,
-            PcbAppEvent::ThemeChanged,
-        ]);
-
-        assert!(combined.contains(DirtyFlags::LINES));
-        assert!(combined.contains(DirtyFlags::CIRCLES));
-        assert!(combined.contains(DirtyFlags::OVERLAY));
-        assert!(combined.contains(DirtyFlags::THEME));
+    fn a_camera_move_needs_no_redraw() {
+        assert!(!needs_redraw(PcbAppEvent::CameraMoved));
     }
 }
