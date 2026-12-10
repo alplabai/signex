@@ -276,14 +276,13 @@ impl Signex {
                 }
             }
             ProfileUndo::Removed { profile, at } => {
-                // The profile is back: it is no longer a removed one.
-                self.document_state
-                    .removed_profile_names
-                    .remove(&profile.id);
+                let id = profile.id.clone();
                 if !users.iter().any(|p| p.id == profile.id) {
                     let at = at.min(users.len());
                     users.insert(at, profile);
                 }
+                // The profile is back: it is no longer a removed one.
+                self.document_state.note_setup_profile_restored(&id);
             }
         }
     }
