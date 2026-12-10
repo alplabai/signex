@@ -108,51 +108,53 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
         path: path.display().to_string(),
         issue: HelperIssue::Unreadable,
     };
-    let mut seen = 0usize;
-    let mut folders: Vec<PathBuf> = CELL_WRITE_FOLDERS
-        .iter()
-        .map(|folder| project_path(project, folder))
-        .filter(|folder| std::fs::symlink_metadata(folder).is_ok())
-        .collect();
-    while let Some(folder) = folders.pop() {
-        let entries = match std::fs::read_dir(&folder) {
-            Ok(entries) => entries,
-            // A folder removed since it was listed has nothing to check.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(_) => return Err(unreadable(&folder)),
-        };
-        for entry in entries {
-            let entry = entry.map_err(|_| unreadable(&folder))?;
-            seen += 1;
-            if seen > MAX_CHECKED_ENTRIES {
-                return Err(WorkerProblem::HelperFiles {
-                    path: folder.display().to_string(),
-                    issue: HelperIssue::TooMany,
-                });
-            }
-            let path = entry.path();
-            let Some(meta) = entry_meta(&path).map_err(|_| unreadable(&path))? else {
-                continue;
-            };
-            if meta.is_dir() {
-                folders.push(path);
-            } else if link_count(&meta) > 1 {
-                return Err(WorkerProblem::HardLinkedFile {
-                    path: path.display().to_string(),
-                });
+    // A file removed between being listed and looked at fails one look as
+    // unreadable; the next does not list it. A file that stays unreadable
+    // fails both.
+    retried_when_unreadable(|| {
+        let mut seen = 0usize;
+        let mut folders: Vec<PathBuf> = CELL_WRITE_FOLDERS
+            .iter()
+            .map(|folder| project_path(project, folder))
+            .filter(|folder| std::fs::symlink_metadata(folder).is_ok())
+            .collect();
+        while let Some(folder) = folders.pop() {
+            let entries = std::fs::read_dir(&folder).map_err(|_| unreadable(&folder))?;
+            for entry in entries {
+                let entry = entry.map_err(|_| unreadable(&folder))?;
+                seen += 1;
+                if seen > MAX_CHECKED_ENTRIES {
+                    return Err(WorkerProblem::HelperFiles {
+                        path: folder.display().to_string(),
+                        issue: HelperIssue::TooMany,
+                    });
+                }
+                let path = entry.path();
+                let meta = std::fs::symlink_metadata(&path).map_err(|_| unreadable(&path))?;
+                if meta.is_dir() {
+                    folders.push(path);
+                } else if link_count(&meta) > 1 {
+                    return Err(WorkerProblem::HardLinkedFile {
+                        path: path.display().to_string(),
+                    });
+                }
             }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
-/// What `path` is, through no link; `None` when it is not there (removed
-/// since it was listed), an error for anything else.
-fn entry_meta(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
-    match std::fs::symlink_metadata(path) {
-        Ok(meta) => Ok(Some(meta)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+/// Run `look` again once when it failed as unreadable; any other outcome
+/// stands.
+fn retried_when_unreadable(
+    mut look: impl FnMut() -> Result<(), WorkerProblem>,
+) -> Result<(), WorkerProblem> {
+    match look() {
+        Err(WorkerProblem::HelperFiles {
+            issue: HelperIssue::Unreadable,
+            ..
+        }) => look(),
+        outcome => outcome,
     }
 }
 
@@ -290,18 +292,43 @@ mod tests {
         );
     }
 
+    fn unreadable_problem() -> WorkerProblem {
+        WorkerProblem::HelperFiles {
+            path: "x".into(),
+            issue: HelperIssue::Unreadable,
+        }
+    }
+
     /// A file removed between listing and checking is no reason to refuse
-    /// the run; any other failure to look still is.
+    /// the run: the look is made once more. Any other outcome stands, and
+    /// a file that stays unreadable fails both looks.
     #[test]
-    fn an_entry_that_vanished_is_skipped_and_other_errors_are_not() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("f");
-        std::fs::write(&file, "x").unwrap();
-        assert!(matches!(entry_meta(&file), Ok(Some(_))));
-        assert!(matches!(entry_meta(&dir.path().join("gone")), Ok(None)));
-        // Windows reports a path through a file as not found.
-        #[cfg(unix)]
-        assert!(entry_meta(&file.join("below")).is_err(), "not a folder");
+    fn an_unreadable_look_is_made_once_more_and_nothing_else_is() {
+        let mut looks = 0;
+        let healed = retried_when_unreadable(|| {
+            looks += 1;
+            if looks == 1 {
+                Err(unreadable_problem())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!((healed, looks), (Ok(()), 2));
+
+        let mut looks = 0;
+        let stuck = retried_when_unreadable(|| {
+            looks += 1;
+            Err(unreadable_problem())
+        });
+        assert_eq!((stuck, looks), (Err(unreadable_problem()), 2));
+
+        let mut looks = 0;
+        let linked = retried_when_unreadable(|| {
+            looks += 1;
+            Err(WorkerProblem::HardLinkedFile { path: "y".into() })
+        });
+        assert_eq!(looks, 1, "a hard link is not retried");
+        assert!(matches!(linked, Err(WorkerProblem::HardLinkedFile { .. })));
     }
 
     #[cfg(unix)]

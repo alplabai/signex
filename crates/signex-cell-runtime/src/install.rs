@@ -280,10 +280,14 @@ pub fn install_from_archive(
     let root = data_dir.join(RUNTIME_FOLDER);
     let staging = data_dir.join(format!("{RUNTIME_FOLDER}.partial"));
     let old = data_dir.join(format!("{RUNTIME_FOLDER}.old"));
-    remove_tree(&staging)?;
+    let clear = |leftover: &Path| -> Result<(), InstallError> {
+        remove_tree(leftover)?;
+        Ok(())
+    };
+    clear(&staging)?;
     // A `.old` left by an earlier install is only in the way if it stays;
     // the swap below says so then.
-    let _removed = remove_tree(&old);
+    let _removed = clear(&old);
     std::fs::create_dir_all(&staging)?;
     // `open_at` has checked every file against the manifest.
     let unpacked = unpack(archive, &staging).and_then(|()| {
@@ -315,7 +319,7 @@ pub fn install_from_archive(
     }
     // The new runtime is in place: the old folder not going away is not a
     // failed install, and the next one clears it.
-    let _removed = remove_tree(&old);
+    let _removed = clear(&old);
     Ok(InstalledRuntime {
         root,
         manifest: runtime.manifest,

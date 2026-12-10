@@ -139,34 +139,42 @@ impl Walk<'_> {
         }
     }
 
-    /// Walk `root` and everything under it. The folders still to look at
-    /// wait in a list, so one folder is open at a time however deep the
-    /// tree goes (a cell can make thousands of levels).
+    /// Walk `root` and everything under it, a folder's entries in listing
+    /// order, each subfolder before the next entry. A level waits as the
+    /// entries it has left, not as an open handle, so a tree thousands of
+    /// levels deep (a cell can make one) holds no handle and no stack
+    /// frame per level.
     fn folder(&mut self, root: &Path, in_document: bool) {
-        let mut pending = vec![(root.to_path_buf(), in_document)];
-        while let Some((dir, in_document)) = pending.pop() {
-            if !self.entries_of(&dir, in_document, &mut pending) {
+        let mut levels: Vec<Level> = Vec::new();
+        let mut next = Some((root.to_path_buf(), in_document));
+        loop {
+            if let Some((opened, in_document)) = next.take() {
+                let dir = opened.as_path();
+                let entries = match std::fs::read_dir(dir) {
+                    Ok(entries) => entries,
+                    Err(error) => {
+                        self.unlisted(dir, &error);
+                        continue;
+                    }
+                };
+                // No level needs more than the walk has room for.
+                let room = MAX_ENTRIES.saturating_sub(*self.seen).saturating_add(1);
+                let entries = entries.take(room).collect::<Vec<_>>().into_iter();
+                levels.push(Level {
+                    dir: opened,
+                    in_document,
+                    entries,
+                });
+            }
+            let Some(level) = levels.last_mut() else {
                 return;
-            }
-        }
-    }
-
-    /// Look at the entries of `dir`, adding its folders to `pending`.
-    /// `false` when the walk reached [`MAX_ENTRIES`] and stops.
-    fn entries_of(
-        &mut self,
-        dir: &Path,
-        in_document: bool,
-        pending: &mut Vec<(PathBuf, bool)>,
-    ) -> bool {
-        let entries = match std::fs::read_dir(dir) {
-            Ok(entries) => entries,
-            Err(error) => {
-                self.unlisted(dir, &error);
-                return true;
-            }
-        };
-        for entry in entries {
+            };
+            let Some(entry) = level.entries.next() else {
+                levels.pop();
+                continue;
+            };
+            let dir = level.dir.as_path();
+            let in_document = level.in_document;
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -179,7 +187,7 @@ impl Walk<'_> {
                 if self.snapshot.cut.is_none() {
                     self.snapshot.cut = Some(dir.to_path_buf());
                 }
-                return false;
+                return;
             }
             let path = entry.path();
             let meta = match std::fs::symlink_metadata(&path) {
@@ -217,11 +225,17 @@ impl Walk<'_> {
                 self.snapshot.marks.insert(path.clone(), mark);
             }
             if meta.is_dir() {
-                pending.push((path, kind == Some(Kind::Document)));
+                next = Some((path, kind == Some(Kind::Document)));
             }
         }
-        true
     }
+}
+
+/// A folder the walk is part way through: what is left of its listing.
+struct Level {
+    dir: PathBuf,
+    in_document: bool,
+    entries: std::vec::IntoIter<std::io::Result<std::fs::DirEntry>>,
 }
 
 fn kind_of(path: &Path, meta: &std::fs::Metadata, in_document: bool) -> Option<Kind> {
@@ -242,34 +256,28 @@ fn fits_quarantine(quarantined: u64, size: u64) -> bool {
 
 /// The bytes of the regular files under `path` (a file or a folder),
 /// through no link.
-fn tree_bytes(path: &Path) -> u64 {
-    let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if meta.is_file() {
-        return meta.len();
-    }
-    if !meta.is_dir() {
-        return 0;
-    }
-    // A list of folders still to read, not a call per level: a cell can
-    // make a tree thousands of levels deep.
+fn tree_bytes(top: &Path) -> u64 {
+    // The paths still to look at wait in a list, not in a call per level:
+    // a cell can make a tree thousands of levels deep.
     let mut total = 0_u64;
-    let mut pending = vec![path.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+    let mut pending = vec![top.to_path_buf()];
+    while let Some(node) = pending.pop() {
+        let path = node.as_path();
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
             continue;
         };
-        for entry in entries.flatten() {
-            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
-                continue;
-            };
-            if meta.is_file() {
-                total = total.saturating_add(meta.len());
-            } else if meta.is_dir() {
-                pending.push(entry.path());
-            }
+        if meta.is_file() {
+            total = total.saturating_add(meta.len());
+            continue;
         }
+        if !meta.is_dir() {
+            continue;
+        }
+        std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .for_each(|entry| pending.push(entry.path()));
     }
     total
 }
@@ -959,20 +967,27 @@ mod tests {
 
     /// A cell can make a folder tree thousands of levels deep: the walk
     /// holds no handle and no stack frame per level. Run on a small stack,
-    /// a walk that recurses overflows it.
+    /// a walk that recurses overflows it. The path stays under macOS's
+    /// 1024-byte limit, so the levels are few and the stack is small.
     fn deep_tree(project: &tempfile::TempDir, levels: usize) -> PathBuf {
         let mut deep = project.path().join("notebook/cell-output");
         for _ in 0..levels {
             deep.push("d");
         }
-        std::fs::create_dir_all(&deep).unwrap();
-        std::fs::write(deep.join("bottom.csv"), "12345").unwrap();
+        deep.push("bottom.csv");
+        assert!(
+            deep.as_os_str().len() < 900,
+            "{} bytes",
+            deep.as_os_str().len()
+        );
+        std::fs::create_dir_all(deep.parent().unwrap()).unwrap();
+        std::fs::write(&deep, "12345").unwrap();
         deep
     }
 
     fn on_small_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
         std::thread::Builder::new()
-            .stack_size(64 * 1024)
+            .stack_size(32 * 1024)
             .spawn(work)
             .unwrap()
             .join()
@@ -982,7 +997,7 @@ mod tests {
     #[test]
     fn a_very_deep_folder_tree_is_walked_without_recursion() {
         let dir = project();
-        deep_tree(&dir, 1000);
+        deep_tree(&dir, 300);
         let root = dir.path().to_path_buf();
         let snapshot = on_small_stack(move || look(&root));
         assert_eq!(snapshot.unlisted, None);
@@ -992,8 +1007,46 @@ mod tests {
     #[test]
     fn the_bytes_of_a_very_deep_tree_are_counted_without_recursion() {
         let dir = project();
-        deep_tree(&dir, 1000);
+        deep_tree(&dir, 300);
         let top = dir.path().join("notebook/cell-output/d");
         assert_eq!(on_small_stack(move || tree_bytes(&top)), 5);
+    }
+
+    /// The first path the walk names (a hard link) is the first in the
+    /// listing's own order, each folder's contents before its next entry.
+    #[cfg(unix)]
+    #[test]
+    fn the_walk_names_the_first_hard_link_in_listing_order() {
+        use std::os::unix::fs::MetadataExt as _;
+        fn first_linked(dir: &Path) -> Option<PathBuf> {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                let meta = std::fs::symlink_metadata(&path).unwrap();
+                if meta.is_dir() {
+                    if let Some(found) = first_linked(&path) {
+                        return Some(found);
+                    }
+                } else if meta.nlink() > 1 {
+                    return Some(path);
+                }
+            }
+            None
+        }
+        let dir = project();
+        let output = dir.path().join("notebook/cell-output");
+        for index in 0..12 {
+            let folder = output.join(format!("folder{index}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("own"), "x").unwrap();
+            std::fs::hard_link(folder.join("own"), folder.join("second")).unwrap();
+            std::fs::write(output.join(format!("file{index}")), "x").unwrap();
+            std::fs::hard_link(
+                output.join(format!("file{index}")),
+                output.join(format!("link{index}")),
+            )
+            .unwrap();
+        }
+        let snapshot = look(dir.path());
+        assert_eq!(snapshot.hard_linked, first_linked(&output));
     }
 }
