@@ -549,7 +549,6 @@ pub(in crate::format) fn row_to_label(
         .filter(|family| !family.is_empty());
     let locked = take_locked_cell(&mut row.unknown_columns);
     Ok(Label {
-        uuid: row.uuid,
         rotation: row.rotation,
         shape: row.shape,
         font_size: row.font_size,
@@ -558,7 +557,8 @@ pub(in crate::format) fn row_to_label(
         justify_v: parse_valign(&row.justify_v),
         locked,
         unknown_columns: row.unknown_columns,
-        ..Label::new(
+        ..Label::with_id(
+            row.uuid,
             row.text,
             Point {
                 x: nm_to_mm(row.pos_x),
