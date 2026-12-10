@@ -302,3 +302,39 @@ fn drawings_saved_without_ids_get_stable_ones_silently() {
     let again_ids: Vec<Uuid> = again.graphics.iter().map(|g| g.uuid).collect();
     assert_eq!(ids, again_ids, "every read names them alike");
 }
+
+fn drilled(n: u128, number: &str, shape: &str) -> Pad {
+    Pad {
+        pad_type: PadType::Thru,
+        drill: Some(crate::pcb::DrillDef {
+            diameter: 0.4,
+            shape: shape.into(),
+            slot: None,
+        }),
+        layers: vec!["TopCopper".into(), "BottomCopper".into()],
+        ..pad(n, number)
+    }
+}
+
+/// #3779: `[extras.pads]` is keyed by pad uuid, so two pads sharing one
+/// would save one pad's drill shape over the other's. The save refuses.
+#[test]
+fn a_board_whose_pads_share_a_uuid_is_not_saved() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "round")]),
+        footprint(21, "R2", vec![drilled(30, "1", "square")]),
+    ];
+    let err = match SnxPcb::new(b).write_string() {
+        Ok(_) => panic!("a board whose pads share a uuid was saved"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(
+            &err,
+            FormatError::RepeatedBoardObjectUuid { kind: "pad", uuid, first, second }
+                if *uuid == id(30).to_string() && first == "R1" && second == "R2"
+        ),
+        "{err}"
+    );
+}
