@@ -702,12 +702,33 @@ impl LocalGitAdapter {
         }
         let suffix = format!(".{}", primitive_ext(kind));
         let mut out: Vec<PrimitiveSummary> = Vec::new();
-        for entry in walkdir::WalkDir::new(&dir)
-            .min_depth(1)
-            .max_depth(1)
-            .into_iter()
-            .filter_map(Result::ok)
-        {
+        for entry in walkdir::WalkDir::new(&dir).min_depth(1).max_depth(1) {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    let io_kind = e.io_error().map(std::io::Error::kind);
+                    match walk_error_action(e.depth(), io_kind, e.path(), &suffix) {
+                        WalkErrorAction::Skip => {}
+                        // An entry of the folder that cannot be listed or
+                        // read is left out, like an unreadable file below;
+                        // a folder that cannot be listed at all, or an error
+                        // naming no entry, may hide any file.
+                        WalkErrorAction::Problem if e.path().is_some() => {
+                            self.warn_footprint_skipped_once(
+                                e.path().unwrap_or(&dir),
+                                &e.to_string(),
+                            );
+                        }
+                        WalkErrorAction::Problem | WalkErrorAction::Fail => {
+                            return Err(LibraryError::Backend(format!(
+                                "list {}: {e}",
+                                dir.display()
+                            )));
+                        }
+                    }
+                    continue;
+                }
+            };
             let path = entry.path();
             if !path.is_file() {
                 continue;
@@ -722,7 +743,13 @@ impl LocalGitAdapter {
             let Ok(uuid) = stem.parse::<Uuid>() else {
                 continue;
             };
-            let bytes = fs::read(path)?;
+            let bytes = match fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    self.warn_footprint_skipped_once(path, &e.to_string());
+                    continue;
+                }
+            };
             let name = match primitive_name_in_envelope(kind, &bytes, name)? {
                 Ok(n) => n,
                 Err(e) => {
