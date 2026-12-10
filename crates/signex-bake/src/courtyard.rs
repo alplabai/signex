@@ -198,6 +198,52 @@ mod tests {
     }
 
     #[test]
+    fn a_branching_courtyard_warns_once_not_once_per_tagged_edge() {
+        let (mut data, _l1) = rectangle_with_courtyard();
+        for e in data
+            .entities
+            .iter_mut()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+        {
+            e.courtyard = Some(CourtyardAttr {});
+        }
+        // A stray edge at the third corner makes every seed fork there.
+        let plane = data.planes[0].id;
+        let corner = match data.entities[2].kind {
+            EntityKind::Point { .. } => data.entities[2].id,
+            _ => unreachable!(),
+        };
+        let tail = SketchEntityId::new();
+        data.entities.push(Entity::new(
+            tail,
+            plane,
+            EntityKind::Point { x: 2.0, y: 2.0 },
+        ));
+        data.entities.push(Entity::new(
+            SketchEntityId::new(),
+            plane,
+            EntityKind::Line {
+                start: corner,
+                end: tail,
+            },
+        ));
+
+        let solved = solve(&data);
+        let mut courtyard = Polygon::default();
+        let mut warnings = Vec::new();
+        bake_courtyard(&data, &solved, &mut courtyard, &mut warnings).unwrap();
+
+        assert_eq!(
+            warnings
+                .iter()
+                .filter(|w| matches!(w, BakeWarning::ProfileBranches { .. }))
+                .count(),
+            1,
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
     fn bake_courtyard_second_loop_warns_once() {
         // A second, separate loop with all four edges tagged: only the
         // first loop bakes, and the extra loop warns once, not per edge.

@@ -227,8 +227,21 @@ pub fn trace_closed_profile(
     solve: &FullSolveOutput,
     start: SketchEntityId,
 ) -> TraceResult {
-    let traced = trace_closed_profile_entities(sketch, start)?;
+    profile_polygon(
+        sketch,
+        solve,
+        &trace_closed_profile_entities(sketch, start)?,
+    )
+}
 
+/// The boundary polygon of an already traced profile, at the positions of
+/// `solve`, with Arc segments tessellated.
+pub fn profile_polygon(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    traced: &ProfileEntities,
+) -> TraceResult {
+    let edges = collect_edges(sketch);
     let pos = |id: SketchEntityId| -> Result<[f64; 2], TraceError> {
         point_xy(id, &solve.result.state, &solve.result.index, sketch)
             .map(|(x, y)| [x, y])
@@ -242,11 +255,7 @@ pub fn trace_closed_profile(
     let last = traced.edges.len() - 1;
 
     for (i, edge) in traced.edges.iter().enumerate() {
-        let entity = sketch
-            .entities
-            .iter()
-            .find(|e| e.id == edge.id)
-            .ok_or(TraceError::NotAnEdge)?;
+        let entity = *edges.get(&edge.id).ok_or(TraceError::NotAnEdge)?;
         push_arc_interior_if_arc(&mut vertices, sketch, solve, entity, edge.from, edge.to)?;
         if i == last {
             break;
@@ -338,6 +347,28 @@ fn push_arc_interior_if_arc(
         out.push([x, y]);
     }
     Ok(())
+}
+
+/// Every baking Line and Arc connected to `seed` through shared endpoints,
+/// `seed` included: the chain a failed trace through `seed` stands for.
+pub fn connected_edges(sketch: &SketchData, seed: SketchEntityId) -> Vec<SketchEntityId> {
+    let edges = collect_edges(sketch);
+    let adj = build_adjacency(&edges);
+    let mut seen: HashSet<SketchEntityId> = HashSet::from([seed]);
+    let mut stack = vec![seed];
+    while let Some(id) = stack.pop() {
+        let Some((a, b)) = edges.get(&id).and_then(|e| edge_endpoints(*e)) else {
+            continue;
+        };
+        for end in [a, b] {
+            for next in adj.get(&end).into_iter().flatten() {
+                if seen.insert(*next) {
+                    stack.push(*next);
+                }
+            }
+        }
+    }
+    seen.into_iter().collect()
 }
 
 /// Collect non-construction edge entities (Lines + Arcs). Circles are
