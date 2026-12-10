@@ -20,6 +20,12 @@ pub(crate) struct LiveEdit {
     opened: crate::provenance::StepMark,
 }
 
+/// A typed drawing laid aside for an undo, with when it was opened.
+pub(crate) struct SetAsideEdit {
+    drawing: SchDrawing,
+    opened: crate::provenance::StepMark,
+}
+
 impl Engine {
     /// Show `drawing` in the document without a history entry. The first
     /// call opens the edit; a call for another drawing commits the open one.
@@ -100,22 +106,23 @@ impl Engine {
     /// Lay the open preview aside for an undo of a step under it: the sheet
     /// goes back to the committed one and the drawing as typed is returned,
     /// for [`Engine::land_set_aside_edit`] once the undo is done.
-    pub(crate) fn set_aside_live_edit(&mut self) -> Option<SchDrawing> {
-        let id = self.live_edit.as_ref()?.drawing;
+    pub(crate) fn set_aside_live_edit(&mut self) -> Option<SetAsideEdit> {
+        let live = self.live_edit.as_ref()?;
+        let (id, opened) = (live.drawing, live.opened);
         let typed = self.document.drawings.iter().find(|d| d.uuid() == id);
         let typed = typed.cloned();
         self.cancel_live_edit();
-        typed
+        typed.map(|drawing| SetAsideEdit { drawing, opened })
     }
 
     /// Land a drawing set aside by [`Engine::set_aside_live_edit`] as its own
     /// step, when it still exists. The patch covers `undone` and the edit.
     pub(crate) fn land_set_aside_edit(
         &mut self,
-        typed: Option<SchDrawing>,
+        typed: Option<SetAsideEdit>,
         undone: Option<PatchPair>,
     ) -> Result<Option<PatchPair>, EngineError> {
-        let Some(drawing) = typed else {
+        let Some(SetAsideEdit { drawing, opened }) = typed else {
             return Ok(undone);
         };
         if !self
@@ -126,7 +133,21 @@ impl Engine {
         {
             return Ok(undone);
         }
-        let landed = self.execute(Command::UpdateSchDrawing { drawing })?;
+        let landed = if self.history_suppressed || self.transaction.is_some() {
+            self.execute(Command::UpdateSchDrawing { drawing })?
+        } else {
+            // Record it under the time the person opened it, so the request
+            // that discarded does not take it as its own (#3067).
+            let before = self.document.clone();
+            self.history_suppressed = true;
+            let result = self.execute(Command::UpdateSchDrawing { drawing });
+            self.history_suppressed = false;
+            let landed = result?;
+            if let Some(patch) = landed.patch_pair {
+                self.record_history_opened(before, patch, None, Some(opened));
+            }
+            landed
+        };
         Ok(match (undone, landed.patch_pair) {
             (Some(a), Some(b)) => Some(PatchPair {
                 semantic: if a.semantic == b.semantic {
@@ -396,6 +417,24 @@ mod tests {
         assert_eq!(right(&engine), 30.0);
         assert_eq!(engine.history.undo_len(), 1);
         assert!(!engine.can_redo());
+    }
+
+    /// #3067: the typed value that survives a discard stays the person's
+    /// step; the request that discarded does not take it.
+    #[test]
+    fn a_discard_does_not_stamp_the_open_preview_it_keeps() {
+        let (mut engine, id) = engine();
+        engine.execute(place_no_connect()).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        let mark = crate::step_mark();
+        assert!(engine.discard_undo_top().unwrap().is_some());
+        assert_eq!(
+            engine.stamp_steps_after(mark, &by("revert")),
+            0,
+            "the typed step opened before the discarding request"
+        );
+        let steps = engine.applied_steps_since(0);
+        assert_eq!(steps.last().unwrap().provenance, None);
     }
 
     /// A preview the request itself opened is the request's step.
