@@ -178,6 +178,9 @@ pub enum StitchIssue {
         sheet_name: String,
         filename: String,
     },
+    /// A declared root page whose key is absent from `sheets`; nothing of it
+    /// is in the netlist.
+    MissingRoot { key: String },
     /// A child reference closes a cycle (its resolved key is already on the
     /// DFS path); the edge is not stitched.
     SheetCycle {
@@ -842,6 +845,9 @@ fn walk_occurrences<'a>(
             continue;
         }
         let Some(sheet) = graph.sheets.get(&key) else {
+            issues.push(StitchIssue::MissingRoot {
+                key: key.as_str().to_string(),
+            });
             continue;
         };
         path.clear();
