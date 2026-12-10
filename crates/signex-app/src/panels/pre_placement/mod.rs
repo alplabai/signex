@@ -288,7 +288,7 @@ fn properties<'a>(
                         t!(i18n, ids::PROPERTIES_FONT),
                         iced::widget::pick_list(
                             Some(font),
-                            crate::fonts::system_font_families().clone(),
+                            crate::fonts::catalog::installed_or_bundled().names(),
                             |f: &String| f.clone(),
                         )
                         .graphite()

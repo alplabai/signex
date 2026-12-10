@@ -20,7 +20,6 @@
 //! temp-directory sweep or a restart.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
 use crate::render_config::{GridStyle, PinSelectionMode};
 use signex_types::coord::Unit;
@@ -134,22 +133,6 @@ pub fn canvas_iced_font(name: &str) -> iced::Font {
         None | Some(DEFAULT_CANVAS_FONT) => crate::render_config::IOSEVKA,
         Some(family) => iced_font_for_family(family),
     }
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// System font enumeration
-// ──────────────────────────────────────────────────────────────────────────
-
-/// Return the list of distinct font family names available on this system.
-///
-/// Expensive on first call (scans system font directories via fontdb),
-/// then cached for the lifetime of the process.
-pub fn system_font_families() -> &'static Vec<String> {
-    static CACHE: OnceLock<Vec<String>> = OnceLock::new();
-    // Same scan the renderer reads (`catalog`), so the font pickers list
-    // exactly the families a document can resolve to. The bundled families
-    // are always in it, Iosevka included.
-    CACHE.get_or_init(|| catalog::installed_blocking().names().to_vec())
 }
 
 // ──────────────────────────────────────────────────────────────────────────
