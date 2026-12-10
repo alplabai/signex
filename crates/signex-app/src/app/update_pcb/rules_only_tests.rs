@@ -1,0 +1,117 @@
+//! #3749: Execute with only the schematic's rules and net classes pending
+//! (no board row ticked) meets the same checks as one with rows, and a
+//! held project stores neither half.
+
+use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::schematic::{NetRules, Point, SchDirective, SchematicSheet};
+
+use super::UpdatePcbMsg;
+use super::tests::headless_project_with_sheet;
+use crate::app::document_lease::tests::{hold, holder_host};
+use crate::app::{Message, Signex};
+
+const BOARD: &str =
+    include_str!("../../../../signex-types/tests/corpus/pcb/real/linear-regulator.snxpcb");
+
+/// The sample sheet with a Net Parameters directive on its first wire: net
+/// class HS with a 0.3 mm width, so one class and one rule are pending and
+/// no board row differs.
+fn class_and_rule_sheet() -> SchematicSheet {
+    let mut sheet = SnxSchematic::parse(crate::sample_project::SHEET_SOURCE)
+        .expect("the sample sheet parses")
+        .sheet;
+    let wire = sheet.wires.first().expect("a wire").clone();
+    sheet.directives.push(SchDirective::NetParameters {
+        uuid: uuid::Uuid::now_v7(),
+        position: Point::new(
+            (wire.start.x + wire.end.x) / 2.0,
+            (wire.start.y + wire.end.y) / 2.0,
+        ),
+        net_class: Some("HS".to_string()),
+        diff_pair_class: None,
+        rules: NetRules {
+            width_mm: Some(0.3),
+            ..NetRules::default()
+        },
+        show_on_flag: false,
+        display: Default::default(),
+    });
+    sheet
+}
+
+fn fixture(dir: &std::path::Path) -> Signex {
+    let board = SnxPcb::parse(BOARD).expect("the corpus board parses").board;
+    headless_project_with_sheet(dir, board, class_and_rule_sheet())
+}
+
+fn send(app: &mut Signex, msg: UpdatePcbMsg) {
+    let task = app.update(Message::from(msg));
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("settled");
+}
+
+/// Open the dialog on the project and wait for its list.
+fn open_dialog(app: &mut Signex) {
+    let project = app.document_state.active_project.expect("a project");
+    send(app, UpdatePcbMsg::RequestedForProject(project));
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
+    assert!(state.is_ready(), "{:?}", state.failure());
+    assert_eq!(state.execute_count(), 0, "no board row differs");
+}
+
+fn has_class(app: &Signex, name: &str) -> bool {
+    let table = &app.document_state.projects[0].data.net_classes;
+    table.iter().any(|c| c.name == name)
+}
+
+fn validation_failed(app: &Signex) -> bool {
+    app.ui_state
+        .update_pcb
+        .as_ref()
+        .and_then(|state| state.validation.as_ref())
+        .is_some_and(Result::is_err)
+}
+
+/// A sheet the list was read from was edited since: Execute is refused and
+/// neither the classes nor the rules of the stale snapshot are stored.
+#[test]
+fn a_stale_list_with_only_classes_and_rules_executes_nothing() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
+
+    let sheet = tmp.path().join("demo.snxsch");
+    let edited = app.document_state.remove_engine(&sheet).expect("the sheet");
+    let reopened = signex_engine::Engine::new(edited.document().clone()).expect("an engine");
+    app.document_state.insert_engine(sheet, reopened);
+    assert!(app.update_pcb_stale());
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"), "the stale class is not stored");
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the stale rule is not stored"
+    );
+    assert!(validation_failed(&app), "the dialog says why");
+}
+
+/// The project is held by an extension: its lease refuses the rule half
+/// before the class half, so nothing is stored and the dialog says Execute
+/// did not run.
+#[test]
+fn a_refused_class_half_leaves_the_rules_unstored() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (host, book) = holder_host();
+    let mut app = fixture(tmp.path()).with_extensions(host);
+    open_dialog(&mut app);
+    hold(&book, &tmp.path().join("demo.snxprj"));
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"));
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "nothing stored when Execute did not run"
+    );
+    assert!(validation_failed(&app));
+}

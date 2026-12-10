@@ -156,11 +156,22 @@ impl Signex {
         let snapshot = state.snapshot.clone();
         let classes_pending =
             (snapshot.as_deref()).is_some_and(|s| self.update_pcb_class_edit(&board, s).is_some());
+        let ticked = state.execute_count();
+        let changes_something = ticked > 0 || rules_pending > 0 || classes_pending;
         // The dialog's Execute is off with nothing ticked; Enter is too.
-        if !state.apply && state.execute_count() == 0 && rules_pending == 0 && !classes_pending {
+        if !state.apply && !changes_something {
             return Task::none();
         }
-        if state.execute_count() == 0 {
+        // A stale list or a board that cannot take the step refuses the
+        // rules and classes too, from the button, Enter or operands alike.
+        if changes_something && let Some(why) = self.update_pcb_execute_block() {
+            let logged = self
+                .update_pcb_execute_block_in(&signex_i18n::I18n::en_us())
+                .unwrap_or_else(|| why.clone());
+            self.refuse_execute_as(&logged, why);
+            return Task::none();
+        }
+        if ticked == 0 {
             let classes = |app: &mut Self| match snapshot.as_deref() {
                 Some(snapshot) => app.apply_update_pcb_classes(&board, snapshot),
                 None => Ok(()),
@@ -173,13 +184,6 @@ impl Signex {
                 return Task::none();
             }
             self.end_update_pcb_for(from_operands);
-            return Task::none();
-        }
-        if let Some(why) = self.update_pcb_execute_block() {
-            let logged = self
-                .update_pcb_execute_block_in(&signex_i18n::I18n::en_us())
-                .unwrap_or_else(|| why.clone());
-            self.refuse_execute_as(&logged, why);
             return Task::none();
         }
         if self.document_state.board_engine(&board).is_none() {
