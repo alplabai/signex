@@ -1,14 +1,12 @@
 //! The Nets panel's model stays linear in the board's nets: the chips
 //! classify each net once and the pair lookup does not scan every net for
-//! each net. The budgets are generous; the quadratic paths took minutes.
-
-use std::time::{Duration, Instant};
+//! each net. Both are held by counts, not by a wall clock.
 
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard};
 use uuid::Uuid;
 
-use super::model::net_chips;
+use super::model::net_chips_counted;
 use super::*;
 
 fn board(nets: Vec<NetDef>) -> PcbBoard {
@@ -20,27 +18,33 @@ fn board(nets: Vec<NetDef>) -> PcbBoard {
     board
 }
 
+fn net(number: u32, name: String) -> NetDef {
+    NetDef { number, name }
+}
+
 #[test]
 fn the_chips_classify_each_net_once() {
     const CLASSES: usize = 200;
     const NETS: usize = 4_000;
     let classes: Vec<NetClass> = (0..CLASSES)
         .map(|k| {
-            let mut class = NetClass::named(&format!("C{k}"));
+            let mut class = NetClass::named(format!("C{k}"));
             class.patterns.push(format!("C{k}_*"));
             class
         })
         .collect();
     let nets = (0..NETS)
-        .map(|i| NetDef {
-            number: u32::try_from(i + 1).expect("a net number"),
-            name: format!("C{}_{i}", i % CLASSES),
+        .map(|i| {
+            let number = u32::try_from(i + 1).expect("a net number");
+            net(number, format!("C{}_{i}", i % CLASSES))
         })
         .collect();
     let summary = PcbNetsSummary::of(&board(nets));
-    let started = Instant::now();
-    let chips = net_chips(&summary, &classes);
-    let took = started.elapsed();
+    let (chips, classified) = net_chips_counted(&summary, &classes);
+    assert_eq!(
+        classified, NETS,
+        "one classification per net, not per class"
+    );
     assert_eq!(chips.len(), 1 + CLASSES);
     assert_eq!(chips[0], (PcbNetChip::All, NETS));
     assert_eq!(
@@ -54,37 +58,42 @@ fn the_chips_classify_each_net_once() {
             NETS / CLASSES
         )
     );
-    assert!(took < Duration::from_secs(3), "{took:?}");
 }
 
+/// Name pairs and one pair by a gapped class of two: the index passes over
+/// the board's nets once to build and once for the class, and never once
+/// per net asked.
 #[test]
 fn the_pairs_are_found_without_a_scan_per_net() {
-    const PAIRS: u32 = 50_000;
-    let nets = (0..PAIRS)
+    const PAIRS: u32 = 2_000;
+    let mut nets: Vec<NetDef> = (0..PAIRS)
         .flat_map(|i| {
             [
-                NetDef {
-                    number: 2 * i + 1,
-                    name: format!("S{i}_P"),
-                },
-                NetDef {
-                    number: 2 * i + 2,
-                    name: format!("S{i}_N"),
-                },
+                net(2 * i + 1, format!("S{i}_P")),
+                net(2 * i + 2, format!("S{i}_N")),
             ]
         })
         .collect();
+    nets.push(net(2 * PAIRS + 1, "LVDS_A".to_owned()));
+    nets.push(net(2 * PAIRS + 2, "LVDS_B".to_owned()));
+    let mut lvds = NetClass::named("LVDS");
+    lvds.patterns.push("LVDS_*".to_owned());
+    lvds.diff_pair_gap = 0.2;
     let board = board(nets);
     let summary = PcbNetsSummary::of(&board);
-    let started = Instant::now();
-    let summary = summary.with_pairs(&board, &[]);
-    let took = started.elapsed();
-    assert_eq!(summary.pairs.len(), PAIRS as usize);
+    let (summary, scans) = summary.with_pairs_counted(&board, &[lvds]);
+    assert_eq!(scans, 2, "one pass to index, one for the class");
+    assert_eq!(summary.pairs.len(), PAIRS as usize + 1);
     assert!(
         summary
             .pairs
             .iter()
             .any(|p| p.name == "S7" && p.positive == "S7_P" && p.negative == "S7_N")
     );
-    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert!(
+        summary
+            .pairs
+            .iter()
+            .any(|p| p.positive == "LVDS_A" && p.negative == "LVDS_B")
+    );
 }

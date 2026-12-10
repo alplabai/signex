@@ -4,7 +4,7 @@
 //! differential-pair gap that holds exactly two of the board's nets. The
 //! pair is routed as a two-member bus (`super::bus`).
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::HashMap;
 
 use pcb_geom::net_routed_length_mm;
@@ -76,6 +76,8 @@ pub struct PairIndex<'b> {
     /// The nets of each class by name, sorted; built on the first class
     /// lookup, so a board paired by name alone never classifies its nets.
     members: OnceCell<HashMap<&'b str, Vec<(&'b str, u32)>>>,
+    /// The passes made over the board's nets, see [`Self::board_scans`].
+    scans: Cell<usize>,
 }
 
 impl<'b> PairIndex<'b> {
@@ -92,7 +94,14 @@ impl<'b> PairIndex<'b> {
             names,
             numbers,
             members: OnceCell::new(),
+            scans: Cell::new(1),
         }
+    }
+
+    /// How many passes over the board's nets the index has made: one to
+    /// build, one more on the first class lookup, none per net asked.
+    pub fn board_scans(&self) -> usize {
+        self.scans.get()
     }
 
     /// The pair `net` belongs to, as [`diff_pair_of`] finds it.
@@ -113,6 +122,7 @@ impl<'b> PairIndex<'b> {
 
     fn members(&self) -> &HashMap<&'b str, Vec<(&'b str, u32)>> {
         self.members.get_or_init(|| {
+            self.scans.set(self.scans.get() + 1);
             let mut by_class: HashMap<&str, Vec<(&str, u32)>> = HashMap::new();
             for n in self.board.nets.iter().filter(|n| n.number != 0) {
                 if let Some(class) = first_matching_class(self.classes, &n.name) {

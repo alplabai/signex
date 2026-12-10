@@ -234,7 +234,14 @@ impl PcbNetsSummary {
     /// `board` under `classes` (`diff_pair_of`: by name ending, else by a
     /// class with a pair gap that holds two nets), each once, by name.
     #[must_use]
-    pub fn with_pairs(mut self, board: &PcbBoard, classes: &[NetClass]) -> Self {
+    pub fn with_pairs(self, board: &PcbBoard, classes: &[NetClass]) -> Self {
+        self.with_pairs_counted(board, classes).0
+    }
+
+    /// [`Self::with_pairs`] with the passes the pair lookup made over the
+    /// board's nets, for the test that holds them independent of the nets.
+    #[must_use]
+    pub fn with_pairs_counted(mut self, board: &PcbBoard, classes: &[NetClass]) -> (Self, usize) {
         let index = PairIndex::new(board, classes);
         let rows: HashMap<u32, &PcbNetRow> = self.nets.iter().map(|n| (n.number, n)).collect();
         let mut seen = HashSet::new();
@@ -260,7 +267,8 @@ impl PcbNetsSummary {
         }
         pairs.sort_by(|a, b| a.name.cmp(&b.name));
         self.pairs = pairs;
-        self
+        let scans = index.board_scans();
+        (self, scans)
     }
 
     /// The same nets with what `counts` says is still unrouted.
@@ -477,15 +485,29 @@ impl PcbPanelUi {
 /// The chips over the list with their counts: All, Unrouted once the counts
 /// are read, and each class with a net on this board.
 pub fn net_chips(summary: &PcbNetsSummary, classes: &[NetClass]) -> Vec<(PcbNetChip, usize)> {
+    net_chips_counted(summary, classes).0
+}
+
+/// [`net_chips`] with how many times it classified a net, for the test
+/// that holds it at one per net.
+pub fn net_chips_counted(
+    summary: &PcbNetsSummary,
+    classes: &[NetClass],
+) -> (Vec<(PcbNetChip, usize)>, usize) {
+    let mut classified = 0;
     let mut chips = vec![(PcbNetChip::All, summary.nets.len())];
     if summary.unrouted_known {
         let unrouted = summary.nets.iter().filter(|n| n.unrouted > 0).count();
         chips.push((PcbNetChip::Unrouted, unrouted));
     }
     // Each net is classified once, not once per class.
+    let mut classify = |name: &str| {
+        classified += 1;
+        class_of(classes, name)
+    };
     let mut members = HashMap::<&str, usize>::new();
     for net in &summary.nets {
-        if let Some(class) = class_of(classes, &net.name) {
+        if let Some(class) = classify(&net.name) {
             *members.entry(class).or_default() += 1;
         }
     }
@@ -494,7 +516,7 @@ pub fn net_chips(summary: &PcbNetsSummary, classes: &[NetClass]) -> Vec<(PcbNetC
             chips.push((PcbNetChip::Class(class.name.clone()), count));
         }
     }
-    chips
+    (chips, classified)
 }
 
 /// The net whose board highlight must toggle so the highlight follows the
