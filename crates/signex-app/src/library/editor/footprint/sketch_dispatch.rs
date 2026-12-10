@@ -347,28 +347,33 @@ pub fn set_entity_role(footprint: &mut Footprint, id: SketchEntityId, role: Role
     entity.mechanical = None;
     entity.component_anchor = None;
 
+    let is_point = matches!(entity.kind, EntityKind::Point { .. });
+
     match role {
         RoleTag::Unassigned => {
             // Already cleared above.
         }
-        // A non-Point Pad returned above: a pad needs a single anchor.
         RoleTag::Pad => {
-            entity.pad = Some(PadAttr {
-                number: next_pad_num.to_string(),
-                kind: PadKind::Smd,
-                side: PadSide::Top,
-                shape: PadShape::Rect,
-                size_x_expr: "1mm".into(),
-                size_y_expr: "1mm".into(),
-                rotation_expr: None,
-                offset_x_expr: None,
-                offset_y_expr: None,
-                drill: None,
-                mask_margin_expr: None,
-                paste_margin_expr: None,
-                paste_apertures: PasteAperturePattern::Single,
-                ..PadAttr::default()
-            });
+            if is_point {
+                entity.pad = Some(PadAttr {
+                    number: next_pad_num.to_string(),
+                    kind: PadKind::Smd,
+                    side: PadSide::Top,
+                    shape: PadShape::Rect,
+                    size_x_expr: "1mm".into(),
+                    size_y_expr: "1mm".into(),
+                    rotation_expr: None,
+                    offset_x_expr: None,
+                    offset_y_expr: None,
+                    drill: None,
+                    mask_margin_expr: None,
+                    paste_margin_expr: None,
+                    paste_apertures: PasteAperturePattern::Single,
+                    ..PadAttr::default()
+                });
+            }
+            // Non-Point: silent no-op (Pad attr requires a single point
+            // anchor; lines and arcs would have ambiguous bake geometry).
         }
         RoleTag::SilkTop => {
             entity.silk = Some(SilkAttr {
