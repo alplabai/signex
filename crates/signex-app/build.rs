@@ -8,6 +8,8 @@
 //! - On Windows, embeds `installer/windows/signex.ico` into `signex.exe` via
 //!   `winres`, if the .ico file is present. The installer falls back gracefully
 //!   when it isn't.
+//! - On MSVC targets, reserves an 8 MB main-thread stack for `signex.exe`
+//!   (#3797).
 
 use std::path::Path;
 
@@ -80,6 +82,19 @@ fn main() {
     }
 
     embed_windows_exe_icon();
+    reserve_windows_main_stack();
+}
+
+/// An 8 MB main-thread stack for `signex.exe`, as Linux and macOS give the
+/// main thread. Windows reserves 1 MB, and the boot path holds several copies
+/// of the app state, so a release build overflowed before its first window
+/// (#3797). Read from the target, not the host, so a cross build gets it too;
+/// `link.exe` and `lld-link` both take `/STACK`. Only this package's bins:
+/// tests, `signex-cli` and other packages keep their own stacks.
+fn reserve_windows_main_stack() {
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
 }
 
 #[cfg(windows)]
