@@ -325,8 +325,10 @@ line of the Outline checks, and in the bake preview card when the bake
 refuses an open profile. The line names the gap and the tolerance (`Gap 0.03
 mm, closes under the 0.05 mm heal tolerance`); a wider gap says `Gap 0.12 mm
 is wider than the 0.05 mm heal tolerance` and offers no button. Close gap
-joins the two end points into one (every edge, constraint and pattern that
-named the removed end names the kept one; a fixed end is kept), re-solves,
+joins the two end points into one (every edge, constraint, pattern and pad
+ledger that named the removed end names the kept one; an end carrying an
+attribute such as a pad or silk is kept, then a fixed end, and two ends that
+both carry one are refused), re-solves,
 and is one undo step. The open ends are found by one helper on both hosts,
 `signex_bake::open_ends`. An end pairs only with an end on the same plane and
 of the same role, and Close gap refuses two ends of different roles, so it
