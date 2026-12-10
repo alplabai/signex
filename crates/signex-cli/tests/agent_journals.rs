@@ -136,6 +136,10 @@ fn agent_log_names_a_partial_last_line_and_a_newer_version_and_prints_the_rest()
 }
 
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test runs the signex-cli binary as a child process"
+)]
 fn a_closed_stdout_still_ends_the_session_journal() {
     use std::io::Write;
     use std::process::{Command, Stdio};
