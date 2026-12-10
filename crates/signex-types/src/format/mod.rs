@@ -196,6 +196,8 @@ mod tests;
 #[cfg(test)]
 mod text_extents_tests;
 #[cfg(test)]
+mod toml_coordinate_range_tests;
+#[cfg(test)]
 mod unknown_columns_tests;
 #[cfg(test)]
 mod unknown_tests;

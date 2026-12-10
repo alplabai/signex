@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
-use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
+use super::units::{NonFiniteField, checked_nm_point, checked_nm_to_mm, mm_to_nm};
 use crate::pcb::room::is_room_colour;
-use crate::pcb::{PcbBoard, Point, Room, RoomLayer, RoomOutline, RoomSource};
+use crate::pcb::{PcbBoard, Room, RoomLayer, RoomOutline, RoomSource};
 use crate::schematic::InstancePath;
 
 const ROOMS: &str = "rooms";
@@ -92,20 +92,21 @@ fn read_room(row: usize, r: RoomRaw) -> Result<Room, FormatError> {
     let outline = match r.shape.as_str() {
         RECTANGLE => {
             let cell = |v: Option<i64>, field: &str| {
-                v.ok_or_else(|| refused(row, field, "a rectangle room needs it"))
+                let nm = v.ok_or_else(|| refused(row, field, "a rectangle room needs it"))?;
+                checked_nm_to_mm(nm, ROOMS, row, field)
             };
             RoomOutline::Rect {
-                x_mm: nm_to_mm(cell(r.x, "x")?),
-                y_mm: nm_to_mm(cell(r.y, "y")?),
-                w_mm: nm_to_mm(cell(r.width, "width")?),
-                h_mm: nm_to_mm(cell(r.height, "height")?),
+                x_mm: cell(r.x, "x")?,
+                y_mm: cell(r.y, "y")?,
+                w_mm: cell(r.width, "width")?,
+                h_mm: cell(r.height, "height")?,
             }
         }
         POLYGON => RoomOutline::Polygon(
             r.points
                 .iter()
-                .map(|[x, y]| Point::new(nm_to_mm(*x), nm_to_mm(*y)))
-                .collect(),
+                .map(|[x, y]| checked_nm_point(ROOMS, row, (*x, "points"), (*y, "points")))
+                .collect::<Result<_, _>>()?,
         ),
         other => {
             return Err(refused(
@@ -140,7 +141,7 @@ fn read_room(row: usize, r: RoomRaw) -> Result<Room, FormatError> {
         outline,
         colour: r.colour,
         keep_parts_inside: r.keep_parts_inside,
-        margin_mm: nm_to_mm(r.margin),
+        margin_mm: checked_nm_to_mm(r.margin, ROOMS, row, "margin")?,
         locked: r.locked,
     })
 }

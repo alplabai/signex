@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
-use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
-use crate::pcb::{PcbBoard, Point};
+use super::units::{NonFiniteField, checked_nm_point as point, checked_nm_to_mm, mm_to_nm};
+use crate::pcb::PcbBoard;
 use crate::pcb_options::{
     AngleStep, BoardGrid, BoardGuide, BoardOptions, BoardOrigin, BoardSheet, DesignatorDisplay,
     DrcWaiver, GuideKind, LayerColor, PolygonNaming,
@@ -148,15 +148,17 @@ pub(in crate::format) fn read(
     let Some(raw) = raw else {
         return Ok(BoardOptions::default());
     };
-    let point = |x: i64, y: i64| Point::new(nm_to_mm(x), nm_to_mm(y));
     let sheet = raw
         .sheet
-        .map(|s| BoardSheet {
-            from_board: s.from_board,
-            origin: point(s.x, s.y),
-            width: nm_to_mm(s.width),
-            height: nm_to_mm(s.height),
+        .map(|s| {
+            Ok::<_, FormatError>(BoardSheet {
+                from_board: s.from_board,
+                origin: point(SHEET, 0, (s.x, "x"), (s.y, "y"))?,
+                width: checked_nm_to_mm(s.width, SHEET, 0, "width")?,
+                height: checked_nm_to_mm(s.height, SHEET, 0, "height")?,
+            })
         })
+        .transpose()?
         .unwrap_or_default();
     let guides = raw
         .guides
@@ -166,7 +168,7 @@ pub(in crate::format) fn read(
             Ok(BoardGuide {
                 uuid: g.uuid,
                 kind: g.kind,
-                at: point(g.x, g.y),
+                at: point(GUIDES, row, (g.x, "x"), (g.y, "y"))?,
                 enabled: g.enabled,
                 color: color(&g.color, GUIDES, row)?,
             })
@@ -180,8 +182,13 @@ pub(in crate::format) fn read(
             Ok(BoardGrid {
                 uuid: g.uuid,
                 name: g.name,
-                step_mm: nm_to_mm(g.step),
-                origin: point(g.origin_x, g.origin_y),
+                step_mm: checked_nm_to_mm(g.step, GRIDS, row, "step")?,
+                origin: point(
+                    GRIDS,
+                    row,
+                    (g.origin_x, "origin_x"),
+                    (g.origin_y, "origin_y"),
+                )?,
                 color: color(&g.color, GRIDS, row)?,
                 components: g.components,
                 non_components: g.non_components,
@@ -196,7 +203,8 @@ pub(in crate::format) fn read(
         designator_display: raw.designator_display,
         origin: raw
             .origin
-            .map(|o| BoardOrigin::new(point(o.x, o.y)))
+            .map(|o| point(ORIGIN, 0, (o.x, "x"), (o.y, "y")).map(BoardOrigin::new))
+            .transpose()?
             .unwrap_or_default(),
         drc_waivers: raw.drc_waivers,
         panel: raw.panel.map(super::board_panel::read).transpose()?,

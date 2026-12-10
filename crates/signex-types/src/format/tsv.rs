@@ -505,15 +505,7 @@ pub(in crate::format) fn parse_nm(
     field: &str,
 ) -> Result<i64, FormatError> {
     let nm = parse_i64(value, block, row, field)?;
-    if super::units::nm_survives_round_trip(nm) {
-        return Ok(nm);
-    }
-    Err(FormatError::CoordinateOutOfRange {
-        block: block.to_string(),
-        row,
-        field: field.to_string(),
-        nm,
-    })
+    super::units::nm_in_range(nm, block, row, field)
 }
 
 pub(in crate::format) fn parse_i64(
