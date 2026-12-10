@@ -1266,7 +1266,7 @@ ENDSEC;
     /// budget, so a later face still gets its hole.
     #[test]
     fn refused_cuts_do_not_spend_the_budget() {
-        assert!(4_100 > MAX_FACE_VERTICES && 4_003 <= MAX_FACE_VERTICES);
+        const _: () = assert!(4_100 > MAX_FACE_VERTICES && 4_003 <= MAX_FACE_VERTICES);
         let mut src = String::from("DATA;\n");
         for n in 1..=16u32 {
             src += &face_block(n * 100_000, &circle_points(4_100, 100.0), &SMALL_HOLE);
