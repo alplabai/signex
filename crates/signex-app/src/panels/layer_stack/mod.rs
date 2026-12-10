@@ -89,6 +89,26 @@ impl StackUnit {
         }
     }
 
+    /// A typed length in mm: a number, optionally followed by `mm`, `um`,
+    /// `µm` or `mil`. A suffix is read as that unit; a bare number is in
+    /// this one. `None` when `text` is not a finite number.
+    pub fn parse_mm(self, text: &str) -> Option<f64> {
+        const SUFFIXES: [(&str, StackUnit); 5] = [
+            ("mm", StackUnit::Mm),
+            ("um", StackUnit::Um),
+            ("µm", StackUnit::Um),
+            ("μm", StackUnit::Um),
+            ("mil", StackUnit::Mil),
+        ];
+        let lower = text.trim().to_lowercase();
+        let (number, unit) = SUFFIXES
+            .iter()
+            .find_map(|(suffix, unit)| lower.strip_suffix(suffix).map(|n| (n, *unit)))
+            .unwrap_or((lower.as_str(), self));
+        let mm = unit.to_mm(parse_bare_number(number)?);
+        mm.is_finite().then_some(mm)
+    }
+
     fn message(self) -> MessageId {
         match self {
             Self::Mm => ids::PCB_STACK_UNIT_MM,
@@ -106,6 +126,11 @@ impl StackUnit {
     pub fn show(self, mm: f64) -> String {
         super::pcb_primitive_properties::format_number(self.from_mm(mm))
     }
+}
+
+/// A typed unitless value: a finite number and nothing else.
+pub fn parse_bare_number(text: &str) -> Option<f64> {
+    text.trim().parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 /// A label or column title that names its unit in brackets, such as

@@ -784,7 +784,12 @@ fn the_answer_of_a_board_with_many_findings_is_not_cut_at_the_panel_cap() {
     many.segments = (0..520u32)
         .map(|i| {
             let y = f64::from(i) * 0.35;
-            track(Uuid::from_u128(0x9000 + u128::from(i)), 1 + i % 2, (0.0, y), (10.0, y))
+            track(
+                Uuid::from_u128(0x9000 + u128::from(i)),
+                1 + i % 2,
+                (0.0, y),
+                (10.0, y),
+            )
         })
         .collect();
     let (mut app, path) = board_app_with(&dir, many);
@@ -794,7 +799,11 @@ fn the_answer_of_a_board_with_many_findings_is_not_cut_at_the_panel_cap() {
     let shown = app.drc_results_json();
     let total = shown["violations"].as_u64().expect("a count") as usize;
     assert!(total > cap, "{shown}");
-    assert_eq!(shown["rows"].as_array().map(Vec::len), Some(total), "{shown}");
+    assert_eq!(
+        shown["rows"].as_array().map(Vec::len),
+        Some(total),
+        "{shown}"
+    );
 
     let got = answer(run(
         &mut app,

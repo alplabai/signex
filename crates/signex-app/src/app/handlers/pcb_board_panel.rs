@@ -294,10 +294,13 @@ impl Signex {
         });
     }
 
-    /// `mm` to the nanometre, or `None` when that leaves no step.
+    /// `mm` to the nanometre, or `None` when that leaves no step or lies
+    /// beyond the range the geometry holds.
     pub(crate) fn board_grid_step(mm: f64) -> Option<f64> {
-        let nm = (mm * 1e6).round();
-        (nm.is_finite() && nm >= 1.0).then(|| nm / 1e6)
+        pcb_geom::mm_to_nm(mm, "grid step")
+            .ok()
+            .filter(|nm| *nm >= 1)
+            .map(pcb_geom::nm_to_mm)
     }
 
     fn say_pcb_grid_refused(&self, why: impl std::fmt::Display) {

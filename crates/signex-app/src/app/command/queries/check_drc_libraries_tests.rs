@@ -390,7 +390,12 @@ fn a_confined_check_job_does_not_read_a_model_an_open_library_links_out() {
 
     let gui = app.drc_check_libraries(project);
     let read = gui.read(std::slice::from_ref(&source));
-    assert_eq!(read.models.len(), 1, "the GUI reads it: {:?}", read.failures);
+    assert_eq!(
+        read.models.len(),
+        1,
+        "the GUI reads it: {:?}",
+        read.failures
+    );
 
     app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
     assert!(app.headless_answers().is_some());

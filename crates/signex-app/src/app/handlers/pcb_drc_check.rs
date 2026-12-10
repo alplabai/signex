@@ -45,11 +45,18 @@ impl Signex {
 
     /// The libraries [`Self::drc_check_job`] reads bodies from. On the agent
     /// channel only the project's own libraries are read (#3571); a person's
-    /// run reads every open library.
+    /// run reads every open library. A confined run (an agent or a headless
+    /// one) reads each library's files only inside its own folder, as
+    /// `check_drc` does (`drc_library_roots`).
     pub(crate) fn drc_check_libraries(&self, project: Option<&LoadedProject>) -> DrcLibraries {
-        match self.project_library_ids(project) {
+        let libraries = match self.project_library_ids(project) {
             Some(ids) => self.session_library_roots_of(&ids),
             None => self.session_library_roots(),
+        };
+        if self.headless_answers().is_some() || self.agent.serving {
+            libraries.confined_to_own_folders()
+        } else {
+            libraries
         }
     }
 
