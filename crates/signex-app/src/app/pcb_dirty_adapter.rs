@@ -116,6 +116,35 @@ mod tests {
         assert!(!dirty_flags_for_events(events).is_empty());
     }
 
+    /// #3787: a theme change drops the board's drawn content, so the next
+    /// frame rebuilds every layer in the new colours.
+    #[test]
+    fn a_theme_change_redraws_every_layer_of_the_board() {
+        let (mut app, _t) = Signex::new();
+        let board = signex_types::project::SetupProfile::Standard
+            .rules_on(2)
+            .new_board();
+        let _ = app.update(Message::File(crate::app::FileMsg::PcbOpenFinished {
+            disk: None,
+            path: std::path::PathBuf::from("/w/theme/board.snxpcb"),
+            title: "board".to_string(),
+            result: Ok(Box::new(board)),
+        }));
+        assert!(app.has_active_pcb());
+        let _ = app.interaction_state.pcb_canvas.gpu_scene();
+        let before = app.interaction_state.pcb_canvas.scene_generation();
+
+        app.apply_pcb_renderer_dirty_hint(&Message::Ui(UiMsg::ThemeChanged(
+            ThemeId::GraphiteLight,
+        )));
+
+        assert_ne!(
+            app.interaction_state.pcb_canvas.scene_generation(),
+            before,
+            "the theme change must invalidate the whole drawn board"
+        );
+    }
+
     #[test]
     fn cursor_events_map_to_camera_without_geometry_dirty() {
         let message = Message::CanvasEvent(CanvasEvent::CursorMoved);
