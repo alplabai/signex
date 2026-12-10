@@ -5,14 +5,16 @@
 
 use std::collections::BTreeMap;
 
-use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point};
+use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Via};
+use signex_types::pcb_drill_slot::DrillSlot;
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_hole_shape, pad_layers,
-    pad_removed_layers, pad_shape, pad_world_center, via_layers, via_pieces, via_removed_layers,
+    GeomError, ItemRef, PointNm, Rejected, Shape, layer_bit, mm_to_nm, pad_drill_slot,
+    pad_hole_shape, pad_layers, pad_removed_layers, pad_shape, pad_world_center, via_layers,
+    via_pieces, via_removed_layers,
 };
 
 use crate::limits::Object;
@@ -46,9 +48,11 @@ impl Hole {
     }
 }
 
-/// Every hole finding of `board`, unsorted.
-pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
+/// Every hole finding of `board`, unsorted, and each via or pad whose hole
+/// did not convert, so the hole checks could not read it.
+pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> (Vec<Violation>, Vec<Rejected>) {
     let mut found = Vec::new();
+    let mut skipped = Vec::new();
     let sizes = [
         LimitKind::MinHoleSize,
         LimitKind::MaxHoleSize,
@@ -56,7 +60,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
         LimitKind::MinHoleToHole,
     ];
     if sizes.iter().any(|&k| rules.sets(k)) {
-        let holes = holes(board);
+        let holes = holes(board, &mut skipped);
         for hole in &holes {
             if !via_drill_ruled(hole, rules) {
                 hole.object
@@ -79,7 +83,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
     if rules.sets(LimitKind::MinViaPadGap) {
         vias_in_pads(board, rules, &mut found);
     }
-    found
+    (found, skipped)
 }
 
 /// A via whose drill a via `drill` rule already limits: its minimum is that
@@ -92,7 +96,9 @@ fn via_drill_ruled(hole: &Hole, rules: &DrcRules) -> bool {
             .is_some()
 }
 
-fn holes(board: &PcbBoard) -> Vec<Hole> {
+/// The board's holes; a via or pad whose hole does not convert goes to
+/// `skipped`.
+fn holes(board: &PcbBoard, skipped: &mut Vec<Rejected>) -> Vec<Hole> {
     let copper = board_copper_layers(&board.layers);
     let mut out = Vec::new();
     for via in &board.vias {
@@ -103,17 +109,18 @@ fn holes(board: &PcbBoard) -> Vec<Hole> {
             .copied()
             .filter(|&layer| removed & (1 << layer_bit(layer)) == 0)
             .collect();
-        let (Ok(at), Ok(drill), Ok(ring)) = (
-            PointNm::from_mm(via.position, "via position"),
-            mm_to_nm(via.drill, "via drill"),
-            mm_to_nm(via.min_diameter(&kept), "via diameter"),
-        ) else {
-            continue;
+        let item = ItemRef::Via(via.uuid);
+        let (at, drill, ring) = match via_hole(via, &kept) {
+            Ok(read) => read,
+            Err(error) => {
+                skipped.push(Rejected { item, error });
+                continue;
+            }
         };
         let layers = via_layers(via);
         out.push(Hole {
             object: Object {
-                item: ItemRef::Via(via.uuid),
+                item,
                 net: via.net,
                 layers,
                 at,
@@ -133,25 +140,59 @@ fn holes(board: &PcbBoard) -> Vec<Hole> {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
             };
-            out.extend(pad_hole(&copper, footprint, pad, item));
+            out.extend(pad_hole_or_skip(&copper, footprint, pad, item, skipped));
         }
     }
     let frame = free_pad_frame();
     for pad in &board.free.pads {
-        out.extend(pad_hole(&copper, &frame, pad, ItemRef::FreePad(pad.uuid)));
+        let item = ItemRef::FreePad(pad.uuid);
+        out.extend(pad_hole_or_skip(&copper, &frame, pad, item, skipped));
     }
     out
 }
 
+/// A via's centre, drill and narrowest copper across the `kept` layers,
+/// in nm.
+fn via_hole(via: &Via, kept: &[CopperLayer]) -> Result<(PointNm, i64, i64), GeomError> {
+    Ok((
+        PointNm::from_mm(via.position, "via position")?,
+        mm_to_nm(via.drill, "via drill")?,
+        mm_to_nm(via.min_diameter(kept), "via diameter")?,
+    ))
+}
+
+/// [`pad_hole`], a hole that does not convert going to `skipped`.
+fn pad_hole_or_skip(
+    copper: &[CopperLayer],
+    footprint: &Footprint,
+    pad: &Pad,
+    item: ItemRef,
+    skipped: &mut Vec<Rejected>,
+) -> Option<Hole> {
+    pad_hole(copper, footprint, pad, item).unwrap_or_else(|error| {
+        skipped.push(Rejected { item, error });
+        None
+    })
+}
+
+/// A pad's hole; `None` for a pad without a drill.
 fn pad_hole(
     copper: &[CopperLayer],
     footprint: &Footprint,
     pad: &Pad,
     item: ItemRef,
-) -> Option<Hole> {
-    let drill = pad.drill.as_ref().filter(|d| d.diameter > 0.0)?;
-    let drill = mm_to_nm(drill.diameter, "pad drill").ok()?;
-    let at = pad_world_center(footprint, pad).ok()?;
+) -> Result<Option<Hole>, GeomError> {
+    // A drill that is not a number does not convert; it is not "no drill".
+    let Some(drill) = pad
+        .drill
+        .as_ref()
+        .filter(|d| d.diameter > 0.0 || d.diameter.is_nan())
+    else {
+        return Ok(None);
+    };
+    let exact_slot = pad_drill_slot(footprint, pad)?.and(drill.slot);
+    let drill = mm_to_nm(drill.diameter, "pad drill")?;
+    let at = pad_world_center(footprint, pad)?;
     let plated = pad.pad_type == PadType::Thru;
     // A hole goes through the board: an unplated one is read on every
     // layer, so a board-wide rule applies to it.
@@ -160,7 +201,6 @@ fn pad_hole(
         layers => layers,
     };
     let ring_layers = layers & !pad_removed_layers(footprint, pad);
-    let exact_slot = pad_drill_slot(footprint, pad).ok()?.is_some();
     // The narrowest ring over the layers that keep one, each read with the
     // pad's size there.
     let mut sizes: Vec<Point> = copper
@@ -173,23 +213,24 @@ fn pad_hole(
     }
     let mut ring = i64::MAX;
     for size in sizes {
-        let on_layer = if exact_slot {
-            slot_ring(pad, size, drill)?
-        } else {
+        let on_layer = match exact_slot {
+            Some(slot) => slot_ring(pad, slot, size, drill)?,
             // A round hole, or an older oval drill's slot, which keeps
             // the ring the pad has across it.
-            let across = mm_to_nm(size.x.abs().min(size.y.abs()), "pad size").ok()?;
-            (across - drill) / 2
+            None => {
+                let across = mm_to_nm(size.x.abs().min(size.y.abs()), "pad size")?;
+                (across - drill) / 2
+            }
         };
         ring = ring.min(on_layer);
     }
     // The hole the drill file cuts (#3499): an older oval drill's slot
     // too, not a disc.
-    let slot = match pad_hole_shape(footprint, pad).ok()? {
+    let slot = match pad_hole_shape(footprint, pad)? {
         Some(cut @ Shape::Capsule { .. }) => Some(cut),
         _ => None,
     };
-    Some(Hole {
+    Ok(Some(Hole {
         object: Object {
             item,
             net: pad.net.as_ref().map_or(0, |n| n.number),
@@ -200,27 +241,26 @@ fn pad_hole(
         ring: plated.then_some(ring),
         ring_layers,
         slot,
-    })
+    }))
 }
 
-/// The narrowest copper left around `pad`'s exact slot (#3128), `drill` nm
-/// wide, on a layer where the pad is `size`: the slot's reach along each
-/// pad axis against the pad's half size there, or against the radius of a
-/// round pad. A rectangle's corners and an oval's sides are read as the
-/// pad's box, so a slot turned off the pad's axes may read a wider ring
-/// than it has.
-fn slot_ring(pad: &Pad, size: Point, drill: i64) -> Option<i64> {
-    let slot = pad.drill.as_ref()?.slot?;
-    let half_w = mm_to_nm(size.x, "pad size").ok()?.abs() / 2;
-    let half_h = mm_to_nm(size.y, "pad size").ok()?.abs() / 2;
+/// The narrowest copper left around `pad`'s exact `slot` (#3128), `drill`
+/// nm wide, on a layer where the pad is `size`: the slot's reach along
+/// each pad axis against the pad's half size there, or against the radius
+/// of a round pad. A rectangle's corners and an oval's sides are read as
+/// the pad's box, so a slot turned off the pad's axes may read a wider
+/// ring than it has.
+fn slot_ring(pad: &Pad, slot: DrillSlot, size: Point, drill: i64) -> Result<i64, GeomError> {
+    let half_w = mm_to_nm(size.x, "pad size")?.abs() / 2;
+    let half_h = mm_to_nm(size.y, "pad size")?.abs() / 2;
     let radius = drill / 2;
-    let reach = (mm_to_nm(slot.length, "pad drill slot").ok()? - drill).max(0) / 2;
+    let reach = (mm_to_nm(slot.length, "pad drill slot")? - drill).max(0) / 2;
     if pad.shape == PadShape::Circle {
-        return Some(half_w.min(half_h) - reach - radius);
+        return Ok(half_w.min(half_h) - reach - radius);
     }
     let turn = slot.rotation.to_radians();
     let along = |part: f64| (reach as f64 * part.abs()).round() as i64;
-    Some((half_w - along(turn.cos()) - radius).min(half_h - along(turn.sin()) - radius))
+    Ok((half_w - along(turn.cos()) - radius).min(half_h - along(turn.sin()) - radius))
 }
 
 /// Two holes closer, edge to edge, than the larger of their two limits.

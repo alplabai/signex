@@ -46,7 +46,8 @@ pub fn run_with_bodies(
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
-    violations.extend(super::holes::violations(board, rules));
+    let (hole_findings, unread_holes) = super::holes::violations(board, rules);
+    violations.extend(hole_findings);
     violations.extend(super::edge::violations(board, rules, &items, &no_net));
     violations.extend(super::silk::violations(board, rules));
     violations.extend(super::mask::violations(board, rules));
@@ -62,9 +63,10 @@ pub fn run_with_bodies(
     // A body the keepout check could not convert either is listed once.
     list_once(&mut skipped, unmeasured);
     // So is a part whose 3D body did not convert (#2939), and a pad or via
-    // whose copper pieces did not (#3764).
+    // whose copper pieces or hole did not (#3764).
     list_once(&mut skipped, bodies.rejected);
     list_once(&mut skipped, unconverted);
+    list_once(&mut skipped, unread_holes);
     DrcReport {
         rules: rules.clone(),
         violations,
