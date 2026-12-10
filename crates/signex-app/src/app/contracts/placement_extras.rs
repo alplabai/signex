@@ -46,11 +46,12 @@ pub enum PlacementExtrasMsg {
     /// `save_snippet` ran without operands: the selection is saved as a
     /// snippet of the project, named after its designators.
     SnippetSaveRequested,
-    /// A snippet file was written, or why it was not; `waiting` is the
-    /// command run with operands that waits for it.
+    /// A snippet file was written (`Ok`: the file, in its case on disk), or
+    /// why it was not; `waiting` is the command run with operands that
+    /// waits for it.
     SnippetWritten {
         saved: crate::app::design_reuse::SavedSnippet,
-        result: Result<(), String>,
+        result: Result<std::path::PathBuf, String>,
         waiting: Option<crate::app::agent::WaitingCommand>,
     },
     /// The folders `list_snippets` or `list_templates` reads were listed off
