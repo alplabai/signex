@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use pcb_geom::{
     BoardIndex, CopperItem, IndexedItem, ItemRef, PointNm, ZoneFills, collect_copper,
-    no_net_copper, ratsnest_with_fills, zone_fills,
+    no_net_copper, ratsnest_with_copper, zone_fills,
 };
 
 use super::{DrcReport, DrcRules, Violation, ViolationKind};
@@ -39,12 +39,12 @@ pub fn run_with_bodies(
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
     let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net);
     violations.extend(pours);
-    violations.extend(unconnected(board, &items, &fills));
+    violations.extend(unconnected(board, &items, &index, &fills));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
     violations.extend(super::holes::violations(board, rules));
-    violations.extend(super::edge::violations(board, rules));
+    violations.extend(super::edge::violations(board, rules, &items, &no_net));
     violations.extend(super::silk::violations(board, rules));
     violations.extend(super::mask::violations(board, rules));
     violations.extend(super::courtyard::violations(board, rules));
@@ -269,9 +269,15 @@ fn mid(a: PointNm, b: PointNm) -> PointNm {
     PointNm::new(a.x + (b.x - a.x) / 2, a.y + (b.y - a.y) / 2)
 }
 
-/// One violation per link the ratsnest still draws, through `fills`, the
-/// board's own [`zone_fills`].
-fn unconnected(board: &PcbBoard, items: &[CopperItem], fills: &ZoneFills) -> Vec<Violation> {
+/// One violation per link the ratsnest of the netted `items` and the
+/// board's `index` still draws, through `fills`, the board's own
+/// [`zone_fills`].
+fn unconnected(
+    board: &PcbBoard,
+    items: &[CopperItem],
+    index: &BoardIndex,
+    fills: &ZoneFills,
+) -> Vec<Violation> {
     let mut pads: HashMap<(u32, PointNm), ItemRef> = HashMap::new();
     for pad in items.iter().filter(|c| c.pad_center.is_some()) {
         if let Some(center) = pad.pad_center {
@@ -280,7 +286,7 @@ fn unconnected(board: &PcbBoard, items: &[CopperItem], fills: &ZoneFills) -> Vec
                 .or_insert(pad.item);
         }
     }
-    ratsnest_with_fills(board, fills)
+    ratsnest_with_copper(board, fills, items, index)
         .into_iter()
         .map(|line| {
             let mut items: Vec<ItemRef> = [line.from, line.to]

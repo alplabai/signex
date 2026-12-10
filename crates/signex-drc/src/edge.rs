@@ -8,13 +8,20 @@ use std::collections::HashMap;
 
 use signex_types::pcb::PcbBoard;
 
-use pcb_geom::{ItemRef, PointNm, Shape, collect_copper, no_net_copper};
+use pcb_geom::{CopperItem, ItemRef, PointNm, Shape};
 
 use crate::near::{gap_under, near_pairs};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
-pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
+/// The edge findings of the board's netted copper `items` and its copper
+/// of no net `no_net`, the lists the run's copper check reads.
+pub(crate) fn violations(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    items: &[CopperItem],
+    no_net: &[CopperItem],
+) -> Vec<Violation> {
     if !rules.sets(LimitKind::MinEdgeClearance) {
         return Vec::new();
     }
@@ -22,8 +29,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
     if edges.is_empty() {
         return Vec::new();
     }
-    let mut copper = collect_copper(board);
-    copper.extend(no_net_copper(board));
+    let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
     let mut shapes: Vec<Shape> = edges.clone();
     shapes.extend(copper.iter().map(|c| c.shape.clone()));
     let limits: Vec<_> = copper

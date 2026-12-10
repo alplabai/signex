@@ -48,7 +48,20 @@ pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
 /// [`ratsnest`] with the pours' copper taken from `fills`, which must be
 /// [`zone_fills`] of this same board.
 pub fn ratsnest_with_fills(board: &PcbBoard, fills: &ZoneFills) -> Vec<RatLine> {
-    let Some((nodes, mut islands)) = copper_islands(board, fills) else {
+    let nodes = collect_copper(board);
+    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board))
+}
+
+/// [`ratsnest_with_fills`] over the board's netted copper `nodes`
+/// ([`collect_copper`]) and its copper `index` ([`BoardIndex::build`]),
+/// for a caller that holds them already, as the design rule check does.
+pub fn ratsnest_with_copper(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    nodes: &[CopperItem],
+    index: &BoardIndex,
+) -> Vec<RatLine> {
+    let Some(mut islands) = copper_islands_with(board, fills, nodes, index) else {
         return Vec::new();
     };
     // Per net: island root -> the pad centres of that island.
@@ -86,10 +99,21 @@ pub(crate) fn copper_islands(
     fills: &ZoneFills,
 ) -> Option<(Vec<CopperItem>, UnionFind)> {
     let nodes = collect_copper(board);
+    let islands = copper_islands_with(board, fills, &nodes, &BoardIndex::build(board))?;
+    Some((nodes, islands))
+}
+
+/// [`copper_islands`] of the copper `nodes` with the board's copper
+/// `index`: the union-find sets alone, the nodes being the caller's.
+fn copper_islands_with(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    nodes: &[CopperItem],
+    index: &BoardIndex,
+) -> Option<UnionFind> {
     if nodes.is_empty() {
         return None;
     }
-    let index = BoardIndex::build(board);
     // Every node of an identity: an arc's chords share one (#2373).
     let mut slots: HashMap<ItemRef, Vec<usize>> = HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
@@ -158,7 +182,7 @@ pub(crate) fn copper_islands(
             }
         }
     }
-    Some((nodes, islands))
+    Some(islands)
 }
 
 /// The pad-to-pad links that join `groups` (one list of pad centres per

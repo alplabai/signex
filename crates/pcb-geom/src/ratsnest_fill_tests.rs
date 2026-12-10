@@ -70,3 +70,15 @@ fn the_fills_passed_in_are_the_ones_used() {
     assert!(ratsnest_with_fills(&board, &zone_fills(&board)).is_empty());
     assert_eq!(ratsnest_with_fills(&board, &ZoneFills::default()), apart());
 }
+
+#[test]
+fn the_copper_and_index_passed_in_are_the_ones_used() {
+    let board = two_pads_with(Vec::new(), Vec::new(), Vec::new());
+    let (fills, index) = (ZoneFills::default(), BoardIndex::build(&board));
+    let copper = collect_copper(&board);
+    assert_eq!(
+        ratsnest_with_copper(&board, &fills, &copper, &index),
+        apart()
+    );
+    assert!(ratsnest_with_copper(&board, &fills, &[], &index).is_empty());
+}
