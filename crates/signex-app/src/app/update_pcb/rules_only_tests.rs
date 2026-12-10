@@ -1,0 +1,218 @@
+//! #3749: Execute with only the schematic's rules and net classes pending
+//! (no board row ticked) meets the same checks as one with rows, and a
+//! held project, or a class half the table refuses, stores neither half.
+
+use std::sync::{Arc, Mutex};
+
+use signex_i18n_ids::{Translatable, UserText};
+use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::schematic::{NetRules, Point, SchDirective, SchematicSheet};
+
+use super::UpdatePcbMsg;
+use super::tests::headless_project_with_sheet;
+use crate::app::document_lease::tests::{hold, holder_host};
+use crate::app::{Message, Signex};
+use crate::extension::{EditKind, EditRequest, Extension, ExtensionHost, LeaseRefused};
+
+const BOARD: &str =
+    include_str!("../../../../signex-types/tests/corpus/pcb/real/linear-regulator.snxpcb");
+
+/// The sample sheet with a Net Parameters directive on its first wire: net
+/// class HS with a 0.3 mm width, so one class and one rule are pending and
+/// no board row differs.
+fn class_and_rule_sheet() -> SchematicSheet {
+    let mut sheet = SnxSchematic::parse(crate::sample_project::SHEET_SOURCE)
+        .expect("the sample sheet parses")
+        .sheet;
+    let wire = sheet.wires.first().expect("a wire").clone();
+    sheet.directives.push(SchDirective::NetParameters {
+        uuid: uuid::Uuid::now_v7(),
+        position: Point::new(
+            (wire.start.x + wire.end.x) / 2.0,
+            (wire.start.y + wire.end.y) / 2.0,
+        ),
+        net_class: Some("HS".to_string()),
+        diff_pair_class: None,
+        rules: NetRules {
+            width_mm: Some(0.3),
+            ..NetRules::default()
+        },
+        show_on_flag: false,
+        display: Default::default(),
+    });
+    sheet
+}
+
+fn fixture(dir: &std::path::Path) -> Signex {
+    let board = SnxPcb::parse(BOARD).expect("the corpus board parses").board;
+    headless_project_with_sheet(dir, board, class_and_rule_sheet())
+}
+
+fn send(app: &mut Signex, msg: UpdatePcbMsg) {
+    let task = app.update(Message::from(msg));
+    crate::task_driver::TaskDriver::new()
+        .settle(app, task)
+        .expect("settled");
+}
+
+/// Open the dialog on the project and wait for its list.
+fn open_dialog(app: &mut Signex) {
+    let project = app.document_state.active_project.expect("a project");
+    send(app, UpdatePcbMsg::RequestedForProject(project));
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
+    assert!(state.is_ready(), "{:?}", state.failure());
+    assert_eq!(state.execute_count(), 0, "no board row differs");
+}
+
+fn has_class(app: &Signex, name: &str) -> bool {
+    let table = &app.document_state.projects[0].data.net_classes;
+    table.iter().any(|c| c.name == name)
+}
+
+fn validation_failed(app: &Signex) -> bool {
+    app.ui_state
+        .update_pcb
+        .as_ref()
+        .and_then(|state| state.validation.as_ref())
+        .is_some_and(Result::is_err)
+}
+
+/// A sheet the list was read from was edited since: Execute is refused and
+/// neither the classes nor the rules of the stale snapshot are stored.
+#[test]
+fn a_stale_list_with_only_classes_and_rules_executes_nothing() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
+
+    let sheet = tmp.path().join("demo.snxsch");
+    let edited = app.document_state.remove_engine(&sheet).expect("the sheet");
+    let reopened = signex_engine::Engine::new(edited.document().clone()).expect("an engine");
+    app.document_state.insert_engine(sheet, reopened);
+    assert!(app.update_pcb_stale());
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"), "the stale class is not stored");
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the stale rule is not stored"
+    );
+    assert!(validation_failed(&app), "the dialog says why");
+}
+
+/// The project is held by an extension: its lease refuses the rule half
+/// before the class half, so nothing is stored and the dialog says Execute
+/// did not run.
+#[test]
+fn a_refused_class_half_leaves_the_rules_unstored() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let (host, book) = holder_host();
+    let mut app = fixture(tmp.path()).with_extensions(host);
+    open_dialog(&mut app);
+    hold(&book, &tmp.path().join("demo.snxprj"));
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"));
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "nothing stored when Execute did not run"
+    );
+    assert!(validation_failed(&app));
+}
+
+/// The class half fails on its own (a directive names the reserved class
+/// "(none)", which the table refuses): the rules are not stored either, and
+/// the dialog says Execute did not run.
+#[test]
+fn a_class_half_the_table_refuses_leaves_the_rules_unstored() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let board = SnxPcb::parse(BOARD).expect("the corpus board parses").board;
+    let mut sheet = class_and_rule_sheet();
+    // Off every wire: it names a class and carries no rule.
+    sheet.directives.push(SchDirective::NetParameters {
+        uuid: uuid::Uuid::now_v7(),
+        position: Point::new(-500.0, -500.0),
+        net_class: Some(signex_types::net_class::NO_CLASS_ENTRY.to_string()),
+        diff_pair_class: None,
+        rules: NetRules::default(),
+        show_on_flag: false,
+        display: Default::default(),
+    });
+    let mut app = headless_project_with_sheet(tmp.path(), board, sheet);
+    open_dialog(&mut app);
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert!(!has_class(&app, "HS"));
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the rules are not stored when the classes are refused"
+    );
+    assert!(validation_failed(&app), "the dialog says why");
+}
+
+/// Once armed, grants the first edit of a project file and refuses every
+/// later one: the rules commit lands and the class half after it fails.
+struct LateRefusal {
+    /// `None` until armed, then the project-file edits asked since.
+    asks: Arc<Mutex<Option<usize>>>,
+}
+
+impl Extension for LateRefusal {
+    fn name(&self) -> &str {
+        "late-refusal"
+    }
+
+    fn document_lease(&self, request: &EditRequest<'_>) -> Result<(), LeaseRefused> {
+        let project_file = request.document.extension().is_some_and(|e| e == "snxprj");
+        let mut asks = self.asks.lock().expect("the count");
+        let Some(asked) = asks.as_mut().filter(|_| project_file) else {
+            return Ok(());
+        };
+        if request.kind != EditKind::Edit {
+            return Ok(());
+        }
+        *asked += 1;
+        if *asked == 1 {
+            return Ok(());
+        }
+        let reason = Translatable::verbatim(UserText::new("held after the rules"));
+        Err(LeaseRefused::new(reason))
+    }
+}
+
+/// The class half fails after the rules were stored: the rules go back to
+/// what they were before Execute, with no undo or redo step left of them,
+/// and the dialog reports a failure.
+#[test]
+fn a_class_half_failing_after_the_rules_were_stored_rolls_them_back() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let asks = Arc::new(Mutex::new(None));
+    let refusal = LateRefusal {
+        asks: Arc::clone(&asks),
+    };
+    let host = ExtensionHost::install(vec![Box::new(refusal)]).expect("installs");
+    let mut app = fixture(tmp.path()).with_extensions(host);
+    open_dialog(&mut app);
+    let project = app.document_state.projects[0].id;
+    let before = app.rule_state_of(project).expect("the project");
+    *asks.lock().expect("the count") = Some(0);
+
+    send(&mut app, UpdatePcbMsg::ExecuteRequested);
+    assert_eq!(
+        *asks.lock().expect("the count"),
+        Some(2),
+        "the rules commit was granted and the class half refused"
+    );
+    assert!(!has_class(&app, "HS"));
+    assert_eq!(
+        app.rule_state_of(project),
+        Some(before),
+        "the rules are back as they were"
+    );
+    let history = app.document_state.rules_history.get(&project);
+    assert!(
+        history.is_none_or(|h| !h.can_undo() && !h.can_redo()),
+        "no step of the rolled-back rules is left"
+    );
+    assert!(validation_failed(&app), "the dialog reports a failure");
+}

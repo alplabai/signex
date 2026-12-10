@@ -59,6 +59,9 @@ pub struct JobTabUi {
     pub naming: Option<(NamingMode, String)>,
     /// The read of the file is under way.
     pub loading: bool,
+    /// A run record was written to the file while it was read: the read
+    /// may predate it and is taken again.
+    pub record_landed: bool,
     /// Why the file could not be read.
     pub read_error: Option<String>,
     /// The flow node whose log shows: `None` for Validate.
@@ -77,6 +80,8 @@ pub struct OutputJobUi {
     pub tabs: HashMap<PathBuf, JobTabUi>,
     pub runs: RunBook,
     pub(crate) saves: SaveSlots,
+    /// Run records being added to job files, per job: a save waits for them.
+    pub(crate) recording: HashMap<PathBuf, usize>,
     pub auto: AutoRuns,
     /// Held by each read, change and write of a job file (`file.rs`).
     pub(crate) file_lock: JobFileLock,

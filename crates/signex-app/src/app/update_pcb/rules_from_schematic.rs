@@ -61,7 +61,9 @@ impl crate::app::Signex {
 
     /// Execute's rule half: write the changed and added rules into the
     /// project's DRC rules as one rule-history step, each marked as from
-    /// the schematic. Nothing pending writes nothing.
+    /// the schematic. Nothing pending writes nothing. Test-only: Execute
+    /// runs prepare and commit as separate steps.
+    #[cfg(test)]
     pub(crate) fn apply_update_pcb_rules(
         &mut self,
         project: crate::app::state::ProjectId,
@@ -90,6 +92,32 @@ impl crate::app::Signex {
         let text = merged_text(&dsl, rows).map_err(|e| crate::app::rules_tab::edit_refusal(&e))?;
         let names = rows.iter().map(|r| r.rule.name.clone()).collect();
         Ok(Some(PreparedRules { text, names }))
+    }
+
+    /// Take back what [`Self::commit_update_pcb_rules`] stored when a step
+    /// after it failed: the rules return to `before`, their state before
+    /// the commit, and no undo or redo step of them is left.
+    pub(crate) fn roll_back_update_pcb_rules(
+        &mut self,
+        project: crate::app::state::ProjectId,
+        before: crate::app::state::rules_history::RuleState,
+    ) {
+        let Some(current) = self.rule_state_of(project) else {
+            return;
+        };
+        // Unchanged rules recorded no step.
+        if current == before {
+            return;
+        }
+        if let Some(history) = self.document_state.rules_history.get_mut(&project) {
+            history.take_back(current);
+        }
+        // Not recorded, so no lease is asked: this undoes the app's own step.
+        if let Err(why) = self.replace_rule_state_of(project, before, false) {
+            crate::diagnostics::log_warning(format!(
+                "Update PCB could not take back the schematic's rules: {why}"
+            ));
+        }
     }
 
     /// Store what [`Self::prepare_update_pcb_rules`] built.

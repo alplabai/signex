@@ -41,6 +41,24 @@ impl crate::app::Signex {
         }
     }
 
+    /// Would the class half land? The edit is run on a copy of the table,
+    /// so a refusal is known before anything else is stored (#3749).
+    pub(crate) fn check_update_pcb_classes(
+        &self,
+        board: &Path,
+        snapshot: &DesignSnapshot,
+    ) -> Result<(), String> {
+        let Some(edit) = self.update_pcb_class_edit(board, snapshot) else {
+            return Ok(());
+        };
+        let project = self
+            .document_state
+            .board_project(board, None)
+            .ok_or("the board's project is not open")?;
+        let mut table = project.data.net_classes.clone();
+        signex_engine::apply_net_class_command(&mut table, edit).map_err(|e| e.to_string())
+    }
+
     /// How many net classes Execute adds or changes for the open dialog;
     /// zero before the list is read.
     pub(crate) fn update_pcb_class_count(&self, state: &super::UpdatePcbCore) -> usize {
