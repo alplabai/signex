@@ -539,10 +539,10 @@ fn a_selection_change_keeps_the_listed_rows() {
     let mut f = undocked();
     let _ = f.app.sync_object_list();
     let listed = Arc::clone(&f.app.document_view.panel_ctx.object_list.rows);
-    let counts = f.app.document_view.panel_ctx.object_list.counts.clone();
+    let counts = f.app.document_view.panel_ctx.object_list.counts;
     assert_eq!(f.app.document_view.panel_ctx.object_list.selected_count, 0);
 
-    let item = listed[0].target.item.clone();
+    let item = listed[0].target.item;
     f.app.interaction_state.canvas.selected = vec![item];
     let _ = f.app.sync_object_list();
 
