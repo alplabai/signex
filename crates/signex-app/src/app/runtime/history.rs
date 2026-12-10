@@ -494,7 +494,10 @@ mod tests {
     }
 
     /// The panel context shares the loaded commit list with the Model
-    /// instead of deep-copying it on every publish (#3745).
+    /// instead of deep-copying it on every publish (#3745). Compared by the
+    /// list's buffer, so it reads the same on the old `Vec` field. Mutation:
+    /// make `HistoryPanelState::entries` a plain `Vec` again; the publish
+    /// then copies it and the buffers differ.
     #[test]
     fn the_panel_context_shares_the_loaded_commit_entries() {
         let (mut app, _boot) = crate::app::Signex::new();
@@ -514,10 +517,10 @@ mod tests {
         app.publish_history();
         // The shared list is the loaded one, not two empty defaults.
         assert_eq!(app.document_view.panel_ctx.history.entries.len(), 1);
-        assert!(std::sync::Arc::ptr_eq(
-            &app.document_view.history.entries,
-            &app.document_view.panel_ctx.history.entries
-        ));
+        assert_eq!(
+            app.document_view.history.entries.as_ptr(),
+            app.document_view.panel_ctx.history.entries.as_ptr()
+        );
     }
 
     /// A Library Browser tab is keyed on the `.snxlib` directory; its dirty
