@@ -75,6 +75,15 @@ impl RulesHistory {
         Some(restored)
     }
 
+    /// Take back the newest step, made from `current`, as if it never
+    /// happened: no redo brings it back. Returns the state to restore.
+    pub fn take_back(&mut self, current: RuleState) -> Option<RuleState> {
+        let restored = self.undo(current)?;
+        self.steps.discard_top();
+        self.redo_marks.pop();
+        Some(restored)
+    }
+
     /// Step forward from `current`; returns the state to restore.
     pub fn redo(&mut self, current: RuleState) -> Option<RuleState> {
         let restored = self.step(current, false)?;

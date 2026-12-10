@@ -266,7 +266,8 @@ impl Signex {
 
     /// Execute with no board row ticked: both halves are checked before
     /// either is stored, so a refused class half stores no rules. A class
-    /// half that still fails after the rules landed says so in Messages.
+    /// half that still fails after the rules landed takes them back, and
+    /// Execute ends as not run.
     fn execute_rules_and_classes(
         &mut self,
         project: crate::app::state::ProjectId,
@@ -289,6 +290,7 @@ impl Signex {
                 return Task::none();
             }
         };
+        let rules_before = self.rule_state_of(project);
         if let Err(why) = self.commit_update_pcb_rules(project, prepared) {
             self.refuse_execute(why);
             return Task::none();
@@ -296,9 +298,11 @@ impl Signex {
         if let Some(snapshot) = snapshot
             && let Err(why) = self.apply_update_pcb_classes(board, snapshot)
         {
-            crate::diagnostics::log_warning(format!(
-                "Update PCB stored the schematic's rules, but not its net classes: {why}"
-            ));
+            if let Some(before) = rules_before {
+                self.roll_back_update_pcb_rules(project, before);
+            }
+            self.refuse_execute(why);
+            return Task::none();
         }
         let from_operands = self.is_update_pcb_run();
         self.end_update_pcb_for(from_operands);
