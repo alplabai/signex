@@ -323,14 +323,15 @@ fn a_listed_entry_is_found_again_by_name() {
     let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["amp", "ldo", "acme"]);
     for entry in &listing.entries {
-        let found = entry
-            .kind
-            .file_on_disk(&entry.kind.entry_path(root.path(), &entry.name));
+        let found = listing.file_of(entry.kind, &entry.kind.entry_path(root.path(), &entry.name));
         assert_eq!(found, entry.file, "{entry:?}");
         assert_eq!(std::fs::read_to_string(&found).unwrap(), entry.name);
     }
     assert_eq!(
-        ReuseKind::Snippet.file_on_disk(&ReuseKind::Snippet.entry_path(root.path(), "ldo")),
+        listing.file_of(
+            ReuseKind::Snippet,
+            &ReuseKind::Snippet.entry_path(root.path(), "ldo")
+        ),
         snippets.join("ldo.SNXSCH")
     );
 }
@@ -340,7 +341,69 @@ fn a_listed_entry_is_found_again_by_name() {
 fn a_missing_entry_is_looked_for_at_its_entry_path() {
     let root = tempfile::tempdir().unwrap();
     let wanted = ReuseKind::Snippet.entry_path(root.path(), "none");
-    assert_eq!(ReuseKind::Snippet.file_on_disk(&wanted), wanted);
+    let listing = ReuseListing::default();
+    assert_eq!(listing.file_of(ReuseKind::Snippet, &wanted), wanted);
+}
+
+/// #3756: the candidates for an entry are its name with the kind's
+/// extension in any case in its own folder, the exact spelling first;
+/// other names, other extensions, other folders and a project template
+/// give none.
+#[test]
+fn an_entry_candidate_has_its_name_in_any_extension_case_exact_first() {
+    let folder = ReuseKind::Snippet.folder(Path::new("/p"));
+    let entry = ReuseKind::Snippet.entry_path(Path::new("/p"), "ldo");
+    let mut listed = [
+        "ldo.SNXSCH",
+        "amp.snxsch",
+        "ldo.snxsch",
+        "ldo.snxsht",
+        "ldo",
+        "LDO.snxsch",
+        "ldo.SnxSch",
+    ]
+    .map(|name| folder.join(name))
+    .to_vec();
+    listed.push(ReuseKind::Snippet.entry_path(Path::new("/q"), "ldo"));
+    assert_eq!(
+        ReuseKind::Snippet.entry_candidates(&entry, listed.clone()),
+        ["ldo.snxsch", "ldo.SNXSCH", "ldo.SnxSch"].map(|name| folder.join(name))
+    );
+    let project = ReuseKind::ProjectTemplate.entry_path(Path::new("/p"), "ldo");
+    assert!(
+        ReuseKind::ProjectTemplate
+            .entry_candidates(&project, listed)
+            .is_empty()
+    );
+}
+
+/// #3756: a listing picks the exact spelling when it lists it, and only an
+/// entry of the kind asked for: a sheet template `ldo.SNXSCH` is no
+/// snippet's file.
+#[test]
+fn the_exact_spelling_wins_and_another_kind_is_no_entry() {
+    let root = Path::new("/p");
+    let entry = ReuseKind::Snippet.entry_path(root, "ldo");
+    let folder = ReuseKind::Snippet.folder(root);
+    let listed = |kind: ReuseKind, file: PathBuf| ReuseEntry {
+        name: "ldo".to_string(),
+        kind,
+        scope: ReuseScope::Project,
+        file,
+    };
+    let both = ReuseListing {
+        entries: vec![
+            listed(ReuseKind::Snippet, folder.join("ldo.SNXSCH")),
+            listed(ReuseKind::Snippet, entry.clone()),
+        ],
+        unreadable: Vec::new(),
+    };
+    assert_eq!(both.file_of(ReuseKind::Snippet, &entry), entry);
+    let other_kind = ReuseListing {
+        entries: vec![listed(ReuseKind::SheetTemplate, folder.join("ldo.SNXSCH"))],
+        unreadable: Vec::new(),
+    };
+    assert_eq!(other_kind.file_of(ReuseKind::Snippet, &entry), entry);
 }
 
 #[test]

@@ -89,6 +89,9 @@ pub struct TemplatePicker {
     pub(crate) query: String,
     /// The picked template; `None` is the blank built-in.
     pub(crate) picked: Option<PathBuf>,
+    /// Save current as template… was pressed: it saves once the folders,
+    /// read again, land (#3756).
+    pub(crate) save_after_read: bool,
 }
 
 impl TemplatePicker {
@@ -100,6 +103,7 @@ impl TemplatePicker {
             facts: HashMap::new(),
             query: String::new(),
             picked: None,
+            save_after_read: false,
         }
     }
 

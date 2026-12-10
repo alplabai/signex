@@ -69,8 +69,9 @@ impl Signex {
             PlacementExtrasMsg::ReuseListed {
                 waiting,
                 answer,
+                serving,
                 listing,
-            } => self.reuse_listed(waiting, answer, &listing),
+            } => self.reuse_listed(waiting, answer, serving, listing),
             // #3512: the Active Bar's Reuse Block picker.
             PlacementExtrasMsg::ReuseBlock(msg) => self.handle_reuse_block_message(msg),
         };

@@ -46,19 +46,20 @@ pub enum PlacementExtrasMsg {
     /// `save_snippet` ran without operands: the selection is saved as a
     /// snippet of the project, named after its designators.
     SnippetSaveRequested,
-    /// A snippet file was written (`Ok`: the file, in its case on disk), or
-    /// why it was not; `waiting` is the command run with operands that
-    /// waits for it.
+    /// A snippet file was written, or why it was not; `waiting` is the
+    /// command run with operands that waits for it.
     SnippetWritten {
         saved: crate::app::design_reuse::SavedSnippet,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<(), String>,
         waiting: Option<crate::app::agent::WaitingCommand>,
     },
     /// The folders `list_snippets` or `list_templates` reads were listed off
-    /// the UI thread.
+    /// the UI thread; `serving` is whether the waiting command came over the
+    /// agent socket (a by-name command runs again as it came, #3756).
     ReuseListed {
         waiting: crate::app::agent::WaitingCommand,
         answer: crate::app::design_reuse::ListAnswer,
+        serving: bool,
         listing: Arc<signex_types::reuse::ReuseListing>,
     },
     /// The Active Bar's Reuse Block picker (#3512): a reuse block is a

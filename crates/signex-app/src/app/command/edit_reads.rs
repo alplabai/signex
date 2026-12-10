@@ -23,6 +23,7 @@ use iced::Task;
 use signex_library::PrimitiveRef;
 use signex_types::image_asset::{ImageReadError, PickedImage};
 use signex_types::pcb::Footprint;
+use signex_types::reuse::ReuseKind;
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
@@ -57,6 +58,9 @@ pub struct EditReads {
     pub(crate) parts: HashMap<PartKey, Result<ResolvedPlacement, String>>,
     /// Child sheet files by path: `None` when there is no file.
     pub(crate) children: HashMap<PathBuf, Result<Option<SchematicSheet>, String>>,
+    /// The file each snippet named by its entry path was read from, as the
+    /// reuse listing held it (#3756).
+    pub(crate) snippet_files: HashMap<PathBuf, PathBuf>,
     /// Whether a path leaves its project folder through a link.
     pub(crate) escapes: HashMap<PathBuf, bool>,
     /// Text files an edit imports (`import_graphics`, #1667), by path.
@@ -113,8 +117,8 @@ struct ReadPlan {
     parts: Vec<PartKey>,
     open_libraries: Vec<(Uuid, PathBuf)>,
     children: Vec<PathBuf>,
-    /// Snippet files by their entry path, read from the real file (#3756).
-    snippets: Vec<PathBuf>,
+    /// `(entry path, real file)` of each snippet named (#3756).
+    snippet_files: Vec<(PathBuf, PathBuf)>,
     /// `(project folder, path)` to check for a link out of the folder.
     links: Vec<(PathBuf, PathBuf)>,
     texts: Vec<PathBuf>,
@@ -129,7 +133,6 @@ impl ReadPlan {
             && self.subtree.is_none()
             && self.parts.is_empty()
             && self.children.is_empty()
-            && self.snippets.is_empty()
             && self.links.is_empty()
             && self.texts.is_empty()
             && self.images.is_empty()
@@ -164,11 +167,6 @@ impl ReadPlan {
                 let read = crate::app::project_sheets::load_sheet_file(&path);
                 (path, read)
             })
-            .chain(self.snippets.into_iter().map(|path| {
-                let real = signex_types::reuse::ReuseKind::Snippet.file_on_disk(&path);
-                let read = crate::app::project_sheets::load_sheet_file(&real);
-                (path, read)
-            }))
             .collect();
         let escapes = self
             .links
@@ -207,6 +205,7 @@ impl ReadPlan {
             subtree,
             parts,
             children,
+            snippet_files: self.snippet_files.into_iter().collect(),
             escapes,
             texts,
             images,
@@ -346,6 +345,17 @@ impl Signex {
         match reads.and_then(|r| r.children.get(path)) {
             Some(read) => read.clone(),
             None => Err(NOT_READ.to_string()),
+        }
+    }
+
+    /// The file the snippet at `entry` (its entry path) is placed from
+    /// (#3756): as the edit's reads found it, else as the reuse listing in
+    /// the Model holds it.
+    pub(super) fn prefetched_snippet_file(&self, entry: &Path) -> PathBuf {
+        let reads = self.document_state.agent_edits.reads.as_ref();
+        match reads.and_then(|r| r.snippet_files.get(entry)) {
+            Some(real) => real.clone(),
+            None => self.reuse_file(ReuseKind::Snippet, entry),
         }
     }
 
@@ -596,10 +606,13 @@ impl Signex {
             }
             // #1283: a snippet's file, placed as a design block is.
             "place_snippet" => {
-                if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target)
-                    && !self.document_state.engines.contains_key(&file)
-                {
-                    plan.snippets.push(file);
+                if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target) {
+                    // Its real file, the extension in any case (#3756).
+                    let real = self.reuse_file(ReuseKind::Snippet, &file);
+                    if !self.document_state.engines.contains_key(&real) {
+                        plan.children.push(real.clone());
+                    }
+                    plan.snippet_files.push((file, real));
                 }
             }
             // #2937: the library footprint a swap or an assignment names.
@@ -804,9 +817,16 @@ impl Signex {
                 Task::none(),
             );
         }
-        let outcome = self
+        let mut outcome = self
             .take_finished_edit(ticket)
             .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
+        // A command run again that waited once more left its outcome on the
+        // next ticket (`Signex::rerun_after_read`).
+        while let CommandOutcome::Deferred { ticket: next } = outcome {
+            outcome = self
+                .take_finished_edit(next)
+                .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
+        }
         (outcome, Task::none())
     }
 }

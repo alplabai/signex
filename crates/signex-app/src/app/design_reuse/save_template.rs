@@ -62,8 +62,6 @@ impl TemplateSave {
                 Ok(name)
             }
             Self::Sheet { sheet, file, name } => {
-                // A template of that name in any extension case is taken (#3756).
-                let file = ReuseKind::SheetTemplate.file_on_disk(&file);
                 let text = signex_types::format::SnxSchematic::new(*sheet)
                     .write_string()
                     .map_err(|error| format!("{}: {error}", file.display()))?;
@@ -185,7 +183,25 @@ impl Signex {
         msg: TemplatePickerMsg,
     ) -> Task<Message> {
         match msg {
-            TemplatePickerMsg::SaveCurrentRequested => self.save_current_as_template(owner),
+            // The folders are read again first, so the save sees a template
+            // made outside the app since the picker listed them (#3756).
+            TemplatePickerMsg::SaveCurrentRequested => {
+                let Some(picker) = self.template_picker_mut(owner) else {
+                    return Task::none();
+                };
+                picker.save_after_read = true;
+                self.relist_templates(owner)
+            }
+            TemplatePickerMsg::Read(read) => {
+                let Some(picker) = self.template_picker_mut(owner) else {
+                    return Task::none();
+                };
+                picker.apply(TemplatePickerMsg::Read(read));
+                if std::mem::take(&mut picker.save_after_read) {
+                    return self.save_current_as_template(owner);
+                }
+                Task::none()
+            }
             TemplatePickerMsg::Saved(result) => {
                 let i18n = &self.ui_state.i18n;
                 match result {
@@ -267,8 +283,9 @@ impl Signex {
     }
 
     /// The sheet in view when it belongs to the New Schematic from template
-    /// dialog's project: its path, the template file it is saved as and the
-    /// template's name.
+    /// dialog's project: its path, the template file it is saved as (the
+    /// one of that name the picker lists, its extension in any case, #3756)
+    /// and the template's name.
     fn sheet_to_save_as_template(&self) -> Option<(PathBuf, PathBuf, String)> {
         let docs = &self.document_state;
         let state = self.ui_state.document_setup.as_ref()?;
@@ -282,7 +299,11 @@ impl Signex {
         }
         let stem = tab.path.file_stem()?.to_str()?;
         let name = super::checked_name(stem, "sheet template").ok()?;
-        let file = ReuseKind::SheetTemplate.entry_path(project.dir(), &name);
+        let entry = ReuseKind::SheetTemplate.entry_path(project.dir(), &name);
+        let file = match state.templates.as_ref().and_then(|t| t.listing.as_deref()) {
+            Some(listing) => listing.file_of(ReuseKind::SheetTemplate, &entry),
+            None => entry,
+        };
         Some((tab.path.clone(), file, name))
     }
 

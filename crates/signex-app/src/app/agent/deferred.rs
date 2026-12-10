@@ -262,7 +262,8 @@ impl Signex {
     /// A command that waited for a read of its own (the project's reuse
     /// blocks, #2410) runs now that it landed, as the caller and channel that
     /// sent it, journaled like an edit that did not wait, and its caller is
-    /// answered (the socket, or a headless run by `ticket`).
+    /// answered (the socket, or a headless run by `ticket`). A run that
+    /// waits again (its reads, its write) moves the answer to that ticket.
     pub(crate) fn rerun_after_read(
         &mut self,
         ticket: u64,
@@ -286,8 +287,26 @@ impl Signex {
                 ran
             })
         });
+        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+            && next != ticket
+        {
+            self.move_waiting(ticket, next);
+            return task;
+        }
         self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
         task
+    }
+
+    /// The request waiting on `ticket` now waits on `next`: a socket
+    /// request's reply moves there, and a headless run finds `next` as the
+    /// outcome of `ticket` and takes that one (`settle_deferred`).
+    fn move_waiting(&mut self, ticket: u64, next: u64) {
+        match self.agent.waiting.remove(&ticket) {
+            Some(waiting) => {
+                self.agent.waiting.insert(next, waiting);
+            }
+            None => self.document_state.move_finished_edit(ticket, next),
+        }
     }
 
     /// Answer the request parked on `ticket` for the person's approval

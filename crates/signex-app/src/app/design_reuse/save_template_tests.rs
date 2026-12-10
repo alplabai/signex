@@ -153,6 +153,13 @@ fn a_sheet_template_is_written_once() {
     assert!(refused.contains("exists"), "{refused}");
 }
 
+/// The sheet templates of the project folder `root`, as a picker or a
+/// by-name command lists them.
+fn listed_sheet_templates(root: &std::path::Path) -> signex_types::reuse::ReuseListing {
+    let roots = [(ReuseScope::Project, root.to_path_buf())];
+    signex_types::reuse::list(&roots, &[ReuseKind::SheetTemplate])
+}
+
 /// #3756: a sheet template named by name opens through its real file,
 /// whatever the case of its extension, as the listing shows it.
 #[test]
@@ -162,7 +169,9 @@ fn a_template_with_an_upper_case_extension_opens_by_name() {
     std::fs::create_dir_all(&folder).expect("folder");
     std::fs::write(folder.join("power.SNXSCH"), sheet_text("A3")).expect("template");
 
-    let named = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
+    let listing = listed_sheet_templates(tmp.path());
+    let entry = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
+    let named = listing.file_of(ReuseKind::SheetTemplate, &entry);
     let mut counters = std::collections::HashMap::new();
     let sheet =
         super::sheet_from_template(SchematicSheet::default(), &named, &mut counters).expect("made");
@@ -179,6 +188,9 @@ fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
     let real = folder.join("power.SNXSCH");
     let before = sheet_text("A3");
     std::fs::write(&real, &before).expect("template");
+    // The file the save writes, as the picker's listing names it.
+    let entry = ReuseKind::SheetTemplate.entry_path(tmp.path(), "power");
+    let file = listed_sheet_templates(tmp.path()).file_of(ReuseKind::SheetTemplate, &entry);
 
     let refused = TemplateSave::Sheet {
         sheet: Box::new(SchematicSheet {
@@ -187,7 +199,7 @@ fn a_sheet_template_save_finds_the_file_in_any_extension_case() {
             paper_size: "A2".to_string(),
             ..Default::default()
         }),
-        file: ReuseKind::SheetTemplate.entry_path(tmp.path(), "power"),
+        file,
         name: "power".to_string(),
     }
     .write()

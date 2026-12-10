@@ -273,6 +273,38 @@ fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
     assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
 }
 
+/// #3756: a snippet file made outside the app after the last listing is
+/// still found by name: the command lists the folders again first, so the
+/// listing it looks the name up in is never stale.
+#[test]
+fn a_snippet_made_outside_since_the_last_listing_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    answered(run(&mut app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.path().join("snippets");
+    let kept = dir.path().join("ldo.kept");
+    std::fs::rename(folder.join("ldo.snxsch"), &kept).expect("moved out");
+    let listed = answered(run(&mut app, "list_snippets", &[]));
+    let snippets = listed["snippets"].as_array().expect("a list");
+    assert!(
+        !snippets
+            .iter()
+            .any(|s| s["name"] == "ldo" && s["scope"] == "project"),
+        "{listed}"
+    );
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(&kept, &real).expect("made outside the app");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(parts_on_sheet(&app), 2);
+}
+
 #[test]
 fn snippet_commands_refuse_what_they_cannot_name() {
     let dir = tempfile::tempdir().expect("tempdir");

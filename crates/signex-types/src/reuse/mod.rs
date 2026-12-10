@@ -106,38 +106,34 @@ impl ReuseKind {
         }
     }
 
-    /// The real file of the entry at `entry` (an [`Self::entry_path`]), as
-    /// [`list`] lists it: the file in its folder with the same name and
-    /// this kind's extension in any case, the exact spelling first. `entry`
-    /// itself when no such file is there, or for a project template.
-    /// Blocking.
-    pub fn file_on_disk(self, entry: &Path) -> PathBuf {
-        let (Some(wanted), Some(folder), Some(stem)) = (
+    /// Of the files `listed` (as [`list`] lists them), those that may be the
+    /// real file of the entry at `entry` (an [`Self::entry_path`]): in its
+    /// folder, with its name and this kind's extension in any case, the
+    /// exact spelling first. Empty for a project template. Pure.
+    pub fn entry_candidates(
+        self,
+        entry: &Path,
+        listed: impl IntoIterator<Item = PathBuf>,
+    ) -> Vec<PathBuf> {
+        let (Some(wanted), Some(stem)) = (
             self.file_extension(),
-            entry.parent(),
             entry.file_stem().and_then(|s| s.to_str()),
         ) else {
-            return entry.to_path_buf();
+            return Vec::new();
         };
-        let Ok(read) = std::fs::read_dir(folder) else {
-            return entry.to_path_buf();
-        };
-        let mut found: Vec<PathBuf> = read
-            .filter_map(|e| e.ok().map(|e| e.path()))
+        let mut found: Vec<PathBuf> = listed
+            .into_iter()
             .filter(|path| {
-                path.file_stem().and_then(|s| s.to_str()) == Some(stem)
+                path.parent() == entry.parent()
+                    && path.file_stem().and_then(|s| s.to_str()) == Some(stem)
                     && path
                         .extension()
                         .and_then(|e| e.to_str())
                         .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
-                    && path.is_file()
             })
             .collect();
         found.sort_by_key(|path| (path.as_path() != entry, path.clone()));
         found
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| entry.to_path_buf())
     }
 
     /// A project template lives in the library only: a project folder holds
@@ -186,6 +182,18 @@ impl ReuseListing {
     /// The entries of `kind`.
     pub fn of_kind(&self, kind: ReuseKind) -> impl Iterator<Item = &ReuseEntry> {
         self.entries.iter().filter(move |entry| entry.kind == kind)
+    }
+
+    /// The real file of the `kind` entry at `entry` (an
+    /// [`ReuseKind::entry_path`]) as this listing holds it
+    /// ([`ReuseKind::entry_candidates`]); `entry` itself when it lists none,
+    /// so a new entry is written there. Pure.
+    pub fn file_of(&self, kind: ReuseKind, entry: &Path) -> PathBuf {
+        let listed = self.of_kind(kind).map(|listed| listed.file.clone());
+        kind.entry_candidates(entry, listed)
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| entry.to_path_buf())
     }
 }
 
@@ -252,7 +260,7 @@ fn entry_name(kind: ReuseKind, path: &Path) -> Option<String> {
         | ReuseKind::SheetTemplate
         | ReuseKind::DeviceSheet
         | ReuseKind::FrameTemplate => {
-            // Any case: `ReuseKind::file_on_disk` finds the entry by name.
+            // Any case: `ReuseListing::file_of` finds the entry by name.
             let wanted = kind.file_extension()?;
             let is_sheet = path
                 .extension()

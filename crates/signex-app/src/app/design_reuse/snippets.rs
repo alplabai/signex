@@ -47,20 +47,17 @@ impl Signex {
     }
 
     /// A snippet write landed: say it in Messages and answer the command
-    /// that waits for it, naming the file written (#3756).
+    /// that waits for it.
     pub(crate) fn snippet_written(
         &mut self,
-        mut saved: SavedSnippet,
-        result: Result<std::path::PathBuf, String>,
+        saved: SavedSnippet,
+        result: Result<(), String>,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
         self.end_project_write(&saved.file);
-        if let Ok(written) = &result {
-            saved.file = written.clone();
-        }
         let file = saved.file.display().to_string();
         let outcome = match &result {
-            Ok(_) => {
+            Ok(()) => {
                 let line = t!(
                     self.ui_state.i18n,
                     ids::SNIPPET_SAVED,
