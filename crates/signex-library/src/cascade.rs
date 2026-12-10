@@ -269,15 +269,18 @@ fn cascade_with(
             return false;
         }
         let mut changed = false;
+        // The first matching save bumps the row's version; the others only
+        // re-pin, so a row is bumped once however many saves match it.
         for save in saves {
-            if needs_bump(row, save) {
-                apply_cascade_pins(row, save);
-                changed = true;
+            if !needs_bump(row, save) {
+                continue;
             }
-        }
-        if changed {
-            row.version = patch_bump(&row.version);
-            row.updated = chrono::Utc::now();
+            if changed {
+                apply_cascade_pins(row, save);
+            } else {
+                apply_cascade_bump(row, save);
+            }
+            changed = true;
         }
         changed
     };
