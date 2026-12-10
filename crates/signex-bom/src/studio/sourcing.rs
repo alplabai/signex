@@ -85,6 +85,8 @@ pub struct CellState {
 pub struct Sourcing {
     pub lines: Vec<SourcedLine>,
     pub resolution: Resolution,
+    /// The currency every offer is in; `None` while no offer is held.
+    pub currency: Option<String>,
 }
 
 impl Sourcing {
@@ -112,7 +114,11 @@ impl Sourcing {
             })
             .collect();
         let resolution = resolve_picks(&sourcings(&lines));
-        Self { lines, resolution }
+        Self {
+            lines,
+            resolution,
+            currency,
+        }
     }
 
     pub fn line(&self, id: &str) -> Option<&SourcedLine> {
@@ -154,7 +160,12 @@ impl Sourcing {
 impl StudioModel {
     /// Write the picks of `sourcing` into the lines, and each line's count
     /// of alternates (a variant's override may differ from the line's own).
+    /// The currency the sourcing chose becomes the model's, so the totals
+    /// name the currency they are in (#3758).
     pub fn apply_sourcing(&mut self, sourcing: &Sourcing) {
+        if let Some(code) = &sourcing.currency {
+            self.currency = Some(code.clone());
+        }
         self.apply_picks(&sourcing.resolution.picks);
         for sourced in &sourcing.lines {
             if let Some(line) = self.lines.iter_mut().find(|l| l.id == sourced.sourcing.id) {
