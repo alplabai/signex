@@ -330,10 +330,16 @@ impl Signex {
     ) -> Task<Message> {
         // A run record written while the read ran may postdate what was
         // read: the file is read again, so its fingerprint is the baseline.
+        // While a record is still being written, the read waits for it
+        // (`read_after_record`) instead of repeating back to back.
         let held = self.document_state.output_jobs.contains_key(&path);
         let recording = self.output_jobs().recording.contains_key(&path);
         let ui = self.output_jobs_mut().tabs.entry(path.clone()).or_default();
-        let raced = std::mem::take(&mut ui.record_landed) || recording;
+        let raced = std::mem::take(&mut ui.record_landed);
+        if recording && result.is_ok() && !held {
+            ui.read_after_record = true;
+            return Task::none();
+        }
         if raced && result.is_ok() && !held {
             return self.read_job_for_tab(path);
         }
@@ -570,13 +576,41 @@ impl Signex {
         Task::batch(tasks)
     }
 
-    /// A run record landed in the job file (`pipeline/finish.rs`). Added to
-    /// the file a held draft's saves compare with, it is the app's own
-    /// write and becomes their baseline; added to a file changed outside
-    /// the app, the baseline stays and the next save refuses. A save that
-    /// waited for the record starts. A read of the file for its tab that is
-    /// under way is taken again when it lands (`output_job_loaded`).
+    /// A run record landed in the job file (`pipeline/finish.rs`): see
+    /// [`Self::settle_run_record`]. A tab read that landed while the record
+    /// was written is taken again now (`output_job_loaded`).
     pub(crate) fn output_job_recorded(
+        &mut self,
+        job: PathBuf,
+        result: Result<RecordWrite, String>,
+    ) -> Task<Message> {
+        let settled = self.settle_run_record(job.clone(), result);
+        Task::batch([settled, self.read_after_record(&job)])
+    }
+
+    /// The tab's read of `job` that waits for its run records, once the
+    /// last of them landed; read once, after them.
+    fn read_after_record(&mut self, job: &Path) -> Task<Message> {
+        if self.output_jobs().recording.contains_key(job) {
+            return Task::none();
+        }
+        let Some(ui) = self.output_jobs_mut().tabs.get_mut(job) else {
+            return Task::none();
+        };
+        if !std::mem::take(&mut ui.read_after_record) {
+            return Task::none();
+        }
+        ui.record_landed = false;
+        self.read_job_for_tab(job.to_path_buf())
+    }
+
+    /// Added to the file a held draft's saves compare with, a run record is
+    /// the app's own write and becomes their baseline; added to a file
+    /// changed outside the app, the baseline stays and the next save
+    /// refuses. A save that waited for the record starts. A read of the
+    /// file for its tab that is under way is taken again when it lands
+    /// (`output_job_loaded`).
+    fn settle_run_record(
         &mut self,
         job: PathBuf,
         result: Result<RecordWrite, String>,

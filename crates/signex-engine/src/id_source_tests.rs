@@ -485,3 +485,112 @@ fn a_replacement_that_repeats_a_symbol_or_junction_uuid_is_refused() {
         assert_eq!(uuids(&engine), before, "the sheet is left as it was");
     }
 }
+
+fn compile_mask(n: u128, x: f64) -> signex_types::schematic::SchDirective {
+    signex_types::schematic::SchDirective::CompileMask {
+        uuid: id(n),
+        start: Point::new(x, 0.0),
+        end: Point::new(x + 10.0, 5.0),
+    }
+}
+
+fn place_directive(n: u128, x: f64) -> Command {
+    Command::PlaceDirective {
+        directive: compile_mask(n, x),
+    }
+}
+
+fn union(n: u128, members: &[u128]) -> signex_types::schematic::SchUnion {
+    signex_types::schematic::SchUnion {
+        uuid: id(n),
+        name: format!("Union {n}"),
+        tags: Vec::new(),
+        members: members.iter().map(|m| id(*m)).collect(),
+        locked: false,
+    }
+}
+
+fn create_union(n: u128, members: &[u128]) -> Command {
+    Command::CreateUnion {
+        union: union(n, members),
+    }
+}
+
+/// No-connects 800 and 801, a directive 802 and a union 803 holding 801.
+fn engine_with_directive_and_union() -> Engine {
+    let mut sheet = test_sheet();
+    for (n, x) in [(800, 0.0), (801, 5.0)] {
+        sheet.no_connects.push(NoConnect {
+            uuid: id(n),
+            position: Point::new(x, 90.0),
+        });
+    }
+    sheet.directives.push(compile_mask(802, 20.0));
+    sheet.unions.push(union(803, &[801]));
+    Engine::new(sheet).unwrap()
+}
+
+/// A directive whose id an object, a directive or a union of the sheet
+/// already holds is refused, and nothing changes (#3777).
+#[test]
+fn a_directive_reusing_an_id_in_the_sheet_is_refused() {
+    let mut engine = engine_with_directive_and_union();
+    for taken in [800, 802, 803] {
+        assert_refused(&mut engine, place_directive(taken, 50.0), id(taken));
+    }
+}
+
+/// A union whose id an object, a directive or another union of the sheet
+/// already holds is refused, and nothing changes (#3777).
+#[test]
+fn a_union_reusing_an_id_in_the_sheet_is_refused() {
+    let mut engine = engine_with_directive_and_union();
+    for taken in [800, 802, 803] {
+        assert_refused(&mut engine, create_union(taken, &[800]), id(taken));
+    }
+}
+
+/// A batch that repeats a directive or union id among its own commands is
+/// refused whole (#3777).
+#[test]
+fn a_batch_repeating_a_directive_or_union_id_is_refused_whole() {
+    let mut engine = engine_with_directive_and_union();
+    let before = engine.serialize().unwrap();
+    let depth = engine.undo_depth();
+    let batches = [
+        vec![place_directive(700, 30.0), place_directive(700, 60.0)],
+        vec![place_directive(701, 30.0), create_union(701, &[800])],
+        vec![create_union(702, &[800]), no_connect(702, 40.0)],
+    ];
+    for (batch, taken) in batches.into_iter().zip([700, 701, 702]) {
+        let refused = engine.execute_batch(batch);
+        assert!(
+            matches!(refused, Err(EngineError::IdInUse(got)) if got == id(taken)),
+            "{refused:?}"
+        );
+        assert_eq!(engine.serialize().unwrap(), before);
+        assert_eq!(engine.undo_depth(), depth);
+    }
+}
+
+/// Guard: a directive and a union under fresh ids are placed as before,
+/// alone and in one batch.
+#[test]
+fn a_directive_and_a_union_under_fresh_ids_are_placed() {
+    let mut engine = engine_with_directive_and_union();
+    engine.execute(place_directive(710, 30.0)).unwrap();
+    engine.execute(create_union(711, &[800])).unwrap();
+    engine
+        .execute_batch([
+            no_connect(712, 70.0),
+            place_directive(713, 60.0),
+            create_union(714, &[712, 713]),
+        ])
+        .unwrap();
+    let doc = engine.document();
+    let directives: Vec<Uuid> = doc.directives.iter().map(|d| d.uuid()).collect();
+    assert_eq!(directives, [id(802), id(710), id(713)]);
+    let unions: Vec<Uuid> = doc.unions.iter().map(|u| u.uuid).collect();
+    assert_eq!(unions, [id(803), id(711), id(714)]);
+    assert_eq!(doc.unions[2].members, [id(712), id(713)]);
+}

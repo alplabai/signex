@@ -105,7 +105,10 @@ fn execute_in_the_dialog_applies_classes_alone() {
     // The rules are stored already, and no board row is ticked.
     let project = app.document_state.projects[0].id;
     let rows = signex_drc_dsl::schematic_rules::rule_rows(&computed.snapshot.schematic_rules, "");
-    app.apply_update_pcb_rules(project, &rows)
+    let prepared = app
+        .prepare_update_pcb_rules(project, &rows)
+        .expect("the rules are stored");
+    app.commit_update_pcb_rules(project, prepared)
         .expect("the rules are stored");
     let mut list = computed.list.clone();
     for row in &mut list.rows {
