@@ -231,6 +231,24 @@ fn a_snippet_save_finds_the_file_in_any_extension_case() {
     assert_ne!(std::fs::read(&real).expect("replaced"), first);
 }
 
+/// #3756: `place_snippet name=ldo` places the snippet in
+/// `snippets/ldo.SNXSCH`, read through its real file.
+#[test]
+fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    upper_case_ldo(&mut app, dir.path());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(parts_on_sheet(&app), 2);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
 #[test]
 fn snippet_commands_refuse_what_they_cannot_name() {
     let dir = tempfile::tempdir().expect("tempdir");
