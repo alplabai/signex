@@ -87,6 +87,8 @@ mod grid_tests;
 #[cfg(test)]
 mod pad_shape_tests;
 #[cfg(test)]
+mod pad_uuid_restore_tests;
+#[cfg(test)]
 mod perf_next6_tests;
 #[cfg(test)]
 mod replace_tests;
