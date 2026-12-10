@@ -276,10 +276,7 @@ struct SheetIndex<'a> {
 impl<'a> SheetIndex<'a> {
     fn new(sheet: &'a SchematicSheet) -> Self {
         // `or_insert` keeps the first object of a uuid, as a scan would.
-        fn by_uuid<T>(
-            items: &[T],
-            uuid_of: impl Fn(&T) -> uuid::Uuid,
-        ) -> HashMap<uuid::Uuid, &T> {
+        fn by_uuid<T>(items: &[T], uuid_of: impl Fn(&T) -> uuid::Uuid) -> HashMap<uuid::Uuid, &T> {
             let mut map = HashMap::with_capacity(items.len());
             for item in items {
                 map.entry(uuid_of(item)).or_insert(item);
