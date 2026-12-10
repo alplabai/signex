@@ -202,6 +202,7 @@ impl Signex {
     }
 
     /// The palette rows of the active sheet, filtered by the palette state.
+    #[cfg(test)]
     pub(crate) fn palette_rows(&self) -> Vec<PaletteRow> {
         self.document_state
             .active_engine()
