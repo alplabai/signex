@@ -540,7 +540,7 @@ fn pin_row<'a>(
 
 /// How a pin found its pad.
 #[derive(Debug, PartialEq, Eq)]
-enum PadMatch {
+pub(super) enum PadMatch {
     Override,
     ByNumber,
     NoPad,
@@ -548,7 +548,7 @@ enum PadMatch {
 }
 
 /// `footprint_has_pad` is `None` while no footprint is loaded.
-fn pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
+pub(super) fn pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
     match (is_override, footprint_has_pad) {
         (true, _) => PadMatch::Override,
         (false, None) => PadMatch::NoFootprint,
@@ -557,9 +557,13 @@ fn pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
     }
 }
 
-/// How the pin found its pad: ok (a pad of its number), override, no pad,
-/// or no footprint to look in.
-pub(super) fn match_pill<'a>(
+/// The General tab's match: with no footprint loaded a pin has no pad.
+fn general_pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
+    pad_match(is_override, Some(footprint_has_pad.unwrap_or(false)))
+}
+
+/// How the pin found its pad: ok (a pad of its number), override, or no pad.
+fn match_pill<'a>(
     state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
@@ -570,14 +574,11 @@ pub(super) fn match_pill<'a>(
         .footprint
         .as_ref()
         .map(|f| f.pads.iter().any(|p| p.number == line.pad));
-    let (id, tone) = match pad_match(line.is_override, has_pad) {
+    let (id, tone) = match general_pad_match(line.is_override, has_pad) {
         PadMatch::Override => (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info),
         PadMatch::ByNumber => (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok),
-        PadMatch::NoPad => (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn),
-        PadMatch::NoFootprint => {
-            return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
-                .size(TS.body)
-                .boxed();
+        PadMatch::NoPad | PadMatch::NoFootprint => {
+            (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn)
         }
     };
     kit::toned_pill(t!(i18n, id).to_string(), tone, tokens)
@@ -604,7 +605,6 @@ mod tests {
         assert!(!missing.contains("uuid"));
     }
 
-    /// Mockup row 128: the three columns keep the mock's 1fr / 1fr / 1.25fr widths.
     #[test]
     fn a_pin_without_a_footprint_to_look_in_has_no_match() {
         assert_eq!(pad_match(false, None), PadMatch::NoFootprint);
@@ -613,6 +613,15 @@ mod tests {
         assert_eq!(pad_match(false, Some(false)), PadMatch::NoPad);
     }
 
+    #[test]
+    fn the_general_tab_flags_a_pin_with_no_footprint_as_no_pad() {
+        assert_eq!(general_pad_match(false, None), PadMatch::NoPad);
+        assert_eq!(general_pad_match(true, None), PadMatch::Override);
+        assert_eq!(general_pad_match(false, Some(true)), PadMatch::ByNumber);
+        assert_eq!(general_pad_match(false, Some(false)), PadMatch::NoPad);
+    }
+
+    /// Mockup row 128: the three columns keep the mock's 1fr / 1fr / 1.25fr widths.
     #[test]
     fn the_columns_follow_one_one_and_a_quarter() {
         let ratio = f32::from(PIN_TO_PAD_PORTION) / (f32::from(DRAWINGS_PORTION) / 2.0);
