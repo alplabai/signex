@@ -58,6 +58,17 @@ run_case method_on_a_later_line 0 "$A${T}3${T}file${T}4" "$(hit $A 4 std::path::
 run_case after_the_census_hit 1 "$A${T}3${T}file${T}4" "$(hit $A 5 std::path::Path::canonicalize)"
 run_case census_only_hit 0 "$A${T}7${T}process${T}7" '{"reason":"build-finished","success":true}'
 
+# A shell-own path is the census's to leave out, so its calls are not unseen;
+# a file whose path only starts like it still is, and so is every call when
+# the file lists no path.
+printf '# what: x\n# evidence: x\n# principle: x\ncrates/signex-types/src/own\n' > "$TMP/shell-own.txt"
+export DOMAIN_IO_SHELL_OWN="$TMP/shell-own.txt"
+run_case shell_own_left_out 0 '' "$(hit crates/signex-types/src/own/a.rs 1 std::fs::read)"
+run_case beside_shell_own_unseen 1 '' "$(hit crates/signex-types/src/own_not/a.rs 1 std::fs::read)"
+: > "$TMP/shell-own.txt"
+run_case empty_shell_own_unseen 1 '' "$(hit crates/signex-types/src/own/a.rs 1 std::fs::read)"
+unset DOMAIN_IO_SHELL_OWN
+
 # A clippy run that fails (here: no output at all) is an error, never a pass.
 status=0
 DOMAIN_IO_CENSUS_HITS=/dev/null DOMAIN_IO_CLIPPY_JSON="$TMP/missing.json" bash "$GATE" >/dev/null 2>&1 || status=$?
