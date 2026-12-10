@@ -41,7 +41,6 @@ use tx::{Bind, Tx};
 use chrono::Utc;
 use signex_library::component::ComponentRow;
 use signex_library::primitive::{Footprint, SimModel, Symbol};
-use sqlx::Row;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use uuid::Uuid;
 
@@ -386,45 +385,29 @@ async fn insert_primitive(
 ) -> sqlx::Result<bool> {
     assert_primitive_table(table);
     let now = Utc::now().to_rfc3339();
+    let lib = library_id.to_string();
+    let id = uuid.to_string();
     // sqlx doesn't templatise identifiers; format!() with the whitelisted
-    // table is safe (see `assert_primitive_table`), so these queries hand
-    // their text to sqlx as `AssertSqlSafe`. Every value is a bind.
-    let result = match pool {
-        DbPool::Sqlite(pool) => {
-            let sql = format!(
-                "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
-                 VALUES (?, ?, ?, ?, ?, ?)",
-            );
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .bind(name)
-                .bind(payload)
-                .bind(&now)
-                .bind(&now)
-                .execute(pool)
-                .await
-                .map(|_| ())
-        }
-        DbPool::Postgres(pool) => {
-            let sql = format!(
-                "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6)",
-            );
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .bind(name)
-                .bind(payload)
-                .bind(&now)
-                .bind(&now)
-                .execute(pool)
-                .await
-                .map(|_| ())
-        }
-    };
+    // table is safe (see `assert_primitive_table`). Every value is a bind.
+    let sql = format!(
+        "INSERT INTO {table} (library_id, uuid, name, payload, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    let result = pool
+        .execute(
+            &sql,
+            &[
+                Bind::Text(&lib),
+                Bind::Text(&id),
+                Bind::Text(name),
+                Bind::Text(payload),
+                Bind::Text(&now),
+                Bind::Text(&now),
+            ],
+        )
+        .await;
     match result {
-        Ok(()) => Ok(true),
+        Ok(_) => Ok(true),
         Err(e) if is_unique_violation(&e) => Ok(false),
         Err(e) => Err(e),
     }
@@ -501,11 +484,26 @@ async fn update_primitive(
 fn stale_or_missing(current: &[Vec<String>]) -> sqlx::Result<RowWrite> {
     match current.first().and_then(|r| r.first()) {
         Some(rev) => Ok(RowWrite::Stale {
-            current_revision: rev
-                .parse()
-                .map_err(|e: std::num::ParseIntError| sqlx::Error::Decode(Box::new(e)))?,
+            current_revision: parse_revision(rev)?,
         }),
         None => Ok(RowWrite::Missing),
+    }
+}
+
+/// A revision read as text (`CAST(revision AS TEXT)`).
+fn parse_revision(text: &str) -> sqlx::Result<i64> {
+    text.parse()
+        .map_err(|e: std::num::ParseIntError| sqlx::Error::Decode(Box::new(e)))
+}
+
+/// A `SELECT payload, CAST(revision AS TEXT) ...` row as the stored JSON and
+/// its revision.
+fn payload_and_revision(row: Vec<String>) -> sqlx::Result<(String, i64)> {
+    match <[String; 2]>::try_from(row) {
+        Ok([payload, revision]) => Ok((payload, parse_revision(&revision)?)),
+        Err(row) => Err(sqlx::Error::Decode(
+            format!("expected payload and revision, got {} columns", row.len()).into(),
+        )),
     }
 }
 
@@ -517,27 +515,16 @@ async fn fetch_primitive_payload(
     uuid: Uuid,
 ) -> sqlx::Result<Option<(String, i64)>> {
     assert_primitive_table(table);
-    match pool {
-        DbPool::Sqlite(pool) => {
-            let sql =
-                format!("SELECT payload, revision FROM {table} WHERE library_id = ? AND uuid = ?");
-            sqlx::query_as(sqlx::AssertSqlSafe(sql))
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .fetch_optional(pool)
-                .await
-        }
-        DbPool::Postgres(pool) => {
-            let sql = format!(
-                "SELECT payload, revision FROM {table} WHERE library_id = $1 AND uuid = $2"
-            );
-            sqlx::query_as(sqlx::AssertSqlSafe(sql))
-                .bind(library_id.to_string())
-                .bind(uuid.to_string())
-                .fetch_optional(pool)
-                .await
-        }
-    }
+    let sql = format!(
+        "SELECT payload, CAST(revision AS TEXT) FROM {table} WHERE library_id = ? AND uuid = ?"
+    );
+    let (lib, id) = (library_id.to_string(), uuid.to_string());
+    pool.fetch_texts(&sql, &[Bind::Text(&lib), Bind::Text(&id)])
+        .await?
+        .into_iter()
+        .next()
+        .map(payload_and_revision)
+        .transpose()
 }
 
 async fn list_primitive_summaries(
@@ -547,88 +534,36 @@ async fn list_primitive_summaries(
     page: Page,
 ) -> sqlx::Result<Vec<PrimitiveSummary>> {
     assert_primitive_table(table);
-    match pool {
-        DbPool::Sqlite(pool) => {
-            let rows = if let Some(lib) = library_id {
-                let sql = format!(
-                    "SELECT library_id, uuid, name FROM {table} \
-                     WHERE library_id = ? ORDER BY name, uuid LIMIT ? OFFSET ?"
-                );
-                sqlx::query(sqlx::AssertSqlSafe(sql))
-                    .bind(lib.to_string())
-                    .bind(page.limit)
-                    .bind(page.offset)
-                    .fetch_all(pool)
-                    .await?
-            } else {
-                let sql = format!(
-                    "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT ? OFFSET ?"
-                );
-                sqlx::query(sqlx::AssertSqlSafe(sql))
-                    .bind(page.limit)
-                    .bind(page.offset)
-                    .fetch_all(pool)
-                    .await?
+    let lib = library_id.map(|l| l.to_string());
+    let filter = if lib.is_some() {
+        "WHERE library_id = ? "
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT library_id, uuid, name FROM {table} {filter}ORDER BY name, uuid LIMIT ? OFFSET ?"
+    );
+    let mut binds: Vec<Bind<'_>> = lib.as_deref().map(Bind::Text).into_iter().collect();
+    binds.extend([Bind::Int(page.limit), Bind::Int(page.offset)]);
+    pool.fetch_texts(&sql, &binds)
+        .await?
+        .into_iter()
+        .map(|row| {
+            let Ok([lib, id, name]) = <[String; 3]>::try_from(row) else {
+                return Err(sqlx::Error::Decode(
+                    "expected library_id, uuid and name".into(),
+                ));
             };
-            rows.into_iter()
-                .map(|r| {
-                    let lib: String = r.get("library_id");
-                    let id: String = r.get("uuid");
-                    let name: String = r.get("name");
-                    // HI-9: surface decode errors instead of mapping to
-                    // Uuid::nil() — corrupt rows would otherwise alias
-                    // and confuse caller-side aggregation.
-                    let library_id = Uuid::parse_str(&lib).map_err(uuid_decode_err)?;
-                    let uuid = Uuid::parse_str(&id).map_err(uuid_decode_err)?;
-                    Ok(PrimitiveSummary {
-                        library_id,
-                        uuid,
-                        name,
-                    })
-                })
-                .collect()
-        }
-        DbPool::Postgres(pool) => {
-            let rows = if let Some(lib) = library_id {
-                let sql = format!(
-                    "SELECT library_id, uuid, name FROM {table} \
-                     WHERE library_id = $1 ORDER BY name, uuid LIMIT $2 OFFSET $3"
-                );
-                sqlx::query(sqlx::AssertSqlSafe(sql))
-                    .bind(lib.to_string())
-                    .bind(page.limit)
-                    .bind(page.offset)
-                    .fetch_all(pool)
-                    .await?
-            } else {
-                let sql = format!(
-                    "SELECT library_id, uuid, name FROM {table} ORDER BY name, uuid LIMIT $1 OFFSET $2"
-                );
-                sqlx::query(sqlx::AssertSqlSafe(sql))
-                    .bind(page.limit)
-                    .bind(page.offset)
-                    .fetch_all(pool)
-                    .await?
-            };
-            rows.into_iter()
-                .map(|r| {
-                    let lib: String = r.get("library_id");
-                    let id: String = r.get("uuid");
-                    let name: String = r.get("name");
-                    // HI-9: surface decode errors instead of mapping to
-                    // Uuid::nil() — corrupt rows would otherwise alias
-                    // and confuse caller-side aggregation.
-                    let library_id = Uuid::parse_str(&lib).map_err(uuid_decode_err)?;
-                    let uuid = Uuid::parse_str(&id).map_err(uuid_decode_err)?;
-                    Ok(PrimitiveSummary {
-                        library_id,
-                        uuid,
-                        name,
-                    })
-                })
-                .collect()
-        }
-    }
+            // HI-9: surface decode errors instead of mapping to Uuid::nil();
+            // corrupt rows would otherwise alias and confuse caller-side
+            // aggregation.
+            Ok(PrimitiveSummary {
+                library_id: Uuid::parse_str(&lib).map_err(uuid_decode_err)?,
+                uuid: Uuid::parse_str(&id).map_err(uuid_decode_err)?,
+                name,
+            })
+        })
+        .collect()
 }
 
 /// SQLite migrator (`migrations/*.sql`; sqlx does not recurse into `postgres/`).
