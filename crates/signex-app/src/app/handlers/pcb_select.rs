@@ -414,13 +414,14 @@ fn sync_drag_preview(
         let arcs = followed_arcs(board, &carry.following_arcs(board), carry.delta);
         // A stretched track bends at its corner as the drop bends it (#2513).
         let moved = carried_board(board, &carried, &following, carry.delta);
-        let mut moved = with_stretched_tracks(moved, board, carry, &following);
+        let mut ids = signex_types::object_id::UuidV7Ids;
+        let mut moved = with_stretched_tracks(moved, board, carry, &following, &mut ids);
         moved.free.arcs = arcs.clone();
         let snapshot = carried_snapshot(&moved, view, standard);
         match ratsnest {
             Some((cache, path)) => {
                 let after = board_after_move(board, &carried, &following, carry.delta);
-                let after = with_stretched_tracks(after, board, carry, &following);
+                let after = with_stretched_tracks(after, board, carry, &following, &mut ids);
                 let after = with_arcs_replaced(after, &arcs);
                 let fills = pcb_geom::zone_fills(&after);
                 cache.apply_uncached(path, &after, &fills, snapshot)

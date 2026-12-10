@@ -131,7 +131,7 @@ impl BoardCamera {
         let scale_y = (viewport.height - padding * 2.0) / h;
         self.camera.scale = scale_x
             .min(scale_y)
-            .clamp(Camera::MIN_SCALE, Camera::MAX_SCALE);
+            .clamp(Camera::MIN_SCALE, MAX_BOARD_SCALE);
         self.center_on(world.center(), viewport);
     }
 
@@ -263,6 +263,19 @@ mod tests {
             sheet.zoom_at(at, 1.0, 1.1, VIEW);
         }
         assert_eq!(sheet.scale, Camera::MAX_SCALE);
+    }
+
+    /// Fitting a tiny board fills the view up to the board limit, not the
+    /// sheet limit.
+    #[test]
+    fn fitting_a_tiny_board_zooms_past_the_sheet_limit() {
+        let mut camera = camera_at(0.0);
+        camera.fit_rect(
+            Rectangle::new(Point::ORIGIN, iced::Size::new(2.0, 1.5)),
+            VIEW,
+        );
+        assert!(camera.scale() > Camera::MAX_SCALE);
+        assert!(camera.scale() <= MAX_BOARD_SCALE);
     }
 
     fn camera_at(deg: f32) -> BoardCamera {
