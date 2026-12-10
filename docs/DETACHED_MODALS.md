@@ -228,3 +228,13 @@ dialogs. That is accepted: it is the in-window fallback of a tool dialog.
 Command palette, context menus, dropdown pickers, Active Bar menus, the grid
 picker, the panel list, text edit, drag ghosts and the first-run tour stay in
 the main window.
+
+## Blocking-modal predicates
+
+`Signex::has_blocking_modal` (the painter) reads live state and
+`OpenOverlays::has_blocking_modal` (the Esc ladder) reads a snapshot. They
+must agree term for term, and each term is filtered by detachment: a modal
+detached into its own OS window no longer covers the main window. Until #547
+the painter ignored detachment for Print Preview, so a detached preview made
+the main window paint no overlays at all while Esc still resolved against
+them.
