@@ -62,8 +62,9 @@ pub fn pt_key(p: &Point) -> Key {
 }
 
 /// True when `p` lies on segment `a`–`b` (endpoints included) in the integer
-/// key space. A zero cross-product (computed in `i128` so large micron
-/// coordinates can't overflow) plus a bounding-box containment check.
+/// key space. A zero cross-product plus a bounding-box containment check;
+/// the differences are taken in `i128` and the products compared as `u128`
+/// magnitudes with their signs, so no key in the whole `i64` range overflows.
 ///
 /// Collinearity is **exact** in the 1 µm bucket space (D5.5): `p` must sit
 /// precisely on the integer line through `a`–`b`. For axis-aligned wires — the
@@ -80,14 +81,21 @@ pub fn pt_key(p: &Point) -> Key {
 /// labels, instead of re-deriving an endpoint-only approximation that
 /// disagrees with the netlist on mid-wire taps (issue #388).
 pub fn point_on_segment(p: Key, a: Key, b: Key) -> bool {
-    let cross =
-        (b.0 - a.0) as i128 * (p.1 - a.1) as i128 - (b.1 - a.1) as i128 * (p.0 - a.0) as i128;
-    if cross != 0 {
+    let d = |u: i64, v: i64| i128::from(u) - i128::from(v);
+    if !products_equal((d(b.0, a.0), d(p.1, a.1)), (d(b.1, a.1), d(p.0, a.0))) {
         return false;
     }
     let within_x = p.0 >= a.0.min(b.0) && p.0 <= a.0.max(b.0);
     let within_y = p.1 >= a.1.min(b.1) && p.1 <= a.1.max(b.1);
     within_x && within_y
+}
+
+/// Whether `l.0 * l.1 == r.0 * r.1` for factors below 2^64 in magnitude,
+/// whose products can pass `i128::MAX` but never `u128::MAX`.
+fn products_equal(l: (i128, i128), r: (i128, i128)) -> bool {
+    let sign = |(x, y): (i128, i128)| x.signum() * y.signum();
+    let magnitude = |(x, y): (i128, i128)| x.unsigned_abs() * y.unsigned_abs();
+    sign(l) == sign(r) && magnitude(l) == magnitude(r)
 }
 
 /// Rule 2 of anchoring, shared with the bus analysis so the two cannot drift:

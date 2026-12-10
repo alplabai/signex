@@ -14,6 +14,7 @@ mod multiple_names;
 mod pin_contact_and_power;
 mod placement_contacts;
 mod placement_intent;
+mod point_on_segment;
 mod project_classes;
 mod versioned_bodies;
 mod wire_intent;
