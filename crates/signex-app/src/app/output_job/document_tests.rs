@@ -231,6 +231,28 @@ fn reload_takes_the_outside_change() {
     assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
 }
 
+/// The job's revision, what a consent ticket on its project hashes.
+fn job_revision(app: &mut Signex, job: &Path) -> Option<u64> {
+    app.document_state.track_document_revisions();
+    let revisions = &app.document_state.dirty_docs.revisions;
+    revisions.get(job).map(|(_, revision)| *revision)
+}
+
+/// Reload drops the draft's unsaved edits: a change of the job, so its
+/// revision moves and a ticket asked before it goes stale (ADR-0008 D7).
+#[test]
+fn reload_moves_the_jobs_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    let before = job_revision(&mut app, &job);
+    assert!(before.is_some(), "the edit moved it");
+
+    choose(&mut app, OverlayMsg::DiskConflictReloadChosen);
+    let reloaded = app.document_state.output_jobs.get(&job);
+    assert_eq!(reloaded, Some(&outside_job()), "the draft is the file");
+    assert_ne!(job_revision(&mut app, &job), before, "the reload moved it");
+}
+
 /// A save refused while another card is up is never seen in Messages
 /// only: the earlier card stays, and the File Changed on Disk card comes
 /// up once it is dismissed.
