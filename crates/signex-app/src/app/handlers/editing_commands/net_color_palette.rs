@@ -79,6 +79,9 @@ fn anchors_of<'a>(anchors: &'a BTreeMap<String, Vec<Point>>, net: &str) -> &'a [
 /// The colour of the net through the first of `points` that sits on a
 /// coloured wire. A colour covers the whole net, so one wire tells.
 fn color_at(sheet: &SchematicSheet, points: &[Point]) -> Option<Color> {
+    if sheet.net_colors.is_empty() {
+        return None;
+    }
     points
         .iter()
         .filter_map(|p| wire_at(sheet, p.x, p.y))
@@ -115,8 +118,22 @@ pub(crate) fn net_label_elements(sheet: &SchematicSheet, net: &str) -> Vec<uuid:
 /// The rows the palette lists for `sheet`: names containing `filter` (any
 /// case), coloured nets first, then by name.
 pub(crate) fn palette_rows(sheet: &SchematicSheet, filter: &str) -> Vec<PaletteRow> {
+    palette_list(sheet, filter).rows
+}
+
+/// What the palette draws: the rows its filter keeps and how many nets the
+/// sheet lists, filter or not, from one derivation of the sheet's nets.
+pub(crate) struct PaletteList {
+    pub total: usize,
+    pub rows: Vec<PaletteRow>,
+}
+
+/// The palette's [`PaletteList`] for `sheet` under `filter`.
+pub(crate) fn palette_list(sheet: &SchematicSheet, filter: &str) -> PaletteList {
     let needle = filter.trim().to_lowercase();
-    let mut rows: Vec<PaletteRow> = net_name_anchors(sheet)
+    let anchors = net_name_anchors(sheet);
+    let total = anchors.len();
+    let mut rows: Vec<PaletteRow> = anchors
         .into_iter()
         .filter(|(net, _)| needle.is_empty() || net.to_lowercase().contains(&needle))
         .map(|(net, points)| PaletteRow {
@@ -130,7 +147,7 @@ pub(crate) fn palette_rows(sheet: &SchematicSheet, filter: &str) -> Vec<PaletteR
             .cmp(&a.color.is_some())
             .then_with(|| a.net.cmp(&b.net))
     });
-    rows
+    PaletteList { total, rows }
 }
 
 /// Height of the palette window's content for `rows` nets: the filter, the
@@ -190,6 +207,17 @@ impl Signex {
             .active_engine()
             .map(|engine| palette_rows(engine.document(), &self.ui_state.net_color_palette.filter))
             .unwrap_or_default()
+    }
+
+    /// The active sheet's palette list, derived once for a view.
+    pub(crate) fn palette_list(&self) -> PaletteList {
+        self.document_state
+            .active_engine()
+            .map(|engine| palette_list(engine.document(), &self.ui_state.net_color_palette.filter))
+            .unwrap_or(PaletteList {
+                total: 0,
+                rows: Vec::new(),
+            })
     }
 
     /// How many nets the active sheet lists, filter or not.

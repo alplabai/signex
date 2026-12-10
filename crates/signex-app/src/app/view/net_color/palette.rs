@@ -61,6 +61,8 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let state = &self.ui_state.net_color_palette;
+        // The sheet's nets, derived once for the whole body.
+        let list = self.palette_list();
 
         // The shared dialog search field: the magnifier, then the input.
         let filter = container(crate::styles::dialog_search_field(
@@ -77,7 +79,7 @@ impl Signex {
             left: SP.l,
         });
 
-        let list: Element<'_, Message> = if self.palette_net_count() == 0 {
+        let list: Element<'_, Message> = if list.total == 0 {
             container(crate::panels::empty_state_card(
                 tokens,
                 t!(i18n, ids::DIALOG_TITLE_NET_COLORS),
@@ -88,7 +90,7 @@ impl Signex {
             .boxed()
         } else {
             let mut rows = column![].width(Length::Fill);
-            for net_row in self.palette_rows() {
+            for net_row in list.rows {
                 let open = state.chooser.as_deref() == Some(net_row.net.as_str());
                 let row_element = palette_row(&net_row, open, tokens);
                 rows = rows.push(if open {
@@ -139,7 +141,7 @@ impl Signex {
         // at, smaller when the window is, centred when it is larger.
         let sized = container(card)
             .width(Length::Fill.max(PALETTE_WIDTH))
-            .height(Length::Fill.max(palette_window_height(self.palette_net_count())));
+            .height(Length::Fill.max(palette_window_height(list.total)));
         container(sized).center(Length::Fill).boxed()
     }
 
