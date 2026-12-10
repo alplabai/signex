@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::adapter::LibraryError;
 use crate::component::{ROW_SCHEMA, ROW_SCHEMA_REFUSED_CODE};
+use crate::primitive::PRIMITIVE_SCHEMA_REFUSED_CODE;
 
 /// How long an acceptable `/version` answer is trusted before it is re-read.
 const ROW_SCHEMA_RECHECK: Duration = Duration::from_secs(60);
@@ -133,12 +134,15 @@ fn fetch_version(
     ))
 }
 
-/// The error for a row write the server refused as a schema mismatch, when
-/// the response body carries the stable marker.
+/// The error for a row or primitive write the server refused as a schema
+/// mismatch, when the response body carries the stable marker.
 pub(super) fn schema_refusal(body: &serde_json::Value) -> Option<LibraryError> {
-    (body["code"].as_str() == Some(ROW_SCHEMA_REFUSED_CODE)).then(|| {
-        LibraryError::InvalidData(format!(
-            "the library server refused the row write as a schema mismatch; {UPGRADE_HINT}"
-        ))
-    })
+    let what = match body["code"].as_str() {
+        Some(ROW_SCHEMA_REFUSED_CODE) => "row",
+        Some(PRIMITIVE_SCHEMA_REFUSED_CODE) => "primitive",
+        _ => return None,
+    };
+    Some(LibraryError::InvalidData(format!(
+        "the library server refused the {what} write as a schema mismatch; {UPGRADE_HINT}"
+    )))
 }

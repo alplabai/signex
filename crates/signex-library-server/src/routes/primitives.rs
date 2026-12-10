@@ -19,6 +19,11 @@
 //! needs `If-Match: "<revision>"` (428 missing, 409 stale with
 //! `current_revision`). GET and the write replies carry the revision as an
 //! `ETag: "<revision>"` header, the value a client sends back as `If-Match`.
+//!
+//! POST and PUT also require `x-signex-primitive-schema: <n>` with `n` at
+//! least the server's `PRIMITIVE_SCHEMA`; an older build would drop
+//! primitive fields it does not know, so a missing, malformed or lower value
+//! answers 400 with `code: "primitive_schema_too_old"`.
 
 use axum::{
     Extension, Json, Router,
@@ -28,6 +33,7 @@ use axum::{
     routing::get,
 };
 use serde::{Deserialize, Serialize};
+use signex_library::primitive::{PRIMITIVE_SCHEMA, PRIMITIVE_SCHEMA_HEADER};
 use uuid::Uuid;
 
 use crate::auth::{AuthUser, Caller, authorize, authorize_listing};
@@ -68,9 +74,11 @@ struct InLibrary<P> {
 async fn create<P: Primitive>(
     State(state): State<AppState>,
     caller: Caller,
+    headers: HeaderMap,
     Json(body): Json<InLibrary<P>>,
 ) -> Result<Response, ApiError> {
     authorize(&caller, body.library_id)?;
+    require_primitive_schema(&headers)?;
     let inserted = state
         .create_primitive(body.library_id, &body.primitive)
         .await?;
@@ -93,6 +101,7 @@ async fn replace<P: Primitive>(
     Json(body): Json<InLibrary<P>>,
 ) -> Result<Response, ApiError> {
     authorize(&caller, body.library_id)?;
+    require_primitive_schema(&headers)?;
     let url_uuid = Uuid::parse_str(&uuid).map_err(|e| ApiError::bad_request(e.to_string()))?;
     require_same_uuid(url_uuid, body.primitive.uuid())?;
     let base = base_revision(&headers, P::KIND)?;
@@ -132,6 +141,23 @@ async fn list<P: Primitive>(
         .list_primitives::<P>(q.library_id, Page::new(q.limit, q.offset))
         .await?;
     Ok(Json(summaries))
+}
+
+/// Refuse a primitive write from a build older than [`PRIMITIVE_SCHEMA`]:
+/// it would store the primitive without the fields it does not know.
+fn require_primitive_schema(headers: &HeaderMap) -> Result<(), ApiError> {
+    let sent = headers
+        .get(PRIMITIVE_SCHEMA_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u32>().ok());
+    match sent {
+        Some(n) if n >= PRIMITIVE_SCHEMA => Ok(()),
+        _ => Err(ApiError::primitive_schema_too_old(format!(
+            "this server needs primitive schema {PRIMITIVE_SCHEMA}: send \
+             {PRIMITIVE_SCHEMA_HEADER}: {PRIMITIVE_SCHEMA}. Upgrade signex, an older build \
+             would drop primitive fields it does not know"
+        ))),
+    }
 }
 
 /// `body` with its revision as an `ETag` header.

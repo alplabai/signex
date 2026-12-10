@@ -248,5 +248,8 @@ pub async fn version() -> Json<serde_json::Value> {
         // Primitive POST refuses an existing uuid and PUT needs If-Match;
         // a client checks this before any primitive request.
         "primitive_revisions": true,
+        // Primitive POST and PUT need at least this level in
+        // `x-signex-primitive-schema`.
+        "primitive_schema": signex_library::PRIMITIVE_SCHEMA,
     }))
 }
