@@ -228,6 +228,7 @@ pub(super) mod fixture {
             drafts: Default::default(),
             show_more: false,
             search: String::new(),
+            needle: Default::default(),
             picking_net: false,
             placement_paused: false,
             hover: Default::default(),
