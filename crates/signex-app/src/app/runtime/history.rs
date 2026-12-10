@@ -165,7 +165,7 @@ impl Signex {
             self.document_view.history.generation.wrapping_add(1);
         self.document_view.history.active_path = target.clone();
         self.document_view.history.pending_restore = None;
-        self.document_view.history.entries = Vec::new();
+        self.document_view.history.entries = Default::default();
         self.document_view.history.repo = None;
         self.document_view.history.visible = Default::default();
         self.document_view.history.repo_loading = target.is_some();
@@ -225,11 +225,11 @@ impl Signex {
         match result {
             Ok(crate::panels::history::HistoryLoad::Entries(entries)) => {
                 self.document_view.history.mode = crate::panels::history::HistoryRenderMode::Ready;
-                self.document_view.history.entries = entries;
+                self.document_view.history.entries = std::sync::Arc::new(entries);
             }
             Ok(crate::panels::history::HistoryLoad::NoRepo) => {
                 self.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoRepo;
-                self.document_view.history.entries = Vec::new();
+                self.document_view.history.entries = Default::default();
             }
             // A failed revwalk used to be `unwrap_or_default()`d
             // into an empty `Ready`, which the panel renders as
@@ -250,7 +250,7 @@ impl Signex {
                 );
                 self.document_view.history.mode =
                     crate::panels::history::HistoryRenderMode::Error(error);
-                self.document_view.history.entries = Vec::new();
+                self.document_view.history.entries = Default::default();
                 // This arm does not run `finish_update`, so
                 // republish here or the failure sits in the ring
                 // buffer until some unrelated later message
@@ -491,6 +491,31 @@ mod tests {
             Ok(HistoryLoad::Entries(entries)) => assert_eq!(entries.len(), 1),
             other => panic!("expected one entry, got {other:?}"),
         }
+    }
+
+    /// The panel context shares the loaded commit list with the Model
+    /// instead of deep-copying it on every publish (#3745).
+    #[test]
+    fn the_panel_context_shares_the_loaded_commit_entries() {
+        let (mut app, _boot) = crate::app::Signex::new();
+        let generation = app.document_view.history.generation;
+        let entry = signex_widgets::HistoryEntry {
+            sha: "a3bbcc6".to_owned(),
+            author_name: "A".to_owned(),
+            author_email: "a@example.com".to_owned(),
+            time: chrono::Utc::now(),
+            subject: "Raise L1".to_owned(),
+        };
+        let _task = app.apply_history_loaded(
+            generation,
+            std::path::PathBuf::new(),
+            Ok(HistoryLoad::Entries(vec![entry])),
+        );
+        app.publish_history();
+        assert!(std::sync::Arc::ptr_eq(
+            &app.document_view.history.entries,
+            &app.document_view.panel_ctx.history.entries
+        ));
     }
 
     /// A Library Browser tab is keyed on the `.snxlib` directory; its dirty
