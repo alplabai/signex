@@ -1,6 +1,7 @@
 //! The locale in force: its bundle, the `en-US` fallback and the language
 //! list for Preferences.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
@@ -231,7 +232,11 @@ impl I18n {
     /// character count or drawn by a native widget. The bundle still isolates,
     /// so the marks stay for text that mixes scripts.
     pub fn message_plain(&self, id: MessageId, args: &[(&str, Arg)]) -> String {
-        without_isolation(self.message(id, args).into_string())
+        let text = self.message(id, args).into_string();
+        if let Cow::Owned(stripped) = without_isolation(&text) {
+            return stripped;
+        }
+        text
     }
 
     /// [`Self::message_plain`] as [`Localized`]: for a short name made of a
@@ -289,13 +294,13 @@ impl I18n {
     }
 }
 
-/// `text` without bidi isolation marks; returned as it is when it has none.
-fn without_isolation(text: String) -> String {
+/// `text` without bidi isolation marks; borrowed as it is when it has none.
+fn without_isolation(text: &str) -> Cow<'_, str> {
     const MARKS: [char; 2] = ['\u{2068}', '\u{2069}'];
     if text.contains(MARKS) {
-        text.replace(MARKS, "")
+        Cow::Owned(text.replace(MARKS, ""))
     } else {
-        text
+        Cow::Borrowed(text)
     }
 }
 
@@ -327,10 +332,11 @@ mod isolation_tests {
 
     #[test]
     fn text_without_isolation_marks_is_returned_uncopied() {
-        let text = String::from("Board Reports");
-        let at = text.as_ptr();
-        assert_eq!(without_isolation(text).as_ptr(), at);
-        let marked = "Net \u{2068}GND\u{2069} has \u{2068}3\u{2069} pins".to_owned();
+        let text = "Board Reports";
+        let plain = without_isolation(text);
+        assert!(matches!(plain, Cow::Borrowed(_)), "{plain:?}");
+        assert_eq!(plain.as_ptr(), text.as_ptr());
+        let marked = "Net \u{2068}GND\u{2069} has \u{2068}3\u{2069} pins";
         assert_eq!(without_isolation(marked), "Net GND has 3 pins");
     }
 }
