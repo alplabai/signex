@@ -65,6 +65,24 @@ impl Signex {
     }
 }
 
+/// The counts of a component editor's checks; `None` for a check that has
+/// not run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct CheckCounts {
+    pub errors: Option<usize>,
+    pub warnings: Option<usize>,
+}
+
+/// A component editor tab's summary.
+fn component_summary(
+    i18n: &signex_i18n::I18n,
+    pn: &str,
+    lifecycle: &str,
+    _checks: CheckCounts,
+) -> signex_i18n::Localized {
+    t!(i18n, ids::LIBRARY_STATUS_COMPONENT, "pn" => pn, "lifecycle" => lifecycle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,27 +133,132 @@ mod tests {
     }
 
     fn shown(app: &Signex, window: iced::window::Id) -> Option<String> {
-        app.status_activity(window)
-            .map(|a| a.text.replace(['\u{2068}', '\u{2069}'], ""))
+        app.library_status(window)
+            .map(|text| plain(&text.to_string()))
     }
 
-    /// #2262: a Library Browser tab's status bar names the library and its
-    /// rows, and after a row click the selected Internal PN.
+    /// `text` without the isolation marks the catalog puts around arguments.
+    fn plain(text: &str) -> String {
+        text.replace(['\u{2068}', '\u{2069}'], "")
+    }
+
+    /// #2262 (Caner, 2026-12-10): a Library Browser tab's status bar is the
+    /// table's state: how many rows the search and filters leave of all,
+    /// how many are selected, and whether a filter is on.
     #[test]
-    fn a_library_browser_tab_names_the_library_and_the_selected_row() {
+    fn a_library_browser_tab_summarises_the_table_selection_and_filter() {
         let (mut app, window, root, row_id) = app_with_browser();
-        assert_eq!(
-            shown(&app, window).as_deref(),
-            Some("Status.snxlib · 1 component")
-        );
+        assert_eq!(shown(&app, window).as_deref(), Some("R · 1 of 1 shown"));
         let _ = app.update(Message::Library(LibraryMessage::BrowserSelectRow {
-            library_path: root,
+            library_path: root.clone(),
             table: TABLE.into(),
             row_id,
         }));
         assert_eq!(
             shown(&app, window).as_deref(),
-            Some("Status.snxlib · 1 selected · U1")
+            Some("R · 1 of 1 shown · 1 selected")
+        );
+        app.library
+            .library_browsers
+            .get_mut(&root)
+            .expect("the browser is open")
+            .search = "no such part".into();
+        assert_eq!(
+            shown(&app, window).as_deref(),
+            Some("R · 0 of 1 shown · 1 selected · filtered")
+        );
+    }
+
+    /// #2262: the summary is the bar's own segment, so the canvas read-outs
+    /// a Library Browser has none of (cursor, grid, snap, tool, zoom) are gone
+    /// and the summary is not drawn twice.
+    #[test]
+    fn a_library_browser_bar_shows_the_summary_and_no_canvas_read_outs() {
+        let (app, window, _root, _row) = app_with_browser();
+        let texts: Vec<String> = crate::layout_probe::lay_out_texts(
+            app.view_status_bar(window),
+            iced::Size::new(1200.0, 40.0),
+        )
+        .into_iter()
+        .map(|t| plain(&t.text))
+        .collect();
+        assert_eq!(
+            texts.iter().filter(|t| t.contains("1 of 1 shown")).count(),
+            1,
+            "{texts:#?}"
+        );
+        for gone in ["Grid", "Snap", "Select", "%", "mm"] {
+            assert!(!texts.iter().any(|t| t.contains(gone)), "{gone}: {texts:#?}");
+        }
+    }
+
+    /// A component editor tab on `app_with_browser`'s row, its editor open
+    /// (`open`) or not.
+    fn show_component_editor(app: &mut Signex, root: &std::path::Path, row_id: RowId, open: bool) {
+        let address = crate::library::state::EditorAddress::new(
+            root.to_path_buf(),
+            TABLE.into(),
+            row_id,
+        );
+        if open {
+            let editor = crate::library::state::ComponentPreviewState::from_row(
+                crate::library::component_preview::test_row(),
+            );
+            app.open_row_editor(address.clone(), editor);
+        }
+        app.document_state.tabs.push(crate::app::TabInfo {
+            title: "U1".into(),
+            path: address.synthetic_tab_path(),
+            project_id: None,
+            kind: crate::app::TabKind::ComponentEditor(crate::app::ComponentEditorTab {
+                library_path: root.to_path_buf(),
+                table: TABLE.into(),
+                row_id,
+            }),
+        });
+        app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    }
+
+    /// #2262 (Caner, 2026-12-10): a component editor tab reads "<Internal
+    /// PN> · <lifecycle> · <N> errors, <M> warnings" from the editor's own
+    /// checks; with no editor open no check has run, so there is no count.
+    #[test]
+    fn a_component_editor_tab_reads_its_part_lifecycle_and_checks() {
+        let (mut app, window, root, row_id) = app_with_browser();
+        show_component_editor(&mut app, &root, row_id, false);
+        assert_eq!(shown(&app, window).as_deref(), Some("U1 · Draft"));
+        show_component_editor(&mut app, &root, row_id, true);
+        let address =
+            crate::library::state::EditorAddress::new(root.clone(), TABLE.into(), row_id);
+        app.row_editor_mut(&address)
+            .expect("the editor is open")
+            .gui
+            .params_error
+            .insert("tcr".into(), "not a number".into());
+        assert_eq!(shown(&app, window).as_deref(), Some("U1 · Draft · 1 error"));
+    }
+
+    /// The component summary's count part: each check that ran, plural or
+    /// one; none when no check ran.
+    #[test]
+    fn the_component_summary_names_only_the_checks_that_ran() {
+        let i18n = signex_i18n::I18n::en_us();
+        let read = |errors, warnings| {
+            plain(
+                &component_summary(&i18n, "ALP-IC-0042", "Draft", CheckCounts { errors, warnings })
+                    .to_string(),
+            )
+        };
+        assert_eq!(read(None, None), "ALP-IC-0042 · Draft");
+        assert_eq!(read(Some(1), None), "ALP-IC-0042 · Draft · 1 error");
+        assert_eq!(read(None, Some(2)), "ALP-IC-0042 · Draft · 2 warnings");
+        assert_eq!(
+            read(Some(1), Some(1)),
+            "ALP-IC-0042 · Draft · 1 error, 1 warning"
+        );
+        assert_eq!(
+            read(Some(0), Some(3)),
+            "ALP-IC-0042 · Draft · 0 errors, 3 warnings"
         );
     }
 }

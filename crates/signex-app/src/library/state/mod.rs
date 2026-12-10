@@ -1089,6 +1089,8 @@ pub struct LibraryCreateOptionsState {
 
 mod broken_bindings;
 mod browser_preview;
+#[cfg(test)]
+mod browser_sort_tests;
 mod closing;
 mod id_precedence;
 mod methods;
