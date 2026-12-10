@@ -151,6 +151,20 @@ pub enum FormatError {
     /// A table keyed by object uuid holds a key that is not one.
     #[error("[{table}] key {key:?} is not a uuid; fix or remove the entry to open this file")]
     KeyNotAUuid { table: &'static str, key: String },
+    /// Two board objects whose `[extras.*]` table is keyed by uuid share one,
+    /// so one's extras would be written over the other's (#3779).
+    #[error(
+        "two {kind}s share uuid {uuid} (on {first:?} and {second:?}); the board was not saved \
+         because one {kind}'s drill shape and extra pad data would be lost. Delete and re-place \
+         one of the two footprints, or undo the step that made them."
+    )]
+    RepeatedBoardObjectUuid {
+        kind: &'static str,
+        uuid: String,
+        /// The owners (footprint designators) of the two objects.
+        first: String,
+        second: String,
+    },
 }
 
 impl From<crate::numeric::TomlFiniteError> for FormatError {

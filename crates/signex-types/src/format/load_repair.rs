@@ -127,6 +127,15 @@ pub enum SheetLoadRepair {
         old: i64,
         new: i64,
     },
+    /// A pad given a new uuid off `uuid`, which another pad also held, took
+    /// the one `[extras.pads]` row saved under `uuid` (#3779): the file was
+    /// damaged before this read, and the row may be the other pad's.
+    PadRowShared {
+        object: RepairedObject,
+        uuid: Uuid,
+        /// The footprint the pad is on.
+        owner: Option<String>,
+    },
 }
 
 impl RepairedObject {
@@ -228,6 +237,21 @@ impl SheetLoadRepair {
                 "{} had {field} {old}, out of range; set to {new}",
                 object.label()
             ),
+            Self::PadRowShared {
+                object,
+                uuid,
+                owner,
+            } => {
+                let on = owner
+                    .as_ref()
+                    .map(|o| format!(" on {} {o}", kind::FOOTPRINT))
+                    .unwrap_or_default();
+                format!(
+                    "{}{on} shared uuid {uuid} with another pad, so the file was already damaged; \
+                     its drill shape and extra pad data may be the other pad's: check them",
+                    object.label()
+                )
+            }
         }
     }
 }
