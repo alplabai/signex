@@ -113,6 +113,7 @@ pub(super) fn restore(
     footprint: Footprint,
 ) -> Result<Applied, BoardCommandError> {
     let id = footprint.uuid;
+    // Looked up first so a missing footprint is FootprintNotFound, not a pad error.
     find(board, id)?;
     items::check_pad_uuids(board, footprint.pads.iter(), Some(id), &[])?;
     let slot = find(board, id)?;
