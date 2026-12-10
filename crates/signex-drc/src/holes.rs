@@ -3,6 +3,8 @@
 //! Only a limit a written rule sets is checked. See `docs/DRC_RULES.md`,
 //! "The base rules".
 
+use std::collections::BTreeMap;
+
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::CopperLayer;
@@ -299,45 +301,75 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
     for pad in &board.free.pads {
         add(&frame, pad, ItemRef::FreePad(pad.uuid));
     }
-    for via in &board.vias {
+    // The pads' shapes, then each via's copper on each layer: the bare
+    // barrel where its ring was removed (#3499).
+    let mut shapes: Vec<Shape> = pads.iter().map(|(.., shape)| shape.clone()).collect();
+    let mut pieces: Vec<ViaPiece> = Vec::new();
+    for (v, via) in board.vias.iter().enumerate() {
         let layers = via_layers(via);
-        // Its copper on each layer: the bare barrel where its ring was
-        // removed (#3499).
-        let Ok(pieces) = via_pieces(via) else {
+        let Ok(copper) = via_pieces(via) else {
             continue;
         };
         let Some((limit, rule)) = rules.object_limit(LimitKind::MinViaPadGap, via.net, layers)
         else {
             continue;
         };
-        for (pad, net, pad_layers, shape) in &pads {
-            if layers & pad_layers == 0 || (*net != 0 && *net != via.net) {
-                continue;
-            }
-            let closest = pieces
-                .iter()
-                .filter(|(on, disc)| {
-                    on & pad_layers != 0 && disc.aabb().inflate(limit).intersects(&shape.aabb())
-                })
-                .filter_map(|(_, disc)| gap_under(disc, shape, limit))
-                .min_by_key(|(gap, _)| *gap);
-            let Some((gap, at)) = closest else {
-                continue;
-            };
-            let via_item = ItemRef::Via(via.uuid);
-            let mut items = vec![via_item, *pad];
-            items.sort_unstable();
-            found.push(Violation {
-                kind: LimitKind::MinViaPadGap.violation(),
-                items,
-                nets: (via.net, via.net),
-                layers: layers & pad_layers,
-                at,
-                measured_nm: gap,
-                required_nm: limit,
-                keepout: None,
-                rule: Some(rule.clone()),
+        for (on, disc) in copper {
+            pieces.push(ViaPiece {
+                via: v,
+                on,
+                limit,
+                rule: rule.clone(),
             });
+            shapes.push(disc);
         }
     }
+    let n = pads.len();
+    let reach = rules.widest_limit(LimitKind::MinViaPadGap);
+    // The closest piece of each via to each pad, the first piece on a tie.
+    let mut closest: BTreeMap<(usize, usize), (i64, usize, PointNm)> = BTreeMap::new();
+    for (p, s) in near_pairs(&shapes, reach, |i, j| i < n && j >= n) {
+        let piece = &pieces[s - n];
+        let via = &board.vias[piece.via];
+        let (_, net, pad_layers, shape) = &pads[p];
+        if via_layers(via) & pad_layers == 0
+            || (*net != 0 && *net != via.net)
+            || piece.on & pad_layers == 0
+        {
+            continue;
+        }
+        let Some((gap, at)) = gap_under(&shapes[s], shape, piece.limit) else {
+            continue;
+        };
+        let held = closest.entry((piece.via, p)).or_insert((gap, s, at));
+        if (gap, s) < (held.0, held.1) {
+            *held = (gap, s, at);
+        }
+    }
+    for ((v, p), (gap, s, at)) in closest {
+        let (via, piece) = (&board.vias[v], &pieces[s - n]);
+        let (pad, _, pad_layers, _) = &pads[p];
+        let mut items = vec![ItemRef::Via(via.uuid), *pad];
+        items.sort_unstable();
+        found.push(Violation {
+            kind: LimitKind::MinViaPadGap.violation(),
+            items,
+            nets: (via.net, via.net),
+            layers: via_layers(via) & pad_layers,
+            at,
+            measured_nm: gap,
+            required_nm: piece.limit,
+            keepout: None,
+            rule: Some(piece.rule.clone()),
+        });
+    }
+}
+
+/// One piece of a via's copper in the via-in-pad check: the via's place
+/// in the board's list, the layers the piece is on, and the via's limit.
+struct ViaPiece {
+    via: usize,
+    on: u32,
+    limit: i64,
+    rule: String,
 }
