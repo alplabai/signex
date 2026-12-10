@@ -55,7 +55,18 @@ fn edge_clearance_reads_a_net_and_layer_scoped_rule_as_the_check_does() {
             .object_limit(LimitKind::MinEdgeClearance, net, layers)
             .map_or(0, |(nm, _)| nm);
         assert_eq!(rules.edge_clearance(net, layers), check, "{net} {layers}");
+        // #3764: the routing page's written rule is the check's own rule,
+        // read once, not found again by its id.
+        let rule = rules
+            .object_rule(LimitKind::MinEdgeClearance, net, layers)
+            .map(|(nm, scoped)| (nm, scoped.rule.name.clone()));
+        let written = rules.written_limit(LimitKind::MinEdgeClearance, net, layers);
+        assert_eq!(written, rule, "{net} {layers}");
     }
+    assert_eq!(
+        rules.written_limit(LimitKind::MinEdgeClearance, 2, bottom),
+        Some((MM, "net B bottom".to_string()))
+    );
     let none = DrcRules::new(200_000);
     assert_eq!(none.edge_clearance(2, bottom), 0);
     assert_eq!(none.widest_edge_clearance(), 0);
