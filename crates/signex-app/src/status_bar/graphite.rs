@@ -8,6 +8,7 @@ use iced::widget::{Text, Widget, container, row};
 use iced::{Color, Element, Padding, Theme};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
+use signex_types::measure::mm_per;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
 
@@ -222,11 +223,20 @@ pub(super) fn zoom_text(i18n: &I18n, zoom: f64) -> Localized {
 
 /// The cursor readout: `(x, y)` as numbers in `unit`.
 pub(super) fn coord_values(unit: Unit, x: f64, y: f64) -> (String, String) {
+    let (decimals, per) = (status_decimals(unit), mm_per(unit));
+    (
+        format!("{:.*}", decimals, x / per),
+        format!("{:.*}", decimals, y / per),
+    )
+}
+
+/// Decimals the status bar shows a length with in `unit`.
+fn status_decimals(unit: Unit) -> usize {
     match unit {
-        Unit::Mm => (format!("{x:.3}"), format!("{y:.3}")),
-        Unit::Mil => (format!("{:.1}", x / 0.0254), format!("{:.1}", y / 0.0254)),
-        Unit::Inch => (format!("{:.4}", x / 25.4), format!("{:.4}", y / 25.4)),
-        Unit::Micrometer => (format!("{:.0}", x * 1000.0), format!("{:.0}", y * 1000.0)),
+        Unit::Mm => 3,
+        Unit::Mil => 1,
+        Unit::Inch => 4,
+        Unit::Micrometer => 0,
     }
 }
 
@@ -250,13 +260,8 @@ pub(super) fn no_cursor_texts(i18n: &I18n) -> (Localized, Localized) {
 
 /// A grid spacing in `unit`, with its unit symbol.
 pub(crate) fn grid_value(size_mm: f32, unit: Unit) -> String {
-    let mm = f64::from(size_mm);
-    match unit {
-        Unit::Mm => format!("{mm:.3} {unit}"),
-        Unit::Mil => format!("{:.1} {unit}", mm / 0.0254),
-        Unit::Inch => format!("{:.4} {unit}", mm / 25.4),
-        Unit::Micrometer => format!("{:.0} {unit}", mm * 1000.0),
-    }
+    let value = f64::from(size_mm) / mm_per(unit);
+    format!("{:.*} {unit}", status_decimals(unit), value)
 }
 
 /// The Grid span's value: the spacing in `unit`, or "OFF". Millimetres drop
@@ -450,6 +455,17 @@ mod tests {
             ("1270".to_string(), "-2500".to_string())
         );
         assert_eq!(grid_label(true, 0.127, Unit::Micrometer), "127 um");
+    }
+
+    /// Sub-micrometre positions round to the nearest whole micrometre.
+    #[test]
+    fn micrometres_round_to_the_nearest_whole_one() {
+        assert_eq!(
+            coord_values(Unit::Micrometer, 1.2346, 0.0004),
+            ("1235".to_string(), "0".to_string())
+        );
+        assert_eq!(grid_value(0.0254, Unit::Micrometer), "25 um");
+        assert_eq!(grid_value(0.0254, Unit::Mil), "1.0 mil");
     }
 
     /// X and Y are numbers only; the unit is written once, after Y.
