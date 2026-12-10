@@ -211,27 +211,12 @@ pub(super) fn emit_overlays(snapshot: &SchematicSnapshot, scene: &mut Scene) {
     super::halo::emit_halos(&snapshot.overlays.halos, scene);
 }
 
-pub(super) fn erc_style_ref(severity: Severity) -> StyleRef {
-    let slot = match severity {
+pub(super) fn erc_slot(severity: Severity) -> ColorSlot {
+    match severity {
         Severity::Error => ColorSlot::ErcError,
         Severity::Warning => ColorSlot::ErcWarning,
         Severity::Info => ColorSlot::ErcInfo,
-    };
-
-    StyleRef::new(slot)
-}
-
-pub(super) fn erc_color_from_style(style: StyleRef, theme: &ResolvedTheme) -> [f32; 4] {
-    let slot = match style.slot {
-        slot if slot == ColorSlot::ErcError as u16 => ColorSlot::ErcError,
-        slot if slot == ColorSlot::ErcWarning as u16 => ColorSlot::ErcWarning,
-        _ => ColorSlot::ErcInfo,
-    };
-
-    let mut color = theme.color(slot);
-
-    color[3] = (color[3] * style.alpha_mul.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-    color
+    }
 }
 
 pub(super) fn erc_marker_vertices(
@@ -276,8 +261,7 @@ pub(super) fn emit_erc_markers(
         .reserve(snapshot.erc_markers.len());
 
     for marker in &snapshot.erc_markers {
-        let style = erc_style_ref(marker.severity);
-        let stroke_color = erc_color_from_style(style, theme);
+        let stroke_color = theme.color(erc_slot(marker.severity));
         let fill_color = [
             stroke_color[0],
             stroke_color[1],

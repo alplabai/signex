@@ -15,7 +15,7 @@ use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::ordered::OrderedItem;
 use signex_gfx::primitive::polygon::GpuPolygon;
 use signex_gfx::primitive::text::{TextHAlign, TextItem, TextVAlign};
-use signex_gfx::style::{ColorSlot, StyleRef};
+use signex_gfx::style::ColorSlot;
 use signex_types::schematic::{HAlign, VAlign};
 use signex_types::violation::Severity;
 
@@ -725,6 +725,14 @@ mod tests {
         assert_eq!(scene.erc_marker_polygons[1].vertices.len(), 4);
         assert_eq!(scene.erc_marker_polygons[2].vertices.len(), 4);
         assert!(scene.dirty.contains(DirtyFlags::OVERLAY));
+    }
+
+    #[test]
+    fn erc_markers_resolve_through_erc_slots() {
+        use super::emit::erc_slot;
+        assert_eq!(erc_slot(Severity::Error), ColorSlot::ErcError);
+        assert_eq!(erc_slot(Severity::Warning), ColorSlot::ErcWarning);
+        assert_eq!(erc_slot(Severity::Info), ColorSlot::ErcInfo);
     }
 
     #[test]
