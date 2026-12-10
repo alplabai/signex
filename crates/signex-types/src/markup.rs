@@ -172,10 +172,9 @@ pub fn evaluate_expressions(input: &str, ctx: &ExpressionEvalContext<'_>) -> Str
             continue;
         }
 
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
+        let Some(ch) = input[i..].chars().next() else {
             break;
-        }
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -302,10 +301,9 @@ pub fn parse_signex_markup(input: &str) -> Vec<RichSegment> {
         }
 
         // Plain character — multi-byte UTF-8 safe.
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
+        let Some(ch) = input[i..].chars().next() else {
             break;
-        }
+        };
         normal_buf.push(ch);
         i += ch.len_utf8();
     }
@@ -320,7 +318,8 @@ fn flush_normal(segments: &mut Vec<RichSegment>, buf: &mut String) {
     }
 }
 
-/// Find the next single sigil byte and capture the content between.
+/// Find the next single sigil byte and capture the content between. An
+/// empty span is no span: a lone `**`, `~~` or `^^` stays literal text.
 fn read_paired_single(input: &str, start: usize, sigil: u8) -> Option<(String, usize)> {
     let bytes = input.as_bytes();
     let mut i = start;
@@ -332,13 +331,13 @@ fn read_paired_single(input: &str, start: usize, sigil: u8) -> Option<(String, u
             continue;
         }
         if bytes[i] == sigil {
+            if i == start {
+                return None;
+            }
             let raw = &input[start..i];
             return Some((unescape(raw), i + 1));
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
-            return None;
-        }
+        let ch = input[i..].chars().next()?;
         i += ch.len_utf8();
     }
     None
@@ -359,10 +358,7 @@ fn read_paired_double(input: &str, start: usize, sigil: u8) -> Option<(String, u
             let raw = &input[start..i];
             return Some((unescape(raw), i + 2));
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
-            return None;
-        }
+        let ch = input[i..].chars().next()?;
         i += ch.len_utf8();
     }
     None
@@ -383,10 +379,7 @@ fn read_overbar(input: &str, start: usize) -> Option<(String, usize)> {
             let raw = &input[start..i];
             return Some((unescape(raw), i + 2));
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
-            return None;
-        }
+        let ch = input[i..].chars().next()?;
         i += ch.len_utf8();
     }
     None
@@ -406,10 +399,7 @@ fn read_paired_bracket(input: &str, start: usize) -> Option<(String, usize)> {
             let raw = &input[start..i];
             return Some((unescape(raw), i + 1));
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
-            return None;
-        }
+        let ch = input[i..].chars().next()?;
         i += ch.len_utf8();
     }
     None
@@ -429,10 +419,7 @@ fn read_paired_paren(input: &str, start: usize) -> Option<(String, usize)> {
             let raw = &input[start..i];
             return Some((unescape(raw), i + 1));
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
-            return None;
-        }
+        let ch = input[i..].chars().next()?;
         i += ch.len_utf8();
     }
     None
@@ -450,10 +437,9 @@ fn unescape(input: &str) -> String {
             i += 1 + escaped.len_utf8();
             continue;
         }
-        let ch = input[i..].chars().next().unwrap_or('\0');
-        if ch == '\0' {
+        let Some(ch) = input[i..].chars().next() else {
             break;
-        }
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -804,6 +790,43 @@ mod tests {
             parse_signex_markup("a*b"),
             vec![RichSegment::Normal("a*b".into())]
         );
+    }
+
+    /// #3756: an unclosed doubled sigil is literal text, not an empty span.
+    #[test]
+    fn unclosed_doubled_sigil_is_literal() {
+        for input in ["a**b", "**", "x~~y", "~~", "a^^b", "^^"] {
+            assert_eq!(
+                parse_signex_markup(input),
+                vec![RichSegment::Normal(input.into())],
+                "{input:?}"
+            );
+        }
+    }
+
+    /// #3756: a U+0000 in the text keeps everything after it.
+    #[test]
+    fn nul_character_keeps_the_rest_of_the_text() {
+        assert_eq!(
+            parse_signex_markup("A\0B"),
+            vec![RichSegment::Normal("A\0B".into())]
+        );
+        assert_eq!(
+            parse_signex_markup("*A\0B* c"),
+            vec![
+                RichSegment::Italic("A\0B".into()),
+                RichSegment::Normal(" c".into()),
+            ]
+        );
+        assert_eq!(
+            parse_signex_markup("[a\0b](u\0rl)"),
+            vec![RichSegment::Link {
+                label: "a\0b".into(),
+                url: "u\0rl".into(),
+            }]
+        );
+        let ctx = ExpressionEvalContext::default();
+        assert_eq!(evaluate_expressions("A\0B @{x}", &ctx), "A\0B @{x}");
     }
 
     #[test]
