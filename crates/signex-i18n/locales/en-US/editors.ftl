@@ -1294,6 +1294,8 @@ editors-sketch-role-component-anchor = Component anchor
 # Bake preview rows of a board sketch.
 editors-sketch-target-mechanical = Mechanical
 editors-sketch-target-component-anchors = Anchors
+# The footprint's 3D body outline, from the BodyTop plane.
+editors-sketch-target-body-outline = 3D body
 # The footprint editor bar's mode switch (mockup row 187): a two-state segment and a
 # 3D toggle beside it.
 editors-mode-footprint = Footprint

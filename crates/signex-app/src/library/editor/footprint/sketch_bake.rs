@@ -111,7 +111,7 @@ pub(super) fn bake_solution_with(
             warnings.bake(),
         );
         warnings.settle();
-        body?;
+        BakedFields::settle_body_outline(footprint, body?, &mut state.solve_warnings);
         signex_bake::bake_generated(footprint);
 
         // Bake warnings (a skipped over-cap array, a dropped
