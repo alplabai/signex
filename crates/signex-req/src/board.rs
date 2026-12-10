@@ -1,7 +1,7 @@
 //! `board_size`, `net_class` and `layer_count`: what the project's board
 //! must be.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
 use signex_types::net_class::{NetClass, first_matching_class, glob_matches};
@@ -197,11 +197,15 @@ pub(crate) fn net_class(board: &Board, classes: &[NetClass], wanted: &NetClassWa
         return vec![miss.with("nets", json!(wanted.nets)).on(path)];
     }
     let mut misses = Vec::new();
-    let mut in_classes: BTreeSet<&str> = BTreeSet::new();
+    // The classes the nets matched, by name and then list position: two
+    // classes may share a name, and each keeps its own minimums.
+    let mut in_classes: BTreeMap<(&str, usize), &NetClass> = BTreeMap::new();
     for net in nets {
         let class = first_matching_class(classes, net);
-        if let Some(class) = class {
-            in_classes.insert(class.name.as_str());
+        if let Some(class) = class
+            && let Some(index) = classes.iter().position(|c| std::ptr::eq(c, class))
+        {
+            in_classes.insert((class.name.as_str(), index), class);
         }
         let actual = class.map(|c| c.name.as_str());
         let message = match (wanted.class, actual) {
@@ -218,10 +222,7 @@ pub(crate) fn net_class(board: &Board, classes: &[NetClass], wanted: &NetClassWa
             .about(format!("net:{net}"));
         misses.push(miss);
     }
-    for name in in_classes {
-        let Some(class) = classes.iter().find(|c| c.name == name) else {
-            continue;
-        };
+    for ((name, _), class) in in_classes {
         let limits = [
             (
                 "track width",
