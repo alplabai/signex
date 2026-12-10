@@ -17,12 +17,24 @@ use crate::tessellate::{cross3, dot3, sub, unit};
 /// Points closer than this are welded into one vertex, mm.
 const WELD_MM: f64 = 1e-6;
 
+/// The largest coordinate magnitude a mesh may carry, mm. Beyond it the
+/// weld grid saturates and every point shares one cell.
+const MAX_COORD_MM: f64 = 1e9;
+
 /// Writes `mesh` and returns its `SHELL_BASED_SURFACE_MODEL`, or `None`
 /// when no triangle of it has an area.
 pub(crate) fn write_mesh(data: &mut Data, mesh: &StepMesh) -> Result<Option<Ref>, McadError> {
-    if !mesh.positions.iter().flatten().all(|x| x.is_finite()) {
+    if !mesh
+        .positions
+        .iter()
+        .flatten()
+        .all(|x| x.is_finite() && x.abs() <= MAX_COORD_MM)
+    {
         return Err(McadError::StepExport {
-            reason: format!("body {} has a point that is not a number", mesh.name),
+            reason: format!(
+                "body {} has a point that is not a number or lies beyond {MAX_COORD_MM} mm",
+                mesh.name
+            ),
         });
     }
     let (points, welded) = weld(&mesh.positions);
@@ -266,6 +278,38 @@ mod tests {
         let (points, welded) = weld(&[a, b, far, a, c, d]);
         assert_eq!(welded, [0, 0, 1, 0, 2, 2]);
         assert_eq!(points, [a, far, c]);
+    }
+
+    fn one_triangle_at(x: f64) -> StepMesh {
+        StepMesh {
+            name: "m".into(),
+            positions: vec![[x, 0.0, 0.0], [x + 1.0, 0.0, 0.0], [x, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]],
+        }
+    }
+
+    /// #3769: a coordinate beyond `MAX_COORD_MM` is refused before any
+    /// point is welded.
+    #[test]
+    fn a_coordinate_beyond_the_bound_is_refused() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(1e13));
+        assert!(matches!(result, Err(McadError::StepExport { .. })));
+        assert!(data.text().is_empty());
+    }
+
+    #[test]
+    fn a_coordinate_within_the_bound_still_welds() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(9e8));
+        assert!(matches!(result, Ok(Some(_))));
+    }
+
+    #[test]
+    fn a_coordinate_that_is_not_a_number_is_refused() {
+        let mut data = Data::default();
+        let result = write_mesh(&mut data, &one_triangle_at(f64::NAN));
+        assert!(matches!(result, Err(McadError::StepExport { .. })));
     }
 
     #[test]
