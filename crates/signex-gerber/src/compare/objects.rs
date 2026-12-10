@@ -26,7 +26,7 @@ pub(super) struct LayerInput<'a> {
     pub tolerance: i64,
     /// The board keep-outs of this copper layer, in the file frame.
     pub keepouts: &'a [Vec<PointNm>],
-    pub pins: &'a [Pin],
+    pub pins: &'a PinIndex,
 }
 
 /// A board pad's net and pin at a point. Holes carry no X2 attributes, so
@@ -42,9 +42,95 @@ pub(super) struct Pin {
     copper: u32,
 }
 
+/// The side of a cell of the pin grid, nm.
+const PIN_CELL_NM: i64 = 200_000;
+/// A pad whose copper spans more cells than this is checked for every point.
+const MAX_PIN_CELLS: i64 = 4096;
+
+/// The board's pins in a grid: a pad is listed in every cell its copper
+/// (grown by the tolerance) reaches, so a point looks only at its own cell.
+pub(super) struct PinIndex {
+    pins: Vec<Pin>,
+    tolerance: i64,
+    cells: BTreeMap<(i64, i64), Vec<usize>>,
+    /// Pads too wide for the grid.
+    wide: Vec<usize>,
+}
+
+impl PinIndex {
+    fn of(pins: Vec<Pin>, tolerance: i64) -> Self {
+        let tolerance = tolerance.max(0);
+        let mut cells: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+        let mut wide = Vec::new();
+        for (i, pin) in pins.iter().enumerate() {
+            let corners = std::iter::once(pin.at)
+                .chain(pin.shapes.iter().flat_map(|s| {
+                    let r = s.aabb();
+                    [r.min, r.max]
+                }))
+                .collect::<Vec<_>>();
+            let Some(reach) = RectNm::bounding(corners) else {
+                wide.push(i);
+                continue;
+            };
+            let cell = |v: i64| v.div_euclid(PIN_CELL_NM);
+            let (x0, x1) = (
+                cell(reach.min.x.saturating_sub(tolerance)),
+                cell(reach.max.x.saturating_add(tolerance)),
+            );
+            let (y0, y1) = (
+                cell(reach.min.y.saturating_sub(tolerance)),
+                cell(reach.max.y.saturating_add(tolerance)),
+            );
+            let count = (x1 - x0 + 1).saturating_mul(y1 - y0 + 1);
+            if count > MAX_PIN_CELLS {
+                wide.push(i);
+                continue;
+            }
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    cells.entry((x, y)).or_default().push(i);
+                }
+            }
+        }
+        PinIndex {
+            pins,
+            tolerance,
+            cells,
+            wide,
+        }
+    }
+
+    /// The pins whose copper may touch `at`, in board order.
+    fn candidates(&self, at: PointNm) -> impl Iterator<Item = &Pin> {
+        let key = (at.x.div_euclid(PIN_CELL_NM), at.y.div_euclid(PIN_CELL_NM));
+        let mut found: Vec<usize> = self
+            .cells
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .chain(&self.wide)
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.into_iter().map(|i| &self.pins[i])
+    }
+
+    /// [`pin_among`] over the pins near `at`.
+    fn pin_at(&self, board: &FileFunction, at: PointNm) -> Option<(String, String)> {
+        pin_among(self.candidates(at), board, at, self.tolerance)
+    }
+
+    /// The first pad flashed within the tolerance of `at`, on any layer.
+    fn pad_near(&self, at: PointNm) -> Option<&Pin> {
+        self.candidates(at)
+            .find(|pad| near(pad.at, at, self.tolerance))
+    }
+}
+
 /// Every flash with a pin on the board's copper, with its layer.
-pub(super) fn pins_of(reference: &Package) -> Vec<Pin> {
-    reference
+pub(super) fn pins_of(reference: &Package, tolerance: i64) -> PinIndex {
+    let pins = reference
         .layers
         .iter()
         .filter_map(|layer| match layer.function {
@@ -62,7 +148,8 @@ pub(super) fn pins_of(reference: &Package) -> Vec<Pin> {
             }),
             _ => None,
         })
-        .collect()
+        .collect();
+    PinIndex::of(pins, tolerance)
 }
 
 /// The one row of a package layer with no board layer.
@@ -208,10 +295,7 @@ fn row(
     if let ObjectKind::Hole { at: hole, .. } = object.kind
         && net.is_none()
         && pin.is_none()
-        && let Some(pad) = input
-            .pins
-            .iter()
-            .find(|pad| near(pad.at, hole, input.tolerance))
+        && let Some(pad) = input.pins.pad_near(hole)
     {
         net = pad.net.clone();
         pin = pad.pin.clone();
@@ -239,14 +323,14 @@ fn row(
 /// The board pin whose pad holds `at`, or whose pad is flashed within the
 /// tolerance of it, on the track's own copper layer.
 fn pin_on(input: &LayerInput<'_>, at: PointNm) -> Option<(String, String)> {
-    pin_at(input.pins, input.board, at, input.tolerance)
+    input.pins.pin_at(input.board, at)
 }
 
 /// [`pin_on`] over `pins`: only a pad on the copper layer `board` is (a
 /// track on any other layer touches none), the one flashed nearest `at`
 /// when several hold it (#3519).
-fn pin_at(
-    pins: &[Pin],
+fn pin_among<'a>(
+    pins: impl Iterator<Item = &'a Pin>,
     board: &FileFunction,
     at: PointNm,
     tolerance: i64,
@@ -254,8 +338,7 @@ fn pin_at(
     let FileFunction::Copper { number, .. } = *board else {
         return None;
     };
-    pins.iter()
-        .filter(|pad| pad.copper == number)
+    pins.filter(|pad| pad.copper == number)
         .filter(|pad| {
             near(pad.at, at, tolerance) || pad.shapes.iter().any(|s| s.contains(at, tolerance))
         })
@@ -478,6 +561,72 @@ mod tests {
             shapes: Vec::new(),
             copper,
         }
+    }
+
+    /// The linear scan the grid replaces, kept to check it against.
+    fn pin_at(
+        pins: &[Pin],
+        board: &FileFunction,
+        at: PointNm,
+        tolerance: i64,
+    ) -> Option<(String, String)> {
+        pin_among(pins.iter(), board, at, tolerance)
+    }
+
+    fn pads() -> Vec<Pin> {
+        let rail = Shape::Rect {
+            center: p(0, 0),
+            half_w: 5_000_000,
+            half_h: 500_000,
+            rotation_deg: 0.0,
+        };
+        let mut j1 = pad("J1", 1, p(0, 0));
+        j1.shapes = vec![rail];
+        vec![
+            j1,
+            pad("R1", 1, p(6_000_000, 0)),
+            pad("R2", 2, p(100, 0)),
+            pad("U1", 1, p(2_000, 0)),
+            pad("U2", 1, p(-6_000_000, 500_000)),
+        ]
+    }
+
+    /// #3769: the grid finds what the linear scan finds, a pad's whole copper
+    /// included, and the first of the pads at a hole.
+    #[test]
+    fn the_pin_index_answers_as_the_linear_scan_does() {
+        use crate::CopperSide;
+        let tolerance = 10_000;
+        let top = FileFunction::Copper {
+            number: 1,
+            side: CopperSide::Top,
+        };
+        let bottom = FileFunction::Copper {
+            number: 2,
+            side: CopperSide::Bottom,
+        };
+        let index = PinIndex::of(pads(), tolerance);
+        let linear = pads();
+        for x in (-7_000_000..=7_000_000).step_by(250_000) {
+            for y in (-1_000_000..=1_000_000).step_by(250_000) {
+                let at = p(x, y);
+                for board in [&top, &bottom] {
+                    assert_eq!(
+                        index.pin_at(board, at),
+                        pin_at(&linear, board, at, tolerance),
+                        "{at:?}"
+                    );
+                }
+                let first = linear.iter().find(|pad| near(pad.at, at, tolerance));
+                assert_eq!(
+                    index.pad_near(at).map(|pad| pad.at),
+                    first.map(|pad| pad.at),
+                    "{at:?}"
+                );
+            }
+        }
+        let named = index.pin_at(&top, p(4_900_000, 0)).map(|(d, _)| d);
+        assert_eq!(named.as_deref(), Some("J1"), "far from the pad's centre");
     }
 
     /// #3519: a Top track ending over a bottom-side pad names no pin; the

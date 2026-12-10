@@ -251,7 +251,10 @@ fn step_and_repeat_is_capped_in_total() {
     assert!(step_fits(0, 1_000_000, 1));
     assert!(!step_fits(0, 1_000_000, 2), "over the per-block cap");
     assert!(step_fits(MAX_OBJECTS - 1_000_000, 1_000_000, 1));
-    assert!(!step_fits(MAX_OBJECTS - 999_999, 1_000_000, 1), "past the image cap");
+    assert!(
+        !step_fits(MAX_OBJECTS - 999_999, 1_000_000, 1),
+        "past the image cap"
+    );
     assert!(!step_fits(usize::MAX, 2, 1), "no overflow");
 }
 
