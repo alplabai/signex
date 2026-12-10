@@ -216,7 +216,7 @@ impl Miss {
 /// not met (rule `req::<id>`, the requirement's own severity), the measured
 /// shortfalls of a waived requirement in `waived`, the requirements met in
 /// `passed` and one verdict per entry (pass, fail or not checked, #3066),
-/// in list order.
+/// in list order. A `facts.only` that no entry has is an error finding.
 pub fn check_report(facts: &Facts) -> CheckReport {
     run::check_report(facts)
 }

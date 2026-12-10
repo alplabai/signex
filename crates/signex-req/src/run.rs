@@ -67,6 +67,7 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         let finding = finding(facts, "req::requirements", Severity::Error, "", miss);
         run.findings.push(finding);
     }
+    let mut named = false;
     for (index, entry) in facts.requirements.iter().enumerate() {
         // Readable or not, an entry's id is taken; a later entry with the
         // same id is not checked and its rule never counts as passed.
@@ -75,6 +76,7 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         if only.is_some() && id != only {
             continue;
         }
+        named = true;
         let at = Entry {
             index,
             entry,
@@ -83,6 +85,16 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
             id,
         };
         run.entry(facts, &at, repeated);
+    }
+    // A run of one id that no entry has checked nothing: not a pass.
+    if let Some(only) = only
+        && !named
+        && !facts.unreadable_list
+    {
+        let message = format!("No requirement has the id {only}, so none was checked");
+        let miss = Miss::new(message).with("only", json!(only));
+        let finding = finding(facts, "req::requirements", Severity::Error, "only", miss);
+        run.findings.push(finding);
     }
     let mut warnings = facts.warnings.clone();
     if facts.requirements.is_empty() && !facts.unreadable_list && only.is_none() {
