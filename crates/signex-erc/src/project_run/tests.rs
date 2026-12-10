@@ -241,6 +241,50 @@ fn each_sheet_is_checked_with_its_own_layout() {
     assert_eq!(none.layout, SheetLayout::default());
 }
 
+/// The context a collision winner shares (projected from `graph.sheets[key]`)
+/// is the one the caller's own snapshot projects to.
+#[test]
+fn a_shared_sheet_context_equals_the_callers_snapshot_projection() {
+    use crate::HierarchyMemo;
+
+    let dir = dir();
+    let root = dir.join("root.snxsch");
+    let parent = SchematicSheet {
+        child_sheets: vec![placement(0x1304_0030)],
+        ..valueless_part()
+    };
+    let sheets: HashMap<PathBuf, SchematicSheet> = [
+        (root.clone(), parent),
+        (dir.join("child.snxsch"), valueless_part()),
+    ]
+    .into_iter()
+    .collect();
+    let graph: AssembledGraph = project_graph(&sheets, Some(&dir), Some(&root), FOLD, |_| {});
+    let key = sheet_key_with(&root, Some(&dir), FOLD);
+    assert_eq!(
+        graph.paths.get(&key),
+        Some(&root),
+        "root takes the shared path"
+    );
+
+    let shared = super::sheet_context(
+        &mut HierarchyMemo::new(),
+        &root,
+        &sheets[&root],
+        &key,
+        &graph,
+        None,
+    );
+    let own = HierarchyMemo::new().context_for(
+        &sheets[&root],
+        Some(&key),
+        &graph.resolved,
+        &graph.sheets,
+    );
+
+    assert_eq!(format!("{shared:?}"), format!("{own:?}"));
+}
+
 /// A child-space finding re-filed under its child sheet is sorted into that
 /// sheet's list, not appended after the child's own findings.
 #[test]
