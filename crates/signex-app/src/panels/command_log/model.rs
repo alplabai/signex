@@ -564,6 +564,9 @@ pub struct CommandLog {
     placing: Option<u64>,
     /// What each row that acted on a selection acted on, by its number.
     targets: BTreeMap<u64, Arc<RecordedTargets>>,
+    /// Each row's lowercased search text by its number, built when the row
+    /// or its searched text changes, not on every filter pass.
+    haystacks: BTreeMap<u64, String>,
 }
 
 impl CommandLog {
@@ -599,10 +602,12 @@ impl CommandLog {
                 _ => {}
             }
         }
+        self.haystacks.insert(row.seq, row.haystack());
         self.rows.push_back(Arc::new(row));
         while self.rows.len() > MAX_ROWS {
             if let Some(gone) = self.rows.pop_front() {
                 self.targets.remove(&gone.seq);
+                self.haystacks.remove(&gone.seq);
             }
         }
         Some(self.next_seq)
@@ -652,7 +657,9 @@ impl CommandLog {
     /// Show `value` under the recorded argument `name` of row `seq`.
     pub fn set_recorded(&mut self, seq: u64, name: &str, value: Value) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).operands.insert(name.to_string(), value);
+            let row = Arc::make_mut(row);
+            row.operands.insert(name.to_string(), value);
+            self.haystacks.insert(seq, row.haystack());
         }
     }
 
@@ -673,7 +680,9 @@ impl CommandLog {
     /// Show `line` under the command of row `seq`.
     pub fn set_result_line(&mut self, seq: u64, line: String) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).result_line = Some(line);
+            let row = Arc::make_mut(row);
+            row.result_line = Some(line);
+            self.haystacks.insert(seq, row.haystack());
         }
     }
 
@@ -730,6 +739,7 @@ impl CommandLog {
         self.placing = None;
         self.awaiting.clear();
         self.targets.clear();
+        self.haystacks.clear();
     }
 
     /// Whether the view-command switch leaves `row` in.
@@ -756,7 +766,10 @@ impl CommandLog {
                     .as_ref()
                     .is_none_or(|document| row.document.as_ref() == Some(document))
             })
-            .filter(|row| query.is_empty() || row.haystack().contains(&query))
+            .filter(|row| {
+                query.is_empty()
+                    || (self.haystacks.get(&row.seq)).is_some_and(|text| text.contains(&query))
+            })
             .collect()
     }
 
