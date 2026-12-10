@@ -955,6 +955,11 @@
     "category": "library"
   },
   {
+    "id": "footprint_sketch_move",
+    "group": "ThreeD",
+    "category": "modify"
+  },
+  {
     "id": "force_annotate_all_schematics",
     "group": "Schematic",
     "category": "design"

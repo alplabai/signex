@@ -781,6 +781,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "fix_drc_violation",
     "footprint_align_pads",
     "footprint_move_pads",
+    "footprint_sketch_move",
     "force_annotate_all_schematics",
     "generate_block_diagram",
     // #2945: the design report, written into the project with `save`.

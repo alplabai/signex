@@ -549,6 +549,7 @@ symbol_draw_pie	place	Draw a pie chart on a symbol	-	General	-	-	RequiresDocumen
 edit_symbol_pins	edit	Set a symbol's pins by number, or paste pin rows	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,symbol:text?,pins:text?,paste:text?,fields:text?,mode:text?,dry_run:bool?	edit
 footprint_move_pads	modify	Move footprint pads by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,by:point/mm	edit
 footprint_align_pads	modify	Align footprint pads	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,horizontal:text?,vertical:text?	edit
+footprint_sketch_move	modify	Move a footprint sketch point or line by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,entity:text,by:point/mm	edit
 set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	-	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
 apply_library_updates	modify	Apply the library updates waiting for a sheet	-	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,designators:text?,use_library:text?	edit
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path	save

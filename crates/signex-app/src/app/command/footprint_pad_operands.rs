@@ -20,7 +20,7 @@ use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit
 type Ran = (CommandOutcome, Task<Message>);
 
 /// The path of the open footprint `document` names.
-fn named_footprint(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+pub(super) fn named_footprint(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     let entry = named(app, args)?;
     match entry.key {
         Some(DocumentKey::Footprint(path)) => Ok(path),
@@ -124,7 +124,7 @@ fn answer(app: &Signex, path: &Path, indices: &[usize], before: &[(f64, f64)]) -
 }
 
 /// Send `msg` to the footprint editor at `path`, as the dialog's button does.
-fn send(app: &mut Signex, path: &Path, msg: FootprintEditorMsg) -> Task<Message> {
+pub(super) fn send(app: &mut Signex, path: &Path, msg: FootprintEditorMsg) -> Task<Message> {
     app.update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
         path: path.to_path_buf(),
         msg: PrimitiveEdit::Footprint(msg),

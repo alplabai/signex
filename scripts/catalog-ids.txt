@@ -192,6 +192,7 @@ footprint_mode_view_3d
 footprint_move_pads
 footprint_recompute_courtyard_outline
 footprint_renumber_pads
+footprint_sketch_move
 force_annotate_all_schematics
 generate_block_diagram
 generate_design_notebook

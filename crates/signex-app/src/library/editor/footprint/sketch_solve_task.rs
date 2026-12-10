@@ -277,8 +277,19 @@ pub(crate) fn dispatch_pending(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
+    match claim_pending(editor) {
+        Some(request) => solve_task(path, request),
+        None => Task::none(),
+    }
+}
+
+/// [`dispatch_pending`]'s claim: the solve to run, or `None` when one is
+/// running or there is no sketch to solve.
+pub(crate) fn claim_pending(
+    editor: &mut crate::app::FootprintDocument,
+) -> Option<SketchSolveRequest> {
     if !editor.draft.content.sketch_solve.can_start() {
-        return Task::none();
+        return None;
     }
     let request = snapshot_request(editor);
     editor
@@ -286,9 +297,12 @@ pub(crate) fn dispatch_pending(
         .content
         .sketch_solve
         .claim(request.as_ref().map(|r| r.generation));
-    let Some(request) = request else {
-        return Task::none();
-    };
+    request
+}
+
+/// The task that runs `request` off the update thread and hands the answer
+/// to the footprint at `path`.
+pub(crate) fn solve_task(path: &Path, request: SketchSolveRequest) -> Task<LibraryMessage> {
     let path = path.to_path_buf();
     Task::perform(run_solve_blocking(request), move |msg| {
         LibraryMessage::PrimitiveEditorEvent {

@@ -27,6 +27,7 @@ use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
 use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
+use super::footprint_sketch_operands as fp_sketch;
 use super::footprint_text_operands as fp_text;
 use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
@@ -380,6 +381,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #3013: Move Selection By and Align Selection on named footprint pads.
     ("footprint_move_pads", fp_pads::footprint_move_pads),
     ("footprint_align_pads", fp_pads::footprint_align_pads),
+    // #3720: the sketch drag on a named Point or Line.
+    ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
     (
         "set_library_document_options",
