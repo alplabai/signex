@@ -64,9 +64,11 @@ pub struct SymbolDraft {
     /// until a save writes the repair, so the file is never rewritten
     /// without the user asking.
     repaired_read_only: bool,
-    /// Moves on every change of the content (an edit, an undo or redo, a
-    /// repaired read), from the engines' revision source, so it never
-    /// returns to an old value: what a consent ticket hashes (ADR-0008 D7).
+    /// `0` as read (a repaired read included: that is how it opened), then a
+    /// value from the engines' revision source on every change of the
+    /// content (an edit, an undo or redo), so it never returns to an old
+    /// value. The workspace turns a change into the document's revision
+    /// (`state/revisions.rs`, ADR-0008 D7).
     revision: u64,
 }
 
@@ -87,7 +89,7 @@ impl SymbolDraft {
             last_edit_key: None,
             move_run_open: false,
             repaired_read_only: false,
-            revision: signex_engine::next_revision(),
+            revision: 0,
         }
     }
 
@@ -107,7 +109,6 @@ impl SymbolDraft {
         self.dirty = true;
         self.history = signex_history::History::unknown(history_depth);
         self.repaired_read_only = true;
-        self.note_change();
     }
 
     /// Are edits refused until a save writes the load repair? Only an

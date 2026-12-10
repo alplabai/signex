@@ -66,6 +66,7 @@ pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
 mod reference_policy;
+mod revisions;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
@@ -99,6 +100,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use consent::ConsentTickets;
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
@@ -430,6 +432,9 @@ pub struct PdfExportRequest {
 pub struct DocumentState {
     /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
     pub(crate) admission: crate::app::core::ports::admission::Admission,
+    /// The open consent tickets (ADR-0008 D7): only this state's ticket
+    /// operations reach them.
+    pub(crate) consents: ConsentTickets,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,

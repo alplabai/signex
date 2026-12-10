@@ -64,6 +64,8 @@ impl DocumentState {
         result: Result<Engine, EngineError>,
     ) -> SheetInstall {
         self.note_documents_changed();
+        // A restore or reload replaced the content (ADR-0008 D7).
+        self.note_document_changed(path);
         match result {
             Ok(engine) => {
                 self.engines.insert(path.to_path_buf(), engine);

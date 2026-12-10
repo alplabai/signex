@@ -171,22 +171,116 @@ fn allow(app: &mut Signex, ticket: u64) {
     }));
 }
 
-/// D10 in SS-0b: the project's Design Notebook is one of its documents, so a
-/// change to it while the request waits makes the ticket stale, with the
+/// Send `line` from process 4242; the reply waits here.
+fn ask_line(app: &mut Signex, text: String) -> oneshot::Receiver<String> {
+    let (reply, answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(PID),
+        input: Input::Line(text),
+        reply,
+    };
+    let _task = app.update(Message::Agent(AgentMsg::Request(call)));
+    answer
+}
+
+/// `color_net` on the sheet `sheet`, sent from process 4242.
+fn ask_color_on(app: &mut Signex, sheet: &std::path::Path) -> oneshot::Receiver<String> {
+    let args = json!({"document": sheet.display().to_string(), "at": [5, 0], "color": "#336699"});
+    let text = line(app, "color_net", args);
+    ask_line(app, text)
+}
+
+fn colors_on(app: &Signex, sheet: &std::path::Path) -> usize {
+    app.document_state.engines[sheet]
+        .document()
+        .net_colors
+        .len()
+}
+
+/// The fixture's project in `dir` in Manual mode, with its Design Notebook
+/// read and open in its tab.
+fn manual_with_notebook(dir: &std::path::Path) -> Signex {
+    let notebook = signex_notebook::notebook_path(dir);
+    std::fs::create_dir_all(notebook.parent().expect("a folder")).expect("the folder");
+    std::fs::write(&notebook, "+++\nformat = \"snxnbk/1\"\n+++\n= Notes\n").expect("written");
+    let mut app = app_in(dir);
+    app.agent.permission.project_modes.clear();
+    let project = Some(app.document_state.projects[0].id);
+    let open = crate::app::notebook_tab::NotebookMsg::OpenRequested { project };
+    TaskDriver::new()
+        .send(&mut app, Message::from(open))
+        .expect("read");
+    app
+}
+
+fn type_in_notebook(app: &mut Signex) {
+    use iced::widget::text_editor::{Action, Edit};
+    let project_id = app.document_state.projects[0].id;
+    let typed = crate::app::notebook_tab::NotebookMsg::TextActed {
+        project_id,
+        action: Action::Edit(Edit::Insert('x')),
+    };
+    TaskDriver::new()
+        .send(app, Message::from(typed))
+        .expect("typed");
+}
+
+/// D10 in SS-0b: the project's Design Notebook is one of its documents, so
+/// typing in it while the request waits makes the ticket stale, with the
 /// notebook already unsaved when the request was asked.
 #[test]
 fn a_ticket_goes_stale_when_the_projects_notebook_changes() {
-    let mut app = manual();
-    let notebook = signex_notebook::notebook_path(app.document_state.projects[0].dir());
-    app.document_state.mark_document_dirty(&notebook);
-    let mut answer = ask_color(&mut app, "b.snxsch");
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = manual_with_notebook(dir.path());
+    type_in_notebook(&mut app);
+    let sheet = dir.path().join("b.snxsch");
+    let mut answer = ask_color_on(&mut app, &sheet);
     let ticket = the_ticket(&app);
-    app.document_state.mark_document_dirty(&notebook);
+    type_in_notebook(&mut app);
 
     allow(&mut app, ticket);
 
     refused_by(&read(&mut answer), RuleId::ConsentStale);
-    assert_eq!(net_colors(&app, "b.snxsch"), 0, "nothing ran");
+    assert_eq!(colors_on(&app, &sheet), 0, "nothing ran");
+}
+
+/// D7, D10: closing a clean document of the project changes no document, so
+/// the ticket still holds.
+#[test]
+fn a_request_runs_when_a_clean_document_of_the_project_closes_meanwhile() {
+    let mut app = manual();
+    let mut answer = ask_color(&mut app, "b.snxsch");
+    let ticket = the_ticket(&app);
+    let a = path("a.snxsch");
+    let tab = (app.document_state.tabs.iter()).position(|tab| tab.path == a);
+    let _closed = app.close_tab_parking_dirty(tab.expect("a's tab"));
+
+    allow(&mut app, ticket);
+
+    assert_eq!(read(&mut answer)["status"], "ran");
+}
+
+/// D7, D10: opening a document of the project changes no document, so the
+/// ticket still holds.
+#[test]
+fn a_request_runs_when_a_document_of_the_project_opens_meanwhile() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    app.agent.permission.project_modes.clear();
+    let c = dir.path().join("c.snxsch");
+    (app.document_state.projects[0].data.sheets).push(super::sheet_entry("c"));
+    let sheet = dir.path().join("b.snxsch");
+    let before = colors_on(&app, &sheet);
+    let mut answer = ask_color_on(&mut app, &sheet);
+    let ticket = the_ticket(&app);
+    let loaded = crate::app::command::queries::tests::sheet(102);
+    crate::app::handlers::editing_commands::net_color_driver::add_sheet_with(&mut app, &c, loaded);
+    app.document_state.mark_document_clean(&c);
+
+    allow(&mut app, ticket);
+
+    assert_eq!(read(&mut answer)["status"], "ran");
+    assert!(colors_on(&app, &sheet) > before, "it ran");
 }
 
 fn add_task(app: &mut Signex, text: &str) {

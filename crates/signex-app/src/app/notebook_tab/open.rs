@@ -155,8 +155,15 @@ impl Signex {
     }
 
     /// `id`'s notebook at `path` is being read: a fresh document marked as
-    /// reading, the tab's text dropped until the read lands.
+    /// reading, the tab's text dropped until the read lands. Text it held is
+    /// replaced by the file's (a reload, or a read again after another
+    /// program or a branch switch wrote the file): a change (ADR-0008 D7);
+    /// a first read is an open, and moves nothing.
     pub(super) fn mark_notebook_reading(&mut self, id: ProjectId, path: PathBuf) {
+        let held = (self.document_state.notebooks.get(&id)).and_then(|doc| doc.body.as_ref());
+        if held.is_some() {
+            self.document_state.note_document_changed(&path);
+        }
         self.document_state
             .notebooks
             .insert(id, NotebookDocument::reading(path));

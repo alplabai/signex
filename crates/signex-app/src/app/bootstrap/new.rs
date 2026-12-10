@@ -648,6 +648,7 @@ impl Signex {
             },
             document_state: DocumentState {
                 admission,
+                consents: Default::default(),
                 document_saves: crate::persist::DocumentSaves::default(),
                 parked_save_all_settles: Default::default(),
                 document_ids: Default::default(),

@@ -68,10 +68,11 @@ pub struct FootprintDraft {
     /// The id the last history step was given; see
     /// [`FootprintHistorySnapshot::step_id`].
     last_step_id: u64,
-    /// Moves on every change of the content (an edit, an undo or redo, a
-    /// rejection put back, a solve baked), from the engines' revision source,
-    /// so it never returns to an old value: what a consent ticket hashes
-    /// (ADR-0008 D7).
+    /// `0` as read, then a value from the engines' revision source on every
+    /// change of the content (an edit, an undo or redo, a rejection put
+    /// back, a solve applied), so it never returns to an old value. The
+    /// workspace turns a change into the document's revision
+    /// (`state/revisions.rs`, ADR-0008 D7).
     revision: u64,
 }
 
@@ -103,7 +104,7 @@ impl FootprintDraft {
             },
             last_edit_key: None,
             last_step_id: 0,
-            revision: signex_engine::next_revision(),
+            revision: 0,
         }
     }
 

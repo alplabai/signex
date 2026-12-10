@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::Subject;
+use signex_commands::admission::{RuleId, Subject};
 use signex_i18n::Translatable;
 
 use super::reply::outcome_verdict;
@@ -506,6 +506,10 @@ impl Signex {
             return Some(why);
         }
         match owed {
+            // A proof holds only for the ticket the core took it on (D7).
+            OwedWork::Answered(proof) if !proof.is_for(ticket) => {
+                Some(admission_reason(command, RuleId::DefaultDeny))
+            }
             OwedWork::NotStarted | OwedWork::Answered(_) => {
                 self.owed_refusal(&subject, &peer, (command, args), owed)
             }

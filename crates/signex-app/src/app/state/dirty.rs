@@ -108,10 +108,12 @@ impl DocumentState {
         self.mark_dirty_inner(path, false);
     }
 
-    /// The content of the document at `path` changed, dirty or clean again:
-    /// its revision moves to a value it never had (ADR-0008 D7).
-    pub(crate) fn note_document_changed(&mut self, path: &Path) {
-        (self.dirty_docs.revisions).insert(path.to_path_buf(), signex_engine::next_revision());
+    /// Hold the notebook or block diagram at `path` dirty without counting a
+    /// change (ADR-0008 D7): a save of it landed while it still differs from
+    /// what was written, or the caller already noted the change itself.
+    pub(crate) fn hold_document_dirty(&mut self, path: &Path) {
+        self.dirty_docs.paths.insert(path.to_path_buf());
+        self.dirty_docs.external.insert(path.to_path_buf());
     }
 
     fn mark_dirty_inner(&mut self, path: &Path, affects_erc: bool) {
@@ -291,6 +293,8 @@ impl DocumentState {
             .filter(|path| matches(path))
             .collect();
         for path in hit {
+            // Its unsaved content goes: a change (ADR-0008 D7).
+            self.note_document_changed(&path);
             self.clear_document_dirty(&path);
         }
     }

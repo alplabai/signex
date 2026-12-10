@@ -196,7 +196,7 @@ impl DocumentState {
             .get(path)
             .is_some_and(|editor| editor.is_dirty());
         if dirty {
-            self.mark_document_dirty_display_only(path);
+            self.hold_document_dirty(path);
         } else {
             self.clear_document_dirty(path);
         }

@@ -171,7 +171,7 @@ fn the_agents_mode_decides_by_the_rows_permission_class() {
                 ..facts
             };
             let answered = ModeFacts {
-                answered: Some(super::ConsentProof::for_tests()),
+                answered: Some(super::ConsentProof::for_tests(1)),
                 ..facts
             };
             for (facts, rule) in [

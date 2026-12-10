@@ -14,9 +14,8 @@ use signex_commands::admission::{
 use signex_commands::capability::{Capability, capability_of};
 use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
-use signex_io::ContentHash;
 
-pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision, request_hash};
+pub(crate) use consent::{ConsentProof, ConsentRequest, Consents, FootprintRevision};
 
 /// What admission holds for one core instance.
 pub(crate) struct Admission {
@@ -25,8 +24,6 @@ pub(crate) struct Admission {
     membership: Option<Membership>,
     /// Accepts only the service handle this core issued (D3).
     service: ServiceCheck,
-    /// The open consent tickets (D7).
-    consents: consent::Consents,
 }
 
 /// What admission reads of the command asked for (D7).
@@ -74,45 +71,14 @@ impl Admission {
         let admission = Self {
             membership: Some(membership),
             service,
-            consents: consent::Consents::default(),
         };
         (admission, handle)
     }
 
-    /// An Ask opens the consent ticket `ticket` for the request hashing to
-    /// `hash`, asked for `requester` (D7).
-    pub(crate) fn ask_consent(&mut self, ticket: u64, hash: ContentHash, requester: &Subject) {
-        self.consents.open_ticket(ticket, hash, requester);
-    }
-
-    /// The `answer` call (D7): `by` allows (`allow`) or denies the request
-    /// on `ticket`. It is admitted like any call, and recorded only from a
-    /// `Person` of the request's own acting user.
-    pub(crate) fn record_answer(
-        &mut self,
-        ticket: u64,
-        by: &Subject,
-        allow: bool,
-    ) -> Result<(), RuleId> {
-        self.subject_ceiling(by)?;
-        self.consents.record_answer(ticket, by, allow)
-    }
-
-    /// The request on `ticket` uses its recorded answer, once, and only while
-    /// it still hashes to what was asked (D7): the proof `decide` needs to
-    /// grant `recorded-answer`.
-    pub(crate) fn take_consent(
-        &mut self,
-        ticket: u64,
-        hash: ContentHash,
-    ) -> Result<ConsentProof, RuleId> {
-        self.consents.take(ticket, hash)
-    }
-
-    /// The Ask on `ticket` ended without an answer (timed out, or its
-    /// connection closed).
-    pub(crate) fn withdraw_consent(&mut self, ticket: u64) {
-        self.consents.close_ticket(ticket);
+    /// The subject step alone (D6, D7): `Err(rule)` denies. The `answer`
+    /// call is admitted by it like any call before its answer is recorded.
+    pub(crate) fn subject_step(&self, subject: &Subject) -> Result<(), RuleId> {
+        self.subject_ceiling(subject).map(|_| ())
     }
 
     /// Admission's decision. `mode` is `None` where no mode applies: the

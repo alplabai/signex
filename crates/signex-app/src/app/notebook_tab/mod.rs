@@ -65,6 +65,8 @@ mod tests_preview;
 #[cfg(test)]
 mod tests_replace;
 #[cfg(test)]
+mod tests_revision;
+#[cfg(test)]
 mod tests_save;
 #[cfg(test)]
 mod tests_timing;

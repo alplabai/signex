@@ -20,11 +20,16 @@ pub(crate) struct DirtyDocuments {
     /// A `.snxprj`'s saved cursor: the bytes it encodes to when it equals the
     /// file (`project_history.rs`). Absent means unknown, so it stays dirty.
     pub(in crate::app) project_saved: ProjectSavedBytes,
-    /// Each document's revision as the dirty funnel moves it: a fresh value
-    /// from the engines' revision source on every content change it sees (a
-    /// dirty mark, a project history step, a notebook or block diagram edit,
-    /// one that leaves it clean again included), so it never returns to an
-    /// old value. A consent ticket hashes it beside any revision the document
-    /// holds itself (ADR-0008 D7).
-    pub(in crate::app) revisions: HashMap<PathBuf, u64>,
+    /// Each changed document's revision, with the project file of the
+    /// project it belonged to when it changed (`state/revisions.rs`): a fresh
+    /// value from the engines' revision source on every change of its
+    /// content, so it never returns to an old value, and kept when the
+    /// document closes. Opening or closing a document moves nothing. What a
+    /// consent ticket hashes (ADR-0008 D7, D10).
+    pub(in crate::app) revisions: HashMap<PathBuf, (Option<PathBuf>, u64)>,
+    /// What the revision tracker last saw of each held sheet (its engine's
+    /// instance and revision) and library draft (instance `0`, its own
+    /// revision): a step of the same instance is a change, a new instance an
+    /// open.
+    pub(in crate::app) seen: HashMap<PathBuf, (u64, u64)>,
 }
