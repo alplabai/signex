@@ -212,32 +212,51 @@ fn run_headless(
     if options.capabilities.contains(&Capability::RunCells) {
         session.allow_cells(signex_app::headless::user_cell_trust_answers());
     }
-    let mut report = drive(&mut session, options, input, out)?;
-
-    let (unsaved, unwritten) = session.finish()?;
+    // The session ends whether or not the drive did: its journals get their
+    // end entry and the unsaved documents are named, then the drive's error
+    // is the run's error.
+    let driven = drive(&mut session, options, input, out);
+    let finished = session.finish();
+    let mut report = match driven {
+        Ok(report) => report,
+        Err(error) => {
+            if let Ok((unsaved, _)) = &finished {
+                diagnostics::log_info(format!(
+                    "[run {run_id}] stopped: {error}; {}",
+                    unsaved_note(unsaved, options)
+                ));
+            }
+            return Err(error);
+        }
+    };
+    let (unsaved, unwritten) = finished?;
     // Each was said at the end, in Messages and on standard error, as every
     // worded warning is (#3579). A log level that hides warnings hid it, so
     // `main` prints it then: the reason before the exit 1, once.
     report.unwritten_drafts = unwritten.len() as u64;
     report.unwritten_lines =
         unwritten_lines_to_print(diagnostics::configured_level_label(), unwritten);
-    let saves = options.capabilities.contains(&Capability::Save);
-    let note = if unsaved.is_empty() {
-        "no unsaved changes".to_string()
-    } else {
-        let names: Vec<_> = unsaved.iter().map(|p| p.display().to_string()).collect();
-        let why = if saves {
-            "no save command ran for them".to_string()
-        } else {
-            format!("--save was not given; the run's mode is {}", options.mode)
-        };
-        format!("changes NOT written ({why}): {}", names.join(", "))
-    };
     diagnostics::log_info(format!(
-        "[run {run_id}] done: {} command(s), {} not ok; {note}",
-        report.commands, report.not_ok
+        "[run {run_id}] done: {} command(s), {} not ok; {}",
+        report.commands,
+        report.not_ok,
+        unsaved_note(&unsaved, options)
     ));
     Ok(report)
+}
+
+/// The log line's account of the documents left with unsaved changes.
+fn unsaved_note(unsaved: &[PathBuf], options: &RunOptions) -> String {
+    if unsaved.is_empty() {
+        return "no unsaved changes".to_string();
+    }
+    let names: Vec<_> = unsaved.iter().map(|p| p.display().to_string()).collect();
+    let why = if options.capabilities.contains(&Capability::Save) {
+        "no save command ran for them".to_string()
+    } else {
+        format!("--save was not given; the run's mode is {}", options.mode)
+    };
+    format!("changes NOT written ({why}): {}", names.join(", "))
 }
 
 /// Whether the log level `label` (`configured_level_label`) prints a

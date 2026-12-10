@@ -226,15 +226,20 @@ impl Session {
             self.app
                 .run_command_request(RequestSurface::Headless, subject, request);
         let settled = self.driver.settle(&mut self.app, task);
-        let notice = self.app.document_view.error_notice.take();
+        let notice = self
+            .app
+            .document_view
+            .error_notice
+            .take()
+            .map(|n| format!("{}: {}", n.title.render_en_us(), n.detail_line_en_us()));
         if let Err(error) = settled {
-            return (Status::Failed, Some(error.to_string()), None);
+            return (
+                Status::Failed,
+                Some(driver_failure_reason(error, notice)),
+                None,
+            );
         }
-        let (status, reason, mut data) = outcome
-            .after_notice(
-                notice.map(|n| format!("{}: {}", n.title.render_en_us(), n.detail_line_en_us())),
-            )
-            .into_verdict();
+        let (status, reason, mut data) = outcome.after_notice(notice).into_verdict();
         if let Some(data) = data.as_mut() {
             scrub_sheets(data, &named_by_call);
         }
@@ -246,14 +251,22 @@ impl Session {
     /// confined, every `document` resolved and checked), then written back
     /// with the checked paths. Any other command has no edits.
     fn authorize_edits(&mut self, approved: &mut Approved) -> Result<Vec<PathBuf>, String> {
-        let (policy, base, roots) = (
-            self.policy.clone(),
-            self.project_dir.clone(),
-            self.roots.clone(),
-        );
+        let Self {
+            app,
+            policy,
+            project_dir,
+            roots,
+            ..
+        } = self;
         let mut named = Vec::new();
-        authorize_edits(&policy, &base, &roots, approved, |checked| {
-            named.extend(self.named_document_paths(checked)?);
+        authorize_edits(policy, project_dir, roots, approved, |checked| {
+            named.extend(named_document_paths(
+                policy,
+                roots,
+                checked,
+                false,
+                |text| app.document_path(text),
+            )?);
             Ok(())
         })?;
         Ok(named)
@@ -381,6 +394,15 @@ fn operands_for(approved: &Approved) -> Result<CommandArgs, String> {
     CommandArgs::parse_operands(&approved.command, &refs).map_err(|e| e.render_en_us())
 }
 
+/// Why a command failed when the task driver did: its error, then the detail
+/// the app reported for the same command, when it reported one.
+fn driver_failure_reason(error: impl std::fmt::Display, notice: Option<String>) -> String {
+    match notice {
+        Some(notice) => format!("{error} ({notice})"),
+        None => error.to_string(),
+    }
+}
+
 /// A command whose only effect was a window the task driver dropped, or a
 /// file dialog the answers could not satisfy, still reports `Ran`. Both are
 /// counted by the app (`TaskDriver::dropped_window_actions`,
@@ -454,6 +476,18 @@ mod tests {
             allow_paths: Vec::new(),
             limits: Limits::default(),
         }
+    }
+
+    #[test]
+    fn a_driver_failure_names_the_apps_notice() {
+        assert_eq!(
+            driver_failure_reason("the task timed out", Some("Save failed: disk full".into())),
+            "the task timed out (Save failed: disk full)"
+        );
+        assert_eq!(
+            driver_failure_reason("the task timed out", None),
+            "the task timed out"
+        );
     }
 
     fn server(file: PathBuf) -> LibraryWriteTarget {
