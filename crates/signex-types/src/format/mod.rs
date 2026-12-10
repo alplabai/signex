@@ -200,6 +200,8 @@ mod unknown_columns_tests;
 #[cfg(test)]
 mod unknown_tests;
 #[cfg(test)]
+mod unknown_token_tests;
+#[cfg(test)]
 mod unknown_value_type_tests;
 #[cfg(test)]
 mod version_tests;
@@ -524,7 +526,11 @@ impl SnxSchematic {
                 row_to_junction(row, extra)
             })
             .collect();
-        let labels = label_rows.into_iter().map(row_to_label).collect();
+        let labels = label_rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| row_to_label(row, "sheets.labels", index))
+            .collect::<Result<_, _>>()?;
 
         let net_colors = sheet_extras.parsed_net_colors();
         let drawing_placements = image_rows::with_placements(

@@ -298,8 +298,10 @@ impl SnxTable for PcbViaRow {
 // Enum string codecs
 // ---------------------------------------------------------------------------
 
+// Strict, as the pad shape: an unknown type read as `thru` would drill a
+// hole the file never had.
 crate::token_enum! {
-    fn pad_type_str / parse_pad_type for PadType, fallback Thru {
+    fn pad_type_str / parse_pad_type for PadType, strict {
         Thru => "thru",
         Smd => "smd",
         Connect => "connect",
@@ -355,8 +357,9 @@ pub(in crate::format) fn row_field_error(
     }
 }
 
+// Strict: a buried via read as `through` would connect every layer.
 crate::token_enum! {
-    fn via_type_str / parse_via_type for ViaType, fallback Through {
+    fn via_type_str / parse_via_type for ViaType, strict {
         Through => "through",
         Blind => "blind",
         Micro => "micro",
@@ -753,7 +756,15 @@ pub(in crate::format) fn row_to_pad(
     let mut pad = Pad {
         uuid: row.uuid,
         number: row.pin,
-        pad_type: parse_pad_type(&row.pad_type),
+        pad_type: parse_pad_type(&row.pad_type).ok_or_else(|| {
+            row_field_error(
+                block,
+                index,
+                "pad_type",
+                &row.pad_type,
+                "not a pad type (thru, smd, connect, np_thru)",
+            )
+        })?,
         shape,
         position: PcbPoint {
             x: nm_to_mm(row.pos_x),
@@ -846,6 +857,15 @@ pub(in crate::format) fn via_to_row(v: &Via) -> Result<PcbViaRow, NonFiniteField
 }
 
 fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, FormatError> {
+    let via_type = parse_via_type(&row.via_type).ok_or_else(|| {
+        row_field_error(
+            block,
+            index,
+            "via_type",
+            &row.via_type,
+            "not a via type (through, blind, micro)",
+        )
+    })?;
     let locked = take_locked_cell(&mut row.unknown_columns);
     let layer_sizes = take_layer_sizes_cell(&mut row.unknown_columns, block, index)?;
     let attributes = take_via_cells(&mut row.unknown_columns, block, index)?;
@@ -859,7 +879,7 @@ fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, Form
         drill: nm_to_mm(row.drill),
         layers: split_layers(&row.layers),
         net: row.net,
-        via_type: parse_via_type(&row.via_type),
+        via_type,
         locked,
         layer_sizes,
         removed_rings: Vec::new(),
