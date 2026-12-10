@@ -21,8 +21,10 @@ the sketch-mode UI ([Sketch mode](#sketch-mode)).
 
 A loop needs only one tagged edge: the bake walks the closed profile through
 it (`trace_closed_profile`), and edges tagged alike in one loop bake it once.
-Arcs are tessellated with `ARC_SAMPLES` points, a circle with
-`4 * ARC_SAMPLES` corners. Construction and centerline entities never bake
+Arcs and circles are tessellated by one rule (`arc_segments`): enough
+segments that no chord strays more than `CHORD_TOLERANCE_MM` (0.025 mm) from
+the curve, and at least `ARC_SAMPLES` segments per arc and `4 * ARC_SAMPLES`
+corners per circle. Construction and centerline entities never bake
 (`Entity::bake_skipped`), as in footprints.
 
 A mounting hole's drill is its `drill_expr` (a length expression over the
