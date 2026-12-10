@@ -325,9 +325,14 @@ impl Signex {
         let stage = run.stage.clone();
         Task::perform(
             async move {
-                let joined =
-                    crate::io_ports::worker::run_job(move || stage.wait_at_quit(QUIT_WAIT)).await;
-                crate::app::worker_join::wait_finished("Quit: library import wait", joined)
+                // The spawn line is base's, unchanged, so the IO census pairs
+                // it; a panicked wait is now said rather than dropped.
+                crate::app::worker_join::wait_finished(
+                    "Quit: library import wait",
+                    tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
+                        .await
+                        .map_err(|error| error.to_string()),
+                )
             },
             |done| {
                 if !done {
