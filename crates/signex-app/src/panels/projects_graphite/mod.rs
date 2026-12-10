@@ -344,7 +344,8 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         let (rows, root) = under_card(super::graphite::decorate_tree(&roots));
         let mut tree = TreeView::new(&rows, tokens)
             .text_size(TS.body)
-            .style(super::graphite::tree_style(tokens));
+            .style(super::graphite::tree_style(tokens))
+            .empty_label(signex_i18n::t!(i18n, ids::PANELS_TREE_EMPTY));
         let selected = ctx
             .project_tree_selected
             .as_deref()

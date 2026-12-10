@@ -580,6 +580,24 @@ editors-fp-props-pad-stack-no-paste = { $count ->
         [one] Warning: 1 SMD pad has paste disabled on its copper side and gets no stencil opening: { $pads }
        *[other] Warning: { $count } SMD pads have paste disabled on their copper side and get no stencil opening: { $pads }
     }
+## Component editor parameters and datasheets
+# The Scope column of the parameter grid: a template slot that must be set,
+# one that may be, and a parameter the template does not list.
+editors-component-scope-required = Required
+editors-component-scope-optional = Optional
+editors-component-scope-custom = Custom
+# Beside the Parameters heading. $class is the component's class name.
+editors-component-parameters-no-class = no class
+editors-component-parameters-class = class: { $class }
+editors-component-parameters-class-no-template = class: { $class }, no template
+# Status column of a required parameter with no value.
+editors-component-parameters-missing-value = Missing value
+editors-component-datasheets-intro = The first document is the primary; the schematic opens it.
+# Role badge of a datasheet card: the first document, then every other.
+editors-component-datasheets-primary = Primary
+editors-component-datasheets-document = Document
+editors-component-datasheets-upload-pdf = Upload PDF…
+editors-component-datasheets-no-pdf = No PDF attached yet.
 ## Component editor empty states
 editors-component-alternates-empty = No alternate drawings; the row uses its default symbol only.
 editors-component-datasheets-empty = No datasheet on this component yet.
