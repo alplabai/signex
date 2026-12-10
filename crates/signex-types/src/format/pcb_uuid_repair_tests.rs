@@ -206,14 +206,23 @@ fn every_kind_shares_one_id_space() {
     assert_eq!(loaded.unknown.load_repairs.len(), 4);
 }
 
+/// `board` saved, then every `from` id in the text made `to`: a save refuses
+/// two pads sharing an id (#3779), so a file holding them is made by hand.
+fn reopen_with_id_repeated(board: &PcbBoard, from: u128, to: u128) -> PcbBoard {
+    let text = SnxPcb::new(board.clone()).write_string().unwrap();
+    let repeated = text.replace(&id(from).to_string(), &id(to).to_string());
+    assert_ne!(repeated, text, "fixture: the id is in the file");
+    SnxPcb::parse(&repeated).unwrap().board
+}
+
 #[test]
 fn a_pad_copied_onto_another_footprint_is_kept_with_a_new_id() {
     let mut b = board();
     b.footprints = vec![
         footprint(20, "R1", vec![pad(30, "1")]),
-        footprint(21, "R2", vec![pad(30, "1")]),
+        footprint(21, "R2", vec![pad(31, "1")]),
     ];
-    let loaded = reopen(&b);
+    let loaded = reopen_with_id_repeated(&b, 31, 30);
     assert_eq!(loaded.footprints[1].pads.len(), 1);
     assert_ne!(loaded.footprints[1].pads[0].uuid, id(30));
     assert_eq!(loaded.footprints[0].pads[0].uuid, id(30));
@@ -224,9 +233,9 @@ fn a_reminted_pad_names_its_footprint_not_a_sheet_symbol() {
     let mut b = board();
     b.footprints = vec![
         footprint(20, "R1", vec![pad(30, "1")]),
-        footprint(21, "R2", vec![pad(30, "1")]),
+        footprint(21, "R2", vec![pad(31, "1")]),
     ];
-    let mut loaded = reopen(&b);
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
     let text = loaded.take_load_repairs()[0].describe();
     assert!(text.contains("on footprint R2"), "{text}");
     assert!(!text.contains("sheet symbol"), "{text}");
@@ -301,4 +310,103 @@ fn drawings_saved_without_ids_get_stable_ones_silently() {
     assert_ne!(ids[1], ids[2]);
     let again_ids: Vec<Uuid> = again.graphics.iter().map(|g| g.uuid).collect();
     assert_eq!(ids, again_ids, "every read names them alike");
+}
+
+fn drilled(n: u128, number: &str, shape: &str) -> Pad {
+    Pad {
+        pad_type: PadType::Thru,
+        drill: Some(crate::pcb::DrillDef {
+            diameter: 0.4,
+            shape: shape.into(),
+            slot: None,
+        }),
+        layers: vec!["TopCopper".into(), "BottomCopper".into()],
+        ..pad(n, number)
+    }
+}
+
+/// #3779: `[extras.pads]` is keyed by pad uuid, so two pads sharing one
+/// would save one pad's drill shape over the other's. The save refuses.
+#[test]
+fn a_board_whose_pads_share_a_uuid_is_not_saved() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "round")]),
+        footprint(21, "R2", vec![drilled(30, "1", "square")]),
+    ];
+    let err = match SnxPcb::new(b).write_string() {
+        Ok(_) => panic!("a board whose pads share a uuid was saved"),
+        Err(err) => err,
+    };
+    assert!(
+        matches!(
+            &err,
+            FormatError::RepeatedBoardObjectUuid { kind: "pad", uuid, first, second }
+                if *uuid == id(30).to_string() && first == "R1" && second == "R2"
+        ),
+        "{err}"
+    );
+}
+
+/// #3779: a file already saved with two pads on one uuid has one
+/// `[extras.pads]` row for both, so the pad given a new uuid on load took a
+/// row that may not be its own. The load says so.
+#[test]
+fn a_reminted_pad_that_took_a_shared_pad_row_is_noted() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "round")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
+    let pad = &loaded.footprints[1].pads[0];
+    assert_ne!(pad.uuid, id(30));
+    let shape = pad.drill.as_ref().map(|d| d.shape.as_str());
+    assert_eq!(shape, Some("round"), "fixture: R2's pad took R1's row");
+    let notes: Vec<String> = loaded
+        .take_load_repairs()
+        .iter()
+        .map(SheetLoadRepair::describe)
+        .collect();
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains("on footprint R2"), "{notes:?}");
+    assert!(notes[1].contains("already damaged"), "{notes:?}");
+}
+
+/// A re-minted pad with no `[extras.pads]` row took nothing: no note.
+#[test]
+fn a_reminted_pad_without_a_pad_row_has_no_note() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "1", "")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let loaded = reopen_with_id_repeated(&b, 31, 30);
+    assert_eq!(loaded.unknown.load_repairs.len(), 1);
+}
+
+/// Messages names only the first 20 repairs, so each shared-row note comes
+/// right after its pad's re-mint, not after every re-mint.
+#[test]
+fn shared_row_notes_follow_their_remints_so_the_first_twenty_show_one() {
+    let mut b = board();
+    b.footprints = (0..22u128)
+        .map(|n| {
+            let shape = if n == 0 { "round" } else { "" };
+            let reference = format!("R{}", n + 1);
+            footprint(0x100 + n, &reference, vec![drilled(0x200 + n, "1", shape)])
+        })
+        .collect();
+    let mut text = SnxPcb::new(b).write_string().unwrap();
+    for n in 1..22u128 {
+        text = text.replace(&id(0x200 + n).to_string(), &id(0x200).to_string());
+    }
+    let repairs = SnxPcb::parse(&text).unwrap().board.unknown.load_repairs;
+    assert_eq!(repairs.len(), 42, "21 re-mints, each with its note");
+    assert!(
+        repairs[..20]
+            .iter()
+            .any(|r| matches!(r, SheetLoadRepair::PadRowShared { .. })),
+        "{repairs:?}"
+    );
 }
