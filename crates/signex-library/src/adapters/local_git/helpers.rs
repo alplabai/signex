@@ -662,7 +662,21 @@ pub(super) fn write_lfs_attributes(root_dir: &Path) -> Result<(), LibraryError> 
 /// Make `.gitattributes` carry the LFS rules, adding only the missing ones
 /// to a file that exists. True when the file changed.
 pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryError> {
+    ensure_lfs_attributes_with(&crate::io_ports::LocalAttributesFile, root_dir)
+}
+
+/// [`ensure_lfs_attributes`] on the given disk. A link that leaves the
+/// library folder, dangles or ends at something else is left alone and
+/// nothing is added: the answer is false.
+pub(super) fn ensure_lfs_attributes_with(
+    disk: &impl crate::io_ports::AttributesFile,
+    root_dir: &Path,
+) -> Result<bool, LibraryError> {
+    use crate::io_ports::Confined;
     let path = root_dir.join(GITATTRIBUTES_FILE);
+    if disk.confine(root_dir, &path)? == Confined::Refused {
+        return Ok(false);
+    }
     if !path.exists() {
         write_lfs_attributes(root_dir)?;
         return Ok(true);
@@ -681,8 +695,9 @@ pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryErro
         }
     }
     if changed {
-        // A link to the file is written through and kept.
-        signex_types::atomic_io::atomic_write_existing_dir(&path, text.as_bytes())?;
+        // Judged again at write time; a link inside the folder is written
+        // through and kept.
+        return Ok(disk.write_confined(root_dir, &path, text.as_bytes())?);
     }
     Ok(changed)
 }
