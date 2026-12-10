@@ -145,14 +145,14 @@ pub(crate) fn copper_obstacles(board: &PcbBoard) -> Vec<Obstacle> {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
             };
-            let net = pad.net.as_ref().map_or(0, |n| n.number);
+            let net = pad.net_number();
             push_pieces(&mut out, item, net, pad_pieces(footprint, pad));
         }
     }
     // Free pads (#2373), in the board's own frame.
     let frame = free_pad_frame();
     for pad in &board.free.pads {
-        let net = pad.net.as_ref().map_or(0, |n| n.number);
+        let net = pad.net_number();
         push_pieces(
             &mut out,
             ItemRef::FreePad(pad.uuid),

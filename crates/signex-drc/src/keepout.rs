@@ -197,7 +197,7 @@ impl<'a> Area<'a> {
         {
             pieces.push((!removed, shape));
         }
-        let net = pad.net.as_ref().map_or(0, |n| n.number);
+        let net = pad.net_number();
         self.meet_pieces(item, net, &pieces, found);
     }
 

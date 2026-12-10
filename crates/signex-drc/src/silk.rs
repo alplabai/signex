@@ -187,7 +187,7 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
                 return;
             };
             let layers = pad_layers(footprint, pad);
-            let net = pad.net.as_ref().map_or(0, |n| n.number);
+            let net = pad.net_number();
             for (bit, side) in [(top, BoardSide::Top), (bottom, BoardSide::Bottom)] {
                 if layers & bit != 0 {
                     out.push(Piece {

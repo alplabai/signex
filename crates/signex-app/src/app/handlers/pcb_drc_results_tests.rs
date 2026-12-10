@@ -258,6 +258,47 @@ fn a_run_lists_both_violations_and_a_click_selects_and_centres_one() {
     );
 }
 
+/// #3764: a run whose only problem is a board-edge check it skipped is not
+/// clean, so the panel says the edge was not checked, never "No
+/// violations.".
+#[test]
+fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let revision = app.board_revision(&path);
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(crate::app::state::DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
+    };
+    assert!(!report.is_clean());
+    assert!(drc.finish(
+        generation,
+        report,
+        std::collections::BTreeMap::new(),
+        std::time::SystemTime::now()
+    ));
+    app.refresh_panel_ctx();
+
+    let texts = panel_texts(&app);
+    assert!(!texts.iter().any(|t| t == "No violations."), "{texts:?}");
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Board-edge clearance was not checked;"),
+        "{texts:?}"
+    );
+}
+
 /// The same pick through the command an agent runs answers with what it
 /// selected; an unknown id is refused with the reason.
 #[test]

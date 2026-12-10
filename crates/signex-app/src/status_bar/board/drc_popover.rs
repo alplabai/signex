@@ -98,6 +98,33 @@ fn violation_row<'a>(
     )
 }
 
+/// The notes above the rows: a run in progress; else what the last run left
+/// unchecked, in the DRC panel's words; else clean when it found nothing.
+/// A run that left anything unchecked is never shown clean (#3764).
+fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
+    if list.running {
+        return vec![t!(i18n, ids::BOARD_STATUS_DRC_RUNNING)];
+    }
+    if list.last_run.is_none() {
+        return Vec::new();
+    }
+    let unchecked = list.unchecked;
+    let mut notes = Vec::new();
+    if unchecked.keepouts > 0 {
+        notes.push(t!(i18n, ids::DRC_PANEL_KEEPOUTS_SKIPPED, "count" => unchecked.keepouts));
+    }
+    if unchecked.edge {
+        notes.push(t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED));
+    }
+    if unchecked.items > 0 {
+        notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));
+    }
+    if list.rows.is_empty() && unchecked.is_none() {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN));
+    }
+    notes
+}
+
 pub(super) fn view<'a>(
     list: &DrcList,
     tokens: &ThemeTokens,
@@ -108,14 +135,7 @@ pub(super) fn view<'a>(
         Some(caption(last_run_text(list, i18n), tokens)),
         tokens,
     )];
-    let note = if list.running {
-        Some(t!(i18n, ids::BOARD_STATUS_DRC_RUNNING))
-    } else if list.last_run.is_some() && list.rows.is_empty() {
-        Some(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN))
-    } else {
-        None
-    };
-    if let Some(note) = note {
+    for note in notes(list, i18n) {
         parts.push(list_row(None, caption(note, tokens), None, None, tokens));
     }
     let rows = list

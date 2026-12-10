@@ -201,7 +201,7 @@ fn contact_net(footprint: &Footprint, layers: u32, shapes: &[Shape]) -> u32 {
         .pads
         .iter()
         .find_map(|pad| {
-            let net = pad.net.as_ref().map_or(0, |n| n.number);
+            let net = pad.net_number();
             let reach = pad_layers(footprint, pad) & layers;
             if net == 0 || reach == 0 {
                 return None;

@@ -252,9 +252,8 @@ impl DrcRules {
     /// `layers`: its value in nm and its name, as the Rules tab lists it;
     /// `None` where no written rule does (#3497, the routing page's rules).
     pub fn written_limit(&self, kind: LimitKind, net: u32, layers: u32) -> Option<(i64, String)> {
-        let (nm, id) = self.object_limit(kind, net, layers)?;
-        let rule = self.user.iter().find(|s| s.rule.id() == id)?;
-        Some((nm, rule.rule.name.clone()))
+        let (nm, scoped) = self.object_rule(kind, net, layers)?;
+        Some((nm, scoped.rule.name.clone()))
     }
 
     /// The smallest drill the written rules hold `via` to, in mm: the limit
@@ -365,6 +364,17 @@ impl DrcRules {
         net: u32,
         layers: u32,
     ) -> Option<(i64, String)> {
+        self.object_rule(kind, net, layers)
+            .map(|(nm, scoped)| (nm, scoped.rule.id()))
+    }
+
+    /// [`Self::object_limit`] with the rule itself rather than its id.
+    pub(crate) fn object_rule(
+        &self,
+        kind: LimitKind,
+        net: u32,
+        layers: u32,
+    ) -> Option<(i64, &ScopedRule)> {
         let layers = self.on_board(layers);
         let mut held: Option<(i64, &ScopedRule)> = None;
         for bit in (0..32).filter(|bit| layers & (1 << bit) != 0) {
@@ -377,7 +387,7 @@ impl DrcRules {
                 held = Some((nm, scoped));
             }
         }
-        held.map(|(nm, scoped)| (nm, scoped.rule.id()))
+        held
     }
 
     pub(crate) fn sets(&self, kind: LimitKind) -> bool {
