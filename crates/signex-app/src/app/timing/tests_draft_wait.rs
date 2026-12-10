@@ -93,12 +93,18 @@ fn a_held_close_does_not_resume_while_a_disk_card_recheck_is_pending() {
     send(&mut app, Message::Tab { window_id, msg });
     assert!(is_disk_card(&app), "the other card stays");
     app.document_view.close_error_notice();
-    assert!(app.document_view.disk_card_recheck.is_some(), "re-check due");
+    assert!(
+        app.document_view.disk_card_recheck.is_some(),
+        "re-check due"
+    );
     let _task = app.update(Message::noop());
     let up = app.document_view.error_notice.as_ref();
     let held = up.is_some_and(|n| matches!(n.action, Some(NoticeAction::HeldTimingDrafts { .. })));
     assert!(!held, "the close does not ask ahead of the queued card");
-    assert!(!app.ui_state.timing.waiting_held.is_empty(), "it still waits");
+    assert!(
+        !app.ui_state.timing.waiting_held.is_empty(),
+        "it still waits"
+    );
     assert!(has_tab(&app, &path) && holds_typed(&app, &path), "it waits");
 }
 

@@ -268,7 +268,7 @@ impl Signex {
         self.document_state.sync_history_dirty(&path);
         // One card at a time: a second drifted sheet of a Save All is in
         // Messages and asks again on its next save.
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice = Some(ErrorNotice::disk_changed(path, drift));
         }
     }
@@ -361,7 +361,7 @@ impl Signex {
              written. Pick a new name, or choose Overwrite to replace their version",
             file_label(&conflicted)
         ));
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice =
                 Some(ErrorNotice::disk_changed(conflicted, DiskDrift::Changed));
         }
@@ -544,7 +544,7 @@ impl Signex {
                 "[reload] {name} was edited while it reloaded; the edits were kept, nothing \
                  was reloaded"
             ));
-            if self.document_view.error_notice.is_none() {
+            if self.document_view.card_slot_free() {
                 self.document_view.error_notice =
                     Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
             }

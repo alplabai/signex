@@ -168,7 +168,7 @@ impl DocumentViewState {
                 return;
             }
         }
-        let occupied = self.error_notice.is_some() || self.disk_card_recheck.is_some();
+        let occupied = !self.card_slot_free();
         let known =
             self.error_notice.as_ref() == Some(&notice) || self.queued_notices.contains(&notice);
         if !occupied {
@@ -223,6 +223,12 @@ impl DocumentViewState {
         if self.error_notice.as_ref().and_then(disk_card_path) == Some(path) {
             self.close_error_notice();
         }
+    }
+
+    /// Whether no card is up and none waits for its re-check: a card raised
+    /// now would not go ahead of a queued File Changed on Disk card.
+    pub(crate) fn card_slot_free(&self) -> bool {
+        self.error_notice.is_none() && self.disk_card_recheck.is_none()
     }
 
     fn recheck_is_for(&self, path: &Path) -> bool {

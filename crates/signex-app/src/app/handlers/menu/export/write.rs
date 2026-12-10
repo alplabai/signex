@@ -318,7 +318,7 @@ impl Signex {
             Ok(()) => {
                 log::info!("{}", outcome.success_log);
                 if let Some(notice) = outcome.advisory {
-                    if self.document_view.error_notice.is_none() {
+                    if self.document_view.card_slot_free() {
                         self.document_view.error_notice = Some(notice);
                     } else {
                         crate::diagnostics::log_warning(format!(
