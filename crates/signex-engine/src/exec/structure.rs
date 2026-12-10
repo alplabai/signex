@@ -137,110 +137,25 @@ impl Engine {
                     return Ok(CommandResult::unchanged());
                 }
 
-                // Helper: given a Vec and a reference uuid, return the
-                // insert position for JustAbove (ref_idx + 1) or
-                // JustBelow (ref_idx). Returns None when the reference
-                // uuid isn't in the Vec — caller falls back to
-                // no-change.
-                fn reorder_slot<T>(
-                    vec: &[T],
-                    uuid_of: impl Fn(&T) -> uuid::Uuid,
-                    direction: ReorderDirection,
-                ) -> Option<usize> {
-                    match direction {
-                        ReorderDirection::ToFront => Some(vec.len()),
-                        ReorderDirection::ToBack => Some(0),
-                        ReorderDirection::JustAbove(target) => {
-                            vec.iter().position(|x| uuid_of(x) == target).map(|i| i + 1)
-                        }
-                        ReorderDirection::JustBelow(target) => {
-                            vec.iter().position(|x| uuid_of(x) == target)
-                        }
-                    }
-                }
-
+                let doc = &mut self.document;
                 let mut changed = false;
                 for item in &items {
-                    match item.kind {
+                    let id = item.uuid;
+                    changed |= match item.kind {
                         SelectedKind::Symbol => {
-                            if let Some(idx) = self
-                                .document
-                                .symbols
-                                .iter()
-                                .position(|s| s.uuid == item.uuid)
-                            {
-                                let sym = self.document.symbols.remove(idx);
-                                if let Some(mut slot) =
-                                    reorder_slot(&self.document.symbols, |s| s.uuid, direction)
-                                {
-                                    slot = slot.min(self.document.symbols.len());
-                                    self.document.symbols.insert(slot, sym);
-                                    changed = true;
-                                } else {
-                                    // Reference uuid missing — restore item at its
-                                    // original slot so we don't drop it silently.
-                                    self.document.symbols.insert(idx, sym);
-                                }
-                            }
+                            reorder_in(&mut doc.symbols, id, |s| s.uuid, direction)
                         }
-                        SelectedKind::Wire => {
-                            if let Some(idx) =
-                                self.document.wires.iter().position(|w| w.uuid == item.uuid)
-                            {
-                                let w = self.document.wires.remove(idx);
-                                if let Some(mut slot) =
-                                    reorder_slot(&self.document.wires, |x| x.uuid, direction)
-                                {
-                                    slot = slot.min(self.document.wires.len());
-                                    self.document.wires.insert(slot, w);
-                                    changed = true;
-                                } else {
-                                    self.document.wires.insert(idx, w);
-                                }
-                            }
-                        }
+                        SelectedKind::Wire => reorder_in(&mut doc.wires, id, |w| w.uuid, direction),
                         SelectedKind::Label => {
-                            if let Some(idx) = self
-                                .document
-                                .labels
-                                .iter()
-                                .position(|l| l.uuid == item.uuid)
-                            {
-                                let l = self.document.labels.remove(idx);
-                                if let Some(mut slot) =
-                                    reorder_slot(&self.document.labels, |x| x.uuid, direction)
-                                {
-                                    slot = slot.min(self.document.labels.len());
-                                    self.document.labels.insert(slot, l);
-                                    changed = true;
-                                } else {
-                                    self.document.labels.insert(idx, l);
-                                }
-                            }
+                            reorder_in(&mut doc.labels, id, |l| l.uuid, direction)
                         }
                         SelectedKind::TextNote => {
-                            if let Some(idx) = self
-                                .document
-                                .text_notes
-                                .iter()
-                                .position(|t| t.uuid == item.uuid)
-                            {
-                                let t = self.document.text_notes.remove(idx);
-                                if let Some(mut slot) =
-                                    reorder_slot(&self.document.text_notes, |x| x.uuid, direction)
-                                {
-                                    slot = slot.min(self.document.text_notes.len());
-                                    self.document.text_notes.insert(slot, t);
-                                    changed = true;
-                                } else {
-                                    self.document.text_notes.insert(idx, t);
-                                }
-                            }
+                            reorder_in(&mut doc.text_notes, id, |t| t.uuid, direction)
                         }
                         // Drawings are arranged below, once for the whole selection.
                         // Junctions, no-connects and bus entries have no z-order.
-                        _ => {}
-                    }
+                        _ => false,
+                    };
                 }
                 let drawing_arrange = match direction {
                     ReorderDirection::ToFront => Some(DrawingArrange::ToFront),
@@ -597,4 +512,32 @@ impl Engine {
         self.record_history(before, patch_pair);
         Ok(CommandResult::changed(patch_pair))
     }
+}
+
+/// Move the item `id` of `items` to where `direction` puts it. `true` only
+/// when it ends in another slot. A missing reference item leaves it where it
+/// was.
+fn reorder_in<T>(
+    items: &mut Vec<T>,
+    id: uuid::Uuid,
+    uuid_of: impl Fn(&T) -> uuid::Uuid,
+    direction: crate::command::ReorderDirection,
+) -> bool {
+    use crate::command::ReorderDirection;
+    let Some(idx) = items.iter().position(|x| uuid_of(x) == id) else {
+        return false;
+    };
+    let item = items.remove(idx);
+    let slot = match direction {
+        ReorderDirection::ToFront => Some(items.len()),
+        ReorderDirection::ToBack => Some(0),
+        ReorderDirection::JustAbove(target) => items
+            .iter()
+            .position(|x| uuid_of(x) == target)
+            .map(|i| i + 1),
+        ReorderDirection::JustBelow(target) => items.iter().position(|x| uuid_of(x) == target),
+    };
+    let slot = slot.map_or(idx, |slot| slot.min(items.len()));
+    items.insert(slot, item);
+    slot != idx
 }
