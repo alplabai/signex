@@ -206,14 +206,23 @@ fn every_kind_shares_one_id_space() {
     assert_eq!(loaded.unknown.load_repairs.len(), 4);
 }
 
+/// `board` saved, then every `from` id in the text made `to`: a save refuses
+/// two pads sharing an id (#3779), so a file holding them is made by hand.
+fn reopen_with_id_repeated(board: &PcbBoard, from: u128, to: u128) -> PcbBoard {
+    let text = SnxPcb::new(board.clone()).write_string().unwrap();
+    let repeated = text.replace(&id(from).to_string(), &id(to).to_string());
+    assert_ne!(repeated, text, "fixture: the id is in the file");
+    SnxPcb::parse(&repeated).unwrap().board
+}
+
 #[test]
 fn a_pad_copied_onto_another_footprint_is_kept_with_a_new_id() {
     let mut b = board();
     b.footprints = vec![
         footprint(20, "R1", vec![pad(30, "1")]),
-        footprint(21, "R2", vec![pad(30, "1")]),
+        footprint(21, "R2", vec![pad(31, "1")]),
     ];
-    let loaded = reopen(&b);
+    let loaded = reopen_with_id_repeated(&b, 31, 30);
     assert_eq!(loaded.footprints[1].pads.len(), 1);
     assert_ne!(loaded.footprints[1].pads[0].uuid, id(30));
     assert_eq!(loaded.footprints[0].pads[0].uuid, id(30));
@@ -224,9 +233,9 @@ fn a_reminted_pad_names_its_footprint_not_a_sheet_symbol() {
     let mut b = board();
     b.footprints = vec![
         footprint(20, "R1", vec![pad(30, "1")]),
-        footprint(21, "R2", vec![pad(30, "1")]),
+        footprint(21, "R2", vec![pad(31, "1")]),
     ];
-    let mut loaded = reopen(&b);
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
     let text = loaded.take_load_repairs()[0].describe();
     assert!(text.contains("on footprint R2"), "{text}");
     assert!(!text.contains("sheet symbol"), "{text}");

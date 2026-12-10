@@ -28,6 +28,26 @@ pub(super) fn check_unique_footprint_uuids(footprints: &[Footprint]) -> Result<(
     Ok(())
 }
 
+/// Refuse a board in which two pads, on any footprints, share a uuid:
+/// `[extras.pads]` is keyed by it, so one pad's row would be written over
+/// the other's (#3779). Nothing is re-minted here; the board is not saved.
+pub(super) fn check_unique_pad_uuids(footprints: &[Footprint]) -> Result<(), FormatError> {
+    let mut seen: BTreeMap<Uuid, &str> = BTreeMap::new();
+    for fp in footprints {
+        for pad in &fp.pads {
+            if let Some(first) = seen.insert(pad.uuid, &fp.reference) {
+                return Err(FormatError::RepeatedBoardObjectUuid {
+                    kind: super::load_repair::kind::PAD,
+                    uuid: pad.uuid.to_string(),
+                    first: first.to_string(),
+                    second: fp.reference.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Footprint uuid a pad's `footprint_ref` addresses: the ref itself when it
 /// is a uuid, else a deterministic key derived from the designator.
 fn orphan_uuid(footprint_ref: &str) -> Uuid {

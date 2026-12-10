@@ -789,6 +789,7 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pcb_footprints::check_unique_pad_uuids(&self.board.footprints)?;
         pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
