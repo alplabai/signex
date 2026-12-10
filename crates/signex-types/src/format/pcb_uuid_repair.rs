@@ -11,13 +11,64 @@
 //! other footprint is a different owner), only re-minted; footprint graphics
 //! carry no id. Board drawings carry one since #2424.
 
+use std::collections::{BTreeMap, HashMap};
+
+use uuid::Uuid;
+
+use super::extras::PadExtras;
 use super::load_repair::{SheetLoadRepair, kind};
 use super::uuid_repair::{IdSpace, by_field, no_name};
 use crate::pcb::PcbBoard;
 
 /// Make every object uuid on `board` unique, returning what was repaired
-/// (empty when nothing repeated).
-pub(super) fn repair_duplicate_uuids(board: &mut PcbBoard) -> Vec<SheetLoadRepair> {
+/// (empty when nothing repeated). `pad_rows` is the file's `[extras.pads]`.
+pub(super) fn repair_duplicate_uuids(
+    board: &mut PcbBoard,
+    pad_rows: &BTreeMap<String, PadExtras>,
+) -> Vec<SheetLoadRepair> {
+    let mut made = repair_ids(board);
+    let shared = shared_pad_rows(board, pad_rows, &made);
+    made.extend(shared);
+    made
+}
+
+/// A pad re-minted off an id another pad also held took the one pad row
+/// saved under it, which may be the other pad's (#3779): a note for each.
+fn shared_pad_rows(
+    board: &PcbBoard,
+    pad_rows: &BTreeMap<String, PadExtras>,
+    made: &[SheetLoadRepair],
+) -> Vec<SheetLoadRepair> {
+    let reminted = || {
+        made.iter().filter_map(|repair| match repair {
+            SheetLoadRepair::UuidReminted {
+                object, old, owner, ..
+            } if object.kind == kind::PAD => Some((object, *old, owner)),
+            _ => None,
+        })
+    };
+    // How many pads held each re-minted id in the file: the re-minted ones
+    // and the one that kept it.
+    let mut holders: HashMap<Uuid, usize> = HashMap::new();
+    for (_, old, _) in reminted() {
+        *holders.entry(old).or_default() += 1;
+    }
+    for pad in board.footprints.iter().flat_map(|fp| &fp.pads) {
+        if let Some(count) = holders.get_mut(&pad.uuid) {
+            *count += 1;
+        }
+    }
+    reminted()
+        .filter(|(_, old, _)| holders[old] > 1 && pad_rows.contains_key(&old.to_string()))
+        .map(|(object, old, owner)| SheetLoadRepair::PadRowShared {
+            object: object.clone(),
+            uuid: old,
+            owner: owner.clone(),
+        })
+        .collect()
+}
+
+fn repair_ids(board: &mut PcbBoard) -> Vec<SheetLoadRepair> {
     let mut ids = IdSpace::new(board.uuid);
     // A footprint's pads are attached to it and `footprint_ref` is written
     // from its uuid on save, so a re-minted id stays consistent.

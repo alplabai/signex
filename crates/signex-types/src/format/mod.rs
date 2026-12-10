@@ -1035,7 +1035,8 @@ impl SnxPcb {
                 .newer_minor_source
                 .get_or_insert_with(|| format.clone());
         }
-        board.unknown.load_repairs = pcb_uuid_repair::repair_duplicate_uuids(&mut board);
+        board.unknown.load_repairs =
+            pcb_uuid_repair::repair_duplicate_uuids(&mut board, &extras.pads);
 
         Ok(SnxPcb { format, board })
     }
