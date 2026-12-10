@@ -91,12 +91,30 @@ fn rig_on(board: PcbBoard) -> Rig {
     if let Some(message) = settled.and_then(|action| action.into_inner().0) {
         let _ = app.update(message);
     }
+    hold_the_sheet_zoom(&mut app);
     Rig {
         app,
         path,
         state,
         _dir: dir,
     }
+}
+
+/// Holds the 48 px/mm fit the drag pixels below were written for, at the
+/// same view centre. The board fit now reaches further in on a small board.
+fn hold_the_sheet_zoom(app: &mut Signex) {
+    let (x, y, scale) = app.interaction_state.pcb_canvas.live_camera();
+    let held = crate::canvas::Camera::MAX_SCALE;
+    let centre = (
+        BOUNDS.x + BOUNDS.width / 2.0,
+        BOUNDS.y + BOUNDS.height / 2.0,
+    );
+    let at = ((centre.0 - x) / scale, (centre.1 - y) / scale);
+    app.interaction_state.pcb_canvas.set_pane_camera((
+        centre.0 - at.0 * held,
+        centre.1 - at.1 * held,
+        held,
+    ));
 }
 
 impl Rig {
