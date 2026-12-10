@@ -940,3 +940,34 @@ fn a_retry_tick_waits_for_a_registry_write_still_running() {
     let tick = app.update(Message::Agent(AgentMsg::RegistryRetryTick));
     assert!(tick.units() > 0);
 }
+
+/// A project that fails to resolve for a moment is still open: its entry is
+/// not removed with the entries of the closed ones.
+#[test]
+fn a_project_that_fails_to_resolve_keeps_its_registry_entry() {
+    let root = scratch();
+    let (app, _config, dir) = app_and_config(root.path());
+    let project = app.document_state.projects[0].path.clone();
+    std::fs::create_dir_all(project.parent().unwrap()).unwrap();
+    std::fs::write(&project, "{}").unwrap();
+    let canonical = std::fs::canonicalize(&project).unwrap();
+    let entry = dir
+        .join(super::super::files::REGISTRY_DIR)
+        .join(registry::entry_file_name(&canonical));
+    let owner = registry::Owner {
+        pid: std::process::id(),
+        boot_id: "dddddddddddddddd".into(),
+        endpoint: String::new(),
+    };
+    registry::sync(&dir, &owner, std::slice::from_ref(&project)).unwrap();
+    assert!(entry.exists());
+
+    let moved = project.with_extension("away");
+    std::fs::rename(&project, &moved).unwrap();
+    assert!(registry::sync(&dir, &owner, std::slice::from_ref(&project)).is_err());
+    assert!(entry.exists(), "the open project's entry survived");
+
+    std::fs::rename(&moved, &project).unwrap();
+    registry::sync(&dir, &owner, &[]).unwrap();
+    assert!(!entry.exists(), "a closed project's entry is removed");
+}
