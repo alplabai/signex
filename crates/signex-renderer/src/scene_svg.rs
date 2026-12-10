@@ -223,22 +223,25 @@ impl Writer<'_> {
             return;
         }
         let em = t.size_mm / signex_types::font::mm_per_em(t.family.as_deref());
-        self.extent.grow(
-            t.position[0],
-            t.position[1],
-            em * 0.6 * t.content.chars().count() as f32 / 2.0,
-        );
+        let lines = text_lines(&t.content);
+        let line_h = em * signex_types::font::TEXT_LINE_HEIGHT_EM;
+        let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+        self.grow_text_box(t, [em * 0.6 * widest as f32, line_h * lines.len() as f32]);
         let anchor = match t.h_align {
             TextHAlign::Left => "start",
             TextHAlign::Center => "middle",
             TextHAlign::Right => "end",
         };
         // The line box is `TEXT_LINE_HEIGHT_EM` tall; the baseline sits in it.
-        let baseline = match t.v_align {
-            TextVAlign::Top => em * 0.9,
-            TextVAlign::Center => em * 0.35,
-            TextVAlign::Bottom => -em * 0.2,
+        // A block of n lines moves up by the share of its n - 1 extra lines
+        // that its vertical alignment puts above the anchor.
+        let (baseline, above) = match t.v_align {
+            TextVAlign::Top => (em * 0.9, 0.0),
+            TextVAlign::Center => (em * 0.35, 0.5),
+            TextVAlign::Bottom => (-em * 0.2, 1.0),
         };
+        let first_y =
+            t.position[1] + baseline - above * line_h * (lines.len().saturating_sub(1)) as f32;
         let turn = if t.rotation.abs() > 1e-6 {
             format!(
                 " transform=\"rotate({} {} {})\"",
@@ -259,16 +262,55 @@ impl Writer<'_> {
             .family
             .as_deref()
             .unwrap_or(signex_types::font::BUNDLED_DEFAULT_FAMILY);
+        let x = num(t.position[0]);
+        let body = if let [line] = lines.as_slice() {
+            escape(line)
+        } else {
+            // One tspan per line at an absolute baseline: an empty line has no
+            // glyph a relative `dy` could move, so it is left out.
+            let mut body = String::new();
+            for (i, line) in lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
+                let y = num(first_y + line_h * i as f32);
+                let _ = write!(body, "<tspan x=\"{x}\" y=\"{y}\">{}</tspan>", escape(line));
+            }
+            body
+        };
         let _ = writeln!(
             self.out,
-            "<text x=\"{}\" y=\"{}\" font-size=\"{}\" font-family=\"{}, sans-serif\" text-anchor=\"{anchor}\"{weight}{style}{}{turn}>{}</text>",
-            num(t.position[0]),
-            num(t.position[1] + baseline),
+            "<text x=\"{x}\" y=\"{}\" font-size=\"{}\" font-family=\"{}, sans-serif\" text-anchor=\"{anchor}\"{weight}{style}{}{turn}>{body}</text>",
+            num(first_y),
             num(em),
             escape(family),
             paint("fill", t.color),
-            escape(&t.content)
         );
+    }
+
+    /// Grow the extent by the `size` box `t` is aligned to at its position,
+    /// turned by its rotation about that position.
+    fn grow_text_box(&mut self, t: &TextItem, size: [f32; 2]) {
+        let left = match t.h_align {
+            TextHAlign::Left => 0.0,
+            TextHAlign::Center => -0.5 * size[0],
+            TextHAlign::Right => -size[0],
+        };
+        let top = match t.v_align {
+            TextVAlign::Top => 0.0,
+            TextVAlign::Center => -0.5 * size[1],
+            TextVAlign::Bottom => -size[1],
+        };
+        let (sin, cos) = t.rotation.sin_cos();
+        for (dx, dy) in [
+            (left, top),
+            (left + size[0], top),
+            (left, top + size[1]),
+            (left + size[0], top + size[1]),
+        ] {
+            self.extent.grow(
+                t.position[0] + dx * cos - dy * sin,
+                t.position[1] + dx * sin + dy * cos,
+                0.0,
+            );
+        }
     }
 
     fn ordered(&mut self, items: &[OrderedItem]) {
@@ -283,11 +325,32 @@ impl Writer<'_> {
     }
 }
 
+/// The lines of a text item, split where the shaper breaks: `\n`, `\r\n`
+/// and a lone `\r`.
+fn text_lines(content: &str) -> Vec<&str> {
+    content
+        .split("\r\n")
+        .flat_map(|l| l.split(['\n', '\r']))
+        .collect()
+}
+
+/// `s` as XML character data: markup escaped, and characters XML 1.0 does
+/// not allow (C0 controls other than tab, newline and carriage return, and
+/// U+FFFE / U+FFFF) dropped.
 fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(ch),
+            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 /// `scene`'s base buckets as an SVG document sized to its drawn extent, or
@@ -404,5 +467,82 @@ mod tests {
         );
         assert!(svg.contains("A1 1 0 0 1 -1 0"), "{svg}");
         assert!(svg.contains("stroke=\"#ff0000\""), "{svg}");
+    }
+
+    fn text_scene(t: TextItem) -> Scene {
+        let mut scene = Scene::default();
+        scene.texts.push(t);
+        scene
+    }
+
+    fn label(content: &str, h_align: TextHAlign, v_align: TextVAlign) -> TextItem {
+        TextItem {
+            content: content.into(),
+            size_mm: 1.0,
+            color: [0.0, 0.0, 0.0, 1.0],
+            h_align,
+            v_align,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn aligned_text_grows_the_extent_by_its_aligned_box() {
+        let opts = SceneSvgOptions::new([1.0; 4]);
+        let em = 1.0 / signex_types::font::mm_per_em(None);
+        let width = em * 0.6 * 10.0;
+        let left = label("ABCDEFGHIJ", TextHAlign::Left, TextVAlign::Top);
+        let [x0, y0, x1, y1] = scene_extent_mm(&text_scene(left), &opts).unwrap();
+        assert!(x0.abs() < 1e-4 && (x1 - width).abs() < 1e-4, "{x0}..{x1}");
+        let height = em * signex_types::font::TEXT_LINE_HEIGHT_EM;
+        assert!(y0.abs() < 1e-4 && (y1 - height).abs() < 1e-4, "{y0}..{y1}");
+
+        let right = label("ABCDEFGHIJ", TextHAlign::Right, TextVAlign::Bottom);
+        let [x0, y0, x1, y1] = scene_extent_mm(&text_scene(right), &opts).unwrap();
+        assert!((x0 + width).abs() < 1e-4 && x1.abs() < 1e-4, "{x0}..{x1}");
+        assert!((y0 + height).abs() < 1e-4 && y1.abs() < 1e-4, "{y0}..{y1}");
+
+        // Three lines are three line boxes tall.
+        let block = label("a\nb\nc", TextHAlign::Left, TextVAlign::Top);
+        let [_, _, _, y1] = scene_extent_mm(&text_scene(block), &opts).unwrap();
+        assert!((y1 - 3.0 * height).abs() < 1e-4, "{y1}");
+
+        // Turned a quarter, a left-aligned label runs down from its anchor.
+        let mut turned = label("ABCDEFGHIJ", TextHAlign::Left, TextVAlign::Top);
+        turned.rotation = std::f32::consts::FRAC_PI_2;
+        let [_, y0, _, y1] = scene_extent_mm(&text_scene(turned), &opts).unwrap();
+        assert!(y0.abs() < 1e-4 && (y1 - width).abs() < 1e-4, "{y0}..{y1}");
+    }
+
+    #[test]
+    fn multi_line_text_writes_one_tspan_per_line() {
+        let opts = SceneSvgOptions::new([1.0; 4]);
+        let note = label("one\ntwo\r\nthree", TextHAlign::Left, TextVAlign::Top);
+        let svg = scene_to_svg(&text_scene(note), &opts).unwrap();
+        assert_eq!(svg.matches("<tspan ").count(), 3, "{svg}");
+        let em = 1.0 / signex_types::font::mm_per_em(None);
+        let line_h = em * signex_types::font::TEXT_LINE_HEIGHT_EM;
+        for (i, word) in ["one", "two", "three"].iter().enumerate() {
+            let y = num(em * 0.9 + line_h * i as f32);
+            let tspan = format!("<tspan x=\"0\" y=\"{y}\">{word}</tspan>");
+            assert!(svg.contains(&tspan), "{tspan} in {svg}");
+        }
+        // A bottom-aligned block ends on the anchor's line.
+        let bottom = label("one\ntwo", TextHAlign::Left, TextVAlign::Bottom);
+        let svg = scene_to_svg(&text_scene(bottom), &opts).unwrap();
+        let last = format!("<tspan x=\"0\" y=\"{}\">two</tspan>", num(-em * 0.2));
+        assert!(svg.contains(&last), "{last} in {svg}");
+    }
+
+    #[test]
+    fn control_characters_are_dropped_from_svg_text() {
+        assert_eq!(escape("a\u{1}b\u{1f}c\u{ffff}<&>\t"), "abc&lt;&amp;&gt;\t");
+        let opts = SceneSvgOptions::new([1.0; 4]);
+        let svg = scene_to_svg(
+            &text_scene(label("R\u{7}1", TextHAlign::Left, TextVAlign::Top)),
+            &opts,
+        )
+        .unwrap();
+        assert!(svg.contains(">R1</text>"), "{svg}");
     }
 }
