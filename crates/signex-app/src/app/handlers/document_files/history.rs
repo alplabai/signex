@@ -109,10 +109,17 @@ impl Signex {
         // further out never gets a repository started in it. A file no
         // git-enabled project holds falls back to the project that contains it
         // (a repository that exists with auto-commit off).
-        let Some(project_root) = self
+        let Some((project_root, rel_path)) = self
             .git_project_for(&full_path)
-            .map(|project| std::path::PathBuf::from(&project.data.dir))
-            .or_else(|| self.owning_project_root(&full_path))
+            .or_else(|| self.document_state.project_owning(&full_path))
+            .and_then(|project| {
+                // The path inside the folder is matched under the project's
+                // own case folding, like the commit queue does.
+                Some((
+                    std::path::PathBuf::from(&project.data.dir),
+                    Self::path_in_project(project, &full_path)?,
+                ))
+            })
         else {
             self.report_restore_failure(format!(
                 "{} does not belong to an open project, so it has no history to restore.",
@@ -132,12 +139,6 @@ impl Signex {
             ));
             return Task::none();
         }
-        let Ok(rel_path) = full_path
-            .strip_prefix(&project_root)
-            .map(|p| p.to_path_buf())
-        else {
-            return Task::none();
-        };
         // A commit that holds the bytes it records (a document save, a
         // restore) is unaffected by this restore, but one that reads the file
         // when its worker starts (a primitive-editor save, say) would record
@@ -249,13 +250,6 @@ impl Signex {
         let outcome = crate::app::restore_job::read_back(kind, &tab.path);
         let task = self.apply_reloaded(idx, outcome, None);
         crate::app::path_ops::settle_task(self, task);
-    }
-
-    /// The root directory of the deepest open project that owns `path`.
-    fn owning_project_root(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
-        self.document_state
-            .project_owning(path)
-            .map(|p| std::path::PathBuf::from(&p.data.dir))
     }
 
     /// Apply a finished restore - unless it went stale while it ran (the

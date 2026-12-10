@@ -52,6 +52,8 @@ mod restore_lease_tests;
 mod restore_library_tests;
 #[cfg(test)]
 mod restore_pending_commit_tests;
+#[cfg(test)]
+mod restore_project_tests;
 mod save;
 mod save_as_target;
 #[cfg(test)]
