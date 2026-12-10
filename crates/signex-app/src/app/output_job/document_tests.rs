@@ -427,3 +427,84 @@ fn a_queued_card_is_compared_with_the_file_before_it_shows() {
     assert_eq!(disk_cards(&app, &job), 0);
     assert!(app.document_state.is_document_dirty(&job));
 }
+
+/// How the File Changed on Disk card that is up says the file differs.
+fn card_drift(app: &Signex) -> Option<DiskDrift> {
+    match (app.document_view.error_notice.as_ref())?.action.as_ref()? {
+        NoticeAction::DiskChanged { drift, .. } => Some(*drift),
+        _ => None,
+    }
+}
+
+/// A queued card whose file cannot be compared again shows as it was
+/// queued, so the refusal is not lost (#3781).
+#[test]
+fn a_queued_card_whose_file_cannot_be_read_shows_as_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, _) = refused_behind_a_card(dir.path());
+    // The dismissal starts the re-check read; its task is not run here.
+    let _rechecking = app.update(Message::Overlay(OverlayMsg::DismissErrorNotice));
+    assert!(
+        app.document_view.error_notice.is_none(),
+        "the card waits for its re-check"
+    );
+
+    let task = app.update(
+        JobDocMsg::DiskCardRechecked {
+            path: job.clone(),
+            result: Err("Access is denied. (os error 5)".into()),
+        }
+        .into(),
+    );
+    settle(&mut app, task);
+    assert!(card_for(&app, &job), "the card shows");
+    assert_eq!(
+        card_drift(&app),
+        Some(DiskDrift::Changed),
+        "as it was queued"
+    );
+    assert!(app.document_view.disk_card_recheck.is_none());
+    assert_eq!(disk_cards(&app, &job), 1);
+}
+
+/// A second refusal of a job whose card is up replaces that card: one card
+/// for the job, saying the file is gone now (#3781).
+#[test]
+fn a_newer_refusal_replaces_the_card_that_is_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    assert_eq!(card_drift(&app), Some(DiskDrift::Changed));
+
+    std::fs::remove_file(&job).unwrap();
+    save(&mut app);
+    assert!(card_for(&app, &job), "the card is still up");
+    assert_eq!(card_drift(&app), Some(DiskDrift::Missing), "the newer one");
+    assert_eq!(disk_cards(&app, &job), 1, "one card for the job");
+    assert!(app.document_view.queued_notices.is_empty());
+}
+
+/// A queued card's re-check waits while the job is being saved: the save
+/// that lands drops the card, so it never shows over what was written
+/// (#3781).
+#[test]
+fn a_queued_cards_recheck_waits_while_the_job_saves() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, opened) = refused_behind_a_card(dir.path());
+    std::fs::write(&job, &opened).unwrap();
+    // The save is in flight; its task runs after the dismissal.
+    let saving = app.write_output_job_draft(&job, None);
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    let due = app.document_view.disk_card_recheck.as_ref();
+    assert!(
+        due.is_some_and(|due| !due.reading),
+        "the re-check has not started: {due:?}"
+    );
+    assert!(app.document_view.error_notice.is_none());
+
+    settle(&mut app, saving);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled, "saved");
+    assert!(app.document_view.disk_card_recheck.is_none());
+    assert!(app.document_view.error_notice.is_none(), "no card shows");
+    assert_eq!(disk_cards(&app, &job), 0);
+}
