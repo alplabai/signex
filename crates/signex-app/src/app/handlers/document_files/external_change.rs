@@ -377,6 +377,10 @@ impl Signex {
         if let Some(task) = self.overwrite_notebook_at(&path) {
             return task;
         }
+        // So does an Export Job draft (#3749).
+        if let Some(task) = self.overwrite_output_job_at(&path) {
+            return task;
+        }
         let name = file_label(&path);
         crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
         // A symbol or footprint keeps merging the primitives it did not
@@ -431,6 +435,10 @@ impl Signex {
         };
         // A Design Notebook reads through its own reload (#3082).
         if let Some(task) = self.reload_notebook_at(&path) {
+            return task;
+        }
+        // So does an Export Job draft (#3749).
+        if let Some(task) = self.reload_output_job_at(&path) {
             return task;
         }
         if self.document_state.document_saves.is_saving(&path) {

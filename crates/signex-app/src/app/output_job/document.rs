@@ -5,7 +5,8 @@
 //! made meanwhile is written after it. A closed tab with unsaved edits keeps
 //! its draft until it is saved or discarded. A save compares the file with
 //! what it held when the job was read or last written by the app, and
-//! writes nothing over a change made outside it (#3749).
+//! writes nothing over a change made outside it: the File Changed on Disk
+//! card then offers Overwrite or Reload (`disk.rs`, #3749).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -32,6 +33,9 @@ pub(crate) struct SaveSlot {
     /// Calls that asked while it ran: the write after it carries their
     /// changes, so they are answered when that one lands.
     pub(crate) queued: Vec<WaitingCommand>,
+    /// The write after it overwrites an outside change: the person chose
+    /// Overwrite on the File Changed on Disk card.
+    pub(crate) overwrite: bool,
 }
 
 pub(crate) type SaveSlots = HashMap<PathBuf, SaveSlot>;
@@ -68,6 +72,13 @@ pub enum JobDocMsg {
     /// A job file was read for its tab, with the fingerprint of its text.
     Loaded {
         path: PathBuf,
+        result: Result<(OutputJob, ContentHash), String>,
+    },
+    /// The File Changed on Disk card's Reload read the job file: `draft` is
+    /// the draft when the read began, so edits made meanwhile are kept.
+    Reloaded {
+        path: PathBuf,
+        draft: Box<OutputJob>,
         result: Result<(OutputJob, ContentHash), String>,
     },
     /// A draft write finished: what was written and its fingerprint, and
@@ -182,9 +193,17 @@ impl Signex {
             return Task::none();
         }
         ui.loading = true;
+        self.read_job_for_tab(job)
+    }
+
+    /// Read `job` for its tab off the UI thread. The read holds the file
+    /// lock, so it lands wholly before or after a run record's write.
+    fn read_job_for_tab(&self, job: PathBuf) -> Task<Message> {
         let reading = job.clone();
+        let lock = self.output_jobs().file_lock.clone();
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
+                let _held = lock.hold();
                 read_output_job_hashed(&reading).map_err(|e| e.to_string())
             }),
             move |result| {
@@ -267,10 +286,12 @@ impl Signex {
     /// Route a job document message.
     pub(crate) fn dispatch_job_doc_message(&mut self, msg: JobDocMsg) -> Task<Message> {
         match msg {
-            JobDocMsg::Loaded { path, result } => {
-                self.output_job_loaded(path, result);
-                Task::none()
-            }
+            JobDocMsg::Loaded { path, result } => self.output_job_loaded(path, result),
+            JobDocMsg::Reloaded {
+                path,
+                draft,
+                result,
+            } => self.output_job_reloaded(path, *draft, result),
             JobDocMsg::Written {
                 path,
                 saved,
@@ -296,8 +317,16 @@ impl Signex {
         &mut self,
         path: PathBuf,
         result: Result<(OutputJob, ContentHash), String>,
-    ) {
+    ) -> Task<Message> {
+        // A run record written while the read ran may postdate what was
+        // read: the file is read again, so its fingerprint is the baseline.
+        let held = self.document_state.output_jobs.contains_key(&path);
+        let recording = self.output_jobs().recording.contains_key(&path);
         let ui = self.output_jobs_mut().tabs.entry(path.clone()).or_default();
+        let raced = std::mem::take(&mut ui.record_landed) || recording;
+        if raced && result.is_ok() && !held {
+            return self.read_job_for_tab(path);
+        }
         ui.loading = false;
         match result {
             Ok((job, hash)) => {
@@ -319,6 +348,7 @@ impl Signex {
                 ui.read_error = Some(why);
             }
         }
+        Task::none()
     }
 
     /// The project's jobs are listed: open the first, or start a new one.
@@ -364,12 +394,18 @@ impl Signex {
         job: &Path,
         waiting: Option<WaitingCommand>,
     ) -> Task<Message> {
-        self.write_job_draft_for(job, waiting.into_iter().collect())
+        self.write_job_draft_for(job, waiting.into_iter().collect(), false)
     }
 
     /// [`Self::write_output_job_draft`] answering every call in `waiting`
-    /// when this write lands.
-    fn write_job_draft_for(&mut self, job: &Path, waiting: Vec<WaitingCommand>) -> Task<Message> {
+    /// when this write lands. With `overwrite` the file is not compared
+    /// with the baseline: the person chose to replace an outside change.
+    pub(super) fn write_job_draft_for(
+        &mut self,
+        job: &Path,
+        waiting: Vec<WaitingCommand>,
+        overwrite: bool,
+    ) -> Task<Message> {
         let Some(draft) = self.document_state.output_jobs.get(job).cloned() else {
             return self.answer_job_write(job, waiting, &Err("no open Export Job".to_string()));
         };
@@ -395,6 +431,7 @@ impl Signex {
         if slot.in_flight || recording {
             slot.queued.extend(waiting);
             slot.again = true;
+            slot.overwrite |= overwrite;
             return Task::none();
         }
         slot.waiting.extend(waiting);
@@ -402,7 +439,7 @@ impl Signex {
         let hold = self.document_state.autosave.hold_for_save();
         let hash = ContentHash::of(text.as_bytes());
         let saves = &mut self.document_state.document_saves;
-        let expected = saves.baseline(job);
+        let expected = saves.baseline(job).filter(|_| !overwrite);
         let save = saves
             .begin(job.to_path_buf(), text.into_bytes())
             .expecting(expected);
@@ -446,6 +483,10 @@ impl Signex {
         result: Result<SaveOutcome, String>,
     ) -> Task<Message> {
         self.document_state.document_saves.finish(&path);
+        let drift = match &result {
+            Ok(SaveOutcome::DiskChanged(drift)) => Some(*drift),
+            _ => None,
+        };
         let result = self.job_save_result(result);
         let slot = self
             .output_jobs_mut()
@@ -457,7 +498,10 @@ impl Signex {
                 "Export Job {} was not saved: {why}",
                 path.display()
             ));
-            self.refuse_output_job(&path, why);
+            match drift {
+                Some(drift) => self.raise_output_job_disk_conflict(path.clone(), drift),
+                None => self.refuse_output_job(&path, why),
+            }
         } else {
             log::info!("Export Job saved: {}", path.display());
             self.document_state
@@ -479,7 +523,7 @@ impl Signex {
             slot.again && result.is_ok() && self.document_state.output_jobs.contains_key(&path);
         let mut tasks = vec![self.answer_job_write(&path, slot.waiting, &result)];
         if follows {
-            tasks.push(self.write_job_draft_for(&path, slot.queued));
+            tasks.push(self.write_job_draft_for(&path, slot.queued, slot.overwrite));
         } else {
             tasks.push(self.answer_job_write(&path, slot.queued, &result));
         }
@@ -527,13 +571,19 @@ impl Signex {
     /// the file a held draft's saves compare with, it is the app's own
     /// write and becomes their baseline; added to a file changed outside
     /// the app, the baseline stays and the next save refuses. A save that
-    /// waited for the record starts.
+    /// waited for the record starts. A read of the file for its tab that is
+    /// under way is taken again when it lands (`output_job_loaded`).
     pub(crate) fn output_job_recorded(
         &mut self,
         job: PathBuf,
         result: Result<RecordWrite, String>,
     ) -> Task<Message> {
         self.output_jobs_mut().end_recording(&job);
+        if let Some(ui) = self.output_jobs_mut().tabs.get_mut(&job)
+            && ui.loading
+        {
+            ui.record_landed = true;
+        }
         let saves = &mut self.document_state.document_saves;
         match result {
             Ok(write) if saves.baseline(&job) == Some(write.before) => {
@@ -561,7 +611,7 @@ impl Signex {
             .saves
             .remove(&job)
             .unwrap_or_default();
-        self.write_job_draft_for(&job, slot.queued)
+        self.write_job_draft_for(&job, slot.queued, slot.overwrite)
     }
 
     /// Close the Export Job tab at `idx`. With `park_dirty`, a draft with

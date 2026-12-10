@@ -3,18 +3,24 @@
 //! taken for such a change, and a call waiting on a save is answered by the
 //! write that carries its changes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use signex_types::output_job::{JobOutput, OutputKind};
+use signex_types::output_job::{
+    JobOutput, OutputJob, OutputKind, RunRecord, RunResult, RunTrigger,
+};
 
+use super::super::RunMsg;
 use super::super::pipeline_tests::{profile_job, write_job};
 use super::super::tab::JobTabMsg;
 use super::super::tests::project_app;
 use super::JobDocMsg;
-use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::handlers::menu::export::settle;
-use crate::app::output_job::file::{read_output_job, write_output_job};
+use crate::app::output_job::file::{
+    append_run_record, read_output_job, read_output_job_hashed, write_output_job,
+};
+use crate::app::state::NoticeAction;
+use crate::app::{Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::persist::{ContentHash, SaveOutcome};
 
@@ -134,4 +140,157 @@ fn a_save_asked_during_a_write_waits_for_its_own_write() {
     settle(&mut app, follow_up);
     assert!(!app.output_jobs().saves.contains_key(&job), "answered");
     assert!(read_output_job(&job).unwrap().outputs[0].enabled);
+}
+
+/// The job as another program rewrote it.
+fn outside_job() -> OutputJob {
+    let mut outside = profile_job();
+    outside
+        .outputs
+        .push(JobOutput::new("Outside", OutputKind::Bom));
+    outside
+}
+
+/// A job opened and edited, its file then rewritten outside the app, and
+/// Ctrl+S refused for it.
+fn refused_save(dir: &Path) -> (Signex, PathBuf) {
+    let mut app = project_app(dir);
+    let job = write_job(dir, &profile_job());
+    open(&mut app, &job);
+    toggle_pdf(&mut app, &job);
+    write_output_job(&job, &outside_job()).unwrap();
+    let task = app.save_active_document().expect("the save is asked for");
+    settle(&mut app, task);
+    (app, job)
+}
+
+/// The File Changed on Disk card is up for `job`.
+fn card_for(app: &Signex, job: &Path) -> bool {
+    matches!(
+        app.document_view.error_notice.as_ref().and_then(|n| n.action.as_ref()),
+        Some(NoticeAction::DiskChanged { path, .. }) if path == job
+    )
+}
+
+fn choose(app: &mut Signex, choice: OverlayMsg) {
+    let task = app.update(Message::Overlay(choice));
+    settle(app, task);
+}
+
+/// A save refused for an outside change offers the usual choices
+/// (Overwrite, Reload, or keep editing), and closing the tab then keeps
+/// the unsaved draft.
+#[test]
+fn a_refused_save_offers_the_file_changed_choices_and_close_keeps_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    assert!(card_for(&app, &job), "the File Changed on Disk card is up");
+
+    let idx = (app.document_state.tabs.iter())
+        .position(|tab| tab.kind.is_output_job() && tab.path == job)
+        .expect("the job's tab");
+    let task = app.close_tab_parking_dirty(idx);
+    settle(&mut app, task);
+    let draft = app.document_state.output_jobs.get(&job);
+    assert!(
+        draft.is_some_and(|draft| !draft.outputs[0].enabled),
+        "the draft is kept"
+    );
+    assert!(app.document_state.is_document_dirty(&job));
+    assert!(card_for(&app, &job), "the card still asks");
+}
+
+/// Overwrite writes the draft over the outside change.
+#[test]
+fn overwrite_writes_the_draft_over_the_outside_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    choose(&mut app, OverlayMsg::DiskConflictOverwriteChosen);
+    let saved = read_output_job(&job).unwrap();
+    assert!(!saved.outputs[0].enabled, "the draft is written");
+    assert_eq!(saved.outputs.len(), profile_job().outputs.len());
+    assert!(!app.document_state.is_document_dirty(&job));
+}
+
+/// Reload takes the file as it is now: the draft becomes the outside
+/// version and reads clean, and the next save lands.
+#[test]
+fn reload_takes_the_outside_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job) = refused_save(dir.path());
+    choose(&mut app, OverlayMsg::DiskConflictReloadChosen);
+    assert_eq!(
+        app.document_state.output_jobs.get(&job),
+        Some(&outside_job())
+    );
+    assert!(!app.document_state.is_document_dirty(&job));
+
+    toggle_pdf(&mut app, &job);
+    let task = app.save_active_document().unwrap();
+    settle(&mut app, task);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
+}
+
+fn run_record() -> RunRecord {
+    RunRecord {
+        started: "2026-12-10 10:00:00".into(),
+        profile: None,
+        variant: "Base".into(),
+        trigger: RunTrigger::Manual,
+        result: RunResult::Complete,
+        outputs: 1,
+        files: 1,
+        warnings: 0,
+        errors: 0,
+        seconds: 1,
+        folder: "out".into(),
+        zip: None,
+        stopped_at: None,
+        reason: None,
+        viewable: Vec::new(),
+        warning_lines: Vec::new(),
+        unknown: Default::default(),
+    }
+}
+
+/// The tab's read took the file before a run record was added to it, and
+/// the record's write landed first: the read is not taken as the file's
+/// state, so the record is kept and the next save is no outside change.
+#[test]
+fn a_read_from_before_a_run_record_is_taken_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    let before = read_output_job_hashed(&job).unwrap();
+    // The tab's read is in flight; what it read is `before`.
+    let _reading = app.open_output_job_tab(job.clone());
+
+    app.output_jobs_mut().begin_recording(&job);
+    let lock = app.output_jobs().file_lock.clone();
+    let write = append_run_record(&lock, &job, run_record()).unwrap();
+    let recorded = app.update(
+        RunMsg::Recorded {
+            job: job.clone(),
+            result: Ok((write.before, write.after)),
+        }
+        .into(),
+    );
+    settle(&mut app, recorded);
+    let loaded = app.update(
+        JobDocMsg::Loaded {
+            path: job.clone(),
+            result: Ok(before),
+        }
+        .into(),
+    );
+    settle(&mut app, loaded);
+    let draft = &app.document_state.output_jobs[&job];
+    assert_eq!(draft.history.len(), 1, "the draft holds the record");
+
+    toggle_pdf(&mut app, &job);
+    let task = app.save_active_document().unwrap();
+    settle(&mut app, task);
+    let saved = read_output_job(&job).unwrap();
+    assert!(!saved.outputs[0].enabled, "the save lands");
+    assert_eq!(saved.history.len(), 1, "with the record");
 }
