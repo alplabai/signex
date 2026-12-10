@@ -305,6 +305,32 @@ fn a_listing_reads_each_scope_skips_strays_and_sorts() {
     assert_eq!(listing.of_kind(ReuseKind::Snippet).count(), 3);
 }
 
+/// #3756: the listing names only files the by-name lookup finds, so an
+/// extension in another case is not listed.
+#[test]
+fn a_listed_entry_is_found_again_by_name() {
+    let root = tempfile::tempdir().unwrap();
+    let snippets = ReuseKind::Snippet.folder(root.path());
+    std::fs::create_dir_all(&snippets).unwrap();
+    std::fs::write(snippets.join("amp.snxsch"), "").unwrap();
+    std::fs::write(snippets.join("ldo.SNXSCH"), "").unwrap();
+    let frames = ReuseKind::FrameTemplate.folder(root.path());
+    std::fs::create_dir_all(&frames).unwrap();
+    std::fs::write(frames.join("acme.SnxSht"), "").unwrap();
+
+    let roots = [(ReuseScope::Project, root.path().to_path_buf())];
+    let listing = list(&roots, &[ReuseKind::Snippet, ReuseKind::FrameTemplate]);
+    for entry in &listing.entries {
+        assert_eq!(
+            entry.kind.entry_path(root.path(), &entry.name),
+            entry.file,
+            "{entry:?}"
+        );
+    }
+    let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["amp"]);
+}
+
 #[test]
 fn a_missing_folder_lists_nothing() {
     let root = tempfile::tempdir().unwrap();

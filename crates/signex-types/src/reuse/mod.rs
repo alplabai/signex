@@ -218,11 +218,13 @@ fn entry_name(kind: ReuseKind, path: &Path) -> Option<String> {
         | ReuseKind::SheetTemplate
         | ReuseKind::DeviceSheet
         | ReuseKind::FrameTemplate => {
+            // The exact extension: `entry_path` finds an entry by name with
+            // it, so a listed file in another case could not be opened.
             let wanted = kind.file_extension()?;
             let is_sheet = path
                 .extension()
                 .and_then(|e| e.to_str())
-                .is_some_and(|e| e.eq_ignore_ascii_case(wanted));
+                .is_some_and(|e| e == wanted);
             if !is_sheet || !path.is_file() {
                 return None;
             }
