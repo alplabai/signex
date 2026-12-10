@@ -117,6 +117,11 @@ pub fn stitch_issue_message(issue: &StitchIssue) -> String {
         } => format!(
             "Netlist: sheet '{sheet_name}' on '{parent_path}' references a child '{filename}' that could not be found"
         ),
+        I::MissingRoot { key } => {
+            format!(
+                "Netlist: page '{key}' is declared but was not loaded; it is not in the netlist"
+            )
+        }
         I::SheetCycle {
             parent_path,
             filename,
@@ -156,7 +161,8 @@ pub fn stitch_issue_message(issue: &StitchIssue) -> String {
 /// A `MissingChild` subtree does not just leave its own nets out: nets that
 /// should merge through that sheet's ports stay split, so the surviving nets
 /// can carry the *wrong* names. `SheetCycle` truncates the walk with the same
-/// effect, and a declared page with no file behind it is a whole page of
+/// effect, and a declared page with no file behind it (or a `MissingRoot`
+/// one, absent from the sheets handed to the stitcher) is a whole page of
 /// components and nets that never made it in. `SheetKeyCollision` is a hole
 /// too, though a different one: the dropped sheet never entered the graph at
 /// all, so its components and nets are simply absent — nothing is stitched
@@ -176,6 +182,7 @@ pub fn netlist_is_incomplete(
             matches!(
                 issue,
                 StitchIssue::MissingChild { .. }
+                    | StitchIssue::MissingRoot { .. }
                     | StitchIssue::SheetCycle { .. }
                     | StitchIssue::SheetKeyCollision { .. }
             )
