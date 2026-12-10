@@ -82,7 +82,7 @@ pub fn load_reported(i18n: &signex_i18n::I18n) -> Vec<GlobalLibraryEntry> {
     let Some(path) = prefs_path() else {
         return Vec::new();
     };
-    load_at(&path).unwrap_or_else(|error| {
+    load().unwrap_or_else(|error| {
         let shown = path.display().to_string();
         crate::diagnostics::log_worded_warning(i18n.message_plain(
             signex_i18n::ids::NOTICE_GLOBAL_LIBRARIES_NOT_READ,
