@@ -170,7 +170,7 @@ impl Signex {
         let probed = dirs.clone();
         Task::perform(
             async move {
-                let joined = tokio::task::spawn_blocking(move || probe_dirs(probed)).await;
+                let joined = crate::io_ports::worker::run_job(move || probe_dirs(probed)).await;
                 probes_landed(dirs, joined)
             },
             move |(probes, undecided)| {
@@ -751,7 +751,7 @@ pub(super) type DirProbes = (
 /// undecided, so the undecided warning fires, rather than an empty answer.
 pub(super) fn probes_landed(
     dirs: Vec<std::path::PathBuf>,
-    joined: Result<DirProbes, tokio::task::JoinError>,
+    joined: Result<DirProbes, String>,
 ) -> DirProbes {
     joined.unwrap_or_else(|error| {
         crate::app::worker_join::log_worker_failure("Save All case probe", &error);

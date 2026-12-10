@@ -232,13 +232,7 @@ fn a_failed_file_without_a_name_is_listed_by_its_path() {
 fn a_panicked_probe_worker_leaves_every_directory_undecided() {
     use crate::app::state::project_case::CaseProbeOutcome;
 
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .expect("runtime");
-    let joined = rt.block_on(async {
-        tokio::task::spawn_blocking(|| -> super::save_all::DirProbes { panic!("probe-boom-3734") })
-            .await
-    });
+    let joined: Result<super::save_all::DirProbes, String> = Err("probe-boom-3734".into());
     let dirs = vec![PathBuf::from("/w/a-3734"), PathBuf::from("/w/b-3734")];
     let (decided, undecided) = super::save_all::probes_landed(dirs.clone(), joined);
     assert!(decided.is_empty());

@@ -118,7 +118,7 @@ impl Signex {
         }
         Task::perform(
             async move {
-                let joined = tokio::task::spawn_blocking(move || {
+                let joined = crate::io_ports::worker::run_job(move || {
                     PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
                 })
                 .await;

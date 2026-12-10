@@ -60,7 +60,7 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
     }
     Task::perform(
         async move {
-            let joined = tokio::task::spawn_blocking(move || {
+            let joined = crate::io_ports::worker::run_job(move || {
                 paths
                     .into_iter()
                     .map(|path| HeaderRead {
