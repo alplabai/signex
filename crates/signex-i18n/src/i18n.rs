@@ -231,9 +231,7 @@ impl I18n {
     /// character count or drawn by a native widget. The bundle still isolates,
     /// so the marks stay for text that mixes scripts.
     pub fn message_plain(&self, id: MessageId, args: &[(&str, Arg)]) -> String {
-        self.message(id, args)
-            .into_string()
-            .replace(['\u{2068}', '\u{2069}'], "")
+        without_isolation(self.message(id, args).into_string())
     }
 
     /// [`Self::message_plain`] as [`Localized`]: for a short name made of a
@@ -291,6 +289,16 @@ impl I18n {
     }
 }
 
+/// `text` without bidi isolation marks; returned as it is when it has none.
+fn without_isolation(text: String) -> String {
+    const MARKS: [char; 2] = ['\u{2068}', '\u{2069}'];
+    if text.contains(MARKS) {
+        text.replace(MARKS, "")
+    } else {
+        text
+    }
+}
+
 fn language_name_id(tag: &str) -> String {
     format!("language-name-{}", tag.to_lowercase())
 }
@@ -311,4 +319,18 @@ fn language_options(current: &Bundle, fallback: &Bundle) -> Vec<LanguageOption> 
     })
     .chain(named)
     .collect()
+}
+
+#[cfg(test)]
+mod isolation_tests {
+    use super::*;
+
+    #[test]
+    fn text_without_isolation_marks_is_returned_uncopied() {
+        let text = String::from("Board Reports");
+        let at = text.as_ptr();
+        assert_eq!(without_isolation(text).as_ptr(), at);
+        let marked = "Net \u{2068}GND\u{2069} has \u{2068}3\u{2069} pins".to_owned();
+        assert_eq!(without_isolation(marked), "Net GND has 3 pins");
+    }
 }
