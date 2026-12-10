@@ -274,6 +274,33 @@ fn save_current_as_template_refuses_a_name_taken_in_another_case() {
     assert!(crate::diagnostics::said_whole(&refused, "exists"));
 }
 
+/// #3756: a read of the folders started before Save current as template…
+/// and landing first does not start the save; it runs once its own read
+/// landed.
+#[test]
+fn save_current_as_template_waits_for_its_own_read() {
+    let _ = crate::diagnostics::init_logging();
+    let name = "power-zq3756-order";
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (mut app, real) = picker_on(tmp.path(), name);
+    let before = std::fs::read_to_string(&real).expect("template");
+    let refused = PathBuf::from(format!("a sheet template named `{name}`"));
+    let owner = PickerOwner::DocumentSetup;
+    // An older read in flight: the one a finished save starts.
+    let older = app.template_picker_message(owner, TemplatePickerMsg::Saved(Ok("zq3756".into())));
+    let own = app.template_picker_message(owner, TemplatePickerMsg::SaveCurrentRequested);
+
+    settle(&mut app, older);
+    assert!(
+        !crate::diagnostics::said_whole(&refused, "exists"),
+        "no save on the older read"
+    );
+    settle(&mut app, own);
+    assert!(crate::diagnostics::said_whole(&refused, "exists"));
+    assert_eq!(template_files(tmp.path()), [format!("{name}.SNXSCH")]);
+    assert_eq!(std::fs::read_to_string(&real).expect("kept"), before);
+}
+
 /// #3456 review: two sheets made from one template in one project share no
 /// part, pin or wire id with each other or with the template, and number on.
 #[test]
