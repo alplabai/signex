@@ -148,6 +148,7 @@ const FOOTPRINT_TARGETS: &[BakedKind] = &[
     BakedKind::Keepouts,
     BakedKind::Cutouts,
     BakedKind::VScores,
+    BakedKind::BodyOutline,
 ];
 
 const BOARD_TARGETS: &[BakedKind] = &[

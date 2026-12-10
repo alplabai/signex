@@ -374,7 +374,8 @@ control stays in reach:
   it in one undo step, so Undo brings the edits back. Without edits it
   leaves at once. It never writes to disk.
 - **Bake preview** shows a count per footprint target (pads, silk,
-  courtyard, mask, paste, pours, keepouts, cutouts, V-scores); "Back to
+  courtyard, mask, paste, pours, keepouts, cutouts, V-scores, 3D body
+  outline); "Back to
   sketch" closes it. While it is open the canvas draws the result (Graphite mockup row 190):
   a veil in the ground colour, then the baked pads, silk and courtyard as
   Pads mode draws them and the mask openings, paste apertures, pours,
