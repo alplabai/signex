@@ -104,6 +104,15 @@ pub const MAX_CHECKED_ENTRIES: usize = 200_000;
 /// folders have `REFER` among themselves, which no link call reaches), so
 /// this check before the run is what holds.
 pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
+    hard_linked_file_noting(project, |_| {})
+}
+
+/// [`hard_linked_file`], telling `listed` each path just after it is listed
+/// and before it is looked at (a test removes a file there).
+fn hard_linked_file_noting(
+    project: &Path,
+    mut listed: impl FnMut(&Path),
+) -> Result<(), WorkerProblem> {
     let unreadable = |path: &Path| WorkerProblem::HelperFiles {
         path: path.display().to_string(),
         issue: HelperIssue::Unreadable,
@@ -130,6 +139,7 @@ pub fn hard_linked_file(project: &Path) -> Result<(), WorkerProblem> {
                     });
                 }
                 let path = entry.path();
+                listed(&path);
                 let meta = std::fs::symlink_metadata(&path).map_err(|_| unreadable(&path))?;
                 if meta.is_dir() {
                     folders.push(path);
@@ -292,43 +302,42 @@ mod tests {
         );
     }
 
-    fn unreadable_problem() -> WorkerProblem {
-        WorkerProblem::HelperFiles {
-            path: "x".into(),
-            issue: HelperIssue::Unreadable,
-        }
-    }
-
-    /// A file removed between listing and checking is no reason to refuse
-    /// the run: the look is made once more. Any other outcome stands, and
-    /// a file that stays unreadable fails both looks.
+    /// A file removed between being listed and looked at is no reason to
+    /// refuse the run: the real check is made once more, and the file is
+    /// not listed the second time.
     #[test]
-    fn an_unreadable_look_is_made_once_more_and_nothing_else_is() {
-        let mut looks = 0;
-        let healed = retried_when_unreadable(|| {
-            looks += 1;
-            if looks == 1 {
-                Err(unreadable_problem())
-            } else {
-                Ok(())
+    fn a_file_that_vanishes_after_it_is_listed_does_not_refuse_the_run() {
+        let project = tempfile::tempdir().unwrap();
+        let folder = make_real_folder(project.path(), "notebook/cell-output").unwrap();
+        let vanishing = folder.join("vanishing.csv");
+        std::fs::write(&vanishing, "x\n").unwrap();
+        std::fs::write(folder.join("stays.csv"), "x\n").unwrap();
+        let mut removed = 0;
+        let checked = hard_linked_file_noting(project.path(), |path| {
+            if path == vanishing {
+                removed += 1;
+                let _gone = std::fs::remove_file(path);
             }
         });
-        assert_eq!((healed, looks), (Ok(()), 2));
+        assert_eq!(checked, Ok(()));
+        assert_eq!(removed, 1, "the first look listed it, the second did not");
+    }
 
-        let mut looks = 0;
-        let stuck = retried_when_unreadable(|| {
-            looks += 1;
-            Err(unreadable_problem())
-        });
-        assert_eq!((stuck, looks), (Err(unreadable_problem()), 2));
-
-        let mut looks = 0;
-        let linked = retried_when_unreadable(|| {
-            looks += 1;
-            Err(WorkerProblem::HardLinkedFile { path: "y".into() })
-        });
-        assert_eq!(looks, 1, "a hard link is not retried");
-        assert!(matches!(linked, Err(WorkerProblem::HardLinkedFile { .. })));
+    /// A hard link is not retried: the first look names it and ends.
+    #[cfg(unix)]
+    #[test]
+    fn a_hard_link_is_named_by_the_first_look_and_not_retried() {
+        let project = tempfile::tempdir().unwrap();
+        let folder = make_real_folder(project.path(), "notebook/cell-output").unwrap();
+        std::fs::write(folder.join("a.csv"), "x\n").unwrap();
+        std::fs::hard_link(folder.join("a.csv"), folder.join("b.csv")).unwrap();
+        let mut listed = 0;
+        let checked = hard_linked_file_noting(project.path(), |_| listed += 1);
+        assert!(
+            matches!(checked, Err(WorkerProblem::HardLinkedFile { .. })),
+            "{checked:?}"
+        );
+        assert_eq!(listed, 1, "one look, which ended at the first name");
     }
 
     #[cfg(unix)]
