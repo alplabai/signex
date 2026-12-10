@@ -173,6 +173,7 @@ pub(crate) mod sheet_hierarchy;
 mod state;
 pub mod window_geometry;
 pub(crate) use state::library_entry;
+pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
 pub(crate) use state::untrusted_file;
