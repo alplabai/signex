@@ -38,9 +38,9 @@ async fn on_worker<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
     failed: impl FnOnce(String) -> T,
 ) -> T {
-    match tokio::task::spawn_blocking(job).await {
+    match crate::io_ports::worker::run_job(job).await {
         Ok(value) => value,
-        Err(e) => failed(format!("spawn_blocking: {e}")),
+        Err(e) => failed(e),
     }
 }
 

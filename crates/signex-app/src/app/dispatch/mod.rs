@@ -407,14 +407,7 @@ impl Signex {
                         // canvas so we don't leak caches for a window
                         // that's gone.
                         WindowKind::UndockedTab { path, .. } => {
-                            self.end_wire_of_window(id);
-                            self.end_pause_of_window(id);
-                            self.interaction_state.canvases.remove(&id);
-                            self.interaction_state.pcb_canvases.remove(&id);
-                            self.interaction_state.pcb_selections.remove(&id);
-                            self.forget_pcb_carry_of_window(id);
-                            self.show_redocked_tab(&path);
-                            self.settle_document_tiling();
+                            self.drop_undocked_window(id, Some(&path));
                         }
                         // Closing a detached panel reattaches it to the
                         // dock so the user doesn't lose access to the
@@ -553,17 +546,14 @@ impl Signex {
                 self.close_overlays_owned_by(id);
                 self.ui_state.forget_undocked_window_size(id);
                 let reattached = self.ui_state.windows.remove(&id);
-                self.end_wire_of_window(id);
-                self.end_pause_of_window(id);
-                self.interaction_state.canvases.remove(&id);
-                self.interaction_state.pcb_canvases.remove(&id);
-                self.interaction_state.pcb_selections.remove(&id);
-                self.forget_pcb_carry_of_window(id);
-                if let Some(super::state::WindowKind::UndockedTab { path, .. }) = reattached {
-                    self.show_redocked_tab(&path);
-                }
+                let tab = match &reattached {
+                    Some(super::state::WindowKind::UndockedTab { path, .. }) => {
+                        Some(path.as_path())
+                    }
+                    _ => None,
+                };
                 // The tab is back in the main window, as a pane when tiled.
-                self.settle_document_tiling();
+                self.drop_undocked_window(id, tab);
                 iced::window::close(id)
             }
             WindowMsg::DetachFloatingPanel(idx) => self.handle_detach_floating_panel(idx),
