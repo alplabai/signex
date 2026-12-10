@@ -443,10 +443,12 @@ impl Signex {
         if !self.agent.lists_projects || self.agent.project_locks.contains_key(project) {
             return Ok(());
         }
-        let (Ok(dir), Ok(canonical)) = (
-            self.agent.runtime_dir().cloned(),
-            std::fs::canonicalize(project),
-        ) else {
+        let Ok(dir) = self.agent.runtime_dir().cloned() else {
+            return Ok(());
+        };
+        let Ok(canonical) = std::fs::canonicalize(project) else {
+            // Not tried again before the retry tick.
+            self.agent.lock_failed.insert(project.to_path_buf());
             return Ok(());
         };
         // The lock here first, then a look at the user's other runtime folders
