@@ -98,3 +98,20 @@ fn bringing_every_item_already_at_the_front_to_front_changes_nothing() {
     assert!(engine.is_at_save_point());
     assert_eq!(order(&engine), [1, 2, 3]);
 }
+
+#[test]
+fn would_move_says_whether_the_reorder_changes_any_order() {
+    let engine = engine();
+    let wires = |ns: &[u128]| -> Vec<SelectedItem> {
+        ns.iter()
+            .map(|n| SelectedItem::new(Uuid::from_u128(*n), SelectedKind::Wire))
+            .collect()
+    };
+    let (front, back) = (ReorderDirection::ToFront, ReorderDirection::ToBack);
+    assert!(!engine.reorder_would_move(&wires(&[3]), front));
+    assert!(!engine.reorder_would_move(&wires(&[2, 3]), front));
+    assert!(!engine.reorder_would_move(&wires(&[1]), back));
+    assert!(engine.reorder_would_move(&wires(&[1]), front));
+    assert!(engine.reorder_would_move(&wires(&[3]), back));
+    assert_eq!(order(&engine), [1, 2, 3], "asking does not move anything");
+}

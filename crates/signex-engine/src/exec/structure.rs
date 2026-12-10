@@ -517,6 +517,46 @@ impl Engine {
     }
 }
 
+impl Engine {
+    /// Whether `Command::ReorderObjects` with these arguments would change
+    /// the order of anything, so a caller can say "nothing to do" instead of
+    /// running a command that records no step.
+    pub fn reorder_would_move(
+        &self,
+        items: &[signex_types::schematic::SelectedItem],
+        direction: crate::command::ReorderDirection,
+    ) -> bool {
+        use signex_types::schematic::SelectedKind;
+        let before = z_orders(&self.document);
+        let mut orders = before.clone();
+        for item in items {
+            let collection = match item.kind {
+                SelectedKind::Symbol => 0,
+                SelectedKind::Wire => 1,
+                SelectedKind::Label => 2,
+                SelectedKind::TextNote => 3,
+                _ => continue,
+            };
+            reorder_in(&mut orders[collection], item.uuid, |id| *id, direction);
+        }
+        if orders != before {
+            return true;
+        }
+        let arrange = match direction {
+            crate::command::ReorderDirection::ToFront => DrawingArrange::ToFront,
+            crate::command::ReorderDirection::ToBack => DrawingArrange::ToBack,
+            _ => return false,
+        };
+        let selected: std::collections::HashSet<uuid::Uuid> = items
+            .iter()
+            .filter(|i| i.kind == SelectedKind::Drawing)
+            .map(|i| i.uuid)
+            .collect();
+        let mut drawings = self.document.drawings.clone();
+        super::drawings::arrange_drawings(&mut drawings, &selected, arrange)
+    }
+}
+
 /// The uuid order of each collection a reorder can touch.
 fn z_orders(doc: &SchematicSheet) -> [Vec<uuid::Uuid>; 4] {
     [
