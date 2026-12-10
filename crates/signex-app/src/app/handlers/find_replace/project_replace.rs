@@ -217,7 +217,7 @@ impl Signex {
             return self.refresh_find_matches();
         }
         if job.child_sheets != self.child_sheet_signature() {
-            crate::diagnostics::log_warning(
+            crate::diagnostics::log_worded_warning(
                 "Replace cancelled: a sheet symbol was placed, removed or changed while the \
                  sheets were being read, so the designators' instances may differ. \
                  Nothing was changed; run Replace All again.",
