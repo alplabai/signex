@@ -325,8 +325,13 @@ impl Writer<'_> {
     }
 
     /// Grow the extent by the `size` box `t` is aligned to at its position,
-    /// turned by its rotation about that position.
+    /// turned by its rotation about that position. A box that does not
+    /// resolve to finite corners grows the extent by the anchor alone.
     fn grow_text_box(&mut self, t: &TextItem, size: [f32; 2]) {
+        if !(t.rotation.is_finite() && size[0].is_finite() && size[1].is_finite()) {
+            self.extent.grow(t.position[0], t.position[1], 0.0);
+            return;
+        }
         let left = match t.h_align {
             TextHAlign::Left => 0.0,
             TextHAlign::Center => -0.5 * size[0],
