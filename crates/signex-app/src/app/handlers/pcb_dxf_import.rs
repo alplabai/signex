@@ -256,11 +256,7 @@ pub(super) fn read_text(path: &Path) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-pub(super) fn file_label(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
-}
+pub(super) use crate::app::state::sheet_refs::file_label;
 
 /// The command run without operands: the file dialog, for the outline or
 /// the active layer.

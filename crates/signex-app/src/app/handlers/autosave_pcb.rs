@@ -4,15 +4,13 @@
 //! (`SnxPcb::write_string`), so the shared sidecar writer, cleanup and
 //! recovery prompt in `autosave.rs` / `autosave_recovery.rs` apply
 //! unchanged. A draft is stamped with a hash of its serialised bytes
-//! ([`DocStamp::of_bytes`]): an unchanged board is not rewritten.
+//! (`DocStamp::of_bytes`): an unchanged board is not rewritten.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 
-use super::autosave::write_task;
 use crate::app::{Message, Signex, TabKind};
-use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
 
 impl Signex {
@@ -63,28 +61,8 @@ impl Signex {
         dir: &Path,
         path: &Path,
     ) -> Option<Task<Message>> {
-        let bytes = match self.pcb_autosave_bytes(path)? {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let reason = format!("could not encode {} for autosave: {error}", path.display());
-                self.report_autosave_failure(&reason);
-                return None;
-            }
-        };
-        let stamp = DocStamp::of_bytes(&bytes);
-        if !self.document_state.autosave.needs_write(path, stamp) {
-            return None;
-        }
-        let superseded = self.document_state.autosave.begin(path);
-        let guard = self.document_state.autosave.track_job();
-        Some(write_task(
-            dir.to_path_buf(),
-            path.to_path_buf(),
-            stamp,
-            bytes,
-            superseded,
-            guard,
-        ))
+        let bytes = self.pcb_autosave_bytes(path)?;
+        self.autosave_bytes_task(dir, path, bytes)
     }
 
     /// Restore a PCB copy into the open tab as unsaved edits. Nothing is

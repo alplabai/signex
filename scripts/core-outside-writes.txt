@@ -216,10 +216,12 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 182 on e72fe7d47, most through the `&mut self` methods of
-#   document_saves, autosave and pending_path_ops.
+# evidence: 181 on rv/b01-i3734 (182 on e72fe7d47; autosave_pcb.rs now calls
+#   the shared autosave bytes task, one `autosave.begin(path)` fewer), most
+#   through the `&mut self` methods of document_saves, autosave and
+#   pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 182
+group owed_work 181
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

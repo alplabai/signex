@@ -132,12 +132,10 @@ impl Signex {
         }
         let project_root = std::path::PathBuf::from(&project.data.dir);
         let summarise_agent_edits = with_summary && project.data.agent_journal.summarise_in_commit;
-        let rel_path = match file_path.strip_prefix(&project_root) {
-            Ok(p) => p.to_path_buf(),
-            Err(_) => return,
+        let Some(rel_path) = Self::path_in_project(project, file_path) else {
+            return;
         };
-        let removed_rel_path = removed_path.and_then(|p| p.strip_prefix(&project_root).ok());
-        let removed_rel_path = removed_rel_path.map(std::path::Path::to_path_buf);
+        let removed_rel_path = removed_path.and_then(|p| Self::path_in_project(project, p));
 
         // Saves of one file can complete out of order. A commit of an older
         // write than one already queued would record bytes the file no longer
@@ -214,17 +212,27 @@ impl Signex {
             });
     }
 
-    /// The first git-enabled project whose folder holds `path`: the one a
-    /// commit of `path` is queued under. A History restore's guard resolves
-    /// the file through here too, so both name the same repo and key.
+    /// The deepest open project that owns `path`, when it is git-enabled: the
+    /// one a commit of `path` is queued under. A History restore's guard
+    /// resolves the file through here too, so both name the same repo and key.
     pub(crate) fn git_project_for(
         &self,
         path: &std::path::Path,
     ) -> Option<&crate::app::LoadedProject> {
         self.document_state
-            .projects
-            .iter()
-            .find(|p| p.data.enable_git && path.starts_with(std::path::Path::new(&p.data.dir)))
+            .project_owning(path)
+            .filter(|p| p.data.enable_git)
+    }
+
+    /// `path` relative to `project`'s folder, matched under the project's
+    /// case folding; `None` when the folder does not hold it.
+    pub(crate) fn path_in_project(
+        project: &crate::app::LoadedProject,
+        path: &std::path::Path,
+    ) -> Option<std::path::PathBuf> {
+        let root = std::path::Path::new(&project.data.dir);
+        crate::app::state::scope::path_is_under(path, root, project.case_fold)
+            .then(|| crate::app::state::scope::rebase_under(path, root, std::path::Path::new("")))
     }
 
     /// v0.23 — Drain the pending-commit queue. Returns a

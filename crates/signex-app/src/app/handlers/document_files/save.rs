@@ -16,12 +16,7 @@ const OFFENDER_LINE_PREFIX: &str = "Save blocked, delete column past limit: ";
 
 /// How a file is named in a Messages line: the bare file name, since the
 /// panel keeps ~157 bytes and a full path alone can use them up.
-pub(super) fn file_label(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
+pub(super) use crate::app::state::sheet_refs::file_label;
 
 /// The Save Failed sentence for a write of `path` that failed: "<file> could
 /// not be written." (mockup row 11).
@@ -45,13 +40,22 @@ pub(super) fn spelling_merged_line(picked: &std::path::Path, file: &std::path::P
         .render(&signex_i18n::I18n::en_us())
 }
 
-/// `text` cut to at most `max_bytes`, on a char boundary.
-fn clip_to_bytes(text: &str, max_bytes: usize) -> &str {
-    let mut end = text.len().min(max_bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
+/// Save As appended the extension to a typed name and that file exists: the
+/// person was never asked about overwriting it, so nothing is written.
+pub(super) fn log_appended_extension_refused(resolved: &std::path::Path) {
+    crate::diagnostics::log_warning(format!(
+        "[save-as] {} already exists and was not overwritten; \
+         pick the full file name including the extension to replace it",
+        resolved.display()
+    ));
+}
+
+/// Save As appended the extension to a typed name and saves under `resolved`.
+pub(super) fn log_extension_appended(resolved: &std::path::Path) {
+    crate::diagnostics::log_info(format!(
+        "[save-as] No file extension given; saving as {}",
+        resolved.display()
+    ));
 }
 
 /// A save refused for too many foreign TSV columns gets one Messages
@@ -79,7 +83,7 @@ pub(crate) fn log_foreign_column_offenders(error: &anyhow::Error) {
     for object in objects {
         crate::diagnostics::log_warning(format!(
             "{OFFENDER_LINE_PREFIX}{}",
-            clip_to_bytes(object, room)
+            crate::text_trunc::prefix_within_bytes(object, room)
         ));
     }
     if *more_objects > 0 {
@@ -395,17 +399,10 @@ impl Signex {
         let path = super::with_primitive_extension(picked.clone(), "snxsch");
         if path != picked {
             if path.exists() {
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] {} already exists and was not overwritten; \
-                     pick the full file name including the extension to replace it",
-                    path.display()
-                ));
+                log_appended_extension_refused(&path);
                 return Ok(iced::Task::none());
             }
-            crate::diagnostics::log_info(format!(
-                "[save-as] No file extension given; saving as {}",
-                path.display()
-            ));
+            log_extension_appended(&path);
         }
         // The target may be a document whose restore is still running (even
         // one cancelled): the restore would overwrite what this writes.
@@ -514,17 +511,10 @@ impl Signex {
         self.refuse_save_as_target(to_path, super::primitive_extension(from_path))?;
         if to_path != picked_path {
             if to_path.exists() {
-                crate::diagnostics::log_warning(format!(
-                    "[save-as] {} already exists and was not overwritten; \
-                     pick the full file name including the extension to replace it",
-                    to_path.display()
-                ));
+                log_appended_extension_refused(to_path);
                 return Ok(iced::Task::none());
             }
-            crate::diagnostics::log_info(format!(
-                "[save-as] No file extension given; saving as {}",
-                to_path.display()
-            ));
+            log_extension_appended(to_path);
         }
         // Onto its own file, in any spelling (#2676; Caner, 2026-11-29), it
         // is the person's Ctrl+S, with no re-key: merged into what is on disk,

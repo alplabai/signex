@@ -113,9 +113,9 @@ impl Signex {
         let next = self.release_row_locks_then(next);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))
-                    .await
-                    .unwrap_or(false)
+                let joined =
+                    crate::io_ports::worker::run_job(move || waiter.wait_all_idle(QUIT_WAIT)).await;
+                crate::app::worker_join::wait_finished("Quit: library write wait", joined)
             },
             |idle| {
                 if !idle {
