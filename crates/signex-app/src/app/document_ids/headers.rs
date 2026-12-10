@@ -53,78 +53,27 @@ pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<Document
     ))
 }
 
-/// One file whose head a worker may read. The modification-time comparison
-/// runs in the worker, not in `update`.
-#[derive(Debug, Clone)]
-pub(crate) struct HeadProbe {
-    pub path: PathBuf,
-    /// A held head's read time: the head is read again only when the file's
-    /// time now differs. `None`: read without asking.
-    pub recheck: Option<Option<std::time::SystemTime>>,
-}
-
-/// What a head probe asks of the filesystem.
-trait HeadFs {
-    /// `path` with its modification time now (`None` when it cannot be
-    /// read) and no id.
-    fn stat(&self, path: PathBuf) -> HeaderRead;
-    /// `stat` with the id at the head of its file.
-    fn read(&self, stat: HeaderRead) -> HeaderRead;
-}
-
-struct RealHeadFs;
-
-impl HeadFs for RealHeadFs {
-    fn stat(&self, path: PathBuf) -> HeaderRead {
-        HeaderRead {
-            id: None,
-            modified: std::fs::metadata(&path)
-                .and_then(|meta| meta.modified())
-                .ok(),
-            path,
-        }
-    }
-
-    fn read(&self, stat: HeaderRead) -> HeaderRead {
-        let HeaderRead { path, modified, .. } = stat;
-        HeaderRead {
-            id: read_header_id(&path),
-            modified,
-            path,
-        }
-    }
-}
-
-/// Blocking: read the heads of the probes whose file changed.
-pub(crate) fn read_probed_heads(probes: Vec<HeadProbe>) -> Vec<HeaderRead> {
-    read_probed_heads_with(&RealHeadFs, probes)
-}
-
-fn read_probed_heads_with(fs: &impl HeadFs, probes: Vec<HeadProbe>) -> Vec<HeaderRead> {
-    let mut reads = Vec::new();
-    for probe in probes {
-        let stat = fs.stat(probe.path);
-        if let Some(read_at) = probe.recheck {
-            // A file whose time cannot be read keeps its head.
-            if stat.modified.is_none_or(|now| read_at == Some(now)) {
-                continue;
-            }
-        }
-        reads.push(fs.read(stat));
-    }
-    reads
-}
-
-/// Read the heads of `probes` on a blocking worker.
-fn spawn_reads(project_id: ProjectId, probes: Vec<HeadProbe>) -> Task<Message> {
-    if probes.is_empty() {
+/// Read the heads of `paths` on a blocking worker.
+fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
+    if paths.is_empty() {
         return Task::none();
     }
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || read_probed_heads(probes))
-                .await
-                .unwrap_or_default()
+            tokio::task::spawn_blocking(move || {
+                paths
+                    .into_iter()
+                    .map(|path| HeaderRead {
+                        id: read_header_id(&path),
+                        modified: std::fs::metadata(&path)
+                            .and_then(|meta| meta.modified())
+                            .ok(),
+                        path,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .unwrap_or_default()
         },
         move |reads| Message::Project(ProjectMsg::DocumentHeadersRead { project_id, reads }),
     )
@@ -139,17 +88,14 @@ impl Signex {
         let Some(project) = docs.project_by_id(id) else {
             return Task::none();
         };
-        let probes = referenced_files(project)
+        let paths = referenced_files(project)
             .into_iter()
             .map(|(path, _)| path)
             .filter(|path| !docs.engines.contains_key(path))
+            .filter(|path| docs.document_ids.header_wanted(path))
             .filter(|path| self.may_read_referenced(project, path))
-            .map(|path| HeadProbe {
-                recheck: docs.document_ids.header_recheck(&path),
-                path,
-            })
             .collect();
-        spawn_reads(id, probes)
+        spawn_reads(id, paths)
     }
 
     /// The same for every open project.

@@ -50,17 +50,6 @@ impl DocumentIds {
         self.headers.get(path).map(|record| record.id)
     }
 
-    /// The modification time a held head was read at, for a worker to compare
-    /// with the file's now: `None` when the head is wanted without a stat
-    /// (never read, or read and holding no id).
-    pub(crate) fn header_recheck(
-        &self,
-        path: &std::path::Path,
-    ) -> Option<Option<std::time::SystemTime>> {
-        let record = self.headers.get(path)?;
-        record.id.map(|_| record.modified)
-    }
-
     /// Whether `path` needs its head read: never read, read and holding no
     /// id, or `modified_now` (asked only then) differs from the time the head
     /// was read at. An `Err` time keeps the head.
