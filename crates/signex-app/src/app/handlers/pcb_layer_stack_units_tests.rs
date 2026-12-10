@@ -73,3 +73,123 @@ fn a_degree_sign_is_not_a_dielectric_constant() {
         "a typed unit on a unitless field is refused"
     );
 }
+
+fn app_on_mil() -> (tempfile::TempDir, Signex, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), false);
+    send(
+        &mut app,
+        LayerStackMsg::UnitPicked {
+            board: path.clone(),
+            unit: StackUnit::Mil,
+        },
+    );
+    (dir, app, path)
+}
+
+#[test]
+fn an_over_laminate_thickness_with_a_mm_suffix_is_mm_on_a_mil_panel() {
+    let (_dir, mut app, path) = app_on_mil();
+    let board = path.clone();
+    send(
+        &mut app,
+        LayerStackMsg::Finish(FinishMsg::OverLaminateTyped {
+            board: board.clone(),
+            text: "0.03mm".into(),
+        }),
+    );
+    send(
+        &mut app,
+        LayerStackMsg::Finish(FinishMsg::OverLaminateSubmitted { board }),
+    );
+    let stored = board_of(&app, &path).stackup.clone().expect("applied");
+    let mm = stored.finish.expect("finish").mask.over_laminate_mm;
+    assert!((mm - 0.03).abs() < 1e-9, "{mm}");
+}
+
+#[test]
+fn a_via_plating_with_a_mm_suffix_is_mm_on_a_mil_panel() {
+    let (_dir, mut app, path) = app_on_mil();
+    let board = path.clone();
+    send(
+        &mut app,
+        LayerStackMsg::Finish(FinishMsg::PlatingTyped {
+            board: board.clone(),
+            text: "0.02mm".into(),
+        }),
+    );
+    send(
+        &mut app,
+        LayerStackMsg::Finish(FinishMsg::PlatingSubmitted { board }),
+    );
+    let stored = board_of(&app, &path).stackup.clone().expect("applied");
+    let mm = stored.finish.expect("finish").plating_mm.expect("plating");
+    assert!((mm - 0.02).abs() < 1e-9, "{mm}");
+}
+
+/// Add a material from the typed fields; the user library's entries.
+fn added_entries(app: &mut Signex, path: &Path, fields: &[(MaterialField, &str)]) -> usize {
+    sub_tab(app, path, StackSubTab::Materials);
+    send(
+        app,
+        LayerStackMsg::Materials(MaterialsMsg::UserLibraryRead(Ok(Vec::new()))),
+    );
+    for (field, text) in fields {
+        send(
+            app,
+            LayerStackMsg::Materials(MaterialsMsg::DraftTyped {
+                board: path.to_path_buf(),
+                field: *field,
+                text: (*text).into(),
+            }),
+        );
+    }
+    send(
+        app,
+        LayerStackMsg::Materials(MaterialsMsg::Added {
+            board: path.to_path_buf(),
+        }),
+    );
+    match facts(app).materials.library {
+        UserLibrary::Read(entries) => entries.len(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_drafted_material_thickness_with_a_mm_suffix_is_mm_on_a_mil_panel() {
+    let (_dir, mut app, path) = app_on_mil();
+    let n = added_entries(
+        &mut app,
+        &path,
+        &[
+            (MaterialField::Name, "Mine"),
+            (MaterialField::Thickness, "0.2mm"),
+        ],
+    );
+    assert_eq!(n, 1);
+    let UserLibrary::Read(entries) = facts(&app).materials.library else {
+        panic!("not read");
+    };
+    assert!((entries[0].thickness_mm - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn a_drafted_dk_or_df_with_a_unit_is_refused() {
+    for (field, text) in [
+        (MaterialField::DielectricConstant, "4.5°"),
+        (MaterialField::LossTangent, "0.02mm"),
+    ] {
+        let (_dir, mut app, path) = app_on_mil();
+        let n = added_entries(
+            &mut app,
+            &path,
+            &[
+                (MaterialField::Name, "Mine"),
+                (MaterialField::Thickness, "0.1"),
+                (field, text),
+            ],
+        );
+        assert_eq!(n, 0, "{text} is not a unitless number");
+    }
+}
