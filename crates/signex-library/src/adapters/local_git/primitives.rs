@@ -712,15 +712,17 @@ impl LocalGitAdapter {
             // out with a warning, like an unreadable file; a folder that
             // cannot be listed at all, or an error naming no entry, may hide
             // any file and fails the listing.
-            let (found, walk_problem) = match entry {
-                Ok(entry) => (entry.into_path(), None),
+            let entry = match entry {
+                Ok(entry) => entry,
                 Err(e) => {
                     let io_kind = e.io_error().map(std::io::Error::kind);
                     match walk_error_action(e.depth(), io_kind, e.path(), &suffix) {
                         WalkErrorAction::Skip => continue,
                         WalkErrorAction::Problem if e.path().is_some() => {
-                            let at = e.path().unwrap_or(&dir).to_path_buf();
-                            (at, Some(e.to_string()))
+                            tracing::warn!(
+                                "Skipped unlistable library entry (left untouched): {e}"
+                            );
+                            continue;
                         }
                         WalkErrorAction::Problem | WalkErrorAction::Fail => {
                             return Err(LibraryError::Backend(format!(
@@ -731,31 +733,31 @@ impl LocalGitAdapter {
                     }
                 }
             };
-            let path = found.as_path();
-            let (uuid, named) = match walk_problem {
-                Some(problem) => (Uuid::nil(), Err(problem)),
-                None => {
-                    if !path.is_file() {
-                        continue;
-                    }
-                    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-                        continue;
-                    };
-                    if !name.ends_with(&suffix) {
-                        continue;
-                    }
-                    let stem = &name[..name.len() - suffix.len()];
-                    let Ok(uuid) = stem.parse::<Uuid>() else {
-                        continue;
-                    };
-                    let named = match files.read(path) {
-                        Ok(bytes) => primitive_name_in_envelope(kind, &bytes, name)?,
-                        Err(e) => Err(e.to_string()),
-                    };
-                    (uuid, named)
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if !name.ends_with(&suffix) {
+                continue;
+            }
+            let stem = &name[..name.len() - suffix.len()];
+            let Ok(uuid) = stem.parse::<Uuid>() else {
+                continue;
+            };
+            let bytes = match files.read(path) {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    tracing::warn!(
+                        "Skipped unreadable library file {} (left untouched): {e}",
+                        path.display()
+                    );
+                    continue;
                 }
             };
-            let name = match named {
+            let name = match primitive_name_in_envelope(kind, &bytes, name)? {
                 Ok(n) => n,
                 Err(e) => {
                     self.warn_footprint_skipped_once(path, &e);
