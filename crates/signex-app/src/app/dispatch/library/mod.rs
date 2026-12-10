@@ -172,6 +172,7 @@ impl Signex {
                     msg: PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_),
                     ..
                 }
+                | LibraryMessage::SketchDragTicked { .. }
         );
         let shown_row = self.shown_browser_row();
         let bake_card_was_shown = self.footprint_bake_card_shown();
@@ -439,6 +440,9 @@ impl Signex {
             } => self.handle_component_preview_opened(path, table, row_id),
             LibraryMessage::PrimitiveEditorEvent { path, msg } => {
                 self.handle_primitive_editor_event(path, msg)
+            }
+            LibraryMessage::SketchDragTicked { path, tick } => {
+                self.handle_sketch_drag_ticked(path, tick)
             }
             // ── Library Browser tab ──────────────────────────────────
             LibraryMessage::OpenLibraryBrowser(path) => self.handle_open_library_browser(path),

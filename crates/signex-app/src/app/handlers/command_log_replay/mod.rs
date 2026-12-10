@@ -6,6 +6,7 @@
 //! - [`gate`]: the check every Replay passes first.
 //! - [`sheet_guard`]: the target check of Move, Delete and Duplicate.
 //! - [`fit_guard`]: the target check of the fit toggle.
+//! - [`sketch_guard`]: the target check of a sketch drag, and its row.
 //! - [`scope`]: how each catalog command replays.
 //! - [`book`]: the recorded input of each row.
 //! - [`capture`]: recording a finished edit.
@@ -28,6 +29,7 @@ mod safe_list;
 mod scope;
 mod selection;
 mod sheet_guard;
+mod sketch_guard;
 
 pub(crate) use book::{BoardDrop, ReplayBook};
 #[cfg(test)]

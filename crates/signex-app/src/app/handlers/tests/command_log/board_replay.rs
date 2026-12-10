@@ -495,6 +495,11 @@ fn every_listed_command_is_refused_once_its_target_changed() {
             refused_on_a_board_once_changed(id);
             continue;
         }
+        // A footprint's sketch drag, whose target is the whole sketch (#3720).
+        if *id == "footprint_sketch_move" {
+            super::sketch_drag::refused_once_its_sketch_changed();
+            continue;
+        }
         // A sheet-only command whose target is a variant's fits (#3372).
         if *id == "toggle_part_fit" {
             super::variant_fit_replay::refused_once_its_fit_changed();

@@ -93,6 +93,7 @@ impl Signex {
                 let guard = self.read_fit_guard(document?, items)?;
                 return Some(TargetGuard::Fit(Box::new(guard)));
             }
+            Some(ReplayProof::SketchAsFound) => return self.read_sketch_guard(document?),
             _ => return None,
         }
         let document = document?;
@@ -129,6 +130,8 @@ impl Signex {
             TargetGuard::Board(guard) => (self.document_state.pcb_board(document))
                 .is_some_and(|board| guard.holds_as_found(board)),
             TargetGuard::Fit(guard) => self.fit_guard_holds(guard, document),
+            // A sketch drag's row passes its own check (`sketch_refusal`).
+            TargetGuard::Sketch(_) => false,
         })
     }
 
@@ -200,6 +203,7 @@ impl Signex {
             ReplayProof::BoardValue | ReplayProof::BoardItems | ReplayProof::BoardAsFound => {
                 self.board_operands_refusal(row, proof)
             }
+            ReplayProof::SketchAsFound => self.sketch_refusal(row),
         }
     }
 

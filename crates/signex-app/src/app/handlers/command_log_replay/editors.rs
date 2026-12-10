@@ -19,7 +19,7 @@ use crate::library::editor::symbol::SymbolSelection;
 use crate::library::messages::{FootprintEditorMsg, PrimitiveEdit, SymbolEditorMsg};
 
 /// Drag ticks this close together are one drag and one row.
-const DRAG_RUN: Duration = Duration::from_secs(2);
+pub(super) const DRAG_RUN: Duration = Duration::from_secs(2);
 
 /// An editor document's selection as recorded.
 #[derive(Debug, Clone, PartialEq)]

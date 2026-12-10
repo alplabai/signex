@@ -30,6 +30,10 @@ pub(in crate::app::handlers) enum ReplayProof {
     /// shown placement it ran in, on the parts and the variant's fit
     /// settings as it found them.
     FitAsFound,
+    /// A sketch drag (#3720): an offset on a sketch entity named by its
+    /// stable id. On its own result it would move the entity again, so it
+    /// runs only on the footprint's sketch exactly as the row found it.
+    SketchAsFound,
 }
 
 /// Every command Replay may run.
@@ -48,6 +52,7 @@ pub(in crate::app::handlers) const SAFE_COMMANDS: &[(&str, ReplayProof)] = &[
     ("reset_layer_colors", ReplayProof::BoardValue),
     ("set_layer_stack", ReplayProof::BoardAsFound),
     ("toggle_part_fit", ReplayProof::FitAsFound),
+    ("footprint_sketch_move", ReplayProof::SketchAsFound),
 ];
 
 /// The proof of the command `id`; `None` refuses it.

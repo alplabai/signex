@@ -6,7 +6,7 @@
 //! counts, and a denial takes the move back (ADR-0008 D9). An agent's
 //! request and a headless run wait for that solve.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_sketch::entity::EntityKind;
@@ -17,7 +17,7 @@ use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::messages::FootprintEditorMsg;
+use crate::library::messages::{FootprintEditorMsg, PrimitiveEdit};
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -67,4 +67,42 @@ pub(super) fn footprint_sketch_move(app: &mut Signex, args: &CommandArgs) -> Ran
     let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
     let outcome = app.owe_sketch_solve(&path, (&command, args), owner);
     (outcome, task)
+}
+
+impl Signex {
+    /// A sketch drag tick from the footprint canvas. On a footprint tab it
+    /// runs `footprint_sketch_move`, as the palette, CLI and agent do; a
+    /// board sketch, which no catalog command names, takes it as its edit.
+    pub(crate) fn handle_sketch_drag_ticked(
+        &mut self,
+        path: PathBuf,
+        tick: FootprintEditorMsg,
+    ) -> Task<Message> {
+        let moved = match &tick {
+            FootprintEditorMsg::SketchMovePoint { id, dx, dy }
+            | FootprintEditorMsg::SketchMoveLine { id, dx, dy } => Some((*id, *dx, *dy)),
+            _ => None,
+        };
+        let Some((id, dx, dy)) = moved.filter(|_| !self.board_sketch_takes(&path, &tick)) else {
+            return self.handle_primitive_editor_event(path, PrimitiveEdit::Footprint(tick));
+        };
+        let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
+        let operands = [
+            format!("document={}", path.display()),
+            format!("entity={}", id.0),
+            format!("by={dx},{dy}"),
+        ];
+        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+        match CommandArgs::parse_operands(&command, &operands) {
+            Ok(args) => self.run_window_drag_tick(&command, &args),
+            Err(error) => {
+                crate::diagnostics::log_warning(format!(
+                    "Sketch: the drag on {} did not run: {}",
+                    path.display(),
+                    error.render_en_us()
+                ));
+                Task::none()
+            }
+        }
+    }
 }
