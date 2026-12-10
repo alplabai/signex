@@ -901,6 +901,7 @@ impl Signex {
                 net_nav: Default::default(),
                 raster_queue: Default::default(),
                 error_notice: None,
+                queued_notices: Default::default(),
                 netlist_incomplete_prompt: None,
                 bom_preview: None,
                 gerber_viewer: Default::default(),

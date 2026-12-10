@@ -22,12 +22,18 @@ fn file_name(path: &Path) -> String {
 }
 
 impl Signex {
-    /// Raise the File Changed on Disk card for `job`, unless a card is up
-    /// already: one card at a time, and the next save asks again.
+    /// Raise the File Changed on Disk card for `job`. A card already up
+    /// stays, and this one follows it once it closes, so a refused save is
+    /// never left to Messages only.
     pub(super) fn raise_output_job_disk_conflict(&mut self, job: PathBuf, drift: DiskDrift) {
-        if self.document_view.error_notice.is_none() {
-            self.document_view.error_notice = Some(ErrorNotice::disk_changed(job, drift));
+        if self.document_view.error_notice.is_some() {
+            crate::diagnostics::log_info(format!(
+                "Export Job {}: the File Changed on Disk card follows the card that is up",
+                file_name(&job)
+            ));
         }
+        let notice = ErrorNotice::disk_changed(job, drift);
+        self.document_view.raise_or_queue_notice(notice);
     }
 
     /// The card's Overwrite for the Export Job at `path`: write its draft

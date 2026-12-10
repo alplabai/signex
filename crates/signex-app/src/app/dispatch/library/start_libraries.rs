@@ -133,7 +133,7 @@ impl Signex {
             .and_then(|n| n.action.as_ref())
             .is_some_and(|a| matches!(a, NoticeAction::RemoveLibraryFromSignex { .. }));
         if asked {
-            self.document_view.error_notice = None;
+            self.document_view.close_error_notice();
         }
         if !self.is_removable_library(&path) {
             return Task::none();

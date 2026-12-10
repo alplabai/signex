@@ -80,6 +80,9 @@ pub struct DocumentViewState {
     /// file(s)", so a failed close announced itself to the user as
     /// "Export Failed" (#532). The title now travels with the message.
     pub error_notice: Option<ErrorNotice>,
+    /// Cards raised through [`Self::raise_or_queue_notice`] while another
+    /// was up, shown in turn as each card closes (#3749).
+    pub queued_notices: std::collections::VecDeque<ErrorNotice>,
     /// #431 — pending "Export anyway (incomplete)?" prompt. `Some` while the
     /// netlist-incomplete modal is up, waiting on the user's choice. Set by
     /// `handle_export_netlist_finished` when the derived netlist has a hole;
@@ -113,4 +116,21 @@ pub struct DocumentViewState {
     /// every tab, kept when a tab closes, so an overtaken check is told
     /// apart across a close and reopen.
     pub block_diagram_checks: u64,
+}
+
+impl DocumentViewState {
+    /// Show `notice`, or queue it behind the card that is up, so neither
+    /// card is lost. A card already up or queued is not queued again.
+    pub(crate) fn raise_or_queue_notice(&mut self, notice: ErrorNotice) {
+        match &self.error_notice {
+            None => self.error_notice = Some(notice),
+            Some(up) if *up == notice || self.queued_notices.contains(&notice) => {}
+            Some(_) => self.queued_notices.push_back(notice),
+        }
+    }
+
+    /// Close the card that is up; the next queued card takes its place.
+    pub(crate) fn close_error_notice(&mut self) {
+        self.error_notice = self.queued_notices.pop_front();
+    }
 }

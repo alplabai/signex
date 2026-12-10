@@ -19,7 +19,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::output_job::file::{
     append_run_record, read_output_job, read_output_job_hashed, write_output_job,
 };
-use crate::app::state::NoticeAction;
+use crate::app::state::{ErrorNotice, NoticeAction, verbatim};
 use crate::app::{Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
 use crate::persist::{ContentHash, SaveOutcome};
@@ -229,6 +229,38 @@ fn reload_takes_the_outside_change() {
     let task = app.save_active_document().unwrap();
     settle(&mut app, task);
     assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
+}
+
+/// A save refused while another card is up is never seen in Messages
+/// only: the earlier card stays, and the File Changed on Disk card comes
+/// up once it is dismissed.
+#[test]
+fn a_refused_save_behind_another_card_still_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &profile_job());
+    open(&mut app, &job);
+    toggle_pdf(&mut app, &job);
+    write_output_job(&job, &outside_job()).unwrap();
+    let earlier = ErrorNotice::export(verbatim("the PDF could not be written"));
+    app.document_view.error_notice = Some(earlier.clone());
+
+    let task = app.save_active_document().expect("the save is asked for");
+    settle(&mut app, task);
+    assert_eq!(
+        app.document_view.error_notice.as_ref(),
+        Some(&earlier),
+        "the earlier card is not lost"
+    );
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    assert!(
+        card_for(&app, &job),
+        "the File Changed on Disk card follows"
+    );
+    choose(&mut app, OverlayMsg::DiskConflictOverwriteChosen);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled);
+    assert!(app.document_view.error_notice.is_none());
 }
 
 fn run_record() -> RunRecord {
