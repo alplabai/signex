@@ -369,9 +369,33 @@ fn the_drc_popover_never_shows_a_skipped_board_edge_clean() {
     assert!(
         texts
             .iter()
-            .any(|t| t == "Board-edge clearance was not checked;"),
+            .any(|t| t == "Board-edge clearance was not checked"),
         "{texts:?}"
     );
+}
+
+/// #3764: the popover's own notes for a skipped board edge and unchecked
+/// keepouts end without the panel's ';', from popover catalog ids.
+#[test]
+fn the_drc_popover_notes_carry_no_trailing_semicolon() {
+    let texts = drc_popover_texts(|report| {
+        report.edge_unchecked = Some(pcb_geom::GeomError::Unrepresentable("board outline"));
+        report.skipped_keepouts = vec![signex_drc::SkippedKeepout {
+            keepout: C1,
+            error: pcb_geom::GeomError::Unrepresentable("keepout"),
+        }];
+    });
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == "Board-edge clearance was not checked"),
+        "{texts:?}"
+    );
+    assert!(
+        texts.iter().any(|t| t == "1 keepout could not be checked"),
+        "{texts:?}"
+    );
+    assert!(!texts.iter().any(|t| t.ends_with(';')), "{texts:?}");
 }
 
 /// #3764: a run with items it could not check is not shown clean either.
