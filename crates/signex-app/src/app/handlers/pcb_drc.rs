@@ -254,6 +254,7 @@ impl Signex {
         // A footprint copper drawing left out (#2912) is an item not checked.
         panel.skipped = report.skipped.len() + report.skipped_drawings.len();
         panel.skipped_keepouts = report.skipped_keepouts.len();
+        panel.edge_unchecked = report.edge_unchecked.is_some();
         panel.hidden = report
             .violations
             .len()

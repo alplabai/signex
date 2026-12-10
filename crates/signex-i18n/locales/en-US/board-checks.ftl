@@ -79,6 +79,8 @@ drc-panel-keepouts-skipped =
         [one] 1 keepout could not be checked;
        *[other] { $count } keepouts could not be checked;
     }
+# A board outline point did not convert, so the board-edge check was skipped.
+drc-panel-edge-not-checked = Board-edge clearance was not checked;
 # Captions under the count tiles, short to fit four in a row.
 drc-panel-tile-clearance = clearance
 drc-panel-tile-short = short
