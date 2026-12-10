@@ -501,6 +501,17 @@ impl AutosaveState {
         if let Some(superseded) = self.in_flight.get(path) {
             superseded.store(true, Ordering::SeqCst);
         }
+        // A write that started before a rename into `path` runs under its
+        // old key; it is just as stale.
+        let renamed = self
+            .forwarded
+            .iter()
+            .filter(|(_, new)| new.as_path() == path);
+        for (old, _) in renamed {
+            if let Some(superseded) = self.in_flight.get(old) {
+                superseded.store(true, Ordering::SeqCst);
+            }
+        }
     }
 
     /// A write for `path` starts. The returned flag is shared with the
@@ -514,14 +525,19 @@ impl AutosaveState {
 
     /// A write finished. Returns true when it was superseded by a save.
     pub fn finish(&mut self, path: &Path, stamp: DocStamp, ok: bool) -> bool {
-        let key = self
-            .forwarded
-            .remove(path)
-            .unwrap_or_else(|| path.to_path_buf());
+        let forwarded = self.forwarded.remove(path);
+        let key = forwarded.clone().unwrap_or_else(|| path.to_path_buf());
         let superseded = self
             .in_flight
             .remove(path)
             .is_some_and(|flag| flag.load(Ordering::SeqCst));
+        if superseded && forwarded.is_some() {
+            // The copy at `path` is this write's and stale: its owed move
+            // removes it instead of carrying it to the saved document.
+            for owed in self.moves.iter_mut().filter(|m| m.old == path) {
+                owed.this_run = true;
+            }
+        }
         if ok && !superseded {
             self.due_write.remove(&key);
             self.written.insert(key, Some(stamp));
@@ -814,6 +830,20 @@ mod tests {
             "recorded under b"
         );
         assert_eq!(started(&mut state), [(a.into(), b.into())]);
+    }
+
+    #[test]
+    fn a_save_after_a_rename_supersedes_the_write_running_under_the_old_name() {
+        let (a, b) = (Path::new("a"), Path::new("b"));
+        let mut state = AutosaveState::default();
+        let superseded = state.begin(a);
+        state.rekey(a, b);
+        state.saved(b);
+        assert!(superseded.load(Ordering::SeqCst), "the write task drops it");
+        assert!(state.finish(a, DocStamp::of_bytes(b"x"), true));
+        let (start, obsolete) = state.take_moves();
+        assert!(start.is_empty(), "the stale copy is not moved to b");
+        assert_eq!(obsolete, [PathBuf::from(a)]);
     }
 
     #[test]

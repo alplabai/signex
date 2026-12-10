@@ -55,6 +55,7 @@ pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
             .map(Path::to_path_buf)
             .ok_or("no schematic is open")?;
         let (scope, name, file) = snippet_file(app, args, &sheet)?;
+        let file = app.prefetched_snippet_file(&file);
         let at = app.grid_point(args, "at")?;
         let read = app
             .prefetched_sheet(&file)?
@@ -122,8 +123,10 @@ fn snippet_to_save(app: &Signex, args: &CommandArgs) -> Result<(SavedSnippet, St
         .ok_or("nothing named can be saved as a snippet: name parts, wires, labels or text")?;
     let count = signex_engine::PlacementPayload::new(fragment.clone()).item_count();
     let text = snippet_text(fragment, &engine.document().paper_size)?;
+    // A snippet of that name in any extension case is that file (#3756).
+    let entry = ReuseKind::Snippet.entry_path(&root, &name);
     let saved = SavedSnippet {
-        file: ReuseKind::Snippet.entry_path(&root, &name),
+        file: app.reuse_file(ReuseKind::Snippet, &entry),
         name,
         scope,
         items: count,
@@ -174,5 +177,109 @@ impl Signex {
             }
         };
         self.start_reuse_listing(command, args, kinds, ListAnswer::Templates)
+    }
+
+    /// A command that names a snippet or a sheet template by name (#3756):
+    /// the listing `list_snippets` or `list_templates` reads is started
+    /// first, and the command runs again on it when it lands
+    /// (`design_reuse::reuse_listed`), so the name finds its file in any
+    /// extension case, a file made outside the app since included. From the
+    /// person's own surfaces only Save as Snippet lists first. `None` runs it
+    /// now: inside an edit list (the list listed first), or running again on
+    /// the listing or on its reads (which it planned on the listing).
+    pub(super) fn list_reuse_first(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Option<Ran> {
+        let edits = &self.document_state.agent_edits;
+        let listed_or_inside = edits.reuse_listing.is_some() || edits.reads.is_some();
+        let view_lists = !self.agent.from_view || command.as_str() == "save_snippet";
+        if !view_lists || listed_or_inside || edits.target.is_some() {
+            return None;
+        }
+        match named_reuse_kind(self, command, args)? {
+            ReuseKind::Snippet => Some(self.list_snippets(command, args)),
+            _ => Some(self.list_templates(command, args)),
+        }
+    }
+
+    /// The folders a listing for `command` reads (#3756): those in view,
+    /// and the folder a command that names a snippet or template by name
+    /// names, which can be another project's.
+    pub(crate) fn reuse_roots_for(
+        &self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Vec<(ReuseScope, PathBuf)> {
+        let mut roots = self.reuse_roots_in_view();
+        for named in named_reuse_roots(self, command, args) {
+            if !roots.contains(&named) {
+                roots.push(named);
+            }
+        }
+        roots
+    }
+}
+
+/// The folders a by-name `command` names its snippet or template in.
+fn named_reuse_roots(
+    app: &Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Vec<(ReuseScope, PathBuf)> {
+    match command.as_str() {
+        "save_snippet" | "place_snippet" => snippet_root(app, args, None).into_iter().collect(),
+        "apply_edits" => super::agent_edits::listed_edits(app, args)
+            .unwrap_or_default()
+            .iter()
+            .filter(|(id, ..)| matches!(id.as_str(), "place_snippet" | "save_snippet"))
+            .filter_map(|(_, edit, sheet)| snippet_root(app, edit, Some(sheet.as_path())))
+            .collect(),
+        "new_schematic_sheet" => template_root(app, args).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The folder of the snippet `args` names: its scope's, for the sheet it
+/// acts on (`sheet`, else its `document`, else the sheet in view).
+fn snippet_root(
+    app: &Signex,
+    args: &CommandArgs,
+    sheet: Option<&Path>,
+) -> Option<(ReuseScope, PathBuf)> {
+    let scope = scope_operand(args).ok()?;
+    let sheet = match (sheet, args.operand("document")) {
+        (Some(sheet), _) => sheet.to_path_buf(),
+        (None, Some(_)) => named_sheet(app, args, "a snippet").ok()?,
+        (None, None) => app.document_state.edit_path()?.to_path_buf(),
+    };
+    Some((scope, app.reuse_root(scope, Some(&sheet)).ok()?))
+}
+
+/// The project folder `new_schematic_sheet template=..` names its template
+/// in when its `document` names a project; the others are in view.
+fn template_root(app: &Signex, args: &CommandArgs) -> Option<(ReuseScope, PathBuf)> {
+    if text_operand(args, "template").is_none() || scope_operand(args).ok()? != ReuseScope::Project
+    {
+        return None;
+    }
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return None;
+    };
+    let project = app.project_named(target).ok()?;
+    Some((ReuseScope::Project, project.dir().to_path_buf()))
+}
+
+/// The kind of store entry `command` names by name, if it names one.
+fn named_reuse_kind(app: &Signex, command: &AppCommandId, args: &CommandArgs) -> Option<ReuseKind> {
+    match command.as_str() {
+        "save_snippet" | "place_snippet" => Some(ReuseKind::Snippet),
+        "new_schematic_sheet" => text_operand(args, "template").map(|_| ReuseKind::SheetTemplate),
+        "apply_edits" => super::agent_edits::listed_edits(app, args)?
+            .iter()
+            .any(|(id, ..)| matches!(id.as_str(), "place_snippet" | "save_snippet"))
+            .then_some(ReuseKind::Snippet),
+        _ => None,
     }
 }

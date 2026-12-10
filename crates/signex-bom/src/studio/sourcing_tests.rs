@@ -282,3 +282,60 @@ fn the_tiers_list_the_break_that_fits_each_quantity() {
         ]
     );
 }
+
+/// #3758: with no currency asked or priced, the first offer's currency is
+/// chosen before the offers are filtered, so a pick in another currency is
+/// no price and never added into the total.
+#[test]
+fn picks_in_another_currency_are_flagged_not_added_into_the_total() {
+    let table = BomTable {
+        rows: vec![
+            row(&["R1"], "lib/x1", "X-1", &["lib/eur"]),
+            row(&["R2"], "lib/x2", "X-2", &["lib/usd"]),
+        ],
+        ..Default::default()
+    };
+    let mut book = PriceBook::default();
+    book.by_row
+        .insert("lib/eur".into(), vec![quote("LCSC", 1000, &[(1, 0.10)])]);
+    let usd = PriceQuote {
+        currency: "USD".into(),
+        ..quote("Mouser", 1000, &[(1, 0.50)])
+    };
+    book.by_row.insert("lib/usd".into(), vec![usd]);
+    let mut facts = RowFactsBook::new();
+    for (key, mpn) in [("lib/eur", "E-1"), ("lib/usd", "U-1")] {
+        let named = RowFacts {
+            mpn: mpn.into(),
+            ..Default::default()
+        };
+        facts.insert(key.into(), named);
+    }
+    let mut model = StudioModel::build(Some(&table), &book, &settings());
+    assert_eq!(model.currency, None, "no line of its own is priced");
+    let sourcing = Sourcing::build(&table, &model, &book, &facts, &[], None);
+    model.apply_sourcing(&sourcing);
+    assert_eq!(model.lines[0].line_total, Some(10.0));
+    assert_eq!(model.lines[1].line_total, None);
+    assert!(model.lines[1].issues.contains(&StudioIssue::NoPrice));
+    assert_eq!(model.stats.total, Some(10.0));
+}
+
+/// #3758: the currency the sourcing chose is the model's, so every view of
+/// the total names it.
+#[test]
+fn the_model_takes_the_currency_the_sourcing_chose() {
+    let table = BomTable {
+        rows: vec![row(&["R1"], "lib/x1", "X-1", &["lib/eur"])],
+        ..Default::default()
+    };
+    let mut book = PriceBook::default();
+    book.by_row
+        .insert("lib/eur".into(), vec![quote("LCSC", 1000, &[(1, 0.10)])]);
+    let mut model = StudioModel::build(Some(&table), &book, &settings());
+    assert_eq!(model.currency, None, "no line of its own is priced");
+    let sourcing = Sourcing::build(&table, &model, &book, &RowFactsBook::new(), &[], None);
+    model.apply_sourcing(&sourcing);
+    assert_eq!(model.currency.as_deref(), Some("EUR"));
+    assert_eq!(model.stats.total, Some(10.0));
+}

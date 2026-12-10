@@ -538,10 +538,7 @@ fn line_width_text(stored: f64, buffered: Option<String>) -> String {
     match buffered {
         Some(s) => s,
         None if !signex_types::schematic::is_set_width(stored) => String::new(),
-        None => format!("{stored:.4}")
-            .trim_end_matches('0')
-            .trim_end_matches('.')
-            .to_string(),
+        None => signex_widgets::length_format::trim_fixed(stored, 4),
     }
 }
 

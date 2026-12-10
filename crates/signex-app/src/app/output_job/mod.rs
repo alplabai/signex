@@ -12,6 +12,7 @@
 mod auto;
 mod board_work;
 mod commands;
+mod disk;
 mod document;
 pub(crate) mod file;
 mod gerber_commands;

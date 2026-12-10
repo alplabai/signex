@@ -26,6 +26,28 @@ fn numbers_follow_the_locale() {
 }
 
 #[test]
+fn ungrouped_numbers_pad_to_the_minimum_decimals() {
+    assert_eq!(
+        i18n("en-US").ungrouped_number(LocalNumber(1234.5), 2),
+        "1234.50"
+    );
+    assert_eq!(
+        i18n("de").ungrouped_number(LocalNumber(1234.5), 2),
+        "1234,50"
+    );
+    assert_eq!(i18n("en-US").ungrouped_number(LocalNumber(0.0), 2), "0.00");
+    assert_eq!(
+        i18n("en-US").ungrouped_number(LocalNumber(1.234), 2),
+        "1.234"
+    );
+    assert_eq!(
+        i18n("de").ungrouped_number(LocalNumber(1234.5), 0),
+        "1234,5"
+    );
+    assert_eq!(i18n("de").ungrouped_number(LocalNumber(f64::NAN), 2), "NaN");
+}
+
+#[test]
 fn counts_group_in_the_locale() {
     assert_eq!(i18n("en-US").count(1_234_567), "1,234,567");
     assert_eq!(i18n("de").count(1_234_567), "1.234.567");

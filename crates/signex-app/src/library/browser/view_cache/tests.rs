@@ -273,16 +273,21 @@ fn a_change_of_the_cached_rows_rebuilds() {
     assert_eq!(visible(&state, &root), [0, 1, 2, 3]);
 }
 
+/// The cache holds nothing a clock tick changes: the price column's age
+/// label is drawn from the clock at render (`PriceView`), so a tick does
+/// not rebuild every browser tab.
 #[test]
-fn a_new_clock_tick_rebuilds_because_price_ages_depend_on_it() {
+fn a_clock_tick_does_not_rebuild_because_price_ages_are_drawn_at_render() {
     let (mut state, root) = fixture();
     state.sync_view_caches();
     let before = builds();
 
     state.clock += chrono::Duration::seconds(2);
     state.sync_view_caches();
+    state.clock += chrono::Duration::days(3);
+    state.sync_view_caches();
 
-    assert_eq!(builds(), before + 1);
+    assert_eq!(builds(), before);
     assert_eq!(visible(&state, &root), [0, 1, 2]);
 }
 

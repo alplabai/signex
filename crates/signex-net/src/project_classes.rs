@@ -13,7 +13,8 @@ use signex_types::schematic::{SchDirective, SchematicSheet};
 use uuid::Uuid;
 
 use crate::directives::{
-    BlanketCatch, ClassAssignment, catch_of, masked_sheets, power_names, split_overridden,
+    BlanketCatch, ClassAssignment, SheetItems, catch_of, masked_sheets, power_names,
+    split_overridden,
 };
 use crate::net_class::wire_at_point;
 use crate::{ProjectGraph, SheetKey};
@@ -32,7 +33,7 @@ pub struct SheetClassAssignment {
 /// this is that sheet's [`crate::class_assignments`] order.
 fn ranked_assignments(
     keyed: &[(&SheetKey, &SchematicSheet)],
-    powers: &[HashSet<&str>],
+    per_sheet: &[(HashSet<&str>, SheetItems)],
     net: &Net,
 ) -> Vec<SheetClassAssignment> {
     let mut out = Vec::new();
@@ -50,7 +51,7 @@ fn ranked_assignments(
             }
         }
     }
-    for (&(key, sheet), power) in keyed.iter().zip(powers) {
+    for (&(key, sheet), (power, items)) in keyed.iter().zip(per_sheet) {
         if power.contains(net.name.as_str()) {
             continue;
         }
@@ -59,7 +60,7 @@ fn ranked_assignments(
                 continue;
             };
             let caught =
-                catch_of(sheet, d, &net.wires, &net.junctions).is_some_and(BlanketCatch::is_caught);
+                catch_of(items, d, &net.wires, &net.junctions).is_some_and(BlanketCatch::is_caught);
             if caught {
                 out.push(SheetClassAssignment {
                     sheet: key.clone(),
@@ -92,9 +93,12 @@ fn project_class_assignments(
     if keyed.is_empty() {
         return vec![Vec::new(); nets.len()];
     }
-    let powers: Vec<HashSet<&str>> = keyed.iter().map(|&(_, s)| power_names(s)).collect();
+    let per_sheet: Vec<(HashSet<&str>, SheetItems)> = keyed
+        .iter()
+        .map(|&(_, s)| (power_names(s), SheetItems::of(s)))
+        .collect();
     nets.iter()
-        .map(|net| ranked_assignments(&keyed, &powers, net))
+        .map(|net| ranked_assignments(&keyed, &per_sheet, net))
         .collect()
 }
 

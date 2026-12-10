@@ -186,8 +186,8 @@ impl<'a> Topology<'a> {
         self.class_at(at).filter(|class| *class != own)
     }
 
-    /// Every leaf signal of the bundle `class`: `(path, net point)`, where a
-    /// nested entry contributes its sub-bundle's leaves under its own name.
+    /// Every leaf signal of the bundle `class`: `(path, net point)`, each
+    /// entry's per [`entry_leaves`](Self::entry_leaves).
     fn leaves(&mut self, class: Key, seen: &mut HashSet<Key>) -> Vec<(Vec<String>, Key)> {
         let mut out = Vec::new();
         if !seen.insert(class) {
@@ -198,27 +198,45 @@ impl<'a> Topology<'a> {
                 continue;
             }
             for ei in 0..self.sheet.harness.connectors[ci].entries.len() {
-                let name = self.sheet.harness.connectors[ci].entries[ei].name.clone();
-                match self.nested_at(ci, ei) {
-                    Some(sub) => {
-                        for (mut path, key) in self.leaves(sub, seen) {
-                            path.insert(0, name.clone());
-                            out.push((path, key));
-                        }
-                    }
-                    None => {
-                        let at = self.sheet.harness.connectors[ci].entry_point(ei);
-                        out.push((vec![name], pt_key(&at)));
-                    }
-                }
+                out.extend(self.entry_leaves(ci, ei, seen));
             }
         }
         out
     }
 
+    /// The leaves entry `entry` of connector `connector` contributes, each
+    /// path led by the entry's name: its nested bundle's leaves, or the entry
+    /// itself at its own point when it nests no bundle or one with no leaves.
+    /// The one rule [`leaves`](Self::leaves) and
+    /// [`connector_leaves`](Self::connector_leaves) share.
+    fn entry_leaves(
+        &mut self,
+        connector: usize,
+        entry: usize,
+        seen: &mut HashSet<Key>,
+    ) -> Vec<(Vec<String>, Key)> {
+        let name = self.sheet.harness.connectors[connector].entries[entry]
+            .name
+            .clone();
+        let nested = match self.nested_at(connector, entry) {
+            Some(sub) => self.leaves(sub, seen),
+            None => Vec::new(),
+        };
+        if nested.is_empty() {
+            let at = self.sheet.harness.connectors[connector].entry_point(entry);
+            return vec![(vec![name], pt_key(&at))];
+        }
+        nested
+            .into_iter()
+            .map(|(mut path, key)| {
+                path.insert(0, name.clone());
+                (path, key)
+            })
+            .collect()
+    }
+
     /// The leaves of every connector on the bundle `class`, each tied to the
-    /// connector's own entry. An entry whose nested bundle has no connector
-    /// counts as a leaf under its own name.
+    /// connector's own entry ([`entry_leaves`](Self::entry_leaves)).
     fn connector_leaves(&mut self, class: Key) -> Vec<HarnessLeaf> {
         let mut out = Vec::new();
         for ci in 0..self.sheet.harness.connectors.len() {
@@ -228,21 +246,8 @@ impl<'a> Topology<'a> {
             let connector = self.sheet.harness.connectors[ci].uuid;
             for ei in 0..self.sheet.harness.connectors[ci].entries.len() {
                 let entry = self.sheet.harness.connectors[ci].entries[ei].uuid;
-                let name = self.sheet.harness.connectors[ci].entries[ei].name.clone();
-                let nested = match self.nested_at(ci, ei) {
-                    Some(sub) => self.leaves(sub, &mut HashSet::from([class])),
-                    None => Vec::new(),
-                };
-                if nested.is_empty() {
-                    out.push(HarnessLeaf {
-                        connector,
-                        entry,
-                        path: vec![name],
-                    });
-                    continue;
-                }
-                for (mut path, _) in nested {
-                    path.insert(0, name.clone());
+                let seen = &mut HashSet::from([class]);
+                for (path, _) in self.entry_leaves(ci, ei, seen) {
                     out.push(HarnessLeaf {
                         connector,
                         entry,

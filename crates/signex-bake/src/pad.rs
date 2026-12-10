@@ -7,9 +7,8 @@
 //!
 //! Layer-name strings are produced by
 //! [`crate::layer_label::layer_label`] so the baked
-//! footprint matches the Altium-style label set ("Top Layer", "Top
-//! Solder", "Top Paste", …) used by the rest of the Signex PCB
-//! taxonomy.
+//! footprint matches the label set ("Top Layer", "Top Solder", "Top
+//! Paste", …) used by the rest of the Signex PCB taxonomy.
 //!
 //! Cleanroom: no third-party constraint-solver, footprint-generator,
 //! or numerical-library source consulted.
@@ -285,7 +284,7 @@ pub(crate) fn bake_one_pad(
 
     Ok(LibPad {
         number: pad_number,
-        kind: lib_kind(pad_attr.kind, warnings, &pad_attr.number),
+        kind: lib_kind(pad_attr.kind),
         shape,
         size: [size_x, size_y],
         position,
@@ -367,7 +366,7 @@ fn rotation_deg(expr: &Option<String>, ctx: &EvalContext) -> Result<f64, SketchE
 // Helpers — kind / shape / layer mapping
 // ─────────────────────────────────────────────────────────────────────
 
-fn lib_kind(k: PadKind, _warnings: &mut Vec<BakeWarning>, _pad_number: &str) -> LibPadKind {
+fn lib_kind(k: PadKind) -> LibPadKind {
     match k {
         PadKind::Smd => LibPadKind::Smd,
         PadKind::Tht => LibPadKind::Tht,

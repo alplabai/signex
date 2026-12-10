@@ -73,3 +73,27 @@ fn a_slot_is_spaced_from_other_holes_by_its_ends() {
         .expect("the via is too near the slot's end");
     assert_eq!(v.measured_nm, 350_000);
 }
+
+/// #3764: a via or pad whose drill does not convert is listed as skipped
+/// by the hole checks, not left out unsaid.
+#[test]
+fn a_hole_whose_drill_does_not_convert_is_listed_as_skipped() {
+    let mut v = via(2, (5.0, 0.0), 2);
+    v.drill = f64::NAN;
+    let mut b = slotted_board(None, vec![v]);
+    if let Some(drill) = b.footprints[0].pads[0].drill.as_mut() {
+        drill.diameter = f64::NAN;
+    }
+    let found = report(&b, vec![Limit::MinHoleSize(100_000)]);
+    let mut skipped: Vec<ItemRef> = found.skipped.iter().map(|r| r.item).collect();
+    skipped.sort_unstable();
+    let pad = &b.footprints[0];
+    let expected = [
+        ItemRef::Pad {
+            footprint: pad.uuid,
+            pad: pad.pads[0].uuid,
+        },
+        ItemRef::Via(b.vias[0].uuid),
+    ];
+    assert_eq!(skipped, expected);
+}

@@ -18,9 +18,9 @@ use super::pad_shape_cells::{
 };
 use super::pad_slot_cells::{drill_slot_cell, read_drill_slot};
 use super::pcb_cells::{LAYER_SIZES_COLUMN, layer_sizes_cell, read_layer_sizes};
-use super::pcb_rows::row_field_error;
-use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
-use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point};
+use super::row_field_error;
+use super::units::{NonFiniteField, checked_nm_point, checked_nm_to_mm, mm_to_nm};
+use crate::pcb::{DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard};
 use crate::pcb_arc::TrackArc;
 use crate::pcb_end_cap::EndCap;
 use crate::pcb_free::FreePrimitives;
@@ -110,10 +110,6 @@ struct PadRaw {
     removed_rings: Option<String>,
 }
 
-fn point(x: i64, y: i64) -> Point {
-    Point::new(nm_to_mm(x), nm_to_mm(y))
-}
-
 /// The free primitives of the file; none when it has no section.
 pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, FormatError> {
     let Some(raw) = raw else {
@@ -122,18 +118,22 @@ pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, Fo
     let arcs = raw
         .arcs
         .into_iter()
-        .map(|a| TrackArc {
-            uuid: a.uuid,
-            start: point(a.start_x, a.start_y),
-            mid: point(a.mid_x, a.mid_y),
-            end: point(a.end_x, a.end_y),
-            width: nm_to_mm(a.width),
-            layer: a.layer,
-            net: a.net,
-            locked: a.locked,
-            end_cap: a.end_cap,
+        .enumerate()
+        .map(|(row, a)| {
+            let point = |x, y| checked_nm_point(ARCS, row, x, y);
+            Ok(TrackArc {
+                uuid: a.uuid,
+                start: point((a.start_x, "start_x"), (a.start_y, "start_y"))?,
+                mid: point((a.mid_x, "mid_x"), (a.mid_y, "mid_y"))?,
+                end: point((a.end_x, "end_x"), (a.end_y, "end_y"))?,
+                width: checked_nm_to_mm(a.width, ARCS, row, "width")?,
+                layer: a.layer,
+                net: a.net,
+                locked: a.locked,
+                end_cap: a.end_cap,
+            })
         })
-        .collect();
+        .collect::<Result<_, FormatError>>()?;
     let pads = raw
         .pads
         .into_iter()
@@ -169,18 +169,22 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
             )
         })?),
     };
-    let width = p.drill.map(nm_to_mm);
+    let width = p
+        .drill
+        .map(|d| checked_nm_to_mm(d, PADS, row, "drill"))
+        .transpose()?;
     let slot = read_drill_slot(p.drill_slot.as_deref(), width, PADS, row)?;
     let removed_rings = p.removed_rings;
+    let point = |x, y| checked_nm_point(PADS, row, x, y);
     let mut pad = Pad {
         uuid: p.uuid,
         number: p.number,
         pad_type: p.pad_type,
         shape: p.shape,
-        position: point(p.x, p.y),
-        size: point(p.size_x, p.size_y),
-        drill: p.drill.map(|d| DrillDef {
-            diameter: nm_to_mm(d),
+        position: point((p.x, "x"), (p.y, "y"))?,
+        size: point((p.size_x, "size_x"), (p.size_y, "size_y"))?,
+        drill: width.map(|diameter| DrillDef {
+            diameter,
             shape: p.drill_shape,
             slot,
         }),
@@ -231,11 +235,7 @@ pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(),
             why: "this build does not know the dimension kind; the board is read-only".to_string(),
         });
     }
-    let refuse = |block: &str, row: usize, e: NonFiniteField| FormatError::NonFiniteField {
-        block: block.to_string(),
-        row,
-        field: e.0.to_string(),
-    };
+    let refuse = super::non_finite_error;
     let arcs = free
         .arcs
         .iter()

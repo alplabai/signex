@@ -63,6 +63,9 @@ digits, spaces, `-`, `_` and `.` inside; a name the operating system keeps
 for itself is refused. No new file format: snippets and sheet templates are
 ordinary sheets, a project template an ordinary project.
 
+The extension is matched in any case: `snippets/ldo.SNXSCH` is listed as
+`ldo`, and placing `ldo` by name reads that file (#3756).
+
 ## Writing and reading
 
 - A snippet is written off the update thread. A name already taken is

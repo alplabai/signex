@@ -144,6 +144,20 @@ box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.
 
+What a run could not read is listed, never dropped (#3764). When a board
+outline point does not convert (not a finite length within 1 km of the
+origin), the board outline clearance check is skipped rather than run
+against an outline that joins the point's neighbours: Messages and
+`check_drc` warn `DRC: board-edge clearance was not checked, a board
+outline point could not be read: <why>`, the summary line ends with
+`; board-edge clearance not checked`, and the DRC panel shows "Board-edge
+clearance was not checked; see Messages" in place of "No violations.". A
+pad, free pad or via whose per-layer copper does not convert, and, when a
+hole rule is set, a via or pad whose drill or slot does not convert, is
+listed among the items not checked (`DRC: <item> could not be checked:
+<why>`), and the panel counts it as an item that could not be checked.
+Each keeps the run from being clean.
+
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
 `pcb_geom::no_net_copper`. The clearance and short checks measure it

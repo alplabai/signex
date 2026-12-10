@@ -38,7 +38,7 @@ impl Signex {
         intent: MountIntent,
     ) -> Task<Message> {
         if self.trust_card_is_open() {
-            self.document_view.error_notice = None;
+            self.document_view.close_error_notice();
         }
         let saved_origin = origin.clone();
         Task::perform(persist_confirmed_origin(origin), move |saved| {

@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_sketch::baked_kinds::BakedKind;
-use signex_sketch::entity::{Entity, EntityKind};
+use signex_sketch::entity::Entity;
 use signex_sketch::geom::{
     Point2, Segment2, SegmentIntersection, point_in_polygon, point_to_segment_distance,
     segment_segment_intersection,
@@ -28,7 +28,7 @@ use super::patterned::boundary_places;
 use super::{BoardBakeError, Context};
 use crate::eval_util::{build_ctx, eval_mm};
 use crate::open_ends::open_ends;
-use crate::profile::{ARC_SAMPLES, trace_closed_profile_entities};
+use crate::profile::{profile_polygon_edges, trace_closed_profile_entities};
 use crate::traced_loops::TracedLoops;
 
 /// How far inside the outline an opening must stay, in mm: a hole that
@@ -394,22 +394,14 @@ fn to_point2(p: Point) -> Point2 {
 }
 
 impl ClosedOutline {
-    /// `polygon` traced from `seed`: a line gives one segment, an arc
-    /// `ARC_SAMPLES` (the walk's tessellation), a circle all of them.
+    /// `polygon` traced from `seed`, each segment named by the edge the
+    /// walk's tessellation put it on; a circle names `seed` for all of them.
     fn new(ctx: &Context<'_>, seed: SketchEntityId, polygon: Vec<Point>) -> Self {
         let polygon: Vec<Point2> = polygon.into_iter().map(to_point2).collect();
-        let mut edge_of_segment = Vec::with_capacity(polygon.len());
-        if let Ok(profile) = trace_closed_profile_entities(ctx.sketch, seed) {
-            for edge in &profile.edges {
-                let is_arc = ctx
-                    .sketch
-                    .entities
-                    .iter()
-                    .any(|e| e.id == edge.id && matches!(e.kind, EntityKind::Arc { .. }));
-                let segments = if is_arc { ARC_SAMPLES } else { 1 };
-                edge_of_segment.extend(std::iter::repeat_n(edge.id, segments));
-            }
-        }
+        let mut edge_of_segment = trace_closed_profile_entities(ctx.sketch, seed)
+            .and_then(|profile| profile_polygon_edges(ctx.sketch, ctx.solve, &profile))
+            .map(|(_, edges)| edges)
+            .unwrap_or_default();
         if edge_of_segment.len() != polygon.len() {
             edge_of_segment = vec![seed; polygon.len()];
         }

@@ -5,10 +5,10 @@
 use std::collections::HashMap;
 
 use signex_net::SegmentIndex;
-use signex_types::schematic::{SelectedKind, net_label_name};
+use signex_types::schematic::SelectedKind;
 
-use super::{on_any_bus_endpoint, wire_connectivity, wire_pairs};
-use crate::context::{ErcChildSheet, ErcContext, ErcSheetPin};
+use super::{on_any_bus_endpoint, wire_pairs};
+use crate::context::{ErcChildSheet, ErcContext, ErcSheetPin, merged_connectivity};
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
@@ -62,34 +62,9 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
     }
     let pairs = wire_pairs(ctx);
     let index = SegmentIndex::new(&pairs);
-    let mut conn = wire_connectivity(ctx);
-    // Every label anchors its point; `merge_named_labels` leaves a blank one
-    // out of the name join, as the netlist does (#3692).
-    conn.merge_named_labels(
-        ctx.labels
-            .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str())),
-        &pairs,
-    );
-    let junctions: Vec<_> = ctx.junctions.iter().map(|j| j.position).collect();
-    let power_pins: Vec<_> = ctx
-        .symbols
-        .iter()
-        .filter(|s| {
-            s.is_power
-                && net_label_name(&s.value).is_some()
-                && !signex_net::is_power_flag(&s.lib_id)
-        })
-        .flat_map(|s| s.pins.iter().map(|p| (p.world_pos, s.value.as_str())))
-        .collect();
-    conn.merge_power_ports(
-        power_pins,
-        ctx.labels
-            .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str())),
-        &pairs,
-        &junctions,
-    );
+    // Wires, junctions, same-name labels and named power ports, as the
+    // netlist joins them.
+    let (mut conn, _) = merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
     // Anchor every pin before reading any root, so a later union cannot
     // leave an earlier pin's root stale.
     for (_, pin) in &outputs {

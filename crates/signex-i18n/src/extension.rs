@@ -5,6 +5,7 @@
 
 use fluent_bundle::FluentResource;
 use fluent_syntax::ast::Entry;
+use unic_langid::LanguageIdentifier;
 
 use crate::I18n;
 use crate::bundle::{self, Bundle};
@@ -35,8 +36,21 @@ pub fn ftl_entry_ids(source: &str) -> Result<Vec<String>, String> {
 
 /// Add `files` to `bundle`: the ones for `tag`.
 fn add_to(bundle: &mut Bundle, tag: &str, files: &[ExtensionMessages]) {
-    for file in files.iter().filter(|file| file.locale == tag) {
+    for file in files.iter().filter(|file| names_locale(file.locale, tag)) {
         bundle::add_source(bundle, tag, file.source);
+    }
+}
+
+/// Whether a file tagged `file_tag` is for the locale `tag`, read as
+/// language tags: any case, and a file without a region (`en`) serves
+/// every region of its language. A tag that does not parse names none.
+fn names_locale(file_tag: &str, tag: &str) -> bool {
+    match (
+        file_tag.parse::<LanguageIdentifier>(),
+        tag.parse::<LanguageIdentifier>(),
+    ) {
+        (Ok(file), Ok(locale)) => file.matches(&locale, true, false),
+        _ => false,
     }
 }
 
@@ -109,5 +123,25 @@ mod tests {
             bare.message(id("ext-sample-title"), &[]).into_string(),
             "ext-sample-title"
         );
+    }
+
+    /// A file's tag is read as a language tag: another case, or the bare
+    /// language, still names en-US; another language does not.
+    #[test]
+    fn a_file_tagged_en_or_in_another_case_loads_for_en_us() {
+        let en_us = |tag: &'static str| {
+            let file = ExtensionMessages {
+                locale: tag,
+                source: EN.source,
+            };
+            I18n::new(&LanguagePref::Locale("en-US".to_owned()))
+                .with_extension_messages(&[file])
+                .message(id("ext-sample-title"), &[])
+                .into_string()
+        };
+        for tag in ["en-us", "EN-US", "en"] {
+            assert_eq!(en_us(tag), "Notes", "{tag}");
+        }
+        assert_eq!(en_us("de-DE"), "ext-sample-title");
     }
 }

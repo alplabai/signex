@@ -382,6 +382,32 @@ fn a_variant_name_in_another_case_is_stale() {
     );
 }
 
+/// #3756: a moved variant override never lists the new key as its own
+/// alternate, whether `to` had no entry or had one without that override.
+#[test]
+fn moving_a_list_drops_the_new_key_from_moved_overrides() {
+    let (from, to) = (LINE, ALT_B);
+    for target_has_entry in [false, true] {
+        let mut data = project();
+        if target_has_entry {
+            data.add_bom_alternate(to, ALT_A).unwrap();
+        }
+        data.add_bom_alternate_in(Some("Lite"), from, ALT_B)
+            .unwrap();
+        data.add_bom_alternate_in(Some("Lite"), from, ALT_A)
+            .unwrap();
+        data.move_bom_list(from, to).unwrap();
+        assert_eq!(data.bom_alternates.len(), 1);
+        let kept = &data.bom_alternates[0];
+        assert_eq!(kept.line, to);
+        assert_eq!(
+            kept.variants["Lite"].rows,
+            [ALT_A],
+            "target_has_entry {target_has_entry}"
+        );
+    }
+}
+
 /// #2793: a Fixed list moved onto a line with the default rule brings its
 /// cell; two overrides of one variant merge their rows.
 #[test]

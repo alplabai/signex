@@ -59,6 +59,15 @@ fn wire_net_of(nets: Option<&ProjectNetData>, path: &Path, id: Uuid) -> Option<S
     (!name.is_empty()).then(|| name.clone())
 }
 
+/// Whether `held` and `now` are the same net index, by identity.
+fn same_nets(held: &Option<Arc<ProjectNetData>>, now: &Option<Arc<ProjectNetData>>) -> bool {
+    match (held, now) {
+        (Some(held), Some(now)) => Arc::ptr_eq(held, now),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Whether `a` and `b` differ at most in their document facts (the clock
 /// and the files' modified dates).
 fn same_but_document_facts(
@@ -252,6 +261,17 @@ impl Signex {
     }
 
     /// The panel view `slot` draws.
+    fn list_view(&self, slot: ListSlot) -> Option<&ObjectListView> {
+        match slot {
+            ListSlot::Main => Some(&self.document_view.panel_ctx.object_list),
+            ListSlot::Window(window) => self
+                .document_view
+                .window_panel_ctx
+                .get(&window)
+                .map(|ctx| &ctx.object_list),
+        }
+    }
+
     fn list_view_mut(&mut self, slot: ListSlot) -> Option<&mut ObjectListView> {
         match slot {
             ListSlot::Main => Some(&mut self.document_view.panel_ctx.object_list),
@@ -313,14 +333,13 @@ impl Signex {
     }
 
     /// Stamp of what the rows of `scope` are read from, listed for the sheet
-    /// at `active`.
+    /// at `active`. The net index is not in it: the source holds the index
+    /// it read with and compares it by identity.
     fn object_rows_stamp(&self, active: &Path, scope: ObjectScope) -> u64 {
         let ds = &self.document_state;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         scope.hash(&mut h);
         active.hash(&mut h);
-        let nets = self.object_list_nets(active);
-        nets.as_ref().map(|n| Arc::as_ptr(n) as usize).hash(&mut h);
         // What the names and values are drawn with (#2630).
         self.shown_placement(active).hash(&mut h);
         ds.designator_standard_for(active).hash(&mut h);
@@ -438,8 +457,9 @@ impl Signex {
         let canvas_special = self
             .list_canvas(slot)
             .and_then(|canvas| canvas.special_strings.as_ref());
+        let nets = self.object_list_nets(active);
         let source = self.ui_state.object_list.source_of(owner);
-        let read_from = source.filter(|s| s.stamp == Some(stamp));
+        let read_from = source.filter(|s| s.stamp == Some(stamp) && same_nets(&s.nets, &nets));
         if read_from.is_some_and(|s| s.special.as_ref() == canvas_special) {
             return Task::none();
         }
@@ -458,9 +478,9 @@ impl Signex {
             self.ui_state.object_list.source_of_mut(owner).special = special;
             return Task::none();
         }
-        let nets = self.object_list_nets(active);
         // Wire rows name their net from the project index (#3039): build one
-        // when none is current; its landing moves the stamp and rereads.
+        // when none is current; when it lands, `same_nets` no longer matches
+        // the held index, so the rows are read again.
         let warm = self.warm_net_index_of(active);
         if scope == ObjectScope::ThisSheet {
             let look = self.sheet_look(active, special.clone());
@@ -472,6 +492,7 @@ impl Signex {
             };
             let source = self.ui_state.object_list.source_of_mut(owner);
             source.stamp = Some(stamp);
+            source.nets = nets;
             source.special = special;
             source.generation += 1;
             source.rows = Arc::new(rows);
@@ -492,10 +513,11 @@ impl Signex {
             root,
             fold: crate::app::state::project_case::fold_of(project),
             active: Some(active.to_path_buf()),
-            nets,
+            nets: nets.clone(),
         };
         let source = self.ui_state.object_list.source_of_mut(owner);
         source.stamp = Some(stamp);
+        source.nets = nets;
         source.special = special;
         source.generation += 1;
         source.reading = true;
@@ -525,19 +547,25 @@ impl Signex {
     fn refresh_object_list_view(&mut self, slot: ListSlot, active: PathBuf) {
         let owner = self.list_owner(slot);
         let state = &self.ui_state.object_list;
-        let (Some(canvas), Some(source)) = (self.list_canvas(slot), state.source_of(owner)) else {
+        let (Some(canvas), Some(source), Some(shown)) = (
+            self.list_canvas(slot),
+            state.source_of(owner),
+            self.list_view(slot),
+        ) else {
             return;
         };
         let selected = &canvas.selected;
         let mut h = std::collections::hash_map::DefaultHasher::new();
         state.picks_stamp().hash(&mut h);
-        (Arc::as_ptr(&source.rows) as usize, source.reading).hash(&mut h);
-        active.hash(&mut h);
         // The filter folds by the language's rules.
         self.ui_state.i18n.locale().hash(&mut h);
-        selected.hash(&mut h);
+        let listing = h.finish();
+        (source.reading, &active, selected).hash(&mut h);
         let stamp = h.finish();
-        if source.view_stamp == Some(stamp) {
+        // The rows are compared by the Arc the view holds, never by an
+        // address hashed into a stamp: a freed address can come back.
+        let listed = shown.lists(&source.rows, listing);
+        if listed && source.view_stamp == Some(stamp) {
             return;
         }
         let status = if source.reading && source.rows.is_empty() {
@@ -545,11 +573,24 @@ impl Signex {
         } else {
             ObjectListStatus::Ready
         };
-        let i18n = &self.ui_state.i18n;
-        let view = ObjectListView::build(state, source, status, Some(active), selected, i18n);
+        let view = if listed {
+            None
+        } else {
+            let i18n = &self.ui_state.i18n;
+            let mut view =
+                ObjectListView::build(state, source, status, Some(active.clone()), selected, i18n);
+            view.listing_stamp = Some(listing);
+            Some(view)
+        };
+        let (rows, reading) = (Arc::clone(&source.rows), source.reading);
+        let selected = selected.clone();
         self.ui_state.object_list.source_of_mut(owner).view_stamp = Some(stamp);
-        if let Some(slot_view) = self.list_view_mut(slot) {
-            *slot_view = view;
+        let Some(slot_view) = self.list_view_mut(slot) else {
+            return;
+        };
+        match view {
+            Some(view) => *slot_view = view,
+            None => slot_view.select(&rows, reading, status, Some(active), &selected),
         }
     }
 }

@@ -480,6 +480,12 @@ pub(crate) fn net_label_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
 
 pub(crate) fn orphan_label(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let wires = SegmentIndex::new(&wire_pairs(ctx));
+    // Pin tips, and sheet-symbol pins too: `build_netlist` anchors them at
+    // the same point key as a label (issue #1876).
+    let pin_points: HashSet<(i64, i64)> = (ctx.symbols.iter())
+        .flat_map(|s| s.pins.iter().map(|p| pt_key(&p.world_pos)))
+        .chain((ctx.child_sheets.iter()).flat_map(|c| c.pins.iter().map(|p| pt_key(&p.position))))
+        .collect();
     for label in &ctx.labels {
         // MD-13: Hierarchical and Global labels are handled by
         // `hier_port_disconnected`. Power labels DO need orphan
@@ -496,22 +502,10 @@ pub(crate) fn orphan_label(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         // as on-wire, matching `build_netlist`'s label anchoring (issue
         // #388). Buses follow `bus::label_touches_bus` (bus-name labels
         // anchor mid-span, others at an endpoint only; D5.4).
-        let on_wire = on_any_wire(&label.position, &wires);
-        let on_bus = bus::label_touches_bus(ctx, label);
-        // Sheet-symbol pins count too: `build_netlist` anchors them at the
-        // same point key as a label (issue #1876).
-        let symbol_pins = ctx
-            .symbols
-            .iter()
-            .flat_map(|s| s.pins.iter().map(|p| p.world_pos));
-        let sheet_pins = ctx
-            .child_sheets
-            .iter()
-            .flat_map(|c| c.pins.iter().map(|p| p.position));
-        let on_pin = symbol_pins
-            .chain(sheet_pins)
-            .any(|at| pt_key(&at) == pt_key(&label.position));
-        if on_wire || on_bus || on_pin {
+        if on_any_wire(&label.position, &wires)
+            || pin_points.contains(&pt_key(&label.position))
+            || bus::label_touches_bus(ctx, label)
+        {
             continue;
         }
         out.push(
@@ -728,13 +722,8 @@ pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
         // A port connects at its pin tips, not at its origin — the same points
         // `build_netlist` names the net from (issue #675). Look each tip up
         // unanchored, like any other pin: a port only taps a wire interior
-        // through an explicit junction, never by proximity alone. A port
-        // projected with no pins falls back to its origin.
-        let tips: Vec<Point> = if symbol.pins.is_empty() {
-            vec![symbol.position]
-        } else {
-            symbol.pins.iter().map(|p| p.world_pos).collect()
-        };
+        // through an explicit junction, never by proximity alone.
+        let tips = port_tips(symbol);
         let same_net_label = label_nets
             .get(name)
             .is_some_and(|nets| tips.iter().any(|tip| nets.contains(&conn.root_of(tip))));
@@ -787,15 +776,8 @@ pub(crate) fn power_port_short(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
     let mut roots: Vec<RootPorts> = Vec::new();
     // By uuid, so which port speaks for a value does not depend on document
     // order.
-    let mut ports_by_id: Vec<&crate::context::ErcSymbol> = ctx
-        .symbols
-        .iter()
-        .filter(|s| {
-            s.is_power
-                && net_label_name(&s.value).is_some()
-                && !signex_net::is_power_flag(&s.lib_id)
-        })
-        .collect();
+    let mut ports_by_id: Vec<&crate::context::ErcSymbol> =
+        ctx.symbols.iter().filter(|s| s.names_net()).collect();
     ports_by_id.sort_by_key(|s| s.uuid);
     for symbol in ports_by_id {
         for tip in port_tips(symbol) {

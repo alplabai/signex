@@ -25,6 +25,11 @@ pub enum FormatError {
         first: String,
         second: String,
     },
+    #[error(
+        "two {kind}s share uuid {uuid}; their saved extras are keyed by it, so the sheet \
+         was not saved"
+    )]
+    RepeatedObjectUuid { kind: &'static str, uuid: String },
     #[error("stackup lists {types} layer_types for {layers} layers")]
     LayerTypesExceedLayers { layers: usize, types: usize },
     #[error("stackup lists {ids} layer_ids for {layers} layers")]

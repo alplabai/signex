@@ -69,17 +69,12 @@ impl FontListAction {
     }
 }
 
-/// The installed family names, built once per catalog. This runs in `view`,
-/// so it never scans: until the background scan lands only the bundled
-/// families are offered, and the scan's completion message triggers the
-/// redraw that shows the rest.
-fn system_names() -> Vec<String> {
-    use crate::fonts::catalog;
-    static SCANNED: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    match catalog::installed() {
-        Some(scanned) => SCANNED.get_or_init(|| scanned.names().to_vec()).clone(),
-        None => catalog::installed_or_bundled().names().to_vec(),
-    }
+/// The installed family names, borrowed from the catalog. This runs in
+/// `view`, so it never scans: until the background scan lands only the
+/// bundled families are offered, and the scan's completion message triggers
+/// the redraw that shows the rest.
+fn system_names() -> &'static [String] {
+    crate::fonts::catalog::installed_or_bundled().names()
 }
 
 /// "Default", the project families under a "Project fonts" header, then the
@@ -108,7 +103,7 @@ fn options_of(system: &[String], project: &ProjectFamilies) -> Vec<FontOption> {
 /// rather than hiding it.
 pub(in crate::panels) fn font_family_options(current: Option<&str>) -> Vec<FontOption> {
     let project = project_fonts::current();
-    let mut options = with_current(options_of(&system_names(), &project), current);
+    let mut options = with_current(options_of(system_names(), &project), current);
     options.extend(add_installed_option(
         current,
         crate::fonts::catalog::installed(),
@@ -137,7 +132,12 @@ fn add_installed_option(
 pub(in crate::panels) fn replacement_families(missing: &str) -> Vec<String> {
     let project = project_fonts::current();
     let mut names = project.names().to_vec();
-    names.extend(system_names().into_iter().filter(|name| !project.has(name)));
+    names.extend(
+        system_names()
+            .iter()
+            .filter(|name| !project.has(name))
+            .cloned(),
+    );
     names.retain(|name| !name.trim().eq_ignore_ascii_case(missing.trim()));
     names
 }
@@ -405,6 +405,14 @@ pub(in crate::panels) fn font_size_controls<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every font row reads the family list in `view`; it is borrowed from
+    /// the catalog, not cloned per row.
+    #[test]
+    fn the_system_names_are_borrowed_from_the_catalog() {
+        let catalog = crate::fonts::catalog::installed_or_bundled().names();
+        assert!(std::ptr::eq(system_names().as_ptr(), catalog.as_ptr()));
+    }
 
     /// A size reads with its unit, and the list hands back the points.
     #[test]

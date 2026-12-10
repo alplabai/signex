@@ -7,8 +7,8 @@ use signex_i18n::RenderTranslatable;
 
 use serde_json::Value;
 use signex_types::schematic::{
-    ChildSheet, HAlign, Junction, Label, LabelType, Point, SchematicSheet, Symbol, TextNote,
-    VAlign, Wire,
+    ChildSheet, HAlign, Junction, Label, LabelType, Point, SchDirective, SchematicSheet, Symbol,
+    TextNote, VAlign, Wire,
 };
 use uuid::Uuid;
 
@@ -456,6 +456,39 @@ fn a_net_with_two_names_is_called_by_the_smallest() {
     assert_eq!(
         super::sheet_view::net_name_of_wire(&sheet, uid(WIRE_B)).as_deref(),
         Some("ALT")
+    );
+}
+
+/// `sheet(SHEET)` with a label `ALT` on the far end of WIRE_B, (10,10), and
+/// a Compile Mask over that end alone: the label is masked, the wire is not.
+fn sheet_with_a_masked_label() -> SchematicSheet {
+    let mut sheet = sheet(SHEET);
+    sheet.labels.push(label(99, "ALT", (10.0, 10.0)));
+    sheet.directives.push(SchDirective::CompileMask {
+        uuid: uid(98),
+        start: Point::new(9.0, 9.0),
+        end: Point::new(11.0, 11.0),
+    });
+    sheet
+}
+
+#[test]
+fn a_masked_label_on_an_unmasked_wire_does_not_name_the_net() {
+    let sheet = sheet_with_a_masked_label();
+    assert_eq!(
+        super::sheet_view::net_name_of_wire(&sheet, uid(WIRE_B)).as_deref(),
+        Some("GND"),
+        "the netlist leaves the masked label out, so the net keeps its other name"
+    );
+}
+
+#[test]
+fn a_net_named_only_by_a_masked_label_has_no_elements() {
+    let sheet = sheet_with_a_masked_label();
+    assert_eq!(
+        super::sheet_view::elements_on_net(&sheet, "alt"),
+        Vec::<Uuid>::new(),
+        "the masked label and the wire it touches are not on a net called ALT"
     );
 }
 

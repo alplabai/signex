@@ -305,13 +305,7 @@ fn blanket_wires(
 
 /// A stored value as a field shows it: no trailing zeros past the point.
 pub fn format_value(value: f64) -> String {
-    let text = format!("{value:.3}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text.is_empty() || text == "-" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
+    signex_widgets::length_format::trim_fixed(value, 3)
 }
 
 /// The rule list of a directive, as the Suppressed rules section shows it.

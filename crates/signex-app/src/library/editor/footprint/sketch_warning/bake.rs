@@ -2,11 +2,11 @@
 //! Each argument is formatted as the bake's English text formatted it, so
 //! the en-US text is unchanged.
 
-use signex_bake::BakeWarning;
 use signex_bake::warning::{
     ArrayLabel, MaskSlot, NumberingFault, NumberingField, PatternLabel, ProfileAttr, SourceKind,
     SourceName,
 };
+use signex_bake::{BakeWarning, TraceError};
 use signex_i18n::{MessageId, Translatable, ids};
 use signex_types::pcb::Point;
 use signex_types::pcb_pad_shape::PadShapeFault;
@@ -220,6 +220,14 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
         W::BodyTraceFailed { error } => {
             msg(ids::SKETCH_WARNING_BODY_TRACE_FAILED).arg("error", format!("{error:?}"))
         }
+        W::BodyProfileExtra { count } => {
+            msg(ids::SKETCH_WARNING_BODY_PROFILE_EXTRA).arg("count", *count)
+        }
+        W::BodyChainIgnored { error } => match error {
+            TraceError::OpenChain => msg(ids::SKETCH_WARNING_BODY_OPEN_CHAIN_IGNORED),
+            TraceError::Branching => msg(ids::SKETCH_WARNING_BODY_BRANCHING_CHAIN_IGNORED),
+            error => msg(ids::SKETCH_WARNING_BODY_CHAIN_IGNORED).arg("error", format!("{error:?}")),
+        },
 
         W::FiducialPasteIgnored { pad } => on_pad(ids::SKETCH_WARNING_FIDUCIAL_PASTE_IGNORED, pad),
         W::FiducialDrillIgnored { pad } => on_pad(ids::SKETCH_WARNING_FIDUCIAL_DRILL_IGNORED, pad),

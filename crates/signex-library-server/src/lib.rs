@@ -59,6 +59,7 @@ use std::time::Duration;
 
 use axum::{Json, Router, http::HeaderValue, middleware, routing::get};
 use serde_json::json;
+use signex_library::primitive::{Footprint, SimModel, Symbol};
 use tower_governor::{GovernorLayer, governor::GovernorConfigBuilder};
 use tower_http::cors::CorsLayer;
 use tower_http::limit::RequestBodyLimitLayer;
@@ -156,9 +157,9 @@ pub fn router_with_auth(state: AppState, auth: AuthConfig) -> Router {
     let protected = Router::new()
         .merge(routes::tables::router())
         .merge(routes::rows::router())
-        .merge(routes::symbols::router())
-        .merge(routes::footprints::router())
-        .merge(routes::sims::router())
+        .merge(routes::primitives::router::<Symbol>())
+        .merge(routes::primitives::router::<Footprint>())
+        .merge(routes::primitives::router::<SimModel>())
         .merge(routes::locks::router())
         // HI-4: cap protected mutation bodies before serde_json buffers
         // the entire payload into memory.
@@ -247,5 +248,40 @@ pub async fn version() -> Json<serde_json::Value> {
         // Primitive POST refuses an existing uuid and PUT needs If-Match;
         // a client checks this before any primitive request.
         "primitive_revisions": true,
+        // Primitive POST and PUT need at least this level in
+        // `x-signex-primitive-schema`.
+        "primitive_schema": signex_library::PRIMITIVE_SCHEMA,
     }))
+}
+
+/// The value `raw` of the on/off environment variable `name`: `1` / `true` /
+/// `yes` (any case, spaces trimmed) turn it on; unset, empty, `0`, `false`
+/// and `no` leave it off, and any other value is warned about and counts as
+/// off.
+pub fn env_flag(name: &str, raw: Option<&str>) -> bool {
+    let Some(v) = raw else { return false };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" => true,
+        "" | "0" | "false" | "no" => false,
+        other => {
+            tracing::warn!("{name}=`{other}` not recognised (use 1/true/yes); ignored");
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::env_flag;
+
+    #[test]
+    fn env_flag_reads_every_switch_the_same_way() {
+        for on in ["1", " TRUE ", "Yes", "yes"] {
+            assert!(env_flag("SIGNEX_X", Some(on)), "{on:?}");
+        }
+        for off in ["", "0", "false", "No", "on"] {
+            assert!(!env_flag("SIGNEX_X", Some(off)), "{off:?}");
+        }
+        assert!(!env_flag("SIGNEX_X", None));
+    }
 }

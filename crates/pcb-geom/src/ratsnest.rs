@@ -16,7 +16,7 @@ use signex_types::pcb::PcbBoard;
 
 use crate::area_touch::{areas_meet, shape_meets_area};
 use crate::copper::{CopperItem, collect_copper, layer_mask};
-use crate::index::{BoardIndex, ItemRef, RectSelect};
+use crate::index::{BoardIndex, IndexedItem, ItemRef};
 use crate::mst::{Edge, euclidean_mst, spanning_forest};
 use crate::region::Polygon;
 use crate::union_find::UnionFind;
@@ -48,7 +48,20 @@ pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
 /// [`ratsnest`] with the pours' copper taken from `fills`, which must be
 /// [`zone_fills`] of this same board.
 pub fn ratsnest_with_fills(board: &PcbBoard, fills: &ZoneFills) -> Vec<RatLine> {
-    let Some((nodes, mut islands)) = copper_islands(board, fills) else {
+    let nodes = collect_copper(board);
+    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board))
+}
+
+/// [`ratsnest_with_fills`] over the board's netted copper `nodes`
+/// ([`collect_copper`]) and its copper `index` ([`BoardIndex::build`]),
+/// for a caller that holds them already, as the design rule check does.
+pub fn ratsnest_with_copper(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    nodes: &[CopperItem],
+    index: &BoardIndex,
+) -> Vec<RatLine> {
+    let Some(mut islands) = copper_islands_with(board, fills, nodes, index) else {
         return Vec::new();
     };
     // Per net: island root -> the pad centres of that island.
@@ -86,10 +99,21 @@ pub(crate) fn copper_islands(
     fills: &ZoneFills,
 ) -> Option<(Vec<CopperItem>, UnionFind)> {
     let nodes = collect_copper(board);
+    let islands = copper_islands_with(board, fills, &nodes, &BoardIndex::build(board))?;
+    Some((nodes, islands))
+}
+
+/// [`copper_islands`] of the copper `nodes` with the board's copper
+/// `index`: the union-find sets alone, the nodes being the caller's.
+fn copper_islands_with(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    nodes: &[CopperItem],
+    index: &BoardIndex,
+) -> Option<UnionFind> {
     if nodes.is_empty() {
         return None;
     }
-    let index = BoardIndex::build(board);
     // Every node of an identity: an arc's chords share one (#2373).
     let mut slots: HashMap<ItemRef, Vec<usize>> = HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
@@ -104,10 +128,9 @@ pub(crate) fn copper_islands(
             islands.union(pair[0], pair[1]);
         }
     }
-    let copies = |hit: &ItemRef| slots.get(hit).into_iter().flatten().copied();
     for (i, node) in nodes.iter().enumerate() {
-        for hit in index.hit_rect(&node.shape.aabb(), RectSelect::Touching) {
-            for j in copies(&hit) {
+        for hit in index.bounds_meeting(&node.shape.aabb()) {
+            for j in copies(&slots, nodes, hit) {
                 let other = &nodes[j];
                 if other.net == node.net
                     && other.layers & node.layers != 0
@@ -121,12 +144,11 @@ pub(crate) fn copper_islands(
     // A zone's copper joins every same-net item it overlaps on a shared
     // layer; the zone pieces are nodes after the items and hold no pad.
     for (z, zone) in zones.iter().enumerate() {
-        let hits = zone
-            .area
-            .bounds()
-            .map(|r| index.hit_rect(&r, RectSelect::Touching));
-        for hit in hits.into_iter().flatten() {
-            for j in copies(&hit) {
+        let Some(bounds) = zone.area.bounds() else {
+            continue;
+        };
+        for hit in index.bounds_meeting(&bounds) {
+            for j in copies(&slots, nodes, hit) {
                 let other = &nodes[j];
                 if other.net == zone.net
                     && other.layers & zone.layers != 0
@@ -158,7 +180,24 @@ pub(crate) fn copper_islands(
             }
         }
     }
-    Some((nodes, islands))
+    Some(islands)
+}
+
+/// The nodes the index entry `hit` stands for: every copy of its item, or
+/// of an item held as several parts (an arc's chords) the part it is, the
+/// parts being joined already.
+fn copies<'a>(
+    slots: &'a HashMap<ItemRef, Vec<usize>>,
+    nodes: &'a [CopperItem],
+    hit: &'a IndexedItem,
+) -> impl Iterator<Item = usize> + 'a {
+    let parts = hit.item.is_multi_part();
+    slots
+        .get(&hit.item)
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(move |&j| !parts || nodes[j].shape == hit.shape)
 }
 
 /// The pad-to-pad links that join `groups` (one list of pad centres per

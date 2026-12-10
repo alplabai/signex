@@ -49,7 +49,6 @@ pub use board::board_left_out;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
-pub use library_names::apply_library_names;
 pub use signex_bom::lifecycle;
 pub use signex_bom::studio;
 pub use signex_bom::{
@@ -95,6 +94,10 @@ pub struct BomOptions {
     /// many boards (`signex_bom::apply_prices_for_boards`); Qty stays per
     /// board. 0 reads as 1.
     pub boards: u32,
+    /// The readable `Library/Symbol` name of each mounted library symbol,
+    /// by `lib_id` (#912): the LibRef of a part no unit gives a LibRef or
+    /// Part Number. Empty: such a part shows its raw `lib_id`.
+    pub library_names: std::collections::HashMap<String, String>,
 }
 
 impl Default for BomOptions {
@@ -119,6 +122,7 @@ impl Default for BomOptions {
             alternates: Vec::new(),
             lifecycle_book: signex_bom::LifecycleBook::default(),
             boards: 1,
+            library_names: std::collections::HashMap::new(),
         }
     }
 }
@@ -366,14 +370,15 @@ fn build_bom_context(
         .map(|part| (&part.symbol, part.designator.as_str()))
         .collect();
     let paths: Vec<&InstancePath> = shown.iter().map(|part| &part.path).collect();
+    let parts = placed_parts(&placed, &paths);
     let components = placed_components(
         &placed,
-        &paths,
+        &parts,
         &left_out,
         opts,
         &ctx.metadata.variant_settings,
     );
-    let variables = placed_parts(&placed, &paths)
+    let variables = parts
         .iter()
         .map(|part| shown[part.members[0]].variables.clone())
         .collect();
@@ -491,12 +496,13 @@ pub(crate) fn placed_parts(
     .collect()
 }
 
-/// The components of a placed-symbol list, one per physical part. A part takes
-/// what ANY of its units sets (see `units`), so an MPN typed on unit 2 or a DNP
-/// flag on unit 2 is not lost to unit 1.
+/// The components of a placed-symbol list, one per physical part of `parts`
+/// ([`placed_parts`] of `placed`). A part takes what ANY of its units sets
+/// (see `units`), so an MPN typed on unit 2 or a DNP flag on unit 2 is not
+/// lost to unit 1.
 fn placed_components(
     placed: &[(&Symbol, &str)],
-    paths: &[&InstancePath],
+    parts: &[PlacedPartUnits],
     left_out: &[bool],
     opts: &BomOptions,
     settings: &signex_types::project::VariantSettings,
@@ -507,7 +513,7 @@ fn placed_components(
     for PlacedPartUnits {
         members: part,
         link,
-    } in &placed_parts(placed, paths)
+    } in parts
     {
         let units: Vec<&Symbol> = part.iter().map(|&member| placed[member].0).collect();
         let sym = units[0];
@@ -535,13 +541,7 @@ fn placed_components(
             .get("Description")
             .cloned()
             .unwrap_or_default();
-        let lib_ref = merged
-            .fields
-            .get("LibRef")
-            .or_else(|| merged.fields.get("Part Number"))
-            .cloned()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| sym.lib_id.clone());
+        let lib_ref = library_names::lib_ref(&merged.fields, &sym.lib_id, &opts.library_names);
 
         let variant_fitted =
             crate::variant_fit::project_fit(settings, variant, own).or_else(|| {

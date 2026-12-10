@@ -320,6 +320,35 @@ fn a_move_back_that_fails_reports_a_split_library_and_keeps_both_folders() {
     assert!(staging.is_dir());
 }
 
+/// A library whose own name holds the staging mark: the split staging
+/// folder is renamed at its last mark, the one the staging name added, and
+/// no sweep empties it.
+#[test]
+fn a_split_library_named_with_the_staging_mark_is_never_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join(format!("a{STAGING_MARK}b"));
+    std::fs::create_dir(&target).unwrap();
+    let staged = staged(&target);
+    let mut calls = 0;
+    let mut failing = |from: &HeldDir, to: &HeldDir, name: &OsStr| {
+        calls += 1;
+        if calls >= 2 {
+            return Err(std::io::Error::other("injected"));
+        }
+        move_entry(from, to, name)
+    };
+    let failure = staged.move_into_place_with(&mut failing).unwrap_err();
+    let ImportError::LibrarySplit { staging, .. } = &failure.error else {
+        panic!("{:?}", failure.error);
+    };
+    let kept_name = staging.file_name().unwrap().to_str().unwrap();
+    let kept_as = format!(".a{STAGING_MARK}b{SPLIT_MARK}");
+    assert!(kept_name.starts_with(&kept_as), "{kept_name}");
+    let swept = sweep_stale(&[dir.path().to_path_buf()], far_future());
+    assert_eq!(swept, 0, "a split library is never swept");
+    assert_eq!(std::fs::read_dir(staging).unwrap().count(), 1);
+}
+
 /// Across file systems an entry is copied then its source removed; once
 /// the copy is whole the entry counts as moved even when the source
 /// cannot be removed, so it is not left in both places as a failure.

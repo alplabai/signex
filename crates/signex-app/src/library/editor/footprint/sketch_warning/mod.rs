@@ -118,6 +118,7 @@ fn kind_word(kind: BakedKind) -> Translatable {
         BakedKind::MountingHoles => ids::SKETCH_WARNING_KIND_MOUNTING_HOLES,
         BakedKind::Mechanical => ids::SKETCH_WARNING_KIND_MECHANICAL,
         BakedKind::ComponentAnchors => ids::SKETCH_WARNING_KIND_COMPONENT_ANCHORS,
+        BakedKind::BodyOutline => ids::SKETCH_WARNING_KIND_BODY_OUTLINE,
     })
 }
 

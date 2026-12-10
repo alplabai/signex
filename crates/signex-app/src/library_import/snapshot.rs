@@ -12,6 +12,7 @@ use signex_library::import_snapshot::{
 
 use super::error::ImportError;
 use super::events::ProgressEvent;
+use super::output::CreatedFolderRemoval;
 use super::run::{
     ConverterCommand, LibraryRunRequest, RunFailure, RunLimits, RunMode, RunOutcome,
     run_library_claimed, run_library_in,
@@ -385,19 +386,57 @@ fn read_library_identity(file: &Path) -> (Option<uuid::Uuid>, Vec<uuid::Uuid>) {
     }
 }
 
+/// The regular files of a library's output folder (port, ADR-0006), so
+/// [`find_library_file`] picks from a listing a fake can stand in for.
+pub(crate) trait LibraryFolderListing {
+    /// The regular files directly inside `dir`, by the entry's own type: a
+    /// link is never followed out of `dir`. A folder that cannot be read
+    /// is [`ImportError::NoLibraryFile`].
+    fn regular_files(&self, dir: &Path) -> Result<Vec<PathBuf>, ImportError>;
+}
+
+/// [`LibraryFolderListing`] on the file system.
+pub(crate) struct DiskLibraryFolder;
+
+impl LibraryFolderListing for DiskLibraryFolder {
+    fn regular_files(&self, dir: &Path) -> Result<Vec<PathBuf>, ImportError> {
+        let missing = || ImportError::NoLibraryFile {
+            dir: dir.to_path_buf(),
+        };
+        let entries = std::fs::read_dir(dir).map_err(|_| missing())?;
+        Ok(entries
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_type().is_ok_and(|p| {
+                    // The entry's own type: a link is not reported as a file.
+                    p.is_file()
+                })
+            })
+            .map(|e| e.path())
+            .collect())
+    }
+}
+
 /// The `.snxlib` directly inside `dir`; the first by name when several.
+/// Only a regular file counts: a link is never followed out of `dir`.
 pub fn find_library_file(dir: &Path) -> Result<PathBuf, ImportError> {
+    find_library_file_in(&DiskLibraryFolder, dir)
+}
+
+/// [`find_library_file`] over `listing`.
+fn find_library_file_in(
+    listing: &dyn LibraryFolderListing,
+    dir: &Path,
+) -> Result<PathBuf, ImportError> {
     let missing = || ImportError::NoLibraryFile {
         dir: dir.to_path_buf(),
     };
-    let entries = std::fs::read_dir(dir).map_err(|_| missing())?;
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
+    let mut found: Vec<PathBuf> = listing
+        .regular_files(dir)?
+        .into_iter()
         .filter(|p| {
-            p.is_file()
-                && p.extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("snxlib"))
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("snxlib"))
         })
         .collect();
     found.sort();
@@ -479,5 +518,24 @@ mod tests {
             find_library_file(dir.path()).unwrap(),
             dir.path().join("A.snxlib")
         );
+    }
+
+    /// A linked `.snxlib` in the output folder is not followed out of it:
+    /// only a regular file there counts as the library.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_library_file_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let outside = dir.path().join("Elsewhere.snxlib");
+        std::fs::write(&outside, "").unwrap();
+        std::os::unix::fs::symlink(&outside, out.join("A.snxlib")).unwrap();
+        assert!(matches!(
+            find_library_file(&out),
+            Err(ImportError::NoLibraryFile { .. })
+        ));
+        std::fs::write(out.join("B.snxlib"), "").unwrap();
+        assert_eq!(find_library_file(&out).unwrap(), out.join("B.snxlib"));
     }
 }

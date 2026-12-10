@@ -274,6 +274,28 @@ fn the_footprint_preview_counts_every_footprint_target() {
     }
 }
 
+/// A footprint bakes its 3D body outline, so the preview lists it with the
+/// other targets and its count agrees with the host's targets.
+#[test]
+fn the_footprint_preview_lists_the_body_outline() {
+    let mut fp = signex_library::Footprint::empty("t");
+    fp.body_3d.outline = Some(signex_library::primitive::footprint::Polygon::new(vec![
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [1.0, 1.0],
+    ]));
+    assert_eq!(
+        footprint_count(&fp, BakedKind::BodyOutline).is_some(),
+        SketchHost::Footprint
+            .bake_targets()
+            .contains(&BakedKind::BodyOutline)
+    );
+    let BakePreview::Counts(counts) = BakePreview::of_footprint(&fp) else {
+        panic!("a footprint preview counts");
+    };
+    assert!(counts.contains(&(BakedKind::BodyOutline, 1)), "{counts:?}");
+}
+
 /// #2518: Esc answers an open "Discard changes?" with Keep editing, as on a
 /// board: the edits and sketch mode stay, and the question closes.
 #[test]

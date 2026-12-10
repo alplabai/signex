@@ -8,7 +8,7 @@
 
 use super::FormatError;
 use super::UnknownColumns;
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pad_thermal::PadThermal;
 

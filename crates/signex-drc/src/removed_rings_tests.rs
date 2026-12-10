@@ -2,10 +2,10 @@
 //! measures clearance from the plated barrel (the drill's edge) and reads
 //! no annular ring on that layer.
 
-use signex_types::pcb::{LayerDef, LayerSizes, PcbBoard};
+use signex_types::pcb::{DrillDef, LayerDef, LayerSizes, PadType, PcbBoard, Point};
 use signex_types::violation::Severity;
 
-use super::tests::{board, track, via};
+use super::tests::{board, footprint, pad, track, via};
 use super::*;
 
 const RULE: i64 = 200_000;
@@ -69,6 +69,10 @@ fn thin_inner_ring(removed: &[&str]) -> PcbBoard {
 }
 
 fn ring_findings(b: &PcbBoard) -> usize {
+    run_rings(b).count(ViolationKind::AnnularRing)
+}
+
+fn run_rings(b: &PcbBoard) -> DrcReport {
     let rule = UserRule {
         name: "rings".into(),
         severity: Severity::Error,
@@ -79,7 +83,7 @@ fn ring_findings(b: &PcbBoard) -> usize {
         limits: vec![Limit::MinAnnularRing(100_000)],
     };
     let rules = DrcRules::new(RULE).with_user_rules(b, &[], vec![rule]);
-    run(b, &rules).count(ViolationKind::AnnularRing)
+    run(b, &rules)
 }
 
 #[test]
@@ -93,4 +97,43 @@ fn the_annular_ring_is_not_read_on_a_layer_whose_ring_was_removed() {
     assert_eq!(ring_findings(&bare), 0, "only the outer rings are left");
     let half = thin_inner_ring(&["Inner1Copper"]);
     assert_eq!(ring_findings(&half), 1, "Inner 2 keeps its thin ring");
+}
+
+/// A four-layer board with a 1.6 mm through pad on a 0.8 mm drill whose
+/// inner copper is 0.9 mm across: a 0.05 mm ring inside, 0.4 mm outside.
+fn thin_inner_pad_ring(removed: &[&str]) -> PcbBoard {
+    let mut p = pad(1, (0.0, 0.0), 1, PadType::Thru, "TopCopper");
+    p.size = Point::new(1.6, 1.6);
+    p.drill = Some(DrillDef {
+        diameter: 0.8,
+        shape: String::new(),
+        slot: None,
+    });
+    p.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(1.6, 1.6),
+        middle: Point::new(0.9, 0.9),
+        bottom: Point::new(1.6, 1.6),
+    });
+    p.removed_rings = removed.iter().map(|t| t.to_string()).collect();
+    let mut b = board(vec![footprint(1, vec![p])], vec![], vec![]);
+    b.layers = vec![
+        layer(0, "TopCopper"),
+        layer(1, "Inner1Copper"),
+        layer(2, "Inner2Copper"),
+        layer(31, "BottomCopper"),
+    ];
+    b
+}
+
+#[test]
+fn a_pad_reads_its_annular_ring_on_its_thinnest_layer() {
+    let thin = run_rings(&thin_inner_pad_ring(&[]));
+    let v = thin
+        .violations
+        .iter()
+        .find(|v| v.kind == ViolationKind::AnnularRing)
+        .expect("the thin inner ring");
+    assert_eq!(v.measured_nm, 50_000);
+    let bare = thin_inner_pad_ring(&["Inner1Copper", "Inner2Copper"]);
+    assert_eq!(ring_findings(&bare), 0, "only the outer rings are left");
 }

@@ -98,8 +98,9 @@ const HEIGHT_SLACK: f32 = 2.0;
 /// tested against the viewport. The anchor offset is linear in the block
 /// size, so those two ends cover every size in between.
 ///
-/// Returns `true` (keep, shape it) whenever the text might wrap, because a
-/// wrapped block's height depends on shaping. Never returns `false` for an
+/// Returns `true` (keep, shape it) whenever the text might wrap at
+/// `SHEET_TEXT_WRAP_PX`, because a wrapped block's height depends on
+/// shaping; a label wider than the viewport does not wrap. Never returns `false` for an
 /// item the post-shaping test would keep, **assuming** no glyph advances more
 /// than `MAX_GLYPH_ADVANCE_EM` ems. That is a property of the fonts, not
 /// something this code enforces; a few codepoints in fallback faces (e.g.
@@ -124,8 +125,8 @@ fn may_intersect_viewport(
     }
     let width_max =
         (chars as f32 * MAX_GLYPH_ADVANCE_EM + tabs as f32 * MAX_TAB_ADVANCE_EM) * font_px;
-    if !width_max.is_finite() || width_max > viewport.right as f32 {
-        // Might wrap against the viewport width; only shaping knows.
+    if !width_max.is_finite() || width_max > SHEET_TEXT_WRAP_PX[0] {
+        // Might wrap at the sheet wrap width; only shaping knows.
         return true;
     }
     let max_size = [width_max, lines as f32 * line_height_px * HEIGHT_SLACK];
@@ -441,6 +442,7 @@ impl GlyphonTextPipeline {
         self.viewport_size_px = viewport_size_px;
         self.buffers.clear();
         self.prepared_texts.clear();
+        self.shaped.begin_frame();
 
         self.viewport.update(
             queue,
@@ -655,9 +657,9 @@ mod tests {
     }
 
     #[test]
-    fn pre_shaping_cull_defers_possible_wrapping_to_shaping() {
+    fn pre_shaping_cull_drops_a_label_wider_than_the_viewport_far_off_screen() {
         use super::may_intersect_viewport;
-        let item = TextItem {
+        let mut item = TextItem {
             content: "w".repeat(400),
             position: [0.0, 0.0],
             size_mm: 1.0,
@@ -670,6 +672,25 @@ mod tests {
             ..Default::default()
         };
         let bounds = viewport_bounds([800, 600]);
+        // Sheet text never wraps at the viewport, so a wide label far off
+        // screen is culled before shaping.
+        assert!(!may_intersect_viewport(
+            &item,
+            16.0,
+            19.2,
+            [5000.0, 5000.0],
+            bounds
+        ));
+        // The same label crossing the viewport is kept.
+        assert!(may_intersect_viewport(
+            &item,
+            16.0,
+            19.2,
+            [-1000.0, 10.0],
+            bounds
+        ));
+        // Text that could reach the sheet wrap width is left to shaping.
+        item.content = "w".repeat(250_000);
         assert!(may_intersect_viewport(
             &item,
             16.0,

@@ -924,6 +924,11 @@ impl Signex {
             };
             return (outcome, Task::none());
         }
+        // A snippet or template named by name is looked up in a listing
+        // read first; the command runs again on it (#3756).
+        if let Some(listing) = self.list_reuse_first(command, args) {
+            return listing;
+        }
         // What its checks read from disk is read off the UI thread first, and
         // the command runs when that lands (#2199).
         if let Some(deferred) = self.defer_for_reads(command, args) {

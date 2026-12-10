@@ -176,3 +176,19 @@ fn a_result_line_is_searched_and_saved() {
         serde_json::from_str(log.to_jsonl().lines().next().expect("a line")).expect("JSON");
     assert_eq!(saved["result_line"], "designator=U7  at=1,2");
 }
+
+/// The search text of a row follows an argument recorded after it ran.
+#[test]
+fn a_recorded_argument_is_searched() {
+    let mut log = CommandLog::default();
+    let seq = log.record(row("place_component", None)).expect("logged");
+    log.record(row("rotate", None));
+    log.filters.query = "c0g".into();
+    assert!(shown(&log).is_empty());
+    log.set_recorded(seq, "value", json!("100nF C0G"));
+    assert_eq!(shown(&log), ["place_component"]);
+    log.clear();
+    let again = log.record(row("rotate", None)).expect("logged");
+    assert!(again > seq);
+    assert!(shown(&log).is_empty(), "a cleared row's text is gone");
+}

@@ -25,7 +25,7 @@ use signex_library::identity::{ComponentClass, InternalPn, RowId};
 use signex_library::lifecycle::LifecycleState;
 use signex_library::manufacturer::ManufacturerPart;
 use signex_library::param::ParamMap;
-use signex_library::primitive::{PrimitiveRef, Symbol};
+use signex_library::primitive::{PRIMITIVE_SCHEMA, PRIMITIVE_SCHEMA_HEADER, PrimitiveRef, Symbol};
 use signex_library_server::db::{AppState, DbPool};
 use signex_library_server::{AuthConfig, LockPolicy, router_with_auth, token_sha256_hex};
 use tower::ServiceExt;
@@ -367,7 +367,11 @@ pub async fn a_primitive_lock_uses_the_same_rules(state: AppState) {
         let token = token.to_string();
         let app = app.clone();
         async move {
-            let headers = [("if-match", "\"1\"")];
+            let schema = PRIMITIVE_SCHEMA.to_string();
+            let headers = [
+                ("if-match", "\"1\""),
+                (PRIMITIVE_SCHEMA_HEADER, schema.as_str()),
+            ];
             call(
                 &app,
                 "PUT",
@@ -659,7 +663,11 @@ pub async fn require_locks_refuses_a_write_without_a_lock(state: AppState) {
     state.insert_symbol(sym_lib, &sym).await.unwrap();
     let mut body = serde_json::to_value(&sym).unwrap();
     body["library_id"] = json!(sym_lib);
-    let headers = [("if-match", "\"1\"")];
+    let schema = PRIMITIVE_SCHEMA.to_string();
+    let headers = [
+        ("if-match", "\"1\""),
+        (PRIMITIVE_SCHEMA_HEADER, schema.as_str()),
+    ];
     let uri = format!("/symbols/{sym_id}");
     let put = call(&strict, "PUT", &uri, Some(&a.token), &headers, Some(body)).await;
     assert_eq!(put.body["code"], "lock_required", "{:?}", put.body);

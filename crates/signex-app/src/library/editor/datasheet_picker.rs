@@ -24,7 +24,7 @@ use crate::panels::{PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN};
 use signex_widgets::inert::unless_read_only_veiled as veiled;
 
 /// One-line hint under the section title.
-const INTRO: &str = "The first document is the primary; the schematic opens it.";
+const INTRO: signex_i18n::MessageId = signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_INTRO;
 /// Shown when the row has no document.
 const EMPTY_MESSAGE: signex_i18n::MessageId = signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_EMPTY;
 
@@ -89,7 +89,7 @@ pub fn view<'a>(
         Some(add),
         tokens,
     );
-    let intro = text(raw(INTRO))
+    let intro = text(signex_i18n::t!(i18n, INTRO))
         .size(TS.caption)
         .color(theme_ext::text_secondary(tokens))
         .boxed();
@@ -111,6 +111,7 @@ pub fn view<'a>(
             doc,
             error,
             tokens,
+            i18n,
             address.clone(),
             Gate {
                 read_only,
@@ -180,8 +181,12 @@ struct Gate {
 }
 
 /// Role label of the document at `index`: the first one is the primary.
-fn role_label(index: usize) -> &'static str {
-    if index == 0 { "Primary" } else { "Document" }
+fn role_label(index: usize) -> signex_i18n::MessageId {
+    if index == 0 {
+        signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_PRIMARY
+    } else {
+        signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_DOCUMENT
+    }
 }
 
 /// Source label shown as a badge next to the role.
@@ -194,11 +199,7 @@ fn mode_label(mode: DatasheetMode) -> &'static str {
 
 /// A role / source badge: the accent fill when `accent`, a hover overlay
 /// otherwise.
-fn pill<'a>(
-    label: &'static str,
-    accent: bool,
-    tokens: &'a ThemeTokens,
-) -> Element<'a, LibraryMessage> {
+fn pill<'a>(label: String, accent: bool, tokens: &'a ThemeTokens) -> Element<'a, LibraryMessage> {
     let (fill, fg) = if accent {
         (
             crate::styles::tokens::accent_fill(tokens),
@@ -210,17 +211,22 @@ fn pill<'a>(
             theme_ext::text_secondary(tokens),
         )
     };
-    kit::pill(label.to_string(), fill, fg)
+    kit::pill(label, fill, fg)
 }
 
 /// One document card: a header with its role and reorder / remove
 /// actions, then the label, source type and value as aligned rows.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "8 arguments: the document, its place and the count, its error, the theme, the language, its address and what the library allows"
+)]
 fn view_document<'a>(
     index: usize,
     count: usize,
     doc: DatasheetDoc,
     error: Option<&'a str>,
     tokens: &'a ThemeTokens,
+    i18n: &signex_i18n::I18n,
     address: EditorAddress,
     gate: Gate,
 ) -> Element<'a, LibraryMessage> {
@@ -279,8 +285,12 @@ fn view_document<'a>(
         (Some(open), None)
     };
     let mut header = row![
-        pill(role_label(index), index == 0, tokens),
-        pill(mode_label(mode), false, tokens),
+        pill(
+            signex_i18n::t!(i18n, role_label(index)).into_string(),
+            index == 0,
+            tokens
+        ),
+        pill(mode_label(mode).to_string(), false, tokens),
         Space::new().width(Length::Fill).boxed(),
     ]
     .spacing(SP.s)
@@ -294,7 +304,7 @@ fn view_document<'a>(
         DatasheetMode::Url => ("URL", view_url_input(index, &doc.source, address.clone())),
         DatasheetMode::PinnedPdf => (
             "File",
-            view_pinned_input(index, &doc.source, tokens, address.clone()),
+            view_pinned_input(index, &doc.source, tokens, i18n, address.clone()),
         ),
     };
 
@@ -354,13 +364,17 @@ fn view_pinned_input<'a>(
     index: usize,
     source: &DatasheetRef,
     tokens: &'a ThemeTokens,
+    i18n: &signex_i18n::I18n,
     address: EditorAddress,
 ) -> Element<'a, LibraryMessage> {
     let text_c = theme_ext::text_primary(tokens);
     let muted = theme_ext::text_secondary(tokens);
 
-    let upload_btn = kit::primary_button(
-        "Upload PDF…",
+    let upload_btn = kit::primary_action(
+        signex_i18n::t!(
+            i18n,
+            signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_UPLOAD_PDF
+        ),
         Some(event(&address, DatasheetMsg::UploadDialog(index))),
         tokens,
     );
@@ -386,10 +400,13 @@ fn view_pinned_input<'a>(
             .align_y(iced::Alignment::Center)
             .boxed()
         }
-        _ => text(raw("No PDF attached yet."))
-            .size(TS.body)
-            .color(muted)
-            .boxed(),
+        _ => text(signex_i18n::t!(
+            i18n,
+            signex_i18n::ids::EDITORS_COMPONENT_DATASHEETS_NO_PDF
+        ))
+        .size(TS.body)
+        .color(muted)
+        .boxed(),
     };
 
     row![container(summary).width(Length::Fill).boxed(), upload_btn]
@@ -402,11 +419,29 @@ fn view_pinned_input<'a>(
 mod tests {
     use super::*;
 
+    fn english(id: signex_i18n::MessageId) -> String {
+        signex_i18n::I18n::en_us().message(id, &[]).to_string()
+    }
+
     #[test]
     fn first_document_is_primary_the_rest_are_plain() {
-        assert_eq!(role_label(0), "Primary");
-        assert_eq!(role_label(1), "Document");
-        assert_eq!(role_label(7), "Document");
+        assert_eq!(english(role_label(0)), "Primary");
+        assert_eq!(english(role_label(1)), "Document");
+        assert_eq!(english(role_label(7)), "Document");
+    }
+
+    /// The upload button and the no-file note are catalog text.
+    #[test]
+    fn the_pinned_pdf_row_reads_the_catalog() {
+        use signex_i18n::ids;
+        assert_eq!(
+            english(ids::EDITORS_COMPONENT_DATASHEETS_UPLOAD_PDF),
+            "Upload PDF…"
+        );
+        assert_eq!(
+            english(ids::EDITORS_COMPONENT_DATASHEETS_NO_PDF),
+            "No PDF attached yet."
+        );
     }
 
     #[test]
@@ -417,7 +452,8 @@ mod tests {
 
     #[test]
     fn intro_is_a_short_single_line_hint() {
-        assert!(INTRO.len() < 80 && !INTRO.contains('\n'));
+        let intro = english(INTRO);
+        assert!(intro.len() < 80 && !intro.contains('\n'));
         assert_eq!(
             signex_i18n::I18n::en_us()
                 .message(EMPTY_MESSAGE, &[])

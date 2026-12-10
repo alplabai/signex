@@ -199,6 +199,13 @@ fn values_show_without_trailing_zeros() {
 }
 
 #[test]
+fn a_tiny_negative_value_shows_as_zero() {
+    assert_eq!(format_value(-0.0001), "0");
+    assert_eq!(format_value(-0.0), "0");
+    assert_eq!(format_value(-0.5), "-0.5");
+}
+
+#[test]
 fn the_flag_drawing_follows_show_parameters_on_the_flag() {
     let i18n = signex_i18n::I18n::en_us();
     let mut s = sheet();

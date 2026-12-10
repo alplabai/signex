@@ -113,6 +113,35 @@ fn the_timeline_exports_as_csv_to_the_picked_file() {
     assert!(!cancelled.exists());
 }
 
+/// A timeline CSV that could not be written is a warning in Messages, not
+/// an info line (#3748).
+#[test]
+fn a_failed_timeline_export_is_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), MEASURED);
+    open_rail(&mut app, id);
+    // A file where the CSV's folder should be: the write fails.
+    let blocker = dir.path().join("blocker-3748-timeline");
+    std::fs::write(&blocker, "a file").unwrap();
+    send(
+        &mut app,
+        NotebookMsg::TimelineExportChosen {
+            project_id: id,
+            path: Some(blocker.join("ripple.csv")),
+        },
+    );
+    let said: Vec<_> = crate::diagnostics::recent_entries()
+        .into_iter()
+        .filter(|entry| entry.message.contains("blocker-3748-timeline"))
+        .map(|entry| entry.level)
+        .collect();
+    assert_eq!(
+        said,
+        [crate::diagnostics::DiagnosticLevel::Warning],
+        "the failure is said once, as a warning"
+    );
+}
+
 /// [`MEASURED`] with an older DC reading of `+3V3`: two quantities.
 fn two_quantities() -> String {
     format!(

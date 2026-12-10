@@ -1,7 +1,7 @@
 //! Token-aware edits of an expression's source text: find the names it
 //! reads, rename one, or put a value in its place.
 //!
-//! The scan follows the lexer's rules (`lex.rs`) without its errors,
+//! The scan uses the lexer's own scanners (`lex.rs`) without its errors,
 //! so a source that does not parse yet still has its references found:
 //!
 //! - a run that starts with a digit is a quantity and is skipped whole, unit
@@ -17,9 +17,9 @@
 
 use std::ops::Range;
 
+use crate::lex::{identifier_end, quantity_end};
 use crate::parse::is_reserved_constant;
 use crate::source::expression_body;
-use crate::symbols::{is_unit_char, prefix_factor};
 
 /// True for a plain name a host can bind: `[a-zA-Z_][a-zA-Z0-9_]*`, no
 /// dots. Says nothing about reserved names; the host checks those.
@@ -119,48 +119,6 @@ fn reference_spans(source: &str) -> Vec<Range<usize>> {
         }
     }
     spans
-}
-
-/// The end of the run of characters from `at` that `keep` accepts.
-fn eat_while(source: &str, at: usize, keep: impl Fn(char) -> bool) -> usize {
-    source[at..]
-        .char_indices()
-        .find(|&(_, c)| !keep(c))
-        .map_or(source.len(), |(i, _)| at + i)
-}
-
-/// The end of the quantity literal starting at the digit at `at`: digits
-/// and dots, a unit suffix, and the digits after an RKM prefix letter.
-fn quantity_end(source: &str, at: usize) -> usize {
-    let digits_end = eat_while(source, at, |c| c.is_ascii_digit() || c == '.');
-    let suffix_end = eat_while(source, digits_end, is_unit_char);
-    let marker = &source[digits_end..suffix_end];
-    let is_rkm = marker.chars().count() == 1
-        && prefix_factor(marker).is_some()
-        && source[suffix_end..]
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_digit());
-    if !is_rkm {
-        return suffix_end;
-    }
-    let rkm_digits_end = eat_while(source, suffix_end, |c| c.is_ascii_digit());
-    eat_while(source, rkm_digits_end, is_unit_char)
-}
-
-/// The end of the identifier starting at `at`, dotted segments included.
-fn identifier_end(source: &str, at: usize) -> usize {
-    let ident_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let mut end = eat_while(source, at, ident_char);
-    let bytes = source.as_bytes();
-    while bytes.get(end) == Some(&b'.')
-        && bytes
-            .get(end + 1)
-            .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
-    {
-        end = eat_while(source, end + 1, ident_char);
-    }
-    end
 }
 
 /// True when the next non-blank character after `end` opens a call.

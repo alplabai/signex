@@ -178,6 +178,7 @@ pub fn target_label_id(kind: BakedKind) -> MessageId {
         BakedKind::BoardPours => ids::EDITORS_SKETCH_TARGET_POURS,
         BakedKind::Mechanical => ids::EDITORS_SKETCH_TARGET_MECHANICAL,
         BakedKind::ComponentAnchors => ids::EDITORS_SKETCH_TARGET_COMPONENT_ANCHORS,
+        BakedKind::BodyOutline => ids::EDITORS_SKETCH_TARGET_BODY_OUTLINE,
     }
 }
 

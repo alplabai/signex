@@ -81,6 +81,13 @@ board-status-drc-last-run = last run { $time } · { $edits ->
 board-status-drc-never = not run yet
 board-status-drc-running = Checking the board…
 board-status-drc-clean = No violations
+# Popover lines of their own, without the DRC panel's run-on punctuation.
+board-status-drc-edge-not-checked = Board-edge clearance was not checked
+board-status-drc-keepouts-skipped =
+    { $count ->
+        [one] 1 keepout could not be checked
+       *[other] { $count } keepouts could not be checked
+    }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel
 # { $objects } how many objects, { $place } where and { $layer } the

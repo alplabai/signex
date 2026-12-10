@@ -79,7 +79,7 @@ impl Signex {
                 // (#532), so neither is clearing it.
                 self.decline_origin_trust();
                 self.held_drafts_card_dismissed();
-                self.document_view.error_notice = None;
+                self.document_view.close_error_notice();
                 Task::none()
             }
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),

@@ -101,9 +101,9 @@ fn the_library_columns_reach_the_bom_cells_by_row_and_by_mpn() {
     )
     .unwrap_or_else(|_| panic!("the project reads"));
     let columns = read_library_columns(&files, &scope.project, &scope.ctx);
-    let mut ctx = scope.ctx;
-    signex_output::bom::apply_library_names(&mut ctx, &columns.names);
+    let ctx = scope.ctx;
     let options = BomOptions {
+        library_names: columns.names,
         columns: vec![
             BomColumn::Designator,
             BomColumn::LibRef,

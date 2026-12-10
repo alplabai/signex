@@ -27,6 +27,8 @@ mod dimension_style_tests;
 #[cfg(test)]
 mod layer_names_tests;
 #[cfg(test)]
+mod search_tests;
+#[cfg(test)]
 mod tune_tests;
 #[cfg(test)]
 mod via_limit_tests;

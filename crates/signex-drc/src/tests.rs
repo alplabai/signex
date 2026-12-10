@@ -325,6 +325,22 @@ fn an_item_that_does_not_convert_is_listed_as_skipped() {
     assert!(!report.is_clean());
 }
 
+/// #3764: a via whose inner-layer size does not convert keeps its outer
+/// copper, which the index reads, but its pieces fail: it is listed as
+/// skipped, once, not left out unsaid.
+#[test]
+fn a_via_whose_copper_pieces_do_not_convert_is_listed_as_skipped() {
+    let mut v = via(1, (5.0, 0.0), 1);
+    v.layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: 0.6,
+        middle: f64::NAN,
+        bottom: 0.6,
+    });
+    let report = run(&board(vec![], vec![], vec![v]), &DrcRules::new(RULE));
+    let skipped: Vec<ItemRef> = report.skipped.iter().map(|r| r.item).collect();
+    assert_eq!(skipped, [ItemRef::Via(id(3001))]);
+}
+
 #[test]
 fn the_rules_come_from_the_setup_the_default_and_the_net_classes() {
     let mut b = parallel(0.45, "TopCopper");

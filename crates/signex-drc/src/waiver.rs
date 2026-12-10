@@ -31,6 +31,18 @@ pub fn rule_id(v: &Violation) -> &str {
 /// link with no pad at either end) is named by where it is instead.
 pub fn waiver_key(v: &Violation) -> String {
     let mut hasher = Sha256::new();
+    hash_identity(&mut hasher, v);
+    if v.items.is_empty() && v.keepout.is_none() {
+        hasher.update(format!("\nat:{},{}", v.at.x, v.at.y).as_bytes());
+    }
+    short_hex(hasher)
+}
+
+/// What names a finding, into `hasher`: its rule, the kind of a written
+/// rule (one rule can set several limits), its items and its keepout. The
+/// waiver key and the check report's finding key both hash it; a stored
+/// key depends on these bytes not moving.
+pub(crate) fn hash_identity(hasher: &mut Sha256, v: &Violation) {
     hasher.update(rule_of(v).as_bytes());
     if v.rule.is_some() {
         hasher.update(b"\nkind:");
@@ -44,10 +56,6 @@ pub fn waiver_key(v: &Violation) -> String {
         hasher.update(b"\nkeepout:");
         hasher.update(keepout.to_string().as_bytes());
     }
-    if v.items.is_empty() && v.keepout.is_none() {
-        hasher.update(format!("\nat:{},{}", v.at.x, v.at.y).as_bytes());
-    }
-    short_hex(hasher)
 }
 
 /// The geometry of `v`'s items and keepout on `board`: lengths, angles and
@@ -106,7 +114,8 @@ pub fn waiver_json(waiver: &DrcWaiver) -> Value {
     finding_waiver_json(&waiver.rule, &waiver.fingerprint, &waiver.note, extra)
 }
 
-fn short_hex(hasher: Sha256) -> String {
+/// The hash in [`KEY_HEX_DIGITS`] hex digits: a key or a fingerprint.
+pub(crate) fn short_hex(hasher: Sha256) -> String {
     let mut hex = format!("{:x}", hasher.finalize());
     hex.truncate(KEY_HEX_DIGITS);
     hex

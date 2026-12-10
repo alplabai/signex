@@ -20,6 +20,13 @@ recorded as `pads` so that deleting every entity clears them too. A sketch
 that never baked has an empty record and owns nothing: entering Sketch mode
 on a footprint with literal pads leaves them alone.
 
+The 3D body outline (`body_3d.outline`) is owned by its record alone,
+`body_outline`: a closed profile on the BodyTop plane sets the outline and
+records it, and a bake that finds no closed profile there (the profile was
+opened, removed, or every entity deleted) clears an outline the sketch
+recorded. The 3D Body mint, which sets the outline from the courtyard,
+drops the record, so the minted outline is kept.
+
 Legacy gap: a footprint saved by an older build whose tagged entity was
 already deleted has no record and keeps that geometry (it cannot be told
 from imported geometry; there is no migration). The same holds for pads: if
@@ -77,7 +84,7 @@ file again drops the markers, and the next open classifies it again.
 read with a default, so a file the sketch never baked saves byte-identical
 and an older file loads. Tokens: `silk_f`, `silk_b`, `courtyard`,
 `mask_openings`, `mask_excludes`, `paste_apertures`, `pours`, `keepouts`,
-`cutouts`, `v_scores`, `pads`. A token is never renamed or reused for another
+`cutouts`, `v_scores`, `pads`, `body_outline`. A token is never renamed or reused for another
 meaning; a token this build does not know is kept as read. `silk_f` and
 `silk_b` are reserved: this build no longer writes them.
 
@@ -367,8 +374,9 @@ control stays in reach:
   it in one undo step, so Undo brings the edits back. Without edits it
   leaves at once. It never writes to disk.
 - **Bake preview** shows a count per footprint target (pads, silk,
-  courtyard, mask, paste, pours, keepouts, cutouts, V-scores); "Back to
-  sketch" closes it. While it is open the canvas draws the result (Graphite mockup row 190):
+  courtyard, mask, paste, pours, keepouts, cutouts, V-scores, 3D body
+  outline); "Back to sketch" closes it. While it is open the canvas draws
+  the result (Graphite mockup row 190):
   a veil in the ground colour, then the baked pads, silk and courtyard as
   Pads mode draws them and the mask openings, paste apertures, pours,
   keepouts and cutouts in their layer colours (the board palette's

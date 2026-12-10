@@ -272,6 +272,47 @@ impl Signex {
         origin: super::Origin,
         serving: bool,
     ) -> Task<Message> {
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// [`Self::rerun_after_read`] for a command run again on the reuse
+    /// listing it waited for (#3756): a run that waits again (its reads,
+    /// its write) moves its answer to that ticket.
+    pub(crate) fn rerun_on_reuse_listing(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        origin: super::Origin,
+        serving: bool,
+    ) -> Task<Message> {
+        let document = Path::new("");
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+            && next != ticket
+        {
+            self.move_waiting(ticket, next);
+            return task;
+        }
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// The run of [`Self::rerun_after_read`], before its caller is answered:
+    /// the journal mark and the snapshot the answer needs, and the outcome.
+    fn rerun_in_full(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        document: &Path,
+        origin: super::Origin,
+        serving: bool,
+    ) -> (Option<u64>, ChangeSnapshot, Waited, Task<Message>) {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
         // Nothing of the command ran before its read: it runs in full now.
@@ -286,8 +327,19 @@ impl Signex {
                 ran
             })
         });
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
-        task
+        (mark, before, outcome, task)
+    }
+
+    /// The request waiting on `ticket` now waits on `next`: a socket
+    /// request's reply moves there, and a headless run follows the move to
+    /// `next` (`settle_deferred`).
+    fn move_waiting(&mut self, ticket: u64, next: u64) {
+        match self.agent.waiting.remove(&ticket) {
+            Some(waiting) => {
+                self.agent.waiting.insert(next, waiting);
+            }
+            None => self.document_state.move_finished_edit(ticket, next),
+        }
     }
 
     /// Answer the request parked on `ticket` for the person's approval

@@ -70,6 +70,44 @@ fn a_tab_close_waiting_behind_another_card_asks_once_it_is_answered() {
     assert!(holds_typed(&app, &path), "the draft is intact");
 }
 
+/// A held close does not resume while a queued File Changed card waits for
+/// its re-check: that card keeps its place ahead of the close (#3749 G13).
+#[test]
+fn a_held_close_does_not_resume_while_a_disk_card_recheck_is_pending() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    refuse_the_draft_on(&mut app, &path);
+    disk_changed_card(&mut app, dir.path());
+    let mut queued = ErrorNotice::new(
+        signex_i18n::ids::NOTICE_DISK_CHANGED_TITLE,
+        signex_i18n::ids::NOTICE_DISK_CHANGED_TITLE,
+    );
+    queued.action = Some(NoticeAction::DiskChanged {
+        path: dir.path().join("queued.snxsch"),
+        drift: crate::persist::DiskDrift::Changed,
+    });
+    app.document_view.raise_or_queue_notice(queued);
+    let window_id = app.ui_state.main_window_id.expect("main window");
+    let msg = TabMessage::CloseClicked(app.document_state.active_tab);
+    send(&mut app, Message::Tab { window_id, msg });
+    assert!(is_disk_card(&app), "the other card stays");
+    app.document_view.close_error_notice();
+    assert!(
+        app.document_view.disk_card_recheck.is_some(),
+        "re-check due"
+    );
+    let _task = app.update(Message::noop());
+    let up = app.document_view.error_notice.as_ref();
+    let held = up.is_some_and(|n| matches!(n.action, Some(NoticeAction::HeldTimingDrafts { .. })));
+    assert!(!held, "the close does not ask ahead of the queued card");
+    assert!(
+        !app.ui_state.timing.waiting_held.is_empty(),
+        "it still waits"
+    );
+    assert!(has_tab(&app, &path) && holds_typed(&app, &path), "it waits");
+}
+
 /// The quit waits the same way, and asks once the other card is answered.
 #[test]
 fn a_quit_waiting_behind_another_card_asks_once_it_is_answered() {

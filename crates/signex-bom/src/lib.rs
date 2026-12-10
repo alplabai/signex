@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use signex_types::designator::compare_references;
@@ -343,7 +343,7 @@ fn first_reference(row: &BomRow) -> &str {
 /// when every field matches; `custom` carries MPN, manufacturer and the
 /// rest, so a differing field keeps the parts on separate rows. A field
 /// whose value is empty or whitespace counts as absent.
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct GroupKey {
     name: String,
     value: String,
@@ -402,7 +402,9 @@ pub fn build_table_with_members(
 
     let mut lines: Vec<(BomRow, Vec<usize>)> = match opts.grouping {
         BomGrouping::Grouped => {
-            let mut grouped: HashMap<GroupKey, Vec<usize>> = HashMap::new();
+            // Key order, kept by the stable sort below, breaks a tie on the
+            // first designator.
+            let mut grouped: BTreeMap<GroupKey, Vec<usize>> = BTreeMap::new();
             for &index in &admitted {
                 grouped
                     .entry(GroupKey::of(&components[index]))
@@ -553,7 +555,7 @@ pub fn validate_table(
     }
 
     if options.is_enabled(BomRule::DuplicateDesignator) {
-        let mut refs: HashMap<String, Vec<String>> = HashMap::new();
+        let mut refs: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for component in &ctx.components {
             let normalized = component.reference.trim().to_ascii_uppercase();
             refs.entry(normalized)
@@ -1036,6 +1038,55 @@ mod tests {
                 .any(|issue| issue.rule == BomRule::DuplicateDesignator)
         );
         assert!(report.has_errors());
+    }
+
+    /// #3758: duplicate-designator issues come out in designator order, not
+    /// hash order, on every run.
+    #[test]
+    fn duplicate_designator_issues_come_out_in_a_stable_order() {
+        let components = (1..=8)
+            .flat_map(|n| {
+                let reference = format!("R{n}");
+                [
+                    component(&reference, "10k", "R_0603"),
+                    component(&reference, "10k", "R_0603"),
+                ]
+            })
+            .collect();
+        let ctx = BomContext {
+            components,
+            metadata: BomMetadata::default(),
+        };
+        let table = build_table(&ctx, &BomEngineOptions::default());
+        let expected: Vec<String> = (1..=8).map(|n| format!("R{n}")).collect();
+        for _ in 0..16 {
+            let report = validate_table(&ctx, &table, &BomRuleOptions::default());
+            let order: Vec<String> = report
+                .issues
+                .iter()
+                .filter(|issue| issue.rule == BomRule::DuplicateDesignator)
+                .map(|issue| issue.references[0].clone())
+                .collect();
+            assert_eq!(order, expected);
+        }
+    }
+
+    /// #3758: grouped rows that tie on their first designator keep one
+    /// order (by group key) on every run.
+    #[test]
+    fn grouped_rows_tying_on_the_first_designator_keep_a_stable_order() {
+        let ctx = BomContext {
+            components: vec![
+                component("R1", "22k", "R_0603"),
+                component("R1", "10k", "R_0603"),
+            ],
+            metadata: BomMetadata::default(),
+        };
+        for _ in 0..32 {
+            let table = build_table(&ctx, &BomEngineOptions::default());
+            let values: Vec<&str> = table.rows.iter().map(|row| row.value.as_str()).collect();
+            assert_eq!(values, ["10k", "22k"]);
+        }
     }
 
     #[test]

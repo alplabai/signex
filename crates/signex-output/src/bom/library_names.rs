@@ -1,30 +1,27 @@
 //! The library-name pass of the BOM: the readable `Library/Symbol` name of a
 //! library-placed part, for the LibRef column.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::ExportContext;
-
-/// Stamp the readable `Library/Symbol` name as the `LibRef` field of every
-/// placed symbol that has no explicit `LibRef` / `Part Number`, so the BOM's
-/// LibRef column shows names instead of raw `uuid:uuid` ids (#912). Symbols
-/// whose library is not mounted keep the raw id. `names` maps a symbol's
-/// `lib_id` to its name. The GUI and `signex-batch` both call this (#3639).
-pub fn apply_library_names(ctx: &mut ExportContext, names: &HashMap<String, String>) {
-    let sheets = ctx
-        .sheets
-        .iter_mut()
-        .map(|s| &mut s.schematic)
-        .chain(ctx.netlist_sheets.iter_mut());
-    for sheet in sheets {
-        for sym in &mut sheet.symbols {
-            let Some(name) = names.get(&sym.lib_id) else {
-                continue;
-            };
-            let has = |k: &str| sym.fields.get(k).is_some_and(|v| !v.trim().is_empty());
-            if !has("LibRef") && !has("Part Number") {
-                sym.fields.insert("LibRef".into(), name.clone());
-            }
-        }
+/// The LibRef a part shows, read from its merged units' `fields` so a value
+/// typed on any unit wins: an explicit `LibRef`, else its `Part Number`, else
+/// the readable `Library/Symbol` name of its `lib_id` (#912), else the raw id
+/// (its library is not mounted). `names` maps a `lib_id` to its name
+/// ([`super::BomOptions::library_names`]). A blank `LibRef` hides a `Part
+/// Number`, so such a part shows its raw id.
+pub(super) fn lib_ref(
+    fields: &BTreeMap<String, String>,
+    lib_id: &str,
+    names: &HashMap<String, String>,
+) -> String {
+    let typed = |key: &str| fields.get(key).filter(|value| !value.trim().is_empty());
+    match (typed("LibRef"), typed("Part Number")) {
+        (Some(lib_ref), _) => lib_ref.clone(),
+        (None, Some(_)) if fields.contains_key("LibRef") => lib_id.to_string(),
+        (None, Some(part_number)) => part_number.clone(),
+        (None, None) => names
+            .get(lib_id)
+            .cloned()
+            .unwrap_or_else(|| lib_id.to_string()),
     }
 }
