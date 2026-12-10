@@ -221,7 +221,7 @@ pub(super) fn bake_message(warning: &BakeWarning) -> Translatable {
             msg(ids::SKETCH_WARNING_BODY_TRACE_FAILED).arg("error", format!("{error:?}"))
         }
         W::BodyProfileExtra { count } => {
-            msg(ids::SKETCH_WARNING_BODY_PROFILE_EXTRA).arg("count", count.to_string())
+            msg(ids::SKETCH_WARNING_BODY_PROFILE_EXTRA).arg("count", *count)
         }
         W::BodyChainIgnored { error } => match error {
             TraceError::OpenChain => msg(ids::SKETCH_WARNING_BODY_OPEN_CHAIN_IGNORED),

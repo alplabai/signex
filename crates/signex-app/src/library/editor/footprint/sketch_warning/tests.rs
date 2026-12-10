@@ -775,3 +775,18 @@ fn the_messages_line_names_the_bake() {
         "Sketch bake: Body3D extrude: profile on BodyTop plane is not closed (open chain); keeping prior outline"
     );
 }
+
+/// "N more closed profiles" agrees with N.
+#[test]
+fn the_extra_body_profile_count_takes_its_plural() {
+    let render =
+        |count| SketchWarning::from(BakeWarning::BodyProfileExtra { count }).render_en_us();
+    assert_eq!(
+        render(1),
+        "Body3D extrude: 1 more closed profile on the BodyTop plane is ignored; only the first sets the outline"
+    );
+    assert_eq!(
+        render(2),
+        "Body3D extrude: 2 more closed profiles on the BodyTop plane are ignored; only the first sets the outline"
+    );
+}
