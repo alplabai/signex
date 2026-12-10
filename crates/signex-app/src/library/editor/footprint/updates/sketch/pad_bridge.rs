@@ -22,16 +22,30 @@ pub(in crate::library::editor::footprint::updates) fn apply(
     }
 }
 
-fn entity_of(
+/// Whether `role` would leave the entity exactly as it is. Runs the pure
+/// attr edit on a copy of the sketch, so nothing is solved or baked.
+fn role_leaves_entity_unchanged(
     editor: &crate::app::FootprintDocument,
     id: signex_sketch::id::SketchEntityId,
-) -> Option<signex_sketch::entity::Entity> {
-    editor
-        .primitive()
-        .sketch
-        .as_ref()
-        .and_then(|s| s.entities.iter().find(|e| e.id == id))
-        .cloned()
+    role: crate::library::messages::RoleTag,
+) -> bool {
+    use crate::library::editor::footprint::sketch_dispatch::set_entity_role;
+    use signex_library::primitive::footprint::Footprint;
+
+    let find = |fp: &Footprint| {
+        fp.sketch
+            .as_ref()
+            .and_then(|s| s.entities.iter().find(|e| e.id == id))
+            .cloned()
+    };
+    let before = find(editor.primitive());
+    if before.is_none() {
+        return false;
+    }
+    let mut probe = Footprint::empty("probe");
+    probe.sketch = editor.primitive().sketch.clone();
+    set_entity_role(&mut probe, id, role);
+    before == find(&probe)
 }
 
 fn set_role(
@@ -45,7 +59,10 @@ fn set_role(
     // Role=Pad on a line or arc is rewritten to MakePadFromProfile by
     // `profile_roles::route_role_pick`, so this arm only sees Point-targeted
     // Pad assignments + every other role.
-    let entity_before = entity_of(editor, id);
+    // The entity already has this role: nothing to solve, mirror or save.
+    if role_leaves_entity_unchanged(editor, id, role) {
+        return;
+    }
     let applied = editor.with_parts(|state, content, primitive| {
         apply_sketch_role_with_warnings(state, content, primitive, id, role)
     });
@@ -53,10 +70,6 @@ fn set_role(
     // other solve failure keeps the edit, so it falls through to the diff.
     if !applied {
         editor.gui.canvas_cache.clear();
-        return;
-    }
-    // The entity already has this role: nothing to mirror, nothing to save.
-    if entity_before.is_some() && entity_before == entity_of(editor, id) {
         return;
     }
 
@@ -118,7 +131,8 @@ fn set_role(
         _ => {}
     }
     editor.gui.canvas_cache.clear();
-    // A no-op role is undone by `settle`, which restores the old dirty flag.
+    // Every path that solved marks the document: the solve may rewrite more
+    // than the target entity.
     editor.mark_dirty();
 }
 
