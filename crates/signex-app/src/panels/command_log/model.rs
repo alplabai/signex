@@ -405,8 +405,10 @@ pub enum JumpTarget {
     Point((f64, f64)),
 }
 
-/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives.
+/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives; `None`
+/// for a coordinate that is not a finite number.
 fn point_of(value: &Value) -> Option<(f64, f64)> {
+    use signex_types::numeric::parse_finite_f64;
     match value {
         Value::Array(items) => match items.as_slice() {
             [x, y] => Some((x.as_f64()?, y.as_f64()?)),
@@ -414,7 +416,7 @@ fn point_of(value: &Value) -> Option<(f64, f64)> {
         },
         Value::String(text) => {
             let (x, y) = text.split_once(',')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+            Some((parse_finite_f64(x).ok()?, parse_finite_f64(y).ok()?))
         }
         _ => None,
     }
