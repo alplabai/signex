@@ -483,7 +483,7 @@ fn is_rectangle(outline: &[signex_types::pcb::Point], extent: (f64, f64, f64, f6
     }
     let corners = at
         .iter()
-        .fold(0_u8, |seen, (sx, sy)| seen | 1 << (sx + 2 * sy));
+        .fold(0_u8, |seen, &(sx, sy)| seen | (1 << (sx + 2 * sy)));
     // Each side runs along an edge of the extent, so the ring is no bow tie.
     let along = (0..4).all(|i| {
         let (a, b) = (at[i], at[(i + 1) % 4]);
