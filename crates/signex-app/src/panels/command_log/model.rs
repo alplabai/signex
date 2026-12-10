@@ -768,7 +768,10 @@ impl CommandLog {
             })
             .filter(|row| {
                 query.is_empty()
-                    || self.haystacks.get(&row.seq).is_some_and(|text| text.contains(&query))
+                    || self
+                        .haystacks
+                        .get(&row.seq)
+                        .is_some_and(|text| text.contains(&query))
             })
             .collect()
     }
