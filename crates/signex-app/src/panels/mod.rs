@@ -23,6 +23,7 @@ pub(crate) mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
+pub mod search_needle;
 pub(crate) mod section_header;
 #[cfg(test)]
 pub(crate) mod section_header_tests;

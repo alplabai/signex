@@ -216,3 +216,10 @@ fn missing_data_and_an_unreadable_ask_are_findings_never_a_pass() {
     };
     assert_eq!(rail_budget(&none, Some(&parts), &ask).len(), 3);
 }
+
+#[test]
+fn a_current_drops_trailing_zeros_and_a_bare_minus() {
+    assert_eq!(amps(0.5), "0.5");
+    assert_eq!(amps(2.0), "2");
+    assert_eq!(amps(-0.00001), "0");
+}
