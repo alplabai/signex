@@ -104,7 +104,7 @@ impl Signex {
         let source = self
             .project_bom_source(id)
             .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
-        let (mut ctx, issues) = build_bom_export_scope_for_source(&self.document_state, &source)
+        let (ctx, issues) = build_bom_export_scope_for_source(&self.document_state, &source)
             .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
         if issues.channel_naming_unreadable {
             return Err(words(ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE));
@@ -112,8 +112,8 @@ impl Signex {
         // On the agent channel only the project's own libraries name and
         // price it (#3571).
         let scope = self.project_library_ids(Some(project));
-        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
         let opts = BomOptions {
+            library_names: self.names_in_scope(scope.as_ref()),
             grouping: BomGrouping::Grouped,
             // The DNP chip counts the parts a variant leaves out.
             include_not_fitted: true,

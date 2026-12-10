@@ -7,10 +7,11 @@ use pcb_geom::{GeomError, GraphicShape, PointNm, TextPlacement, mm_to_nm};
 use signex_types::pcb::{Footprint, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
 use signex_types::schematic::HAlign;
 
-use super::collect::{Images, board_drawing_function, graphic_function, net_name};
+use super::collect::{Images, board_drawing_function, graphic_function};
 use super::frame::FabFrame;
 use super::layers::FabLayer;
 use super::marks::{Attributes, Function, Mark, Step};
+use super::net_names::NetNames;
 use super::notes::{DrawnCopperItem, Tally};
 
 /// One text to write.
@@ -31,7 +32,12 @@ struct Line<'a> {
 
 /// Every text of `board` on a fabrication layer, as strokes on its image.
 /// A text the geometry refuses is tallied as skipped.
-pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+pub(crate) fn texts(
+    images: &mut Images,
+    (board, names): (&PcbBoard, &NetNames),
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     for footprint in &board.footprints {
         // A footprint that cannot be placed was tallied with its drawings.
         if pcb_geom::Placement::of_footprint(footprint).is_err() {
@@ -53,7 +59,7 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
             };
             write(images, FabLayer::of(text.layer), &line, frame, tally);
         }
-        footprint_text_drawings(images, board, footprint, frame, tally);
+        footprint_text_drawings(images, (board, names), footprint, frame, tally);
     }
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -117,7 +123,7 @@ pub(crate) fn texts(images: &mut Images, board: &PcbBoard, frame: FabFrame, tall
 /// left out whole.
 fn footprint_text_drawings(
     images: &mut Images,
-    board: &PcbBoard,
+    (board, names): (&PcbBoard, &NetNames),
     footprint: &Footprint,
     frame: FabFrame,
     tally: &mut Tally,
@@ -130,7 +136,7 @@ fn footprint_text_drawings(
         };
         let net = match layer {
             FabLayer::Copper(on) => match copper.iter().find(|d| d.index == index) {
-                Some(drawing) => net_name(board, drawing.net),
+                Some(drawing) => names.get(drawing.net),
                 None => {
                     tally.skip_footprint_copper((footprint, index), (on, &board.copper_order()));
                     continue;
