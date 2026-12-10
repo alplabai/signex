@@ -20,7 +20,7 @@ fn manifest_for(files: &[(&str, &[u8])]) -> RuntimeManifest {
         protocol: WORKER_PROTOCOL,
         files: files
             .iter()
-            .map(|(path, bytes)| (path.to_string(), hex_sha256(bytes)))
+            .map(|(path, bytes)| (path.to_string(), sha256_hex(bytes)))
             .collect::<BTreeMap<_, _>>(),
     }
 }
@@ -80,7 +80,7 @@ fn a_signed_pinned_runtime_installs_read_only_and_opens() {
     let data = tempfile::tempdir().unwrap();
     let archive = zip_of(FILES, &manifest_for(FILES));
     let signer = Signer::new();
-    let sha = hex_sha256(&archive);
+    let sha = sha256_hex(&archive);
     let key = signer.pair.public_key().as_ref().to_vec();
     let runtime = install_from_archive(
         &archive,
@@ -111,8 +111,8 @@ fn a_download_with_another_checksum_or_signature_installs_nothing() {
     let archive = zip_of(FILES, &manifest_for(FILES));
     let signer = Signer::new();
     let key = signer.pair.public_key().as_ref().to_vec();
-    let sha = hex_sha256(&archive);
-    let wrong = hex_sha256(b"something else");
+    let sha = sha256_hex(&archive);
+    let wrong = sha256_hex(b"something else");
     let hash = install_from_archive(
         &archive,
         &signer.sign(&archive),
@@ -137,7 +137,7 @@ fn an_entry_outside_the_folder_or_a_file_off_the_manifest_is_refused() {
     let key = signer.pair.public_key().as_ref().to_vec();
     let escaping: &[(&str, &[u8])] = &[(WORKER, b"worker"), ("../evil.py", b"x")];
     let archive = zip_of(escaping, &manifest_for(&escaping[..1]));
-    let sha = hex_sha256(&archive);
+    let sha = sha256_hex(&archive);
     let got = install_from_archive(
         &archive,
         &signer.sign(&archive),
@@ -152,7 +152,7 @@ fn an_entry_outside_the_folder_or_a_file_off_the_manifest_is_refused() {
 
     let extra: &[(&str, &[u8])] = &[(WORKER, b"worker"), ("lib/planted.so", b"x")];
     let archive = zip_of(extra, &manifest_for(&extra[..1]));
-    let sha = hex_sha256(&archive);
+    let sha = sha256_hex(&archive);
     let got = install_from_archive(
         &archive,
         &signer.sign(&archive),
@@ -292,7 +292,7 @@ fn an_installed_runtimes_folders_are_read_only() {
     let data = tempfile::tempdir().unwrap();
     let archive = zip_of(FILES, &manifest_for(FILES));
     let signer = Signer::new();
-    let sha = hex_sha256(&archive);
+    let sha = sha256_hex(&archive);
     let key = signer.pair.public_key().as_ref().to_vec();
     let runtime = install_from_archive(
         &archive,
@@ -315,4 +315,77 @@ fn an_installed_runtimes_folders_are_read_only() {
     assert!(!data.path().join("python-runtime.old").exists());
     // Leave the folder removable for the temporary folder's clean-up.
     set_read_only(&runtime.root, false).unwrap();
+}
+
+/// A signed archive of `FILES` and the pin that accepts it.
+fn signed_install(data: &Path, python: &str) -> Result<InstalledRuntime, InstallError> {
+    let archive = zip_of(FILES, &manifest_for(FILES));
+    let signer = Signer::new();
+    let sha = sha256_hex(&archive);
+    let key = signer.pair.public_key().as_ref().to_vec();
+    let accepted = RuntimePin {
+        python,
+        ..pin(&sha, &key)
+    };
+    install_from_archive(&archive, &signer.sign(&archive), &accepted, data)
+}
+
+#[test]
+fn a_python_version_off_the_pin_is_not_a_checksum_mismatch() {
+    let data = tempfile::tempdir().unwrap();
+    let result = signed_install(data.path(), "3.11.0");
+    match result {
+        Err(InstallError::Problem(RuntimeProblem::OtherFormat { found })) => {
+            assert!(found.contains("3.12.7"), "{found}");
+        }
+        other => panic!("not named as another build: {other:?}"),
+    }
+    assert!(
+        !data.path().join(RUNTIME_FOLDER).exists(),
+        "nothing installed"
+    );
+}
+
+/// A leftover `.old` that cannot be removed must not stop the next install.
+#[test]
+fn a_stuck_old_folder_does_not_block_the_next_install() {
+    let data = tempfile::tempdir().unwrap();
+    // A file where the folder should be: `remove_tree` cannot list it.
+    std::fs::write(data.path().join(format!("{RUNTIME_FOLDER}.old")), b"x").unwrap();
+    let result = signed_install(data.path(), "3.12.7");
+    assert!(result.is_ok(), "{result:?}");
+    open_runtime(data.path()).expect("the new runtime is in place");
+    set_read_only(&data.path().join(RUNTIME_FOLDER), false).unwrap();
+}
+
+/// The new runtime is swapped in: that the old folder will not go away
+/// afterwards is not a failed install.
+#[cfg(unix)]
+#[test]
+fn an_old_folder_that_will_not_go_after_the_swap_is_not_a_failed_install() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let data = tempfile::tempdir().unwrap();
+    let locked = data.path().join(RUNTIME_FOLDER).join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0)).unwrap();
+    let readable = std::fs::read_dir(&locked).is_ok();
+    let stuck = data
+        .path()
+        .join(format!("{RUNTIME_FOLDER}.old"))
+        .join("locked");
+    let restore = || {
+        if stuck.exists() {
+            let _ = std::fs::set_permissions(&stuck, std::fs::Permissions::from_mode(0o755));
+        }
+    };
+    if readable {
+        // Running as a user the mode does not bind: the case cannot arise.
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
+    let result = signed_install(data.path(), "3.12.7");
+    restore();
+    assert!(result.is_ok(), "{result:?}");
+    open_runtime(data.path()).expect("the new runtime is in place");
+    set_read_only(&data.path().join(RUNTIME_FOLDER), false).unwrap();
 }
