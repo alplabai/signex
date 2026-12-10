@@ -149,8 +149,9 @@ pub enum FormatError {
     /// Two board objects whose `[extras.*]` table is keyed by uuid share one,
     /// so one's extras would be written over the other's (#3779).
     #[error(
-        "two {kind}s share uuid {uuid} (on {first:?} and {second:?}); their saved extras are \
-         keyed by it, so the board was not saved"
+        "two {kind}s share uuid {uuid} (on {first:?} and {second:?}); the board was not saved \
+         because one {kind}'s drill shape and extra pad data would be lost. Delete and re-place \
+         one of the two footprints, or undo the step that made them."
     )]
     RepeatedBoardObjectUuid {
         kind: &'static str,
