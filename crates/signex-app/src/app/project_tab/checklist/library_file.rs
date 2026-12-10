@@ -12,8 +12,8 @@ const MAX_LIBRARY_BYTES: u64 = 16 * 1024 * 1024;
 /// The file's bytes, `None` when there is no file. A pipe, a device or a file
 /// over the cap is refused, never read.
 fn contents(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
-    match read_regular_file(path, MAX_LIBRARY_BYTES) {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    match crate::io_ports::read_capped(path, MAX_LIBRARY_BYTES) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(UntrustedRead::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(UntrustedRead::Io(error)) => Err(format!("{}: {error}", path.display())),

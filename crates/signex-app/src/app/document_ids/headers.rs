@@ -4,7 +4,6 @@
 //! sit at the head of each file, so a bounded read of the head is enough:
 //! nothing is parsed in full and no tab or engine is made.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
@@ -47,11 +46,7 @@ pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<Document
 /// time is taken by path.
 pub(crate) fn read_header(path: &Path) -> (Option<DocumentId>, Option<std::time::SystemTime>) {
     let (id, modified) = try_read_header(path).unwrap_or((None, None));
-    let modified = modified.or_else(|| {
-        std::fs::metadata(path)
-            .and_then(|meta| meta.modified())
-            .ok()
-    });
+    let modified = modified.or_else(|| crate::io_ports::modified_time(path));
     (id, modified)
 }
 
@@ -63,19 +58,9 @@ fn try_read_header(
         return Ok((None, None));
     };
     let extension = extension.to_ascii_lowercase();
-    // Opened without blocking and judged on the handle: a pipe named like a
-    // sheet cannot hold the worker.
-    let file = crate::app::state::untrusted_file::open_nonblocking(path)?;
-    let meta = file.metadata()?;
-    if !meta.is_file() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "not a regular file",
-        ));
-    }
-    let modified = meta.modified().ok();
-    let mut bytes = Vec::new();
-    file.take(HEAD_BYTES).read_to_end(&mut bytes)?;
+    // The port opens without blocking and judges the handle: a pipe named
+    // like a sheet cannot hold the worker.
+    let (mut bytes, modified) = crate::io_ports::read_head(path, HEAD_BYTES)?;
     if bytes.len() as u64 == HEAD_BYTES {
         // Cut at a line end: the read may have stopped inside a line.
         let end = bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0);
