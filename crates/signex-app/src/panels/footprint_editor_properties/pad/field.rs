@@ -196,7 +196,8 @@ pub(super) fn refusal_line<'a>(
 }
 
 /// `label` on the left and `content` in the value column, the pad form's
-/// row chrome; `fw` are the label and value widths.
+/// row chrome; `fw` are the label and value widths. The label is body text,
+/// as in the footprint form, so the dock has one label size (#2262).
 pub(super) fn labelled_row<'a>(
     label: impl Into<Label<'a>>,
     content: Element<'a, PanelMsg>,
@@ -205,7 +206,7 @@ pub(super) fn labelled_row<'a>(
 ) -> Element<'a, PanelMsg> {
     container(
         row![
-            text(label).size(TS.caption).color(muted).width(fw.0),
+            text(label).size(TS.body).color(muted).width(fw.0),
             container(content).width(fw.1),
         ]
         .spacing(SP.s)

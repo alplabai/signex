@@ -51,12 +51,15 @@ mod sidebar;
 mod sidebar_tests;
 mod size_sensor;
 mod sort;
+mod status;
 pub(crate) mod tiles;
 mod toolbar;
 mod tree;
 mod uncommitted;
 mod view_cache;
 mod window;
+
+pub(crate) use status::browser_status;
 
 use empty_state::view_empty_state;
 use grid::view_grid;

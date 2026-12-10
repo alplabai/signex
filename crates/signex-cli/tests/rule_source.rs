@@ -6,7 +6,7 @@
 //! before the run boots, and only reads it. A temp home stands in for the
 //! user's: `dirs::config_dir` reads `XDG_CONFIG_HOME` on Linux and `HOME` on
 //! macOS, and a binary built with the test redirect takes the same folder
-//! from `TEST_USER_CONFIG_ROOT_ENV` (as `keymap_commands.rs` does).
+//! from `TEST_USER_CONFIG_ROOT_ENV`.
 #![cfg(unix)]
 
 mod support;

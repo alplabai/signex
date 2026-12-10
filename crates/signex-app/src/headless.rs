@@ -431,16 +431,6 @@ impl Signex {
         writes
     }
 
-    /// The dialog answers of an app from [`Self::boot_headless`]; `None`
-    /// for an app with native dialogs.
-    /// Let `keymap_assign` and `keymap_clear` read and write the user's own
-    /// shortcuts file at `path` (from `keymap::user_config_path`) in this
-    /// headless run, past its throwaway config root: the one carve-out,
-    /// `docs/CLI.md` (#2495). Nothing else reads it.
-    pub fn edit_user_shortcuts_at(&mut self, path: std::path::PathBuf) {
-        self.ui_state.keymap_command_file = Some(Box::new(path));
-    }
-
     /// Let this headless run's notebook export run Python cells, for a run
     /// that holds the `run-cells` capability: by the person's own kept
     /// `answers` ([`user_cell_trust_answers`]), so a project folder whose
@@ -451,6 +441,8 @@ impl Signex {
         self.ui_state.notebook_tabs.cells.headless_answers = Some(answers);
     }
 
+    /// The dialog answers of an app from [`Self::boot_headless`]; `None`
+    /// for an app with native dialogs.
     pub fn headless_answers(&self) -> Option<&HeadlessAnswers> {
         match &self.ui_state.io.picker {
             Picker::Headless(answers) => Some(answers),
