@@ -39,13 +39,18 @@ impl Signex {
         board: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        // On the agent channel only the project's own libraries are read
-        // (#3571); a person's run reads every open library.
-        let libraries = match self.project_library_ids(project) {
+        let libraries = self.drc_check_libraries(project);
+        self.drc_check_job_with(board, project, libraries)
+    }
+
+    /// The libraries [`Self::drc_check_job`] reads bodies from. On the agent
+    /// channel only the project's own libraries are read (#3571); a person's
+    /// run reads every open library.
+    pub(crate) fn drc_check_libraries(&self, project: Option<&LoadedProject>) -> DrcLibraries {
+        match self.project_library_ids(project) {
             Some(ids) => self.session_library_roots_of(&ids),
             None => self.session_library_roots(),
-        };
-        self.drc_check_job_with(board, project, libraries)
+        }
     }
 
     /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`
