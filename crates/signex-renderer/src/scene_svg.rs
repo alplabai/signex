@@ -103,11 +103,19 @@ impl Writer<'_> {
         self.extent.grow(l.p1[0], l.p1[1], w / 2.0);
         let dash = if l.is_dashed() {
             format!(" stroke-dasharray=\"{} {}\"", num(w * 4.0), num(w * 3.0))
+        } else if l.is_dotted() {
+            // Round caps add w/2 at each end: a dot 2w long, then a 2w gap.
+            format!(" stroke-dasharray=\"{} {}\"", num(w), num(w * 3.0))
         } else {
             String::new()
         };
-        // A Square or Flat track end (#2575) is cut at the points.
-        let cap = if l.is_flat_ended() { "butt" } else { "round" };
+        // A Square or Flat track end (#2575) is cut at the points; a dot is
+        // always round.
+        let cap = if l.is_flat_ended() && !l.is_dotted() {
+            "butt"
+        } else {
+            "round"
+        };
         let _ = writeln!(
             self.out,
             "<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke-width=\"{}\" stroke-linecap=\"{cap}\"{}{dash}/>",
@@ -467,6 +475,22 @@ mod tests {
         );
         assert!(svg.contains("A1 1 0 0 1 -1 0"), "{svg}");
         assert!(svg.contains("stroke=\"#ff0000\""), "{svg}");
+    }
+
+    #[test]
+    fn a_dotted_line_is_written_dotted_with_round_caps() {
+        let mut scene = Scene::default();
+        scene.lines.push(LineSegment {
+            p0: [0.0, 0.0],
+            p1: [5.0, 0.0],
+            width: 0.2,
+            color: [0.0, 0.0, 0.0, 1.0],
+            style: LineSegment::STYLE_DOTTED | LineSegment::STYLE_FLAT_ENDS,
+            _pad: 0,
+        });
+        let svg = scene_to_svg(&scene, &SceneSvgOptions::new([1.0; 4])).unwrap();
+        assert!(svg.contains("stroke-dasharray=\"0.2 0.6\""), "{svg}");
+        assert!(svg.contains("stroke-linecap=\"round\""), "{svg}");
     }
 
     fn text_scene(t: TextItem) -> Scene {
