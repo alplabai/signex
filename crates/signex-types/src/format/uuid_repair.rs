@@ -179,18 +179,21 @@ pub(in crate::format) fn repair_duplicate_uuids(
 pub(in crate::format) fn refuse_repeated_extras_keys(
     sheet: &SchematicSheet,
 ) -> Result<(), super::FormatError> {
-    let repeat = |kind: &'static str, ids: &mut dyn Iterator<Item = Uuid>| {
+    fn refuse_repeat(
+        kind: &'static str,
+        ids: impl IntoIterator<Item = Uuid>,
+    ) -> Result<(), super::FormatError> {
         let mut seen = HashSet::new();
-        match ids.find(|id| !seen.insert(*id)) {
+        match ids.into_iter().find(|id| !seen.insert(*id)) {
             Some(uuid) => Err(super::FormatError::RepeatedObjectUuid {
                 kind,
                 uuid: uuid.to_string(),
             }),
             None => Ok(()),
         }
-    };
-    repeat(kind::SYMBOL, &mut sheet.symbols.iter().map(|s| s.uuid))?;
-    repeat(kind::JUNCTION, &mut sheet.junctions.iter().map(|j| j.uuid))
+    }
+    refuse_repeat(kind::SYMBOL, sheet.symbols.iter().map(|s| s.uuid))?;
+    refuse_repeat(kind::JUNCTION, sheet.junctions.iter().map(|j| j.uuid))
 }
 
 /// The objects a sheet lists, one kind after another.
