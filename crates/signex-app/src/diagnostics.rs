@@ -682,7 +682,7 @@ fn extract_bracket_items(rendered: &str) -> Vec<String> {
     let Some(start) = rendered.find('[') else {
         return Vec::new();
     };
-    let Some(end) = rendered.rfind(']') else {
+    let Some(end) = rendered.rfind(']').filter(|&end| end > start) else {
         return Vec::new();
     };
 
@@ -705,9 +705,18 @@ fn join_preview(items: &[String], max_items: usize) -> String {
 
 #[cfg(test)]
 mod compact_message_tests {
-    use super::compact_message;
+    use super::{compact_message, summarize_graphics_record};
 
     const LIMIT: usize = 160;
+
+    /// A "]" before the first "[" lists nothing instead of panicking in the
+    /// logger (#3749).
+    #[test]
+    fn a_closing_bracket_before_the_opening_one_lists_nothing() {
+        let (_, line) = summarize_graphics_record("Available formats: ] then [")
+            .expect("a surface formats line");
+        assert_eq!(line, "Surface formats available: ");
+    }
 
     #[test]
     fn short_message_is_unchanged() {
