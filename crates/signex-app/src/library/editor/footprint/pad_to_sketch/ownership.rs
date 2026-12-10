@@ -63,8 +63,7 @@ pub(super) fn owned_sketch_entities(pad: &EditorPad, sketch: &SketchData) -> Vec
     seeds.extend(
         pad.shape_params
             .values()
-            .filter_map(|v| uuid::Uuid::parse_str(v).ok())
-            .map(SketchEntityId),
+            .filter_map(|v| super::sidecar_id(v)),
     );
 
     let mut owned: Vec<SketchEntityId> = Vec::with_capacity(seeds.len());
