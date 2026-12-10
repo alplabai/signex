@@ -85,6 +85,9 @@ impl Translatable {
     /// A nested message argument is rendered first, with the same `i18n`.
     pub fn render<R: MessageRenderer + ?Sized>(&self, i18n: &R) -> String {
         match &self.0 {
+            Inner::Catalog { id, args } if !args.iter().any(|(_, a)| a.is_message()) => {
+                i18n.message_plain(*id, args)
+            }
             Inner::Catalog { id, args } => {
                 let args: Vec<(&str, Arg)> = args
                     .iter()
