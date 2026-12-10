@@ -11,7 +11,7 @@
 
 use std::sync::OnceLock;
 
-use crate::{button, text};
+use crate::{button, raw, text};
 use iced::widget::{Column, Row, Space, container, mouse_area, scrollable, svg};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::Localized;
@@ -359,7 +359,7 @@ const ICON_SZ: f32 = 12.0; // Chamfered SVG silhouettes at compact density
 /// with `TreeView::text_size` relative to it.
 const FONT_SZ: f32 = 10.5;
 const BADGE_SZ: f32 = 9.0; // muted counts — track FONT_SZ down a half-step
-const EMPTY_SZ: f32 = 11.0; // "(empty)" placeholder
+const EMPTY_SZ: f32 = 11.0; // the empty-folder row
 const PAD_V: u16 = 2; // 16-18px row height — 1-2 px breathing room above + below the icon
 /// Foreground for the selected row's label, chevron and open-dot. Kept
 /// literal: it must contrast with `tokens.selection` on every theme and
@@ -443,7 +443,7 @@ impl<'a> TreeView<'a> {
         self
     }
 
-    /// Row label size in px; badge, "(empty)", indent, icon and padding scale with it.
+    /// Row label size in px; badge, the empty-folder row, indent, icon and padding scale with it.
     pub fn text_size(mut self, size: f32) -> Self {
         self.text_size = size;
         self
