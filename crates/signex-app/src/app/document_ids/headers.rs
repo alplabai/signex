@@ -65,13 +65,33 @@ pub(crate) struct HeadProbe {
     pub confine: Option<PathBuf>,
 }
 
+/// What a head probe asks of the filesystem.
+trait HeadFs {
+    /// The file's modification time; `None` when it cannot be read.
+    fn modified(&self, path: PathBuf) -> Option<std::time::SystemTime>;
+    /// The id at the head of the file.
+    fn id(&self, path: PathBuf) -> Option<DocumentId>;
+}
+
+struct RealHeadFs;
+
+impl HeadFs for RealHeadFs {
+    fn modified(&self, path: PathBuf) -> Option<std::time::SystemTime> {
+        std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .ok()
+    }
+
+    fn id(&self, path: PathBuf) -> Option<DocumentId> {
+        read_header_id(&path)
+    }
+}
+
 /// Blocking: read the heads of the probes whose file changed and may be read.
 pub(crate) fn read_probed_heads(probes: Vec<HeadProbe>) -> Vec<HeaderRead> {
     let mut reads = Vec::new();
     for probe in probes {
-        let modified = std::fs::metadata(&probe.path)
-            .and_then(|meta| meta.modified())
-            .ok();
+        let modified = HeadFs::modified(&RealHeadFs, probe.path.clone());
         if let Some(read_at) = probe.recheck {
             // A file whose time cannot be read keeps its head.
             if modified.is_none_or(|now| read_at == Some(now)) {
@@ -85,7 +105,7 @@ pub(crate) fn read_probed_heads(probes: Vec<HeadProbe>) -> Vec<HeaderRead> {
             continue;
         }
         reads.push(HeaderRead {
-            id: read_header_id(&probe.path),
+            id: HeadFs::id(&RealHeadFs, probe.path.clone()),
             modified,
             path: probe.path,
         });
@@ -100,7 +120,7 @@ fn spawn_reads(project_id: ProjectId, probes: Vec<HeadProbe>) -> Task<Message> {
     }
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || read_probed_heads(probes))
+            crate::io_ports::worker::run_job(move || read_probed_heads(probes))
                 .await
                 .unwrap_or_default()
         },
