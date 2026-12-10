@@ -153,12 +153,15 @@ impl TreeIcon {
     /// Standard `.standard_*` extensions route to the same Signex-brand
     /// glyph family so the project tree reads as one cohesive visual
     /// family regardless of whether the underlying file is native or
-    /// Standard. Unknown extensions fall back to `File`.
+    /// Standard. Unknown extensions, and names with none, fall back to `File`.
     pub fn for_path(filename: &str) -> Self {
         // File-extension match, not UI text: ASCII lowercase in every language.
         // ast-grep-ignore: no-case-in-view
         let lower = filename.to_ascii_lowercase();
-        if let Some(ext) = lower.rsplit('.').next() {
+        if let Some(ext) = std::path::Path::new(&lower)
+            .extension()
+            .and_then(|ext| ext.to_str())
+        {
             match ext {
                 // Native Signex files.
                 "snxprj" => Self::SnxProject,
@@ -905,6 +908,15 @@ mod tests {
             TreeNode::leaf("a", TreeIcon::File).with_swatch(red).swatch,
             Some(red)
         );
+    }
+
+    #[test]
+    fn a_name_without_an_extension_gets_the_plain_file_icon() {
+        assert_eq!(TreeIcon::for_path("snxsch"), TreeIcon::File);
+        assert_eq!(TreeIcon::for_path("SNXPRJ"), TreeIcon::File);
+        assert_eq!(TreeIcon::for_path("dir.snxpcb/notes"), TreeIcon::File);
+        assert_eq!(TreeIcon::for_path("a.snxsch"), TreeIcon::SnxSchematic);
+        assert_eq!(TreeIcon::for_path("/p/Top.SNXPRJ"), TreeIcon::SnxProject);
     }
 
     #[test]
