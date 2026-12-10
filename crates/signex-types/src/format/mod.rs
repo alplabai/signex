@@ -196,9 +196,13 @@ mod tests;
 #[cfg(test)]
 mod text_extents_tests;
 #[cfg(test)]
+mod toml_coordinate_range_tests;
+#[cfg(test)]
 mod unknown_columns_tests;
 #[cfg(test)]
 mod unknown_tests;
+#[cfg(test)]
+mod unknown_token_tests;
 #[cfg(test)]
 mod unknown_value_type_tests;
 #[cfg(test)]
@@ -283,6 +287,16 @@ fn non_finite_error(block: &str, row: usize, e: NonFiniteField) -> FormatError {
         block: block.to_string(),
         row,
         field: e.0.to_string(),
+    }
+}
+
+/// Refuse `value` in `field` of `block`'s `row`, saying `why`.
+fn row_field_error(block: &str, row: usize, field: &str, value: &str, why: &str) -> FormatError {
+    FormatError::TsvFieldParse {
+        block: block.to_string(),
+        row,
+        field: field.to_string(),
+        message: format!("value {value:?}: {why}"),
     }
 }
 
@@ -381,6 +395,7 @@ impl SnxSchematic {
         if let Some(src) = &self.sheet.unknown.newer_minor_source {
             SNXSCH_VERSION.refuse_save(src)?;
         }
+        uuid_repair::refuse_repeated_extras_keys(&self.sheet)?;
         let mut out = String::new();
 
         // Manifest header — emit as a small TOML document.
@@ -524,7 +539,11 @@ impl SnxSchematic {
                 row_to_junction(row, extra)
             })
             .collect();
-        let labels = label_rows.into_iter().map(row_to_label).collect();
+        let labels = label_rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| row_to_label(row, "sheets.labels", index))
+            .collect::<Result<_, _>>()?;
 
         let net_colors = sheet_extras.parsed_net_colors();
         let drawing_placements = image_rows::with_placements(
