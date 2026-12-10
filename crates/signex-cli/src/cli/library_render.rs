@@ -80,16 +80,26 @@ fn wanted(selectors: &[String], hit: &mut [bool], all: bool, name: &str, uuid: u
     chosen
 }
 
-fn files(root: &Path, sub: &str, ext: &str) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(root.join(sub))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == ext))
-        .collect();
+/// The `ext` files in `root/sub`. A folder that is not there holds none; one
+/// that is there and cannot be listed is the run's error.
+fn files(root: &Path, sub: &str, ext: &str) -> Result<Vec<PathBuf>, String> {
+    let dir = root.join(sub);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("listing {}: {e}", dir.display())),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|e| format!("listing {}: {e}", dir.display()))?
+            .path();
+        if path.extension().is_some_and(|e| e == ext) {
+            found.push(path);
+        }
+    }
     found.sort();
-    found
+    Ok(found)
 }
 
 /// One output line; a write error is the run's error, as in the other verbs.
@@ -109,6 +119,8 @@ pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool,
     } else {
         options.library.clone()
     };
+    // A wrong path must fail, not render nothing and succeed.
+    std::fs::read_dir(&root).map_err(|e| format!("reading {}: {e}", root.display()))?;
     std::fs::create_dir_all(&options.out)
         .map_err(|e| format!("creating {}: {e}", options.out.display()))?;
     let everything = options.symbols.is_empty() && options.footprints.is_empty();
@@ -134,7 +146,7 @@ pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool,
         Ok(())
     };
 
-    for path in files(&root, "symbols", "snxsym") {
+    for path in files(&root, "symbols", "snxsym")? {
         let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
         let Ok(file) = SymbolFile::from_bytes(&bytes) else {
             say(out, format_args!("unreadable {}", path.display()))?;
@@ -157,7 +169,7 @@ pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool,
             emit(file_stem("symbol", &symbol.name, symbol.uuid), svg, out)?;
         }
     }
-    for path in files(&root, "footprints", "snxfpt") {
+    for path in files(&root, "footprints", "snxfpt")? {
         let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
         let Ok(file) = FootprintFile::from_bytes(&bytes) else {
             say(out, format_args!("unreadable {}", path.display()))?;
@@ -237,6 +249,44 @@ mod tests {
         ] {
             assert!(parsed(args).unwrap_err().contains(wanted), "{args:?}");
         }
+    }
+
+    fn render_options(library: &Path, out: &Path) -> LibraryRenderOptions {
+        LibraryRenderOptions {
+            library: library.to_path_buf(),
+            out: out.to_path_buf(),
+            symbols: Vec::new(),
+            footprints: Vec::new(),
+            png: false,
+        }
+    }
+
+    #[test]
+    fn a_missing_library_root_is_an_error_not_an_empty_render() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = render_options(&dir.path().join("nope"), &dir.path().join("out"));
+        let error = run(&options, &mut Vec::new()).unwrap_err();
+        assert!(error.contains("nope"), "{error}");
+    }
+
+    #[test]
+    fn a_root_without_the_subfolders_renders_nothing_and_succeeds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("lib");
+        std::fs::create_dir(&root).unwrap();
+        let options = render_options(&root, &dir.path().join("out"));
+        assert_eq!(run(&options, &mut Vec::new()), Ok(true));
+    }
+
+    #[test]
+    fn an_unlistable_subfolder_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("lib");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("symbols"), b"a file, not a folder").unwrap();
+        let options = render_options(&root, &dir.path().join("out"));
+        let error = run(&options, &mut Vec::new()).unwrap_err();
+        assert!(error.contains("symbols"), "{error}");
     }
 
     #[test]
