@@ -1060,8 +1060,9 @@ impl Signex {
         // config list and the stock path probe are cheap, but every manifest
         // and table read runs in a Task, so the first frame is not blocked.
         // Each lands as `LibraryMessage::MountFinished`; a missing library
-        // warns and stays empty.
-        app.library.global_libraries = crate::panels::components_panel::global_prefs::load();
+        // warns and stays empty; a list that cannot be read is said in Messages.
+        app.library.global_libraries =
+            crate::panels::components_panel::global_prefs::load_reported(&app.ui_state.i18n);
         let configured: Vec<std::path::PathBuf> = app
             .library
             .global_libraries

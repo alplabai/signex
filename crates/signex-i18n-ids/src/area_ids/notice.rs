@@ -48,6 +48,7 @@ define_ids! {
     NOTICE_ROW_NOT_SAVED = "notice-row-not-saved";
     NOTICE_PROJECT_ADD_LIBRARY_UNAVAILABLE = "notice-project-add-library-unavailable";
     NOTICE_GLOBAL_LIBRARIES_NOT_SAVED = "notice-global-libraries-not-saved";
+    NOTICE_GLOBAL_LIBRARIES_NOT_READ = "notice-global-libraries-not-read";
     NOTICE_GLOBAL_LIBRARIES_STILL_LISTED = "notice-global-libraries-still-listed";
     NOTICE_LIBRARY_CANNOT_OPEN = "notice-library-cannot-open";
     NOTICE_LIBRARY_CANNOT_ADD = "notice-library-cannot-add";

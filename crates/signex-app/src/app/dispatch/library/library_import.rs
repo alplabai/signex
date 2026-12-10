@@ -30,13 +30,20 @@ fn import_message(msg: LibraryImportMsg) -> Message {
     Message::Library(LibraryMessage::Import(msg))
 }
 
-/// Record `file` in `global_libraries.toml` on a worker.
-fn record_global_task(file: std::path::PathBuf) -> Task<Message> {
+/// Record `file` in `global_libraries.toml` on a worker: in the list file
+/// `prefs` that `update` resolved, with `file`'s identity rule `fold`.
+fn record_global_task(
+    prefs: Option<std::path::PathBuf>,
+    file: std::path::PathBuf,
+    fold: signex_types::path_key::CaseFold,
+) -> Task<Message> {
     Task::perform(
         async move {
             let path = file.clone();
             let result = tokio::task::spawn_blocking(move || {
-                crate::panels::components_panel::global_prefs::add_path(path).map(|_| ())
+                let prefs = prefs.ok_or_else(|| "no user config dir available".to_string())?;
+                crate::panels::components_panel::global_prefs::add_path_at(&prefs, path, fold)
+                    .map(|_| ())
             })
             .await
             .unwrap_or_else(|e| Err(e.to_string()));
@@ -223,10 +230,14 @@ impl Signex {
             LibraryImportMsg::Finished(finished) => self.finish_library_import(*finished),
             LibraryImportMsg::GlobalRecorded { file, result } => {
                 match result {
-                    Ok(()) => crate::panels::components_panel::global_prefs::merge_path(
-                        &mut self.library.global_libraries,
-                        file,
-                    ),
+                    Ok(()) => {
+                        let fold = self.identity_fold_for(&file);
+                        crate::panels::components_panel::global_prefs::merge_path(
+                            &mut self.library.global_libraries,
+                            file,
+                            fold,
+                        );
+                    }
                     Err(reason) => self.report_global_libraries_save_failure(
                         "record the imported library",
                         &reason,
@@ -390,7 +401,11 @@ impl Signex {
         let mut tasks = vec![self.mount_required_libraries(&outcome.requires)];
         let mounted = match &finished.target {
             MountTarget::Global => {
-                tasks.push(record_global_task(file.clone()));
+                tasks.push(record_global_task(
+                    crate::panels::components_panel::global_prefs::prefs_path(),
+                    file.clone(),
+                    self.identity_fold_for(&file),
+                ));
                 Mounted::AllProjects
             }
             MountTarget::Project(project) => self

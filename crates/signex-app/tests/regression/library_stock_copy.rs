@@ -167,6 +167,7 @@ fn remembered_on_disk() -> (Option<PathBuf>, Vec<PathBuf>) {
         signex_app::fonts::load_prefs_json().as_ref(),
     );
     let global = signex_app::panels::components_panel::global_prefs::load()
+        .expect("the global library list reads")
         .into_iter()
         .map(|entry| entry.path)
         .collect();
@@ -401,7 +402,11 @@ fn an_open_after_a_restart_reuses_the_copy() {
     let target = w.target.clone();
     w.pick(&target);
     // `Mine` is a library the user made earlier and keeps in the global table.
-    signex_app::panels::components_panel::global_prefs::add_path(target.clone()).unwrap();
+    signex_app::panels::components_panel::global_prefs::add_path(
+        target.clone(),
+        signex_types::path_key::CaseFold::host_default(),
+    )
+    .unwrap();
     let before = bytes_of(&w.target_dir());
     let (remembered, global) = remembered_on_disk();
     assert_eq!(

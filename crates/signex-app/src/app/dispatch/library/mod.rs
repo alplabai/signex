@@ -60,6 +60,8 @@ mod editor_reads_tests;
 mod external_edits;
 mod favorites;
 #[cfg(test)]
+mod global_list_tests;
+#[cfg(test)]
 mod grid_window_tests;
 mod import_dialog;
 #[cfg(test)]
