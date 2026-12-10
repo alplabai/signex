@@ -156,10 +156,10 @@ mod pour_operands;
 pub(crate) mod project_name_tests;
 mod project_names;
 pub(crate) mod queries;
+mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
 mod repair_reset_operands;
-mod reorder_noop;
 mod replay;
 pub mod request;
 mod reuse_operands;
