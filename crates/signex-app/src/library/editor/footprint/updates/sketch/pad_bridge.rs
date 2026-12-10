@@ -42,8 +42,9 @@ fn role_leaves_entity_unchanged(
     if before.is_none() {
         return false;
     }
-    let mut probe = Footprint::empty("probe");
-    probe.sketch = editor.primitive().sketch.clone();
+    // A copy of the footprint, not a new one: set_entity_role reads and
+    // writes only the sketch, and a new footprint would mint an id and a time.
+    let mut probe = editor.primitive().clone();
     set_entity_role(&mut probe, id, role);
     before == find(&probe)
 }
