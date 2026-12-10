@@ -502,6 +502,7 @@ mod tests {
         engine.preview_drawing(rect(id, 30.0)).unwrap();
         let mark = crate::step_mark();
         assert!(engine.discard_undo_top().unwrap().is_some());
+        assert_eq!(right(&engine), 30.0, "the typed value survived the discard");
         assert_eq!(
             engine.stamp_steps_after(mark, &by("revert")),
             0,
