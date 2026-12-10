@@ -97,6 +97,49 @@ impl Engine {
         Some(live.patch)
     }
 
+    /// Lay the open preview aside for an undo of a step under it: the sheet
+    /// goes back to the committed one and the drawing as typed is returned,
+    /// for [`Engine::land_set_aside_edit`] once the undo is done.
+    pub(crate) fn set_aside_live_edit(&mut self) -> Option<SchDrawing> {
+        let id = self.live_edit.as_ref()?.drawing;
+        let typed = self.document.drawings.iter().find(|d| d.uuid() == id);
+        let typed = typed.cloned();
+        self.cancel_live_edit();
+        typed
+    }
+
+    /// Land a drawing set aside by [`Engine::set_aside_live_edit`] as its own
+    /// step, when it still exists. The patch covers `undone` and the edit.
+    pub(crate) fn land_set_aside_edit(
+        &mut self,
+        typed: Option<SchDrawing>,
+        undone: Option<PatchPair>,
+    ) -> Result<Option<PatchPair>, EngineError> {
+        let Some(drawing) = typed else {
+            return Ok(undone);
+        };
+        if !self
+            .document
+            .drawings
+            .iter()
+            .any(|d| d.uuid() == drawing.uuid())
+        {
+            return Ok(undone);
+        }
+        let landed = self.execute(Command::UpdateSchDrawing { drawing })?;
+        Ok(match (undone, landed.patch_pair) {
+            (Some(a), Some(b)) => Some(PatchPair {
+                semantic: if a.semantic == b.semantic {
+                    a.semantic
+                } else {
+                    SemanticPatch::DocumentReplaced
+                },
+                document: a.document | b.document,
+            }),
+            (a, b) => a.or(b),
+        })
+    }
+
     /// [`Engine::serialize_with_extents`] of the sheet without an open
     /// preview, for a recovery copy taken while a value is being typed.
     pub fn serialize_committed_with_extents(
@@ -306,6 +349,53 @@ mod tests {
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[0].provenance, None, "the preview is the person's");
         assert_eq!(steps[1].provenance.as_deref(), Some(&*by));
+    }
+
+    fn place_no_connect() -> Command {
+        Command::PlaceNoConnect {
+            no_connect: NoConnect {
+                uuid: uuid::Uuid::now_v7(),
+                position: Point::new(0.0, 0.0),
+            },
+        }
+    }
+
+    /// Discarding a grouped step must not take the value being typed with it:
+    /// the group goes, the typed value stays as its own committed step.
+    #[test]
+    fn discarding_a_group_keeps_the_open_preview_as_its_own_step() {
+        let (mut engine, id) = engine();
+        let group = crate::UndoGroupId::new(7);
+        engine
+            .execute_batch_grouped([place_no_connect()], Some(group))
+            .unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert!(
+            engine.document().no_connects.is_empty(),
+            "the group is gone"
+        );
+        assert_eq!(right(&engine), 30.0, "the typed value stays");
+        assert_eq!(engine.live_edit_drawing(), None);
+        assert_eq!(engine.history.undo_len(), 1);
+        assert!(!engine.can_redo());
+        engine.undo().unwrap();
+        assert_eq!(right(&engine), 20.0);
+    }
+
+    /// The ungrouped discard has the same duty.
+    #[test]
+    fn discarding_the_top_step_keeps_the_open_preview_as_its_own_step() {
+        let (mut engine, id) = engine();
+        engine.execute(place_no_connect()).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_top().unwrap().is_some());
+        assert!(engine.document().no_connects.is_empty());
+        assert_eq!(right(&engine), 30.0);
+        assert_eq!(engine.history.undo_len(), 1);
+        assert!(!engine.can_redo());
     }
 
     /// A preview the request itself opened is the request's step.
