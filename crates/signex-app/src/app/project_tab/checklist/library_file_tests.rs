@@ -44,3 +44,28 @@ fn the_library_file_is_read_saved_and_never_written_over() {
     assert!(save_into_library_file(&path, template("C", "four")).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"[not a library");
 }
+
+/// Saves made at once each read the old file; without a turn the last
+/// rename wins and the others' templates are lost.
+#[test]
+fn overlapping_saves_all_land() {
+    use std::sync::{Arc, Barrier};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = Arc::new(dir.path().join("config").join(TEMPLATE_LIBRARY_FILE));
+    let count = 8;
+    let start = Arc::new(Barrier::new(count));
+    let saves: Vec<_> = (0..count)
+        .map(|i| {
+            let (path, start) = (Arc::clone(&path), Arc::clone(&start));
+            std::thread::spawn(move || {
+                start.wait();
+                save_into_library_file(&path, template(&format!("T{i}"), "item")).unwrap();
+            })
+        })
+        .collect();
+    for save in saves {
+        save.join().unwrap();
+    }
+    assert_eq!(read_library_file(&path).unwrap().templates.len(), count);
+}
