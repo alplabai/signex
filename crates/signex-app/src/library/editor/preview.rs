@@ -19,6 +19,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
+use super::general::match_pill;
 use super::kit::{self, SP, TS};
 
 /// The General tab (mockup row 128): see [`super::general::view`].
@@ -149,29 +150,6 @@ pub(super) fn pin_lines<'p>(
         }
     })
     .collect()
-}
-
-/// Graphite Match cell: how the pin's pad was found.
-fn match_pill<'a>(
-    state: RowEditor<'_>,
-    line: &PinLine,
-    tokens: &ThemeTokens,
-    i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    use crate::styles::PillTone;
-    if line.is_override {
-        return kit::toned_pill("Override".to_string(), PillTone::Info, tokens);
-    }
-    let Some(footprint) = state.gui.footprint.as_ref() else {
-        return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
-            .size(TS.body)
-            .boxed();
-    };
-    if footprint.pads.iter().any(|p| p.number == line.pad) {
-        kit::toned_pill("By number".to_string(), PillTone::Ok, tokens)
-    } else {
-        kit::toned_pill(format!("No pad '{}'", line.pad), PillTone::Warn, tokens)
-    }
 }
 
 fn pin_map_subsection<'a>(

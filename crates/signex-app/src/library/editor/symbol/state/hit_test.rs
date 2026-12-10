@@ -302,80 +302,9 @@ pub fn graphic_handle_position(
     idx: usize,
     handle: GraphicHandle,
 ) -> Option<[f64; 2]> {
-    let g = sym.graphics.get(idx)?;
-    if let Some(handles) = curve_handles(&g.kind) {
-        return handles
-            .into_iter()
-            .find_map(|(h, pos)| (h == handle).then_some(pos));
-    }
-    Some(match (&g.kind, handle) {
-        (SymbolGraphicKind::Rectangle { from, to }, GraphicHandle::RectCorner(c)) => match c {
-            0 => [from[0], to[1]],   // TL
-            1 => [to[0], to[1]],     // TR
-            2 => [to[0], from[1]],   // BR
-            3 => [from[0], from[1]], // BL
-            _ => return None,
-        },
-        (SymbolGraphicKind::Rectangle { from, to }, GraphicHandle::RectEdge(e)) => match e {
-            0 => [(from[0] + to[0]) * 0.5, to[1]],   // Top midpoint
-            1 => [to[0], (from[1] + to[1]) * 0.5],   // Right midpoint
-            2 => [(from[0] + to[0]) * 0.5, from[1]], // Bottom midpoint
-            3 => [from[0], (from[1] + to[1]) * 0.5], // Left midpoint
-            _ => return None,
-        },
-        (SymbolGraphicKind::Line { from, to }, GraphicHandle::LineEndpoint(e)) => match e {
-            0 => *from,
-            1 => *to,
-            _ => return None,
-        },
-        (SymbolGraphicKind::Circle { center, radius }, GraphicHandle::CircleRadius) => {
-            [center[0] + radius, center[1]]
-        }
-        (
-            SymbolGraphicKind::Arc {
-                center,
-                radius,
-                start_deg,
-                ..
-            }
-            | SymbolGraphicKind::Pie {
-                center,
-                radius,
-                start_deg,
-                ..
-            },
-            GraphicHandle::ArcStart,
-        ) => {
-            let s = start_deg.to_radians();
-            [center[0] + radius * s.cos(), center[1] + radius * s.sin()]
-        }
-        (
-            SymbolGraphicKind::Arc {
-                center,
-                radius,
-                end_deg,
-                ..
-            }
-            | SymbolGraphicKind::Pie {
-                center,
-                radius,
-                end_deg,
-                ..
-            },
-            GraphicHandle::ArcEnd,
-        ) => {
-            let e = end_deg.to_radians();
-            [center[0] + radius * e.cos(), center[1] + radius * e.sin()]
-        }
-        (SymbolGraphicKind::Text { position, .. }, GraphicHandle::TextAnchor) => *position,
-        (SymbolGraphicKind::Polygon { vertices }, GraphicHandle::PolygonVertex(i)) => {
-            *vertices.get(i as usize)?
-        }
-        (SymbolGraphicKind::Bezier { points }, GraphicHandle::BezierPoint(i)) => {
-            *points.get(i as usize)?
-        }
-        _ => return None,
-    })
+    graphic_handles(sym, idx)
+        .into_iter()
+        .find_map(|(h, pos)| (h == handle).then_some(pos))
 }
 
 /// Enumerate every resize handle for the graphic at `idx`.

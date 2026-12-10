@@ -116,11 +116,34 @@ pub(crate) fn new_unstorable_pin_text(
     before: &signex_library::Symbol,
     after: &signex_library::Symbol,
 ) -> Option<UnstorablePinText> {
-    let refusal = after.first_unstorable_pin_text()?;
-    before
-        .first_unstorable_pin_text()
-        .is_none()
-        .then_some(refusal)
+    after.pins.iter().enumerate().find_map(|(pin_index, pin)| {
+        let held = before.pins.get(pin_index);
+        pin_text_cells(pin).find_map(|(column, text)| {
+            let unchanged =
+                held.is_some_and(|old| pin_text_cells(old).any(|cell| cell == (column, text)));
+            if unchanged {
+                return None;
+            }
+            signex_library::toml_literal::first_unstorable_in_cell(text).map(|character| {
+                UnstorablePinText {
+                    pin_index,
+                    column,
+                    character,
+                }
+            })
+        })
+    })
+}
+
+/// The free-text cells of a pin, with the column names the file uses.
+fn pin_text_cells(pin: &signex_library::SymbolPin) -> impl Iterator<Item = (&'static str, &str)> {
+    [
+        ("number", pin.number.as_str()),
+        ("name", pin.name.as_str()),
+        ("description", pin.description.as_str()),
+    ]
+    .into_iter()
+    .chain(pin.function.iter().map(|f| ("function", f.as_str())))
 }
 
 /// Keep the refusal for the Properties panel and the status line.

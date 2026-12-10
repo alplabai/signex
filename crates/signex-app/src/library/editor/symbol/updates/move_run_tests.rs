@@ -11,7 +11,8 @@ use crate::app::SymbolDocument;
 use crate::library::editor::symbol::SymbolSelection;
 use crate::library::messages::{SymbolEditorMsg, SymbolRotatePivotMsg};
 
-/// An editor with one pin off the origin, selected, so Rotate moves it.
+/// An editor with one pin off the origin and everything selected, so a
+/// MoveAll tick and Rotate both move it.
 fn editor_with_selected_pin() -> SymbolDocument {
     let mut symbol = Symbol::empty("Sym1");
     let mut pin = signex_library::SymbolPin::new("1", "PIN1");
@@ -19,8 +20,24 @@ fn editor_with_selected_pin() -> SymbolDocument {
     symbol.pins.push(pin);
     let mut editor =
         SymbolDocument::new(PathBuf::from("Lib.snxsym"), SymbolFile::from_symbol(symbol));
-    editor.gui.selected = Some(SymbolSelection::Pin(0));
+    editor.gui.selected = Some(SymbolSelection::All);
     editor
+}
+
+#[test]
+fn a_move_all_tick_without_an_all_selection_records_nothing() {
+    let mut editor = editor_with_selected_pin();
+    editor.gui.selected = Some(SymbolSelection::Pin(0));
+
+    tick(&mut editor);
+
+    assert_eq!(editor.primitive().pins[0].position, [2.54, 0.0]);
+    assert_eq!(
+        undo_depth(&editor),
+        0,
+        "no step for a tick that moves nothing"
+    );
+    assert!(!editor.is_dirty());
 }
 
 fn tick(editor: &mut SymbolDocument) {

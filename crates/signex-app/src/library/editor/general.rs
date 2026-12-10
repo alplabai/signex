@@ -538,24 +538,47 @@ fn pin_row<'a>(
     kit::table_row(cells, index, None, tokens)
 }
 
-/// How the pin found its pad: ok (a pad of its number), override, or no pad.
-fn match_pill<'a>(
+/// How a pin found its pad.
+#[derive(Debug, PartialEq, Eq)]
+enum PadMatch {
+    Override,
+    ByNumber,
+    NoPad,
+    NoFootprint,
+}
+
+/// `footprint_has_pad` is `None` while no footprint is loaded.
+fn pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadMatch {
+    match (is_override, footprint_has_pad) {
+        (true, _) => PadMatch::Override,
+        (false, None) => PadMatch::NoFootprint,
+        (false, Some(true)) => PadMatch::ByNumber,
+        (false, Some(false)) => PadMatch::NoPad,
+    }
+}
+
+/// How the pin found its pad: ok (a pad of its number), override, no pad,
+/// or no footprint to look in.
+pub(super) fn match_pill<'a>(
     state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let (id, tone) = if line.is_override {
-        (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info)
-    } else if state
+    let has_pad = state
         .gui
         .footprint
         .as_ref()
-        .is_some_and(|f| f.pads.iter().any(|p| p.number == line.pad))
-    {
-        (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok)
-    } else {
-        (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn)
+        .map(|f| f.pads.iter().any(|p| p.number == line.pad));
+    let (id, tone) = match pad_match(line.is_override, has_pad) {
+        PadMatch::Override => (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info),
+        PadMatch::ByNumber => (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok),
+        PadMatch::NoPad => (ids::EDITORS_COMPONENT_MATCH_NO_PAD, PillTone::Warn),
+        PadMatch::NoFootprint => {
+            return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
+                .size(TS.body)
+                .boxed();
+        }
     };
     kit::toned_pill(t!(i18n, id).to_string(), tone, tokens)
 }
@@ -582,6 +605,14 @@ mod tests {
     }
 
     /// Mockup row 128: the three columns keep the mock's 1fr / 1fr / 1.25fr widths.
+    #[test]
+    fn a_pin_without_a_footprint_to_look_in_has_no_match() {
+        assert_eq!(pad_match(false, None), PadMatch::NoFootprint);
+        assert_eq!(pad_match(true, None), PadMatch::Override);
+        assert_eq!(pad_match(false, Some(true)), PadMatch::ByNumber);
+        assert_eq!(pad_match(false, Some(false)), PadMatch::NoPad);
+    }
+
     #[test]
     fn the_columns_follow_one_one_and_a_quarter() {
         let ratio = f32::from(PIN_TO_PAD_PORTION) / (f32::from(DRAWINGS_PORTION) / 2.0);
