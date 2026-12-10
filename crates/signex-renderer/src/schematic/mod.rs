@@ -728,6 +728,25 @@ mod tests {
     }
 
     #[test]
+    fn erc_markers_use_the_shared_marker_shapes() {
+        use super::emit::erc_marker_vertices;
+        use crate::marker_shape;
+        let c = [3.0, 4.0];
+        assert_eq!(
+            erc_marker_vertices(Severity::Error, c, 0.5),
+            marker_shape::error_triangle(c, 0.5)
+        );
+        assert_eq!(
+            erc_marker_vertices(Severity::Warning, c, 0.5),
+            marker_shape::warning_diamond(c, 0.5)
+        );
+        // Every triangle corner sits on the marker's circle.
+        for [x, y] in marker_shape::error_triangle(c, 0.5) {
+            assert!(((x - c[0]).hypot(y - c[1]) - 0.5).abs() < 1e-5);
+        }
+    }
+
+    #[test]
     fn erc_marker_emitter_handles_dense_marker_cluster() {
         let markers = vec![
             make_erc_marker([4.0, 4.0], 0.2, Severity::Error),

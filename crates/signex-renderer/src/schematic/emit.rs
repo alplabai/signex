@@ -1,6 +1,7 @@
 //! Per-primitive scene emitters for the schematic renderer.
 
 use super::*;
+use crate::marker_shape;
 
 pub(super) fn resolve_wire_color(
     wire: &WireInput,
@@ -238,36 +239,16 @@ pub(super) fn erc_marker_vertices(
     center: [f32; 2],
     radius_mm: f32,
 ) -> Vec<[f32; 2]> {
-    let radius = radius_mm.max(0.05);
-    let cx = center[0];
-    let cy = center[1];
-
+    let radius = marker_shape::radius(radius_mm);
     match severity {
-        Severity::Error => {
-            let tri_half_width = radius * 0.8660254;
-            vec![
-                [cx, cy - radius],
-                [cx + tri_half_width, cy + radius * 0.5],
-                [cx - tri_half_width, cy + radius * 0.5],
-            ]
-        }
-        Severity::Warning => vec![
-            [cx, cy - radius],
-            [cx + radius, cy],
-            [cx, cy + radius],
-            [cx - radius, cy],
-        ],
-        Severity::Info => vec![
-            [cx - radius, cy - radius],
-            [cx + radius, cy - radius],
-            [cx + radius, cy + radius],
-            [cx - radius, cy + radius],
-        ],
+        Severity::Error => marker_shape::error_triangle(center, radius),
+        Severity::Warning => marker_shape::warning_diamond(center, radius),
+        Severity::Info => marker_shape::info_square(center, radius),
     }
 }
 
 pub(super) fn erc_marker_line(marker: &ErcMarkerInput) -> ([f32; 2], [f32; 2]) {
-    let radius = marker.radius_mm.max(0.05);
+    let radius = marker_shape::radius(marker.radius_mm);
     let half = radius * 0.45;
     let cx = marker.center[0];
     let cy = marker.center[1];
@@ -301,7 +282,7 @@ pub(super) fn emit_erc_markers(
             stroke_color[0],
             stroke_color[1],
             stroke_color[2],
-            (stroke_color[3] * 0.28).clamp(0.0, 1.0),
+            (stroke_color[3] * marker_shape::FILL_ALPHA_MUL).clamp(0.0, 1.0),
         ];
 
         scene.erc_marker_polygons.push(GpuPolygon {
@@ -309,13 +290,15 @@ pub(super) fn emit_erc_markers(
             vertices: erc_marker_vertices(marker.severity, marker.center, marker.radius_mm),
             fill_color,
             stroke_color: Some(stroke_color),
-            stroke_width: (marker.radius_mm * 0.12).max(0.03),
+            stroke_width: (marker.radius_mm * marker_shape::SHAPE_STROKE_RATIO)
+                .max(marker_shape::SHAPE_STROKE_MIN_MM),
         });
 
         scene.erc_marker_circles.push(Circle {
             center: marker.center,
-            radius: marker.radius_mm.max(0.05),
-            stroke_width: (marker.radius_mm * 0.18).max(0.04),
+            radius: marker_shape::radius(marker.radius_mm),
+            stroke_width: (marker.radius_mm * marker_shape::RING_STROKE_RATIO)
+                .max(marker_shape::RING_STROKE_MIN_MM),
             color: stroke_color,
         });
 

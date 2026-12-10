@@ -567,6 +567,24 @@ mod tests {
     }
 
     #[test]
+    fn generic_drc_markers_share_the_erc_marker_shapes() {
+        let at = |severity| DrcMarkerInput {
+            center: [3.0, 4.0],
+            radius_mm: 0.5,
+            severity,
+            violation_type: None,
+        };
+        assert_eq!(
+            super::emit::drc_marker_vertices(&at(Severity::Error)),
+            crate::marker_shape::error_triangle([3.0, 4.0], 0.5)
+        );
+        assert_eq!(
+            super::emit::drc_marker_vertices(&at(Severity::Warning)),
+            crate::marker_shape::warning_diamond([3.0, 4.0], 0.5)
+        );
+    }
+
+    #[test]
     fn pcb_renderer_updates_each_family_with_matching_dirty_flag() {
         let board = sample_board();
         let snapshot = PcbSnapshot::from_board(&board);
