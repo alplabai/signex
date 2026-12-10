@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
+use signex_i18n::RenderTranslatable as _;
 
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, line};
 use crate::app::agent::Origin;
