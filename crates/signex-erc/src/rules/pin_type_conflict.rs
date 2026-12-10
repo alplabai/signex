@@ -2,8 +2,9 @@
 //!
 //! Every net whose pins the pin connection matrix ([`crate::pin_matrix`])
 //! marks as conflicting yields ONE finding, at the severity of the worst
-//! conflicting cell; the other conflicting pairs are listed in its message so
-//! a net of N outputs is one finding, not N(N-1)/2. `Off` cells emit nothing.
+//! conflicting cell; the other conflicting pairs are counted in its message,
+//! the first ten named, so a net of N outputs is one finding, not N(N-1)/2.
+//! `Off` cells emit nothing.
 //! A power flag (`PWR_FLAG`) is exempt from the `PowerOutput` x `PowerOutput`
 //! pair.
 //!
@@ -75,29 +76,34 @@ fn conflicts_on_net(ctx: &ErcContext, net: &ErcNet, matrix: &PinMatrix, out: &mu
     // Canonical pin order (symbol uuid, anchor): which pin of a pair is the
     // primary, and which pair wins a tie, never depend on document order.
     let mut pins: Vec<&ErcNetPin> = net.pins.iter().collect();
-    pins.sort_by_key(|p| (p.symbol, p.anchor()));
+    pins.sort_by_cached_key(|p| (p.symbol, p.anchor()));
+    // Each pin's matrix axis, read once; `None` for a pin that takes no part.
+    // A No-ERC directive (for this rule) on a pin tip silences that pin's
+    // pairs only. The merged finding sits on one pin, so the engine's
+    // positional suppression would otherwise drop (or keep) the whole net.
+    let axes: Vec<Option<PinAxis>> = (pins.iter())
+        .map(|p| {
+            if ctx.has_no_erc_directive_at(&p.position, rule) {
+                None
+            } else {
+                PinAxis::of(p.direction)
+            }
+        })
+        .collect();
     for (i, a) in pins.iter().copied().enumerate() {
-        // A No-ERC directive (for this rule) on a pin tip silences that pin's
-        // pairs only. The merged finding sits on one pin, so the engine's
-        // positional suppression would otherwise drop (or keep) the whole net.
-        if ctx.has_no_erc_directive_at(&a.position, rule) {
-            continue;
-        }
-        let Some(axis_a) = PinAxis::of(a.direction) else {
+        let Some(axis_a) = axes[i] else {
             continue;
         };
-        for b in pins[i + 1..].iter().copied() {
+        for (b, axis_b) in pins.iter().copied().zip(axes.iter().copied()).skip(i + 1) {
             // Two pins of one part sharing a net (an LDO's paired VOUT pins,
             // a buck converter's several SW pins) are one driver, not two.
             // Keyed on (symbol, occurrence): two placements of one sheet file
             // are two parts. ERC nets are still per sheet with a root
             // occurrence, so this only differs once nets span placements.
-            if (a.symbol == b.symbol && a.occurrence == b.occurrence)
-                || ctx.has_no_erc_directive_at(&b.position, rule)
-            {
+            if a.symbol == b.symbol && a.occurrence == b.occurrence {
                 continue;
             }
-            let Some(axis_b) = PinAxis::of(b.direction) else {
+            let Some(axis_b) = axis_b else {
                 continue;
             };
             let severity = matrix.pair_severity(axis_a, axis_b);
@@ -152,9 +158,16 @@ fn conflict(net: &ErcNet, worst: &PinPair<'_>, all: &[PinPair<'_>]) -> Diagnosti
         .about_net(crate::NetFinding::from_net(net))
 }
 
+/// How many of a net's other conflicting pairs the message names; the rest
+/// are only counted, so a net of many drivers keeps a readable message.
+const MAX_LISTED_PAIRS: usize = 10;
+
 fn other_pairs(worst: &PinPair<'_>, all: &[PinPair<'_>]) -> String {
-    all.iter()
+    let others = all.len().saturating_sub(1);
+    let mut listed = all
+        .iter()
         .filter(|p| !std::ptr::eq(*p, worst))
+        .take(MAX_LISTED_PAIRS)
         .map(|p| {
             format!(
                 "{} {} / {} {}",
@@ -165,7 +178,11 @@ fn other_pairs(worst: &PinPair<'_>, all: &[PinPair<'_>]) -> String {
             )
         })
         .collect::<Vec<_>>()
-        .join(", ")
+        .join(", ");
+    if others > MAX_LISTED_PAIRS {
+        listed.push_str(&format!(", and {} more", others - MAX_LISTED_PAIRS));
+    }
+    listed
 }
 
 fn display_reference(pin: &ErcNetPin) -> &str {
@@ -221,6 +238,27 @@ mod tests {
         let a = InstancePath::from_chain(vec![Uuid::from_u128(1)]);
         let b = InstancePath::from_chain(vec![Uuid::from_u128(2)]);
         assert_eq!(findings(&net_of(vec![pin(sym, a), pin(sym, b)])), 1);
+    }
+
+    /// A net of many outputs lists ten of the other pairs and says how many
+    /// it left out, so the message stays readable.
+    #[test]
+    fn a_large_net_lists_a_capped_number_of_pairs() {
+        let pins: Vec<ErcNetPin> = (0..30u128)
+            .map(|i| pin(Uuid::from_u128(i + 1), InstancePath::default()))
+            .collect();
+        let ctx = ErcContext::from_snapshot(&SchematicSheet::default());
+        let mut out = Vec::new();
+        conflicts_on_net(&ctx, &net_of(pins), &PinMatrix::baseline(), &mut out);
+
+        // 30 outputs make 435 pairs: the worst, then 434 others.
+        let message = &out[0].message;
+        assert_eq!(message.matches(" / ").count(), 10, "{message}");
+        assert!(
+            message.contains("; 434 more conflicting pair(s): "),
+            "{message}"
+        );
+        assert!(message.ends_with(", and 424 more"), "{message}");
     }
 
     #[test]

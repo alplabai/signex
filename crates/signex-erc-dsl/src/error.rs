@@ -59,6 +59,15 @@ pub enum DslError {
     #[error("rule '{rule}': unknown pin kind '{value}'")]
     UnknownPinKind { rule: String, value: String },
 
+    /// A boolean field compared with a literal that is not `true` / `false`,
+    /// which would otherwise always compare as false.
+    #[error("rule '{rule}': '{field}' takes true or false, not {value}")]
+    NotABoolean {
+        rule: String,
+        field: String,
+        value: String,
+    },
+
     /// A construct the grammar accepts but the engine cannot honour yet.
     /// Rejected rather than silently ignored, so a scoped rule never runs
     /// everywhere without the author knowing (#835).
