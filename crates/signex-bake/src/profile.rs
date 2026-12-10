@@ -382,26 +382,33 @@ fn push_arc_interior_if_arc(
     Ok(())
 }
 
-/// Every baking Line and Arc connected to `seed` through shared endpoints,
-/// `seed` included: the chain a failed trace through `seed` stands for.
-pub fn connected_edges(sketch: &SketchData, seed: SketchEntityId) -> Vec<SketchEntityId> {
+/// `seed` and every baking Line and Arc joined to it end to end, open or
+/// closed: the chain a failed trace through `seed` stands for.
+pub fn connected_edges(sketch: &SketchData, seed: SketchEntityId) -> HashSet<SketchEntityId> {
     let edges = collect_edges(sketch);
     let adj = build_adjacency(&edges);
     let mut seen: HashSet<SketchEntityId> = HashSet::from([seed]);
-    let mut stack = vec![seed];
-    while let Some(id) = stack.pop() {
-        let Some((a, b)) = edges.get(&id).and_then(|e| edge_endpoints(*e)) else {
-            continue;
-        };
+    // Endpoint pairs still to visit; the seed's own, even when it is
+    // construction.
+    let mut stack: Vec<(SketchEntityId, SketchEntityId)> = sketch
+        .entities
+        .iter()
+        .find(|e| e.id == seed)
+        .and_then(edge_endpoints)
+        .into_iter()
+        .collect();
+    while let Some((a, b)) = stack.pop() {
         for end in [a, b] {
             for next in adj.get(&end).into_iter().flatten() {
-                if seen.insert(*next) {
-                    stack.push(*next);
+                if seen.insert(*next)
+                    && let Some(ends) = edges.get(next).and_then(|e| edge_endpoints(e))
+                {
+                    stack.push(ends);
                 }
             }
         }
     }
-    seen.into_iter().collect()
+    seen
 }
 
 /// Collect non-construction edge entities (Lines + Arcs). Circles are
