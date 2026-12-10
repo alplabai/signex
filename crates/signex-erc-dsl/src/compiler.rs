@@ -212,6 +212,12 @@ fn evaluate_rule(
     rule_kind: RuleKind,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // Every finding of the rule: its own id and severity, at `location`.
+    let base = |location: Point| Diagnostic {
+        rule_id: rule_id.clone(),
+        severity,
+        ..Diagnostic::new(rule_kind, message, location)
+    };
 
     match target {
         TargetKind::Net => {
@@ -220,22 +226,9 @@ fn evaluate_rule(
                     // The finding carries the net; it is anchored at the
                     // net's representative pin, not at a fake origin.
                     out.push(
-                        Diagnostic {
-                            rule_id: rule_id.clone(),
-                            rule_kind,
-                            severity,
-                            message: message.to_string(),
-                            location: Point::new(0.0, 0.0),
-                            location_space: LocationSpace::Unplaced,
-                            child_sheet: None,
-                            owner_sheet: None,
-                            primary: None,
-                            peer: None,
-                            net: None,
-                            anchor_pin: None,
-                            tag: None,
-                        }
-                        .for_net(NetFinding::from_net(net)),
+                        base(Point::new(0.0, 0.0))
+                            .in_space(LocationSpace::Unplaced)
+                            .for_net(NetFinding::from_net(net)),
                     );
                 }
             }
@@ -244,21 +237,11 @@ fn evaluate_rule(
             for symbol in &ctx.symbols {
                 for pin in &symbol.pins {
                     if eval_expr(expr, Subject::Pin(pin)) {
-                        out.push(Diagnostic {
-                            rule_id: rule_id.clone(),
-                            rule_kind,
-                            severity,
-                            message: message.to_string(),
-                            location: pin.world_pos,
-                            location_space: LocationSpace::ThisSheet,
-                            child_sheet: None,
-                            owner_sheet: None,
-                            primary: Some(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
-                            peer: None,
-                            net: None,
-                            anchor_pin: Some(pin.anchor()),
-                            tag: None,
-                        });
+                        out.push(
+                            base(pin.world_pos)
+                                .with_primary(SelectedItem::new(symbol.uuid, SelectedKind::Symbol))
+                                .at_pin_number(pin.anchor()),
+                        );
                     }
                 }
             }
@@ -266,42 +249,20 @@ fn evaluate_rule(
         TargetKind::Component => {
             for symbol in &ctx.symbols {
                 if eval_expr(expr, Subject::Component(symbol)) {
-                    out.push(Diagnostic {
-                        rule_id: rule_id.clone(),
-                        rule_kind,
-                        severity,
-                        message: message.to_string(),
-                        location: symbol.position,
-                        location_space: LocationSpace::ThisSheet,
-                        child_sheet: None,
-                        owner_sheet: None,
-                        primary: Some(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
-                        peer: None,
-                        net: None,
-                        anchor_pin: None,
-                        tag: None,
-                    });
+                    out.push(
+                        base(symbol.position)
+                            .with_primary(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
+                    );
                 }
             }
         }
         TargetKind::Sheet => {
             for sheet in &ctx.child_sheets {
                 if eval_expr(expr, Subject::Sheet(sheet)) {
-                    out.push(Diagnostic {
-                        rule_id: rule_id.clone(),
-                        rule_kind,
-                        severity,
-                        message: message.to_string(),
-                        location: sheet.position,
-                        location_space: LocationSpace::ThisSheet,
-                        child_sheet: None,
-                        owner_sheet: None,
-                        primary: Some(SelectedItem::new(sheet.uuid, SelectedKind::ChildSheet)),
-                        peer: None,
-                        net: None,
-                        anchor_pin: None,
-                        tag: None,
-                    });
+                    out.push(
+                        base(sheet.position)
+                            .with_primary(SelectedItem::new(sheet.uuid, SelectedKind::ChildSheet)),
+                    );
                 }
             }
         }
