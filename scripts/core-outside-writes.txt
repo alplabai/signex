@@ -93,10 +93,11 @@ group whole_struct 36
 group accessors 8
 
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 110 on e72fe7d47, one of them in the `impl DocumentState` block of
-#   app/compiled_design/stale.rs, which is outside app/state/.
+# evidence: 108 on #3775: two Export Job writes in output_job/document.rs became
+#   DocumentState ops (state/output_jobs.rs). One of the 108 is in the `impl
+#   DocumentState` block of app/compiled_design/stale.rs, outside app/state/.
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 110
+group documents 108
 field documents document_ids
 field documents engines
 field documents boards
