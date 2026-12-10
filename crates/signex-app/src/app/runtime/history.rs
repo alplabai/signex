@@ -512,6 +512,8 @@ mod tests {
             Ok(HistoryLoad::Entries(vec![entry])),
         );
         app.publish_history();
+        // The shared list is the loaded one, not two empty defaults.
+        assert_eq!(app.document_view.panel_ctx.history.entries.len(), 1);
         assert!(std::sync::Arc::ptr_eq(
             &app.document_view.history.entries,
             &app.document_view.panel_ctx.history.entries
