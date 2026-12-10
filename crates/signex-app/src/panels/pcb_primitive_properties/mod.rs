@@ -583,13 +583,7 @@ fn callout<'a>(
 /// A length or angle as a field shows it: up to four decimals, no trailing
 /// zeros.
 pub fn format_number(value: f64) -> String {
-    let text = format!("{value:.4}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
+    signex_widgets::length_format::trim_fixed(value, 4)
 }
 
 /// A typed length in mm or angle in degrees: a number, optionally followed

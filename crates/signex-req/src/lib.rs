@@ -403,8 +403,24 @@ pub(crate) fn rule_set(facts: &Facts) -> Value {
 /// `value` in mm as a person reads it: up to three decimals, no trailing
 /// zeros.
 pub(crate) fn mm(value: f64) -> String {
-    let text = format!("{value:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+    trim_fixed(value, 3)
+}
+
+/// `value` rounded to `decimals` decimals, trailing zeros dropped; a value
+/// that rounds to zero reads `0`, never `-0`. The app's panels share
+/// `signex_widgets::length_format::trim_fixed`, a crate this one does not
+/// depend on.
+pub(crate) fn trim_fixed(value: f64, decimals: usize) -> String {
+    let fixed = format!("{value:.decimals$}");
+    let trimmed = if fixed.contains('.') {
+        fixed.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        fixed.as_str()
+    };
+    match trimmed {
+        "-0" | "" => "0".to_owned(),
+        other => other.to_owned(),
+    }
 }
 
 #[cfg(test)]
