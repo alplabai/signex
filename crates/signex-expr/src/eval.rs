@@ -15,11 +15,12 @@
 //!   does a plain number times a plain number. Every other product
 //!   multiplies in base units and adds the dimension exponents, so
 //!   `mm * mm` is an area and `V * A` is a power.
-//! - `Div` / `Mod` — `Length / Length → Dimensionless`,
+//! - `Div` — `Length / Length → Dimensionless`,
 //!   `Length / Dimensionless → Length`, `Angle / Dimensionless → Angle`,
 //!   `Dimensionless / Dimensionless → Dimensionless`. Every other quotient
-//!   subtracts the dimension exponents (`3.3V / 10mA` is `330Ω`); `%`
-//!   needs equal dimensions or a plain divisor.
+//!   subtracts the dimension exponents (`3.3V / 10mA` is `330Ω`).
+//! - `Mod` — needs equal dimensions or a plain divisor; the remainder keeps
+//!   the dividend's unit (`5mm % 2mm` is `1mm`).
 //! - `Pow` — the exponent must be dimensionless. A plain base takes any
 //!   exponent; a base with a unit needs a whole exponent up to
 //!   [`crate::MAX_DIM_EXPONENT`], and `x ^ 1` is `x` unchanged.
@@ -201,8 +202,8 @@ fn eval_binop(op: BinOp, lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprE
         BinOp::Add => eval_add_sub(lhs, rhs, |a, b| a + b),
         BinOp::Sub => eval_add_sub(lhs, rhs, |a, b| a - b),
         BinOp::Mul => eval_mul(lhs, rhs),
-        BinOp::Div => eval_div_mod(lhs, rhs, |a, b| a / b, derived_quotient),
-        BinOp::Mod => eval_div_mod(lhs, rhs, f64::rem_euclid, derived_remainder),
+        BinOp::Div => eval_div(lhs, rhs),
+        BinOp::Mod => eval_mod(lhs, rhs),
         BinOp::Pow => eval_pow(lhs, rhs),
         BinOp::Eq => eval_compare(lhs, rhs, CompareOp::Eq),
         BinOp::Ne => eval_compare(lhs, rhs, CompareOp::Ne),
@@ -303,7 +304,7 @@ fn eval_mul(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError> {
 }
 
 /// Quotient of two quantities outside the same-family cases of
-/// [`eval_div_mod`]: base units, exponents subtracted.
+/// [`eval_div`]: base units, exponents subtracted.
 fn derived_quotient(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError> {
     let (lv, ld) = lhs.to_base();
     let (rv, rd) = rhs.to_base();
@@ -311,38 +312,13 @@ fn derived_quotient(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError>
     Ok(Quantity::from_base(lv / rv, ld.per(rd)?))
 }
 
-/// Remainder outside the same-family cases of [`eval_div_mod`]: a plain
-/// divisor keeps the dividend's dimension, equal dimensions give a plain
-/// number, anything else is a mismatch.
-fn derived_remainder(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError> {
-    let (lv, ld) = lhs.to_base();
-    let (rv, rd) = rhs.to_base();
-    if rd.is_none() {
-        check_nonzero(rv)?;
-        Ok(Quantity::from_base(lv.rem_euclid(rv), ld))
-    } else if ld == rd {
-        check_nonzero(rv)?;
-        Ok(Quantity::count(lv.rem_euclid(rv)))
-    } else {
-        Err(ExprError::UnitMismatch {
-            lhs: lhs.unit,
-            rhs: rhs.unit,
-        })
-    }
-}
-
-/// Division and modulus. Length / Length collapses to Dimensionless; the
-/// scaling cases mirror [`eval_mul`] and every other pair goes to
-/// `derived` ([`derived_quotient`] or [`derived_remainder`]). A zero
-/// divisor on any branch surfaces [`ExprError::Domain`] rather than
-/// producing inf / NaN — `1mm / 0` and `0 % 0` would otherwise flow into
-/// the LM solver as a poisoned state and silently break convergence.
-fn eval_div_mod(
-    lhs: Quantity,
-    rhs: Quantity,
-    f: fn(f64, f64) -> f64,
-    derived: fn(Quantity, Quantity) -> Result<Quantity, ExprError>,
-) -> Result<Quantity, ExprError> {
+/// Division. Length / Length collapses to Dimensionless; the scaling
+/// cases mirror [`eval_mul`] and every other pair goes to
+/// [`derived_quotient`]. A zero divisor on any branch surfaces
+/// [`ExprError::Domain`] rather than producing inf / NaN — `1mm / 0`
+/// would otherwise flow into the LM solver as a poisoned state and
+/// silently break convergence.
+fn eval_div(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError> {
     let lf = lhs.unit.family();
     let rf = rhs.unit.family();
     match (lf, rf) {
@@ -351,12 +327,12 @@ fn eval_div_mod(
             let l_mm = lhs.as_mm()?;
             let r_mm = rhs.as_mm()?;
             check_nonzero(r_mm)?;
-            Ok(Quantity::count(f(l_mm, r_mm)))
+            Ok(Quantity::count(l_mm / r_mm))
         }
-        (UnitFamily::Length, UnitFamily::Count) => {
+        (UnitFamily::Length | UnitFamily::Angle, UnitFamily::Count) => {
             check_nonzero(rhs.value)?;
             Ok(Quantity {
-                value: f(lhs.value, rhs.value),
+                value: lhs.value / rhs.value,
                 unit: lhs.unit,
             })
         }
@@ -364,21 +340,37 @@ fn eval_div_mod(
             let l_rad = lhs.as_rad()?;
             let r_rad = rhs.as_rad()?;
             check_nonzero(r_rad)?;
-            Ok(Quantity::count(f(l_rad, r_rad)))
-        }
-        (UnitFamily::Angle, UnitFamily::Count) => {
-            check_nonzero(rhs.value)?;
-            Ok(Quantity {
-                value: f(lhs.value, rhs.value),
-                unit: lhs.unit,
-            })
+            Ok(Quantity::count(l_rad / r_rad))
         }
         (UnitFamily::Count, UnitFamily::Count) => {
             check_nonzero(rhs.value)?;
-            Ok(Quantity::count(f(lhs.value, rhs.value)))
+            Ok(Quantity::count(lhs.value / rhs.value))
         }
-        _ => derived(lhs, rhs),
+        _ => derived_quotient(lhs, rhs),
     }
+}
+
+/// Remainder: a piece of the dividend, so it keeps the dividend's unit. A
+/// plain divisor divides the written value (`7mm % 2` is `1mm`); a divisor
+/// of the dividend's dimension is read in the dividend's unit
+/// (`5mm % 2mm` is `1mm`, `370deg % 360deg` is `10deg`). Any other pair is
+/// a mismatch, and a zero divisor is [`ExprError::Domain`] as for `/`.
+fn eval_mod(lhs: Quantity, rhs: Quantity) -> Result<Quantity, ExprError> {
+    let divisor = if rhs.unit == Unit::Dimensionless {
+        rhs.value
+    } else if lhs.dimension() == rhs.dimension() {
+        convert_to(rhs, lhs.unit)?
+    } else {
+        return Err(ExprError::UnitMismatch {
+            lhs: lhs.unit,
+            rhs: rhs.unit,
+        });
+    };
+    check_nonzero(divisor)?;
+    Ok(Quantity {
+        value: lhs.value.rem_euclid(divisor),
+        unit: lhs.unit,
+    })
 }
 
 /// Reject a zero divisor before we feed it to `/` or `%`. Pure-zero
