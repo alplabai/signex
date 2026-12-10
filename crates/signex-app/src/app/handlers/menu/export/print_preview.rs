@@ -87,7 +87,7 @@ impl Signex {
         if let Some(rgb) = remembered_colour {
             dialog.watermark.pick_colour(rgb);
         }
-        let mut preview = crate::app::state::PreviewState {
+        let preview = crate::app::state::PreviewState {
             source,
             pages: Vec::new(),
             raster_source: None,
