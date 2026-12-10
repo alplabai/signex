@@ -51,7 +51,9 @@ Per sheet, a **bundle** joins, by the 1 µm point key:
 
 Within a bundle, the nets wired to the entry named `E` on every connector are
 one net. An entry whose point a harness wire or a connector tip touches
-**nests** that other bundle: its entries join as `E.F`.
+**nests** that other bundle: its entries join as `E.F`. When the nested
+bundle has no entries of its own (no connector on it), `E` stays a plain
+entry and joins by its own name (#3760).
 
 Across the hierarchy, a harness-typed sheet entry `N` on a sheet symbol joins
 the bundle it touches with the child sheet's bundle that carries the harness
