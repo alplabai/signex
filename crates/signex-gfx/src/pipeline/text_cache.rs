@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 use crate::primitive::text::{TextHAlign, TextItem};
 
-/// Most shaped buffers kept; the whole cache is cleared when it fills.
+/// Most shaped buffers kept; a full cache drops the ones the current frame
+/// has not used.
 pub(crate) const SHAPED_CACHE_CAPACITY: usize = 4096;
 
 /// Sub-pixel steps per pixel for font size and line height (1/8 px).
@@ -124,14 +125,26 @@ impl OwnedKey {
 /// Shaped buffers plus the font-database size they were shaped against.
 ///
 /// Entries are indexed by the key's 64-bit hash and verified against an owned
-/// copy, so a hit allocates nothing and a hash collision is only a miss. A full
-/// cache is cleared outright: O(1) amortised, where per-miss LRU bookkeeping or
-/// an oldest-entry scan costs more than the few re-shapes a clear causes. Live
-/// `Arc`s held by the current frame survive a clear.
+/// copy, so a hit allocates nothing and a hash collision is only a miss.
+///
+/// Every entry carries the frame it was last used in. A full cache drops the
+/// entries the current frame has not used, at most once per frame. When the
+/// current frame alone fills it, a further miss is shaped but not stored, so
+/// a frame with more labels than the capacity keeps its first `capacity`
+/// shapes from frame to frame instead of re-shaping almost all of them.
 pub(crate) struct ShapedBufferCache {
-    entries: HashMap<u64, (OwnedKey, Arc<cryoglyph::Buffer>)>,
+    entries: HashMap<u64, Entry>,
     capacity: usize,
     font_faces: usize,
+    frame: u64,
+    /// Entries stamped with `frame`.
+    used_this_frame: usize,
+}
+
+struct Entry {
+    key: OwnedKey,
+    buffer: Arc<cryoglyph::Buffer>,
+    last_used_frame: u64,
 }
 
 impl ShapedBufferCache {
@@ -144,12 +157,20 @@ impl ShapedBufferCache {
             entries: HashMap::new(),
             capacity: capacity.max(1),
             font_faces: 0,
+            frame: 0,
+            used_this_frame: 0,
         }
     }
 
     #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Start a new frame: entries not used from here on become evictable.
+    pub(crate) fn begin_frame(&mut self) {
+        self.frame = self.frame.wrapping_add(1);
+        self.used_this_frame = 0;
     }
 
     /// The cached buffer for `key`, or one shaped by `shape` and stored.
@@ -165,20 +186,45 @@ impl ShapedBufferCache {
         let faces = font_system.db().len();
         if faces != self.font_faces {
             self.entries.clear();
+            self.used_this_frame = 0;
             self.font_faces = faces;
         }
         let hash = key.hash64();
-        if let Some((owned, buffer)) = self.entries.get(&hash)
-            && owned.matches(&key)
+        let frame = self.frame;
+        if let Some(entry) = self.entries.get_mut(&hash)
+            && entry.key.matches(&key)
         {
-            return Arc::clone(buffer);
+            if entry.last_used_frame != frame {
+                entry.last_used_frame = frame;
+                self.used_this_frame += 1;
+            }
+            return Arc::clone(&entry.buffer);
         }
         let buffer = Arc::new(shape(font_system));
-        if self.entries.len() >= self.capacity && !self.entries.contains_key(&hash) {
-            self.entries.clear();
+        // A hash collision overwrites the colliding entry in place.
+        let replaced_used = self
+            .entries
+            .get(&hash)
+            .map(|entry| entry.last_used_frame == frame);
+        if replaced_used.is_none() && self.entries.len() >= self.capacity {
+            if self.used_this_frame >= self.entries.len() {
+                // This frame alone fills the cache; keep its shapes.
+                return buffer;
+            }
+            self.entries
+                .retain(|_, entry| entry.last_used_frame == frame);
         }
-        self.entries
-            .insert(hash, (key.to_owned_key(), Arc::clone(&buffer)));
+        if replaced_used != Some(true) {
+            self.used_this_frame += 1;
+        }
+        self.entries.insert(
+            hash,
+            Entry {
+                key: key.to_owned_key(),
+                buffer: Arc::clone(&buffer),
+                last_used_frame: frame,
+            },
+        );
         buffer
     }
 }
@@ -281,11 +327,12 @@ mod tests {
     }
 
     #[test]
-    fn full_cache_clears_and_holds_the_bound() {
+    fn full_cache_drops_entries_of_earlier_frames_and_holds_the_bound() {
         let mut fs = empty_font_system();
         let mut cache = ShapedBufferCache::with_capacity(3);
         let mut shapes = 0;
         for n in 0..3 {
+            cache.begin_frame();
             lookup(
                 &mut cache,
                 &mut fs,
@@ -295,9 +342,15 @@ mod tests {
             );
         }
         assert_eq!(cache.len(), 3);
+        cache.begin_frame();
         lookup(&mut cache, &mut fs, &item("L3"), 10.0, &mut shapes);
-        assert_eq!(cache.len(), 1, "a full cache is cleared before the insert");
+        assert_eq!(
+            cache.len(),
+            1,
+            "a full cache drops the entries this frame has not used"
+        );
         for n in 10..200 {
+            cache.begin_frame();
             lookup(
                 &mut cache,
                 &mut fs,
@@ -333,6 +386,43 @@ mod tests {
             shapes as usize >= items.len(),
             "every item shaped at least once"
         );
+    }
+
+    #[test]
+    fn a_frame_larger_than_the_cache_keeps_its_shapes_across_frames() {
+        let mut fs = empty_font_system();
+        let mut cache = ShapedBufferCache::with_capacity(4);
+        let items: Vec<TextItem> = (0..6).map(|n| item(&format!("N{n}"))).collect();
+        let mut shapes = 0;
+        for _ in 0..3 {
+            cache.begin_frame();
+            for it in &items {
+                lookup(&mut cache, &mut fs, it, 10.0, &mut shapes);
+            }
+            assert!(cache.len() <= 4);
+        }
+        // Frame 1 shapes all six; each later frame re-shapes only the two
+        // the cache cannot hold, not the whole frame.
+        assert_eq!(shapes, 6 + 2 + 2);
+    }
+
+    #[test]
+    fn a_new_frame_evicts_only_unused_entries() {
+        let mut fs = empty_font_system();
+        let mut cache = ShapedBufferCache::with_capacity(2);
+        let (a, b, c) = (item("A"), item("B"), item("C"));
+        let mut shapes = 0;
+        cache.begin_frame();
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &b, 10.0, &mut shapes);
+        cache.begin_frame();
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &c, 10.0, &mut shapes);
+        assert_eq!(shapes, 3);
+        lookup(&mut cache, &mut fs, &a, 10.0, &mut shapes);
+        lookup(&mut cache, &mut fs, &c, 10.0, &mut shapes);
+        assert_eq!(shapes, 3, "A was used this frame and survives the eviction");
+        assert_eq!(cache.len(), 2);
     }
 
     #[test]

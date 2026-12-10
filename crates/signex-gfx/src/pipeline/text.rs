@@ -442,6 +442,7 @@ impl GlyphonTextPipeline {
         self.viewport_size_px = viewport_size_px;
         self.buffers.clear();
         self.prepared_texts.clear();
+        self.shaped.begin_frame();
 
         self.viewport.update(
             queue,
