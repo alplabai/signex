@@ -138,6 +138,20 @@ impl ImportDialogState {
         self.part_filter = text;
     }
 
+    /// Refold the filter and every part's search keys when the message
+    /// language changed since they were folded; cheap otherwise. `update`
+    /// runs it with the other view caches.
+    pub fn sync_search_keys(&mut self, i18n: &I18n) {
+        if self.keys_folded_in == Some(i18n.locale()) {
+            return;
+        }
+        self.keys_folded_in = Some(i18n.locale());
+        self.part_filter_key = i18n.fold_for_search(self.part_filter.trim());
+        if let Some(PartsState::Ready(parts)) = self.parts.as_mut() {
+            parts.iter_mut().for_each(|p| p.fold_search_keys(i18n));
+        }
+    }
+
     /// The selected part, while the filter shows it.
     pub fn selected_part(&self) -> Option<(&PartView, &PreviewPart)> {
         let view = self.part_view.as_ref()?;
