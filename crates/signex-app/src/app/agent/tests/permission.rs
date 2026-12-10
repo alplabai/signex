@@ -128,7 +128,12 @@ fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
     guard_passes(&mut app);
     assert!(app.agent.permission.answer_guard.is_none());
     let _ = answer(&mut app, ApprovalAnswer::Allow);
-    assert_eq!(second.reply().expect("answered now")["status"], "ran");
+    // ADR-0008 D7 l.237: the first request changed a project document, so the
+    // second one's whole-project consent ticket is stale when it is answered.
+    let refused = second.reply().expect("answered now");
+    assert_eq!(refused["status"], "refused", "{refused}");
+    let reason = refused["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("consent-stale"), "{reason}");
 }
 
 /// A project the person never set a mode for is Manual: its agent's edit
