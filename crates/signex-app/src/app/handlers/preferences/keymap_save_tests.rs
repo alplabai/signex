@@ -2,12 +2,14 @@
 //! over a file that still holds the live set (#3033). The page keeps its
 //! edits until the write lands, and keeps them when it does not.
 
+use std::path::Path;
+
 use iced::Task;
 
 use super::keymap_save::{KeymapCommit, write_keymap_draft};
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::config_root::isolated::IsolatedConfigRoot;
-use crate::keymap::KeymapEditorModel;
+use crate::keymap::{AppCommandId, KeymapEditorModel, ShortcutBindingAction, ShortcutContext};
 use crate::preferences::{KeymapDraftNotWritten, KeymapDraftWritten, PrefMsg, PrefNav};
 
 fn send(app: &mut Signex, msg: PrefMsg) -> Task<Message> {
@@ -338,4 +340,67 @@ fn an_unchanged_keyboard_page_writes_nothing() {
     assert!(app.ui_state.preferences_keymap_writing.is_none());
     assert!(!crate::keymap::config_path().unwrap().exists());
     assert!(!app.ui_state.preferences_dirty);
+}
+
+fn keys_on_disk(path: &Path, command: &str) -> Vec<String> {
+    let set = crate::keymap::load_profile_set_at(path).unwrap();
+    let mine = set.profiles().find(|p| p.id == "mine").expect("mine");
+    let command = AppCommandId::new(command).unwrap();
+    mine.bindings
+        .iter()
+        .filter(|binding| binding.action == ShortcutBindingAction::Command(command.clone()))
+        .flat_map(|binding| binding.triggers.iter().map(|t| t.config_text()))
+        .collect()
+}
+
+/// #3033: a window reads the file at boot. Another program then gives a
+/// command a key in the file. Neither a Save with no keyboard change nor one
+/// with a keyboard change writes the window's older set over that key.
+#[test]
+fn a_save_never_writes_over_an_outside_edit_made_after_the_window_read_the_file() {
+    let _root = IsolatedConfigRoot::new();
+    let path = crate::keymap::config_path().unwrap();
+    let mut seed = KeymapEditorModel::built_ins().unwrap();
+    let active = seed.active_profile().id.clone();
+    seed.create_custom_from_active("mine", "Mine").unwrap();
+    seed.set_active_profile(active).unwrap();
+    let mut outside = seed.clone();
+    crate::keymap::save_profile_set_at(&path, &seed.into_profiles()).unwrap();
+    let (mut window, _boot) = Signex::new();
+    outside.set_active_profile("mine").unwrap();
+    outside
+        .assign_active_trigger(
+            AppCommandId::new("open_compiled_design").unwrap(),
+            ShortcutContext::Global,
+            crate::keymap::ShortcutTrigger::parse("Ctrl+Alt+Q").unwrap(),
+        )
+        .unwrap();
+    crate::keymap::save_profile_set_at(&path, &outside.into_profiles()).unwrap();
+    assert_eq!(
+        keys_on_disk(&path, "open_compiled_design"),
+        ["Ctrl+Alt+Q"],
+        "fixture: the outside edit wrote its key"
+    );
+
+    // Preferences OK with nothing changed on the keyboard page.
+    let _ = window.update(Message::Preferences(PreferencesMsg::Open));
+    let _ = send(&mut window, PrefMsg::Save);
+    assert!(window.ui_state.preferences_keymap_writing.is_none());
+    assert_eq!(keys_on_disk(&path, "open_compiled_design"), ["Ctrl+Alt+Q"]);
+
+    // A keyboard change of the window's own: refused, the page kept.
+    let _ = send(&mut window, PrefMsg::KeymapCreateCustomProfile);
+    let page = window.ui_state.preferences_keymap_editor.clone();
+    let _ = send(&mut window, PrefMsg::Save);
+    finish_keymap_write(&mut window);
+
+    assert_eq!(keys_on_disk(&path, "open_compiled_design"), ["Ctrl+Alt+Q"]);
+    assert!(
+        window
+            .ui_state
+            .preferences_keymap_status
+            .contains("changed elsewhere"),
+    );
+    assert_eq!(window.ui_state.preferences_keymap_editor, page);
+    assert!(window.ui_state.preferences_dirty);
 }

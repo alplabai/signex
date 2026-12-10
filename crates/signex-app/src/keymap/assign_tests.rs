@@ -2,11 +2,13 @@
 //! custom profile; the built-in presets stay read-only.
 
 use super::{
-    AppCommandId, ExtensionCommandName, ExtensionCommandNames, KeymapEditorModel, Platform,
-    ProfileLoadError, ShortcutBindingAction, ShortcutContext, ShortcutProfileSet, ShortcutTrigger,
-    read_profile_file, write_profile_file,
+    AppCommandId, ExtensionCommandName, ExtensionCommandNames, KeyStroke, KeymapEditorModel,
+    Platform, ProfileLoadError, ShortcutBinding, ShortcutBindingAction, ShortcutContext,
+    ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger, read_profile_file,
+    write_profile_file,
 };
 use signex_i18n::I18n;
+use std::str::FromStr;
 
 fn key(text: &str) -> ShortcutTrigger {
     ShortcutTrigger::parse(text).unwrap()
@@ -296,6 +298,54 @@ fn a_binding_to_an_uninstalled_extension_is_kept_and_not_offered_again() {
             .iter()
             .any(|binding| binding.action == ShortcutBindingAction::Command(id.clone()))
     );
+}
+
+/// #3035: a later Unbind of the key makes the Command row dead, so the key
+/// is not "already there" and assigning it again must bring it back.
+#[test]
+fn a_key_a_later_unbind_disabled_is_not_already_assigned_and_assigning_revives_it() {
+    let find = AppCommandId::new("find").unwrap();
+    let ctrl_f = key("Ctrl+F");
+    let binding = |action| ShortcutBinding {
+        action,
+        context: ShortcutContext::Global,
+        triggers: vec![ctrl_f.clone()],
+        platform: None,
+    };
+    let mut editor = KeymapEditorModel::built_ins()
+        .unwrap()
+        .with_platform(Platform::Windows);
+    editor
+        .insert_custom_profile(ShortcutProfile {
+            id: "unbound-find".to_string(),
+            name: "Unbound find".to_string(),
+            kind: ShortcutProfileKind::Custom,
+            schema_version: 1,
+            description: None,
+            base_profile: None,
+            bindings: vec![
+                binding(ShortcutBindingAction::Command(find.clone())),
+                binding(ShortcutBindingAction::Unbind(find.clone())),
+            ],
+        })
+        .unwrap();
+    editor.set_active_profile("unbound-find").unwrap();
+    let stroke = KeyStroke::from_str("Ctrl+F").unwrap();
+    let resolves_to_find = |editor: &KeymapEditorModel| {
+        editor
+            .active_keymap()
+            .lookup(std::slice::from_ref(&stroke), &[ShortcutContext::Global])
+            .command
+            == Some(find.clone())
+    };
+
+    assert!(!resolves_to_find(&editor));
+
+    editor
+        .assign_active_trigger(find.clone(), ShortcutContext::Global, ctrl_f.clone())
+        .unwrap();
+
+    assert!(resolves_to_find(&editor));
 }
 
 #[test]
