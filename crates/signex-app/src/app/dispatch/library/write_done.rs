@@ -113,8 +113,8 @@ impl Signex {
         let next = self.release_row_locks_then(next);
         Task::perform(
             async move {
-                // The spawn line is base's, unchanged, so the IO census pairs
-                // it; a panicked wait is now said rather than dropped.
+                // A panicked wait is logged as a worker failure and counts as
+                // done, so quit goes on.
                 crate::app::worker_join::wait_finished(
                     "Quit: library write wait",
                     tokio::task::spawn_blocking(move || waiter.wait_all_idle(QUIT_WAIT))
