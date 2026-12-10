@@ -271,7 +271,7 @@ pub(in crate::panels::footprint_editor_properties) fn pad_input_row_w<'a>(
 ) -> iced::Element<'a, PanelMsg> {
     container(
         row![
-            text(label).size(TS.caption).color(muted).width(fw.0),
+            text(label).size(TS.body).color(muted).width(fw.0),
             text_input(raw(placeholder), value)
                 .size(TS.caption)
                 .width(fw.1)
@@ -301,7 +301,7 @@ where
 {
     container(
         row![
-            text(label).size(TS.caption).color(muted).width(fw.0),
+            text(label).size(TS.body).color(muted).width(fw.0),
             pick_list(Some(selected), options, |t: &T| t.to_string())
                 .graphite()
                 .on_select(on_change)

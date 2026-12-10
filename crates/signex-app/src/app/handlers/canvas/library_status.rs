@@ -1,86 +1,107 @@
-//! The status bar segment of a Library Browser or component editor tab
-//! (#2262): the library and what is selected in it, or the part the editor
-//! shows and its lifecycle state.
+//! The status bar of a Library Browser or component editor tab (#2262,
+//! Caner, 2026-12-10): the table's state (rows shown of all, the selection,
+//! whether a filter is on), or the part the editor shows, its lifecycle and
+//! the counts of the editor's checks. The bar draws it in place of the
+//! cursor, grid, tool and zoom, which such a tab has none of.
 
-use signex_i18n::{ids, t};
+use signex_i18n::{I18n, Localized, ids, t};
 use signex_library::RowId;
 
 use super::super::super::*;
+use crate::library::editor::CheckCounts;
+use crate::library::state::EditorAddress;
 
 impl Signex {
-    /// The library segment for `window_id`, `None` on any other tab.
-    pub(crate) fn library_status(&self, window_id: iced::window::Id) -> Option<String> {
+    /// The summary for `window_id`, `None` on any other tab.
+    pub(crate) fn library_status(&self, window_id: iced::window::Id) -> Option<Localized> {
         let tab = self
             .document_state
             .tab_shown_in_window(window_id, &self.ui_state)?;
         let i18n = &self.ui_state.i18n;
         if let Some(path) = tab.kind.as_library_browser() {
             let lib = self.library.library_at(path)?;
-            let library = format!("{}.snxlib", lib.display_name);
-            let selected = self
-                .library
-                .library_browsers
-                .get(path)
-                .and_then(|browser| browser.selected_row);
-            let row = selected.and_then(|id| {
-                lib.tables
-                    .values()
-                    .flatten()
-                    .find(|row| RowId::from_uuid(row.row_id) == id)
-            });
-            let text = match row {
-                Some(row) => t!(
+            let browser = self.library.library_browsers.get(path)?;
+            let status = crate::library::browser::browser_status(&self.library, lib, browser, i18n);
+            let mut text = t!(
+                i18n,
+                ids::LIBRARY_STATUS_SUMMARY,
+                "table" => status.table.as_str(),
+                "shown" => status.shown,
+                "total" => status.total
+            );
+            if browser.selected_row.is_some() {
+                text = t!(
                     i18n,
                     ids::LIBRARY_STATUS_SELECTED,
-                    "library" => library,
-                    "pn" => row.internal_pn.as_str()
-                ),
-                None => t!(
-                    i18n,
-                    ids::LIBRARY_STATUS_SUMMARY,
-                    "library" => library,
-                    "components" => lib.tables.values().map(Vec::len).sum::<usize>()
-                ),
-            };
-            return Some(text.into_string());
+                    "summary" => text.to_string(),
+                    "selected" => 1usize
+                );
+            }
+            if status.filtered {
+                text = t!(i18n, ids::LIBRARY_STATUS_FILTERED, "summary" => text.to_string());
+            }
+            return Some(text);
         }
         let editor = tab.kind.as_component_editor()?;
-        let row = self
-            .library
-            .library_at(&editor.library_path)?
-            .tables
-            .get(&editor.table)?
-            .iter()
-            .find(|row| RowId::from_uuid(row.row_id) == editor.row_id)?;
-        let lifecycle = crate::library::editor::kit::lifecycle_label(row.state);
-        Some(
-            t!(
-                i18n,
-                ids::LIBRARY_STATUS_COMPONENT,
-                "pn" => row.internal_pn.as_str(),
-                "lifecycle" => lifecycle
-            )
-            .into_string(),
-        )
+        let address = EditorAddress::new(
+            editor.library_path.clone(),
+            editor.table.clone(),
+            editor.row_id,
+        );
+        // The open editor's draft, which the header shows; else the saved
+        // row, before the editor has loaded.
+        let (pn, state, checks) = match self.row_editor(&address) {
+            Some(open) => (
+                open.draft.row.internal_pn.as_str().to_owned(),
+                open.draft.row.state,
+                crate::library::editor::check_counts(open, &self.library, &editor.library_path),
+            ),
+            None => {
+                let row = self
+                    .library
+                    .library_at(&editor.library_path)?
+                    .tables
+                    .get(&editor.table)?
+                    .iter()
+                    .find(|row| RowId::from_uuid(row.row_id) == editor.row_id)?;
+                (
+                    row.internal_pn.as_str().to_owned(),
+                    row.state,
+                    CheckCounts::default(),
+                )
+            }
+        };
+        let lifecycle = crate::library::editor::kit::lifecycle_text(i18n, state);
+        Some(component_summary(i18n, &pn, &lifecycle.to_string(), checks))
     }
 }
 
-/// The counts of a component editor's checks; `None` for a check that has
-/// not run.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct CheckCounts {
-    pub errors: Option<usize>,
-    pub warnings: Option<usize>,
-}
-
-/// A component editor tab's summary.
-fn component_summary(
-    i18n: &signex_i18n::I18n,
-    pn: &str,
-    lifecycle: &str,
-    _checks: CheckCounts,
-) -> signex_i18n::Localized {
-    t!(i18n, ids::LIBRARY_STATUS_COMPONENT, "pn" => pn, "lifecycle" => lifecycle)
+/// A component editor tab's summary: the part and its lifecycle, then the
+/// counts of the checks that ran, none when none ran.
+fn component_summary(i18n: &I18n, pn: &str, lifecycle: &str, checks: CheckCounts) -> Localized {
+    let summary = t!(i18n, ids::LIBRARY_STATUS_COMPONENT, "pn" => pn, "lifecycle" => lifecycle);
+    match (checks.errors, checks.warnings) {
+        (None, None) => summary,
+        (Some(errors), None) => t!(
+            i18n,
+            ids::LIBRARY_STATUS_ERRORS,
+            "summary" => summary.to_string(),
+            "errors" => errors
+        ),
+        (None, Some(warnings)) => t!(
+            i18n,
+            ids::LIBRARY_STATUS_WARNINGS,
+            "summary" => summary.to_string(),
+            "warnings" => warnings
+        ),
+        (Some(errors), Some(warnings)) => t!(
+            i18n,
+            ids::LIBRARY_STATUS_CHECKS,
+            "summary" => summary.to_string(),
+            "errors" => errors,
+            "warnings" => warnings
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -188,18 +209,18 @@ mod tests {
             "{texts:#?}"
         );
         for gone in ["Grid", "Snap", "Select", "%", "mm"] {
-            assert!(!texts.iter().any(|t| t.contains(gone)), "{gone}: {texts:#?}");
+            assert!(
+                !texts.iter().any(|t| t.contains(gone)),
+                "{gone}: {texts:#?}"
+            );
         }
     }
 
     /// A component editor tab on `app_with_browser`'s row, its editor open
     /// (`open`) or not.
     fn show_component_editor(app: &mut Signex, root: &std::path::Path, row_id: RowId, open: bool) {
-        let address = crate::library::state::EditorAddress::new(
-            root.to_path_buf(),
-            TABLE.into(),
-            row_id,
-        );
+        let address =
+            crate::library::state::EditorAddress::new(root.to_path_buf(), TABLE.into(), row_id);
         if open {
             let editor = crate::library::state::ComponentPreviewState::from_row(
                 crate::library::component_preview::test_row(),
@@ -228,8 +249,7 @@ mod tests {
         show_component_editor(&mut app, &root, row_id, false);
         assert_eq!(shown(&app, window).as_deref(), Some("U1 · Draft"));
         show_component_editor(&mut app, &root, row_id, true);
-        let address =
-            crate::library::state::EditorAddress::new(root.clone(), TABLE.into(), row_id);
+        let address = crate::library::state::EditorAddress::new(root.clone(), TABLE.into(), row_id);
         app.row_editor_mut(&address)
             .expect("the editor is open")
             .gui
@@ -245,8 +265,13 @@ mod tests {
         let i18n = signex_i18n::I18n::en_us();
         let read = |errors, warnings| {
             plain(
-                &component_summary(&i18n, "ALP-IC-0042", "Draft", CheckCounts { errors, warnings })
-                    .to_string(),
+                &component_summary(
+                    &i18n,
+                    "ALP-IC-0042",
+                    "Draft",
+                    CheckCounts { errors, warnings },
+                )
+                .to_string(),
             )
         };
         assert_eq!(read(None, None), "ALP-IC-0042 · Draft");

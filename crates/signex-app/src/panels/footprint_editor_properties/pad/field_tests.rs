@@ -2,7 +2,8 @@
 //! one Properties dock, one label size.
 use iced::widget::Space;
 use iced::{Color, Element, Length, Widget as _};
-use signex_widgets::{raw, text};
+use signex_i18n::UserText;
+use signex_widgets::text;
 
 use super::super::super::PanelMsg;
 use super::field::labelled_row;
@@ -15,14 +16,15 @@ const LABEL: &str = "Designator";
 fn a_pad_form_label_is_the_size_of_a_footprint_form_label() {
     load_app_fonts();
     let pad: Element<'_, PanelMsg> = labelled_row(
-        raw(LABEL),
+        UserText::new(LABEL),
         Space::new().boxed(),
         (Length::Shrink, Length::Shrink),
         Color::BLACK,
     );
     // The footprint form's label (`rows.rs`): body text.
-    let footprint: Element<'_, PanelMsg> =
-        text(raw(LABEL)).size(TypeScale::DEFAULT.body).boxed();
+    let footprint: Element<'_, PanelMsg> = text(UserText::new(LABEL))
+        .size(TypeScale::DEFAULT.body)
+        .boxed();
     let (pad, footprint) = (natural(pad, LABEL), natural(footprint, LABEL));
     assert_eq!(
         (pad.width, pad.height),

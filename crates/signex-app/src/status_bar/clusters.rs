@@ -74,6 +74,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.surface.no_document {
         return no_document_segments(r);
     }
+    if r.surface.library.is_some() {
+        return library_segments(r);
+    }
     let mut out = vec![S::Cursor, S::Rule, S::GridSnap, S::Rule];
     if r.surface.active_layer.is_some() {
         out.push(S::LayerPill);
@@ -122,6 +125,29 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
 fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
     let mut out = vec![S::Cursor];
+    if r.pending_git_commits > 0 {
+        out.push(S::Saving);
+    }
+    if r.board_import.is_some() {
+        out.push(S::Import);
+    }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
+    }
+    out.push(S::Spacer);
+    if r.surface.missing_libraries > 0 {
+        out.push(S::LibraryMissing);
+    }
+    out.push(S::Panels);
+    out
+}
+
+/// The bar of a Library Browser or component editor tab (#2262): its state
+/// summary in place of the cursor, grid, tool and zoom, then Panels. Work
+/// still running keeps its segment, as on the no-document bar.
+fn library_segments(r: &Readout<'_>) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = vec![S::Library];
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -529,10 +555,7 @@ mod tests {
         let mut r = readout(None, surface);
         assert_eq!(segments(&r), [S::Library, S::Spacer, S::Panels]);
         r.pending_git_commits = 1;
-        assert_eq!(
-            segments(&r),
-            [S::Library, S::Saving, S::Spacer, S::Panels]
-        );
+        assert_eq!(segments(&r), [S::Library, S::Saving, S::Spacer, S::Panels]);
     }
 
     /// A board's surface: the layer pill, the angle and the counters.

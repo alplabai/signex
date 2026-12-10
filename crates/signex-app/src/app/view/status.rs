@@ -62,7 +62,7 @@ impl Signex {
                 opens_grid_picker: self.status_shows_footprint(window_id),
                 board: self.status_board(window_id),
                 no_document: self.status_shows_no_document(window_id),
-                library: None,
+                library: self.library_status(window_id),
                 missing_libraries: self.skipped_missing_libraries().len(),
                 missing_assets: self.status_missing_assets(window_id),
                 focused_pin,

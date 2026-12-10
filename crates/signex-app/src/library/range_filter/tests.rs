@@ -99,6 +99,9 @@ fn fixture(table: &str, rows: Vec<ComponentRow>) -> (LibraryState, PathBuf) {
     state.touch_data();
     let mut browser = LibraryBrowserState::new(root.clone());
     browser.active_table = Some(table.to_string());
+    // These tests read the matching rows in table order; a new browser opens
+    // sorted by Internal PN (#2262), so they turn the sort off.
+    browser.sort_by = None;
     state.library_browsers.insert(root.clone(), browser);
     state.picker = Some(PickerState::default());
     state.sync_view_caches();

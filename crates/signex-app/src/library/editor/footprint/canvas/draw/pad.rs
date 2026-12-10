@@ -209,12 +209,26 @@ pub(super) fn draw_pad(
     });
 }
 
-/// The outline a pad is stroked with: thin in its edge colour, or thicker
-/// in the selection ink when selected.
+/// The dash of a selected pad's outline, the footprint canvas's other
+/// dashes' pattern.
+const SELECTED_DASH: [f32; 2] = [5.0, 3.0];
+
+/// The outline a pad is stroked with: thin and solid in its edge colour, or
+/// thicker and dashed in the selection ink when selected (#2262).
 fn pad_outline(is_selected: bool, color: Color) -> Stroke<'static> {
-    Stroke::default()
+    let solid = Stroke::default()
         .with_width(if is_selected { 1.6 } else { 0.8 })
-        .with_color(color)
+        .with_color(color);
+    if !is_selected {
+        return solid;
+    }
+    Stroke {
+        line_dash: canvas::LineDash {
+            segments: &SELECTED_DASH,
+            offset: 0,
+        },
+        ..solid
+    }
 }
 
 /// A pad's number, drawn outside the pad's saved transform so it stays
