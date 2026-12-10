@@ -141,6 +141,37 @@ fn missing_required_in(
         .count()
 }
 
+/// The counts of a component editor's checks; `None` for a check that has
+/// not run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct CheckCounts {
+    pub errors: Option<usize>,
+    pub warnings: Option<usize>,
+}
+
+/// What the editor's own checks find, for the status bar (#2262): errors are
+/// the Parameters tab's missing required slots (when the library is open to
+/// look its template up) plus the values typed that did not parse; warnings
+/// are the pins the Pin Map leaves without a pad, once the symbol is read.
+pub(crate) fn check_counts(
+    state: RowEditor<'_>,
+    library_state: &LibraryState,
+    library_path: &std::path::Path,
+) -> CheckCounts {
+    let missing = params::library_id_of(library_path, library_state).map(|library_id| {
+        missing_required_in(
+            &library_state.template_registry,
+            library_id,
+            state.draft.row.class.as_str(),
+            &state.draft.row.parameters,
+        )
+    });
+    CheckCounts {
+        errors: Some(missing.unwrap_or(0) + state.gui.params_error.len()),
+        warnings: preview::pin_map_counts(state).map(|(mapped, total)| total - mapped),
+    }
+}
+
 /// The missing-required count the Parameters tab shows; `None` draws no
 /// error badge. Hidden at 0. A read-only library shows the same count as an
 /// editable one (mockup row 128 counts the tabs in every state, #3010).

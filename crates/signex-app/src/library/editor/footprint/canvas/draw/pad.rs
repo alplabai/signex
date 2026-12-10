@@ -200,18 +200,35 @@ pub(super) fn draw_pad(
                 ..color
             },
         );
-        inner.stroke(
-            &shape_path,
-            Stroke::default()
-                .with_width(if is_selected { 1.6 } else { 0.8 })
-                .with_color(outline_color),
-        );
+        inner.stroke(&shape_path, pad_outline(is_selected, outline_color));
 
         // Through-hole / NPT pads carry a positive `drill_diameter_mm`:
         // a round drill or a slot, drawn as a black "punched" opening on
         // top of the copper, inside the transform so it rides the pad.
         super::pad_hole::draw_pad_hole(inner, pad, cstate.scale, is_selected);
     });
+}
+
+/// The dash of a selected pad's outline, the footprint canvas's other
+/// dashes' pattern.
+const SELECTED_DASH: [f32; 2] = [5.0, 3.0];
+
+/// The outline a pad is stroked with: thin and solid in its edge colour, or
+/// thicker and dashed in the selection ink when selected (#2262).
+fn pad_outline(is_selected: bool, color: Color) -> Stroke<'static> {
+    let solid = Stroke::default()
+        .with_width(if is_selected { 1.6 } else { 0.8 })
+        .with_color(color);
+    if !is_selected {
+        return solid;
+    }
+    Stroke {
+        line_dash: canvas::LineDash {
+            segments: &SELECTED_DASH,
+            offset: 0,
+        },
+        ..solid
+    }
 }
 
 /// A pad's number, drawn outside the pad's saved transform so it stays
@@ -347,5 +364,27 @@ pub(in crate::library::editor::footprint::canvas) fn draw_pads_tool_preview(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #2262: a selected pad is outlined dashed, so the selection reads
+    /// apart from the pad's own edge; an unselected pad keeps a solid edge.
+    #[test]
+    fn a_selected_pad_is_outlined_dashed_and_an_unselected_one_solid() {
+        let selected = pad_outline(true, Color::WHITE);
+        assert!(
+            !selected.line_dash.segments.is_empty(),
+            "the selected pad's outline is dashed"
+        );
+        assert_eq!(selected.width, 1.6, "the selected outline keeps its width");
+        let plain = pad_outline(false, Color::WHITE);
+        assert!(
+            plain.line_dash.segments.is_empty(),
+            "an unselected pad's edge is solid"
+        );
     }
 }
