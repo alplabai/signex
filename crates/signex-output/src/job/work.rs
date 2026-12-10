@@ -153,8 +153,7 @@ pub fn bom_file(
     library_names: &HashMap<String, String>,
     mut options: BomOptions,
 ) -> Result<BomJob, String> {
-    let mut ctx = ctx.clone();
-    crate::bom::apply_library_names(&mut ctx, library_names);
+    options.library_names.clone_from(library_names);
     let mut warnings = Vec::new();
     if ctx.netlist_sheets.is_empty() {
         warnings.push(format!(

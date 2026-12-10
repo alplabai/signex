@@ -49,7 +49,6 @@ pub use board::board_left_out;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
-pub use library_names::apply_library_names;
 pub use signex_bom::lifecycle;
 pub use signex_bom::studio;
 pub use signex_bom::{
@@ -95,6 +94,10 @@ pub struct BomOptions {
     /// many boards (`signex_bom::apply_prices_for_boards`); Qty stays per
     /// board. 0 reads as 1.
     pub boards: u32,
+    /// The readable `Library/Symbol` name of each mounted library symbol,
+    /// by `lib_id` (#912): the LibRef of a part no unit gives a LibRef or
+    /// Part Number. Empty: such a part shows its raw `lib_id`.
+    pub library_names: std::collections::HashMap<String, String>,
 }
 
 impl Default for BomOptions {
@@ -119,6 +122,7 @@ impl Default for BomOptions {
             alternates: Vec::new(),
             lifecycle_book: signex_bom::LifecycleBook::default(),
             boards: 1,
+            library_names: std::collections::HashMap::new(),
         }
     }
 }
@@ -535,13 +539,7 @@ fn placed_components(
             .get("Description")
             .cloned()
             .unwrap_or_default();
-        let lib_ref = merged
-            .fields
-            .get("LibRef")
-            .or_else(|| merged.fields.get("Part Number"))
-            .cloned()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| sym.lib_id.clone());
+        let lib_ref = library_names::lib_ref(&merged.fields, &sym.lib_id, &opts.library_names);
 
         let variant_fitted =
             crate::variant_fit::project_fit(settings, variant, own).or_else(|| {

@@ -101,29 +101,27 @@ fn the_price_and_lifecycle_cells_are_the_same_on_both_sides() {
         BomColumn::Lifecycle,
     ];
 
-    let mut gui_ctx = scope.clone();
-    signex_output::bom::apply_library_names(&mut gui_ctx, &app.library.drift.names);
     let gui_options = BomOptions {
+        library_names: app.library.drift.names.clone(),
         columns: columns.clone(),
         price_book: price_book(&app.library),
         lifecycle_book: lifecycle_book_in(&app.library, None),
         ..BomOptions::default()
     };
     let from_gui = BomExporter
-        .export(&gui_ctx, &gui_options)
+        .export(&scope, &gui_options)
         .expect("the GUI's BOM exports")
         .bytes;
 
-    let mut cli_ctx = scope;
-    signex_output::bom::apply_library_names(&mut cli_ctx, &from_cli.names);
     let cli_options = BomOptions {
+        library_names: from_cli.names,
         columns,
         price_book: from_cli.price_book,
         lifecycle_book: from_cli.lifecycle_book,
         ..BomOptions::default()
     };
     let from_cli = BomExporter
-        .export(&cli_ctx, &cli_options)
+        .export(&scope, &cli_options)
         .expect("the CLI's BOM exports")
         .bytes;
 

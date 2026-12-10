@@ -170,7 +170,7 @@ pub(crate) fn project_boms(
     let placements = netlist_placements(&keys, occurrences);
     let mut netlist_sheets: Vec<_> = keyed.into_iter().map(|(_, sheet)| sheet).collect();
     stamp_channel_designators(&mut netlist_sheets, &placements, &channels);
-    let mut ctx = ExportContext {
+    let ctx = ExportContext {
         sheets: Vec::new(),
         metadata: ProjectMetadata::default(),
         netlist: None,
@@ -178,7 +178,6 @@ pub(crate) fn project_boms(
         netlist_sheets,
         current_sheet: None,
     };
-    signex_output::bom::apply_library_names(&mut ctx, &inputs.names);
     let left_out = board
         .map(|board| {
             board
@@ -192,6 +191,7 @@ pub(crate) fn project_boms(
     let options = BomOptions {
         active_variant: inputs.variant,
         board_left_out: left_out,
+        library_names: inputs.names,
         ..BomOptions::default()
     };
     let (grouped, _) = rollup_with_validation(&ctx, &options);
