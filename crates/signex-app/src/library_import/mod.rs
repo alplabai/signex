@@ -50,6 +50,8 @@ mod output_tests;
 #[cfg(test)]
 mod preview_lock_tests;
 #[cfg(all(test, unix))]
+mod process_tests;
+#[cfg(all(test, unix))]
 pub(crate) mod run_tests;
 #[cfg(all(test, unix))]
 mod snapshot_tests;
