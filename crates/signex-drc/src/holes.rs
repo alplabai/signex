@@ -3,7 +3,7 @@
 //! Only a limit a written rule sets is checked. See `docs/DRC_RULES.md`,
 //! "The base rules".
 
-use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
@@ -131,39 +131,61 @@ fn holes(board: &PcbBoard) -> Vec<Hole> {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
             };
-            out.extend(pad_hole(footprint, pad, item));
+            out.extend(pad_hole(&copper, footprint, pad, item));
         }
     }
     let frame = free_pad_frame();
     for pad in &board.free.pads {
-        out.extend(pad_hole(&frame, pad, ItemRef::FreePad(pad.uuid)));
+        out.extend(pad_hole(&copper, &frame, pad, ItemRef::FreePad(pad.uuid)));
     }
     out
 }
 
-fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
+fn pad_hole(
+    copper: &[CopperLayer],
+    footprint: &Footprint,
+    pad: &Pad,
+    item: ItemRef,
+) -> Option<Hole> {
     let drill = pad.drill.as_ref().filter(|d| d.diameter > 0.0)?;
     let drill = mm_to_nm(drill.diameter, "pad drill").ok()?;
     let at = pad_world_center(footprint, pad).ok()?;
     let plated = pad.pad_type == PadType::Thru;
-    let copper = mm_to_nm(pad.size.x.min(pad.size.y), "pad size").ok()?;
-    let ring = match pad_drill_slot(footprint, pad).ok()? {
-        Some(_) => slot_ring(pad, drill)?,
-        // A round hole, or an older oval drill's slot, which keeps the
-        // ring the pad has across it.
-        None => (copper - drill) / 2,
-    };
-    // The hole the drill file cuts (#3499): an older oval drill's slot
-    // too, not a disc.
-    let slot = match pad_hole_shape(footprint, pad).ok()? {
-        Some(cut @ Shape::Capsule { .. }) => Some(cut),
-        _ => None,
-    };
     // A hole goes through the board: an unplated one is read on every
     // layer, so a board-wide rule applies to it.
     let layers = match pad_layers(footprint, pad) {
         0 => u32::MAX,
         layers => layers,
+    };
+    let ring_layers = layers & !pad_removed_layers(footprint, pad);
+    let exact_slot = pad_drill_slot(footprint, pad).ok()?.is_some();
+    // The narrowest ring over the layers that keep one, each read with the
+    // pad's size there.
+    let mut sizes: Vec<Point> = copper
+        .iter()
+        .filter(|&&layer| ring_layers & (1 << layer_bit(layer)) != 0)
+        .map(|&layer| pad.size_on(layer))
+        .collect();
+    if sizes.is_empty() {
+        sizes.push(pad.size);
+    }
+    let mut ring = i64::MAX;
+    for size in sizes {
+        let on_layer = if exact_slot {
+            slot_ring(pad, size, drill)?
+        } else {
+            // A round hole, or an older oval drill's slot, which keeps
+            // the ring the pad has across it.
+            let across = mm_to_nm(size.x.abs().min(size.y.abs()), "pad size").ok()?;
+            (across - drill) / 2
+        };
+        ring = ring.min(on_layer);
+    }
+    // The hole the drill file cuts (#3499): an older oval drill's slot
+    // too, not a disc.
+    let slot = match pad_hole_shape(footprint, pad).ok()? {
+        Some(cut @ Shape::Capsule { .. }) => Some(cut),
+        _ => None,
     };
     Some(Hole {
         object: Object {
@@ -174,20 +196,21 @@ fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
         },
         drill,
         ring: plated.then_some(ring),
-        ring_layers: layers & !pad_removed_layers(footprint, pad),
+        ring_layers,
         slot,
     })
 }
 
 /// The narrowest copper left around `pad`'s exact slot (#3128), `drill` nm
-/// wide: the slot's reach along each pad axis against the pad's half size
-/// there, or against the radius of a round pad. A rectangle's corners and
-/// an oval's sides are read as the pad's box, so a slot turned off the
-/// pad's axes may read a wider ring than it has.
-fn slot_ring(pad: &Pad, drill: i64) -> Option<i64> {
+/// wide, on a layer where the pad is `size`: the slot's reach along each
+/// pad axis against the pad's half size there, or against the radius of a
+/// round pad. A rectangle's corners and an oval's sides are read as the
+/// pad's box, so a slot turned off the pad's axes may read a wider ring
+/// than it has.
+fn slot_ring(pad: &Pad, size: Point, drill: i64) -> Option<i64> {
     let slot = pad.drill.as_ref()?.slot?;
-    let half_w = mm_to_nm(pad.size.x, "pad size").ok()?.abs() / 2;
-    let half_h = mm_to_nm(pad.size.y, "pad size").ok()?.abs() / 2;
+    let half_w = mm_to_nm(size.x, "pad size").ok()?.abs() / 2;
+    let half_h = mm_to_nm(size.y, "pad size").ok()?.abs() / 2;
     let radius = drill / 2;
     let reach = (mm_to_nm(slot.length, "pad drill slot").ok()? - drill).max(0) / 2;
     if pad.shape == PadShape::Circle {
