@@ -91,7 +91,9 @@ impl Sourcing {
     /// The parts of each row of `table` (`model`'s lines, in the same
     /// order) with their offers from `book`, the rows and rule `stored`
     /// keeps for the line (its override for `variant` when it has one), and
-    /// the picks. `facts` names the library rows of the alternates.
+    /// the picks. `facts` names the library rows of the alternates. Offers
+    /// are in `model`'s currency; with none, the first offer's, so the
+    /// picks never add up prices in two currencies.
     pub fn build(
         table: &BomTable,
         model: &StudioModel,
@@ -100,13 +102,13 @@ impl Sourcing {
         stored: &[BomLineAlternates],
         variant: Option<&str>,
     ) -> Self {
-        let currency = model.currency.as_deref();
+        let mut currency = model.currency.clone();
         let lines: Vec<SourcedLine> = table
             .rows
             .iter()
             .zip(&model.lines)
             .filter_map(|(row, line)| {
-                sourced_line(row, line, (book, facts, stored), (currency, variant))
+                sourced_line(row, line, (book, facts, stored), (&mut currency, variant))
             })
             .collect();
         let resolution = resolve_picks(&sourcings(&lines));
@@ -198,20 +200,24 @@ fn sourcings(lines: &[SourcedLine]) -> Vec<LineSourcing> {
     lines.iter().map(|line| line.sourcing.clone()).collect()
 }
 
-fn offers_of(quotes: Option<&Vec<PriceQuote>>, currency: Option<&str>) -> Vec<Offer> {
-    quotes
-        .into_iter()
-        .flatten()
-        .filter(|quote| currency.is_none_or(|wanted| same_currency(wanted, &quote.currency)))
-        .map(Offer::from_quote)
-        .collect()
+/// The offers of `quotes` in `currency`; with none chosen yet, the first
+/// quote's currency is chosen (#3758).
+fn offers_of(quotes: Option<&Vec<PriceQuote>>, currency: &mut Option<String>) -> Vec<Offer> {
+    let mut offers = Vec::new();
+    for quote in quotes.into_iter().flatten() {
+        let wanted = currency.get_or_insert_with(|| quote.currency.clone());
+        if same_currency(wanted, &quote.currency) {
+            offers.push(Offer::from_quote(quote));
+        }
+    }
+    offers
 }
 
 fn sourced_line(
     row: &BomRow,
     line: &StudioLine,
     (book, facts, stored): (&PriceBook, &RowFactsBook, &[BomLineAlternates]),
-    (currency, variant): (Option<&str>, Option<&str>),
+    (currency, variant): (&mut Option<String>, Option<&str>),
 ) -> Option<SourcedLine> {
     let stored_key = line_key(row);
     let entry = stored_key
