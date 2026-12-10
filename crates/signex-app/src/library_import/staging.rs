@@ -20,7 +20,7 @@ use std::time::SystemTime;
 
 use super::empty_dir::{FolderId, empty_folder, folder_id_at, is_link};
 use super::error::ImportError;
-use super::output::ClaimedOutput;
+use super::output::{ClaimedOutput, CreatedFolderRemoval};
 use super::place::{
     HeldDir, copy_across, copy_tree, remove_source, rename_entry, rename_no_replace, sync_dir,
 };
@@ -519,10 +519,9 @@ pub(super) fn sweep_stale_with(
                 .filter(|folder| is_staging_name(folder));
             if let Some(folder) = lock_of {
                 remove_orphan_lock(&root.join(folder), &entry.path(), started, owner);
-            } else if is_staging_name(name)
-                && is_stale(&entry.path(), started)
-                && sweep_one(&entry.path(), owner)
-            {
+            } else if !is_staging_name(name) {
+                continue;
+            } else if is_stale(&entry.path(), started) && sweep_one(&entry.path(), owner) {
                 removed += 1;
             }
         }

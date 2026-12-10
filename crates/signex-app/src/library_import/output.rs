@@ -186,26 +186,27 @@ impl ClaimedOutput {
     pub fn folder(&self) -> &Path {
         &self.folder
     }
+}
 
+/// The removal of a folder a run created (port, ADR-0006): the identity
+/// checked removal [`ClaimedOutput::release_after_failure`] calls for a
+/// created folder, so a fake can stand in for the file system.
+pub(crate) trait CreatedFolderRemoval {
+    /// Remove the created folder and the parent folders the run made while
+    /// they are empty. True when it is gone.
+    fn discard(&self) -> bool;
+}
+
+impl CreatedFolderRemoval for ClaimedOutput {
     /// Remove a folder this run created and kept (a staged preview, #3171)
     /// with the parent folders it made while they are empty. The folder is
     /// emptied through the identity recorded when it was made, never
     /// following a link ([`empty_folder`]), then removed only while empty;
     /// a folder swapped in at its path is left alone. True when it is gone.
-    pub fn discard(&self) -> bool {
+    fn discard(&self) -> bool {
         if self.held != Held::Created {
             return false;
         }
-        let gone = self.remove_created();
-        self.release_preview_lock();
-        self.remove_created_parents();
-        gone
-    }
-
-    /// Remove the folder this run created through the identity recorded
-    /// when it was made; one whose identity is unknown, or another folder
-    /// at its path, is kept. True when it is gone.
-    fn remove_created(&self) -> bool {
         let Some(id) = &self.created_id else {
             log::error!(
                 "library import: {} not removed: its identity is unknown",
@@ -213,7 +214,7 @@ impl ClaimedOutput {
             );
             return false;
         };
-        match empty_folder(&self.folder, id) {
+        let gone = match empty_folder(&self.folder, id) {
             Err(e) if e.kind() == ErrorKind::NotFound => true,
             Err(e) => {
                 log::error!("library import: {} not emptied: {e}", self.folder.display());
@@ -230,16 +231,27 @@ impl ClaimedOutput {
                     false
                 }
             },
-        }
+        };
+        self.release_preview_lock();
+        self.remove_created_parents();
+        gone
     }
+}
 
+impl ClaimedOutput {
     /// After a failed or cancelled run: remove what this run created and
     /// empty a folder it adopted, each only while it is still the folder
     /// the run took. True when nothing the run wrote is left.
     pub fn release_after_failure(&self) -> bool {
+        self.release_with(self)
+    }
+
+    /// [`Self::release_after_failure`], a created folder removed through
+    /// `created` (it releases the lock and the parent folders itself).
+    fn release_with(&self, created: &dyn CreatedFolderRemoval) -> bool {
         let released = match self.held {
             Held::NotOwned => return false,
-            Held::Created => self.remove_created(),
+            Held::Created => return created.discard(),
             Held::Adopted(id) => self.empty_adopted(&id),
         };
         self.release_preview_lock();

@@ -143,7 +143,9 @@ pub fn candidates(env: &DiscoveryEnv) -> (Vec<PathBuf>, Vec<(PathBuf, ImportErro
                     path,
                 },
             ));
-        } else if path.is_file() {
+            continue;
+        }
+        if path.is_file() {
             found.push(path);
         } else {
             bad.push((
