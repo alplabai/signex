@@ -636,3 +636,29 @@ fn start_screen_libraries_read_the_stock_mount_recorded_at_mount() {
     state.stock_library = Some(PathBuf::from(root));
     assert_eq!(scope(&state), ComponentsMountSource::Stock);
 }
+
+/// The Copy to Library dialog lists its targets in `view`, so it leaves out
+/// the stock mount `update` recorded instead of resolving every library's
+/// path on disk per redraw.
+#[test]
+fn copy_to_library_targets_skip_the_stock_mount_recorded_at_mount() {
+    let root = "/nowhere/stock/Stock.snxlib";
+    let mut state = LibraryState {
+        open_libraries: vec![bare_library(root)],
+        stock_library_root: Some(PathBuf::from(root)),
+        ..Default::default()
+    };
+    let roots = |state: &LibraryState| -> Vec<PathBuf> {
+        let choice = state.stock_copy_choice(None).map(|(r, _)| r.to_path_buf());
+        state
+            .writable_libraries()
+            .into_iter()
+            .map(|(r, _)| r.to_path_buf())
+            .chain(choice)
+            .collect()
+    };
+
+    assert_eq!(roots(&state), vec![PathBuf::from(root); 2]);
+    state.stock_library = Some(PathBuf::from(root));
+    assert!(roots(&state).is_empty());
+}

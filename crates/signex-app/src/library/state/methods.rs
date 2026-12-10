@@ -746,7 +746,7 @@ impl LibraryState {
     /// `view`: the stock library is the mount `update` recorded in
     /// `stock_library`, so no path is resolved on disk.
     pub fn open_mount_source(&self, root: &Path) -> ComponentsMountSource {
-        if self.stock_library.as_deref() == Some(root) {
+        if self.is_stock_mount(root) {
             return ComponentsMountSource::Stock;
         }
         self.non_stock_mount_source(root, &[])
