@@ -367,7 +367,7 @@ fn an_old_folder_that_will_not_go_after_the_swap_is_not_a_failed_install() {
     let data = tempfile::tempdir().unwrap();
     let locked = data.path().join(RUNTIME_FOLDER).join("locked");
     std::fs::create_dir_all(&locked).unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o0)).unwrap();
     let readable = std::fs::read_dir(&locked).is_ok();
     let stuck = data
         .path()
