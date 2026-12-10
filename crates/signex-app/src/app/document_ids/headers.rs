@@ -28,13 +28,14 @@ pub struct HeaderRead {
 
 /// The id at the head of the file at `path`; `None` for a file that is
 /// missing, unreadable, of a kind without an id, or holds none.
+#[cfg(test)]
 pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
     try_read_header_id(path).ok().flatten()
 }
 
-/// [`read_header_id`] saying why a file could not be read: `Err` for a file
-/// that is missing, is not a regular file or does not read, `Ok(None)` for
-/// one that holds no id.
+/// The id at the head of `path`, saying why a file could not be read: `Err`
+/// for a file that is missing, is not a regular file or does not read,
+/// `Ok(None)` for one that holds no id.
 pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<DocumentId>> {
     try_read_header(path).map(|(id, _)| id)
 }
