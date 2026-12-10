@@ -18,6 +18,7 @@ use crate::panels::pcb_primitive_properties::{
     Editability, LayerChoice, MaskSideFacts, NetChoice, NetInfo, PadFacts, PadMaskFacts,
     PcbPrimitiveFacts, PrimitiveCommon, PrimitiveTarget, ShapeChoice, TrackFacts, ViaFacts, shared,
 };
+use crate::panels::search_needle::SearchNeedle;
 use crate::pcb_canvas::layer_style;
 use signex_types::pcb_pad_mask::MaskKind;
 
@@ -296,6 +297,7 @@ impl Signex {
             locked: Some(false),
             show_more: panel.show_more,
             search: panel.search.clone(),
+            needle: SearchNeedle::new(i18n, &panel.search),
             target,
             editability,
             net_info,

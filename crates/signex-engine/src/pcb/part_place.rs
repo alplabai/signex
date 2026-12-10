@@ -72,12 +72,14 @@ impl PartToPlace {
     }
 
     /// The designator the next click gives on `board`: one more than the
-    /// highest number of the prefix there, as on a sheet.
+    /// highest number of the prefix there, as on a sheet; unannotated
+    /// (`R?`) past the last number rather than one already in use.
     pub fn next_reference(&self, board: &PcbBoard) -> String {
         next_reference(
             &self.prefix,
             board.footprints.iter().map(|fp| fp.reference.as_str()),
         )
+        .unwrap_or_else(|| format!("{}?", self.prefix))
     }
 
     /// The footprint as it lands with its origin at `at`, as `uuid`, named

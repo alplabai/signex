@@ -165,11 +165,11 @@ fn a_warning_fails_only_at_the_warning_threshold() {
 }
 
 /// A sheet reached from two parents (`root` places `left` and `right`, each
-/// placing `child`) is projected nested once: each of the four sheets once
-/// as the top of its own run, plus `left`, `right` and `child` once each
-/// under a parent. Without the memo `child` would be projected under both.
+/// placing `child`) is projected once in the whole run: a sheet's own run
+/// reuses the context it was projected as under a parent, and a parent
+/// reuses the context of a sheet whose own run came first.
 #[test]
-fn a_sheet_reached_from_two_parents_is_projected_once_under_them() {
+fn a_sheet_reached_from_two_parents_is_projected_once_in_the_run() {
     let dir = dir();
     let parent = |name: &str, uuid: u128| SchematicSheet {
         child_sheets: vec![ChildSheet {
@@ -197,7 +197,7 @@ fn a_sheet_reached_from_two_parents_is_projected_once_under_them() {
 
     let report = run(&sheets, &HashMap::new(), &[]);
 
-    assert_eq!(report.projected_sheets, 7);
+    assert_eq!(report.projected_sheets, 4);
 }
 
 /// #3665: a sheet is checked with the layout handed in for its path, and a
@@ -227,13 +227,104 @@ fn each_sheet_is_checked_with_its_own_layout() {
 
     let given = super::sheet_context(
         &mut memo,
+        &root,
         &sheets[&root],
         &key,
         &graph,
         Some(layout.clone()),
     );
-    let none = super::sheet_context(&mut memo, &sheets[&root], &key, &graph, None);
+    // The second run reuses the memo's context, which the first run's
+    // layout never reached.
+    let none = super::sheet_context(&mut memo, &root, &sheets[&root], &key, &graph, None);
 
     assert_eq!(given.layout, layout);
     assert_eq!(none.layout, SheetLayout::default());
+}
+
+/// The context a collision winner shares (projected from `graph.sheets[key]`)
+/// is the one the caller's own snapshot projects to.
+#[test]
+fn a_shared_sheet_context_equals_the_callers_snapshot_projection() {
+    use crate::HierarchyMemo;
+
+    let dir = dir();
+    let root = dir.join("root.snxsch");
+    let parent = SchematicSheet {
+        child_sheets: vec![placement(0x1304_0030)],
+        ..valueless_part()
+    };
+    let sheets: HashMap<PathBuf, SchematicSheet> = [
+        (root.clone(), parent),
+        (dir.join("child.snxsch"), valueless_part()),
+    ]
+    .into_iter()
+    .collect();
+    let graph: AssembledGraph = project_graph(&sheets, Some(&dir), Some(&root), FOLD, |_| {});
+    let key = sheet_key_with(&root, Some(&dir), FOLD);
+    assert_eq!(
+        graph.paths.get(&key),
+        Some(&root),
+        "root takes the shared path"
+    );
+
+    let shared = super::sheet_context(
+        &mut HierarchyMemo::new(),
+        &root,
+        &sheets[&root],
+        &key,
+        &graph,
+        None,
+    );
+    let own = HierarchyMemo::new().context_for(
+        &sheets[&root],
+        Some(&key),
+        &graph.resolved,
+        &graph.sheets,
+    );
+
+    assert_eq!(format!("{shared:?}"), format!("{own:?}"));
+}
+
+/// A child-space finding re-filed under its child sheet is sorted into that
+/// sheet's list, not appended after the child's own findings.
+#[test]
+fn a_refiled_child_finding_is_sorted_into_the_child_list() {
+    use signex_types::schematic::{Label, LabelType};
+
+    let dir = dir();
+    let root = SchematicSheet {
+        child_sheets: vec![placement(0x1304_0020)],
+        ..Default::default()
+    };
+    // The child's own Info finding, and a hierarchical label the root's
+    // sheet symbol does not expose: a Warning the root's run files in the
+    // child's space.
+    let mut child = valueless_part();
+    child.labels.push(Label::new(
+        "X",
+        Point::new(50.8, 50.8),
+        LabelType::Hierarchical,
+    ));
+    let sheets: HashMap<PathBuf, SchematicSheet> = [
+        (dir.join("root.snxsch"), root),
+        (dir.join("child.snxsch"), child),
+    ]
+    .into_iter()
+    .collect();
+    let mut overrides = only_part_without_value(Severity::Info);
+    overrides.insert(RuleKind::BadHierSheetPin, Severity::Warning);
+
+    let report = run(&sheets, &overrides, &[]);
+
+    let rules: Vec<Option<RuleKind>> = report.by_path[&dir.join("child.snxsch")]
+        .iter()
+        .map(|v| v.builtin_kind())
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            Some(RuleKind::BadHierSheetPin),
+            Some(RuleKind::PartWithoutValue)
+        ]
+    );
 }

@@ -84,6 +84,15 @@ impl ApiError {
             msg,
         )
     }
+    /// 400 with `code: primitive_schema_too_old`: the client build is older
+    /// than the server's primitive schema.
+    pub fn primitive_schema_too_old(msg: impl Into<String>) -> Self {
+        Self::with_code(
+            StatusCode::BAD_REQUEST,
+            signex_library::PRIMITIVE_SCHEMA_REFUSED_CODE,
+            msg,
+        )
+    }
     /// 409: the row moved past the writer's base revision.
     pub fn stale_revision(msg: impl Into<String>, current_revision: i64) -> Self {
         Self {

@@ -18,8 +18,8 @@ mod grid_popover;
 mod variant;
 pub(crate) use board::{
     AnchorBar, BoardPopoverModel, BoardReadout, ConnectionTally, DrcAge, DrcList, DrcTally,
-    GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList, NetRow,
-    SelectedRow, SelectedWhat, SelectionList, UnroutedList, board_grid_value, custom_pitch,
+    DrcUnchecked, GridChoice, LAYER_DROPDOWN_WIDTH, LayerChoice, LayerDropdownGroup, LayerList,
+    NetRow, SelectedRow, SelectedWhat, SelectionList, UnroutedList, board_grid_value, custom_pitch,
     group_layers, popover_left as board_popover_left, popover_view as board_popover_view,
     stepped_pitch as board_stepped_pitch, two_column_card as layer_dropdown_card,
 };

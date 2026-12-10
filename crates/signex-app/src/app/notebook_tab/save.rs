@@ -71,8 +71,7 @@ fn write_file(
     }
     // Something else wrote the file since it was read or saved (#3019).
     if let Some((was, why)) = changed
-        && let Ok(now) = std::fs::read_to_string(path)
-        && now != *was
+        && !still_as_read(path, was)?
     {
         return Err(Refused::changed(why.clone()));
     }
@@ -82,6 +81,31 @@ fn write_file(
     }
     signex_types::atomic_io::atomic_write(path, text.as_bytes())
         .map_err(|error| Refused::other(format!("{}: {error}", path.display())))
+}
+
+/// Blocking: whether the file at `path` still holds `was`, byte for byte,
+/// so text that is not UTF-8 is a change too. Only a missing file passes
+/// unread (the save makes it again); a FIFO, a folder or a file that cannot
+/// be read is refused, never written over (#3748). At most one byte more
+/// than `was` is read.
+fn still_as_read(path: &Path, was: &str) -> Result<bool, Refused> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    let limit = u64::try_from(was.len())
+        .unwrap_or(u64::MAX)
+        .saturating_add(1);
+    let why = match crate::io_ports::read_capped(path, limit) {
+        Ok(now) => return Ok(now == was.as_bytes()),
+        Err(UntrustedRead::TooLarge { .. }) => return Ok(false),
+        Err(UntrustedRead::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(true);
+        }
+        Err(UntrustedRead::NotARegularFile) => "it is not a regular file".to_string(),
+        Err(UntrustedRead::Io(error)) => error.to_string(),
+    };
+    Err(Refused::other(format!(
+        "{}: the file on disk could not be checked: {why}",
+        path.display()
+    )))
 }
 
 /// A write to start: the text, where it goes, and the reason a new

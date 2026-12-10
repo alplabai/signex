@@ -96,6 +96,46 @@ fn unrelated_files_beside_the_config_are_not_backups() {
     assert_eq!(newest_backup_at(&path).unwrap(), None);
 }
 
+// A backup removed between the listing and its stat must not hide the rest.
+#[test]
+fn an_entry_that_cannot_be_stated_is_skipped_not_fatal() {
+    let at = |secs| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+    let backups = vec![
+        Ok(BackupEntry {
+            modified: at(10),
+            slot: 1,
+            path: PathBuf::from("a.bak"),
+        }),
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
+        Ok(BackupEntry {
+            modified: at(20),
+            slot: 2,
+            path: PathBuf::from("a.bak.2"),
+        }),
+    ];
+    assert_eq!(
+        newest_of(backups.into_iter()),
+        Some(PathBuf::from("a.bak.2"))
+    );
+}
+
+// A restore whose write fails puts the live file back where it was, so the
+// next launch still loads the user's shortcuts.
+#[test]
+fn a_failed_restore_write_puts_the_live_file_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = live_file(&tmp);
+    let set = ShortcutProfileSet::built_ins().unwrap();
+
+    let result = restore_profiles_with(&path, &set, |_, _| {
+        Err(ProfileLoadError::Io(std::io::Error::other("disk full")))
+    });
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"live");
+    assert_eq!(newest_backup_at(&path).unwrap(), None, "no aside copy left");
+}
+
 #[test]
 fn no_backup_means_none() {
     let tmp = tempfile::tempdir().unwrap();

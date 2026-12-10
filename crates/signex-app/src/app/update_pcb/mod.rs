@@ -38,6 +38,8 @@ mod layer_notice_tests;
 #[cfg(test)]
 mod operand_tests;
 #[cfg(test)]
+mod rules_only_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;

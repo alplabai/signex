@@ -61,6 +61,7 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
         skipped: Vec::new(),
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
+        edge_unchecked: None,
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
 
@@ -115,6 +116,7 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         skipped: Vec::new(),
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
+        edge_unchecked: None,
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
 

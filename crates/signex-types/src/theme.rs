@@ -375,16 +375,16 @@ pub struct CanvasColors {
     /// palette of both themes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_edge: Option<Color>,
-    /// PCB keepout regions (magenta, as the Altium Keep-Out layer); `None`
-    /// uses the DRC warning colour.
+    /// PCB keepout regions (magenta, the usual keep-out layer colour);
+    /// `None` uses the DRC warning colour.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keepout: Option<Color>,
     /// The PCB layer colours the Layers panel and layer strip list; `None`
     /// uses the board palette's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_layers: Option<BoardLayerColors>,
-    /// The PCB board area inside the outline (the Altium Board Area
-    /// colour); `None` uses the canvas background.
+    /// The PCB board area inside the outline; `None` uses the canvas
+    /// background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board_area: Option<Color>,
     /// The PCB fine grid lines; `None` uses the canvas grid colour.
@@ -426,7 +426,7 @@ pub struct BoardLayerColors {
     pub paste: Color,
     /// Fab, Assembly, Courtyard and the other technical layers.
     pub technical: TechnicalLayerColors,
-    /// Through-hole pads and vias (the Altium Multi-Layer).
+    /// Through-hole pads and vias (the multi-layer, on every copper layer).
     #[serde(default = "graphite_multi_layer")]
     pub multi_layer: Color,
 }
@@ -719,7 +719,7 @@ const GRAPHITE_DARK_CANVAS: CanvasColors = CanvasColors {
     board_edge: s(0xE0, 0x00, 0xE0),
     keepout: s(0xFF, 0x80, 0xE0),
     board_layers: Some(GRAPHITE_BOARD_LAYERS),
-    // Altium default Board Area (black), to be checked by Caner.
+    // Black board area, to be checked by Caner.
     board_area: s(0x00, 0x00, 0x00),
     // Drawn on the board area only: quiet, but readable at full opacity.
     board_grid: s(0x2C, 0x2F, 0x36),
@@ -732,7 +732,7 @@ const GRAPHITE_DARK_CANVAS: CanvasColors = CanvasColors {
     harness_soft: s(0x26, 0x1F, 0x36),
 };
 
-/// Red top and blue bottom copper, as Altium lists them.
+/// Red top and blue bottom copper, the common board-layer convention.
 const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     top_copper: c(0xD0, 0x40, 0x40),
     bottom_copper: c(0x38, 0x6C, 0xD0),
@@ -749,7 +749,7 @@ const GRAPHITE_BOARD_LAYERS: BoardLayerColors = BoardLayerColors {
     solder_mask: c(0x40, 0x9C, 0x58),
     paste: c(0xA8, 0xA8, 0xB8),
     technical: GRAPHITE_TECHNICAL_LAYERS,
-    // Altium default Multi-Layer (silver), to be checked by Caner.
+    // Silver multi-layer, to be checked by Caner.
     multi_layer: c(0xC0, 0xC0, 0xC0),
 };
 

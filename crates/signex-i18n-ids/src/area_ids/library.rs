@@ -405,6 +405,7 @@ define_ids! {
     // library import (#3113, #3114)
     LIBRARY_IMPORT_NOT_INSTALLED = "library-import-not-installed";
     LIBRARY_IMPORT_OVERRIDE_NOT_A_FILE = "library-import-override-not-a-file";
+    LIBRARY_IMPORT_OVERRIDE_NOT_ABSOLUTE = "library-import-override-not-absolute";
     LIBRARY_IMPORT_DESCRIBE_FAILED = "library-import-describe-failed";
     LIBRARY_IMPORT_UNSUPPORTED_CONTRACT = "library-import-unsupported-contract";
     LIBRARY_IMPORT_PATH_NOT_ABSOLUTE = "library-import-path-not-absolute";

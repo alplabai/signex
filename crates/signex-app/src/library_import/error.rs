@@ -17,6 +17,11 @@ pub enum ImportError {
         env: String,
         path: PathBuf,
     },
+    /// A single-converter variable set to a relative path.
+    OverrideNotAbsolute {
+        env: String,
+        path: PathBuf,
+    },
     /// `describe` did not run or printed something unreadable.
     DescribeFailed {
         converter: String,
@@ -148,6 +153,11 @@ impl ImportError {
             }
             Self::OverrideNotAFile { env, path: p } => {
                 Translatable::new(ids::LIBRARY_IMPORT_OVERRIDE_NOT_A_FILE)
+                    .arg("env", env.as_str())
+                    .arg("path", path(p))
+            }
+            Self::OverrideNotAbsolute { env, path: p } => {
+                Translatable::new(ids::LIBRARY_IMPORT_OVERRIDE_NOT_ABSOLUTE)
                     .arg("env", env.as_str())
                     .arg("path", path(p))
             }

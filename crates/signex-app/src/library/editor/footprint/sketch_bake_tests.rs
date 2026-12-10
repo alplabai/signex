@@ -454,3 +454,78 @@ fn a_failed_field_bake_on_a_first_bake_still_records_the_pads() {
     delete_all_entities(&mut state, &mut content, &mut fp);
     assert!(fp.pads.is_empty(), "stale pad survived the delete-all");
 }
+
+/// [`square`] drawn on a BodyTop plane, baked once so the sketch set the
+/// 3D body outline.
+fn baked_body_square() -> (
+    Footprint,
+    [SketchEntityId; 4],
+    FootprintEditorState,
+    FootprintContent,
+) {
+    let (mut fp, edges, _) = square();
+    fp.sketch.as_mut().unwrap().planes[0].kind = PlaneKind::BodyTop {
+        offset_z_expr: "1mm".into(),
+    };
+    let mut state = FootprintEditorState::from_footprint(&fp);
+    let mut content = FootprintContent::from_footprint(&fp);
+    rebuild(&mut state, &mut content, &mut fp);
+    assert!(fp.body_3d.outline.is_some(), "the body profile bakes");
+    (fp, edges, state, content)
+}
+
+/// Save `fp` and read the saved bytes back.
+fn save_and_reload(fp: &Footprint) -> Footprint {
+    use signex_library::primitive::footprint::FootprintFile;
+    let saved = FootprintFile::from_footprint(fp.clone())
+        .to_toml_string()
+        .expect("serialise");
+    let mut file = FootprintFile::from_toml_str(&saved).expect("reparse");
+    file.footprints.remove(0)
+}
+
+#[test]
+fn opening_the_body_profile_drops_the_outline_from_the_saved_file() {
+    let (mut fp, edges, mut state, mut content) = baked_body_square();
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::DeleteEntity(edges[2]),
+    )
+    .unwrap();
+    let reopened = save_and_reload(&fp);
+    assert_eq!(
+        reopened.body_3d.outline, None,
+        "stale 3D body outline survived Save"
+    );
+}
+
+#[test]
+fn removing_the_body_profile_drops_the_outline_from_the_saved_file() {
+    let (mut fp, _, mut state, mut content) = baked_body_square();
+    delete_all_entities(&mut state, &mut content, &mut fp);
+    let reopened = save_and_reload(&fp);
+    assert_eq!(
+        reopened.body_3d.outline, None,
+        "stale 3D body outline survived Save"
+    );
+}
+
+/// An outline the sketch did not set (the 3D Body mint from the
+/// courtyard) is kept when the BodyTop profile then opens.
+#[test]
+fn a_courtyard_minted_body_outline_survives_an_open_body_chain() {
+    let (mut fp, edges, mut state, mut content) = baked_body_square();
+    fp.courtyard = Polygon::new(vec![[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]);
+    super::body3d_mint::mint_box_from_courtyard(&mut fp);
+    apply_sketch_edit(
+        &mut state,
+        &mut content,
+        &mut fp,
+        SketchEdit::DeleteEntity(edges[2]),
+    )
+    .unwrap();
+    let reopened = save_and_reload(&fp);
+    assert_eq!(reopened.body_3d.outline, Some(fp.courtyard.clone()));
+}

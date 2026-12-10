@@ -999,6 +999,8 @@ library-command-row-failed = `{ $command }` wrote nothing: { $reason }
 library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.
 # $env is an environment variable, $path a file path.
 library-import-override-not-a-file = { $env } is set to { $path }, which is not a file. Point it at the converter, or unset it to search PATH.
+# $env is an environment variable, $path a file path.
+library-import-override-not-absolute = { $env } is set to { $path }, which is not an absolute path. Point it at the converter by its full path, or unset it to search PATH.
 # $converter is a program name, $error the reason.
 library-import-describe-failed = Could not ask { $converter } what it imports: { $error }
 # $contract is a version such as 2.0.

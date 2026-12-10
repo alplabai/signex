@@ -25,7 +25,7 @@ use uuid::Uuid;
 use super::FormatError;
 use super::board_dimension_tokens::{ReadKind, axis_token, kind_token, read_axis, read_kind};
 use super::pad_shape_cells::{point_cell, read_point};
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::Point;
 use crate::pcb_dimension::BoardDimension;

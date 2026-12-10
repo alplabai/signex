@@ -13,6 +13,7 @@ use signex_widgets::property_illustration::{FieldId, IllustrationHover, Illustra
 use signex_widgets::{Label, button, checkbox, text, text_input};
 
 use super::super::form_look;
+use super::super::search_needle::SearchNeedle;
 use super::super::section_header::{SectionHeader, section_header};
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
@@ -81,7 +82,7 @@ pub(super) struct Form<'a> {
     pub ctx: &'a PanelContext,
     pub i18n: &'a I18n,
     /// The search text folded for matching; empty keeps every row.
-    needle: String,
+    needle: SearchNeedle,
     /// The field the pointer is over, in a row or on the illustration.
     hover: &'a IllustrationHover,
 }
@@ -92,7 +93,7 @@ impl<'a> Form<'a> {
         Self {
             ctx,
             i18n,
-            needle: i18n.fold_for_search(search.trim()),
+            needle: SearchNeedle::new(i18n, search),
             hover,
         }
     }
@@ -122,7 +123,7 @@ impl<'a> Form<'a> {
     }
 
     pub fn matches(&self, label: &str) -> bool {
-        self.needle.is_empty() || self.i18n.fold_for_search(label).contains(&self.needle)
+        self.needle.finds(self.i18n, label)
     }
 
     /// Whether a search is typed: sections then open on their matches.

@@ -60,6 +60,8 @@ mod editor_reads_tests;
 mod external_edits;
 mod favorites;
 #[cfg(test)]
+mod global_list_tests;
+#[cfg(test)]
 mod grid_window_tests;
 mod import_dialog;
 #[cfg(test)]
@@ -108,6 +110,8 @@ mod row_summary;
 #[cfg(test)]
 mod row_summary_tests;
 mod server_refusal;
+#[cfg(test)]
+mod thumbs_mount_tests;
 #[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;

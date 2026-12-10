@@ -209,6 +209,8 @@ impl Signex {
         if start_from != super::StartFrom::Template || state.templates.is_listed() {
             return Task::none();
         }
+        // Counted, so Save current as template… knows when its read landed.
+        state.templates.read_started();
         let target = crate::app::design_reuse::TemplateFor::Project;
         let roots = self.template_roots(target, None);
         crate::app::design_reuse::picker::list_templates_task(roots, target, |msg| {

@@ -258,3 +258,45 @@ fn a_pair_member_along_its_own_track_lays_only_the_rest() {
         "USB_P is whole"
     );
 }
+
+/// app-panels-2-3: the index answers every net as `diff_pair_of` does: by
+/// name, by a gapped class of two, none for a class of three, a repeated
+/// name or number, and net 0.
+#[test]
+fn the_pair_index_answers_as_diff_pair_of() {
+    let board: PcbBoard = serde_json::from_value(json!({
+        "uuid": Uuid::from_u128(1),
+        "nets": [
+            {"number": 0, "name": ""},
+            {"number": 1, "name": "USB_P"}, {"number": 2, "name": "USB_N"},
+            {"number": 3, "name": "CLK+"}, {"number": 4, "name": "CLK-"},
+            {"number": 5, "name": "LVDS_A"}, {"number": 6, "name": "LVDS_B"},
+            {"number": 7, "name": "TRI_A"}, {"number": 8, "name": "TRI_B"},
+            {"number": 9, "name": "TRI_C"}, {"number": 10, "name": "DUP_P"},
+            {"number": 11, "name": "DUP_N"}, {"number": 12, "name": "DUP_N"},
+            {"number": 13, "name": "SELF_P"}, {"number": 13, "name": "SELF_N"},
+            {"number": 14, "name": "GND"}
+        ]
+    }))
+    .unwrap();
+    let mut tri = NetClass::named("TRI");
+    tri.patterns.push("TRI_*".into());
+    tri.diff_pair_gap = 0.2;
+    let classes = [lvds_class(), tri];
+    let index = PairIndex::new(&board, &classes);
+    for net in 0..=15 {
+        assert_eq!(
+            index.pair_of(net),
+            diff_pair_of(&board, &classes, net),
+            "net {net}"
+        );
+    }
+    assert_eq!(
+        index.pair_of(5),
+        Some(PairNets {
+            positive: 5,
+            negative: 6
+        })
+    );
+    assert_eq!(index.pair_of(7), None, "a class of three is no pair");
+}

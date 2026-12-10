@@ -10,7 +10,9 @@ mod view;
 mod tests;
 
 use super::domain::{ComponentKind, ESeries, SiPrefix, Tolerance};
-use super::network::{Network, format_number, format_value};
+use signex_i18n::{I18n, LocalNumber, Localized, ids, t};
+
+use super::network::{Network, format_number, format_value, round_for_display};
 use super::rkm_encoder::{RkmEncoder, RkmEncoderMessage};
 use super::solver::{MAX_PARTS, SolveOptions, solve};
 use crate::property_illustration::{IllustrationHover, IllustrationMsg};
@@ -293,6 +295,19 @@ pub fn is_unbounded_difference(value: f64, target: f64) -> bool {
 }
 
 pub fn format_difference(value: f64, target: f64) -> String {
+    difference_text(value, target, format_number)
+}
+
+/// [`format_difference`] with the percentage's decimal separator in the
+/// locale's format, ungrouped like [`format_number`]. The difference itself
+/// is a component value and keeps `.` in every locale.
+pub fn format_local_difference(i18n: &I18n, value: f64, target: f64) -> String {
+    difference_text(value, target, |percentage| {
+        i18n.ungrouped_number(LocalNumber(round_for_display(percentage)), 0)
+    })
+}
+
+fn difference_text(value: f64, target: f64, percentage_text: impl Fn(f64) -> String) -> String {
     if value == target {
         return "0 (0%)".to_string();
     }
@@ -305,6 +320,17 @@ pub fn format_difference(value: f64, target: f64) -> String {
     format!(
         "{} ({percentage_sign}{}%)",
         format_number(difference.abs()),
-        format_number(percentage),
+        percentage_text(percentage),
+    )
+}
+
+/// The off-target pill: `percent` to exactly two decimals, ungrouped, with
+/// the locale's decimal separator.
+pub fn off_target_label(i18n: &I18n, percent: f64) -> Localized {
+    let rounded = (percent * 100.0).round() / 100.0;
+    t!(
+        i18n,
+        ids::PASSIVE_CALCULATOR_OFF_TARGET,
+        "percent" => i18n.ungrouped_number(LocalNumber(rounded), 2)
     )
 }

@@ -8,8 +8,9 @@
 //!
 //! v0.14.1 scope:
 //! - Lines and Arcs both participate. Arc segments are tessellated
-//!   into [`ARC_SAMPLES`] interior vertices using
-//!   `(center, start, end, sweep_ccw)` from the solved state.
+//!   into [`arc_segments`] segments (a chord tolerance, at least
+//!   [`ARC_SAMPLES`]) using `(center, start, end, sweep_ccw)` from the
+//!   solved state.
 //! - Circles are still rejected up front; the bake module is
 //!   expected to handle a Circle entity directly (a Circle is an
 //!   already-closed primitive without start / end endpoints, so the
@@ -56,11 +57,29 @@ pub enum TraceError {
     Runaway,
 }
 
-/// Number of interior sample vertices generated per Arc segment when
-/// the walker tessellates an arc into the polygon. 16 strikes a
-/// balance between fidelity and Vec size; PCB silk-grade arcs render
-/// smoothly at this density up to 25 mm radius.
+/// The fewest segments the walker tessellates an Arc into. A larger arc
+/// gets more, from [`CHORD_TOLERANCE_MM`] (see [`arc_segments`]).
 pub const ARC_SAMPLES: usize = 16;
+
+/// The farthest, in mm, a tessellated arc or circle segment may stray
+/// from the true curve.
+pub const CHORD_TOLERANCE_MM: f64 = 0.025;
+
+/// Cap on the segments of one arc or circle, against a degenerate radius.
+const MAX_ARC_SEGMENTS: usize = 4096;
+
+/// Segments for a curve of `radius` mm sweeping `sweep` radians: enough
+/// that no chord strays more than [`CHORD_TOLERANCE_MM`] from it, and at
+/// least `floor`. Arcs and circles both use this rule.
+pub fn arc_segments(radius: f64, sweep: f64, floor: usize) -> usize {
+    if !(radius.is_finite() && sweep.is_finite()) || radius <= CHORD_TOLERANCE_MM {
+        return floor;
+    }
+    // A chord over angle `step` strays r * (1 - cos(step / 2)) from the arc.
+    let step = 2.0 * (1.0 - CHORD_TOLERANCE_MM / radius).acos();
+    let needed = (sweep.abs() / step).ceil().min(MAX_ARC_SEGMENTS as f64) as usize;
+    needed.max(floor)
+}
 
 /// Result of a trace: either a closed polygon (vertices in mm,
 /// CCW or CW depending on starting direction) or a [`TraceError`].
@@ -129,6 +148,11 @@ pub fn trace_closed_profile_entities(
     let adj = build_adjacency(&edges);
 
     let (start_a, start_b) = edge_endpoints(start_entity).ok_or(TraceError::NotAnEdge)?;
+    // The walk closes on `start_a` without choosing an edge there, so a
+    // fork at it is checked here; otherwise the result depends on the seed.
+    if adj.get(&start_a).is_some_and(|incident| incident.len() > 2) {
+        return Err(TraceError::Branching);
+    }
 
     let mut walk = vec![ProfileEdge {
         id: start,
@@ -215,15 +239,37 @@ fn profile_points(
 
 /// Trace a closed boundary starting at `start` and emit its boundary
 /// polygon — [`trace_closed_profile_entities`] plus solved positions,
-/// with Arc segments tessellated into [`ARC_SAMPLES`] interior
-/// vertices.
+/// with Arc segments tessellated by [`arc_segments`].
 pub fn trace_closed_profile(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     start: SketchEntityId,
 ) -> TraceResult {
-    let traced = trace_closed_profile_entities(sketch, start)?;
+    profile_polygon(
+        sketch,
+        solve,
+        &trace_closed_profile_entities(sketch, start)?,
+    )
+}
 
+/// The boundary polygon of an already traced profile, at the positions of
+/// `solve`, with Arc segments tessellated.
+pub fn profile_polygon(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    traced: &ProfileEntities,
+) -> TraceResult {
+    profile_polygon_edges(sketch, solve, traced).map(|(vertices, _)| vertices)
+}
+
+/// [`profile_polygon`] plus, for each polygon segment (vertex `i` to
+/// `i + 1`, wrapping), the edge it lies on.
+pub fn profile_polygon_edges(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    traced: &ProfileEntities,
+) -> Result<(Vec<[f64; 2]>, Vec<SketchEntityId>), TraceError> {
+    let edges = collect_edges(sketch);
     let pos = |id: SketchEntityId| -> Result<[f64; 2], TraceError> {
         point_xy(id, &solve.result.state, &solve.result.index, sketch)
             .map(|(x, y)| [x, y])
@@ -235,26 +281,26 @@ pub fn trace_closed_profile(
     let anchor = traced.edges[0].from;
     let mut vertices: Vec<[f64; 2]> = vec![pos(anchor)?];
     let last = traced.edges.len() - 1;
+    let mut segment_edges = Vec::new();
 
     for (i, edge) in traced.edges.iter().enumerate() {
-        let entity = sketch
-            .entities
-            .iter()
-            .find(|e| e.id == edge.id)
-            .ok_or(TraceError::NotAnEdge)?;
+        let entity = *edges.get(&edge.id).ok_or(TraceError::NotAnEdge)?;
+        let before = vertices.len();
         push_arc_interior_if_arc(&mut vertices, sketch, solve, entity, edge.from, edge.to)?;
+        // The edge's first segment plus one per interior sample.
+        segment_edges.extend(std::iter::repeat_n(edge.id, 1 + vertices.len() - before));
         if i == last {
             break;
         }
         vertices.push(pos(edge.to)?);
     }
 
-    Ok(vertices)
+    Ok((vertices, segment_edges))
 }
 
-/// If `entity` is an [`EntityKind::Arc`], append [`ARC_SAMPLES`]
-/// interior vertices interpolated along the arc from `from` to `to`.
-/// Lines are no-ops.
+/// If `entity` is an [`EntityKind::Arc`], append the interior vertices of
+/// its [`arc_segments`] segments, interpolated along the arc from `from`
+/// to `to`. Lines are no-ops.
 ///
 /// Sampling: compute the arc's center, radius, start_angle, end_angle.
 /// Walk N intermediate angles in the direction the arc sweeps from
@@ -323,16 +369,46 @@ fn push_arc_interior_if_arc(
         -d
     };
 
-    // Sample (ARC_SAMPLES) interior points (excluding the endpoints
-    // themselves — those are already pushed by the caller).
-    for i in 1..ARC_SAMPLES {
-        let frac = i as f64 / ARC_SAMPLES as f64;
+    // Sample the interior points (excluding the endpoints themselves —
+    // those are already pushed by the caller).
+    let segments = arc_segments(radius, sweep_magnitude, ARC_SAMPLES);
+    for i in 1..segments {
+        let frac = i as f64 / segments as f64;
         let theta = from_angle + sweep_magnitude * frac;
         let x = c.0 + radius * theta.cos();
         let y = c.1 + radius * theta.sin();
         out.push([x, y]);
     }
     Ok(())
+}
+
+/// `seed` and every baking Line and Arc joined to it end to end, open or
+/// closed: the chain a failed trace through `seed` stands for.
+pub fn connected_edges(sketch: &SketchData, seed: SketchEntityId) -> HashSet<SketchEntityId> {
+    let edges = collect_edges(sketch);
+    let adj = build_adjacency(&edges);
+    let mut seen: HashSet<SketchEntityId> = HashSet::from([seed]);
+    // Endpoint pairs still to visit; the seed's own, even when it is
+    // construction.
+    let mut stack: Vec<(SketchEntityId, SketchEntityId)> = sketch
+        .entities
+        .iter()
+        .find(|e| e.id == seed)
+        .and_then(edge_endpoints)
+        .into_iter()
+        .collect();
+    while let Some((a, b)) = stack.pop() {
+        for end in [a, b] {
+            for next in adj.get(&end).into_iter().flatten() {
+                if seen.insert(*next)
+                    && let Some(ends) = edges.get(next).and_then(|e| edge_endpoints(e))
+                {
+                    stack.push(ends);
+                }
+            }
+        }
+    }
+    seen
 }
 
 /// Collect non-construction edge entities (Lines + Arcs). Circles are
@@ -599,6 +675,64 @@ mod tests {
     }
 
     #[test]
+    fn a_large_arc_is_tessellated_within_the_chord_tolerance() {
+        // A D-shape of radius 50 mm: 16 segments on the half circle would
+        // stray about 0.24 mm from it.
+        let plane = PlaneId::new();
+        let mut data = SketchData::default();
+        data.planes.push(Plane {
+            id: plane,
+            kind: PlaneKind::BoardTop,
+        });
+        let (p1, p2, pc) = (
+            SketchEntityId::new(),
+            SketchEntityId::new(),
+            SketchEntityId::new(),
+        );
+        data.entities
+            .push(Entity::new(p1, plane, EntityKind::Point { x: 0.0, y: 0.0 }));
+        data.entities.push(Entity::new(
+            p2,
+            plane,
+            EntityKind::Point { x: 100.0, y: 0.0 },
+        ));
+        data.entities.push(Entity::new(
+            pc,
+            plane,
+            EntityKind::Point { x: 50.0, y: 0.0 },
+        ));
+        let l1 = SketchEntityId::new();
+        data.entities.push(Entity::new(
+            l1,
+            plane,
+            EntityKind::Line { start: p1, end: p2 },
+        ));
+        data.entities.push(Entity::new(
+            SketchEntityId::new(),
+            plane,
+            EntityKind::Arc {
+                center: pc,
+                start: p2,
+                end: p1,
+                sweep_ccw: true,
+            },
+        ));
+        let solved = solve(&data);
+        let polygon = trace_closed_profile(&data, &solved, l1).expect("D-shape closes");
+        // Segment 0 is the chord p1 -> p2; every later one lies on the arc.
+        let n = polygon.len();
+        for i in 1..n {
+            let (a, b) = (polygon[i], polygon[(i + 1) % n]);
+            let mid = [(a[0] + b[0]) / 2.0 - 50.0, (a[1] + b[1]) / 2.0];
+            let sagitta = 50.0 - mid[0].hypot(mid[1]);
+            assert!(
+                sagitta <= CHORD_TOLERANCE_MM + 1e-9,
+                "segment {i} strays {sagitta} mm from the arc"
+            );
+        }
+    }
+
+    #[test]
     fn trace_arc_seed_walks_back_through_line() {
         // Same D-shape, but seed the walker with the Arc instead of
         // the Line — should still close.
@@ -693,6 +827,45 @@ mod tests {
             trace_closed_profile(&data, &solved, l1),
             Err(TraceError::Branching)
         );
+    }
+
+    #[test]
+    fn a_stray_edge_at_the_seed_corner_branches_whichever_edge_seeds() {
+        let (mut sketch, l1) = rectangle_sketch();
+        let plane = sketch.planes[0].id;
+        let line_ids: Vec<SketchEntityId> = sketch
+            .entities
+            .iter()
+            .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+            .map(|e| e.id)
+            .collect();
+        // p1 is the start of l1: the corner the walk closes on.
+        let p1 = match sketch.entities.iter().find(|e| e.id == l1).unwrap().kind {
+            EntityKind::Line { start, .. } => start,
+            _ => unreachable!(),
+        };
+        let tail = SketchEntityId::new();
+        sketch.entities.push(Entity::new(
+            tail,
+            plane,
+            EntityKind::Point { x: -1.0, y: -1.0 },
+        ));
+        let stray = SketchEntityId::new();
+        sketch.entities.push(Entity::new(
+            stray,
+            plane,
+            EntityKind::Line {
+                start: p1,
+                end: tail,
+            },
+        ));
+        for seed in line_ids {
+            assert_eq!(
+                trace_closed_profile_entities(&sketch, seed),
+                Err(TraceError::Branching),
+                "seed {seed:?}"
+            );
+        }
     }
 
     #[test]

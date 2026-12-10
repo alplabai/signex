@@ -194,3 +194,21 @@ fn a_run_says_the_text_messages_then_the_classes_a_rule_lowers() {
         ]
     );
 }
+
+/// #3764: the summary line says a skipped board-edge check in the
+/// catalog's words, not in text written into the code.
+#[test]
+fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: Some(pcb_geom::GeomError::Unrepresentable("board outline")),
+    };
+    let tail = signex_drc::notes::summary_edge_not_checked().render_en_us();
+    let summary = super::pcb_drc::summary_line(&report);
+    assert!(summary.ends_with(&tail), "{summary}");
+    assert_eq!(summary.matches(&tail).count(), 1, "{summary}");
+}

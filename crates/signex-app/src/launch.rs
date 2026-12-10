@@ -101,12 +101,13 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             let host = extensions
                 .take()
                 .expect("the extensions are installed into the first boot only");
-            (
-                app.with_branding(branding.clone())
-                    .with_extensions(host)
-                    .with_schematic_gpu_switch(schematic_gpu_switch),
-                task,
-            )
+            let app = app
+                .with_branding(branding.clone())
+                .with_extensions(host)
+                .with_schematic_gpu_switch(schematic_gpu_switch);
+            // Logs and written files name this launch's product too.
+            signex_i18n::I18n::install_off_screen(app.off_screen_i18n());
+            (app, task)
         },
         Signex::update,
         Signex::view,

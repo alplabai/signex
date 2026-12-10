@@ -7,7 +7,9 @@ use iced::Size;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::msg::{BomStudioMsg, TabEvent};
-use super::tests_data::{BOARDS, built, cached_at, send, shown, shown_with, tab};
+use super::tests_data::{
+    BOARDS, built, built_by_alternate, cached_at, send, shown, shown_with, tab,
+};
 use super::view::text::{money, stamps};
 use crate::app::state::ProjectId;
 use crate::app::{ExportMsg, Message, Signex};
@@ -97,6 +99,22 @@ fn the_four_tiles_total_the_build() {
     assert!(has(&t, &per_board), "{per_board} in {t:#?}");
     assert!(has(&t, &total), "{total} in {t:#?}");
     assert_eq!(model.build_quantity, BOARDS);
+}
+
+/// #3758: no line's own part is priced, so the first offer, in EUR, sets
+/// the currency; the total names it.
+#[test]
+fn the_total_names_the_currency_of_the_first_offer() {
+    let built = built_by_alternate();
+    let total = built
+        .model
+        .stats
+        .total
+        .expect("the alternate prices the line");
+    let (app, id) = shown_with(built);
+    let t = texts(&app, id);
+    let shown = money(total, 2, Some("EUR"));
+    assert!(has(&t, &shown), "{shown} in {t:#?}");
 }
 
 #[test]

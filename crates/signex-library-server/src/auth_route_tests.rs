@@ -47,6 +47,10 @@ async fn send(
         .header("content-type", "application/json")
         .header("if-match", "\"1\"")
         .header(ROW_SCHEMA_HEADER, signex_library::ROW_SCHEMA.to_string())
+        .header(
+            signex_library::PRIMITIVE_SCHEMA_HEADER,
+            signex_library::PRIMITIVE_SCHEMA.to_string(),
+        )
         .body(body.map_or_else(Body::empty, |b| Body::from(b.to_string())))
         .expect("a request");
     app.clone().oneshot(request).await.expect("served")

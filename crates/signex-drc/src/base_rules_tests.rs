@@ -274,3 +274,38 @@ fn a_via_under_both_its_diameter_and_its_annular_ring_is_two_findings() {
         "two measurements, two findings"
     );
 }
+
+/// A via (0.6 mm at (5, 0)) is checked against the surface pads of its
+/// net near it: one under it, one 0.1 mm off; a far pad and a pad of
+/// another net are no finding.
+#[test]
+fn a_via_is_checked_against_the_near_pads_of_its_net() {
+    let smd = |n: u128, x: f64, net: u32| pad(n, (x, 0.0), net, PadType::Smd, "TopCopper");
+    let pads = vec![
+        smd(1, 5.0, 1),
+        smd(2, 5.9, 1),
+        smd(3, 10.0, 1),
+        smd(4, 4.2, 2),
+    ];
+    let b = board(
+        vec![footprint(1, pads)],
+        vec![],
+        vec![via(1, (5.0, 0.0), 1)],
+    );
+    let found = report(&b, vec![rule("vip", vec![Limit::MinViaPadGap(200_000)])]);
+    let mut gaps: Vec<(ItemRef, i64)> = found
+        .violations
+        .iter()
+        .filter(|v| v.kind == ViolationKind::ViaInPad)
+        .map(|v| (v.items[0].min(v.items[1]), v.measured_nm))
+        .collect();
+    gaps.sort_unstable();
+    let pad_ref = |n: u128| ItemRef::Pad {
+        footprint: super::tests::id(1001),
+        pad: super::tests::id(n),
+    };
+    assert_eq!(gaps.len(), 2, "{gaps:?}");
+    assert_eq!(gaps[0], (pad_ref(1), 0));
+    assert_eq!(gaps[1].0, pad_ref(2));
+    assert!((99_000..=101_000).contains(&gaps[1].1), "{gaps:?}");
+}

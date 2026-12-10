@@ -453,8 +453,8 @@ fn see_messages<'a>(ctx: &'a PanelContext, words: Localized) -> Element<'a, Pane
 }
 
 /// The notices, stacked above the filters: rules not applied, rule text
-/// unparsed, keepouts or items not checked, stale (with Run DRC), the
-/// default clearance, and a clean board.
+/// unparsed, keepouts, the board edge or items not checked, stale (with
+/// Run DRC), the default clearance, and a clean board.
 fn notices<'a>(
     ctx: &'a PanelContext,
     drc: &DrcPanel,
@@ -474,6 +474,10 @@ fn notices<'a>(
     }
     if drc.skipped_keepouts > 0 {
         let words = t!(i18n, ids::DRC_PANEL_KEEPOUTS_SKIPPED, "count" => drc.skipped_keepouts);
+        col = col.push(see_messages(ctx, words));
+    }
+    if drc.edge_unchecked {
+        let words = t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED);
         col = col.push(see_messages(ctx, words));
     }
     if drc.skipped > 0 {
@@ -502,7 +506,7 @@ fn notices<'a>(
     if let Some(note) = default_clearance(ctx, drc) {
         col = col.push(note);
     }
-    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 {
+    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 && !drc.edge_unchecked {
         col = col.push(banner(
             Tone::Ok,
             notice(t!(i18n, ids::DRC_CLEAN), None, tokens),

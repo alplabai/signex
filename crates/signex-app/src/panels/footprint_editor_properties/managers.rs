@@ -176,8 +176,7 @@ fn field_text(cx: Ctx<'_, '_>, field: &str, idx: usize, mm: f64) -> String {
 }
 
 fn trim_mm(mm: f64) -> String {
-    let text = format!("{mm:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
+    signex_widgets::length_format::trim_fixed(mm, 3)
 }
 
 /// A labelled input for one of a row's typed fields.
@@ -374,4 +373,16 @@ pub(super) fn view_grid_manager<'a>(
         t!(i18n, ids::EDITORS_FP_PROPS_GRID_PRIORITY),
         tokens,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::trim_mm;
+
+    #[test]
+    fn a_grid_length_drops_trailing_zeros_and_a_bare_minus() {
+        assert_eq!(trim_mm(1.27), "1.27");
+        assert_eq!(trim_mm(2.0), "2");
+        assert_eq!(trim_mm(-0.0001), "0");
+    }
 }

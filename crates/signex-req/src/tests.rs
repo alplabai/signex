@@ -232,6 +232,30 @@ fn net_class_reports_each_net_outside_the_class_and_a_class_under_its_minimum() 
     );
 }
 
+/// Two classes may share a name; each net's minimums come from the class
+/// that matched it, not from the first class of that name.
+#[test]
+fn net_class_checks_the_class_that_matched_when_names_repeat() {
+    let mut facts = facts(json!([
+        {"id": "pwr", "kind": "net_class", "nets": "VBUS", "class": "Power",
+         "min_trace_width_mm": 0.5},
+    ]));
+    facts.board = read_board(board(10.0, 10.0, &["VBUS"]));
+    let mut first = NetClass::named("Power");
+    first.nets = vec!["VCC".into()];
+    first.trace_width = 0.8;
+    let mut second = NetClass::named("Power");
+    second.nets = vec!["VBUS".into()];
+    second.trace_width = 0.2;
+    facts.classes = vec![first, second];
+    let report = check_report(&facts);
+    let messages: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["Class Power sets a track width of 0.2 mm, under 0.5 mm"]
+    );
+}
+
 #[test]
 fn net_class_with_no_matching_net_or_an_unknown_class_is_a_finding() {
     let mut facts = facts(json!([
@@ -749,6 +773,13 @@ fn a_rail_budget_passes_on_one_project_and_fails_on_another() {
     assert_eq!(evidence["rail"]["net"], "+1V8");
     assert_eq!(evidence["rail"]["loads"][0]["designator"], "U2");
     assert_eq!(rail("450mA").keys(), rail("480mA").keys(), "the key holds");
+}
+
+#[test]
+fn a_length_drops_trailing_zeros_and_a_bare_minus() {
+    assert_eq!(mm(48.5), "48.5");
+    assert_eq!(mm(36.0), "36");
+    assert_eq!(mm(-0.0001), "0");
 }
 
 mod verdicts;

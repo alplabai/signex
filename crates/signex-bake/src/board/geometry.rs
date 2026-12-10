@@ -7,11 +7,12 @@ use signex_sketch::solver::state::{circle_radius, point_xy};
 use signex_types::pcb::Point;
 
 use super::{BoardBakeError, Context};
-use crate::profile::{ARC_SAMPLES, TraceError};
+use crate::profile::{ARC_SAMPLES, TraceError, arc_segments};
 use crate::traced_loops::TracedLoops;
 
-/// Vertices of a tessellated circle: four arcs' worth of samples, so a
-/// round board edge is as fine as an arc of the same profile.
+/// The fewest vertices of a tessellated circle: four arcs' worth of
+/// samples, so a small round board edge is as fine as an arc of the same
+/// profile.
 pub(crate) const CIRCLE_VERTICES: usize = 4 * ARC_SAMPLES;
 
 /// The solved position of point `id`.
@@ -43,17 +44,19 @@ pub(crate) fn circle(
     Ok((point(ctx, center, kind)?, radius))
 }
 
-/// A circle entity as a closed polygon of [`CIRCLE_VERTICES`] corners,
-/// counter-clockwise from angle 0.
+/// A circle entity as a closed polygon, counter-clockwise from angle 0:
+/// [`arc_segments`] corners, the arcs' chord tolerance, at least
+/// [`CIRCLE_VERTICES`].
 pub(crate) fn circle_polygon(
     ctx: &Context<'_>,
     entity: &Entity,
     kind: BakedKind,
 ) -> Result<Vec<Point>, BoardBakeError> {
     let (c, r) = circle(ctx, entity, kind)?;
-    Ok((0..CIRCLE_VERTICES)
+    let corners = arc_segments(r, std::f64::consts::TAU, CIRCLE_VERTICES);
+    Ok((0..corners)
         .map(|i| {
-            let theta = std::f64::consts::TAU * i as f64 / CIRCLE_VERTICES as f64;
+            let theta = std::f64::consts::TAU * i as f64 / corners as f64;
             Point {
                 x: c.x + r * theta.cos(),
                 y: c.y + r * theta.sin(),

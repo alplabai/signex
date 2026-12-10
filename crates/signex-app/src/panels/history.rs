@@ -189,12 +189,13 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
             // signex_widgets::history_pane (which is render-only) so
             // the panel can dispatch PanelMsg::HistoryRestoreClicked
             // on click. Empty list still falls back to the widget's
-            // "No history yet." card via the helper below.
+            // empty card via the helper below.
             if state.entries.is_empty() {
                 col = col.push(signex_widgets::history_pane::<PanelMsg>(
                     &state.entries,
                     Utc::now(),
                     &ctx.tokens,
+                    t!(i18n, ids::PANELS_HISTORY_EMPTY),
                 ));
             } else {
                 let now = Utc::now();

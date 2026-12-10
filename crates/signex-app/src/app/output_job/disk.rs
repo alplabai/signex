@@ -1,0 +1,201 @@
+//! An Export Job save that found its file changed outside the app (#3749):
+//! the File Changed on Disk card offers Overwrite and Reload, as a sheet's
+//! does, and dismissing it keeps editing. The draft stays held, with or
+//! without its tab, until it is saved, reloaded or discarded. A card queued
+//! behind another is compared with the file again before it shows.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_types::output_job::OutputJob;
+
+use super::document::JobDocMsg;
+use super::file::read_output_job_hashed;
+use crate::app::state::ErrorNotice;
+use crate::app::{Message, Signex};
+use crate::persist::{ContentHash, DiskDrift};
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+impl Signex {
+    /// Raise the File Changed on Disk card for `job`. A card already up
+    /// stays, and this one follows it once it closes, so a refused save is
+    /// never left to Messages only.
+    pub(super) fn raise_output_job_disk_conflict(&mut self, job: PathBuf, drift: DiskDrift) {
+        if self.document_view.error_notice.is_some() {
+            crate::diagnostics::log_info(format!(
+                "Export Job {}: the File Changed on Disk card follows the card that is up",
+                file_name(&job)
+            ));
+        }
+        let notice = ErrorNotice::disk_changed(job, drift);
+        self.document_view.raise_or_queue_notice(notice);
+    }
+
+    /// Compare the file of the queued File Changed on Disk card whose turn
+    /// came with its last read or save, off the UI thread. It waits while
+    /// the job is being saved or a run record is added to it: that write
+    /// drops or replaces the card.
+    pub(crate) fn start_disk_card_recheck(&mut self) -> Task<Message> {
+        let due = self.document_view.disk_card_recheck.as_ref();
+        let Some(path) = due.filter(|due| !due.reading).and_then(|due| due.path()) else {
+            return Task::none();
+        };
+        let path = path.to_path_buf();
+        let jobs = self.output_jobs();
+        if jobs.saves.contains_key(&path) || jobs.recording.contains_key(&path) {
+            return Task::none();
+        }
+        let Some(baseline) = self.document_state.document_saves.baseline(&path) else {
+            // A save without a baseline compares nothing, so no refusal holds.
+            self.document_view.drop_queued_disk_cards(&path);
+            return Task::none();
+        };
+        if let Some(due) = self.document_view.disk_card_recheck.as_mut() {
+            due.reading = true;
+        }
+        let reading = path.clone();
+        let lock = self.output_jobs().file_lock.clone();
+        Task::perform(
+            crate::io_ports::worker::run_job(move || {
+                let _held = lock.hold();
+                crate::persist::drift_from(&reading, &[baseline]).map_err(|e| e.to_string())
+            }),
+            move |result| {
+                Message::from(JobDocMsg::DiskCardRechecked {
+                    path,
+                    result: result.and_then(|drift| drift),
+                })
+            },
+        )
+    }
+
+    /// The re-check landed: the card shows with the file's difference now,
+    /// goes when the file holds its last read or save again, and shows as
+    /// queued when the file could not be read.
+    pub(super) fn output_job_disk_card_rechecked(
+        &mut self,
+        path: PathBuf,
+        result: Result<Option<DiskDrift>, String>,
+    ) {
+        let view = &mut self.document_view;
+        let current = (view.disk_card_recheck.as_ref())
+            .is_some_and(|due| due.reading && due.path() == Some(path.as_path()));
+        if !current {
+            return;
+        }
+        let Some(due) = view.disk_card_recheck.take() else {
+            return;
+        };
+        let name = file_name(&path);
+        match result {
+            Ok(Some(drift)) => view.raise_or_queue_notice(ErrorNotice::disk_changed(path, drift)),
+            Ok(None) => {
+                crate::diagnostics::log_info(format!(
+                    "Export Job {name} holds its last read or save again; its File Changed on \
+                     Disk card was dropped"
+                ));
+                if view.error_notice.is_none() {
+                    view.show_next_queued_notice();
+                }
+            }
+            Err(why) => {
+                crate::diagnostics::log_warning(format!(
+                    "Export Job {name} could not be compared again ({why}); its File Changed \
+                     on Disk card shows as it was"
+                ));
+                view.raise_or_queue_notice(due.notice);
+            }
+        }
+    }
+
+    /// The card's Overwrite for the Export Job at `path`: write its draft
+    /// without comparing. `None` when no draft of `path` is held.
+    pub(crate) fn overwrite_output_job_at(&mut self, path: &Path) -> Option<Task<Message>> {
+        if !self.document_state.output_jobs.contains_key(path) {
+            return None;
+        }
+        crate::diagnostics::log_info(format!(
+            "Export Job {}: overwriting the file as the user chose",
+            file_name(path)
+        ));
+        Some(self.write_job_draft_for(path, Vec::new(), true))
+    }
+
+    /// The card's Reload for the Export Job at `path`: read the file off the
+    /// UI thread; the draft is replaced only once the read lands. `None`
+    /// when no draft of `path` is held.
+    pub(crate) fn reload_output_job_at(&mut self, path: &Path) -> Option<Task<Message>> {
+        let draft = self.document_state.output_jobs.get(path)?.clone();
+        if self.output_jobs().saves.contains_key(path) {
+            crate::diagnostics::log_warning(format!(
+                "Export Job {} is still saving; reload it once the write finishes",
+                file_name(path)
+            ));
+            return Some(Task::none());
+        }
+        let reading = path.to_path_buf();
+        let path = path.to_path_buf();
+        let lock = self.output_jobs().file_lock.clone();
+        Some(Task::perform(
+            crate::io_ports::worker::run_job(move || {
+                let _held = lock.hold();
+                read_output_job_hashed(&reading).map_err(|e| e.to_string())
+            }),
+            move |result| {
+                Message::from(JobDocMsg::Reloaded {
+                    path,
+                    draft: Box::new(draft),
+                    result: result.and_then(|read| read),
+                })
+            },
+        ))
+    }
+
+    /// The Reload read landed. The draft becomes the file only when the
+    /// read succeeded and the draft is still `draft`, with no save under
+    /// way; otherwise the edits stay and the card asks again.
+    pub(super) fn output_job_reloaded(
+        &mut self,
+        path: PathBuf,
+        draft: OutputJob,
+        result: Result<(OutputJob, ContentHash), String>,
+    ) -> Task<Message> {
+        let name = file_name(&path);
+        let (job, hash) = match result {
+            Ok(read) => read,
+            Err(why) => {
+                crate::diagnostics::log_warning(format!(
+                    "Export Job {name} was not reloaded: {why}; the draft keeps its edits"
+                ));
+                return Task::none();
+            }
+        };
+        let unchanged = self.document_state.output_jobs.get(&path) == Some(&draft);
+        if !unchanged || self.output_jobs().saves.contains_key(&path) {
+            crate::diagnostics::log_warning(format!(
+                "Export Job {name} was edited or saved while it reloaded; the edits were kept, \
+                 nothing was reloaded"
+            ));
+            self.raise_output_job_disk_conflict(path, DiskDrift::Changed);
+            return Task::none();
+        }
+        self.document_state
+            .set_save_baseline_from_read(path.clone(), hash);
+        self.document_view.drop_disk_cards(&path);
+        self.output_jobs_mut().auto.remember(&path, &job);
+        self.document_state.mark_document_clean(&path);
+        let held = self.has_output_job_tab(&path).then_some(job);
+        self.document_state.set_output_job(path, held);
+        crate::diagnostics::log_info(format!(
+            "Export Job {name} reloaded from disk as the user chose; the unsaved edits were \
+             dropped"
+        ));
+        Task::none()
+    }
+}

@@ -8,10 +8,11 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CopperItem, IndexedItem, ItemRef, PointNm, ZoneFills, collect_copper,
-    no_net_copper, ratsnest_with_fills, zone_fills,
+    BoardIndex, CheckedCopper, CopperItem, IndexedItem, ItemRef, PointNm, Rejected, ZoneFills,
+    checked_copper, ratsnest_with_copper, zone_fills,
 };
 
+use super::near::{midpoint, overlap_centre};
 use super::{DrcReport, DrcRules, Violation, ViolationKind};
 
 /// Check `board` against `rules`, each part's 3D body taken from its stored
@@ -32,19 +33,29 @@ pub fn run_with_bodies(
     let fills = zone_fills(board);
     // A pad or via is one item per piece of its copper: its size on each
     // layer (#2401), and the bare barrel where its ring was removed (#3499).
-    let items = collect_copper(board);
-    let no_net = no_net_copper(board);
+    let CheckedCopper {
+        netted: items,
+        no_net,
+        rejected: unconverted,
+    } = checked_copper(board);
     let index = BoardIndex::build(board);
     let ties = net_tie_footprints(board);
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
     let pours = super::pours::pour_violations(board, fills.iter(), &items, &no_net);
     violations.extend(pours);
-    violations.extend(unconnected(board, &items, &fills));
+    violations.extend(unconnected(board, &items, &index, &fills));
     let keepouts = super::keepout::check(board);
     violations.extend(keepouts.violations);
     violations.extend(super::limits::violations(board, rules));
-    violations.extend(super::holes::violations(board, rules));
-    violations.extend(super::edge::violations(board, rules));
+    let (hole_findings, unread_holes) = super::holes::violations(board, rules);
+    violations.extend(hole_findings);
+    let edge_unchecked = match super::edge::violations(board, rules, &items, &no_net) {
+        Ok(found) => {
+            violations.extend(found);
+            None
+        }
+        Err(error) => Some(error),
+    };
     violations.extend(super::silk::violations(board, rules));
     violations.extend(super::mask::violations(board, rules));
     violations.extend(super::courtyard::violations(board, rules));
@@ -57,23 +68,28 @@ pub fn run_with_bodies(
     let mut skipped = index.rejected().to_vec();
     skipped.extend(keepouts.bodies);
     // A body the keepout check could not convert either is listed once.
-    let unlisted: Vec<_> = unmeasured
-        .into_iter()
-        .filter(|r| !skipped.iter().any(|s| s.item == r.item))
-        .collect();
-    skipped.extend(unlisted);
-    // So is a part whose 3D body did not convert (#2939).
-    for rejected in bodies.rejected {
-        if !skipped.iter().any(|s| s.item == rejected.item) {
-            skipped.push(rejected);
-        }
-    }
+    list_once(&mut skipped, unmeasured);
+    // So is a part whose 3D body did not convert (#2939), and a pad or via
+    // whose copper pieces or hole did not (#3764).
+    list_once(&mut skipped, bodies.rejected);
+    list_once(&mut skipped, unconverted);
+    list_once(&mut skipped, unread_holes);
     DrcReport {
         rules: rules.clone(),
         violations,
         skipped,
         skipped_keepouts: keepouts.keepouts,
         skipped_drawings: super::drawings::skipped_drawings(board),
+        edge_unchecked,
+    }
+}
+
+/// Adds each of `more` to `skipped` unless its item is listed already.
+fn list_once(skipped: &mut Vec<Rejected>, more: impl IntoIterator<Item = Rejected>) {
+    for rejected in more {
+        if !skipped.iter().any(|s| s.item == rejected.item) {
+            skipped.push(rejected);
+        }
     }
 }
 
@@ -256,22 +272,22 @@ fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Option<Violat
 /// the first fall on neither; with none on both, the first is used.
 fn shared_point(a: &CopperItem, b: &CopperItem) -> PointNm {
     let (ra, rb) = (a.shape.aabb(), b.shape.aabb());
-    let lo = PointNm::new(ra.min.x.max(rb.min.x), ra.min.y.max(rb.min.y));
-    let hi = PointNm::new(ra.max.x.min(rb.max.x), ra.max.y.min(rb.max.y));
-    let meet = mid(lo, hi);
-    [meet, mid(ra.min, ra.max), mid(rb.min, rb.max)]
+    let meet = overlap_centre(&ra, &rb);
+    [meet, midpoint(ra.min, ra.max), midpoint(rb.min, rb.max)]
         .into_iter()
         .find(|&p| a.shape.contains(p, 0) && b.shape.contains(p, 0))
         .unwrap_or(meet)
 }
 
-fn mid(a: PointNm, b: PointNm) -> PointNm {
-    PointNm::new(a.x + (b.x - a.x) / 2, a.y + (b.y - a.y) / 2)
-}
-
-/// One violation per link the ratsnest still draws, through `fills`, the
-/// board's own [`zone_fills`].
-fn unconnected(board: &PcbBoard, items: &[CopperItem], fills: &ZoneFills) -> Vec<Violation> {
+/// One violation per link the ratsnest of the netted `items` and the
+/// board's `index` still draws, through `fills`, the board's own
+/// [`zone_fills`].
+fn unconnected(
+    board: &PcbBoard,
+    items: &[CopperItem],
+    index: &BoardIndex,
+    fills: &ZoneFills,
+) -> Vec<Violation> {
     let mut pads: HashMap<(u32, PointNm), ItemRef> = HashMap::new();
     for pad in items.iter().filter(|c| c.pad_center.is_some()) {
         if let Some(center) = pad.pad_center {
@@ -280,7 +296,7 @@ fn unconnected(board: &PcbBoard, items: &[CopperItem], fills: &ZoneFills) -> Vec
                 .or_insert(pad.item);
         }
     }
-    ratsnest_with_fills(board, fills)
+    ratsnest_with_copper(board, fills, items, index)
         .into_iter()
         .map(|line| {
             let mut items: Vec<ItemRef> = [line.from, line.to]
@@ -295,10 +311,7 @@ fn unconnected(board: &PcbBoard, items: &[CopperItem], fills: &ZoneFills) -> Vec
                 items,
                 nets: (line.net, line.net),
                 layers: 0,
-                at: PointNm::new(
-                    line.from.x + (line.to.x - line.from.x) / 2,
-                    line.from.y + (line.to.y - line.from.y) / 2,
-                ),
+                at: midpoint(line.from, line.to),
                 measured_nm: length,
                 required_nm: 0,
                 keepout: None,

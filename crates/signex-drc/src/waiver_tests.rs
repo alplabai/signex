@@ -510,3 +510,15 @@ fn a_waiver_json_names_its_rule_key_and_fingerprint() {
             "fingerprint": w.fingerprint, "reason": "accepted"})
     );
 }
+
+/// #3764: the waiver key is the shared identity hash of the finding (the
+/// one the check report's key hashes after the board path), in 32 hex
+/// digits; its value for a stored waiver never moves.
+#[test]
+fn the_waiver_key_is_the_shared_identity_hash() {
+    let v = finding(vec![ItemRef::Track(id(1))], None);
+    let mut hasher = Sha256::new();
+    hash_identity(&mut hasher, &v);
+    assert_eq!(short_hex(hasher), waiver_key(&v));
+    assert_eq!(waiver_key(&v), "7244f98c19494d9d44fe6d5dee61fe18");
+}

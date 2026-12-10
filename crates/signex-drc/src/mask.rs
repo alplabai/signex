@@ -261,7 +261,7 @@ fn pad_expansions(
                     footprint: footprint.uuid,
                     pad: pad.uuid,
                 },
-                net: pad.net.as_ref().map_or(0, |n| n.number),
+                net: pad.net_number(),
                 layers: pad_layers(footprint, pad),
                 at,
             };

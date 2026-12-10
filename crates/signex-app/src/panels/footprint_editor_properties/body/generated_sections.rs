@@ -32,14 +32,14 @@ pub(super) fn view<'a>(
 }
 
 /// The typed text while it is refused or spells the stored value; text an
-/// undo has left behind gives way to the stored value.
+/// undo has left behind gives way to the stored value. Silent: the view asks.
 pub(super) fn live_text(
     buffer: Option<&String>,
     stored: f64,
     fits: fn(f64) -> bool,
 ) -> Option<&String> {
-    buffer.filter(|text| match crate::numeric_field::parse_field_f64(text) {
-        Some(value) if fits(value) => value == stored,
+    buffer.filter(|text| match signex_types::numeric::parse_finite_f64(text) {
+        Ok(value) if fits(value) => value == stored,
         _ => true,
     })
 }
@@ -169,4 +169,19 @@ fn header_note<'a>(note: impl Into<Label<'a>>, cx: Ctx<'a, '_>) -> Element<'a, P
         .width(Length::Fill)
         .align_x(iced::alignment::Horizontal::Right)
         .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::live_text;
+
+    /// `live_text` runs in the view, so a refused infinity must not add a
+    /// Messages line on every redraw.
+    #[test]
+    fn a_refused_infinity_stays_shown_and_logs_nothing() {
+        let text = "-iNfInItY".to_string();
+        let before = crate::diagnostics::logged_count(&text);
+        assert_eq!(live_text(Some(&text), 1.0, |v| v > 0.0), Some(&text));
+        assert_eq!(crate::diagnostics::logged_count(&text), before);
+    }
 }

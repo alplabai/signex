@@ -225,6 +225,65 @@ fn the_drawn_preview_lists_the_parts_and_draws_the_selected_one() {
     assert!(staging.join("Conformance.snxlib").exists(), "reads only");
 }
 
+/// The part filter folds as the library browser's search does
+/// (`fold_for_search`): `STRASSE` finds a part whose MPN holds `Straße`.
+#[test]
+fn the_part_filter_folds_like_the_library_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = staged_fixture(dir.path());
+    let staging = staged.dir().to_path_buf();
+    let mut app = previewing(staged);
+    let task = app.read_preview_parts();
+    settle(&mut app, task);
+    let mut parts = dialog(&app).preview_parts().to_vec();
+    parts[1].mpn = "Straße-1K".into();
+    drop(app.update(d(ImportDialogMsg::PartsRead {
+        dir: staging,
+        parts: Ok(parts),
+    })));
+    drop(app.update(d(ImportDialogMsg::PartFilterEdited(" STRASSE ".into()))));
+    let shown: Vec<usize> = dialog(&app)
+        .visible_parts()
+        .iter()
+        .map(|(i, _)| *i)
+        .collect();
+    assert_eq!(shown, [1]);
+}
+
+/// The part filter's keys follow the message language: after a switch to
+/// `tr`, `IŞIK` finds a part whose MPN holds `ışık`, which it does not
+/// under en-US (`I` folds to `i` there).
+#[test]
+fn the_part_filter_refolds_when_the_language_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = staged_fixture(dir.path());
+    let staging = staged.dir().to_path_buf();
+    let mut app = previewing(staged);
+    app.ui_state.i18n = std::sync::Arc::new(I18n::with_message_locale_for_test("en-US"));
+    let task = app.read_preview_parts();
+    settle(&mut app, task);
+    let mut parts = dialog(&app).preview_parts().to_vec();
+    parts[1].mpn = "ışık-1K".into();
+    drop(app.update(d(ImportDialogMsg::PartsRead {
+        dir: staging,
+        parts: Ok(parts),
+    })));
+    drop(app.update(d(ImportDialogMsg::PartFilterEdited("IŞIK".into()))));
+    let shown = |app: &Signex| -> Vec<usize> {
+        dialog(app)
+            .visible_parts()
+            .iter()
+            .map(|(i, _)| *i)
+            .collect()
+    };
+    assert!(shown(&app).is_empty(), "en-US folds IŞIK to işik");
+
+    // The language switch ends its update as every update does.
+    app.ui_state.i18n = std::sync::Arc::new(I18n::with_message_locale_for_test("tr"));
+    drop(app.finish_update());
+    assert_eq!(shown(&app), [1]);
+}
+
 /// Back, Cancel, Close and a vanished window each remove the staged
 /// preview and the parent folder it made; so does quitting.
 #[test]
