@@ -160,15 +160,22 @@ impl ProjectErcReport {
 
 /// The context one sheet of a project run is checked in: its hierarchy
 /// through `memo` (what `run_with_project_memoised` checks) and its
-/// `layout`, if the caller measured one.
+/// `layout`, if the caller measured one. The sheet the graph holds under
+/// `key` (read from `path`, the collision winner) shares the context it was
+/// projected as under a parent; any other is projected on its own.
 fn sheet_context(
     memo: &mut HierarchyMemo,
+    path: &Path,
     snapshot: &SchematicSheet,
     key: &signex_net::SheetKey,
     graph: &AssembledGraph,
     layout: Option<SheetLayout>,
 ) -> ErcContext {
-    let mut ctx = memo.context_for(snapshot, Some(key), &graph.resolved, &graph.sheets);
+    let shared = (graph.paths.get(key).map(PathBuf::as_path) == Some(path))
+        .then(|| memo.shared_context_for(key, &graph.resolved, &graph.sheets))
+        .flatten();
+    let mut ctx = shared
+        .unwrap_or_else(|| memo.context_for(snapshot, Some(key), &graph.resolved, &graph.sheets));
     if let Some(layout) = layout {
         ctx.layout = layout;
     }
@@ -225,6 +232,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         let key = signex_net::assemble::sheet_key_with(path, base_dir, fold);
         let ctx = sheet_context(
             &mut hierarchy_memo,
+            path,
             snapshot,
             &key,
             graph,
@@ -270,7 +278,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         config,
     );
     passes::add_project_units_not_placed(&mut by_path, sheets, project_paths, overrides);
-    let refused_references = passes::refile_child_sheet_violations(&mut by_path);
+    let refused_references = passes::refile_child_sheet_violations(&mut by_path, overrides);
     passes::dedupe_descendant_clashes(&mut by_path);
 
     let (waived_findings, lapsed_waivers) =
