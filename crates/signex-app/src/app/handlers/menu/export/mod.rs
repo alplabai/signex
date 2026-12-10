@@ -60,23 +60,27 @@ fn build_export_context(
 /// on every child sheet once per placement (#730). A loose document keeps the
 /// exported page scope (every unowned open tab), like the PDF: the hierarchy
 /// is dropped so the BOM does not narrow to the active sheet's subtree.
+#[cfg(test)]
 fn build_bom_export_context(
     document_state: &crate::app::state::DocumentState,
 ) -> Option<ExportContext> {
     build_bom_export_scope(document_state).map(|(ctx, _issues)| ctx)
 }
 
-/// The BOM's scope, shared by the preview and the written file so the user
-/// sees what gets exported: [`build_export_scope`] plus the loose-document
-/// rule (drop the hierarchy, keep every unowned open tab).
+/// The BOM's scope for the active document, for the tests; the app builds it
+/// from an explicit source with [`build_bom_export_scope_for_source`].
+#[cfg(test)]
 fn build_bom_export_scope(
     document_state: &crate::app::state::DocumentState,
 ) -> Option<(ExportContext, ExportIssues)> {
     build_bom_export_scope_for_source(document_state, document_state.active_path.as_deref()?)
 }
 
-/// [`build_bom_export_scope`] for an explicit source document (#852): the BOM
-/// completion path, where the dialog may have outlived the originating tab.
+/// The BOM's scope, shared by the preview and the written file so the user
+/// sees what gets exported: [`build_export_scope`] plus the loose-document
+/// rule (drop the hierarchy, keep every unowned open tab), for an explicit
+/// source document (#852): the BOM completion path, where the dialog may have
+/// outlived the originating tab.
 pub(crate) fn build_bom_export_scope_for_source(
     document_state: &crate::app::state::DocumentState,
     source: &std::path::Path,
