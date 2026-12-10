@@ -13,8 +13,8 @@ impl Signex {
             TabMessage::Select(idx) => {
                 // If a drag is in flight from a different tab in the
                 // same bar, treat release-on-idx as a drop/reorder
-                // instead of a tab switch. Matches Altium's drag-the-
-                // tab behaviour and mirrors the dock-region reorder
+                // instead of a tab switch: dragging a tab onto another
+                // moves it there. This mirrors the dock-region reorder
                 // below in `dock::mod.rs`. Reordering is only meaningful
                 // on the main tab bar — undocked windows show a single
                 // tab, so a drag ending on their own tab is a no-op.

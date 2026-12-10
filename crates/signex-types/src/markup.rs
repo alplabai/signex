@@ -24,9 +24,8 @@
 //! EDA tool's auto-net format.
 //!
 //! Expression substitution (`${refdes:...}`, `@{...}`, `CELL()`,
-//! `NET_NAME(...)`) is preserved from the previous module — it is
-//! Altium-flavoured and was already independent of the Standard markup
-//! syntax.
+//! `NET_NAME(...)`) is preserved from the previous module and is
+//! independent of the markup syntax above.
 
 use crate::variables::{Binding, Resolver, variable_text};
 use serde::{Deserialize, Serialize};
@@ -85,7 +84,7 @@ impl std::fmt::Debug for ExpressionEvalContext<'_> {
 // Expression evaluator
 // ---------------------------------------------------------------------------
 
-/// Evaluate a subset of Altium-style expression variables.
+/// Substitute the expression variables in `input`.
 ///
 /// Supported:
 /// - `${refdes:<key>}`

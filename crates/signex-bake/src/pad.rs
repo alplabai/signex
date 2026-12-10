@@ -7,9 +7,8 @@
 //!
 //! Layer-name strings are produced by
 //! [`crate::layer_label::layer_label`] so the baked
-//! footprint matches the Altium-style label set ("Top Layer", "Top
-//! Solder", "Top Paste", …) used by the rest of the Signex PCB
-//! taxonomy.
+//! footprint matches the label set ("Top Layer", "Top Solder", "Top
+//! Paste", …) used by the rest of the Signex PCB taxonomy.
 //!
 //! Cleanroom: no third-party constraint-solver, footprint-generator,
 //! or numerical-library source consulted.
