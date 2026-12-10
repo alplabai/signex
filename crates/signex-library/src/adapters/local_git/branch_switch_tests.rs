@@ -477,16 +477,29 @@ fn a_pointer_names_only_a_sha256_hash() {
 #[test]
 fn a_later_switch_leaves_the_folder_an_earlier_failure_kept() {
     let (dir, repo) = lfs_repo();
-    let kept = repo
-        .path()
-        .join("signex")
-        .join(format!("switch-{}", std::process::id()));
-    fs::create_dir_all(&kept).unwrap();
-    fs::write(kept.join("0"), b"the only copy").unwrap();
+    let change = LfsChange {
+        rel: PathBuf::from("m.step"),
+        repo_path: b"m.step".to_vec(),
+        incoming: Incoming::Absent,
+        blob: git2::Oid::zero(),
+        mode: 0o100644,
+    };
+    // A switch that failed: the working file went into its stash folder, and
+    // a folder now sits where it belongs, so it cannot be put back.
+    let mut stash = Stash::begin(&repo, dir.path(), &[change]).unwrap();
+    let kept = stash.dir.clone().unwrap();
+    fs::create_dir(dir.path().join("m.step")).unwrap();
+    fs::write(dir.path().join("m.step").join("blocker"), b"x").unwrap();
+    assert_eq!(stash.put_back(dir.path(), &[]), vec!["m.step".to_owned()]);
+    assert_eq!(fs::read(kept.join("0")).unwrap(), MODEL_MAIN);
+    fs::remove_dir_all(dir.path().join("m.step")).unwrap();
+    fs::write(dir.path().join("m.step"), MODEL_MAIN).unwrap();
 
     assert_eq!(switch(dir.path(), &side(), &[]).unwrap(), "side");
 
-    assert_eq!(fs::read(kept.join("0")).unwrap(), b"the only copy");
+    assert_eq!(fs::read(kept.join("0")).unwrap(), MODEL_MAIN);
+    assert_eq!(fs::read_dir(&kept).unwrap().count(), 1);
+    assert_eq!(fs::read(dir.path().join("m.step")).unwrap(), MODEL_SIDE);
 }
 
 /// A saved index that cannot be read refuses the switch before any write,
