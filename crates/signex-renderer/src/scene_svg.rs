@@ -594,6 +594,18 @@ mod tests {
     }
 
     #[test]
+    fn text_with_a_non_finite_rotation_still_frames_its_anchor() {
+        let opts = SceneSvgOptions::new([1.0; 4]);
+        let mut lost = label("ABC", TextHAlign::Left, TextVAlign::Top);
+        lost.position = [3.0, 4.0];
+        lost.rotation = f32::NAN;
+        assert_eq!(
+            scene_extent_mm(&text_scene(lost), &opts),
+            Some([3.0, 4.0, 3.0, 4.0])
+        );
+    }
+
+    #[test]
     fn multi_line_text_writes_one_tspan_per_line() {
         let opts = SceneSvgOptions::new([1.0; 4]);
         let note = label("one\ntwo\r\nthree", TextHAlign::Left, TextVAlign::Top);
