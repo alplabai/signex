@@ -59,6 +59,7 @@ use std::time::Duration;
 
 use axum::{Json, Router, http::HeaderValue, middleware, routing::get};
 use serde_json::json;
+use signex_library::primitive::{Footprint, SimModel, Symbol};
 use tower_governor::{GovernorLayer, governor::GovernorConfigBuilder};
 use tower_http::cors::CorsLayer;
 use tower_http::limit::RequestBodyLimitLayer;
@@ -156,9 +157,9 @@ pub fn router_with_auth(state: AppState, auth: AuthConfig) -> Router {
     let protected = Router::new()
         .merge(routes::tables::router())
         .merge(routes::rows::router())
-        .merge(routes::symbols::router())
-        .merge(routes::footprints::router())
-        .merge(routes::sims::router())
+        .merge(routes::primitives::router::<Symbol>())
+        .merge(routes::primitives::router::<Footprint>())
+        .merge(routes::primitives::router::<SimModel>())
         .merge(routes::locks::router())
         // HI-4: cap protected mutation bodies before serde_json buffers
         // the entire payload into memory.

@@ -23,6 +23,7 @@
 pub mod locks;
 pub mod page;
 pub(crate) mod pn_unique;
+mod primitive;
 mod rows;
 mod tx;
 
@@ -33,6 +34,7 @@ pub use locks::{
     RenewOutcome, WriteGuard,
 };
 pub use page::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page};
+pub use primitive::Primitive;
 
 use tx::{Bind, Tx};
 
@@ -180,17 +182,79 @@ impl AppState {
 
     // ── Primitive CRUD ────────────────────────────────────────────────────
     //
-    // The primitives table layout is identical for all three kinds, so we
-    // share one generic helper per backend with the table name as a parameter.
-    // sqlx doesn't templatise table names, so we route through a `match`.
+    // The primitives table layout is identical for all three kinds: one
+    // generic method per operation, keyed by the kind's [`Primitive::TABLE`].
+    // The per-kind methods below are names for them.
+
+    /// Create a primitive; `false` when `(library_id, uuid)` already exists.
+    pub async fn create_primitive<P: Primitive>(
+        &self,
+        library_id: Uuid,
+        item: &P,
+    ) -> sqlx::Result<bool> {
+        let payload = serde_json::to_string(item).map_err(decode_err)?;
+        insert_primitive(
+            &self.pool,
+            P::TABLE,
+            library_id,
+            item.uuid(),
+            item.name(),
+            &payload,
+        )
+        .await
+    }
+
+    /// Replace a primitive if it is still at `base_revision` and `guard`'s
+    /// user is not locked out of it.
+    pub async fn replace_primitive<P: Primitive>(
+        &self,
+        library_id: Uuid,
+        item: &P,
+        base_revision: i64,
+        guard: &WriteGuard,
+    ) -> sqlx::Result<RowWrite> {
+        let payload = serde_json::to_string(item).map_err(decode_err)?;
+        update_primitive(
+            self,
+            P::TABLE,
+            library_id,
+            item.uuid(),
+            item.name(),
+            &payload,
+            base_revision,
+            guard,
+        )
+        .await
+    }
+
+    /// The primitive and the revision it is stored at.
+    pub async fn fetch_primitive<P: Primitive>(
+        &self,
+        library_id: Uuid,
+        uuid: Uuid,
+    ) -> sqlx::Result<Option<(P, i64)>> {
+        fetch_primitive_payload(&self.pool, P::TABLE, library_id, uuid)
+            .await?
+            .map(|(p, rev)| {
+                let mut item: P = serde_json::from_str(&p).map_err(decode_err)?;
+                item.repair_stored();
+                Ok((item, rev))
+            })
+            .transpose()
+    }
+
+    /// One page of a kind's summaries, optionally in one library.
+    pub async fn list_primitives<P: Primitive>(
+        &self,
+        library_id: Option<Uuid>,
+        page: Page,
+    ) -> sqlx::Result<Vec<PrimitiveSummary>> {
+        list_primitive_summaries(&self.pool, P::TABLE, library_id, page).await
+    }
 
     /// Create a symbol; `false` when `(library_id, uuid)` already exists.
     pub async fn insert_symbol(&self, library_id: Uuid, sym: &Symbol) -> sqlx::Result<bool> {
-        let payload = serde_json::to_string(sym).map_err(decode_err)?;
-        insert_primitive(
-            &self.pool, "symbols", library_id, sym.uuid, &sym.name, &payload,
-        )
-        .await
+        self.create_primitive(library_id, sym).await
     }
 
     /// Replace a symbol if it is still at `base_revision` and `guard`'s user
@@ -202,18 +266,8 @@ impl AppState {
         base_revision: i64,
         guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
-        let payload = serde_json::to_string(sym).map_err(decode_err)?;
-        update_primitive(
-            self,
-            "symbols",
-            library_id,
-            sym.uuid,
-            &sym.name,
-            &payload,
-            base_revision,
-            guard,
-        )
-        .await
+        self.replace_primitive(library_id, sym, base_revision, guard)
+            .await
     }
 
     /// The symbol and the revision it is stored at.
@@ -222,10 +276,7 @@ impl AppState {
         library_id: Uuid,
         uuid: Uuid,
     ) -> sqlx::Result<Option<(Symbol, i64)>> {
-        fetch_primitive_payload(&self.pool, "symbols", library_id, uuid)
-            .await?
-            .map(|(p, rev)| Ok((serde_json::from_str(&p).map_err(decode_err)?, rev)))
-            .transpose()
+        self.fetch_primitive(library_id, uuid).await
     }
 
     pub async fn list_symbols(
@@ -233,21 +284,12 @@ impl AppState {
         library_id: Option<Uuid>,
         page: Page,
     ) -> sqlx::Result<Vec<PrimitiveSummary>> {
-        list_primitive_summaries(&self.pool, "symbols", library_id, page).await
+        self.list_primitives::<Symbol>(library_id, page).await
     }
 
     /// Create a footprint; `false` when `(library_id, uuid)` already exists.
     pub async fn insert_footprint(&self, library_id: Uuid, fp: &Footprint) -> sqlx::Result<bool> {
-        let payload = serde_json::to_string(fp).map_err(decode_err)?;
-        insert_primitive(
-            &self.pool,
-            "footprints",
-            library_id,
-            fp.uuid,
-            &fp.name,
-            &payload,
-        )
-        .await
+        self.create_primitive(library_id, fp).await
     }
 
     /// Replace a footprint if it is still at `base_revision` and `guard`'s
@@ -259,34 +301,18 @@ impl AppState {
         base_revision: i64,
         guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
-        let payload = serde_json::to_string(fp).map_err(decode_err)?;
-        update_primitive(
-            self,
-            "footprints",
-            library_id,
-            fp.uuid,
-            &fp.name,
-            &payload,
-            base_revision,
-            guard,
-        )
-        .await
+        self.replace_primitive(library_id, fp, base_revision, guard)
+            .await
     }
 
-    /// The footprint and the revision it is stored at.
+    /// The footprint (its stored sketch repaired) and the revision it is
+    /// stored at.
     pub async fn fetch_footprint(
         &self,
         library_id: Uuid,
         uuid: Uuid,
     ) -> sqlx::Result<Option<(Footprint, i64)>> {
-        fetch_primitive_payload(&self.pool, "footprints", library_id, uuid)
-            .await?
-            .map(|(p, rev)| {
-                let mut fp: Footprint = serde_json::from_str(&p).map_err(decode_err)?;
-                fp.repair_stored_sketch();
-                Ok((fp, rev))
-            })
-            .transpose()
+        self.fetch_primitive(library_id, uuid).await
     }
 
     pub async fn list_footprints(
@@ -294,13 +320,12 @@ impl AppState {
         library_id: Option<Uuid>,
         page: Page,
     ) -> sqlx::Result<Vec<PrimitiveSummary>> {
-        list_primitive_summaries(&self.pool, "footprints", library_id, page).await
+        self.list_primitives::<Footprint>(library_id, page).await
     }
 
     /// Create a sim model; `false` when `(library_id, uuid)` already exists.
     pub async fn insert_sim(&self, library_id: Uuid, sm: &SimModel) -> sqlx::Result<bool> {
-        let payload = serde_json::to_string(sm).map_err(decode_err)?;
-        insert_primitive(&self.pool, "sims", library_id, sm.uuid, &sm.name, &payload).await
+        self.create_primitive(library_id, sm).await
     }
 
     /// Replace a sim model if it is still at `base_revision` and `guard`'s
@@ -312,18 +337,8 @@ impl AppState {
         base_revision: i64,
         guard: &WriteGuard,
     ) -> sqlx::Result<RowWrite> {
-        let payload = serde_json::to_string(sm).map_err(decode_err)?;
-        update_primitive(
-            self,
-            "sims",
-            library_id,
-            sm.uuid,
-            &sm.name,
-            &payload,
-            base_revision,
-            guard,
-        )
-        .await
+        self.replace_primitive(library_id, sm, base_revision, guard)
+            .await
     }
 
     /// The sim model and the revision it is stored at.
@@ -332,10 +347,7 @@ impl AppState {
         library_id: Uuid,
         uuid: Uuid,
     ) -> sqlx::Result<Option<(SimModel, i64)>> {
-        fetch_primitive_payload(&self.pool, "sims", library_id, uuid)
-            .await?
-            .map(|(p, rev)| Ok((serde_json::from_str(&p).map_err(decode_err)?, rev)))
-            .transpose()
+        self.fetch_primitive(library_id, uuid).await
     }
 
     pub async fn list_sims(
@@ -343,7 +355,7 @@ impl AppState {
         library_id: Option<Uuid>,
         page: Page,
     ) -> sqlx::Result<Vec<PrimitiveSummary>> {
-        list_primitive_summaries(&self.pool, "sims", library_id, page).await
+        self.list_primitives::<SimModel>(library_id, page).await
     }
 }
 
