@@ -471,3 +471,89 @@ fn a_pointer_names_only_a_sha256_hash() {
     let hostile = b"version https://git-lfs.github.com/spec/v1\noid sha256:../../evil\nsize 1\n";
     assert_eq!(lfs::parse_pointer(hostile), None);
 }
+
+/// A folder a failed switch kept holds the only copy of a file it could not
+/// put back; a later switch in the same process must not delete it (#3757).
+#[test]
+fn a_later_switch_leaves_the_folder_an_earlier_failure_kept() {
+    let (dir, repo) = lfs_repo();
+    let kept = repo
+        .path()
+        .join("signex")
+        .join(format!("switch-{}", std::process::id()));
+    fs::create_dir_all(&kept).unwrap();
+    fs::write(kept.join("0"), b"the only copy").unwrap();
+
+    assert_eq!(switch(dir.path(), &side(), &[]).unwrap(), "side");
+
+    assert_eq!(fs::read(kept.join("0")).unwrap(), b"the only copy");
+}
+
+/// A saved index that cannot be read refuses the switch before any write,
+/// instead of leaving rollback with nothing to restore (#3757).
+#[test]
+fn an_unreadable_index_refuses_the_switch_before_any_write() {
+    let (dir, repo) = lfs_repo();
+    let index = repo.path().join("index");
+    fs::remove_file(&index).unwrap();
+    fs::create_dir(&index).unwrap();
+
+    let result = switch(dir.path(), &side(), &[]);
+
+    match result {
+        Err(SwitchRefusal::Failed(msg)) => {
+            assert!(msg.contains("read the saved index"), "{msg}")
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert_eq!(fs::read(dir.path().join("m.step")).unwrap(), MODEL_MAIN);
+    assert_eq!(head(&repo), "main");
+}
+
+/// Rollback publishes the saved index through `index.lock`: a lock held by
+/// another process makes it fail instead of writing over that process (#3757).
+#[test]
+fn restoring_the_index_waits_for_index_lock() {
+    let (dir, repo) = lfs_repo();
+    let saved = fs::read(repo.path().join("index")).unwrap();
+    fs::write(repo.path().join("index"), b"changed meanwhile").unwrap();
+    fs::write(repo.path().join("index.lock"), b"").unwrap();
+
+    let result = restore_index(&repo, Some(&saved));
+
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read(repo.path().join("index")).unwrap(),
+        b"changed meanwhile"
+    );
+    drop(dir);
+}
+
+/// A switch that changes a library's files waits for that library's write
+/// lock and refuses when another writer still holds it (#3757).
+#[test]
+fn a_switch_refuses_while_a_touched_library_is_write_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = init_repo(dir.path());
+    repo.set_head("refs/heads/main").unwrap();
+    let library = dir.path().join("lib").join("Lib.snxlib");
+    fs::create_dir_all(library.parent().unwrap()).unwrap();
+    fs::write(&library, "main\n").unwrap();
+    let first = commit_all(&repo, "first");
+    repo.branch("side", &repo.find_commit(first).unwrap(), false)
+        .unwrap();
+    check_out(&repo, "side");
+    fs::write(&library, "side\n").unwrap();
+    commit_all(&repo, "on side");
+    check_out(&repo, "main");
+    let _held = crate::adapters::local_git::hold_library_write_lock(&library).unwrap();
+
+    let result = switch(dir.path(), &side(), &[]);
+
+    assert!(
+        matches!(result, Err(SwitchRefusal::Failed(_))),
+        "{result:?}"
+    );
+    assert_eq!(head(&repo), "main");
+    assert_eq!(fs::read_to_string(&library).unwrap(), "main\n");
+}

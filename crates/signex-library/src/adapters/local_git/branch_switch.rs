@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::commit_lock::lock_repo_for_commit;
+use super::index_lock::update_index_locked;
 use super::lfs::{self, LfsPointer};
 use super::project_repo::SwitchRefusal;
 use super::tree_path::is_safe_to_write;
+use super::write_lock::{WriteLock, enclosing_library_file, lock_library_file};
 use crate::repo_branches::{BranchTarget, local_name, target_commit};
 
 pub(crate) fn failed(what: &str, e: git2::Error) -> SwitchRefusal {
@@ -196,8 +198,28 @@ fn plan_switch(
 
 /// The LFS-handled working files, moved aside until the switch has landed.
 struct Stash {
-    dir: PathBuf,
+    /// The folder this switch created; `None` until it needs one.
+    dir: Option<PathBuf>,
     moved: Vec<(PathBuf, PathBuf)>,
+}
+
+/// Makes each switch's stash folder name differ within one process.
+static STASH_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A new folder no earlier switch used: one that a failed switch kept holds
+/// the only copy of a file it could not put back.
+fn create_stash_dir(git_dir: &Path) -> std::io::Result<PathBuf> {
+    let parent = git_dir.join("signex");
+    fs::create_dir_all(&parent)?;
+    loop {
+        let n = STASH_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = parent.join(format!("switch-{}-{n}", std::process::id()));
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 impl Stash {
@@ -206,24 +228,22 @@ impl Stash {
         workdir: &Path,
         changes: &[LfsChange],
     ) -> Result<Self, SwitchRefusal> {
-        let dir = repo
-            .path()
-            .join("signex")
-            .join(format!("switch-{}", std::process::id()));
         let mut stash = Self {
-            dir,
+            dir: None,
             moved: Vec::new(),
         };
         if changes.is_empty() {
             return Ok(stash);
         }
-        fs::create_dir_all(&stash.dir).map_err(|e| io_failed("create switch folder", e))?;
+        let dir =
+            create_stash_dir(repo.path()).map_err(|e| io_failed("create switch folder", e))?;
+        stash.dir = Some(dir.clone());
         for (n, change) in changes.iter().enumerate() {
             let abs = workdir.join(&change.rel);
             if !abs.exists() {
                 continue;
             }
-            let kept = stash.dir.join(n.to_string());
+            let kept = dir.join(n.to_string());
             if let Err(e) = fs::rename(&abs, &kept) {
                 let lost = stash.put_back(workdir, &[]);
                 return Err(if lost.is_empty() {
@@ -283,10 +303,13 @@ impl Stash {
     }
 
     fn remove_folder(&self) {
-        if let Err(e) = fs::remove_dir_all(&self.dir)
+        let Some(dir) = &self.dir else {
+            return;
+        };
+        if let Err(e) = fs::remove_dir_all(dir)
             && e.kind() != std::io::ErrorKind::NotFound
         {
-            tracing::warn!(target: "signex::library", path = %self.dir.display(), error = %e,
+            tracing::warn!(target: "signex::library", path = %dir.display(), error = %e,
                 "branch switch: its temporary folder was left behind");
         }
     }
@@ -533,11 +556,40 @@ fn restore_plain(
     lost
 }
 
-fn restore_index(repo: &git2::Repository, saved: Option<&[u8]>) -> Result<(), git2::Error> {
-    if let Some(bytes) = saved {
-        signex_types::atomic_io::atomic_write(&repo.path().join("index"), bytes)
-            .map_err(|e| git2::Error::from_str(&format!("restore index: {e}")))?;
+/// The index file as it is before the switch. A repository with none yet has
+/// nothing to restore; any other read failure refuses the switch, since
+/// rollback could not put the index back.
+fn read_saved_index(repo: &git2::Repository) -> Result<Option<Vec<u8>>, SwitchRefusal> {
+    match fs::read(repo.path().join("index")) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(io_failed("read the saved index", e)),
     }
+}
+
+/// Put the saved index back through `index.lock`, so a git process that holds
+/// the lock is not written over.
+fn restore_index(repo: &git2::Repository, saved: Option<&[u8]>) -> Result<(), git2::Error> {
+    let Some(bytes) = saved else {
+        return repo.index()?.read(true);
+    };
+    let scratch = repo.path().join("index.signex-saved");
+    signex_types::atomic_io::atomic_write(&scratch, bytes)
+        .map_err(|e| git2::Error::from_str(&format!("restore index: {e}")))?;
+    let restored = git2::Index::open(&scratch).and_then(|saved_index| {
+        update_index_locked(repo, |index| {
+            index.clear()?;
+            for entry in saved_index.iter() {
+                index.add(&entry)?;
+            }
+            Ok::<(), git2::Error>(())
+        })
+    });
+    if let Err(e) = fs::remove_file(&scratch) {
+        tracing::warn!(target: "signex::library", error = %e,
+            "branch switch: the saved index copy was left behind");
+    }
+    restored??;
     repo.index()?.read(true)
 }
 
@@ -564,6 +616,41 @@ fn roll_back(
     lost
 }
 
+/// The write lock of every library whose files the switch changes, taken in
+/// path order. A save in another process cannot then commit old-branch rows
+/// onto the new branch; a lock still held after the wait refuses the switch.
+/// What cannot be resolved here is left to the switch itself to report.
+fn lock_touched_libraries(
+    repo: &git2::Repository,
+    target: &BranchTarget,
+) -> Result<Vec<Option<WriteLock>>, SwitchRefusal> {
+    let Some(workdir) = repo.workdir() else {
+        return Ok(Vec::new());
+    };
+    let Ok(commit) = target_commit(repo, target) else {
+        return Ok(Vec::new());
+    };
+    let (Ok(to), Ok(from)) = (commit.tree(), repo.head().and_then(|h| h.peel_to_tree())) else {
+        return Ok(Vec::new());
+    };
+    let Ok(diff) = repo.diff_tree_to_tree(Some(&from), Some(&to), None) else {
+        return Ok(Vec::new());
+    };
+    let mut libraries: Vec<PathBuf> = diff
+        .deltas()
+        .filter_map(|delta| {
+            let rel = delta.new_file().path().or(delta.old_file().path())?;
+            enclosing_library_file(&workdir.join(rel))
+        })
+        .collect();
+    libraries.sort();
+    libraries.dedup();
+    libraries
+        .iter()
+        .map(|library| lock_library_file(library).map_err(|e| SwitchRefusal::Failed(e.to_string())))
+        .collect()
+}
+
 /// Switch the working tree and HEAD at `root` to `target`. `held` lists the
 /// paths, relative to the root, the app holds in memory without watching the
 /// disk: a switch that would change one is refused. Returns the local branch
@@ -574,6 +661,8 @@ pub(crate) fn switch(
     held: &[PathBuf],
 ) -> Result<String, SwitchRefusal> {
     let repo = git2::Repository::open(root).map_err(|e| failed("git open", e))?;
+    // Lock order: library write locks, then the commit lock (see `write_lock`).
+    let _library_locks = lock_touched_libraries(&repo, target)?;
     let _lock = lock_repo_for_commit(repo.path()).map_err(SwitchRefusal::Failed)?;
     let commit = target_commit(&repo, target)?;
     let to = commit.tree().map_err(|e| failed("git tree", e))?;
@@ -586,7 +675,7 @@ pub(crate) fn switch(
         .ok_or_else(|| SwitchRefusal::Failed("the repository has no working tree".into()))?
         .to_path_buf();
     let plan = plan_switch(&repo, &workdir, &from, &to, held)?;
-    let saved_index = fs::read(repo.path().join("index")).ok();
+    let saved_index = read_saved_index(&repo)?;
     let mut stash = Stash::begin(&repo, &workdir, &plan.lfs)?;
     match apply_switch(&repo, &workdir, target, &commit, &to, &plan) {
         Ok(name) => {
