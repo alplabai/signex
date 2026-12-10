@@ -53,27 +53,56 @@ pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<Document
     ))
 }
 
-/// Read the heads of `paths` on a blocking worker.
-fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
-    if paths.is_empty() {
+/// One file whose head a worker may read. The stats (the modification-time
+/// comparison and the confinement check) run in the worker, not in `update`.
+#[derive(Debug, Clone)]
+pub(crate) struct HeadProbe {
+    pub path: PathBuf,
+    /// A held head's read time: the head is read again only when the file's
+    /// time now differs. `None`: read without asking.
+    pub recheck: Option<Option<std::time::SystemTime>>,
+    /// The project folder the file must stay inside, when reads are confined.
+    pub confine: Option<PathBuf>,
+}
+
+/// Blocking: read the heads of the probes whose file changed and may be read.
+pub(crate) fn read_probed_heads(probes: Vec<HeadProbe>) -> Vec<HeaderRead> {
+    let mut reads = Vec::new();
+    for probe in probes {
+        let modified = std::fs::metadata(&probe.path)
+            .and_then(|meta| meta.modified())
+            .ok();
+        if let Some(read_at) = probe.recheck {
+            // A file whose time cannot be read keeps its head.
+            if modified.is_none_or(|now| read_at == Some(now)) {
+                continue;
+            }
+        }
+        if let Some(dir) = &probe.confine
+            && let Err(reason) = super::confined_read(dir, &probe.path)
+        {
+            crate::diagnostics::log_warning(reason);
+            continue;
+        }
+        reads.push(HeaderRead {
+            id: read_header_id(&probe.path),
+            modified,
+            path: probe.path,
+        });
+    }
+    reads
+}
+
+/// Read the heads of `probes` on a blocking worker.
+fn spawn_reads(project_id: ProjectId, probes: Vec<HeadProbe>) -> Task<Message> {
+    if probes.is_empty() {
         return Task::none();
     }
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
-                paths
-                    .into_iter()
-                    .map(|path| HeaderRead {
-                        id: read_header_id(&path),
-                        modified: std::fs::metadata(&path)
-                            .and_then(|meta| meta.modified())
-                            .ok(),
-                        path,
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .await
-            .unwrap_or_default()
+            tokio::task::spawn_blocking(move || read_probed_heads(probes))
+                .await
+                .unwrap_or_default()
         },
         move |reads| Message::Project(ProjectMsg::DocumentHeadersRead { project_id, reads }),
     )
@@ -88,14 +117,18 @@ impl Signex {
         let Some(project) = docs.project_by_id(id) else {
             return Task::none();
         };
-        let paths = referenced_files(project)
+        let confine = self.read_confinement(project.dir());
+        let probes = referenced_files(project)
             .into_iter()
             .map(|(path, _)| path)
             .filter(|path| !docs.engines.contains_key(path))
-            .filter(|path| docs.document_ids.header_wanted(path))
-            .filter(|path| self.may_read_referenced(project, path))
+            .map(|path| HeadProbe {
+                recheck: docs.document_ids.header_recheck(&path),
+                confine: confine.clone(),
+                path,
+            })
             .collect();
-        spawn_reads(id, paths)
+        spawn_reads(id, probes)
     }
 
     /// The same for every open project.
