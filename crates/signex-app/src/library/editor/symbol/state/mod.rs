@@ -409,16 +409,9 @@ pub fn join_source_indices(
     view: PartView,
     selected: &Option<SymbolSelection>,
 ) -> Vec<usize> {
-    match selected {
-        Some(SymbolSelection::Graphic(idx)) => vec![*idx],
-        Some(SymbolSelection::Multiple {
-            graphic_indices, ..
-        }) => graphic_indices.clone(),
-        Some(SymbolSelection::All) => (0..sym.graphics.len())
-            .filter(|&idx| graphic_on_part(&sym.graphics[idx], view))
-            .collect(),
-        _ => Vec::new(),
-    }
+    selected_items(sym, selected, view)
+        .map(|(_, graphics)| graphics)
+        .unwrap_or_default()
 }
 
 /// Whether every graphic `indices` names is a `Line` or an `Arc` — the
@@ -564,6 +557,7 @@ fn next_pin_number(sym: &Symbol) -> String {
 
 mod align;
 mod body;
+mod bounds;
 mod context_menu;
 mod curve_grips;
 mod fields;
@@ -584,6 +578,7 @@ mod tests;
 
 pub use align::{SymbolAlign, align_selected, selected_len};
 pub use body::{BodyScope, BodyScopeRow, assign_body, body_assign_targets, body_scope_row};
+pub use bounds::symbol_bbox;
 pub use context_menu::*;
 pub use fields::*;
 pub use flip::{flip_selected_horizontal, move_selected_by, selected_items};

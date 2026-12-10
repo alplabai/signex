@@ -51,6 +51,9 @@ define_ids! {
     EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
     EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";
     EDITORS_COMPONENT_NO_MATCH = "editors-component-no-match";
+    EDITORS_COMPONENT_PIN_MAP_PILL_BY_NUMBER = "editors-component-pin-map-pill-by-number";
+    EDITORS_COMPONENT_PIN_MAP_PILL_OVERRIDE = "editors-component-pin-map-pill-override";
+    EDITORS_COMPONENT_PIN_MAP_PILL_NO_PAD = "editors-component-pin-map-pill-no-pad";
     EDITORS_COMPONENT_COLUMN_WHY = "editors-component-column-why";
     EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER = "editors-component-pin-map-match-by-number";
     EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER_TIP = "editors-component-pin-map-match-by-number-tip";
