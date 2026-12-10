@@ -132,8 +132,14 @@ fn a_drag_that_ends_without_a_commit_leaves_the_next_drag_in_the_same_step() {
 
 #[test]
 fn a_rotate_during_a_drag_records_its_step_but_leaves_the_run_open() {
+    // Rotate turns only a pin or a graphic, so this test selects the pin
+    // and drags it with MoveSelected rather than the whole-unit MoveAll.
     let mut editor = editor_with_selected_pin();
-    tick(&mut editor);
+    editor.gui.selected = Some(SymbolSelection::Pin(0));
+    let pin_tick = |editor: &mut SymbolDocument, x: f64| {
+        apply_symbol_primitive_edit(editor, SymbolEditorMsg::MoveSelected { x, y: 0.0 });
+    };
+    pin_tick(&mut editor, 5.08);
 
     apply_symbol_primitive_edit(
         &mut editor,
@@ -143,7 +149,7 @@ fn a_rotate_during_a_drag_records_its_step_but_leaves_the_run_open() {
         },
     );
     assert_eq!(undo_depth(&editor), 2, "the rotate is its own step");
-    tick(&mut editor);
+    pin_tick(&mut editor, 7.62);
 
     assert_eq!(undo_depth(&editor), 2, "the run stayed open");
 }
