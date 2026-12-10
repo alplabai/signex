@@ -57,6 +57,13 @@ struct CacheFile {
     cells: BTreeMap<String, CachedCell>,
 }
 
+/// [`CacheFile`] as written: borrowing the results, so none is copied.
+#[derive(Serialize)]
+struct CacheFileRef<'a> {
+    format: &'a str,
+    cells: &'a BTreeMap<String, CachedCell>,
+}
+
 /// The hash a cached result keeps of the source it ran: SHA-256, in hex.
 pub fn source_hash(source: &str) -> String {
     sha256_hex(source.as_bytes())
@@ -98,14 +105,14 @@ impl CellCache {
 
     /// The cache as the bytes of its file: keys sorted, so the same results
     /// write the same file.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let file = CacheFile {
-            format: CELL_CACHE_FORMAT.to_string(),
-            cells: self.cells.clone(),
+    pub fn to_bytes(&self) -> Result<Vec<u8>, serde_json::Error> {
+        let file = CacheFileRef {
+            format: CELL_CACHE_FORMAT,
+            cells: &self.cells,
         };
-        let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
+        let mut bytes = serde_json::to_vec_pretty(&file)?;
         bytes.push(b'\n');
-        bytes
+        Ok(bytes)
     }
 
     /// The last result of the cell labelled `label`.

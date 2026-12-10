@@ -319,14 +319,18 @@ fn cached(source: &str) -> CachedCell {
 fn the_cache_file_round_trips_with_its_token() {
     let mut cache = CellCache::default();
     cache.insert("ripple-vs-vin", cached("x = 1"));
-    let bytes = cache.to_bytes();
+    let bytes = cache.to_bytes().unwrap();
     let text = String::from_utf8(bytes.clone()).unwrap();
     let token = format!("\"format\": \"{CELL_CACHE_FORMAT}\"");
     assert!(text.contains(&token), "{text}");
     let (read, note) = CellCache::read(&bytes);
     assert_eq!(note, None);
     assert_eq!(read, cache);
-    assert_eq!(read.to_bytes(), bytes, "the same results, the same file");
+    assert_eq!(
+        read.to_bytes().unwrap(),
+        bytes,
+        "the same results, the same file"
+    );
 }
 
 #[test]
