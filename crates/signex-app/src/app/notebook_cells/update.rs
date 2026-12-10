@@ -27,6 +27,11 @@ impl Signex {
                 generation,
                 ran,
             } => self.notebook_cells_ran(project_id, generation, &ran),
+            M::RunFailed {
+                project_id,
+                generation,
+                why,
+            } => self.notebook_cells_run_failed(project_id, generation, why),
             M::TrustAnswered { project_id, answer } => {
                 self.notebook_cells_trust_answered(project_id, answer)
             }

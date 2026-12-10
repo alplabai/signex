@@ -6,6 +6,10 @@
 output-job-tab-title = { $file } — Export Job
 output-job-reading = Reading the Export Job…
 output-job-read-failed = The Export Job could not be read: { $why }
+# Why a save of the job's draft wrote nothing: the file changed outside the
+# app since it was read or saved, or a newer save of it was written first.
+output-job-save-changed = the file changed on disk since it was opened or saved; close the tab without saving to read it again
+output-job-save-superseded = a newer save of the file was written
 
 # Toolbar.
 # The Profile field: its caption, and its value when the job has no profile.

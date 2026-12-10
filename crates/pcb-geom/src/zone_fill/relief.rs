@@ -40,7 +40,7 @@ pub(super) fn reliefs(board: &PcbBoard, zone: &Zone, layers: u32, reach: RectNm)
         .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
         .chain(board.free.pads.iter().map(|pad| (&frame, pad)));
     for (footprint, pad) in pads {
-        let net = pad.net.as_ref().map_or(0, |n| n.number);
+        let net = pad.net_number();
         if net != zone.net || pad.pad_type == PadType::NpThru {
             continue;
         }

@@ -205,6 +205,16 @@ fn bake_samples() -> Vec<BakeWarning> {
         W::BodyTraceFailed {
             error: TraceError::CircleInProfile,
         },
+        W::BodyProfileExtra { count: 2 },
+        W::BodyChainIgnored {
+            error: TraceError::OpenChain,
+        },
+        W::BodyChainIgnored {
+            error: TraceError::Branching,
+        },
+        W::BodyChainIgnored {
+            error: TraceError::Runaway,
+        },
         W::FiducialPasteIgnored { pad: pad() },
         W::FiducialDrillIgnored { pad: pad() },
         W::FiducialShapeForced { pad: pad() },
@@ -273,7 +283,7 @@ fn bake_samples() -> Vec<BakeWarning> {
 }
 
 /// Every baked kind, for the "cleared" warning.
-const KINDS: [BakedKind; 16] = [
+const KINDS: [BakedKind; 17] = [
     BakedKind::Pads,
     BakedKind::SilkF,
     BakedKind::SilkB,
@@ -290,6 +300,7 @@ const KINDS: [BakedKind; 16] = [
     BakedKind::BoardPours,
     BakedKind::Mechanical,
     BakedKind::ComponentAnchors,
+    BakedKind::BodyOutline,
 ];
 
 /// One of every tool refusal.
@@ -438,9 +449,11 @@ fn bake_variant(w: &BakeWarning) -> usize {
         W::LinearNamesRanOut { .. } => 54,
         W::GridNamesRanOut { .. } => 55,
         W::CutoutDepthFailed { .. } => 58,
+        W::BodyProfileExtra { .. } => 59,
+        W::BodyChainIgnored { .. } => 60,
     }
 }
-const BAKE_VARIANTS: usize = 59;
+const BAKE_VARIANTS: usize = 61;
 
 /// [`bake_variant`] for the tool refusals.
 fn tool_variant(r: &ToolRefusal) -> usize {
@@ -760,5 +773,20 @@ fn the_messages_line_names_the_bake() {
     assert_eq!(
         warning.log_line(),
         "Sketch bake: Body3D extrude: profile on BodyTop plane is not closed (open chain); keeping prior outline"
+    );
+}
+
+/// "N more closed profiles" agrees with N.
+#[test]
+fn the_extra_body_profile_count_takes_its_plural() {
+    let render =
+        |count| SketchWarning::from(BakeWarning::BodyProfileExtra { count }).render_en_us();
+    assert_eq!(
+        render(1),
+        "Body3D extrude: 1 more closed profile on the BodyTop plane is ignored; only the first sets the outline"
+    );
+    assert_eq!(
+        render(2),
+        "Body3D extrude: 2 more closed profiles on the BodyTop plane are ignored; only the first sets the outline"
     );
 }

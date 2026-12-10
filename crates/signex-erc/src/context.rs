@@ -140,6 +140,14 @@ impl ErcSymbol {
         self.unit_count > 0
     }
 
+    /// Whether this is a power port that names its net: a non-blank value
+    /// and not a power flag, which marks a rail without naming it.
+    pub fn names_net(&self) -> bool {
+        self.is_power
+            && net_label_name(&self.value).is_some()
+            && !signex_net::is_power_flag(&self.lib_id)
+    }
+
     /// The designator of each placement of this symbol, see
     /// [`placement_designators`].
     pub fn placement_designators(&self) -> Vec<&str> {
@@ -521,13 +529,7 @@ impl ErcContext {
             .map(|sym| project_symbol(snapshot, sym, &variables))
             .collect();
 
-        // The one shared gate (`signex_net::ConnectedPoints`) — the same
-        // definition `build_netlist` uses to decide which pins are terminals.
-        let mut gate = ConnectedPoints::new();
-        gate.add_anchors(wires.iter().flat_map(|w| [w.start, w.end]));
-        gate.add_anchors(junctions.iter().map(|j| j.position));
-        gate.add_anchors(labels.iter().map(|l| l.position));
-        gate.add_anchors(no_connects.iter().map(|nc| nc.position));
+        let gate = connection_gate(&wires, &junctions, &labels, &no_connects);
         for pin in symbols.iter_mut().flat_map(|s| s.pins.iter_mut()) {
             pin.connected = gate.contains(&pin.world_pos);
         }
@@ -588,6 +590,23 @@ fn class_conflicts(sheet: &SchematicSheet) -> Vec<signex_net::NetClassConflict> 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// The one shared gate (`signex_net::ConnectedPoints`): the anchors that
+/// connect a pin at its tip, the same definition `build_netlist` uses to
+/// decide which pins are terminals.
+pub(crate) fn connection_gate(
+    wires: &[ErcWire],
+    junctions: &[ErcJunction],
+    labels: &[ErcLabel],
+    no_connects: &[ErcNoConnect],
+) -> ConnectedPoints {
+    let mut gate = ConnectedPoints::new();
+    gate.add_anchors(wires.iter().flat_map(|w| [w.start, w.end]));
+    gate.add_anchors(junctions.iter().map(|j| j.position));
+    gate.add_anchors(labels.iter().map(|l| l.position));
+    gate.add_anchors(no_connects.iter().map(|nc| nc.position));
+    gate
+}
 
 /// One placed symbol as the rules read it. A part with no library body keeps
 /// its fields but has no pins and a `unit_count` of 0: neither is known, and
@@ -668,11 +687,7 @@ pub(crate) fn merged_connectivity<'a>(
     conn.merge_named_labels(label_iter(), &segments);
     let power_pins: Vec<(Point, &str)> = symbols
         .iter()
-        .filter(|s| {
-            s.is_power
-                && net_label_name(&s.value).is_some()
-                && !signex_net::is_power_flag(&s.lib_id)
-        })
+        .filter(|s| s.names_net())
         .flat_map(|s| s.pins.iter().map(|p| (p.world_pos, s.value.as_str())))
         .collect();
     conn.merge_power_ports(

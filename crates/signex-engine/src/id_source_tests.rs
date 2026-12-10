@@ -426,3 +426,62 @@ fn every_placing_command_refuses_an_id_in_use() {
         assert_refused(&mut engine, command, taken);
     }
 }
+
+/// A replacement that repeats a symbol or junction uuid is refused with the
+/// save's own refusal, and the sheet is left as it was (#3755).
+#[test]
+fn a_replacement_that_repeats_a_symbol_or_junction_uuid_is_refused() {
+    use signex_types::format::FormatError;
+
+    let mut start = test_sheet();
+    start.junctions.push(Junction {
+        uuid: id(800),
+        position: Point::new(0.0, 0.0),
+        ..Default::default()
+    });
+    let mut engine = Engine::new(start).unwrap();
+    let revision = engine.revision();
+    let uuids = |engine: &Engine| {
+        let doc = engine.document();
+        let symbols: Vec<Uuid> = doc.symbols.iter().map(|s| s.uuid).collect();
+        let junctions: Vec<Uuid> = doc.junctions.iter().map(|j| j.uuid).collect();
+        (symbols, junctions)
+    };
+    let before = uuids(&engine);
+
+    let mut two_symbols = engine.document().clone();
+    let symbol = Symbol {
+        uuid: id(801),
+        reference: "R1".to_owned(),
+        ..Default::default()
+    };
+    two_symbols.symbols.push(symbol.clone());
+    two_symbols.symbols.push(Symbol {
+        reference: "R2".to_owned(),
+        ..symbol
+    });
+    let mut two_junctions = engine.document().clone();
+    let held = two_junctions.junctions[0].clone();
+    two_junctions.junctions.push(Junction {
+        position: Point::new(5.0, 0.0),
+        ..held
+    });
+
+    for (document, kind) in [(two_symbols, "symbol"), (two_junctions, "junction")] {
+        let refused = engine
+            .execute(Command::ReplaceDocument {
+                document: Box::new(document),
+            })
+            .expect_err("a repeated uuid is refused");
+        let format = std::error::Error::source(&refused)
+            .and_then(|e| e.downcast_ref::<FormatError>())
+            .unwrap_or_else(|| panic!("the save's refusal, got {refused:?}"));
+        assert!(
+            matches!(format, FormatError::RepeatedObjectUuid { kind: got, .. } if *got == kind),
+            "{format:?}"
+        );
+        assert_eq!(engine.revision(), revision, "a refusal moves no revision");
+        assert!(!engine.can_undo(), "a refusal records no step");
+        assert_eq!(uuids(&engine), before, "the sheet is left as it was");
+    }
+}

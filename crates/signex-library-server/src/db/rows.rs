@@ -11,8 +11,8 @@ use super::locks::{LockKey, WriteGuard, guard_refusal, release_after_write};
 use super::pn_unique::pn_key;
 use super::tx::{Bind, Tx};
 use super::{
-    AppState, DbPool, Page, RowInsert, RowWrite, is_pn_violation, is_unique_violation,
-    read_stored_row, row_payload, stale_or_missing,
+    AppState, Page, RowInsert, RowWrite, is_pn_violation, is_unique_violation,
+    payload_and_revision, read_stored_row, row_payload, stale_or_missing,
 };
 
 /// Why a conditional write matched no row: the row is gone, or it has moved
@@ -70,44 +70,25 @@ impl AppState {
         let row_id = row.row_id.to_string();
         let internal_pn = row.internal_pn.as_str().to_string();
         let key = pn_key(&internal_pn).to_string();
-        let result = match &self.pool {
-            DbPool::Sqlite(pool) => {
-                sqlx::query(
-                    "INSERT INTO component_rows \
-                       (library_id, table_name, row_id, internal_pn, pn_key, payload, created_at, updated_at) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(&row_id)
-                .bind(&internal_pn)
-                .bind(&key)
-                .bind(&payload)
-                .bind(&now)
-                .bind(&now)
-                .execute(pool)
-                .await
-                .map(|_| ())
-            }
-            DbPool::Postgres(pool) => {
-                sqlx::query(
-                    "INSERT INTO component_rows \
-                       (library_id, table_name, row_id, internal_pn, pn_key, payload, created_at, updated_at) \
-                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(&row_id)
-                .bind(&internal_pn)
-                .bind(&key)
-                .bind(&payload)
-                .bind(&now)
-                .bind(&now)
-                .execute(pool)
-                .await
-                .map(|_| ())
-            }
-        };
+        let lib = library_id.to_string();
+        let result = self
+            .pool
+            .execute(
+                "INSERT INTO component_rows \
+                   (library_id, table_name, row_id, internal_pn, pn_key, payload, created_at, updated_at) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                &[
+                    Bind::Text(&lib),
+                    Bind::Text(table_name),
+                    Bind::Text(&row_id),
+                    Bind::Text(&internal_pn),
+                    Bind::Text(&key),
+                    Bind::Text(&payload),
+                    Bind::Text(&now),
+                    Bind::Text(&now),
+                ],
+            )
+            .await;
         match result {
             Ok(_) => Ok(RowInsert::Created),
             Err(e) if is_pn_violation(&e) => Ok(RowInsert::PnTaken),
@@ -185,32 +166,22 @@ impl AppState {
         table_name: &str,
         row_id: RowId,
     ) -> sqlx::Result<Option<ComponentRow>> {
-        let id_str = row_id.to_string();
-        let stored: Option<(String, i64)> = match &self.pool {
-            DbPool::Sqlite(pool) => {
-                sqlx::query_as(
-                    "SELECT payload, revision FROM component_rows \
+        let (lib, id_str) = (library_id.to_string(), row_id.to_string());
+        self.pool
+            .fetch_texts(
+                "SELECT payload, CAST(revision AS TEXT) FROM component_rows \
                  WHERE library_id = ? AND table_name = ? AND row_id = ?",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(&id_str)
-                .fetch_optional(pool)
-                .await?
-            }
-            DbPool::Postgres(pool) => {
-                sqlx::query_as(
-                    "SELECT payload, revision FROM component_rows \
-                 WHERE library_id = $1 AND table_name = $2 AND row_id = $3",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(&id_str)
-                .fetch_optional(pool)
-                .await?
-            }
-        };
-        stored.map(read_stored_row).transpose()
+                &[
+                    Bind::Text(&lib),
+                    Bind::Text(table_name),
+                    Bind::Text(&id_str),
+                ],
+            )
+            .await?
+            .into_iter()
+            .next()
+            .map(|row| read_stored_row(payload_and_revision(row)?))
+            .transpose()
     }
 
     /// Delete a row if it is still at `base_revision`; conditional the
@@ -258,26 +229,19 @@ impl AppState {
     /// List the names of every distinct table that has at least one row
     /// inside `library_id`.
     pub async fn list_table_names(&self, library_id: Uuid) -> sqlx::Result<Vec<String>> {
-        match &self.pool {
-            DbPool::Sqlite(pool) => {
-                sqlx::query_scalar(
-                    "SELECT DISTINCT table_name FROM component_rows \
+        let lib = library_id.to_string();
+        let rows = self
+            .pool
+            .fetch_texts(
+                "SELECT DISTINCT table_name FROM component_rows \
                  WHERE library_id = ? ORDER BY table_name",
-                )
-                .bind(library_id.to_string())
-                .fetch_all(pool)
-                .await
-            }
-            DbPool::Postgres(pool) => {
-                sqlx::query_scalar(
-                    "SELECT DISTINCT table_name FROM component_rows \
-                 WHERE library_id = $1 ORDER BY table_name",
-                )
-                .bind(library_id.to_string())
-                .fetch_all(pool)
-                .await
-            }
-        }
+                &[Bind::Text(&lib)],
+            )
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| row.into_iter().next())
+            .collect())
     }
 
     /// Read one [`Page`] of the rows in `table_name` for `library_id`,
@@ -288,34 +252,22 @@ impl AppState {
         table_name: &str,
         page: Page,
     ) -> sqlx::Result<Vec<ComponentRow>> {
-        let stored: Vec<(String, i64)> = match &self.pool {
-            DbPool::Sqlite(pool) => {
-                sqlx::query_as(
-                    "SELECT payload, revision FROM component_rows \
+        let lib = library_id.to_string();
+        self.pool
+            .fetch_texts(
+                "SELECT payload, CAST(revision AS TEXT) FROM component_rows \
                  WHERE library_id = ? AND table_name = ? \
                  ORDER BY internal_pn, row_id LIMIT ? OFFSET ?",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(page.limit)
-                .bind(page.offset)
-                .fetch_all(pool)
-                .await?
-            }
-            DbPool::Postgres(pool) => {
-                sqlx::query_as(
-                    "SELECT payload, revision FROM component_rows \
-                 WHERE library_id = $1 AND table_name = $2 \
-                 ORDER BY internal_pn, row_id LIMIT $3 OFFSET $4",
-                )
-                .bind(library_id.to_string())
-                .bind(table_name)
-                .bind(page.limit)
-                .bind(page.offset)
-                .fetch_all(pool)
-                .await?
-            }
-        };
-        stored.into_iter().map(read_stored_row).collect()
+                &[
+                    Bind::Text(&lib),
+                    Bind::Text(table_name),
+                    Bind::Int(page.limit),
+                    Bind::Int(page.offset),
+                ],
+            )
+            .await?
+            .into_iter()
+            .map(|row| read_stored_row(payload_and_revision(row)?))
+            .collect()
     }
 }

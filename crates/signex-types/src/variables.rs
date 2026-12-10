@@ -82,9 +82,35 @@ pub fn reserved_variable_names(table: &BTreeMap<String, String>) -> Vec<&str> {
 /// evaluated through `resolver`, a literal is shown as written (an escaping
 /// `==` becomes `=`).
 pub fn display_text(text: &str, resolver: &dyn Resolver) -> Result<String, ExprError> {
-    match classify(text) {
-        FieldText::Expression(body) => Ok(eval(&parse(body)?, resolver)?.to_string()),
-        FieldText::Literal(literal) => Ok(literal.to_string()),
+    CompiledText::of(text)?.display(resolver)
+}
+
+/// A stored text parsed once, to show through many resolvers (a BOM column
+/// evaluated for every part): [`display_text`] without the parse per call.
+#[derive(Debug, Clone)]
+pub struct CompiledText(Compiled);
+
+#[derive(Debug, Clone)]
+enum Compiled {
+    Expression(ExprNode),
+    Literal(String),
+}
+
+impl CompiledText {
+    /// `text` classified and, for an expression, parsed.
+    pub fn of(text: &str) -> Result<Self, ExprError> {
+        Ok(Self(match classify(text) {
+            FieldText::Expression(body) => Compiled::Expression(parse(body)?),
+            FieldText::Literal(literal) => Compiled::Literal(literal.to_string()),
+        }))
+    }
+
+    /// What the text shows through `resolver`.
+    pub fn display(&self, resolver: &dyn Resolver) -> Result<String, ExprError> {
+        match &self.0 {
+            Compiled::Expression(node) => Ok(eval(node, resolver)?.to_string()),
+            Compiled::Literal(literal) => Ok(literal.clone()),
+        }
     }
 }
 

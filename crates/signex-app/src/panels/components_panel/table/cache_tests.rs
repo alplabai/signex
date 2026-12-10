@@ -4,10 +4,38 @@
 
 use signex_library::templates::ColumnKey;
 
-use super::test_fixture::{capacitor, parts, show};
+use super::test_fixture::{capacitor, key_of, parts, show};
 use super::{TableLine, body};
 use crate::library::messages::ComponentsTableMsg as M;
 use crate::panels::components_panel::tests::library_with;
+
+/// app-panels-2-7: the Details range texts of the selected part follow a
+/// language switch; the cache is not kept from the old language.
+#[test]
+fn the_details_range_texts_follow_a_language_switch() {
+    let mut state = parts();
+    show(&mut state, "opamp");
+    state.components_panel.selected = Some(key_of(&state, "U3"));
+    state.sync_view_caches();
+    let supply = |state: &crate::library::state::LibraryState| {
+        state.components_panel.table.cache.details.half_set["supply"].clone()
+    };
+    assert_eq!(supply(&state), "≥ 2.7 V");
+    let pseudo = signex_i18n::I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".to_owned()));
+    state.sync_view_caches_in(&pseudo);
+    let switched = supply(&state);
+    assert_ne!(switched, "≥ 2.7 V", "still the en-US text");
+    assert_eq!(
+        switched,
+        super::cells::half_set(
+            &super::test_fixture::opamp("U3", Some(2.7), None),
+            state.components_panel.table.cache.template.as_ref(),
+            "supply",
+            &pseudo,
+        )
+        .expect("a half-set pair")
+    );
+}
 
 /// A sync with nothing changed (a hover, a scroll) reuses the arranged
 /// rows; a sort change, a search or new data rebuilds them once.

@@ -11,7 +11,7 @@
 
 use super::FormatError;
 use super::UnknownColumns;
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use super::units::NonFiniteField;
 use crate::pcb::PcbBoard;
 use crate::pcb_pad_rings::removed_rings_fault;

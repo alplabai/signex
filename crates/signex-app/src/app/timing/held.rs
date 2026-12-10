@@ -264,9 +264,13 @@ impl Signex {
     }
 
     /// Whether a card waiting on a choice is up: File Changed on Disk, a
-    /// trust or Save Project As card, or a held-drafts card of its own.
+    /// trust or Save Project As card, or a held-drafts card of its own. A
+    /// queued File Changed on Disk card waiting for its re-check counts as
+    /// up, so nothing resumes ahead of it (#3749).
     fn a_choice_card_waits(&self) -> bool {
-        (self.document_view.error_notice.as_ref()).is_some_and(|notice| notice.action.is_some())
+        let view = &self.document_view;
+        view.disk_card_recheck.is_some()
+            || (view.error_notice.as_ref()).is_some_and(|notice| notice.action.is_some())
     }
 
     /// `wait` waits behind the card that is up: queued once, in order, and

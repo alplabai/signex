@@ -58,6 +58,19 @@ impl Unit {
             Unit::Derived(_) => UnitFamily::Derived,
         }
     }
+
+    /// What one of this unit is in its family's base unit (mm, rad). A
+    /// plain number and a derived unit, whose value is in base units
+    /// already, are 1.
+    pub fn base_factor(self) -> f64 {
+        match self {
+            Unit::Mil => 0.0254,
+            Unit::In => 25.4,
+            Unit::Um => 0.001,
+            Unit::Deg => std::f64::consts::PI / 180.0,
+            Unit::Mm | Unit::Rad | Unit::Dimensionless | Unit::Derived(_) => 1.0,
+        }
+    }
 }
 
 /// Group of compatible units.
@@ -125,16 +138,13 @@ impl Quantity {
 
     /// The value in base units (mm, rad, s, V, A) and its dimension.
     pub fn to_base(self) -> (f64, Dimension) {
-        match self.unit {
-            Unit::Mm => (self.value, Dimension::LENGTH),
-            Unit::Mil => (self.value * 0.0254, Dimension::LENGTH),
-            Unit::In => (self.value * 25.4, Dimension::LENGTH),
-            Unit::Um => (self.value * 0.001, Dimension::LENGTH),
-            Unit::Deg => (self.value * std::f64::consts::PI / 180.0, Dimension::ANGLE),
-            Unit::Rad => (self.value, Dimension::ANGLE),
-            Unit::Dimensionless => (self.value, Dimension::NONE),
-            Unit::Derived(dim) => (self.value, dim),
-        }
+        let dim = match self.unit {
+            Unit::Mm | Unit::Mil | Unit::In | Unit::Um => Dimension::LENGTH,
+            Unit::Deg | Unit::Rad => Dimension::ANGLE,
+            Unit::Dimensionless => Dimension::NONE,
+            Unit::Derived(dim) => dim,
+        };
+        (self.value * self.unit.base_factor(), dim)
     }
 
     /// The dimension of this quantity.
@@ -145,28 +155,26 @@ impl Quantity {
     /// Convert to millimetres. Errors with [`UnitError::WrongFamily`]
     /// for non-length units.
     pub fn as_mm(self) -> Result<f64, UnitError> {
-        match self.unit {
-            Unit::Mm => Ok(self.value),
-            Unit::Mil => Ok(self.value * 0.0254),
-            Unit::In => Ok(self.value * 25.4),
-            Unit::Um => Ok(self.value * 0.001),
-            other => Err(UnitError::WrongFamily {
-                expected: UnitFamily::Length,
-                got: other.family(),
-            }),
-        }
+        self.in_base_of(UnitFamily::Length)
     }
 
     /// Convert to radians. Errors with [`UnitError::WrongFamily`]
     /// for non-angle units.
     pub fn as_rad(self) -> Result<f64, UnitError> {
-        match self.unit {
-            Unit::Rad => Ok(self.value),
-            Unit::Deg => Ok(self.value * std::f64::consts::PI / 180.0),
-            other => Err(UnitError::WrongFamily {
-                expected: UnitFamily::Angle,
-                got: other.family(),
-            }),
+        self.in_base_of(UnitFamily::Angle)
+    }
+
+    /// The value in the base unit of `family`, which must be this
+    /// quantity's.
+    fn in_base_of(self, family: UnitFamily) -> Result<f64, UnitError> {
+        let got = self.unit.family();
+        if got == family {
+            Ok(self.value * self.unit.base_factor())
+        } else {
+            Err(UnitError::WrongFamily {
+                expected: family,
+                got,
+            })
         }
     }
 

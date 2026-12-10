@@ -332,6 +332,44 @@ fn a_run_of_one_requirement_checks_it_alone_and_needs_only_what_it_needs() {
     assert!(report.passed.is_empty(), "a repeated id is never passed");
 }
 
+/// An `only` that is all blank names no requirement: the run checks the
+/// whole list, as with no `only`.
+#[test]
+fn a_blank_only_runs_every_requirement() {
+    let mut facts = facts(json!([
+        {"id": "size", "kind": "board_size", "max_width_mm": 100, "max_height_mm": 80},
+    ]));
+    assert_eq!(
+        Needs::of_run(&facts.requirements, Some("   ")),
+        Needs::of(&facts.requirements)
+    );
+    facts.board = read_board(board(100.0, 80.0, &[]));
+    facts.only = Some("   ".into());
+    let report = check_report(&facts);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+    assert_eq!(report.passed, ["req::size"]);
+    assert!(report.rule_set.as_ref().unwrap().get("only").is_none());
+}
+
+/// A run of one requirement whose id no entry has checked nothing, so it
+/// does not pass.
+#[test]
+fn a_run_of_an_id_no_entry_has_is_a_finding() {
+    let mut facts = facts(json!([
+        {"id": "size", "kind": "board_size", "max_width_mm": 100, "max_height_mm": 80},
+    ]));
+    facts.board = read_board(board(100.0, 80.0, &[]));
+    facts.only = Some("sise".into());
+    let report = check_report(&facts);
+    assert!(report.verdicts.is_empty());
+    let messages: Vec<&str> = report.findings.iter().map(|f| f.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        ["No requirement has the id sise, so none was checked"]
+    );
+    assert_eq!(report.findings[0].severity, Severity::Error);
+}
+
 #[test]
 fn verdicts_serialise_as_pass_fail_and_not_checked() {
     let mut facts = facts(json!([

@@ -146,9 +146,12 @@ pub fn seed_counted_prefixes<'a>(
     references: impl IntoIterator<Item = &'a str>,
     prefixes: Option<&SheetPrefixes>,
 ) -> HashMap<String, u32> {
+    let Some(prefixes) = prefixes else {
+        return super::seed_counters(references);
+    };
     let mut counters: HashMap<String, u32> = HashMap::new();
     for reference in references {
-        let (prefix, number) = split_counted_reference(reference, prefixes);
+        let (prefix, number) = split_counted_reference(reference, Some(prefixes));
         if prefix.is_empty() {
             continue;
         }

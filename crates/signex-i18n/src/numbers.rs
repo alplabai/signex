@@ -10,6 +10,7 @@ use fluent_bundle::FluentValue;
 use fluent_bundle::memoizer::MemoizerKind;
 use icu_decimal::DecimalFormatter;
 use icu_decimal::input::{Decimal, FloatPrecision};
+use icu_decimal::options::GroupingStrategy;
 use icu_locale_core::Locale;
 use intl_memoizer::Memoizable;
 use unic_langid::LanguageIdentifier;
@@ -48,6 +49,20 @@ pub(crate) fn format_value<M: MemoizerKind>(value: &FluentValue, memoizer: &M) -
 pub(crate) fn format_decimal(locale: &Locale, value: f64) -> Option<String> {
     let decimal = Decimal::try_from_f64(value, FloatPrecision::RoundTrip).ok()?;
     format_exact(locale, &decimal)
+}
+
+/// `value` in `locale`'s digits and decimal separator, with no grouping and
+/// at least `min_fraction_digits` decimals; `None` for NaN and infinities.
+pub(crate) fn format_ungrouped(
+    locale: &Locale,
+    value: f64,
+    min_fraction_digits: u8,
+) -> Option<String> {
+    let mut decimal = Decimal::try_from_f64(value, FloatPrecision::RoundTrip).ok()?;
+    decimal.pad_end(-i16::from(min_fraction_digits));
+    let formatter =
+        DecimalFormatter::try_new(locale.into(), GroupingStrategy::Never.into()).ok()?;
+    Some(formatter.format(&decimal).to_string())
 }
 
 /// An exact decimal (an `i64` count keeps every digit) in `locale`.

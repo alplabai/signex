@@ -447,6 +447,70 @@ fn viewport_culling_filters_core_primitive_batches() {
     assert_eq!(target.uploaded_texts, 1);
 }
 
+/// Texts whose anchor is outside the viewport but whose aligned box reaches
+/// into it survive culling; one that only a centred box would reach does not.
+#[test]
+fn viewport_culling_keeps_text_by_its_aligned_box() {
+    let text = |content: &str, position, h_align, v_align, rotation| TextItem {
+        content: content.to_string(),
+        position,
+        size_mm: 1.0,
+        color: [1.0; 4],
+        rotation,
+        h_align,
+        v_align,
+        ..Default::default()
+    };
+    let mut scene = Scene::default();
+    let long = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    // Right-aligned, ending far right of the viewport.
+    scene.texts.push(text(
+        long,
+        [30.0, 2.0],
+        TextHAlign::Right,
+        TextVAlign::Top,
+        0.0,
+    ));
+    // Ten lines hanging down from far above the viewport.
+    let block = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj";
+    scene.texts.push(text(
+        block,
+        [2.0, -15.0],
+        TextHAlign::Left,
+        TextVAlign::Top,
+        0.0,
+    ));
+    // Turned a quarter: a left-aligned label runs down from above.
+    let quarter = std::f32::consts::FRAC_PI_2;
+    scene.texts.push(text(
+        long,
+        [2.0, -20.0],
+        TextHAlign::Left,
+        TextVAlign::Top,
+        quarter,
+    ));
+    // Left-aligned, running away from the viewport: culled.
+    scene.texts.push(text(
+        long,
+        [12.0, 2.0],
+        TextHAlign::Left,
+        TextVAlign::Top,
+        0.0,
+    ));
+    let mut target = MockUploadTarget::default();
+
+    apply_dirty_uploads_with_culling(
+        &scene,
+        DirtyFlags::TEXT,
+        &mut target,
+        TextUploadParams::new(32.0, [800, 600]),
+        UploadCulling::viewport(ViewportAabbMm::new([-1.0, -1.0], [8.0, 8.0])),
+    )
+    .expect("culling gate");
+
+    assert_eq!(target.uploaded_texts, 3);
+}
+
 #[test]
 fn viewport_culling_filters_overlay_and_erc_batches() {
     let scene = fixture_scene_with_far_geometry();

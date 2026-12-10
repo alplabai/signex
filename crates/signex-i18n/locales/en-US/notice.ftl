@@ -77,6 +77,9 @@ notice-project-add-library-unavailable = Adding a library to the project from th
 # $action is an internal tag of the change (such as "add" or "remove"), in
 # English; $error is the system's reason, in English.
 notice-global-libraries-not-saved = Could not save the global library list ({ $action }): { $error }
+# At startup the global library list could not be read or parsed. $path is
+# the list's file; $error is the system's reason, in English.
+notice-global-libraries-not-read = The global library list { $path } could not be read, so no global library is loaded: { $error }. Fix or remove the file, then restart { -brand-name }.
 # Remove from Signex could not take a removed library out of the global
 # library list; each such library's path and the system's reason are shown
 # under it. $count is how many.

@@ -31,15 +31,10 @@ pub(crate) fn browser_status(
 ) -> BrowserStatus {
     let table = active_table(lib, browser);
     let total = lib.tables.get(table).map_or(0, Vec::len);
-    let fresh = browser.view_cache.as_ref().filter(|cache| {
-        cache.matches_in(
-            i18n,
-            library_state.data_version,
-            library_state.clock,
-            table,
-            browser,
-        )
-    });
+    let fresh = browser
+        .view_cache
+        .as_ref()
+        .filter(|cache| cache.matches_in(i18n, library_state.data_version, table, browser));
     let shown = match fresh {
         Some(cache) => cache.visible.len(),
         None => BrowserViewCache::build_in(

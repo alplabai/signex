@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use signex_library::primitive::footprint::PadShape as LibPadShape;
 use signex_sketch::Solver;
 use signex_sketch::array::{Array, ArrayId, ArrayKind, NumberingScheme};
+use signex_sketch::entity::Entity;
 use signex_sketch::parameter::resolve;
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 use signex_types::pcb_pad_shape::PadShapeFault;

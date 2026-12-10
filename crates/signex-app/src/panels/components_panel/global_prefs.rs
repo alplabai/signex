@@ -15,17 +15,23 @@
 //! auto_pull = true                                  # optional
 //! ```
 //!
-//! All fields except `path` are optional. The whole file is optional —
-//! a missing or unparseable file warns through `tracing` and the
-//! Components Panel renders the Global section empty (no panic).
-//! Updates are stricter: adding or removing a library starts from an
-//! empty list only when the file is missing, and refuses to write over a
-//! file that cannot be read or parsed, so its other entries are not lost
-//! (#1352).
+//! All fields except `path` are optional. The whole file is optional: a
+//! missing file is an empty list. A file that cannot be read or parsed at
+//! startup is said in Messages ([`load_reported`]) and the Components Panel
+//! renders the Global section empty (no panic). Updates are stricter:
+//! adding or removing a library starts from an empty list only when the
+//! file is missing, and refuses to write over a file that cannot be read or
+//! parsed, so its other entries are not lost (#1352).
+//!
+//! An entry is one library by its path key ([`fold_key`] under the case
+//! rule the caller probed), so two spellings of one path are one entry.
+//! Every function that writes takes the prefs file the caller resolved with
+//! [`prefs_path`] on the update thread, never on a worker.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use signex_types::path_key::{CaseFold, fold_key};
 
 /// One row in `global_libraries.toml`. Mirrors the plan §3 schema —
 /// `remote` and `auto_pull` are forward-compat hooks for the
@@ -59,45 +65,46 @@ pub fn prefs_path() -> Option<PathBuf> {
     Some(root.join("global_libraries.toml"))
 }
 
-/// Load the global library list from disk. Returns an empty Vec when
-/// the file is missing or unparseable — both non-fatal cases. Parse
-/// errors warn through `tracing` so they're visible without taking the
-/// whole panel down.
-pub fn load() -> Vec<GlobalLibraryEntry> {
+/// Load the global library list from disk: empty when the file is missing
+/// (or no config dir resolves), the system's reason when it cannot be read
+/// or parsed.
+pub fn load() -> Result<Vec<GlobalLibraryEntry>, String> {
     let Some(path) = prefs_path() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     load_at(&path)
 }
 
-/// Load from a specific path — extracted so tests can hit the actual
-/// parse path without going through `prefs_path()`/`config_root()`.
-pub fn load_at(path: &Path) -> Vec<GlobalLibraryEntry> {
-    if !path.exists() {
+/// [`load`] at startup: a list that cannot be read or parsed is said in
+/// Messages, naming the file, and no global library is loaded. The file is
+/// left as it is.
+pub fn load_reported(i18n: &signex_i18n::I18n) -> Vec<GlobalLibraryEntry> {
+    let Some(path) = prefs_path() else {
         return Vec::new();
+    };
+    load().unwrap_or_else(|error| {
+        let shown = path.display().to_string();
+        crate::diagnostics::log_worded_warning(i18n.message_plain(
+            signex_i18n::ids::NOTICE_GLOBAL_LIBRARIES_NOT_READ,
+            &[
+                ("path", shown.as_str().into()),
+                ("error", error.as_str().into()),
+            ],
+        ));
+        Vec::new()
+    })
+}
+
+/// Load from a specific path, as [`load`] does.
+pub fn load_at(path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
     }
     match std::fs::read_to_string(path) {
-        Ok(text) => match toml::from_str::<GlobalPrefsFile>(&text) {
-            Ok(file) => file.libraries,
-            Err(e) => {
-                tracing::warn!(
-                    target: "signex::library",
-                    path = %path.display(),
-                    error = %e,
-                    "global_libraries.toml parse failed; treating as empty"
-                );
-                Vec::new()
-            }
-        },
-        Err(e) => {
-            tracing::warn!(
-                target: "signex::library",
-                path = %path.display(),
-                error = %e,
-                "global_libraries.toml read failed; treating as empty"
-            );
-            Vec::new()
-        }
+        Ok(text) => toml::from_str::<GlobalPrefsFile>(&text)
+            .map(|f| f.libraries)
+            .map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -181,18 +188,31 @@ fn with_list_lock<T>(
     update()
 }
 
-/// Append a path to the global list and persist. Idempotent — already-
-/// present paths are skipped. Returns the resulting full list.
-pub fn add_path(path: PathBuf) -> Result<Vec<GlobalLibraryEntry>, String> {
+/// Whether `entry` is the library at `path`: one path key under `fold`, the
+/// case rule the caller probed for `path`.
+fn is_entry_for(entry: &GlobalLibraryEntry, path: &Path, fold: CaseFold) -> bool {
+    entry.path == path || fold_key(&entry.path, fold) == fold_key(path, fold)
+}
+
+/// Append a path to the global list and persist. Idempotent — a path
+/// already listed (by its path key under `fold`) is skipped. Returns the
+/// resulting full list. Resolves the prefs file itself, so it runs on the
+/// update thread only; a worker takes [`add_path_at`] with the file the
+/// update resolved.
+pub fn add_path(path: PathBuf, fold: CaseFold) -> Result<Vec<GlobalLibraryEntry>, String> {
     let prefs = prefs_path().ok_or_else(|| "no user config dir available".to_string())?;
-    add_path_at(&prefs, path)
+    add_path_at(&prefs, path, fold)
 }
 
 /// [`add_path`] against an explicit prefs file.
-pub fn add_path_at(prefs: &Path, path: PathBuf) -> Result<Vec<GlobalLibraryEntry>, String> {
+pub fn add_path_at(
+    prefs: &Path,
+    path: PathBuf,
+    fold: CaseFold,
+) -> Result<Vec<GlobalLibraryEntry>, String> {
     with_list_lock(prefs, || {
         let mut current = load_for_update_at(prefs)?;
-        if !current.iter().any(|e| e.path == path) {
+        if !current.iter().any(|e| is_entry_for(e, &path, fold)) {
             current.push(GlobalLibraryEntry {
                 path,
                 remote: None,
@@ -205,10 +225,10 @@ pub fn add_path_at(prefs: &Path, path: PathBuf) -> Result<Vec<GlobalLibraryEntry
 }
 
 /// Add `path` to an in-memory list unless it is already there (same
-/// exact-path identity as [`add_path_at`]). For a handler whose list may
+/// path-key identity as [`add_path_at`]). For a handler whose list may
 /// have changed since a worker persisted the entry.
-pub fn merge_path(list: &mut Vec<GlobalLibraryEntry>, path: PathBuf) {
-    if !list.iter().any(|e| e.path == path) {
+pub fn merge_path(list: &mut Vec<GlobalLibraryEntry>, path: PathBuf, fold: CaseFold) {
+    if !list.iter().any(|e| is_entry_for(e, &path, fold)) {
         list.push(GlobalLibraryEntry {
             path,
             remote: None,
@@ -217,15 +237,20 @@ pub fn merge_path(list: &mut Vec<GlobalLibraryEntry>, path: PathBuf) {
     }
 }
 
-/// Remove a path from the global list in the prefs file `prefs` and persist;
-/// the resulting full list. The caller resolves `prefs` (with
-/// [`prefs_path`]) where it reads the list, never on the worker, so the
-/// write lands in the file it read (a test's isolated config root included).
-pub fn remove_path_at(prefs: &Path, path: &Path) -> Result<Vec<GlobalLibraryEntry>, String> {
+/// Remove a path (every entry with its path key under `fold`) from the
+/// global list in the prefs file `prefs` and persist; the resulting full
+/// list. The caller resolves `prefs` (with [`prefs_path`]) where it reads
+/// the list, never on the worker, so the write lands in the file it read (a
+/// test's isolated config root included).
+pub fn remove_path_at(
+    prefs: &Path,
+    path: &Path,
+    fold: CaseFold,
+) -> Result<Vec<GlobalLibraryEntry>, String> {
     with_list_lock(prefs, || {
         let mut current = load_for_update_at(prefs)?;
         let before = current.len();
-        current.retain(|e| e.path != path);
+        current.retain(|e| !is_entry_for(e, path, fold));
         if current.len() != before {
             save_at(prefs, &current)?;
         }
@@ -258,11 +283,11 @@ mod tests {
         let corrupt = "libraries = [ { path = \"/a.snxlib\" }, oops";
         std::fs::write(&prefs, corrupt).unwrap();
 
-        let err = add_path_at(&prefs, PathBuf::from("/b.snxlib")).unwrap_err();
+        let err = add_path_at(&prefs, PathBuf::from("/b.snxlib"), CaseFold::PRESERVE).unwrap_err();
         assert!(err.contains("left unchanged"), "{err}");
         assert_eq!(std::fs::read_to_string(&prefs).unwrap(), corrupt);
 
-        let err = remove_path_at(&prefs, Path::new("/a.snxlib")).unwrap_err();
+        let err = remove_path_at(&prefs, Path::new("/a.snxlib"), CaseFold::PRESERVE).unwrap_err();
         assert!(err.contains("left unchanged"), "{err}");
         assert_eq!(std::fs::read_to_string(&prefs).unwrap(), corrupt);
     }
@@ -277,11 +302,16 @@ mod tests {
             for n in 0..16 {
                 let prefs = &prefs;
                 scope.spawn(move || {
-                    add_path_at(prefs, PathBuf::from(format!("/lib{n}.snxlib"))).unwrap();
+                    add_path_at(
+                        prefs,
+                        PathBuf::from(format!("/lib{n}.snxlib")),
+                        CaseFold::PRESERVE,
+                    )
+                    .unwrap();
                 });
             }
         });
-        assert_eq!(load_at(&prefs).len(), 16);
+        assert_eq!(load_at(&prefs).unwrap().len(), 16);
     }
 
     #[test]
@@ -291,8 +321,8 @@ mod tests {
             remote: Some("r".into()),
             auto_pull: None,
         }];
-        merge_path(&mut list, PathBuf::from("/a.snxlib"));
-        merge_path(&mut list, PathBuf::from("/b.snxlib"));
+        merge_path(&mut list, PathBuf::from("/a.snxlib"), CaseFold::PRESERVE);
+        merge_path(&mut list, PathBuf::from("/b.snxlib"), CaseFold::PRESERVE);
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].remote.as_deref(), Some("r"));
         assert_eq!(list[1].path, PathBuf::from("/b.snxlib"));
@@ -311,9 +341,9 @@ mod tests {
                     for i in 0..25 {
                         let keep = PathBuf::from(format!("/w{w}/keep{i}.snxlib"));
                         let temp = PathBuf::from(format!("/w{w}/temp{i}.snxlib"));
-                        add_path_at(&prefs, temp.clone()).unwrap();
-                        add_path_at(&prefs, keep).unwrap();
-                        remove_path_at(&prefs, &temp).unwrap();
+                        add_path_at(&prefs, temp.clone(), CaseFold::PRESERVE).unwrap();
+                        add_path_at(&prefs, keep, CaseFold::PRESERVE).unwrap();
+                        remove_path_at(&prefs, &temp, CaseFold::PRESERVE).unwrap();
                     }
                 })
             })
@@ -321,7 +351,7 @@ mod tests {
         for w in workers {
             w.join().unwrap();
         }
-        let list = load_at(&prefs);
+        let list = load_at(&prefs).unwrap();
         assert_eq!(list.len(), 100, "entries lost: {}", 100 - list.len());
         assert!(
             list.iter()
@@ -348,7 +378,7 @@ mod tests {
         let worker = {
             let prefs = prefs.clone();
             std::thread::spawn(move || {
-                let result = add_path_at(&prefs, PathBuf::from("/b.snxlib"));
+                let result = add_path_at(&prefs, PathBuf::from("/b.snxlib"), CaseFold::PRESERVE);
                 done_tx.send(()).unwrap();
                 result
             })
@@ -365,23 +395,56 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("add_path_at did not resume after the lock was released");
         worker.join().unwrap().unwrap();
-        assert_eq!(load_at(&prefs).len(), 1);
+        assert_eq!(load_at(&prefs).unwrap().len(), 1);
     }
 
     #[test]
     fn add_to_a_missing_file_creates_it() {
         let tmp = tempfile::tempdir().unwrap();
         let prefs = tmp.path().join("global_libraries.toml");
-        let list = add_path_at(&prefs, PathBuf::from("/b.snxlib")).unwrap();
+        let list = add_path_at(&prefs, PathBuf::from("/b.snxlib"), CaseFold::PRESERVE).unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(load_at(&prefs), list);
+        assert_eq!(load_at(&prefs), Ok(list));
     }
 
     #[test]
     fn load_returns_empty_when_file_missing() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("does-not-exist.toml");
-        assert_eq!(load_at(&path), Vec::new());
+        assert_eq!(load_at(&path), Ok(Vec::new()));
+    }
+
+    /// app-panels-2-10: a file that cannot be parsed is an error, not an
+    /// empty list, so startup can say so.
+    #[test]
+    fn load_says_why_a_broken_file_gave_no_list() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("global_libraries.toml");
+        std::fs::write(&path, "libraries = [ oops").unwrap();
+        assert!(load_at(&path).is_err());
+    }
+
+    /// app-panels-2-12: two spellings of one path under a case-folding
+    /// rule are one entry when added, merged and removed; a case-keeping
+    /// rule keeps them apart.
+    #[test]
+    fn two_spellings_of_one_path_are_one_entry_under_a_folding_rule() {
+        let tmp = tempfile::tempdir().unwrap();
+        let prefs = tmp.path().join("global_libraries.toml");
+        let (one, other) = (
+            PathBuf::from("/x/Lib.snxlib"),
+            PathBuf::from("/x/LIB.snxlib"),
+        );
+        let fold = CaseFold::case_only();
+        add_path_at(&prefs, one.clone(), fold).unwrap();
+        let list = add_path_at(&prefs, other.clone(), fold).unwrap();
+        assert_eq!(list.len(), 1);
+        let mut merged = list.clone();
+        merge_path(&mut merged, other.clone(), fold);
+        assert_eq!(merged, list);
+        merge_path(&mut merged, other.clone(), CaseFold::PRESERVE);
+        assert_eq!(merged.len(), 2, "a case-keeping volume keeps both");
+        assert!(remove_path_at(&prefs, &other, fold).unwrap().is_empty());
     }
 
     #[test]

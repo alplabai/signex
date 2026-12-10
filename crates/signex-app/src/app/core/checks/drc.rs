@@ -156,6 +156,7 @@ mod tests {
             skipped: Vec::new(),
             skipped_keepouts: Vec::new(),
             skipped_drawings: Vec::new(),
+            edge_unchecked: None,
         }
     }
 

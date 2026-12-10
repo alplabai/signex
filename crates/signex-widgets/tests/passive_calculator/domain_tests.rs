@@ -36,6 +36,18 @@ fn preferred_components_keep_decimal_identity_separate_from_binary_value() {
 }
 
 #[test]
+fn the_bottom_decade_has_a_multiplier_exponent_below_i8() {
+    let component = PreferredComponent {
+        number: ESeries::E24
+            .preferred_numbers()
+            .find(|number| number.significand == 15)
+            .unwrap(),
+        decade: i8::MIN,
+    };
+    assert_eq!(i32::from(component.multiplier_exponent()), -129);
+}
+
+#[test]
 fn resistor_prefixes_are_the_color_multiplier_intersection() {
     assert_eq!(
         SiPrefix::for_kind(ComponentKind::Resistor),

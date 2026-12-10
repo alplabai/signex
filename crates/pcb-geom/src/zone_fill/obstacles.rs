@@ -82,7 +82,7 @@ impl Obstacles<'_> {
             .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
             .chain(self.board.free.pads.iter().map(|pad| (&frame, pad)));
         for (footprint, pad) in pads {
-            if self.clears(pad.net.as_ref().map_or(0, |n| n.number)) {
+            if self.clears(pad.net_number()) {
                 let pieces = pad_pieces(footprint, pad).unwrap_or_default();
                 out.extend(pieces_on(pieces, self.layers).filter_map(|s| self.grown(s)));
             }

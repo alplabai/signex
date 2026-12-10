@@ -4,7 +4,7 @@
 //! reference designator (1.0). A file in which two footprints share a uuid is
 //! refused on load, so pads are never merged onto the wrong footprint.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use uuid::Uuid;
 
@@ -63,33 +63,41 @@ pub(super) fn assemble_footprints(
 
     check_unique_footprint_uuids(&footprints)?;
 
-    for (index, prow) in pad_rows.into_iter().enumerate() {
+    // The first footprint holding each uuid and each reference, kept up to
+    // date as placeholders are added, so a pad finds its owner without a scan.
+    let mut by_uuid: HashMap<Uuid, usize> = HashMap::new();
+    let mut by_reference: HashMap<String, usize> = HashMap::new();
+    for (i, fp) in footprints.iter().enumerate() {
+        by_uuid.entry(fp.uuid).or_insert(i);
+        by_reference.entry(fp.reference.clone()).or_insert(i);
+    }
+
+    for (index, mut prow) in pad_rows.into_iter().enumerate() {
         let extra = pad_extras
             .get(&prow.uuid.to_string())
             .cloned()
             .unwrap_or_default();
-        let pad = row_to_pad(prow.clone(), extra, "pads", index)?;
-        let by_uuid = prow
-            .footprint_ref
+        let footprint_ref = std::mem::take(&mut prow.footprint_ref);
+        let pad = row_to_pad(prow, extra, "pads", index)?;
+        let orphan_key = orphan_uuid(&footprint_ref);
+        let target = footprint_ref
             .parse::<Uuid>()
             .ok()
-            .and_then(|u| footprints.iter().position(|f| f.uuid == u));
-        let orphan_key = orphan_uuid(&prow.footprint_ref);
-        let target = by_uuid
-            .or_else(|| {
-                footprints
-                    .iter()
-                    .position(|f| f.reference == prow.footprint_ref)
-            })
-            .or_else(|| footprints.iter().position(|f| f.uuid == orphan_key));
+            .and_then(|u| by_uuid.get(&u))
+            .or_else(|| by_reference.get(footprint_ref.as_str()))
+            .or_else(|| by_uuid.get(&orphan_key))
+            .copied();
         if let Some(i) = target {
             footprints[i].pads.push(pad);
         } else {
             // Orphan pad: keep it on a placeholder footprint, one per
             // distinct key, with a stable uuid so a save round-trips them.
+            let i = footprints.len();
+            by_uuid.entry(orphan_key).or_insert(i);
+            by_reference.entry(footprint_ref.clone()).or_insert(i);
             footprints.push(Footprint {
                 uuid: orphan_key,
-                reference: prow.footprint_ref.clone(),
+                reference: footprint_ref,
                 value: String::new(),
                 footprint_id: String::new(),
                 position: PcbPoint { x: 0.0, y: 0.0 },

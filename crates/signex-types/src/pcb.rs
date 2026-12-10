@@ -501,6 +501,11 @@ impl Pad {
             .and_then(|sizes| sizes.on(layer))
             .unwrap_or(self.size)
     }
+
+    /// The number of the pad's net; 0, no net, when it has none.
+    pub fn net_number(&self) -> u32 {
+        self.net.as_ref().map_or(0, |net| net.number)
+    }
 }
 
 // ---------------------------------------------------------------------------

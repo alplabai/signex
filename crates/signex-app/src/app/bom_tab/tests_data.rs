@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, TimeZone, Utc};
-use signex_output::bom::studio::{RowFactsBook, Sourcing, StudioModel, StudioSettings};
+use signex_output::bom::studio::{RowFacts, RowFactsBook, Sourcing, StudioModel, StudioSettings};
 use signex_output::bom::{BomRow, BomTable, PriceBook, PriceQuote};
 use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
@@ -151,6 +151,39 @@ pub(super) fn built() -> StudioBuilt {
         model,
         sourcing,
         places,
+        cache: price_cache_of(&book, Some(cached_at())),
+    }
+}
+
+/// One line whose own part has no price and whose alternate is offered in
+/// EUR, so only the sourcing names the currency (#3758).
+pub(super) fn built_by_alternate() -> StudioBuilt {
+    let mut line = row(&["R1"], "10k", "R_0402", Some("lib/x1"), &[("MPN", "X-1")]);
+    line.alternates = vec!["lib/alt".into()];
+    let table = BomTable {
+        rows: vec![line],
+        ..Default::default()
+    };
+    let mut book = PriceBook::default();
+    book.by_row
+        .insert("lib/alt".into(), vec![quote("LCSC", 1000, &[(1, 0.10)])]);
+    let mut facts = RowFactsBook::new();
+    let alternate = RowFacts {
+        mpn: "A-1".into(),
+        ..Default::default()
+    };
+    facts.insert("lib/alt".into(), alternate);
+    let settings = StudioSettings {
+        build_quantity: BOARDS,
+        ..Default::default()
+    };
+    let mut model = StudioModel::build(Some(&table), &book, &settings);
+    let sourcing = Sourcing::build(&table, &model, &book, &facts, &[], None);
+    model.apply_sourcing(&sourcing);
+    StudioBuilt {
+        model,
+        sourcing,
+        places: HashMap::new(),
         cache: price_cache_of(&book, Some(cached_at())),
     }
 }

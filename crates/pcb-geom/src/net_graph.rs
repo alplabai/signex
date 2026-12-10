@@ -216,7 +216,11 @@ fn net_nodes(
     let planes = plane_mask(board);
     let mut nodes = Vec::new();
     for footprint in &board.footprints {
-        for pad in footprint.pads.iter().filter(|p| nets.contains(&pad_net(p))) {
+        for pad in footprint
+            .pads
+            .iter()
+            .filter(|p| nets.contains(&p.net_number()))
+        {
             let item = ItemRef::Pad {
                 footprint: footprint.uuid,
                 pad: pad.uuid,
@@ -231,7 +235,7 @@ fn net_nodes(
         .free
         .pads
         .iter()
-        .filter(|p| nets.contains(&pad_net(p)))
+        .filter(|p| nets.contains(&p.net_number()))
     {
         let item = ItemRef::FreePad(pad.uuid);
         if wanted(NodeKind::Pad, item) {
@@ -280,10 +284,6 @@ fn net_nodes(
     Some(nodes)
 }
 
-fn pad_net(pad: &Pad) -> u32 {
-    pad.net.as_ref().map_or(0, |n| n.number)
-}
-
 /// The pad's node: `None` when its copper cannot be read, `Some(None)` when
 /// every ring it had was removed.
 fn pad_node(
@@ -300,7 +300,7 @@ fn pad_node(
     if pieces.is_empty() {
         return Some(None);
     }
-    node(item, (NodeKind::Pad, pad_net(pad), false), pieces).map(Some)
+    node(item, (NodeKind::Pad, pad.net_number(), false), pieces).map(Some)
 }
 
 fn node(

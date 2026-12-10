@@ -5,6 +5,8 @@ define_ids! {
     PANELS_HISTORY_NO_ACTIVE_FILE = "panels-history-no-active-file";
     PANELS_HISTORY_NO_REPO = "panels-history-no-repo";
     PANELS_HISTORY_LOADING = "panels-history-loading";
+    PANELS_HISTORY_EMPTY = "panels-history-empty";
+    PANELS_TREE_EMPTY = "panels-tree-empty";
     PANELS_HISTORY_READ_FAILED = "panels-history-read-failed";
     PANELS_HISTORY_RESTORE = "panels-history-restore";
     PANELS_HISTORY_DISCARD_AND_RESTORE = "panels-history-discard-and-restore";

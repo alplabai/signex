@@ -76,6 +76,17 @@ pub enum TemplatePickerMsg {
     Saved(Result<String, String>),
 }
 
+/// Save current as template… waiting for the read of the folders it
+/// started (#3756).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SaveAfterRead {
+    /// The number of that read among the picker's reads started.
+    read: u64,
+    /// Every entry the reads that landed since listed, so an older read
+    /// landing after it cannot hide a file it found.
+    seen: Vec<ReuseEntry>,
+}
+
 /// The picker's state: the listing once read, the facts of each template,
 /// the search text and the card picked.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +100,12 @@ pub struct TemplatePicker {
     pub(crate) query: String,
     /// The picked template; `None` is the blank built-in.
     pub(crate) picked: Option<PathBuf>,
+    /// The reads of the folders started for this picker, and how many of
+    /// them landed (#3756).
+    reads_started: u64,
+    reads_landed: u64,
+    /// Save current as template…, while it waits for its own read.
+    save_after: Option<SaveAfterRead>,
 }
 
 impl TemplatePicker {
@@ -100,7 +117,56 @@ impl TemplatePicker {
             facts: HashMap::new(),
             query: String::new(),
             picked: None,
+            reads_started: 0,
+            reads_landed: 0,
+            save_after: None,
         }
+    }
+
+    /// A read of the folders started; its number among the picker's reads.
+    pub(crate) fn read_started(&mut self) -> u64 {
+        self.reads_started += 1;
+        self.reads_started
+    }
+
+    /// Save current as template… waits for read number `read` (#3756).
+    pub(crate) fn save_after_read(&mut self, read: u64) {
+        self.save_after = Some(SaveAfterRead {
+            read,
+            seen: Vec::new(),
+        });
+    }
+
+    /// Whether the save waiting on a read may run now: every read up to its
+    /// own landed. The listing it runs on is then every entry those reads
+    /// listed since it was pressed, the newest read's included.
+    pub(crate) fn take_save_ready(&mut self) -> bool {
+        let ready = self
+            .save_after
+            .as_ref()
+            .is_some_and(|save| self.reads_landed >= save.read);
+        if !ready {
+            return false;
+        }
+        let Some(save) = self.save_after.take() else {
+            return false;
+        };
+        let mut entries: Vec<ReuseEntry> = Vec::new();
+        for entry in save.seen {
+            if !entries.iter().any(|kept| kept.file == entry.file) {
+                entries.push(entry);
+            }
+        }
+        let unreadable = self
+            .listing
+            .as_ref()
+            .map(|listing| listing.unreadable.clone())
+            .unwrap_or_default();
+        self.take_listing(Arc::new(ReuseListing {
+            entries,
+            unreadable,
+        }));
+        true
     }
 
     /// Apply what the picker itself answers; Save current as template… and
@@ -109,6 +175,10 @@ impl TemplatePicker {
         match msg {
             TemplatePickerMsg::Listed(listing) => self.take_listing(listing),
             TemplatePickerMsg::Read(read) => {
+                self.reads_landed += 1;
+                if let Some(save) = &mut self.save_after {
+                    save.seen.extend(read.listing.entries.iter().cloned());
+                }
                 self.facts = read.facts.clone();
                 self.take_listing(Arc::new(read.listing.clone()));
             }

@@ -189,7 +189,8 @@ fn restart_pill<'a>(t: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
 
 fn font_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     let (t, i18n) = (v.panel_tokens, v.i18n);
-    let families: &'static [String] = crate::fonts::system_font_families().as_slice();
+    // Never blocks: the bundled families until the startup scan lands.
+    let families: &'static [String] = crate::fonts::catalog::installed_or_bundled().names();
     let picker = pick_list(Some(v.draft_font.to_string()), families, |s: &String| {
         s.clone()
     })

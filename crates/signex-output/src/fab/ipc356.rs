@@ -10,6 +10,7 @@ use signex_types::pcb_layer::CopperLayer;
 use super::collect::{pad_aperture, pad_openings};
 use super::frame::{FabFrame, div_round, fab_angle_udeg};
 use super::layers::{CopperStack, FabLayer, Face};
+use super::net_names::NetNames;
 
 /// The longest net name a record holds; a longer one gets an alias.
 const NET_FIELD: usize = 14;
@@ -82,6 +83,7 @@ pub(crate) fn write_ipc356(
 ) -> String {
     let mut records = Vec::new();
     let frame = FabFrame::of(board);
+    let names = NetNames::of(board);
     // Free pads (#2373) are tested in the board's own frame.
     let free_frame = signex_types::pcb_free::free_pad_frame();
     let free = board.free.pads.iter().map(|pad| (&free_frame, pad));
@@ -90,7 +92,7 @@ pub(crate) fn write_ipc356(
         .iter()
         .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)));
     for (footprint, pad) in owned.chain(free) {
-        match pad_record(board, footprint, pad, frame) {
+        match pad_record(&names, footprint, pad, frame) {
             Some(mut record) => {
                 record.designator = stored_reference(standard, &record.designator).to_owned();
                 records.push(record);
@@ -108,7 +110,7 @@ pub(crate) fn write_ipc356(
         };
         records.push(Record {
             code: "317",
-            net: net_name(board, via.net),
+            net: names.get(via.net).unwrap_or_else(not_connected),
             designator: "VIA".to_string(),
             pin: String::new(),
             hole: Some((drill.abs(), true)),
@@ -139,13 +141,9 @@ pub(crate) fn write_ipc356(
     out
 }
 
-fn net_name(board: &PcbBoard, net: u32) -> String {
-    board
-        .nets
-        .iter()
-        .find(|n| n.number == net && net != 0 && !n.name.is_empty())
-        .map(|n| n.name.clone())
-        .unwrap_or_else(|| "N/C".to_string())
+/// The net of a test point on no named net.
+fn not_connected() -> String {
+    "N/C".to_string()
 }
 
 /// Every net name too long for its field, once, in first-use order.
@@ -160,7 +158,7 @@ fn aliases(records: &[Record]) -> Vec<String> {
 }
 
 fn pad_record(
-    board: &PcbBoard,
+    names: &NetNames,
     footprint: &Footprint,
     pad: &Pad,
     frame: FabFrame,
@@ -174,12 +172,7 @@ fn pad_record(
         )),
         _ => None,
     };
-    let net = pad
-        .net
-        .as_ref()
-        .map(|n| n.name.clone())
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| net_name(board, pad.net.as_ref().map_or(0, |n| n.number)));
+    let net = names.pad_net(pad).unwrap_or_else(not_connected);
     let access = match (&hole, pcb_geom::Side::of_layer(&footprint.layer)) {
         (Some(_), _) => Access::Both,
         (None, pcb_geom::Side::Top) => Access::Top,

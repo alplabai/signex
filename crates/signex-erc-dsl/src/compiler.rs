@@ -17,9 +17,10 @@ use crate::error::DslError;
 #[derive(Debug, Clone)]
 pub struct CompiledHelper {
     name: String,
-    args: Vec<LiteralAst>,
     regex_arg: Option<Regex>,
     pin_kind_arg: Option<PinDirection>,
+    /// `class_is`'s class, normalised once.
+    class_arg: Option<String>,
 }
 
 /// Expression after compilation/preprocessing.
@@ -33,6 +34,8 @@ pub enum CompiledExpr {
         field: FieldExprAst,
         op: CmpOp,
         value: LiteralAst,
+        /// `value` normalised once, for the string comparisons.
+        normalized: String,
     },
     /// `pin.kind == / != <kind>`, with the kind resolved at compile time.
     PinKindCmp {
@@ -162,11 +165,15 @@ fn compile_expr(rule_id: &str, expr: &ExprAst) -> Result<CompiledExpr, DslError>
                 ("has_pin_kind", Some(kind)) => Some(resolve_pin_kind(rule_id, kind)?),
                 _ => None,
             };
+            let class_arg = match (name.as_str(), args.first()) {
+                ("class_is", Some(class)) => Some(normalize(class.as_str_value())),
+                _ => None,
+            };
             Ok(CompiledExpr::HelperCall(CompiledHelper {
                 name: name.clone(),
-                args: args.clone(),
                 regex_arg,
                 pin_kind_arg,
+                class_arg,
             }))
         }
         ExprAst::FieldCmp { field, op, value } if is_pin_kind_field(field) => {
@@ -179,6 +186,7 @@ fn compile_expr(rule_id: &str, expr: &ExprAst) -> Result<CompiledExpr, DslError>
             field: field.clone(),
             op: *op,
             value: value.clone(),
+            normalized: normalize(value.as_str_value()),
         }),
         ExprAst::FieldMatches { field, pattern } => {
             let regex = Regex::new(pattern).map_err(|source| DslError::InvalidRegex {
@@ -212,6 +220,12 @@ fn evaluate_rule(
     rule_kind: RuleKind,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // Every finding of the rule: its own id and severity, at `location`.
+    let base = |location: Point| Diagnostic {
+        rule_id: rule_id.clone(),
+        severity,
+        ..Diagnostic::new(rule_kind, message, location)
+    };
 
     match target {
         TargetKind::Net => {
@@ -220,22 +234,9 @@ fn evaluate_rule(
                     // The finding carries the net; it is anchored at the
                     // net's representative pin, not at a fake origin.
                     out.push(
-                        Diagnostic {
-                            rule_id: rule_id.clone(),
-                            rule_kind,
-                            severity,
-                            message: message.to_string(),
-                            location: Point::new(0.0, 0.0),
-                            location_space: LocationSpace::Unplaced,
-                            child_sheet: None,
-                            owner_sheet: None,
-                            primary: None,
-                            peer: None,
-                            net: None,
-                            anchor_pin: None,
-                            tag: None,
-                        }
-                        .for_net(NetFinding::from_net(net)),
+                        base(Point::new(0.0, 0.0))
+                            .in_space(LocationSpace::Unplaced)
+                            .for_net(NetFinding::from_net(net)),
                     );
                 }
             }
@@ -244,21 +245,11 @@ fn evaluate_rule(
             for symbol in &ctx.symbols {
                 for pin in &symbol.pins {
                     if eval_expr(expr, Subject::Pin(pin)) {
-                        out.push(Diagnostic {
-                            rule_id: rule_id.clone(),
-                            rule_kind,
-                            severity,
-                            message: message.to_string(),
-                            location: pin.world_pos,
-                            location_space: LocationSpace::ThisSheet,
-                            child_sheet: None,
-                            owner_sheet: None,
-                            primary: Some(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
-                            peer: None,
-                            net: None,
-                            anchor_pin: Some(pin.anchor()),
-                            tag: None,
-                        });
+                        out.push(
+                            base(pin.world_pos)
+                                .with_primary(SelectedItem::new(symbol.uuid, SelectedKind::Symbol))
+                                .at_pin_number(pin.anchor()),
+                        );
                     }
                 }
             }
@@ -266,42 +257,20 @@ fn evaluate_rule(
         TargetKind::Component => {
             for symbol in &ctx.symbols {
                 if eval_expr(expr, Subject::Component(symbol)) {
-                    out.push(Diagnostic {
-                        rule_id: rule_id.clone(),
-                        rule_kind,
-                        severity,
-                        message: message.to_string(),
-                        location: symbol.position,
-                        location_space: LocationSpace::ThisSheet,
-                        child_sheet: None,
-                        owner_sheet: None,
-                        primary: Some(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
-                        peer: None,
-                        net: None,
-                        anchor_pin: None,
-                        tag: None,
-                    });
+                    out.push(
+                        base(symbol.position)
+                            .with_primary(SelectedItem::new(symbol.uuid, SelectedKind::Symbol)),
+                    );
                 }
             }
         }
         TargetKind::Sheet => {
             for sheet in &ctx.child_sheets {
                 if eval_expr(expr, Subject::Sheet(sheet)) {
-                    out.push(Diagnostic {
-                        rule_id: rule_id.clone(),
-                        rule_kind,
-                        severity,
-                        message: message.to_string(),
-                        location: sheet.position,
-                        location_space: LocationSpace::ThisSheet,
-                        child_sheet: None,
-                        owner_sheet: None,
-                        primary: Some(SelectedItem::new(sheet.uuid, SelectedKind::ChildSheet)),
-                        peer: None,
-                        net: None,
-                        anchor_pin: None,
-                        tag: None,
-                    });
+                    out.push(
+                        base(sheet.position)
+                            .with_primary(SelectedItem::new(sheet.uuid, SelectedKind::ChildSheet)),
+                    );
                 }
             }
         }
@@ -316,7 +285,12 @@ fn eval_expr(expr: &CompiledExpr, subject: Subject<'_>) -> bool {
         CompiledExpr::Or(a, b) => eval_expr(a, subject_ref(&subject)) || eval_expr(b, subject),
         CompiledExpr::Not(e) => !eval_expr(e, subject),
         CompiledExpr::HelperCall(helper) => eval_helper(helper, subject),
-        CompiledExpr::FieldCmp { field, op, value } => eval_field_cmp(field, *op, value, subject),
+        CompiledExpr::FieldCmp {
+            field,
+            op,
+            value,
+            normalized,
+        } => eval_field_cmp(field, *op, value, normalized, subject),
         CompiledExpr::PinKindCmp { op, kind } => match subject {
             Subject::Pin(pin) => match op {
                 CmpOp::Eq => pin.electrical_type == *kind,
@@ -354,10 +328,9 @@ fn eval_helper(helper: &CompiledHelper, subject: Subject<'_>) -> bool {
             }
         }
         ("class_is", Subject::Net(net)) => helper
-            .args
-            .first()
-            .map(|a| normalize(a.as_str_value()) == normalize(&net.class))
-            .unwrap_or(false),
+            .class_arg
+            .as_ref()
+            .is_some_and(|class| *class == normalize(&net.class)),
         ("is_driven", Subject::Pin(pin)) => is_driving_pin(pin.electrical_type),
         _ => false,
     }
@@ -375,6 +348,7 @@ fn eval_field_cmp(
     field: &FieldExprAst,
     op: CmpOp,
     value: &LiteralAst,
+    normalized: &str,
     subject: Subject<'_>,
 ) -> bool {
     let Some(lhs) = resolve_field(field, subject) else {
@@ -386,24 +360,19 @@ fn eval_field_cmp(
             CmpOp::Eq => a == *b,
             CmpOp::Ne => a != *b,
         },
-        (Value::Str(a), rhs) => {
-            let b = rhs.as_str_value().to_string();
-            match op {
-                CmpOp::Eq => normalize(&a) == normalize(&b),
-                CmpOp::Ne => normalize(&a) != normalize(&b),
-            }
-        }
-        (Value::Strs(all), rhs) => {
-            let any_eq = all
-                .iter()
-                .any(|a| normalize(a) == normalize(rhs.as_str_value()));
+        (Value::Str(a), _) => match op {
+            CmpOp::Eq => normalize(&a) == normalized,
+            CmpOp::Ne => normalize(&a) != normalized,
+        },
+        (Value::Strs(all), _) => {
+            let any_eq = all.iter().any(|a| normalize(a) == normalized);
             match op {
                 CmpOp::Eq => any_eq,
                 CmpOp::Ne => !any_eq,
             }
         }
-        (Value::Bool(a), rhs) => {
-            let b = normalize(rhs.as_str_value()) == "true";
+        (Value::Bool(a), _) => {
+            let b = normalized == "true";
             match op {
                 CmpOp::Eq => a == b,
                 CmpOp::Ne => a != b,

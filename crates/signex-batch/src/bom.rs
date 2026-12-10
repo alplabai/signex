@@ -65,9 +65,7 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("BOM export refused: {reason}"));
     }
-    let Scope {
-        project, mut ctx, ..
-    } = scope;
+    let Scope { project, ctx, .. } = scope;
     // A project whose hierarchy could not be derived falls back to the
     // printed pages, so child-sheet parts would be missing.
     if ctx.netlist_sheets.is_empty() {
@@ -78,8 +76,8 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
     }
     let libraries = read_library_columns(files, &project, &ctx);
     notes.extend(libraries.notes);
-    signex_output::bom::apply_library_names(&mut ctx, &libraries.names);
     let options = BomOptions {
+        library_names: libraries.names,
         price_book: libraries.price_book,
         lifecycle_book: libraries.lifecycle_book,
         format: match args.format {

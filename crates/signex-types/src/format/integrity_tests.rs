@@ -137,13 +137,37 @@ fn a_wire_with_a_taken_uuid_and_other_geometry_gets_a_fresh_uuid() {
     assert!(sentences(&loaded)[0].contains("new uuid"));
 }
 
+/// A file whose component block holds `first`'s row and then `second`'s,
+/// both under one uuid. The writer refuses such a sheet (#3755), so the
+/// second row is copied in by hand.
+fn file_with_repeated_symbol(
+    first: crate::schematic::Symbol,
+    second: crate::schematic::Symbol,
+) -> String {
+    let key = first.uuid.to_string();
+    let is_row = |line: &&str| line.trim_start().starts_with(&key);
+    let mut sheet = empty_sheet();
+    sheet.symbols = vec![second];
+    let second_text = save(&sheet);
+    let second_row = second_text.lines().find(is_row).expect("second row");
+    sheet.symbols = vec![first];
+    let mut out = String::new();
+    for line in save(&sheet).lines() {
+        out.push_str(line);
+        out.push('\n');
+        if is_row(&line) {
+            out.push_str(second_row);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 #[test]
 fn duplicate_component_rows_are_repaired_and_keep_their_extras() {
-    let mut sheet = empty_sheet();
     let mut first = symbol(1, "U1");
     first.unit = 2;
-    sheet.symbols = vec![first, symbol(1, "U2")];
-    let loaded = load(&save(&sheet));
+    let loaded = load(&file_with_repeated_symbol(first, symbol(1, "U2")));
     assert_eq!(loaded.symbols.len(), 2);
     assert_unique(&loaded);
     assert_eq!(loaded.symbols[0].uuid, id(1));
@@ -154,11 +178,42 @@ fn duplicate_component_rows_are_repaired_and_keep_their_extras() {
 
 #[test]
 fn an_exact_duplicate_component_row_is_dropped() {
-    let mut sheet = empty_sheet();
-    sheet.symbols = vec![symbol(1, "U1"), symbol(1, "U1")];
-    let loaded = load(&save(&sheet));
+    let loaded = load(&file_with_repeated_symbol(symbol(1, "U1"), symbol(1, "U1")));
     assert_eq!(loaded.symbols.len(), 1);
     assert!(sentences(&loaded)[0].contains("dropped"));
+}
+
+/// #3755: the `[extras.symbols]` and `[extras.junctions]` tables are keyed
+/// by uuid, so a sheet repeating one would save one object's extras over
+/// the other's. The save is refused instead.
+#[test]
+fn a_repeated_symbol_uuid_in_memory_is_refused_on_save() {
+    let mut sheet = empty_sheet();
+    let mut first = symbol(1, "U1");
+    first.unit = 2;
+    sheet.symbols = vec![first, symbol(1, "U2")];
+    let err = SnxSchematic::new(sheet)
+        .write_string()
+        .expect_err("a repeated symbol uuid must not save");
+    let text = err.to_string();
+    assert!(text.contains(&id(1).to_string()), "{text}");
+}
+
+#[test]
+fn a_repeated_junction_uuid_in_memory_is_refused_on_save() {
+    let mut sheet = empty_sheet();
+    let junction = |x: f64, minted: bool| Junction {
+        uuid: id(4),
+        position: Point::new(x, 2.0),
+        minted,
+        ..Default::default()
+    };
+    sheet.junctions = vec![junction(1.0, true), junction(3.0, false)];
+    let err = SnxSchematic::new(sheet)
+        .write_string()
+        .expect_err("a repeated junction uuid must not save");
+    let text = err.to_string();
+    assert!(text.contains(&id(4).to_string()), "{text}");
 }
 
 #[test]

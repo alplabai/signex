@@ -5,6 +5,10 @@
 panels-history-no-active-file = Open a schematic, PCB, library, or primitive to see its history.
 panels-history-no-repo = This file isn't under version control. Enable from the project's right-click menu.
 panels-history-loading = Loading history…
+# The file is under version control but has no commits yet.
+panels-history-empty = No history yet.
+# Under an open folder of a tree panel that holds nothing.
+panels-tree-empty = (empty)
 # $reason is why reading the history failed, as the version-control tool
 # words it.
 panels-history-read-failed = History could not be read: { $reason }

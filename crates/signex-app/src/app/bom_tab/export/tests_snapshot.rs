@@ -9,7 +9,9 @@ use signex_types::bom_snapshot::{
 
 use super::snapshot::{snapshot_of, tab_of, with_folder};
 use crate::app::bom_tab::msg::TabEvent;
-use crate::app::bom_tab::tests_data::{BOARDS, built, send, shown, shown_with, tab};
+use crate::app::bom_tab::tests_data::{
+    BOARDS, built, built_by_alternate, send, shown, shown_with, tab,
+};
 
 const TAKEN: &str = "2026-12-06T09:30:00Z";
 
@@ -65,6 +67,17 @@ fn the_snapshot_holds_every_line_with_its_offer_and_issues() {
     assert_eq!(header.issues, [SnapshotIssue::NoMpn]);
     // The DNP diode fits none.
     assert_eq!(snapshot.lines[5].per_board, 0);
+}
+
+/// #3758: with no line's own part priced, the snapshot names the currency
+/// of the first offer, the one the total is in.
+#[test]
+fn the_snapshot_names_the_currency_of_the_first_offer() {
+    let (app, id) = shown_with(built_by_alternate());
+    let snapshot =
+        snapshot_of(tab(&app, id), project(), TAKEN.into(), &Default::default()).expect("a model");
+    assert_eq!(snapshot.currency.as_deref(), Some("EUR"));
+    assert!(snapshot.lines[0].offer.is_some(), "the alternate is priced");
 }
 
 #[test]

@@ -149,7 +149,8 @@ impl Signex {
             }
             ImportDialogMsg::PartsRead { dir, parts } => self.preview_parts_read(dir, parts),
             ImportDialogMsg::PartFilterEdited(text) => {
-                self.edit_import_dialog(|d| d.part_filter = text)
+                let i18n = self.ui_state.i18n.clone();
+                self.edit_import_dialog(|d| d.set_part_filter(text, &i18n))
             }
             ImportDialogMsg::PartSelected(index) => self.preview_part_selected(index),
             ImportDialogMsg::PartDrawingRead { dir, index, read } => {

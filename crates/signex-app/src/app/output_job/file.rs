@@ -13,6 +13,8 @@ use signex_types::output_job::{
     encode_output_job, parse_output_job, with_run_record,
 };
 
+use crate::persist::ContentHash;
+
 /// The session's lock on job-file edits: a run's history record and a
 /// command's edit each read, change and write a job file, and one held at a
 /// time keeps the other's change (#3247). The Model holds it; each task
@@ -54,22 +56,40 @@ fn open_regular(path: &Path) -> Result<std::fs::File, OutputJobError> {
     Ok(file)
 }
 
-/// The job file's text: refused unless `path` is a regular file (a link, a
-/// device or a pipe is never opened), and when it is larger than an Export
-/// Job reads, by its size and again by what the read returns.
-fn read_text(path: &Path) -> Result<String, OutputJobError> {
-    let meta = std::fs::symlink_metadata(path).map_err(|e| io_error(path, e))?;
-    if !meta.is_file() {
-        return Err(io_error(path, "not a regular file"));
+/// Where a job file's text is read from (#3749). Production is
+/// [`DiskJobFile`]; a test may answer for a file the host cannot make.
+trait JobFileRead {
+    /// The job file's text: refused unless `path` is a regular file (a
+    /// link, a device or a pipe is never opened), and when it is larger
+    /// than an Export Job reads, by its size and again by what the read
+    /// returns.
+    fn read_text(&self, path: &Path) -> Result<String, OutputJobError>;
+}
+
+/// The job file on disk.
+struct DiskJobFile;
+
+impl JobFileRead for DiskJobFile {
+    fn read_text(&self, path: &Path) -> Result<String, OutputJobError> {
+        let meta = std::fs::symlink_metadata(path).map_err(|e| io_error(path, e))?;
+        if !meta.is_file() {
+            return Err(io_error(path, "not a regular file"));
+        }
+        check_output_job_size(path, meta.len())?;
+        let file = open_regular(path)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_OUTPUT_JOB_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| io_error(path, e))?;
+        check_output_job_size(path, bytes.len() as u64)?;
+        String::from_utf8(bytes).map_err(|e| io_error(path, e))
     }
-    check_output_job_size(path, meta.len())?;
-    let file = open_regular(path)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_OUTPUT_JOB_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| io_error(path, e))?;
-    check_output_job_size(path, bytes.len() as u64)?;
-    String::from_utf8(bytes).map_err(|e| io_error(path, e))
+}
+
+/// [`JobFileRead::read_text`] of the job file on disk.
+fn read_text(path: &Path) -> Result<String, OutputJobError> {
+    let file: &dyn JobFileRead = &DiskJobFile;
+    file.read_text(path)
 }
 
 /// Write `text` to `path` crash-safely (temp, fsync, rename).
@@ -81,6 +101,16 @@ fn write_text(path: &Path, text: &str) -> Result<(), OutputJobError> {
 /// Read the job file at `path`.
 pub(crate) fn read_output_job(path: &Path) -> Result<OutputJob, OutputJobError> {
     parse_output_job(&read_text(path)?)
+}
+
+/// [`read_output_job`] with the fingerprint of the text read: the baseline
+/// a save of the job's draft compares the file with (#3749).
+pub(crate) fn read_output_job_hashed(
+    path: &Path,
+) -> Result<(OutputJob, ContentHash), OutputJobError> {
+    let text = read_text(path)?;
+    let job = parse_output_job(&text)?;
+    Ok((job, ContentHash::of(text.as_bytes())))
 }
 
 /// Write the job to `path` atomically.
@@ -110,10 +140,24 @@ pub(crate) fn append_run_record(
     lock: &JobFileLock,
     path: &Path,
     record: RunRecord,
-) -> Result<(), OutputJobError> {
+) -> Result<RecordWrite, OutputJobError> {
     let _held = lock.hold();
-    let text = with_run_record(&read_text(path)?, record)?;
-    write_text(path, &text)
+    let found = read_text(path)?;
+    let text = with_run_record(&found, record)?;
+    write_text(path, &text)?;
+    Ok(RecordWrite {
+        before: ContentHash::of(found.as_bytes()),
+        after: ContentHash::of(text.as_bytes()),
+    })
+}
+
+/// What a run record's write found in the job file and left there: a save
+/// of the job's draft takes the write for the app's own only when the file
+/// held the save's baseline before it (#3749).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RecordWrite {
+    pub(crate) before: ContentHash,
+    pub(crate) after: ContentHash,
 }
 
 #[cfg(test)]

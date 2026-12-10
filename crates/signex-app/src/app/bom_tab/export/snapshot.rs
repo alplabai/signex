@@ -322,6 +322,7 @@ fn sourcing_of(snapshot: &Snapshot, lines: &[StudioLine]) -> Sourcing {
             picks,
             claims: Claims::default(),
         },
+        currency: snapshot.currency.clone(),
     }
 }
 

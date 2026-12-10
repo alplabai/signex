@@ -6,7 +6,7 @@
 
 use super::FormatError;
 use super::board_dimension::DIMENSIONS;
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_value::DatumAxis;
 

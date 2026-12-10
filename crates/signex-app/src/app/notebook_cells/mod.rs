@@ -72,6 +72,12 @@ pub enum NotebookCellsMsg {
         generation: u64,
         ran: Arc<RanCells>,
     },
+    /// A run's worker ended without a result (it panicked): why.
+    RunFailed {
+        project_id: ProjectId,
+        generation: u64,
+        why: String,
+    },
     /// A question asked before a run was answered.
     TrustAnswered {
         project_id: ProjectId,
@@ -96,6 +102,7 @@ impl NotebookCellsMsg {
             | M::RunAllPressed { project_id }
             | M::StopPressed { project_id }
             | M::Ran { project_id, .. }
+            | M::RunFailed { project_id, .. }
             | M::TrustAnswered { project_id, .. } => Some(*project_id),
             M::RuntimeChecked { .. } | M::InstallPressed | M::InstallFinished { .. } => None,
         }

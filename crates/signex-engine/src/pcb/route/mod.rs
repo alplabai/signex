@@ -43,7 +43,9 @@ pub use gloss::{
     GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_limits, gloss_skip,
 };
 pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
-pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
+pub use pair::{
+    PairIndex, PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair,
+};
 pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};
 pub use tune::{Meander, NetsTuned, TuneRefusal, tune_length, tune_net, tune_nets};
 

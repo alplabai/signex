@@ -189,6 +189,27 @@ pub(super) fn update_prefs_json(
     update_prefs_json_checked(path, context, mutator);
 }
 
+/// Set the single key `key` of `prefs.json` at `path` to `value`, through
+/// [`update_prefs_json`].
+pub(super) fn write_pref_value(path: &Path, key: &str, value: serde_json::Value) {
+    update_prefs_json(path, key, |prefs| {
+        prefs.insert(key.to_string(), value);
+    })
+}
+
+/// The string token stored under `key`, turned into a setting by
+/// `from_pref`; the setting's default when the key is missing or not a
+/// string.
+pub(super) fn read_token_pref<T: Default>(
+    json: Option<&serde_json::Value>,
+    key: &str,
+    from_pref: impl FnOnce(&str) -> T,
+) -> T {
+    json.and_then(|json| json[key].as_str())
+        .map(from_pref)
+        .unwrap_or_default()
+}
+
 /// [`update_prefs_json`] that says whether the file was written.
 pub(super) fn update_prefs_json_checked(
     path: &Path,
@@ -241,6 +262,7 @@ pub(super) fn try_update_prefs_json(
             path.display()
         )
     })?;
+    forget_refusal(path);
     mutator(&mut prefs);
     let serialized = serde_json::to_string_pretty(&serde_json::Value::Object(prefs))
         .map_err(|error| format!("{context} could not be serialised: {error}"))?;
@@ -1146,5 +1168,21 @@ mod tests {
         // Assert
         let prefs = read_prefs_object(&path);
         assert_eq!(prefs.len(), 2 * WRITES, "no write may drop another's key");
+    }
+
+    /// A clean load through the reporting-free writer clears the latch,
+    /// so a later break of the file is reported, not taken as a repeat.
+    #[test]
+    fn a_clean_checked_write_clears_the_refusal_latch() {
+        let (_dir, path) = temp_prefs();
+        latch().insert(path.clone());
+        std::fs::write(&path, b"{}").expect("seed a valid prefs file");
+
+        try_update_prefs_json(&path, "key", |prefs| {
+            prefs.insert("key".to_string(), serde_json::json!(1));
+        })
+        .expect("the write lands");
+
+        assert!(!latch().contains(&path), "a later break must be reported");
     }
 }

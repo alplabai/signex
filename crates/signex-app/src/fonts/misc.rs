@@ -24,12 +24,11 @@ pub fn read_first_run_tour_dismissed_from(json: Option<&serde_json::Value>) -> b
 
 /// Persist the dismissal flag without clobbering other keys.
 pub fn write_first_run_tour_dismissed(dismissed: bool) {
-    update_prefs_json(&prefs_path(), "first_run_tour_dismissed", |prefs| {
-        prefs.insert(
-            "first_run_tour_dismissed".to_string(),
-            serde_json::Value::Bool(dismissed),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        "first_run_tour_dismissed",
+        serde_json::Value::Bool(dismissed),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -48,12 +47,11 @@ pub const KEYMAP_MOD_PROMPT_ASKED_KEY: &str = "keymap_mod_prompt_asked";
 
 /// Persist that the question was answered, without clobbering other keys.
 pub fn write_keymap_mod_prompt_asked() {
-    update_prefs_json(&prefs_path(), KEYMAP_MOD_PROMPT_ASKED_KEY, |prefs| {
-        prefs.insert(
-            KEYMAP_MOD_PROMPT_ASKED_KEY.to_string(),
-            serde_json::Value::Bool(true),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        KEYMAP_MOD_PROMPT_ASKED_KEY,
+        serde_json::Value::Bool(true),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -74,12 +72,11 @@ pub fn write_stock_copy_target_pref(target: &Path) {
 }
 
 pub fn write_stock_copy_target_pref_at(path: &Path, target: &Path) {
-    update_prefs_json(path, "stock_copy_library", |prefs| {
-        prefs.insert(
-            "stock_copy_library".to_string(),
-            serde_json::Value::String(target.display().to_string()),
-        );
-    })
+    write_pref_value(
+        path,
+        "stock_copy_library",
+        serde_json::Value::String(target.display().to_string()),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -107,12 +104,11 @@ pub fn write_components_row_style_pref_at(
     path: &Path,
     style: crate::library::state::ComponentsRowStyle,
 ) {
-    update_prefs_json(path, COMPONENTS_PREVIEWS_KEY, |prefs| {
-        prefs.insert(
-            COMPONENTS_PREVIEWS_KEY.to_string(),
-            serde_json::json!(style.shows_previews()),
-        );
-    })
+    write_pref_value(
+        path,
+        COMPONENTS_PREVIEWS_KEY,
+        serde_json::json!(style.shows_previews()),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -222,9 +218,7 @@ pub fn write_zoom_step_percent_pref(percent: u8) {
 }
 
 pub fn write_zoom_step_percent_pref_at(path: &Path, percent: u8) {
-    update_prefs_json(path, "zoom_step_percent", |prefs| {
-        prefs.insert("zoom_step_percent".to_string(), serde_json::json!(percent));
-    })
+    write_pref_value(path, "zoom_step_percent", serde_json::json!(percent))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -255,12 +249,11 @@ pub fn write_pcb_dim_others_pref(percent: u8) {
 }
 
 pub fn write_pcb_dim_others_pref_at(path: &Path, percent: u8) {
-    update_prefs_json(path, PCB_DIM_OTHERS_KEY, |prefs| {
-        prefs.insert(
-            PCB_DIM_OTHERS_KEY.to_string(),
-            serde_json::json!(percent.min(100)),
-        );
-    })
+    write_pref_value(
+        path,
+        PCB_DIM_OTHERS_KEY,
+        serde_json::json!(percent.min(100)),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -290,12 +283,11 @@ pub fn write_annotate_undo_pref(scope: crate::annotate_undo::AnnotateUndo) {
 }
 
 pub fn write_annotate_undo_pref_at(path: &Path, scope: crate::annotate_undo::AnnotateUndo) {
-    update_prefs_json(path, "annotate_undo", |prefs| {
-        prefs.insert(
-            "annotate_undo".to_string(),
-            serde_json::Value::String(scope.token().to_string()),
-        );
-    })
+    write_pref_value(
+        path,
+        "annotate_undo",
+        serde_json::Value::String(scope.token().to_string()),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -322,9 +314,7 @@ pub fn write_move_keeps_wires_pref(enabled: bool) {
 }
 
 pub fn write_move_keeps_wires_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "move_keeps_wires", |prefs| {
-        prefs.insert("move_keeps_wires".to_string(), serde_json::json!(enabled));
-    })
+    write_pref_value(path, "move_keeps_wires", serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -343,9 +333,7 @@ pub fn write_net_hover_pref(enabled: bool) {
 }
 
 pub fn write_net_hover_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "net_hover_enabled", |prefs| {
-        prefs.insert("net_hover_enabled".to_string(), serde_json::json!(enabled));
-    })
+    write_pref_value(path, "net_hover_enabled", serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -423,12 +411,7 @@ pub fn write_cross_out_not_fitted_pref(enabled: bool) {
 }
 
 pub fn write_cross_out_not_fitted_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, CROSS_OUT_NOT_FITTED_KEY, |prefs| {
-        prefs.insert(
-            CROSS_OUT_NOT_FITTED_KEY.to_string(),
-            serde_json::json!(enabled),
-        );
-    })
+    write_pref_value(path, CROSS_OUT_NOT_FITTED_KEY, serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -466,17 +449,13 @@ pub fn write_trackpad_pan_pref(enabled: bool) {
 }
 
 pub fn write_trackpad_pan_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "trackpad_pan", |prefs| {
-        prefs.insert("trackpad_pan".to_string(), serde_json::json!(enabled));
-    })
+    write_pref_value(path, "trackpad_pan", serde_json::json!(enabled))
 }
 
 /// Read "Mouse wheel" (zoom or scroll). Defaults to zoom when the key is
 /// missing or not a known value.
 pub fn read_wheel_mode_pref_from(json: Option<&serde_json::Value>) -> crate::canvas::WheelMode {
-    json.and_then(|json| json["mouse_wheel"].as_str())
-        .map(crate::canvas::WheelMode::from_pref)
-        .unwrap_or_default()
+    read_token_pref(json, "mouse_wheel", crate::canvas::WheelMode::from_pref)
 }
 
 pub fn write_wheel_mode_pref(mode: crate::canvas::WheelMode) {
@@ -484,9 +463,7 @@ pub fn write_wheel_mode_pref(mode: crate::canvas::WheelMode) {
 }
 
 pub fn write_wheel_mode_pref_at(path: &Path, mode: crate::canvas::WheelMode) {
-    update_prefs_json(path, "mouse_wheel", |prefs| {
-        prefs.insert("mouse_wheel".to_string(), serde_json::json!(mode.as_pref()));
-    })
+    write_pref_value(path, "mouse_wheel", serde_json::json!(mode.as_pref()))
 }
 
 /// Read "Layer switcher". Defaults to the strip when the key is missing or
@@ -494,9 +471,11 @@ pub fn write_wheel_mode_pref_at(path: &Path, mode: crate::canvas::WheelMode) {
 pub fn read_layer_switcher_pref_from(
     json: Option<&serde_json::Value>,
 ) -> crate::layer_strip_prefs::LayerSwitcher {
-    json.and_then(|json| json["pcb_layer_switcher"].as_str())
-        .map(crate::layer_strip_prefs::LayerSwitcher::from_pref)
-        .unwrap_or_default()
+    read_token_pref(
+        json,
+        "pcb_layer_switcher",
+        crate::layer_strip_prefs::LayerSwitcher::from_pref,
+    )
 }
 
 pub fn write_layer_switcher_pref(switcher: crate::layer_strip_prefs::LayerSwitcher) {
@@ -507,12 +486,11 @@ pub fn write_layer_switcher_pref_at(
     path: &Path,
     switcher: crate::layer_strip_prefs::LayerSwitcher,
 ) {
-    update_prefs_json(path, "pcb_layer_switcher", |prefs| {
-        prefs.insert(
-            "pcb_layer_switcher".to_string(),
-            serde_json::json!(switcher.as_pref()),
-        );
-    })
+    write_pref_value(
+        path,
+        "pcb_layer_switcher",
+        serde_json::json!(switcher.as_pref()),
+    )
 }
 
 /// Read "Selected option". Defaults to Neutral when the key is missing or
@@ -520,9 +498,11 @@ pub fn write_layer_switcher_pref_at(
 pub fn read_selected_segment_pref_from(
     json: Option<&serde_json::Value>,
 ) -> signex_types::theme::SelectedSegmentLook {
-    json.and_then(|json| json["selected_segment"].as_str())
-        .map(signex_types::theme::SelectedSegmentLook::from_pref)
-        .unwrap_or_default()
+    read_token_pref(
+        json,
+        "selected_segment",
+        signex_types::theme::SelectedSegmentLook::from_pref,
+    )
 }
 
 pub fn write_selected_segment_pref(look: signex_types::theme::SelectedSegmentLook) {
@@ -530,12 +510,7 @@ pub fn write_selected_segment_pref(look: signex_types::theme::SelectedSegmentLoo
 }
 
 pub fn write_selected_segment_pref_at(path: &Path, look: signex_types::theme::SelectedSegmentLook) {
-    update_prefs_json(path, "selected_segment", |prefs| {
-        prefs.insert(
-            "selected_segment".to_string(),
-            serde_json::json!(look.as_pref()),
-        );
-    })
+    write_pref_value(path, "selected_segment", serde_json::json!(look.as_pref()))
 }
 
 /// Read "Active bar size" (#2710). Defaults to Small when the key is missing
@@ -543,9 +518,11 @@ pub fn write_selected_segment_pref_at(path: &Path, look: signex_types::theme::Se
 pub fn read_active_bar_size_pref_from(
     json: Option<&serde_json::Value>,
 ) -> crate::active_bar::ActiveBarSize {
-    json.and_then(|json| json["active_bar_size"].as_str())
-        .map(crate::active_bar::ActiveBarSize::from_pref)
-        .unwrap_or_default()
+    read_token_pref(
+        json,
+        "active_bar_size",
+        crate::active_bar::ActiveBarSize::from_pref,
+    )
 }
 
 pub fn write_active_bar_size_pref(size: crate::active_bar::ActiveBarSize) {
@@ -553,12 +530,7 @@ pub fn write_active_bar_size_pref(size: crate::active_bar::ActiveBarSize) {
 }
 
 pub fn write_active_bar_size_pref_at(path: &Path, size: crate::active_bar::ActiveBarSize) {
-    update_prefs_json(path, "active_bar_size", |prefs| {
-        prefs.insert(
-            "active_bar_size".to_string(),
-            serde_json::json!(size.as_pref()),
-        );
-    })
+    write_pref_value(path, "active_bar_size", serde_json::json!(size.as_pref()))
 }
 
 /// Read "Remember window size and position" (opt-in). Defaults to off when
@@ -573,12 +545,7 @@ pub fn write_remember_window_geometry_pref(enabled: bool) {
 }
 
 pub fn write_remember_window_geometry_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "remember_window_geometry", |prefs| {
-        prefs.insert(
-            "remember_window_geometry".to_string(),
-            serde_json::json!(enabled),
-        );
-    })
+    write_pref_value(path, "remember_window_geometry", serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -601,12 +568,7 @@ pub fn write_drag_direction_select_pref(enabled: bool) {
 }
 
 pub fn write_drag_direction_select_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "drag_direction_select", |prefs| {
-        prefs.insert(
-            "drag_direction_select".to_string(),
-            serde_json::json!(enabled),
-        );
-    })
+    write_pref_value(path, "drag_direction_select", serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -626,9 +588,7 @@ pub fn write_increment_step_pref(step: i32) {
 }
 
 pub fn write_increment_step_pref_at(path: &Path, step: i32) {
-    update_prefs_json(path, "increment_step", |prefs| {
-        prefs.insert("increment_step".to_string(), serde_json::json!(step));
-    })
+    write_pref_value(path, "increment_step", serde_json::json!(step))
 }
 
 /// Marker stored beside `paste_designators` once the value is one the user
@@ -657,9 +617,11 @@ pub fn read_paste_designators_pref_from(
     if paste_designators_needs_migration(json) {
         return crate::paste_prefs::PasteDesignators::KeepIfFree;
     }
-    json.and_then(|json| json["paste_designators"].as_str())
-        .map(crate::paste_prefs::PasteDesignators::from_token)
-        .unwrap_or_default()
+    read_token_pref(
+        json,
+        "paste_designators",
+        crate::paste_prefs::PasteDesignators::from_token,
+    )
 }
 
 /// How a migration of the legacy `keep` went.
@@ -733,9 +695,11 @@ pub fn read_window_controls_placement_pref_at(path: &Path) -> WindowControlsPlac
 pub fn read_window_controls_placement_pref_from(
     json: Option<&serde_json::Value>,
 ) -> WindowControlsPlacement {
-    json.and_then(|json| json["window_controls_placement"].as_str())
-        .map(WindowControlsPlacement::from_token)
-        .unwrap_or_default()
+    read_token_pref(
+        json,
+        "window_controls_placement",
+        WindowControlsPlacement::from_token,
+    )
 }
 
 pub fn write_window_controls_placement_pref(placement: WindowControlsPlacement) {
@@ -743,12 +707,11 @@ pub fn write_window_controls_placement_pref(placement: WindowControlsPlacement) 
 }
 
 pub fn write_window_controls_placement_pref_at(path: &Path, placement: WindowControlsPlacement) {
-    update_prefs_json(path, "window_controls_placement", |prefs| {
-        prefs.insert(
-            "window_controls_placement".to_string(),
-            serde_json::json!(placement.token()),
-        );
-    })
+    write_pref_value(
+        path,
+        "window_controls_placement",
+        serde_json::json!(placement.token()),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -775,9 +738,7 @@ pub fn write_autosave_enabled_pref(enabled: bool) {
 }
 
 pub fn write_autosave_enabled_pref_at(path: &Path, enabled: bool) {
-    update_prefs_json(path, "autosave_enabled", |prefs| {
-        prefs.insert("autosave_enabled".to_string(), serde_json::json!(enabled));
-    })
+    write_pref_value(path, "autosave_enabled", serde_json::json!(enabled))
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -792,12 +753,11 @@ pub fn read_agent_connections_pref_from(json: Option<&serde_json::Value>) -> boo
 }
 
 pub fn write_agent_connections_pref(enabled: bool) {
-    update_prefs_json(&prefs_path(), "agent_connections_enabled", |prefs| {
-        prefs.insert(
-            "agent_connections_enabled".to_string(),
-            serde_json::json!(enabled),
-        );
-    })
+    write_pref_value(
+        &prefs_path(),
+        "agent_connections_enabled",
+        serde_json::json!(enabled),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -830,12 +790,11 @@ pub fn write_ui_scale_pref(scale: f32) {
 }
 
 pub fn write_ui_scale_pref_at(path: &Path, scale: f32) {
-    update_prefs_json(path, "ui_scale", |prefs| {
-        prefs.insert(
-            "ui_scale".to_string(),
-            serde_json::json!(crate::ui_scale::scale_for_file(scale)),
-        );
-    })
+    write_pref_value(
+        path,
+        "ui_scale",
+        serde_json::json!(crate::ui_scale::scale_for_file(scale)),
+    )
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -847,7 +806,5 @@ pub const NOTEBOOK_CELLS_KEY: &str = "notebook_cells";
 
 /// Write the Notebook ▸ Python cells preferences, a JSON object.
 pub fn write_notebook_cells_pref(value: serde_json::Value) {
-    update_prefs_json(&prefs_path(), NOTEBOOK_CELLS_KEY, |prefs| {
-        prefs.insert(NOTEBOOK_CELLS_KEY.to_string(), value);
-    })
+    write_pref_value(&prefs_path(), NOTEBOOK_CELLS_KEY, value)
 }

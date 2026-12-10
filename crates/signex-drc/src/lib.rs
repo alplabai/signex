@@ -169,6 +169,9 @@ pub struct DrcReport {
     /// Footprint drawings on copper left unchecked because they give no
     /// copper (#2912); the Gerber leaves them out too.
     pub skipped_drawings: Vec<SkippedDrawing>,
+    /// Why the board-edge clearance was not checked: an outline point that
+    /// did not convert (#3764). `None` when it was checked or not asked for.
+    pub edge_unchecked: Option<GeomError>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -189,6 +192,7 @@ impl DrcReport {
             && self.skipped.is_empty()
             && self.skipped_keepouts.is_empty()
             && self.skipped_drawings.is_empty()
+            && self.edge_unchecked.is_none()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.

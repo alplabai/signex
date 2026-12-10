@@ -94,6 +94,18 @@ pub(crate) fn ran(id: &str) -> bool {
     RAN.with(|ran| ran.borrow().iter().any(|r| r == id))
 }
 
+/// Run a GUI command again with the operands [`run`] first built for it, as
+/// the person's command (#3756): Save as Snippet once the reuse listing it
+/// waited for has landed.
+pub(crate) fn rerun(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    let serving = std::mem::replace(&mut app.agent.serving, false);
+    let from_view = std::mem::replace(&mut app.agent.from_view, true);
+    let ran = app.run_operands(command, args);
+    app.agent.serving = serving;
+    app.agent.from_view = from_view;
+    ran
+}
+
 /// Run `id`'s operand handler on the document at `document` with
 /// `operands`, filled in by a GUI handler from what the person has in view,
 /// through `run_operands`, the entry an agent or the CLI takes. The outcome

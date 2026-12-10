@@ -779,5 +779,14 @@ fn a_zone_with_no_area_beside_a_real_zone_meets_it_only_by_touching() {
     assert_eq!(ratsnest(&two_flat(0.000_001)), apart());
 }
 
+/// #3764: one pad-to-net lookup, a pad without a net being net 0.
+#[test]
+fn a_pad_names_its_net_number_and_no_net_is_zero() {
+    let mut p = pad(1, 0.0, 0.0, 7, "TopCopper");
+    assert_eq!(p.net_number(), 7);
+    p.net = None;
+    assert_eq!(p.net_number(), 0);
+}
+
 #[path = "ratsnest_fill_tests.rs"]
 mod fill;
