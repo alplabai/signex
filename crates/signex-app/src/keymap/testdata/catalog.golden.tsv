@@ -1,659 +1,659 @@
-# id	category	label	menu_label	group	icon	keybind	enablement	flags	operands
-new_document	file	New	New Project	General	-	-	Always	-	path:path,overwrite:bool?
-new_project_with_profile	file	New project from a profile	-	General	-	-	Always	-	name:text,location:path,make_folder:bool?,profile:text?,overrides:text?,template:text?
-new_schematic_sheet	file	New schematic sheet in the project	Schematic	Schematic	-	-	Always	mutates_doc	profile:text?,name:text?,template:text?,scope:text?
-new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?
-new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-
-open_document	file	Open document	Open…	General	-	-	Always	-	path:path
-open_gerber_viewer	file	Open the Gerber Viewer	-	General	-	-	Always	-	path:path?
-save_document	file	Save document	Save	General	-	-	Always	-	document:document
-save_document_as	file	Save as	Save As…	General	-	-	Always	-	document:document,path:path,overwrite:bool?
-save_all	file	Save all unsaved documents	Save All	General	-	-	Always	gui_only	-
-save_project_as	file	Save the project to a new folder	Save Project As…	General	-	-	Always	gui_only	-
-import_library	file	Import a library made in another tool	Library…	General	-	-	Always	gui_only	-
-import_pin_assignments	file	Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply	Pin Assignments…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-revert	edit	Revert an agent's edit step	-	General	-	-	Always	mutates_doc	document:document,group:text,documents:text?
-close_active_document	file	Close active document	Close Document	General	-	-	Always	-	document:document
-close_all_documents	window	Close all documents	Close All Documents	General	-	-	Always	gui_only	-
-print	file	Print	Print…	General	-	-	Always	gui_only	-
-open_project_options	file	Open Project Options for the active project	Project Options…	Schematic	-	-	Always	gui_only	-
-report_manager_bom	reports	Report Manager / BOM	-	General	-	-	Always	gui_only	-
-fabrication_outputs	file	Generate the board's fabrication outputs	Fabrication Outputs…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,kinds:text?,name:text?,whole_panel:bool?
-board_report_bom	pcb	Show the board's bill of materials: its components grouped by value and footprint	Board BOM	PCB	-	-	RequiresDocument(Pcb)	-	document:document
-board_report_netlist	pcb	Show the board's netlist: each net and the pads on it	Board Netlist	PCB	-	-	RequiresDocument(Pcb)	-	document:document
-board_report_net_length	pcb	Show each net's routed length, tracks and vias	Net Lengths…	PCB	-	-	RequiresDocument(Pcb)	-	document:document
-board_report_components	pcb	Show each component's designator, footprint, position, rotation and side	Components	PCB	-	-	RequiresDocument(Pcb)	-	document:document
-export_board_report	reports	Export a board report as a CSV file	Export Report as CSV…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,kind:text,path:path,overwrite:bool?
-export_board_pdf	reports	Print the board's layers to a PDF file	Board Print / PDF…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,overwrite:bool?,layers:text?,pages:text?,scale:text?,monochrome:bool?,mirror_bottom:bool?,outline:bool?,drill_marks:bool?,title_block:bool?
-export_schematic_pdf	reports	Export the schematic's sheets to a PDF file	Schematic PDF…	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,pages:text?,layers:text?,variant:text?,watermark:text?,watermark_color:color?,watermark_opacity:text?,watermark_angle:text?,watermark_pages:text?,watermark_revision:bool?,links:bool?
-export_assembly_svg	reports	Write the board's top and bottom assembly drawings as SVG files	Assembly SVG	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,sides:text?,mirror_bottom:bool?,monochrome:bool?
-board_assembly_drawing	pcb	Open Board Print / PDF for an assembly drawing	Assembly Drawing…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,side:text,mirror_bottom:bool?,monochrome:bool?
-export_board_step	reports	Export the board and its parts as a STEP 3D model	STEP 3D Model…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,schema:text?,vias:bool?
-board_print	reports	Open Board Print / PDF on the board in view	Board Print…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-export_net_lengths_csv	reports	Export the board's net lengths as a CSV file	Export Net Lengths (CSV)…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-export_sheet_png	reports	Export the schematic's pages as PNG images	-	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,dpi:text?
-run_output_job	reports	Run an Export Job: write the outputs its file lists	-	General	-	-	Always	-	path:path,name:text?,profile:text?,selected:bool?
-new_output_job	file	New Export Job	-	General	-	-	Always	-	path:path?
-open_output_job	panels	Open the project's Export Job	-	General	-	-	Always	-	path:path?
-read_output_job	design	Read an Export Job: its outputs, profiles, history and run	-	General	-	-	Always	-	path:path
-add_job_output	design	Add an output to an Export Job	-	General	-	-	Always	-	path:path,kind:text,name:text?,profile:text?
-set_job_output	design	Change or remove an Export Job output	-	General	-	-	Always	-	path:path,name:text,enabled:bool?,file:text?,dpi:text?,odb_folder:bool?,remove:bool?
-set_job_profile	design	Make, rename, remove or change an Export Job profile	-	General	-	-	Always	-	path:path,profile:text,from:text?,to:text?,remove:bool?,default:bool?,variant:text?,outputs:text?,validate:bool?,on_errors:text?,on_warnings:text?,folder:text?,naming:text?,zip:bool?,group_folders:bool?,release_folder:bool?,clear_folder:bool?
-set_job_triggers	design	Set what runs an Export Job profile automatically	-	General	-	-	Always	-	path:path,profile:text,on_save:bool?,sources:text?,wait:text?,keep_up_to_date:bool?,before_close:text?,tag:text?
-stop_output_job	design	Stop the Export Job run going now	-	General	-	-	Always	-	path:path
-view_output_job_run	view	View an Export Job run's files in the Gerber Viewer	-	General	-	-	Always	-	path:path,run:text?
-set_job_gerber_units	design	Set the units of an Export Job's Gerber output	-	General	-	-	Always	-	path:path,name:text,units:text
-set_job_gerber_format	design	Set the number format of an Export Job's Gerber output	-	General	-	-	Always	-	path:path,name:text,format:text
-set_job_gerber_zeros	design	Set which zeros an Export Job's Gerber output leaves out	-	General	-	-	Always	-	path:path,name:text,zeros:text
-set_job_gerber_layers	design	Set the layers an Export Job's Gerber output writes	-	General	-	-	Always	-	path:path,name:text,layers:text
-set_job_gerber_apertures	design	Set how an Export Job's Gerber output defines its apertures	-	General	-	-	Always	-	path:path,name:text,apertures:text
-export_block_diagram	reports	Export a block diagram as an SVG or PDF file	-	General	-	-	Always	-	document:document,path:path,kind:text?,monochrome:bool?,title_block:bool?,pages:text?,paper:text?,orientation:text?,variant:text?
-project_settings	design	Read the settings of the project	-	General	-	-	Always	-	document:document
-project_move_sheet	design	Move a sheet in the page order of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,sheet:text,direction:text
-project_add_variant	design	Add a variant to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text
-project_rename_variant	design	Rename a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,value:text
-project_remove_variant	design	Remove a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text
-project_set_active_variant	design	Choose the active variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text?
-project_set_default_variant	design	Choose the default variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text?
-compare_variants	design	Compare two variants of the project	-	General	-	-	Always	-	document:document,from:text?,to:text?
-variant_bom	design	Read the BOM of a variant of the project	-	General	-	-	Always	-	document:document,name:text?
-project_set_variant_fit	design	Set whether a variant fits a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,fitted:bool?,scope:text?
-project_set_variant_alternate	design	Set the alternate part a variant uses for a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,mpn:text?,value:text?,footprint:text?,scope:text?
-project_set_variant_override	design	Set a parameter value a variant gives a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,field:text,value:text?,scope:text?
-project_duplicate_variant	design	Duplicate a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,value:text?
-toggle_part_fit	design	Toggle the selected parts between fitted and not fitted in the active variant	-	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-project_move_library	design	Move a library in the library order of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,library:text,direction:text
-project_set_annotate_undo	design	Set how many undo steps an annotate run of the project is	-	General	-	-	Always	mutates_doc,undoable	document:document,value:text?
-project_set_annotate_numbering	design	Set how Annotate numbers the designators of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,value:text?
-project_set_version_control	design	Turn commit on save on or off for the project	-	General	-	-	Always	mutates_doc,undoable	document:document,on:bool
-project_add_requirement	design	Add a requirement to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,id:text?
-project_set_requirement	design	Set a field of a project requirement	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text,field:text,value:text
-project_remove_requirement	design	Remove a requirement from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text
-project_enable_requirement	design	Turn a project requirement on or off	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text,on:bool
-project_run_requirements	validation	Run the project's requirement checks in the Project tab	-	General	-	-	Always	-	document:document
-project_add_font	design	Add a font file to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path
-project_remove_font	design	Remove a font from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text
-project_set_font_license	design	Set the license of a project font	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text,value:text
-project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,current_limit_a:text?,remove:bool?
-open_design_checklist	design	Open the design checklist of the project	Design Checklist	General	-	-	Always	gui_only	-
-project_checklist	design	Read the design checklist of the project	-	General	-	-	Always	-	document:document,filter:text?,owner:text?
-project_start_checklist	design	Start the design checklist of the project from a template	-	General	-	-	Always	mutates_doc,undoable	document:document,template:text
-project_add_checklist_item	design	Add an item to the design checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,stage:text,text:text
-project_set_checklist_item	design	Set a field of a design checklist item	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text,field:text,value:text
-project_set_checklist_state	design	Mark a design checklist item open, done or waived	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text,state:text,reason:text?
-project_remove_checklist_item	design	Remove an item from the design checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text
-project_run_checklist	validation	Run the checks the design checklist links to	-	General	-	-	Always	-	document:document,item:text?
-project_reset_checklist	design	Reset the design checklist from its template	-	General	-	-	Always	mutates_doc,undoable	document:document
-project_import_checklist	design	Start the design checklist from another project's checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path
-project_checklist_templates	design	List the design checklist templates	-	General	-	-	Always	-	document:document
-project_save_checklist_template	design	Save the design checklist as a template	-	General	-	-	Always	-	document:document,name:text
-project_export_checklist_csv	reports	Export the design checklist as a CSV file	-	General	-	-	Always	-	document:document,path:path,overwrite:bool?
-project_checklist_link_choices	design	List what a design checklist item can link to	-	General	-	-	Always	-	document:document
-project_open_checklist_link	design	Show what a design checklist item links to	-	General	-	-	Always	-	document:document,item:text
-bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:document,template:text?,variant:text?,grouping:text?
-document_info	file	Document info	-	General	-	-	Always	-	document:document
-list_documents	file	List documents	-	General	-	-	Always	-	kind:text?,project:text?,name:text?,dirty:bool?
-read_document	file	Read document	-	General	-	-	Always	-	document:document,ids:text?,kinds:text?,region:text?,fields:text?,offset:text?,limit:text?
-render_view	view	Render a view to an image	-	General	-	-	Always	-	document:document?,region:text?,width:text?,height:text?,theme:text?
-query_pins	file	Query pins	-	General	-	-	Always	-	document:document,designator:text
-query_cross_references	file	Query off-sheet cross references	-	General	-	-	Always	-	document:document
-query_power_tree	design	Query the project's power tree	-	General	-	-	Always	-	document:document,variant:text?
-query_net_ties	file	Query net ties	-	General	-	-	Always	-	document:document
-query_provenance	file	Query who made each undo step	-	General	-	-	Always	-	document:document,since:text?
-query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?,document:document?
-resolve	file	Resolve id	-	General	-	-	Always	-	id:text
-list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?
-apply_edits	edit	Apply edits (agent)	-	General	-	-	Always	mutates_doc,undoable	document:document,expect_revision:text,edits:text,summary:text?,expect_revisions:text?
-undo	edit	Undo	-	General	-	-	Always	mutates_doc	document:document
-redo	edit	Redo	-	General	-	-	Always	mutates_doc	document:document
-repeat_last_item	edit	Repeat last item	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-copy	edit	Copy	-	General	-	-	RequiresSelection	runs_headless	-
-cut	edit	Cut	-	General	-	-	RequiresSelection	mutates_doc,undoable	-
-paste	edit	Paste	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-paste_array	edit	Paste array	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-paste_special	edit	Paste special	-	General	-	-	Always	mutates_doc,undoable	-
-smart_paste	edit	Smart Paste	Paste Special	General	-	-	Always	mutates_doc,undoable	at:point/mm?,delta:text?,copies:text?,designators:text?,nets:text?,net_pattern:text?,net_start:text?,document:document?
-duplicate	edit	Duplicate	-	General	-	-	RequiresSelection	mutates_doc,undoable	-
-delete_selection	edit	Delete selection	Delete	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets
-rubber_stamp_copy	edit	Rubber-stamp copy / repeated paste	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_object_properties	edit	Edit properties of object under cursor	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_selected_object_properties	edit	Properties / edit selected object	Properties…	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_reference_designator	edit	Edit reference designator	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_value	edit	Edit value	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_footprint_field	edit	Edit footprint field	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-edit_text_in_place	edit	In-place edit selected text	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-autoplace_fields	edit	Autoplace fields	Autoplace Fields	General	-	-	RequiresSelection	mutates_doc,undoable	id:text,document:document
-open_datasheet	edit	Open datasheet	Open Datasheet	General	-	-	RequiresSelection	gui_only	-
-change_component	edit	Change the selected part's component	Change Component…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,id:text,library:text,part:text,pins:text?,drop:text?,dry_run:bool?
-open_parameter_manager	design	Open Parameter Manager	Parameter Manager…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-export_parameters	design	Export the parameters of the sheets the Parameter Manager lists to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-import_parameters	design	Import parameters from a CSV file, with a preview to apply	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-set_symbol_parameter	edit	Set a parameter of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,name:text,value:text?,document:document?
-set_object_text	edit	Set a part's designator or value, a label's name or a text note's text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text?,document:document?
-set_sheet_variable	edit	Set a sheet variable	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,value:text?,remove:bool?,document:document?
-set_text_note_format	edit	Set a text note to plain or rich text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,format:text,document:document?
-set_text_note_frame	edit	Set the frame of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,frame:text,border:text?,padding:text?,document:document?
-set_text_note_size	edit	Set the size of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,sizing:text,width:text?,height:text?,document:document?
-set_timing_diagram	edit	Set the source, template, scale, turn or name of a timing diagram	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,template:text?,scale:text?,rotation:angle/deg?,name:text?,document:document?
-apply_rich_note_edit	edit	Apply the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,document:document?
-edit_rich_note	edit	Edit a rich text note in place	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,line:text?,column:text?
-cancel_rich_note_edit	edit	Cancel the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text
-wrap_rich_note_selection	edit	Wrap the selection of a rich text note in Typst markup	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,style:text
-open_rich_note_link	edit	Open a link of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,target:text
-compile_rich_note	edit	Compile a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text
-set_net_tie	edit	Mark a placed part as a net tie	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,on:bool,document:document?
-lock_board_items	modify	Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-unlock_board_items	modify	Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-create_union	edit	Create a union from the selection	Create Union…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-add_to_union	edit	Add the selection to the selected union	Add Selection to Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-remove_from_union	edit	Remove the selection from its union	Remove Selection from Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-break_union	edit	Break the selected union	Break Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-bring_drawings_forward	edit	Bring drawings forward	Bring Forward	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets
-bring_drawings_to_front	edit	Bring drawings to front	Bring to Front	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets
-send_drawings_backward	edit	Send drawings backward	Send Backward	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets
-send_drawings_to_back	edit	Send drawings to back	Send to Back	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets
-move_to_front	modify	Move to front	Move To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-bring_to_front	modify	Bring to front	Bring To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-send_to_back	modify	Send to back	Send To Back	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-bring_to_front_of	modify	Bring to front of	Bring To Front Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-send_to_back_of	modify	Send to back of	Send To Back Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-align_left	modify	Align left	Align Left	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_right	modify	Align right	Align Right	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_horizontal_centers	modify	Align horizontal centers	Align Horizontal Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-distribute_horizontally	modify	Distribute horizontally	Distribute Horizontally	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_top	modify	Align top	Align Top	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_bottom	modify	Align bottom	Align Bottom	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_vertical_centers	modify	Align vertical centers	Align Vertical Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-distribute_vertically	modify	Distribute vertically	Distribute Vertically	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-align_to_grid	modify	Align to grid	Align To Grid	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-arrange_in_box	modify	Arrange the selected components inside a box drawn on the board	Arrange in Box	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,start:point/mm,end:point/mm
-drag	modify	Drag	Drag	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-drag_selection	modify	Drag selection	Drag Selection	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-drag_keep_connections	modify	Drag while keeping connections	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-move_selection_xy	modify	Move selection x y	Move Selection by X, Y…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-move_selection	modify	Move selection	Move Selection	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-
-move_object	modify	Move object	Move	General	-	-	Always	gui_only,mutates_doc,undoable	-
-rotate_selection	modify	Rotate selection counter-clockwise	Rotate Selection Counter-Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-rotate_selection_cw	modify	Rotate selection clockwise	Rotate Selection Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-rotate_clockwise	modify	Rotate clockwise by 90 degrees	Rotate Clockwise	General	-	-	RequiresSelection	mutates_doc,undoable	-
-rotate_counterclockwise	modify	Rotate counterclockwise by 90 degrees	Rotate	General	-	-	RequiresSelection	mutates_doc,undoable	-
-flip_selected_x	modify	Flip selected x	Flip Selected Sheet Symbols Along X	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-flip_selected_y	modify	Flip selected y	Flip Selected Sheet Symbols Along Y	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-
-mirror_x	modify	Mirror along X-axis	Mirror X	General	-	-	RequiresSelection	mutates_doc,undoable	-
-mirror_y	modify	Mirror along Y-axis	Mirror Y	General	-	-	RequiresSelection	mutates_doc,undoable	-
-flip_selection	modify	Flip selection to the other board side	Flip Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	-
-set_object_position	edit	Set the position of a placed object (a wire's or bus's start)	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,keep_wires:bool?,wiring:text?,document:document?
-set_object_rotation	edit	Set the rotation of a placed part or label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rotation:angle/deg,keep_wires:bool?,document:document?
-set_footprint_position	edit	Move a component on the board to a point	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,at:point/mm?,points:text?,corner:text?
-set_footprint_rotation	edit	Set the rotation of a component on the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,degrees:turn/deg,snap:bool?
-set_footprint_side	edit	Put a component on the top or bottom side of the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,side:text
-place_component	place	Place component	Part	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	library:text,part:text,at:point/mm,unit:text?,designator:text?,value:text?,rotation:angle/deg?,mirror:text?,document:document?
-place_symbol	place	Place symbol	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_power_symbol	place	Place power symbol	Power Port	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,net_name:text,lib_id:text,allow_merge:bool?,document:document?
-place_junction	place	Place junction	Junction	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,allow_merge:bool?,document:document?
-place_no_connect	place	Place no-connect flag	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?
-place_no_erc	place	Place Generic No ERC directive	Generic No ERC	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,rules:text?,document:document?
-place_compile_mask	place	Place Compile Mask directive	Compile Mask	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?
-place_design_block	place	Place design block	Design Block…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,document:document?
-place_reuse_block	place	Place reuse block	Reuse Block…	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_parameter_set	place	Place net parameters	Net Parameters	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,class:text?,diff_pair_class:text?,width:text?,clearance:text?,via_diameter:text?,via_hole:text?,current:text?,document:document?
-place_diff_pair	place	Place diff pair	Differential Pair	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?
-place_blanket	place	Place net blanket	Net Blanket	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,class:text?,exclude:text?,document:document?
-place_text	place	Place text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?
-place_text_string	place	Place text string	Text String	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?
-place_text_frame	place	Place text frame	Text Frame	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_timing_diagram	place	Place timing diagram	Timing Diagram	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,template:text?,source:text?,scale:text?,name:text?,document:document?
-place_note	place	Place note	Note	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_graphic	place	Place graphic	Graphic…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,width:text?,document:document?
-place_board_component	place	Pick a library part and place its footprint on the board	Component…	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_pad	place	Place a free pad on the board	Pad	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-swap_pins	modify	Swap the nets of two equivalent pins of a component, on the board and on its schematic	Swap Pins	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,pins:text
-swap_gates	modify	Swap two equivalent gates of a component, on the board and on its schematic	Swap Gates	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,units:text
-swap_schematic_pins	modify	Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board	Swap Pins	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,pins:text
-swap_schematic_gates	modify	Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board	Swap Gates	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,units:text
-save_board_reuse_block	design	Save the selected placed and routed parts as a reuse block of the project	Save as Reuse Block	PCB	-	-	RequiresDocument(Pcb)	-	document:document,name:text,ids:text
-place_board_reuse_block	design	Place a reuse block on the channel of the selected component	Place Reuse Block	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,ids:targets?,designator:text?,degrees:turn/deg?
-save_snippet	design	Save the selected circuit as a snippet	Save as Snippet	Schematic	-	-	RequiresDocument(Schematic)	-	name:text,scope:text?,ids:targets?,document:document?,overwrite:bool?
-place_snippet	place	Place a saved snippet	Snippet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,scope:text?,at:point/mm,document:document?
-list_snippets	file	List the snippets of the project and the library	-	General	-	-	Always	runs_headless	-
-list_templates	file	List the sheet and project templates	-	General	-	-	Always	-	kind:text?
-draw_wire	place	Draw wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?
-place_wire	place	Place wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?
-draw_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?
-place_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?
-place_bus_entry	place	Place bus entry	Bus Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_wire_to_bus_entry	place	Place wire-to-bus entry	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-break_wire	modify	Break wire	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-place_net_label	place	Place net label	Net Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?
-place_local_net_label	place	Place local net label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?
-place_global_label	place	Place global label	Global Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?
-place_hierarchical_label	place	Place hierarchical label	Hierarchical Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?
-place_port	place	Place port	Port	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_off_sheet_connector	place	Place off sheet connector	Off Sheet Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_signal_harness	place	Place signal harness	Signal Harness	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_harness_connector	place	Place harness connector	Harness Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_harness_entry	place	Place harness entry	Harness Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_board_route	place	Route on the active copper layer around other nets, keeping the rule clearance	Interactive Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,mode:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?
-cycle_route_mode	pcb	Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_route_clearance	pcb	Show or hide the clearance boundaries while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_route_length_gauge	pcb	Show or hide the length gauge while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-route_options	pcb	Read or set the Interactive Routing options of a board	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,conflict_mode:text?,corner_mode:text?,width:text?,via_diameter:text?,via_hole:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?
-cycle_arc_mode	pcb	Switch the Arc tool between by centre, by edge and any angle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-place_board_diff_pair	place	Route a differential pair side by side at its coupled width and gap, around other nets	Differential Pair Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?
-place_board_quick_route	place	Route straight to the clicked point at the rule width, without avoiding other nets	Quick Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?
-place_board_multi_route	place	Route the selected nets side by side as a bus, around other nets	Multi-Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,nets:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?
-tune_net_length	pcb	Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them	Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,value:text?
-tune_diff_pair	pcb	Lengthen the shorter net of a differential pair with meanders to match the longer one	Differential Pair Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?
-set_diff_pair_width	modify	Set the width of a differential pair's tracks, both nets at once	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,width:text
-length_matching	pcb	Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band	Length Matching…	PCB	-	-	RequiresDocument(Pcb)	-	document:document
-set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,topology:text?,members:text?
-remove_length_group	pcb	Remove a length-matching group of a board; its nets stay	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text
-set_via_span	modify	Set the copper layers vias span	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,layers:text
-stitch_vias	pcb	Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets	Via Stitching	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,start:point/mm?,end:point/mm?,net:text?,pitch:length/mm?
-add_teardrops	pcb	Add teardrops where tracks of the selected nets, or of every net, enter a pad or via	Add Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?
-remove_teardrops	pcb	Remove the teardrops of the selected nets, or of every net	Remove Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?
-remove_unused_pad_shapes	pcb	Remove the rings of vias and through-hole pads on inner layers where nothing connects to them	Remove Unused Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,include_outer:bool?
-restore_pad_shapes	pcb	Put back the removed rings of vias and through-hole pads	Restore Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,layers:text?
-set_teardrop_rule	pcb	Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,pads:bool?,vias:bool?,width_share:text?,length_share:text?
-set_pad_teardrop	pcb	Set whether pads take teardrops: always, never, or as the board's teardrop rule says	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,teardrop:text
-gloss_selected_routes	pcb	Shorten the selected routes by cutting their corners where the clearance allows	Gloss Selected Routes	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-draw_arc	place	Draw arc	Arc	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-draw_full_circle	place	Draw full circle	Full Circle	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-draw_elliptical_arc	place	Draw elliptical arc	Elliptical Arc	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	center:point/mm,radius_x:length/mm,radius_y:length/mm,start_angle:turn/deg,end_angle:turn/deg,document:document?
-draw_ellipse	place	Draw ellipse	Ellipse	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	center:point/mm,radius_x:length/mm,radius_y:length/mm,document:document?
-draw_line	place	Draw line	Line	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?
-draw_graphic_line	place	Draw graphic line	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?
-draw_rectangle	place	Draw rectangle	Rectangle	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?
-draw_round_rectangle	place	Draw round rectangle	Round Rectangle	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner_radius:length/mm?,document:document?
-draw_polygon	place	Draw polygon	Polygon	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-draw_bezier	place	Draw bezier	Bezier	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_table	place	Place table	Table	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_linear_dimension	place	Place linear dimension	Linear	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,at:point/mm,direction:text?,units:text?,precision:text?,arrows:text?,text:text?,document:document?
-place_aligned_dimension	place	Place aligned dimension	Aligned	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,at:point/mm,direction:text?,units:text?,precision:text?,arrows:text?,text:text?,document:document?
-import_graphics	place	Import graphics	Import Graphics…	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,document:document?
-edit_blanket	place	Edit net blanket parameters	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,start:point/mm?,end:point/mm?,class:text?,exclude:text?,document:document?
-edit_no_erc_rules	place	Edit No ERC rules	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rules:text?,document:document?
-place_board_arc	place	Draw an arc on the active layer	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_string	place	Place a string on the active copper, silkscreen, mechanical or documentation layer	String	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension	place	Place an aligned dimension on the board, measured along its two points	Aligned	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_horizontal	place	Place a linear dimension on the board, measured across	Linear Horizontal	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_vertical	place	Place a linear dimension on the board, measured up or down	Linear Vertical	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_radial	place	Place a radial dimension on an arc or circle of the board	Radial	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_diameter	place	Place a diameter dimension on an arc or circle of the board	Diameter	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_angular	place	Place an angular dimension on the board, the angle between two edges	Angular	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_baseline	place	Place a baseline dimension on the board, each point measured from one base	Baseline	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_datum	place	Place a datum dimension on the board, each point's offset from an origin	Datum	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_leader	place	Place a leader on the board, a note with an arrow	Leader	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_dimension_center_mark	place	Place a center mark on an arc or circle of the board	Center Mark	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_line	place	Draw lines on the active layer, as tracks on copper	Line	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_graphic_arc	place	Draw an arc by its centre, start and end on the active layer, as a track arc on copper	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_circle	place	Draw a full circle by its centre and a point on it on the active layer	Full Circle	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_rectangle	place	Draw a rectangle by two corners on the active layer	Rectangle	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-place_board_text_frame	place	Place text wrapped in a box on the active layer	Text Frame	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-add_board_graphic	place	Add a line, arc, circle, rectangle or text frame to a board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,kind:text,at:point/mm?,start:point/mm?,end:point/mm?,layer:text?,text:text?
-set_board_graphic	edit	Set one field of a board drawing	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,field:text,value:text
-set_footprint_text	edit	Set the place, angle, height or justification of a component's designator or comment	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,designator:text,text:text,field:text,value:text
-import_dxf	file	Import a DXF drawing onto the active layer of the board	DXF to Current Layer…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	path:path,layer:text?,document:document?
-import_dxf_outline	file	Import the largest closed shape of a DXF drawing as the board outline	DXF as Board Outline…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	path:path,document:document?
-set_image	edit	Set one field of a placed image	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text,document:document?
-relink_image	edit	Point images at another image file	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,file:text?,id:text?,document:document?
-show_image_in_folder	edit	Show an image's file in its folder	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,document:document?
-list_image_assets	file	List the project's image assets	-	General	-	-	Always	-	document:document
-bind_timing_lane	edit	Bind a timing diagram lane to a net	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text,lane:text,net:text?
-query_timing_diagrams	file	List a sheet's timing diagrams and their lanes' nets	-	General	-	-	Always	-	document:document
-cancel_current_tool	interactive	Cancel current stage / exit placement mode	-	General	-	-	Always	gui_only	-
-placement_accept	interactive	Accept current placement or move stage	-	General	-	-	Always	gui_only	-
-placement_properties	interactive	Edit properties of the object being placed or moved	-	General	-	-	Always	gui_only	-
-copy_attributes_or_add_vertex	interactive	Copy attributes from object under cursor or add vertex while drawing	Copy Attributes	General	-	-	Always	gui_only,mutates_doc,undoable	-
-remove_last_vertex	interactive	Remove last placed vertex while drawing	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-undo_last_segment	interactive	Undo last segment while drawing	-	General	-	-	Always	gui_only,mutates_doc,undoable	-
-switch_segment_posture	interactive	Flip the wire/bus corner: horizontal or vertical first	-	General	-	-	Always	gui_only	-
-cycle_wiring_mode	interactive	Change wiring mode while dragging connected electrical objects	-	General	-	-	Always	gui_only	-
-cycle_wire_bus_graphic_mode	interactive	Cycle the wire/bus corner mode: 90 degrees, 45 degrees start, 45 degrees end, any angle	-	General	-	-	Always	gui_only	-
-draw_hierarchical_sheet	place	Draw hierarchical sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-place_sheet_symbol	place	Place sheet symbol	Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,name:text,file:text,allow_merge:bool?,document:document?
-place_sheet_entry	place	Place sheet entry	Sheet Entry	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	sheet:text,at:point/mm,name:text,direction:text?,document:document?
-place_device_sheet_symbol	place	Place device sheet symbol	Device Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-create_sheet_from_sheet_symbol	design	Create a child sheet from the selected sheet symbol	Create Sheet From Sheet Symbol	Schematic	-	-	RequiresSelection	gui_only	-
-sync_sheet_pins	design	Sync the selected sheet symbol's pins with its child sheet	Sync Sheet Pins	Schematic	-	-	RequiresSelection	mutates_doc,undoable	sheet:text,document:document?
-create_sheet_symbol_from_sheet	design	Create a sheet symbol from a sheet file, with an entry for every port	Create Sheet Symbol From Sheet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm?,allow_merge:bool?,document:document?
-sync_sheet_entries	design	Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview	Synchronize Sheet Entries and Ports…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	symbol:text,direction:text,document:document?
-number_schematic_sheets	design	Number schematic sheets	Number Schematic Sheets…	Schematic	-	-	Always	gui_only	-
-compile_project	design	Compile the project	Compile Project	Schematic	-	-	Always	gui_only	-
-generate_block_diagram	design	Generate a block diagram from the sheet hierarchy	Generate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,overwrite:bool?
-regenerate_block_diagram	design	Regenerate the block diagram from the sheet hierarchy	Regenerate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,apply:bool?,unlink:text?
-open_child_sheet	navigation	Open the selected sheet symbol's child sheet	Open Child Sheet	Schematic	-	-	RequiresSelection	gui_only	-
-leave_sheet	navigation	Leave sheet / go to parent sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-navigate_up_hierarchy	navigation	Navigate up hierarchy	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-next_sheet	navigation	Next sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-previous_sheet	navigation	Previous sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-sheet_navigation_back	navigation	Sheet navigation back	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-sheet_navigation_forward	navigation	Sheet navigation forward	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-set_sheet_symbol_size	edit	Set the size of a sheet symbol	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,size:point/mm,document:document?
-add_table_of_contents	design	Add table of contents sheet	Add Table of Contents Sheet	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-annotate_schematic	design	Annotate schematic	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-annotate_schematic_quietly	design	Annotate schematic quietly	Annotate Schematics Quietly	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?
-force_annotate_all_schematics	design	Force annotate all schematics	Force Annotate All Schematics	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?
-reset_schematic_designators	design	Reset schematic designators	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
-reannotate_board	design	Re-annotate the board's designators by position	Re-Annotate Board…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,order:text?,bottom:text?,dry_run:bool?
-back_annotate_schematics	pcb_sync	Back-annotate the board's designators and values to the schematic	Back Annotate Schematics…	Schematic	-	-	Always	mutates_doc,undoable	document:document,dry_run:bool?
-run_erc	validation	Run electrical rules check	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	runs_headless	-
-check_erc	validation	Check electrical rules	-	General	-	-	Always	-	document:document,baseline:text?
-open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	-	enabled:bool?
-repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Repair Pin Junctions	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?
-run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-
-check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?,libraries:text?
-query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document,libraries:text?
-check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,id:text?,baseline:text?
-query_rail_budget	validation	Query the project's rail budget	-	General	-	-	Always	-	document:document
-open_drc_panel	pcb	Open the DRC results panel	DRC	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-show_drc_violation	pcb	Select a DRC violation and centre the view on it	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,id:text
-waive_drc_violation	pcb	Waive a DRC violation with a note	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,text:text?,author:text?
-unwaive_drc_violation	pcb	Take back the waiver of a DRC violation	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text
-fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?,libraries:text?
-fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?,libraries:text?
-filter_drc_results	pcb	Filter the DRC results by rule, layer and severity	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,rule:text?,layer:text?,severity:text?,waived:bool?
-open_rules	design	Open the design rules of the project	Rules…	PCB	-	-	Always	gui_only	-
-rules_list	validation	List the design rules	-	PCB	-	-	Always	-	document:document,kind:text?,enabled:bool?
-rules_get	validation	Read one design rule	-	PCB	-	-	Always	-	document:document,id:text
-rules_add	design	Add a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,kind:text,values:text,scope:text?,layer:text?,pair:text?,severity:text?,name:text?
-rules_set	design	Change a field of a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text,field:text,value:text?
-rules_remove	design	Remove a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text
-rules_enable	design	Turn a design rule on or off	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text,on:bool
-rules_effective	validation	Show the rule value that governs a net	-	PCB	-	-	Always	-	document:document,net:text,kind:text?,layer:text?
-rules_explain	validation	Explain the value a DRC finding asks for	-	PCB	-	-	Always	-	document:document,violation:text
-rules_conflicts	validation	List shadowed and conflicting design rules	-	PCB	-	-	Always	-	document:document
-rules_matrix_get	validation	Read the class-to-class clearance matrix	-	PCB	-	-	Always	-	document:document
-rules_matrix_set	design	Set a cell of the class-to-class clearance matrix	-	PCB	-	-	Always	mutates_doc,undoable	document:document,class_a:text,class_b:text,object_pair:text?,layer:text?,value:text?
-rules_set_create	design	Create a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,name:text,values:text,severity:text?
-rules_set_edit	design	Change the limits of a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,values:text,severity:text?
-rules_set_apply	design	Apply a constraint set to a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text
-rules_preset_diff	validation	Show what a rules preset would change	-	PCB	-	-	Always	-	document:document,preset:text
-rules_preset_apply	design	Apply a rules preset	-	PCB	-	-	Always	mutates_doc,undoable	document:document,preset:text
-update_pcb_from_schematic	pcb_sync	Update PCB from schematic	-	Schematic	-	-	Always	mutates_doc,undoable	document:document?,apply:bool?,dry_run:bool?
-compare_board_with_schematic	pcb_sync	Compare board with schematic	Compare Board with Schematic…	Schematic	-	-	Always	gui_only	-
-check_board_against_schematic	pcb_sync	Check the board against the schematic	-	General	-	-	Always	-	document:document
-apply_board_schematic_differences	pcb_sync	Apply board and schematic differences by id	-	General	-	-	Always	mutates_doc,undoable	document:document,to_board:text?,to_schematic:text?,expect_revision:text?
-board_status	validation	Board status counters	-	General	-	-	Always	-	document:document
-assign_footprints	design	Assign footprints	Assign Footprints	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-assign_footprint	design	Set the footprint of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,footprint:text
-query_footprint_assignments	design	List the footprint of every part	-	Schematic	-	-	Always	-	document:document
-change_footprint	modify	Change the footprint of the selected components	Change Footprint…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,footprint:text,unmatched:text?
-place_board_via	place	Place a via on the board	Via	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,at:point/mm,net:text?,layers:text?,via_diameter:text?,via_drill:text?,dry_run:bool?
-place_board_track	place	Route a track on the active copper layer	Track	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?
-place_board_fill	place	Place a rectangle of solid copper on the active copper layer	Fill	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,start:point/mm,end:point/mm,net:text?
-place_board_region	place	Place a polygon of solid copper on the active copper layer	Solid Region	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?
-place_board_keepout	place	Draw a keepout that keeps copper off a layer	Keepout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text
-board_sketch	design	Enter or leave the board sketch	Board Sketch	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-place_board_polygon_pour	place	Place a polygon pour on the active copper layer, filled clear of other nets	Polygon Pour	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?
-place_board_pour_cutout	place	Place a cutout region the polygon pours on the active copper layer leave empty	Pour Cutout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text
-place_board_slice_pour	place	Slice the polygon pours on the active copper layer along a line	Slice Pour	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-repour_all	pcb	Fill every polygon pour of the board again and report their copper	Repour All	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document
-set_pour_properties	modify	Set the fill priority and island removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,dead_copper:bool?
-unfill_selected	pcb	Clear the copper of the selected polygon pours until the next repour	Unfill Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-polygon_manager	pcb	Open the Polygon Manager of the board	Polygon Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-board_shape_from_selection	design	Make the selected closed lines the board outline	Board Shape from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-keepout_from_selection	design	Turn the selected area or closed lines into a keepout on its layer	Keepout from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
-panelize_board	pcb	Array the board into a manufacturing panel	Panelize Board	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document
-remove_board_panel	pcb	Remove the board's panel	Remove Panel	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document
-set_board_panel	pcb	Change a setting of the board's panel	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,field:text,value:text
-board_panel	pcb	Describe the board's panel	-	PCB	-	-	Always	-	document:document
-layout_plan_get	pcb	Read the board's layout plan	-	PCB	-	-	Always	-	document:document
-layout_plan_set	pcb	Change a stage of the board's layout plan	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,stage:text,weights:text?,rooms:text?,keep:text?,nets:text?,skip:text?,pours:text?,rules:text?,requirements:text?,remove:bool?
-layout_plan_status	pcb	Say how far each stage of the board's layout plan is	-	PCB	-	-	Always	-	document:document
-place_board_room	place	Draw a room by two corners: an area for the parts of one sheet	Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm?,end:point/mm?,corners:text?,name:text?,sheet:text?,side:text?
-create_rooms_from_sheets	design	Make a room for each sheet of the project and move its parts into it	Create Rooms from Sheets…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,margin:length/mm?,shape:text?,side:text?,move_parts:bool?,keep_parts_inside:bool?,replace:bool?,rooms:text?
-arrange_in_room	design	Pack the parts of the selected room inside it again	Arrange in Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,room:text
-auto_place	design	Place the parts of each room inside it by connection length, heat, noise and connector edges	Auto Place in Rooms	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rooms:text?,weights:text?,thermal_gap:length/mm?,separation_gap:length/mm?,dry_run:bool?
-next_layer	view	Make the next layer of the board active	Next Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-prev_layer	view	Make the previous layer of the board active	Previous Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-next_signal_layer	view	Make the next signal layer active	Next Signal Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_single_layer_mode	view	Draw only the active layer, or every layer again	Single Layer Mode	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_layer_visibility	view	Show or hide the active layer	Toggle Layer Visibility	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-show_all_layers	view	Show every layer	Show All Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui_only	-
-toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document
-save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document
-delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text
-hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document
-highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document
-hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document
-show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document
-set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	-	style:text
-toggle_layer_numbers	view	Show or hide the numbers on the layer tabs	Show Layer Numbers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-board_layer_stack	design	Open the layer stack manager of the board	Layer Stack Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-set_layer_stack	design	Replace the layer stack of a board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,stack:text
-set_layer_sizes	modify	Set the per-layer copper sizes of vias or pads	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,sizes:text
-set_pad_shape	modify	Set the copper shape of pads, with a trapezoid's delta or a custom outline	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,shape:text,delta:text?,corners:text?
-set_pour_corners	modify	Set how polygon pours shape the corners of their outline: sharp, rounded or chamfered, with a size	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,corners:text,corner_size:text?
-set_pour_fill	modify	Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,fill:text,width:text?,gap:text?
-set_pour_thermal_relief	modify	Set the thermal relief of polygon pours: on or off, spoke width and air gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,on:bool?,spoke_width:text?,air_gap:text?
-set_pad_thermal_relief	modify	Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,air_gap:text?,spoke_width:text?,spokes:text?
-set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,on:bool,document:document
-set_active_layer	view	Make one layer the active layer	Set Active Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document
-set_layer_color	view	Give one layer its own color, saved with the board, or the palette color again	Set Layer Color	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	layer:text,color:color?,document:document
-edit_layer_color	view	Open the color picker of one layer in the Layers panel	Layer Color…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-reset_layer_colors	view	Give every layer the board palette color again	Reset All Layer Colors	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document
-show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	-	on:bool,document:document
-set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,on:bool,document:document
-set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,value:text,document:document
-highlight_net_under_cursor	select	Highlight net under cursor	Highlight Net	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-highlight_related_net_objects	select	Highlight/select related net objects across sheets	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-clear_net_highlighting	select	Clear net highlighting	Clear Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-next_highlighted_net_item	select	Next item on highlighted net	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-previous_highlighted_net_item	select	Previous item on highlighted net	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-go_to_net_partner	navigation	Go to net partner on another sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-color_net	view	Color net	Custom Color…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,color:color,document:document
-clear_net_color	view	Clear net color	Clear Net Color	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-clear_all_net_colors	view	Clear all net colors	Clear All Net Colors	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document
-open_net_color_palette	view	Open net color palette	Net Color…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-open_net_inspector	panels	Open Net Inspector panel	Net Inspector	General	-	-	Always	gui_only	-
-open_compiled_design	panels	Open Compiled Design panel	Compiled Design	General	-	-	Always	gui_only	-
-assign_net_class	design	Assign net to class	Assign Net Class…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,net_name:text,class:text?
-open_net_classes	design	Open the project's Net Classes panel	Net Classes	General	-	-	Always	gui_only	-
-open_net_classes_panel	design	Open the Net Classes panel of the project	Net Classes	General	-	-	Always	gui_only	-
-open_harness_definitions	design	Open the harness definitions	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-open_diff_pair_classes	design	Open the project's differential pair classes	Differential Pair Classes…	General	-	-	Always	gui_only	-
-list_diff_pairs	design	List the differential pairs of a project's schematic	-	Schematic	-	-	Always	-	document:document
-add_net_class	design	Add a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text?
-rename_net_class	design	Rename a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,name:text
-delete_net_class	design	Delete a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text
-set_net_class_rules	design	Set the color and board rules of a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,color:color?,width:text?,clearance:text?,via_diameter:text?,via_drill:text?,diff_pair_gap:text?,diff_pair_width:text?
-assign_board_net_class	design	Put a board net in a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net_name:text,class:text?
-select_board_net	select	Select every track, via and pad of a board net	Select Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?
-highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?
-query_board_nets	search	Query board nets	-	PCB	-	-	Always	-	document:document,net:text?
-tool_select	select	Tool select	-	Schematic	-	-	Always	gui_only	-
-lasso_select	select	Lasso select	Lasso Select	Schematic	-	-	Always	gui_only	-
-select_connection	select	Select connection	Connection	Schematic	-	-	Always	gui_only	-
-select_all	select	Select all	Select All	General	-	-	Always	runs_headless	-
-unselect_all	select	Unselect all	-	General	-	-	Always	runs_headless	-
-toggle_selection	select	Add/remove object from selection	Toggle Selection	General	-	-	Always	gui_only	-
-cycle_selection_mode	select	Cycle selection mode	-	General	-	-	Always	gui_only	-
-find_similar_objects	select	Find Similar Objects	Find Similar Objects…	General	-	-	RequiresSelection	gui_only	-
-select_expand_connection	select	Select / expand connection	-	Schematic	-	-	Always	gui_only	-
-select_node_or_connection_item	select	Select node / connection item under cursor	-	Schematic	-	-	Always	gui_only	-
-cross_probe	select	Cross probe the selection to the board or schematic	Cross Probe	General	-	-	RequiresSelection	gui_only	-
-toggle_cross_select_mode	select	Toggle Cross Select Mode	Cross Select Mode	General	-	-	Always	gui_only	-
-set_selection_filters	select	Set the schematic selection filter	-	Schematic	-	-	Always	-	kinds:text
-apply_selection_filter_preset	select	Apply a selection filter preset	-	Schematic	-	-	Always	-	name:text
-open_selection_filter	select	Open the selection filter of the sheet	Selection Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-find	search	Find	-	General	-	-	Always	gui_only	-
-find_items	search	Find documents or items	-	General	-	-	Always	-	document:document?,kind:text?,project:text?,name:text?,dirty:bool?,designator:text?,value:text?,net:text?,text:text?
-find_and_replace	search	Find and replace	Find and Replace	General	-	-	Always	gui_only	-
-find_next	search	Find next	-	General	-	-	Always	gui_only	-
-find_previous	search	Find previous	-	General	-	-	Always	gui_only	-
-find_text	search	Find text	-	General	-	-	Always	gui_only	-
-toggle_search_panel	search	Show/hide search panel	-	General	-	-	Always	gui_only	-
-find_similar_items	search	Find similar items on a board or a schematic sheet	-	PCB	-	-	Always	-	document:document,id:text,fields:text?
-zoom_in_at_cursor	view	Zoom in at cursor	Zoom In	General	-	-	Always	gui_only	-
-zoom_out_at_cursor	view	Zoom out at cursor	Zoom Out	General	-	-	Always	gui_only	-
-zoom_to_all_objects	view	Zoom to all objects	-	General	-	-	Always	gui_only	-
-zoom_to_fit	view	Zoom to fit	Fit All	General	-	-	Always	gui_only	-
-zoom_to_selection_area	view	Zoom to selection area	-	General	-	-	RequiresSelection	gui_only	-
-center_on_cursor	view	Center on cursor	-	General	-	-	Always	gui_only	-
-center_view_at_cursor	view	Center/redraw view around cursor	-	General	-	-	Always	gui_only	-
-refresh_view	view	Refresh/redraw	-	General	-	-	Always	gui_only	-
-show_all_design_objects	view	Show all design objects	-	General	-	-	Always	gui_only	-
-toggle_auto_focus	view	Toggle AutoFocus	AutoFocus (dim unselected)	General	-	-	Always	gui_only	-
-view_rotate	view	Rotate the board view clockwise	Rotate View 90° Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	document:document?,degrees:turn/deg?
-view_rotate_ccw	view	Rotate the board view 90° counter-clockwise	Rotate View 90° Counter-Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_rotate_180	view	Rotate the board view 180°	Rotate View 180°	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_rotate_reset	view	Reset the board view rotation to 0°	Reset View Rotation	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-home_view	view	Reset the view rotation and Flip, then fit the board or sheet	Home View	General	-	-	Always	gui_only	-
-toggle_origin_marker	view	Show or hide the board origin marker	Toggle Origin Marker	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-set_board_origin	edit	Set the board origin at a clicked point	Set	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-reset_board_origin	edit	Move the board origin to the bottom-left of the board outline	Reset	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document
-snap_board_origin_to_corner	edit	Move the board origin to the outline corner nearest the pointer	Snap to Outline Corner	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
-measure_distance	view	Measure distance	-	General	-	-	Always	gui_only	-
-measure_board	search	Measure on a board	-	PCB	-	-	Always	-	document:document,start:point/mm?,end:point/mm?,ids:targets?
-reset_local_coordinates	view	Reset local coordinates	-	General	-	-	Always	gui_only	-
-cycle_unit	view	Cycle display unit	-	General	-	-	Always	gui_only	-
-view_board_3d	view	Show the board in 3D, or flat again	3D View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-flip_board_view	view	View the board from below, or from above again	Flip Board View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-flip_board_3d	view	Turn the board over in the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-cycle_board_3d_lighting	view	Next lighting preset in the 3D view	3D Lighting	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_board_3d_bottom	view	Show the board from below in the 3D view	3D Bottom	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_board_3d_left	view	Show the board from the left edge in the 3D view	3D Left	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_board_3d_right	view	Show the board from the right edge in the 3D view	3D Right	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-view_board_3d_angled	view	Show the board from above a front corner in the 3D view	3D Angled	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-copy_board_3d_screenshot	view	Copy a screenshot of the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-cycle_fast_grid	view	Cycle fast grid	-	General	-	-	Always	gui_only	-
-cycle_snap_grid_backward	view	Cycle backward through snap grids	-	General	-	-	Always	gui_only	-
-cycle_snap_grid_forward	view	Open the snap grid picker (footprint editor)	-	General	-	-	Always	gui_only	-
-fast_grid_1	view	Fast grid 1	-	General	-	-	Always	gui_only	-
-fast_grid_2	view	Fast grid 2	-	General	-	-	Always	gui_only	-
-next_grid	view	Next grid	Cycle Grid Size	General	-	-	Always	gui_only	-
-previous_grid	view	Previous grid	-	General	-	-	Always	gui_only	-
-open_grid_picker	view	Open grid picker	-	General	-	-	Always	gui_only	-
-open_grid_properties	view	Open grid properties	-	General	-	-	Always	gui_only	-
-toggle_electrical_grid	view	Toggle electrical grid	-	General	-	-	Always	gui_only	-
-cycle_board_snapping	view	Cycle board snapping	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-toggle_visible_grid	view	Toggle visible grid	Toggle Grid	General	-	-	Always	gui_only	-
-open_library_browser	library	Open library browser	Library Editor	General	-	-	Always	gui_only	-
-edit_library_symbol	library	Edit library symbol	-	General	-	-	RequiresSelection	gui_only	-
-edit_selected_symbol_in_symbol_editor	library	Edit selected symbol in Symbol Editor	Edit Symbol	General	-	-	RequiresSelection	gui_only	-
-open_components_panel	panels	Open Components panel / place components	Component…	Schematic	-	-	Always	gui_only	-
-footprint_mode_pads	library	Switch footprint editor to Pads mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-footprint_mode_sketch	library	Switch footprint editor to Sketch mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-footprint_mode_view_3d	library	Switch footprint editor to 3D View mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-footprint_recompute_courtyard_outline	library	Recompute footprint courtyard outline from pads	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-footprint_attach_step	library	Attach a STEP model to the footprint being edited	Attach STEP Model…	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-symbol_draw_elliptical_arc	place	Draw an elliptical arc on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,center:point/mm,radius_x:length/mm,radius_y:length/mm,start_angle:turn/deg,end_angle:turn/deg
-symbol_draw_bezier	place	Draw a Bezier curve on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,control_1:point/mm,control_2:point/mm,end:point/mm
-symbol_draw_round_rectangle	place	Draw a round rectangle on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,corner_radius:length/mm?
-symbol_draw_pie	place	Draw a pie chart on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,center:point/mm,radius:length/mm,start_angle:turn/deg,end_angle:turn/deg
-edit_symbol_pins	edit	Set a symbol's pins by number, or paste pin rows	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,symbol:text?,pins:text?,paste:text?,fields:text?,mode:text?,dry_run:bool?
-footprint_move_pads	modify	Move footprint pads by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,by:point/mm
-footprint_align_pads	modify	Align footprint pads	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,horizontal:text?,vertical:text?
-set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	-	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?
-apply_library_updates	modify	Apply the library updates waiting for a sheet	-	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,designators:text?,use_library:text?
-copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path
-recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?
-new_library	file	Create a library for a project	-	General	-	-	Always	mutates_doc	document:document,path:path,git:bool?,lfs:bool?
-library_add_row	library	Add a row to a library table	-	General	-	-	Always	mutates_doc	library:text,table:text,part:text,class:text?,description:text?,manufacturer:text?,mpn:text?
-library_set_row	library	Set a field of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,field:text,value:text?,revision:text?
-library_remove_row	library	Remove a row from a library	-	General	-	-	Always	mutates_doc	library:text,part:text,revision:text?
-library_set_state	library	Set the lifecycle state of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,state:text,revision:text?
-library_set_part	library	Set the manufacturer part of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,manufacturer:text?,mpn:text?,revision:text?
-footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-
-open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-
-open_preferences	preferences	Open preferences	Preferences…	General	-	-	Always	gui_only	-
-open_schematic_preferences	preferences	Open schematic preferences	-	General	-	-	Always	gui_only	-
-keymap_assign	preferences	Give a command a key in a custom keyboard profile	-	General	-	-	Always	-	command:text,keys:text,profile:text,context:text?
-keymap_clear	preferences	Take a command's keys away in a custom keyboard profile	-	General	-	-	Always	-	command:text,profile:text,keys:text?
-show_current_command_hotkeys	help	Show graphical editing hotkey list for current command	Keyboard Shortcuts	General	-	-	Always	gui_only	-
-show_current_command_shortcuts	help	Show valid shortcuts for the current interactive command	-	General	-	-	Always	gui_only	-
-next_document_tab	window	Next open document tab	-	General	-	-	Always	gui_only	-
-previous_document_tab	window	Previous open document tab	-	General	-	-	Always	gui_only	-
-tile_windows_horizontally	window	Tile windows one above the other	Tile Horizontally	General	-	-	Always	gui_only	-
-tile_windows_vertically	window	Tile windows side by side	Tile Vertically	General	-	-	Always	gui_only	-
-tile_windows_grid	window	Tile documents in a grid of up to four panes	Tile Grid	General	-	-	Always	gui_only	-
-untile_documents	window	Untile documents	Untile	General	-	-	Always	gui_only	-
-split_pane_right	window	Move the document into a new pane on the right	Split Right	General	-	-	Always	gui_only	-
-split_pane_down	window	Move the document into a new pane below	Split Down	General	-	-	Always	gui_only	-
-open_second_view	window	Open a second view of the document on the right	Open Second View	General	-	-	Always	gui_only	-
-move_tab_to_other_pane	window	Move the active tab to the other pane	Move Tab to Other Pane	General	-	-	Always	gui_only	-
-close_pane	window	Close the focused pane; its tabs join the next pane	Close Pane	General	-	-	Always	gui_only	-
-sync_pane_zoom	window	Give the other panes the focused pane's zoom	Sync Zoom with Other Pane	General	-	-	Always	gui_only	-
-equalize_panes	window	Make the panes the same size	Equal Pane Sizes	General	-	-	Always	gui_only	-
-set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	-	panel:text,state:text
-toggle_floating_panels	window	Toggle floating panels	-	General	-	-	Always	gui_only	-
-toggle_properties_panel	panels	Toggle Properties panel	-	General	-	-	Always	gui_only	-
-toggle_schematic_filter_panel	panels	Toggle schematic filter panel	-	General	-	-	Always	gui_only	-
-toggle_schematic_list_panel	panels	Toggle Object List panel	-	General	-	-	Always	gui_only	-
-open_annotations_panel	panels	Open Annotations panel	-	General	-	-	Always	gui_only	-
-apply_layout_schematic	window	Workspace layout: Schematic	Schematic	General	-	-	Always	gui_only	-
-apply_layout_board	window	Workspace layout: Layout	Layout	General	-	-	Always	gui_only	-
-apply_layout_review	window	Workspace layout: Review	Review	General	-	-	Always	gui_only	-
-apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Always	gui_only	-
-save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-
-manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-
-reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-
-keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-
-restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-
-leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-
-select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?
-flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?
-show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?
-highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	-	net:text?,on:bool?
-show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	-	on:bool?
-measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	-	on:bool?,mode:text?,snap:bool?,clear:text?
-compare_gerber_with_board	view	Compare the Gerber files with the board	-	General	-	-	Always	-	on:bool?,board:path?
-new_block_diagram	file	New block diagram in the project	Block Diagram	General	-	-	Always	mutates_doc	name:text?
-block_add	edit	Add a block to a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?
-block_set	edit	Change a block of a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,name:text?,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?,clear:text?
-block_remove	edit	Remove a block from a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text
-block_port_add	edit	Add a port to a block	-	General	-	-	Always	mutates_doc,undoable	document:document,block:text,name:text,side:text?,offset:text?,direction:text?
-block_port_remove	edit	Remove a port from a block	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text
-block_link	edit	Connect two blocks	-	General	-	-	Always	mutates_doc,undoable	document:document,from:text,to:text,interface:text?,label:text?
-block_link_set	edit	Change a block connection	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,interface:text?,label:text?
-block_unlink	edit	Remove a block connection	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text
-block_group	edit	Group blocks	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,ids:targets?,color:color?
-block_group_set	edit	Change a block group	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,name:text?,color:color?,clear:text?
-block_ungroup	edit	Remove a block group	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text
-query_block_diagram	search	Query a block diagram	-	General	-	-	Always	-	document:document
-open_design_notebook	design	Open the Design Notebook of the project (Wiki)	Open Design Notebook	General	-	-	Always	gui_only	-
-generate_design_notebook	design	Generate a design notebook from the project	Generate from Project…	General	-	-	Always	-	document:document,sections:text?,variant:text?,template:text?,document_number:text?,revision:text?,checks:text?,fail_on:text?,save:bool?,update:bool?
-export_notebook_pdf	file	Export the Design Notebook as PDF	Design Notebook PDF…	General	-	-	Always	-	document:document,path:path?,overwrite:bool?,notebook:text?,pages:text?,paper:text?,variant:text?,annotations:text?,stale:text?,title_block:bool?,contents:bool?,bookmarks:bool?,block_source:bool?,python_source:bool?
-notebook_references	design	List the notebook's references and the stale ones	-	General	-	-	Always	-	document:document,file:text?
-notebook_reference_card	design	Read the hover card of a notebook reference	-	General	-	-	Always	-	document:document,kind:text,name:text,file:text?
-notebook_reference_picker	design	List what the @ reference picker offers	-	General	-	-	Always	-	document:document,text:text?,limit:text?
-notebook_badges	design	List the Notebook badges and their blocks	-	General	-	-	Always	-	document:document,part:text?,net:text?
-notebook_fix_reference	design	Fix a stale notebook reference	-	General	-	-	Always	mutates_doc,undoable	document:document,fix:text,kind:text?,name:text?,to:text?,pin:text?,file:text?
-toggle_notebook_badges	view	Show or hide the Notebook badges on the schematic	Notebook Badges	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-
-notebook_compile	reports	Compile the project's Design Notebook and report its pages and problems	-	General	-	-	Always	-	document:document
-notebook_insert	edit	Insert a reference or a block into the open Design Notebook	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,name:text?,line:text?
-notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	-	document:document,view:text?,panel:text?,next_problem:bool?
-run_notebook_cells	design	Run the Python cells of the Design Notebook, one by its label or all, or stop them	-	General	-	-	Always	-	document:document,cell:text?,stop:text?
-notebook_measurements	design	List the notebook's measurements with their results	-	General	-	-	Always	-	document:document
-notebook_timeline	design	Show the measurement timeline of a net, part or pin	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?
-notebook_attachments	design	List the notebook's attachments and their stale marks	-	General	-	-	Always	-	document:document
-export_notebook_timeline	reports	Export a measurement timeline as a CSV file	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?,path:path,overwrite:bool?
-mark_notebook_attachment_valid	design	Mark a stale attachment or reading as still valid	-	General	-	-	Always	-	document:document,file:text?,id:text?
-attach_notebook_file	design	Copy a file into the notebook as an attachment	-	General	-	-	Always	-	document:document,path:path,kind:text?,text:text?,net:text?,part:text?,pin:text?
-notebook_timing_svg	reports	Give a notebook timing block as SVG, or save it to a file	-	General	-	-	Always	-	document:document,label:text,path:path?
-bom_add_alternate	design	Add an alternate part to a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text
-bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text
-bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text
-query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?
-search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?,document:document?
-show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path
-copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path
-remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path
-locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?
-get_schematic_layout_rules	design	Show the project's schematic layout rules and modules	-	General	-	-	Always	-	document:document
-set_net_drawing_policy	design	Set how a net, a net class or every net is drawn	-	General	-	-	Always	mutates_doc,undoable	document:document,target:text,policy:text,dry_run:bool?
-set_sheet_rule	design	Set the least part spacing of a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,min_spacing:text,dry_run:bool?
-add_sheet_keepout	design	Add a keepout area to a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,x:text,y:text,w:text,h:text,dry_run:bool?
-remove_sheet_keepout	design	Remove a keepout area from a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,dry_run:bool?
-list_modules	design	List the project's modules	-	General	-	-	Always	-	document:document
-create_module	design	Create a module of parts	-	General	-	-	Always	mutates_doc,undoable	document:document,title:text,members:text,core:text?,dry_run:bool?
-rename_module	design	Rename a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,title:text,dry_run:bool?
-set_module_core	design	Set or clear the core part of a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,core:text,dry_run:bool?
-add_module_members	design	Add parts to a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?
-remove_module_members	design	Remove parts from a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?
-delete_module	design	Delete a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,dry_run:bool?
+# id	category	label	menu_label	group	icon	keybind	enablement	flags	operands	capability
+new_document	file	New	New Project	General	-	-	Always	-	path:path,overwrite:bool?	save
+new_project_with_profile	file	New project from a profile	-	General	-	-	Always	-	name:text,location:path,make_folder:bool?,profile:text?,overrides:text?,template:text?	save
+new_schematic_sheet	file	New schematic sheet in the project	Schematic	Schematic	-	-	Always	mutates_doc	profile:text?,name:text?,template:text?,scope:text?	save
+new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?	edit
+new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-	read
+open_document	file	Open document	Open…	General	-	-	Always	-	path:path	read
+open_gerber_viewer	file	Open the Gerber Viewer	-	General	-	-	Always	-	path:path?	read
+save_document	file	Save document	Save	General	-	-	Always	-	document:document	save
+save_document_as	file	Save as	Save As…	General	-	-	Always	-	document:document,path:path,overwrite:bool?	save
+save_all	file	Save all unsaved documents	Save All	General	-	-	Always	gui_only	-	save
+save_project_as	file	Save the project to a new folder	Save Project As…	General	-	-	Always	gui_only	-	save
+import_library	file	Import a library made in another tool	Library…	General	-	-	Always	gui_only	-	read
+import_pin_assignments	file	Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply	Pin Assignments…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+revert	edit	Revert an agent's edit step	-	General	-	-	Always	mutates_doc	document:document,group:text,documents:text?	edit
+close_active_document	file	Close active document	Close Document	General	-	-	Always	-	document:document	read
+close_all_documents	window	Close all documents	Close All Documents	General	-	-	Always	gui_only	-	read
+print	file	Print	Print…	General	-	-	Always	gui_only	-	export
+open_project_options	file	Open Project Options for the active project	Project Options…	Schematic	-	-	Always	gui_only	-	read
+report_manager_bom	reports	Report Manager / BOM	-	General	-	-	Always	gui_only	-	export
+fabrication_outputs	file	Generate the board's fabrication outputs	Fabrication Outputs…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,kinds:text?,name:text?,whole_panel:bool?	export
+board_report_bom	pcb	Show the board's bill of materials: its components grouped by value and footprint	Board BOM	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
+board_report_netlist	pcb	Show the board's netlist: each net and the pads on it	Board Netlist	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
+board_report_net_length	pcb	Show each net's routed length, tracks and vias	Net Lengths…	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
+board_report_components	pcb	Show each component's designator, footprint, position, rotation and side	Components	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
+export_board_report	reports	Export a board report as a CSV file	Export Report as CSV…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,kind:text,path:path,overwrite:bool?	export
+export_board_pdf	reports	Print the board's layers to a PDF file	Board Print / PDF…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,overwrite:bool?,layers:text?,pages:text?,scale:text?,monochrome:bool?,mirror_bottom:bool?,outline:bool?,drill_marks:bool?,title_block:bool?	export
+export_schematic_pdf	reports	Export the schematic's sheets to a PDF file	Schematic PDF…	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,pages:text?,layers:text?,variant:text?,watermark:text?,watermark_color:color?,watermark_opacity:text?,watermark_angle:text?,watermark_pages:text?,watermark_revision:bool?,links:bool?	export
+export_assembly_svg	reports	Write the board's top and bottom assembly drawings as SVG files	Assembly SVG	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,sides:text?,mirror_bottom:bool?,monochrome:bool?	export
+board_assembly_drawing	pcb	Open Board Print / PDF for an assembly drawing	Assembly Drawing…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,side:text,mirror_bottom:bool?,monochrome:bool?	read
+export_board_step	reports	Export the board and its parts as a STEP 3D model	STEP 3D Model…	PCB	-	-	RequiresDocument(Pcb)	-	document:document,path:path,schema:text?,vias:bool?	export
+board_print	reports	Open Board Print / PDF on the board in view	Board Print…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	export
+export_net_lengths_csv	reports	Export the board's net lengths as a CSV file	Export Net Lengths (CSV)…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	export
+export_sheet_png	reports	Export the schematic's pages as PNG images	-	Schematic	-	-	RequiresDocument(Schematic)	-	document:document,path:path,dpi:text?	export
+run_output_job	reports	Run an Export Job: write the outputs its file lists	-	General	-	-	Always	-	path:path,name:text?,profile:text?,selected:bool?	export
+new_output_job	file	New Export Job	-	General	-	-	Always	-	path:path?	save
+open_output_job	panels	Open the project's Export Job	-	General	-	-	Always	-	path:path?	read
+read_output_job	design	Read an Export Job: its outputs, profiles, history and run	-	General	-	-	Always	-	path:path	read
+add_job_output	design	Add an output to an Export Job	-	General	-	-	Always	-	path:path,kind:text,name:text?,profile:text?	save
+set_job_output	design	Change or remove an Export Job output	-	General	-	-	Always	-	path:path,name:text,enabled:bool?,file:text?,dpi:text?,odb_folder:bool?,remove:bool?	save
+set_job_profile	design	Make, rename, remove or change an Export Job profile	-	General	-	-	Always	-	path:path,profile:text,from:text?,to:text?,remove:bool?,default:bool?,variant:text?,outputs:text?,validate:bool?,on_errors:text?,on_warnings:text?,folder:text?,naming:text?,zip:bool?,group_folders:bool?,release_folder:bool?,clear_folder:bool?	save
+set_job_triggers	design	Set what runs an Export Job profile automatically	-	General	-	-	Always	-	path:path,profile:text,on_save:bool?,sources:text?,wait:text?,keep_up_to_date:bool?,before_close:text?,tag:text?	save
+stop_output_job	design	Stop the Export Job run going now	-	General	-	-	Always	-	path:path	read
+view_output_job_run	view	View an Export Job run's files in the Gerber Viewer	-	General	-	-	Always	-	path:path,run:text?	read
+set_job_gerber_units	design	Set the units of an Export Job's Gerber output	-	General	-	-	Always	-	path:path,name:text,units:text	save
+set_job_gerber_format	design	Set the number format of an Export Job's Gerber output	-	General	-	-	Always	-	path:path,name:text,format:text	save
+set_job_gerber_zeros	design	Set which zeros an Export Job's Gerber output leaves out	-	General	-	-	Always	-	path:path,name:text,zeros:text	save
+set_job_gerber_layers	design	Set the layers an Export Job's Gerber output writes	-	General	-	-	Always	-	path:path,name:text,layers:text	save
+set_job_gerber_apertures	design	Set how an Export Job's Gerber output defines its apertures	-	General	-	-	Always	-	path:path,name:text,apertures:text	save
+export_block_diagram	reports	Export a block diagram as an SVG or PDF file	-	General	-	-	Always	-	document:document,path:path,kind:text?,monochrome:bool?,title_block:bool?,pages:text?,paper:text?,orientation:text?,variant:text?	export
+project_settings	design	Read the settings of the project	-	General	-	-	Always	-	document:document	read
+project_move_sheet	design	Move a sheet in the page order of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,sheet:text,direction:text	edit
+project_add_variant	design	Add a variant to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text	edit
+project_rename_variant	design	Rename a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,value:text	edit
+project_remove_variant	design	Remove a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text	edit
+project_set_active_variant	design	Choose the active variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text?	edit
+project_set_default_variant	design	Choose the default variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text?	edit
+compare_variants	design	Compare two variants of the project	-	General	-	-	Always	-	document:document,from:text?,to:text?	read
+variant_bom	design	Read the BOM of a variant of the project	-	General	-	-	Always	-	document:document,name:text?	read
+project_set_variant_fit	design	Set whether a variant fits a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,fitted:bool?,scope:text?	edit
+project_set_variant_alternate	design	Set the alternate part a variant uses for a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,mpn:text?,value:text?,footprint:text?,scope:text?	edit
+project_set_variant_override	design	Set a parameter value a variant gives a part of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,variant:text,designator:text,field:text,value:text?,scope:text?	edit
+project_duplicate_variant	design	Duplicate a variant of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,value:text?	edit
+toggle_part_fit	design	Toggle the selected parts between fitted and not fitted in the active variant	-	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+project_move_library	design	Move a library in the library order of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,library:text,direction:text	edit
+project_set_annotate_undo	design	Set how many undo steps an annotate run of the project is	-	General	-	-	Always	mutates_doc,undoable	document:document,value:text?	edit
+project_set_annotate_numbering	design	Set how Annotate numbers the designators of the project	-	General	-	-	Always	mutates_doc,undoable	document:document,value:text?	edit
+project_set_version_control	design	Turn commit on save on or off for the project	-	General	-	-	Always	mutates_doc,undoable	document:document,on:bool	edit
+project_add_requirement	design	Add a requirement to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,id:text?	edit
+project_set_requirement	design	Set a field of a project requirement	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text,field:text,value:text	edit
+project_remove_requirement	design	Remove a requirement from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text	edit
+project_enable_requirement	design	Turn a project requirement on or off	-	General	-	-	Always	mutates_doc,undoable	document:document,requirement:text,on:bool	edit
+project_run_requirements	validation	Run the project's requirement checks in the Project tab	-	General	-	-	Always	-	document:document	read
+project_add_font	design	Add a font file to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path	save
+project_remove_font	design	Remove a font from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text	edit
+project_set_font_license	design	Set the license of a project font	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text,value:text	edit
+project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,current_limit_a:text?,remove:bool?	edit
+open_design_checklist	design	Open the design checklist of the project	Design Checklist	General	-	-	Always	gui_only	-	read
+project_checklist	design	Read the design checklist of the project	-	General	-	-	Always	-	document:document,filter:text?,owner:text?	read
+project_start_checklist	design	Start the design checklist of the project from a template	-	General	-	-	Always	mutates_doc,undoable	document:document,template:text	edit
+project_add_checklist_item	design	Add an item to the design checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,stage:text,text:text	edit
+project_set_checklist_item	design	Set a field of a design checklist item	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text,field:text,value:text	edit
+project_set_checklist_state	design	Mark a design checklist item open, done or waived	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text,state:text,reason:text?	edit
+project_remove_checklist_item	design	Remove an item from the design checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,item:text	edit
+project_run_checklist	validation	Run the checks the design checklist links to	-	General	-	-	Always	-	document:document,item:text?	read
+project_reset_checklist	design	Reset the design checklist from its template	-	General	-	-	Always	mutates_doc,undoable	document:document	edit
+project_import_checklist	design	Start the design checklist from another project's checklist	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path	edit
+project_checklist_templates	design	List the design checklist templates	-	General	-	-	Always	-	document:document	read
+project_save_checklist_template	design	Save the design checklist as a template	-	General	-	-	Always	-	document:document,name:text	save
+project_export_checklist_csv	reports	Export the design checklist as a CSV file	-	General	-	-	Always	-	document:document,path:path,overwrite:bool?	export
+project_checklist_link_choices	design	List what a design checklist item can link to	-	General	-	-	Always	-	document:document	read
+project_open_checklist_link	design	Show what a design checklist item links to	-	General	-	-	Always	-	document:document,item:text	read
+bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:document,template:text?,variant:text?,grouping:text?	read
+document_info	file	Document info	-	General	-	-	Always	-	document:document	read
+list_documents	file	List documents	-	General	-	-	Always	-	kind:text?,project:text?,name:text?,dirty:bool?	read
+read_document	file	Read document	-	General	-	-	Always	-	document:document,ids:text?,kinds:text?,region:text?,fields:text?,offset:text?,limit:text?	read
+render_view	view	Render a view to an image	-	General	-	-	Always	-	document:document?,region:text?,width:text?,height:text?,theme:text?	read
+query_pins	file	Query pins	-	General	-	-	Always	-	document:document,designator:text	read
+query_cross_references	file	Query off-sheet cross references	-	General	-	-	Always	-	document:document	read
+query_power_tree	design	Query the project's power tree	-	General	-	-	Always	-	document:document,variant:text?	read
+query_net_ties	file	Query net ties	-	General	-	-	Always	-	document:document	read
+query_provenance	file	Query who made each undo step	-	General	-	-	Always	-	document:document,since:text?	read
+query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?,document:document?	read
+resolve	file	Resolve id	-	General	-	-	Always	-	id:text	read
+list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?	read
+apply_edits	edit	Apply edits (agent)	-	General	-	-	Always	mutates_doc,undoable	document:document,expect_revision:text,edits:text,summary:text?,expect_revisions:text?	edit
+undo	edit	Undo	-	General	-	-	Always	mutates_doc	document:document	edit
+redo	edit	Redo	-	General	-	-	Always	mutates_doc	document:document	edit
+repeat_last_item	edit	Repeat last item	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+copy	edit	Copy	-	General	-	-	RequiresSelection	runs_headless	-	read
+cut	edit	Cut	-	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+paste	edit	Paste	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+paste_array	edit	Paste array	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+paste_special	edit	Paste special	-	General	-	-	Always	mutates_doc,undoable	-	edit
+smart_paste	edit	Smart Paste	Paste Special	General	-	-	Always	mutates_doc,undoable	at:point/mm?,delta:text?,copies:text?,designators:text?,nets:text?,net_pattern:text?,net_start:text?,document:document?	edit
+duplicate	edit	Duplicate	-	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+delete_selection	edit	Delete selection	Delete	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+rubber_stamp_copy	edit	Rubber-stamp copy / repeated paste	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_object_properties	edit	Edit properties of object under cursor	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_selected_object_properties	edit	Properties / edit selected object	Properties…	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_reference_designator	edit	Edit reference designator	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_value	edit	Edit value	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_footprint_field	edit	Edit footprint field	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+edit_text_in_place	edit	In-place edit selected text	-	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+autoplace_fields	edit	Autoplace fields	Autoplace Fields	General	-	-	RequiresSelection	mutates_doc,undoable	id:text,document:document	edit
+open_datasheet	edit	Open datasheet	Open Datasheet	General	-	-	RequiresSelection	gui_only	-	read
+change_component	edit	Change the selected part's component	Change Component…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,id:text,library:text,part:text,pins:text?,drop:text?,dry_run:bool?	edit
+open_parameter_manager	design	Open Parameter Manager	Parameter Manager…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+export_parameters	design	Export the parameters of the sheets the Parameter Manager lists to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+import_parameters	design	Import parameters from a CSV file, with a preview to apply	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+set_symbol_parameter	edit	Set a parameter of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,name:text,value:text?,document:document?	edit
+set_object_text	edit	Set a part's designator or value, a label's name or a text note's text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text?,document:document?	edit
+set_sheet_variable	edit	Set a sheet variable	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,value:text?,remove:bool?,document:document?	edit
+set_text_note_format	edit	Set a text note to plain or rich text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,format:text,document:document?	edit
+set_text_note_frame	edit	Set the frame of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,frame:text,border:text?,padding:text?,document:document?	edit
+set_text_note_size	edit	Set the size of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,sizing:text,width:text?,height:text?,document:document?	edit
+set_timing_diagram	edit	Set the source, template, scale, turn or name of a timing diagram	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,template:text?,scale:text?,rotation:angle/deg?,name:text?,document:document?	edit
+apply_rich_note_edit	edit	Apply the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,document:document?	edit
+edit_rich_note	edit	Edit a rich text note in place	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,line:text?,column:text?	read
+cancel_rich_note_edit	edit	Cancel the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text	read
+wrap_rich_note_selection	edit	Wrap the selection of a rich text note in Typst markup	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,style:text	read
+open_rich_note_link	edit	Open a link of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,target:text	read
+compile_rich_note	edit	Compile a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text	read
+set_net_tie	edit	Mark a placed part as a net tie	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,on:bool,document:document?	edit
+lock_board_items	modify	Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Lock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
+unlock_board_items	modify	Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas	Unlock	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
+create_union	edit	Create a union from the selection	Create Union…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+add_to_union	edit	Add the selection to the selected union	Add Selection to Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+remove_from_union	edit	Remove the selection from its union	Remove Selection from Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+break_union	edit	Break the selected union	Break Union	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+bring_drawings_forward	edit	Bring drawings forward	Bring Forward	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+bring_drawings_to_front	edit	Bring drawings to front	Bring to Front	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+send_drawings_backward	edit	Send drawings backward	Send Backward	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+send_drawings_to_back	edit	Send drawings to back	Send to Back	General	-	-	RequiresSelection	mutates_doc,undoable	document:document,ids:targets	edit
+move_to_front	modify	Move to front	Move To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+bring_to_front	modify	Bring to front	Bring To Front	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+send_to_back	modify	Send to back	Send To Back	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+bring_to_front_of	modify	Bring to front of	Bring To Front Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+send_to_back_of	modify	Send to back of	Send To Back Of	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+align_left	modify	Align left	Align Left	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_right	modify	Align right	Align Right	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_horizontal_centers	modify	Align horizontal centers	Align Horizontal Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+distribute_horizontally	modify	Distribute horizontally	Distribute Horizontally	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_top	modify	Align top	Align Top	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_bottom	modify	Align bottom	Align Bottom	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_vertical_centers	modify	Align vertical centers	Align Vertical Centers	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+distribute_vertically	modify	Distribute vertically	Distribute Vertically	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+align_to_grid	modify	Align to grid	Align To Grid	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+arrange_in_box	modify	Arrange the selected components inside a box drawn on the board	Arrange in Box	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,start:point/mm,end:point/mm	edit
+drag	modify	Drag	Drag	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+drag_selection	modify	Drag selection	Drag Selection	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+drag_keep_connections	modify	Drag while keeping connections	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+move_selection_xy	modify	Move selection x y	Move Selection by X, Y…	Schematic	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+move_selection	modify	Move selection	Move Selection	General	-	-	RequiresSelection	gui_only,mutates_doc,undoable	-	edit
+move_object	modify	Move object	Move	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+rotate_selection	modify	Rotate selection counter-clockwise	Rotate Selection Counter-Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+rotate_selection_cw	modify	Rotate selection clockwise	Rotate Selection Clockwise	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+rotate_clockwise	modify	Rotate clockwise by 90 degrees	Rotate Clockwise	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+rotate_counterclockwise	modify	Rotate counterclockwise by 90 degrees	Rotate	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+flip_selected_x	modify	Flip selected x	Flip Selected Sheet Symbols Along X	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+flip_selected_y	modify	Flip selected y	Flip Selected Sheet Symbols Along Y	Schematic	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+mirror_x	modify	Mirror along X-axis	Mirror X	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+mirror_y	modify	Mirror along Y-axis	Mirror Y	General	-	-	RequiresSelection	mutates_doc,undoable	-	edit
+flip_selection	modify	Flip selection to the other board side	Flip Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	-	edit
+set_object_position	edit	Set the position of a placed object (a wire's or bus's start)	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,at:point/mm,keep_wires:bool?,wiring:text?,document:document?	edit
+set_object_rotation	edit	Set the rotation of a placed part or label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rotation:angle/deg,keep_wires:bool?,document:document?	edit
+set_footprint_position	edit	Move a component on the board to a point	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,at:point/mm?,points:text?,corner:text?	edit
+set_footprint_rotation	edit	Set the rotation of a component on the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,degrees:turn/deg,snap:bool?	edit
+set_footprint_side	edit	Put a component on the top or bottom side of the board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,side:text	edit
+place_component	place	Place component	Part	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	library:text,part:text,at:point/mm,unit:text?,designator:text?,value:text?,rotation:angle/deg?,mirror:text?,document:document?	edit
+place_symbol	place	Place symbol	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_power_symbol	place	Place power symbol	Power Port	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,net_name:text,lib_id:text,allow_merge:bool?,document:document?	edit
+place_junction	place	Place junction	Junction	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,allow_merge:bool?,document:document?	edit
+place_no_connect	place	Place no-connect flag	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?	edit
+place_no_erc	place	Place Generic No ERC directive	Generic No ERC	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,rules:text?,document:document?	edit
+place_compile_mask	place	Place Compile Mask directive	Compile Mask	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?	edit
+place_design_block	place	Place design block	Design Block…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,document:document?	edit
+place_reuse_block	place	Place reuse block	Reuse Block…	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_parameter_set	place	Place net parameters	Net Parameters	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,class:text?,diff_pair_class:text?,width:text?,clearance:text?,via_diameter:text?,via_hole:text?,current:text?,document:document?	edit
+place_diff_pair	place	Place diff pair	Differential Pair	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,document:document?	edit
+place_blanket	place	Place net blanket	Net Blanket	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,class:text?,exclude:text?,document:document?	edit
+place_text	place	Place text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?	edit
+place_text_string	place	Place text string	Text String	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?	edit
+place_text_frame	place	Place text frame	Text Frame	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_timing_diagram	place	Place timing diagram	Timing Diagram	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,template:text?,source:text?,scale:text?,name:text?,document:document?	edit
+place_note	place	Place note	Note	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_graphic	place	Place graphic	Graphic…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,width:text?,document:document?	edit
+place_board_component	place	Pick a library part and place its footprint on the board	Component…	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_pad	place	Place a free pad on the board	Pad	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+swap_pins	modify	Swap the nets of two equivalent pins of a component, on the board and on its schematic	Swap Pins	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,pins:text	edit
+swap_gates	modify	Swap two equivalent gates of a component, on the board and on its schematic	Swap Gates	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,units:text	edit
+swap_schematic_pins	modify	Swap the nets of two equivalent pins of a part on its schematic; Update PCB carries the swap to the board	Swap Pins	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,pins:text	edit
+swap_schematic_gates	modify	Swap two equivalent gates of a part on its schematic; Update PCB carries the swap to the board	Swap Gates	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,ids:targets?,designator:text?,units:text	edit
+save_board_reuse_block	design	Save the selected placed and routed parts as a reuse block of the project	Save as Reuse Block	PCB	-	-	RequiresDocument(Pcb)	-	document:document,name:text,ids:text	save
+place_board_reuse_block	design	Place a reuse block on the channel of the selected component	Place Reuse Block	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,ids:targets?,designator:text?,degrees:turn/deg?	edit
+save_snippet	design	Save the selected circuit as a snippet	Save as Snippet	Schematic	-	-	RequiresDocument(Schematic)	-	name:text,scope:text?,ids:targets?,document:document?,overwrite:bool?	save
+place_snippet	place	Place a saved snippet	Snippet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,scope:text?,at:point/mm,document:document?	edit
+list_snippets	file	List the snippets of the project and the library	-	General	-	-	Always	runs_headless	-	read
+list_templates	file	List the sheet and project templates	-	General	-	-	Always	-	kind:text?	read
+draw_wire	place	Draw wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+place_wire	place	Place wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+draw_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+place_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+place_bus_entry	place	Place bus entry	Bus Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_wire_to_bus_entry	place	Place wire-to-bus entry	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+break_wire	modify	Break wire	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+place_net_label	place	Place net label	Net Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
+place_local_net_label	place	Place local net label	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
+place_global_label	place	Place global label	Global Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
+place_hierarchical_label	place	Place hierarchical label	Hierarchical Label	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,rotation:angle/deg?,allow_merge:bool?,document:document?	edit
+place_port	place	Place port	Port	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_off_sheet_connector	place	Place off sheet connector	Off Sheet Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_signal_harness	place	Place signal harness	Signal Harness	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_harness_connector	place	Place harness connector	Harness Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_harness_entry	place	Place harness entry	Harness Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_board_route	place	Route on the active copper layer around other nets, keeping the rule clearance	Interactive Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,mode:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
+cycle_route_mode	pcb	Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_route_clearance	pcb	Show or hide the clearance boundaries while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_route_length_gauge	pcb	Show or hide the length gauge while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+route_options	pcb	Read or set the Interactive Routing options of a board	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,conflict_mode:text?,corner_mode:text?,width:text?,via_diameter:text?,via_hole:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?	read
+cycle_arc_mode	pcb	Switch the Arc tool between by centre, by edge and any angle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+place_board_diff_pair	place	Route a differential pair side by side at its coupled width and gap, around other nets	Differential Pair Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?	edit
+place_board_quick_route	place	Route straight to the clicked point at the rule width, without avoiding other nets	Quick Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
+place_board_multi_route	place	Route the selected nets side by side as a bus, around other nets	Multi-Route	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,nets:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,dry_run:bool?	edit
+tune_net_length	pcb	Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them	Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,value:text?	edit
+tune_diff_pair	pcb	Lengthen the shorter net of a differential pair with meanders to match the longer one	Differential Pair Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
+set_diff_pair_width	modify	Set the width of a differential pair's tracks, both nets at once	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,width:text	edit
+length_matching	pcb	Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band	Length Matching…	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
+set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,topology:text?,members:text?	edit
+remove_length_group	pcb	Remove a length-matching group of a board; its nets stay	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text	edit
+set_via_span	modify	Set the copper layers vias span	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,layers:text	edit
+stitch_vias	pcb	Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets	Via Stitching	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,start:point/mm?,end:point/mm?,net:text?,pitch:length/mm?	edit
+add_teardrops	pcb	Add teardrops where tracks of the selected nets, or of every net, enter a pad or via	Add Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
+remove_teardrops	pcb	Remove the teardrops of the selected nets, or of every net	Remove Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
+remove_unused_pad_shapes	pcb	Remove the rings of vias and through-hole pads on inner layers where nothing connects to them	Remove Unused Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,include_outer:bool?	edit
+restore_pad_shapes	pcb	Put back the removed rings of vias and through-hole pads	Restore Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,layers:text?	edit
+set_teardrop_rule	pcb	Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,pads:bool?,vias:bool?,width_share:text?,length_share:text?	edit
+set_pad_teardrop	pcb	Set whether pads take teardrops: always, never, or as the board's teardrop rule says	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,teardrop:text	edit
+gloss_selected_routes	pcb	Shorten the selected routes by cutting their corners where the clearance allows	Gloss Selected Routes	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
+draw_arc	place	Draw arc	Arc	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+draw_full_circle	place	Draw full circle	Full Circle	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+draw_elliptical_arc	place	Draw elliptical arc	Elliptical Arc	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	center:point/mm,radius_x:length/mm,radius_y:length/mm,start_angle:turn/deg,end_angle:turn/deg,document:document?	edit
+draw_ellipse	place	Draw ellipse	Ellipse	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	center:point/mm,radius_x:length/mm,radius_y:length/mm,document:document?	edit
+draw_line	place	Draw line	Line	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?	edit
+draw_graphic_line	place	Draw graphic line	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?	edit
+draw_rectangle	place	Draw rectangle	Rectangle	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,document:document?	edit
+draw_round_rectangle	place	Draw round rectangle	Round Rectangle	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner_radius:length/mm?,document:document?	edit
+draw_polygon	place	Draw polygon	Polygon	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+draw_bezier	place	Draw bezier	Bezier	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_table	place	Place table	Table	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_linear_dimension	place	Place linear dimension	Linear	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,at:point/mm,direction:text?,units:text?,precision:text?,arrows:text?,text:text?,document:document?	edit
+place_aligned_dimension	place	Place aligned dimension	Aligned	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,at:point/mm,direction:text?,units:text?,precision:text?,arrows:text?,text:text?,document:document?	edit
+import_graphics	place	Import graphics	Import Graphics…	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,document:document?	edit
+edit_blanket	place	Edit net blanket parameters	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,start:point/mm?,end:point/mm?,class:text?,exclude:text?,document:document?	edit
+edit_no_erc_rules	place	Edit No ERC rules	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,rules:text?,document:document?	edit
+place_board_arc	place	Draw an arc on the active layer	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_string	place	Place a string on the active copper, silkscreen, mechanical or documentation layer	String	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension	place	Place an aligned dimension on the board, measured along its two points	Aligned	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_horizontal	place	Place a linear dimension on the board, measured across	Linear Horizontal	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_vertical	place	Place a linear dimension on the board, measured up or down	Linear Vertical	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_radial	place	Place a radial dimension on an arc or circle of the board	Radial	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_diameter	place	Place a diameter dimension on an arc or circle of the board	Diameter	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_angular	place	Place an angular dimension on the board, the angle between two edges	Angular	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_baseline	place	Place a baseline dimension on the board, each point measured from one base	Baseline	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_datum	place	Place a datum dimension on the board, each point's offset from an origin	Datum	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_leader	place	Place a leader on the board, a note with an arrow	Leader	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_dimension_center_mark	place	Place a center mark on an arc or circle of the board	Center Mark	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_line	place	Draw lines on the active layer, as tracks on copper	Line	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_graphic_arc	place	Draw an arc by its centre, start and end on the active layer, as a track arc on copper	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_circle	place	Draw a full circle by its centre and a point on it on the active layer	Full Circle	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_rectangle	place	Draw a rectangle by two corners on the active layer	Rectangle	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+place_board_text_frame	place	Place text wrapped in a box on the active layer	Text Frame	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+add_board_graphic	place	Add a line, arc, circle, rectangle or text frame to a board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,kind:text,at:point/mm?,start:point/mm?,end:point/mm?,layer:text?,text:text?	edit
+set_board_graphic	edit	Set one field of a board drawing	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,field:text,value:text	edit
+set_footprint_text	edit	Set the place, angle, height or justification of a component's designator or comment	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,designator:text,text:text,field:text,value:text	edit
+import_dxf	file	Import a DXF drawing onto the active layer of the board	DXF to Current Layer…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	path:path,layer:text?,document:document?	edit
+import_dxf_outline	file	Import the largest closed shape of a DXF drawing as the board outline	DXF as Board Outline…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	path:path,document:document?	edit
+set_image	edit	Set one field of a placed image	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text,document:document?	edit
+relink_image	edit	Point images at another image file	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,file:text?,id:text?,document:document?	edit
+show_image_in_folder	edit	Show an image's file in its folder	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,document:document?	read
+list_image_assets	file	List the project's image assets	-	General	-	-	Always	-	document:document	read
+bind_timing_lane	edit	Bind a timing diagram lane to a net	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text,lane:text,net:text?	edit
+query_timing_diagrams	file	List a sheet's timing diagrams and their lanes' nets	-	General	-	-	Always	-	document:document	read
+cancel_current_tool	interactive	Cancel current stage / exit placement mode	-	General	-	-	Always	gui_only	-	read
+placement_accept	interactive	Accept current placement or move stage	-	General	-	-	Always	gui_only	-	read
+placement_properties	interactive	Edit properties of the object being placed or moved	-	General	-	-	Always	gui_only	-	read
+copy_attributes_or_add_vertex	interactive	Copy attributes from object under cursor or add vertex while drawing	Copy Attributes	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+remove_last_vertex	interactive	Remove last placed vertex while drawing	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+undo_last_segment	interactive	Undo last segment while drawing	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit
+switch_segment_posture	interactive	Flip the wire/bus corner: horizontal or vertical first	-	General	-	-	Always	gui_only	-	read
+cycle_wiring_mode	interactive	Change wiring mode while dragging connected electrical objects	-	General	-	-	Always	gui_only	-	read
+cycle_wire_bus_graphic_mode	interactive	Cycle the wire/bus corner mode: 90 degrees, 45 degrees start, 45 degrees end, any angle	-	General	-	-	Always	gui_only	-	read
+draw_hierarchical_sheet	place	Draw hierarchical sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+place_sheet_symbol	place	Place sheet symbol	Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,name:text,file:text,allow_merge:bool?,document:document?	edit
+place_sheet_entry	place	Place sheet entry	Sheet Entry	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	sheet:text,at:point/mm,name:text,direction:text?,document:document?	edit
+place_device_sheet_symbol	place	Place device sheet symbol	Device Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+create_sheet_from_sheet_symbol	design	Create a child sheet from the selected sheet symbol	Create Sheet From Sheet Symbol	Schematic	-	-	RequiresSelection	gui_only	-	read
+sync_sheet_pins	design	Sync the selected sheet symbol's pins with its child sheet	Sync Sheet Pins	Schematic	-	-	RequiresSelection	mutates_doc,undoable	sheet:text,document:document?	edit
+create_sheet_symbol_from_sheet	design	Create a sheet symbol from a sheet file, with an entry for every port	Create Sheet Symbol From Sheet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm?,allow_merge:bool?,document:document?	edit
+sync_sheet_entries	design	Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview	Synchronize Sheet Entries and Ports…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	symbol:text,direction:text,document:document?	edit
+number_schematic_sheets	design	Number schematic sheets	Number Schematic Sheets…	Schematic	-	-	Always	gui_only	-	read
+compile_project	design	Compile the project	Compile Project	Schematic	-	-	Always	gui_only	-	read
+generate_block_diagram	design	Generate a block diagram from the sheet hierarchy	Generate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,overwrite:bool?	save
+regenerate_block_diagram	design	Regenerate the block diagram from the sheet hierarchy	Regenerate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,apply:bool?,unlink:text?	save
+open_child_sheet	navigation	Open the selected sheet symbol's child sheet	Open Child Sheet	Schematic	-	-	RequiresSelection	gui_only	-	read
+leave_sheet	navigation	Leave sheet / go to parent sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+navigate_up_hierarchy	navigation	Navigate up hierarchy	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+next_sheet	navigation	Next sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+previous_sheet	navigation	Previous sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+sheet_navigation_back	navigation	Sheet navigation back	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+sheet_navigation_forward	navigation	Sheet navigation forward	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+set_sheet_symbol_size	edit	Set the size of a sheet symbol	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,size:point/mm,document:document?	edit
+add_table_of_contents	design	Add table of contents sheet	Add Table of Contents Sheet	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+annotate_schematic	design	Annotate schematic	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+annotate_schematic_quietly	design	Annotate schematic quietly	Annotate Schematics Quietly	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
+force_annotate_all_schematics	design	Force annotate all schematics	Force Annotate All Schematics	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
+reset_schematic_designators	design	Reset schematic designators	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
+reannotate_board	design	Re-annotate the board's designators by position	Re-Annotate Board…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,order:text?,bottom:text?,dry_run:bool?	edit
+back_annotate_schematics	pcb_sync	Back-annotate the board's designators and values to the schematic	Back Annotate Schematics…	Schematic	-	-	Always	mutates_doc,undoable	document:document,dry_run:bool?	edit
+run_erc	validation	Run electrical rules check	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	runs_headless	-	read
+check_erc	validation	Check electrical rules	-	General	-	-	Always	-	document:document,baseline:text?	read
+open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules Check	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	-	enabled:bool?	read
+repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Repair Pin Junctions	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
+run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-	read
+check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?,libraries:text?	read
+query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document,libraries:text?	read
+check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,id:text?,baseline:text?	read
+query_rail_budget	validation	Query the project's rail budget	-	General	-	-	Always	-	document:document	read
+open_drc_panel	pcb	Open the DRC results panel	DRC	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+show_drc_violation	pcb	Select a DRC violation and centre the view on it	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,id:text	read
+waive_drc_violation	pcb	Waive a DRC violation with a note	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,text:text?,author:text?	edit
+unwaive_drc_violation	pcb	Take back the waiver of a DRC violation	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text	edit
+fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?,libraries:text?	edit
+fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?,libraries:text?	edit
+filter_drc_results	pcb	Filter the DRC results by rule, layer and severity	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,rule:text?,layer:text?,severity:text?,waived:bool?	read
+open_rules	design	Open the design rules of the project	Rules…	PCB	-	-	Always	gui_only	-	read
+rules_list	validation	List the design rules	-	PCB	-	-	Always	-	document:document,kind:text?,enabled:bool?	read
+rules_get	validation	Read one design rule	-	PCB	-	-	Always	-	document:document,id:text	read
+rules_add	design	Add a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,kind:text,values:text,scope:text?,layer:text?,pair:text?,severity:text?,name:text?	edit
+rules_set	design	Change a field of a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text,field:text,value:text?	edit
+rules_remove	design	Remove a design rule	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text	edit
+rules_enable	design	Turn a design rule on or off	-	PCB	-	-	Always	mutates_doc,undoable	document:document,id:text,on:bool	edit
+rules_effective	validation	Show the rule value that governs a net	-	PCB	-	-	Always	-	document:document,net:text,kind:text?,layer:text?	read
+rules_explain	validation	Explain the value a DRC finding asks for	-	PCB	-	-	Always	-	document:document,violation:text	read
+rules_conflicts	validation	List shadowed and conflicting design rules	-	PCB	-	-	Always	-	document:document	read
+rules_matrix_get	validation	Read the class-to-class clearance matrix	-	PCB	-	-	Always	-	document:document	read
+rules_matrix_set	design	Set a cell of the class-to-class clearance matrix	-	PCB	-	-	Always	mutates_doc,undoable	document:document,class_a:text,class_b:text,object_pair:text?,layer:text?,value:text?	edit
+rules_set_create	design	Create a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,name:text,values:text,severity:text?	edit
+rules_set_edit	design	Change the limits of a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,values:text,severity:text?	edit
+rules_set_apply	design	Apply a constraint set to a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text	edit
+rules_preset_diff	validation	Show what a rules preset would change	-	PCB	-	-	Always	-	document:document,preset:text	read
+rules_preset_apply	design	Apply a rules preset	-	PCB	-	-	Always	mutates_doc,undoable	document:document,preset:text	edit
+update_pcb_from_schematic	pcb_sync	Update PCB from schematic	-	Schematic	-	-	Always	mutates_doc,undoable	document:document?,apply:bool?,dry_run:bool?	edit
+compare_board_with_schematic	pcb_sync	Compare board with schematic	Compare Board with Schematic…	Schematic	-	-	Always	gui_only	-	read
+check_board_against_schematic	pcb_sync	Check the board against the schematic	-	General	-	-	Always	-	document:document	read
+apply_board_schematic_differences	pcb_sync	Apply board and schematic differences by id	-	General	-	-	Always	mutates_doc,undoable	document:document,to_board:text?,to_schematic:text?,expect_revision:text?	edit
+board_status	validation	Board status counters	-	General	-	-	Always	-	document:document	read
+assign_footprints	design	Assign footprints	Assign Footprints	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+assign_footprint	design	Set the footprint of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,footprint:text	edit
+query_footprint_assignments	design	List the footprint of every part	-	Schematic	-	-	Always	-	document:document	read
+change_footprint	modify	Change the footprint of the selected components	Change Footprint…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,designator:text?,ids:targets?,footprint:text,unmatched:text?	edit
+place_board_via	place	Place a via on the board	Via	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,at:point/mm,net:text?,layers:text?,via_diameter:text?,via_drill:text?,dry_run:bool?	edit
+place_board_track	place	Route a track on the active copper layer	Track	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,remove_loops:text?,loop_vias:text?,net_antennas:text?,gloss_route:text?,gloss_pushed:text?,dry_run:bool?	edit
+place_board_fill	place	Place a rectangle of solid copper on the active copper layer	Fill	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,start:point/mm,end:point/mm,net:text?	edit
+place_board_region	place	Place a polygon of solid copper on the active copper layer	Solid Region	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?	edit
+place_board_keepout	place	Draw a keepout that keeps copper off a layer	Keepout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text	edit
+board_sketch	design	Enter or leave the board sketch	Board Sketch	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+place_board_polygon_pour	place	Place a polygon pour on the active copper layer, filled clear of other nets	Polygon Pour	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?	edit
+place_board_pour_cutout	place	Place a cutout region the polygon pours on the active copper layer leave empty	Pour Cutout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text	edit
+place_board_slice_pour	place	Slice the polygon pours on the active copper layer along a line	Slice Pour	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+repour_all	pcb	Fill every polygon pour of the board again and report their copper	Repour All	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
+set_pour_properties	modify	Set the fill priority and island removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,dead_copper:bool?	edit
+unfill_selected	pcb	Clear the copper of the selected polygon pours until the next repour	Unfill Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+polygon_manager	pcb	Open the Polygon Manager of the board	Polygon Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+board_shape_from_selection	design	Make the selected closed lines the board outline	Board Shape from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
+keepout_from_selection	design	Turn the selected area or closed lines into a keepout on its layer	Keepout from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit
+panelize_board	pcb	Array the board into a manufacturing panel	Panelize Board	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
+remove_board_panel	pcb	Remove the board's panel	Remove Panel	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
+set_board_panel	pcb	Change a setting of the board's panel	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,field:text,value:text	edit
+board_panel	pcb	Describe the board's panel	-	PCB	-	-	Always	-	document:document	read
+layout_plan_get	pcb	Read the board's layout plan	-	PCB	-	-	Always	-	document:document	read
+layout_plan_set	pcb	Change a stage of the board's layout plan	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,stage:text,weights:text?,rooms:text?,keep:text?,nets:text?,skip:text?,pours:text?,rules:text?,requirements:text?,remove:bool?	edit
+layout_plan_status	pcb	Say how far each stage of the board's layout plan is	-	PCB	-	-	Always	-	document:document	read
+place_board_room	place	Draw a room by two corners: an area for the parts of one sheet	Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm?,end:point/mm?,corners:text?,name:text?,sheet:text?,side:text?	edit
+create_rooms_from_sheets	design	Make a room for each sheet of the project and move its parts into it	Create Rooms from Sheets…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,margin:length/mm?,shape:text?,side:text?,move_parts:bool?,keep_parts_inside:bool?,replace:bool?,rooms:text?	edit
+arrange_in_room	design	Pack the parts of the selected room inside it again	Arrange in Room	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,room:text	edit
+auto_place	design	Place the parts of each room inside it by connection length, heat, noise and connector edges	Auto Place in Rooms	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rooms:text?,weights:text?,thermal_gap:length/mm?,separation_gap:length/mm?,dry_run:bool?	edit
+next_layer	view	Make the next layer of the board active	Next Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+prev_layer	view	Make the previous layer of the board active	Previous Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+next_signal_layer	view	Make the next signal layer active	Next Signal Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_single_layer_mode	view	Draw only the active layer, or every layer again	Single Layer Mode	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_layer_visibility	view	Show or hide the active layer	Toggle Layer Visibility	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+show_all_layers	view	Show every layer	Show All Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui_only	-	read
+toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	read
+save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
+delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text	read
+hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
+highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
+hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
+show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
+set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	-	style:text	read
+toggle_layer_numbers	view	Show or hide the numbers on the layer tabs	Show Layer Numbers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+board_layer_stack	design	Open the layer stack manager of the board	Layer Stack Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+set_layer_stack	design	Replace the layer stack of a board	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,stack:text	edit
+set_layer_sizes	modify	Set the per-layer copper sizes of vias or pads	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,sizes:text	edit
+set_pad_shape	modify	Set the copper shape of pads, with a trapezoid's delta or a custom outline	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,shape:text,delta:text?,corners:text?	edit
+set_pour_corners	modify	Set how polygon pours shape the corners of their outline: sharp, rounded or chamfered, with a size	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,corners:text,corner_size:text?	edit
+set_pour_fill	modify	Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,fill:text,width:text?,gap:text?	edit
+set_pour_thermal_relief	modify	Set the thermal relief of polygon pours: on or off, spoke width and air gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,on:bool?,spoke_width:text?,air_gap:text?	edit
+set_pad_thermal_relief	modify	Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,air_gap:text?,spoke_width:text?,spokes:text?	edit
+set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,on:bool,document:document	read
+set_active_layer	view	Make one layer the active layer	Set Active Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
+set_layer_color	view	Give one layer its own color, saved with the board, or the palette color again	Set Layer Color	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	layer:text,color:color?,document:document	edit
+edit_layer_color	view	Open the color picker of one layer in the Layers panel	Layer Color…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+reset_layer_colors	view	Give every layer the board palette color again	Reset All Layer Colors	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
+show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	-	on:bool,document:document	read
+set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,on:bool,document:document	read
+set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,value:text,document:document	read
+highlight_net_under_cursor	select	Highlight net under cursor	Highlight Net	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+highlight_related_net_objects	select	Highlight/select related net objects across sheets	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+clear_net_highlighting	select	Clear net highlighting	Clear Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+next_highlighted_net_item	select	Next item on highlighted net	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+previous_highlighted_net_item	select	Previous item on highlighted net	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+go_to_net_partner	navigation	Go to net partner on another sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+color_net	view	Color net	Custom Color…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,color:color,document:document	edit
+clear_net_color	view	Clear net color	Clear Net Color	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+clear_all_net_colors	view	Clear all net colors	Clear All Net Colors	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document	edit
+open_net_color_palette	view	Open net color palette	Net Color…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+open_net_inspector	panels	Open Net Inspector panel	Net Inspector	General	-	-	Always	gui_only	-	read
+open_compiled_design	panels	Open Compiled Design panel	Compiled Design	General	-	-	Always	gui_only	-	read
+assign_net_class	design	Assign net to class	Assign Net Class…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,net_name:text,class:text?	edit
+open_net_classes	design	Open the project's Net Classes panel	Net Classes	General	-	-	Always	gui_only	-	read
+open_net_classes_panel	design	Open the Net Classes panel of the project	Net Classes	General	-	-	Always	gui_only	-	read
+open_harness_definitions	design	Open the harness definitions	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+open_diff_pair_classes	design	Open the project's differential pair classes	Differential Pair Classes…	General	-	-	Always	gui_only	-	read
+list_diff_pairs	design	List the differential pairs of a project's schematic	-	Schematic	-	-	Always	-	document:document	read
+add_net_class	design	Add a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text?	edit
+rename_net_class	design	Rename a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,name:text	edit
+delete_net_class	design	Delete a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text	edit
+set_net_class_rules	design	Set the color and board rules of a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,color:color?,width:text?,clearance:text?,via_diameter:text?,via_drill:text?,diff_pair_gap:text?,diff_pair_width:text?	edit
+assign_board_net_class	design	Put a board net in a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net_name:text,class:text?	edit
+select_board_net	select	Select every track, via and pad of a board net	Select Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
+highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
+query_board_nets	search	Query board nets	-	PCB	-	-	Always	-	document:document,net:text?	read
+tool_select	select	Tool select	-	Schematic	-	-	Always	gui_only	-	read
+lasso_select	select	Lasso select	Lasso Select	Schematic	-	-	Always	gui_only	-	read
+select_connection	select	Select connection	Connection	Schematic	-	-	Always	gui_only	-	read
+select_all	select	Select all	Select All	General	-	-	Always	runs_headless	-	read
+unselect_all	select	Unselect all	-	General	-	-	Always	runs_headless	-	read
+toggle_selection	select	Add/remove object from selection	Toggle Selection	General	-	-	Always	gui_only	-	read
+cycle_selection_mode	select	Cycle selection mode	-	General	-	-	Always	gui_only	-	read
+find_similar_objects	select	Find Similar Objects	Find Similar Objects…	General	-	-	RequiresSelection	gui_only	-	read
+select_expand_connection	select	Select / expand connection	-	Schematic	-	-	Always	gui_only	-	read
+select_node_or_connection_item	select	Select node / connection item under cursor	-	Schematic	-	-	Always	gui_only	-	read
+cross_probe	select	Cross probe the selection to the board or schematic	Cross Probe	General	-	-	RequiresSelection	gui_only	-	read
+toggle_cross_select_mode	select	Toggle Cross Select Mode	Cross Select Mode	General	-	-	Always	gui_only	-	read
+set_selection_filters	select	Set the schematic selection filter	-	Schematic	-	-	Always	-	kinds:text	read
+apply_selection_filter_preset	select	Apply a selection filter preset	-	Schematic	-	-	Always	-	name:text	read
+open_selection_filter	select	Open the selection filter of the sheet	Selection Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+find	search	Find	-	General	-	-	Always	gui_only	-	read
+find_items	search	Find documents or items	-	General	-	-	Always	-	document:document?,kind:text?,project:text?,name:text?,dirty:bool?,designator:text?,value:text?,net:text?,text:text?	read
+find_and_replace	search	Find and replace	Find and Replace	General	-	-	Always	gui_only	-	read
+find_next	search	Find next	-	General	-	-	Always	gui_only	-	read
+find_previous	search	Find previous	-	General	-	-	Always	gui_only	-	read
+find_text	search	Find text	-	General	-	-	Always	gui_only	-	read
+toggle_search_panel	search	Show/hide search panel	-	General	-	-	Always	gui_only	-	read
+find_similar_items	search	Find similar items on a board or a schematic sheet	-	PCB	-	-	Always	-	document:document,id:text,fields:text?	read
+zoom_in_at_cursor	view	Zoom in at cursor	Zoom In	General	-	-	Always	gui_only	-	read
+zoom_out_at_cursor	view	Zoom out at cursor	Zoom Out	General	-	-	Always	gui_only	-	read
+zoom_to_all_objects	view	Zoom to all objects	-	General	-	-	Always	gui_only	-	read
+zoom_to_fit	view	Zoom to fit	Fit All	General	-	-	Always	gui_only	-	read
+zoom_to_selection_area	view	Zoom to selection area	-	General	-	-	RequiresSelection	gui_only	-	read
+center_on_cursor	view	Center on cursor	-	General	-	-	Always	gui_only	-	read
+center_view_at_cursor	view	Center/redraw view around cursor	-	General	-	-	Always	gui_only	-	read
+refresh_view	view	Refresh/redraw	-	General	-	-	Always	gui_only	-	read
+show_all_design_objects	view	Show all design objects	-	General	-	-	Always	gui_only	-	read
+toggle_auto_focus	view	Toggle AutoFocus	AutoFocus (dim unselected)	General	-	-	Always	gui_only	-	read
+view_rotate	view	Rotate the board view clockwise	Rotate View 90° Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	document:document?,degrees:turn/deg?	read
+view_rotate_ccw	view	Rotate the board view 90° counter-clockwise	Rotate View 90° Counter-Clockwise	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_rotate_180	view	Rotate the board view 180°	Rotate View 180°	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_rotate_reset	view	Reset the board view rotation to 0°	Reset View Rotation	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+home_view	view	Reset the view rotation and Flip, then fit the board or sheet	Home View	General	-	-	Always	gui_only	-	read
+toggle_origin_marker	view	Show or hide the board origin marker	Toggle Origin Marker	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+set_board_origin	edit	Set the board origin at a clicked point	Set	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+reset_board_origin	edit	Move the board origin to the bottom-left of the board outline	Reset	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
+snap_board_origin_to_corner	edit	Move the board origin to the outline corner nearest the pointer	Snap to Outline Corner	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
+measure_distance	view	Measure distance	-	General	-	-	Always	gui_only	-	read
+measure_board	search	Measure on a board	-	PCB	-	-	Always	-	document:document,start:point/mm?,end:point/mm?,ids:targets?	read
+reset_local_coordinates	view	Reset local coordinates	-	General	-	-	Always	gui_only	-	read
+cycle_unit	view	Cycle display unit	-	General	-	-	Always	gui_only	-	read
+view_board_3d	view	Show the board in 3D, or flat again	3D View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+flip_board_view	view	View the board from below, or from above again	Flip Board View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+flip_board_3d	view	Turn the board over in the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+cycle_board_3d_lighting	view	Next lighting preset in the 3D view	3D Lighting	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_board_3d_bottom	view	Show the board from below in the 3D view	3D Bottom	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_board_3d_left	view	Show the board from the left edge in the 3D view	3D Left	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_board_3d_right	view	Show the board from the right edge in the 3D view	3D Right	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+view_board_3d_angled	view	Show the board from above a front corner in the 3D view	3D Angled	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+copy_board_3d_screenshot	view	Copy a screenshot of the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+cycle_fast_grid	view	Cycle fast grid	-	General	-	-	Always	gui_only	-	read
+cycle_snap_grid_backward	view	Cycle backward through snap grids	-	General	-	-	Always	gui_only	-	read
+cycle_snap_grid_forward	view	Open the snap grid picker (footprint editor)	-	General	-	-	Always	gui_only	-	read
+fast_grid_1	view	Fast grid 1	-	General	-	-	Always	gui_only	-	read
+fast_grid_2	view	Fast grid 2	-	General	-	-	Always	gui_only	-	read
+next_grid	view	Next grid	Cycle Grid Size	General	-	-	Always	gui_only	-	read
+previous_grid	view	Previous grid	-	General	-	-	Always	gui_only	-	read
+open_grid_picker	view	Open grid picker	-	General	-	-	Always	gui_only	-	read
+open_grid_properties	view	Open grid properties	-	General	-	-	Always	gui_only	-	read
+toggle_electrical_grid	view	Toggle electrical grid	-	General	-	-	Always	gui_only	-	read
+cycle_board_snapping	view	Cycle board snapping	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
+toggle_visible_grid	view	Toggle visible grid	Toggle Grid	General	-	-	Always	gui_only	-	read
+open_library_browser	library	Open library browser	Library Editor	General	-	-	Always	gui_only	-	read
+edit_library_symbol	library	Edit library symbol	-	General	-	-	RequiresSelection	gui_only	-	read
+edit_selected_symbol_in_symbol_editor	library	Edit selected symbol in Symbol Editor	Edit Symbol	General	-	-	RequiresSelection	gui_only	-	read
+open_components_panel	panels	Open Components panel / place components	Component…	Schematic	-	-	Always	gui_only	-	read
+footprint_mode_pads	library	Switch footprint editor to Pads mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+footprint_mode_sketch	library	Switch footprint editor to Sketch mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+footprint_mode_view_3d	library	Switch footprint editor to 3D View mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+footprint_recompute_courtyard_outline	library	Recompute footprint courtyard outline from pads	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+footprint_attach_step	library	Attach a STEP model to the footprint being edited	Attach STEP Model…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+symbol_draw_elliptical_arc	place	Draw an elliptical arc on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,center:point/mm,radius_x:length/mm,radius_y:length/mm,start_angle:turn/deg,end_angle:turn/deg	edit
+symbol_draw_bezier	place	Draw a Bezier curve on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,control_1:point/mm,control_2:point/mm,end:point/mm	edit
+symbol_draw_round_rectangle	place	Draw a round rectangle on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,corner_radius:length/mm?	edit
+symbol_draw_pie	place	Draw a pie chart on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,center:point/mm,radius:length/mm,start_angle:turn/deg,end_angle:turn/deg	edit
+edit_symbol_pins	edit	Set a symbol's pins by number, or paste pin rows	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,symbol:text?,pins:text?,paste:text?,fields:text?,mode:text?,dry_run:bool?	edit
+footprint_move_pads	modify	Move footprint pads by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,by:point/mm	edit
+footprint_align_pads	modify	Align footprint pads	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,horizontal:text?,vertical:text?	edit
+set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	-	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
+apply_library_updates	modify	Apply the library updates waiting for a sheet	-	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,designators:text?,use_library:text?	edit
+copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path	save
+recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?	save
+new_library	file	Create a library for a project	-	General	-	-	Always	mutates_doc	document:document,path:path,git:bool?,lfs:bool?	edit
+library_add_row	library	Add a row to a library table	-	General	-	-	Always	mutates_doc	library:text,table:text,part:text,class:text?,description:text?,manufacturer:text?,mpn:text?	library-write
+library_set_row	library	Set a field of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,field:text,value:text?,revision:text?	library-write
+library_remove_row	library	Remove a row from a library	-	General	-	-	Always	mutates_doc	library:text,part:text,revision:text?	library-write
+library_set_state	library	Set the lifecycle state of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,state:text,revision:text?	library-write
+library_set_part	library	Set the manufacturer part of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,manufacturer:text?,mpn:text?,revision:text?	library-write
+footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
+open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-	read
+open_preferences	preferences	Open preferences	Preferences…	General	-	-	Always	gui_only	-	read
+open_schematic_preferences	preferences	Open schematic preferences	-	General	-	-	Always	gui_only	-	read
+keymap_assign	preferences	Give a command a key in a custom keyboard profile	-	General	-	-	Always	-	command:text,keys:text,profile:text,context:text?	save
+keymap_clear	preferences	Take a command's keys away in a custom keyboard profile	-	General	-	-	Always	-	command:text,profile:text,keys:text?	save
+show_current_command_hotkeys	help	Show graphical editing hotkey list for current command	Keyboard Shortcuts	General	-	-	Always	gui_only	-	read
+show_current_command_shortcuts	help	Show valid shortcuts for the current interactive command	-	General	-	-	Always	gui_only	-	read
+next_document_tab	window	Next open document tab	-	General	-	-	Always	gui_only	-	read
+previous_document_tab	window	Previous open document tab	-	General	-	-	Always	gui_only	-	read
+tile_windows_horizontally	window	Tile windows one above the other	Tile Horizontally	General	-	-	Always	gui_only	-	read
+tile_windows_vertically	window	Tile windows side by side	Tile Vertically	General	-	-	Always	gui_only	-	read
+tile_windows_grid	window	Tile documents in a grid of up to four panes	Tile Grid	General	-	-	Always	gui_only	-	read
+untile_documents	window	Untile documents	Untile	General	-	-	Always	gui_only	-	read
+split_pane_right	window	Move the document into a new pane on the right	Split Right	General	-	-	Always	gui_only	-	read
+split_pane_down	window	Move the document into a new pane below	Split Down	General	-	-	Always	gui_only	-	read
+open_second_view	window	Open a second view of the document on the right	Open Second View	General	-	-	Always	gui_only	-	read
+move_tab_to_other_pane	window	Move the active tab to the other pane	Move Tab to Other Pane	General	-	-	Always	gui_only	-	read
+close_pane	window	Close the focused pane; its tabs join the next pane	Close Pane	General	-	-	Always	gui_only	-	read
+sync_pane_zoom	window	Give the other panes the focused pane's zoom	Sync Zoom with Other Pane	General	-	-	Always	gui_only	-	read
+equalize_panes	window	Make the panes the same size	Equal Pane Sizes	General	-	-	Always	gui_only	-	read
+set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	-	panel:text,state:text	read
+toggle_floating_panels	window	Toggle floating panels	-	General	-	-	Always	gui_only	-	read
+toggle_properties_panel	panels	Toggle Properties panel	-	General	-	-	Always	gui_only	-	read
+toggle_schematic_filter_panel	panels	Toggle schematic filter panel	-	General	-	-	Always	gui_only	-	read
+toggle_schematic_list_panel	panels	Toggle Object List panel	-	General	-	-	Always	gui_only	-	read
+open_annotations_panel	panels	Open Annotations panel	-	General	-	-	Always	gui_only	-	read
+apply_layout_schematic	window	Workspace layout: Schematic	Schematic	General	-	-	Always	gui_only	-	read
+apply_layout_board	window	Workspace layout: Layout	Layout	General	-	-	Always	gui_only	-	read
+apply_layout_review	window	Workspace layout: Review	Review	General	-	-	Always	gui_only	-	read
+apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Always	gui_only	-	read
+save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-	save
+manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-	read
+reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-	read
+keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	read
+restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-	read
+leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-	read
+select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?	read
+flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?	read
+show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?	read
+highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	-	net:text?,on:bool?	read
+show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	-	on:bool?	read
+measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	-	on:bool?,mode:text?,snap:bool?,clear:text?	read
+compare_gerber_with_board	view	Compare the Gerber files with the board	-	General	-	-	Always	-	on:bool?,board:path?	read
+new_block_diagram	file	New block diagram in the project	Block Diagram	General	-	-	Always	mutates_doc	name:text?	edit
+block_add	edit	Add a block to a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?	edit
+block_set	edit	Change a block of a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,name:text?,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?,clear:text?	edit
+block_remove	edit	Remove a block from a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text	edit
+block_port_add	edit	Add a port to a block	-	General	-	-	Always	mutates_doc,undoable	document:document,block:text,name:text,side:text?,offset:text?,direction:text?	edit
+block_port_remove	edit	Remove a port from a block	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text	edit
+block_link	edit	Connect two blocks	-	General	-	-	Always	mutates_doc,undoable	document:document,from:text,to:text,interface:text?,label:text?	edit
+block_link_set	edit	Change a block connection	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,interface:text?,label:text?	edit
+block_unlink	edit	Remove a block connection	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text	edit
+block_group	edit	Group blocks	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,ids:targets?,color:color?	edit
+block_group_set	edit	Change a block group	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,name:text?,color:color?,clear:text?	edit
+block_ungroup	edit	Remove a block group	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text	edit
+query_block_diagram	search	Query a block diagram	-	General	-	-	Always	-	document:document	read
+open_design_notebook	design	Open the Design Notebook of the project (Wiki)	Open Design Notebook	General	-	-	Always	gui_only	-	read
+generate_design_notebook	design	Generate a design notebook from the project	Generate from Project…	General	-	-	Always	-	document:document,sections:text?,variant:text?,template:text?,document_number:text?,revision:text?,checks:text?,fail_on:text?,save:bool?,update:bool?	save
+export_notebook_pdf	file	Export the Design Notebook as PDF	Design Notebook PDF…	General	-	-	Always	-	document:document,path:path?,overwrite:bool?,notebook:text?,pages:text?,paper:text?,variant:text?,annotations:text?,stale:text?,title_block:bool?,contents:bool?,bookmarks:bool?,block_source:bool?,python_source:bool?	export
+notebook_references	design	List the notebook's references and the stale ones	-	General	-	-	Always	-	document:document,file:text?	read
+notebook_reference_card	design	Read the hover card of a notebook reference	-	General	-	-	Always	-	document:document,kind:text,name:text,file:text?	read
+notebook_reference_picker	design	List what the @ reference picker offers	-	General	-	-	Always	-	document:document,text:text?,limit:text?	read
+notebook_badges	design	List the Notebook badges and their blocks	-	General	-	-	Always	-	document:document,part:text?,net:text?	read
+notebook_fix_reference	design	Fix a stale notebook reference	-	General	-	-	Always	mutates_doc,undoable	document:document,fix:text,kind:text?,name:text?,to:text?,pin:text?,file:text?	edit
+toggle_notebook_badges	view	Show or hide the Notebook badges on the schematic	Notebook Badges	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+notebook_compile	reports	Compile the project's Design Notebook and report its pages and problems	-	General	-	-	Always	-	document:document	read
+notebook_insert	edit	Insert a reference or a block into the open Design Notebook	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,name:text?,line:text?	edit
+notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	-	document:document,view:text?,panel:text?,next_problem:bool?	read
+run_notebook_cells	design	Run the Python cells of the Design Notebook, one by its label or all, or stop them	-	General	-	-	Always	-	document:document,cell:text?,stop:text?	run-cells
+notebook_measurements	design	List the notebook's measurements with their results	-	General	-	-	Always	-	document:document	read
+notebook_timeline	design	Show the measurement timeline of a net, part or pin	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?	read
+notebook_attachments	design	List the notebook's attachments and their stale marks	-	General	-	-	Always	-	document:document	read
+export_notebook_timeline	reports	Export a measurement timeline as a CSV file	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?,path:path,overwrite:bool?	export
+mark_notebook_attachment_valid	design	Mark a stale attachment or reading as still valid	-	General	-	-	Always	-	document:document,file:text?,id:text?	save
+attach_notebook_file	design	Copy a file into the notebook as an attachment	-	General	-	-	Always	-	document:document,path:path,kind:text?,text:text?,net:text?,part:text?,pin:text?	save
+notebook_timing_svg	reports	Give a notebook timing block as SVG, or save it to a file	-	General	-	-	Always	-	document:document,label:text,path:path?	export
+bom_add_alternate	design	Add an alternate part to a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text	edit
+bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text	edit
+bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text	edit
+query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?	read
+search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?,document:document?	read
+show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path	read
+copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path	read
+remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path	save
+locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?	save
+get_schematic_layout_rules	design	Show the project's schematic layout rules and modules	-	General	-	-	Always	-	document:document	read
+set_net_drawing_policy	design	Set how a net, a net class or every net is drawn	-	General	-	-	Always	mutates_doc,undoable	document:document,target:text,policy:text,dry_run:bool?	edit
+set_sheet_rule	design	Set the least part spacing of a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,min_spacing:text,dry_run:bool?	edit
+add_sheet_keepout	design	Add a keepout area to a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,x:text,y:text,w:text,h:text,dry_run:bool?	edit
+remove_sheet_keepout	design	Remove a keepout area from a kind of sheet	-	General	-	-	Always	mutates_doc,undoable	document:document,applies:text,name:text,dry_run:bool?	edit
+list_modules	design	List the project's modules	-	General	-	-	Always	-	document:document	read
+create_module	design	Create a module of parts	-	General	-	-	Always	mutates_doc,undoable	document:document,title:text,members:text,core:text?,dry_run:bool?	edit
+rename_module	design	Rename a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,title:text,dry_run:bool?	edit
+set_module_core	design	Set or clear the core part of a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,core:text,dry_run:bool?	edit
+add_module_members	design	Add parts to a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?	edit
+remove_module_members	design	Remove parts from a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,members:text,dry_run:bool?	edit
+delete_module	design	Delete a module	-	General	-	-	Always	mutates_doc,undoable	document:document,id:text,dry_run:bool?	edit

@@ -5,11 +5,14 @@
 //! never picks the subject.
 
 use signex_commands::admission::{RuleId, Subject};
+use signex_commands::permission::PermissionVerdict;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_io::OriginClass;
 
 use super::{RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
+use crate::app::agent::Origin;
+use crate::app::core::ports::admission::Action;
 use crate::keymap::AppCommandId;
 
 impl Signex {
@@ -24,6 +27,24 @@ impl Signex {
         Subject::agent(self.configured_person.clone())
     }
 
+    /// The stamp of the transport behind `origin`: the window's for the
+    /// person, an agent's for the socket and a headless run.
+    pub(crate) fn subject_of(&self, origin: &Origin) -> Subject {
+        if origin.is_agent() {
+            self.agent_subject()
+        } else {
+            self.window_subject()
+        }
+    }
+
+    /// The core's decision on `command`'s own row for `subject`, with no
+    /// mode (ADR-0008 D7): the rule, when it does not allow.
+    pub(crate) fn row_refusal(&self, command: &AppCommandId, subject: &Subject) -> Option<RuleId> {
+        let action = Action::of(self.command_metadata(command));
+        let decision = self.document_state.admission.decide(subject, &action, None);
+        (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
+    }
+
     /// [`Self::window_subject`] for a test outside this crate that drives the
     /// window ([`RequestSurface::window_for_tests`]).
     #[cfg(feature = "__internal_tests")]
@@ -34,8 +55,10 @@ impl Signex {
     /// The refusal when admission denies `command` to `subject` from
     /// `surface`. `Person` comes only through the window and the window
     /// stamps nothing else, so a subject that does not match its surface is
-    /// refused too (`default-deny`). The window's own refusal is also said
-    /// in Messages; an agent's and a headless run's reach their reply.
+    /// refused too (`default-deny`). No mode applies here: the socket met
+    /// its mode in its gate, and a headless run's policy narrowed it. The
+    /// window's own refusal is also said in Messages; an agent's and a
+    /// headless run's reach their reply.
     pub(super) fn admission_refusal(
         &self,
         command: &AppCommandId,
@@ -46,7 +69,17 @@ impl Signex {
         let rule = if window != (subject.origin() == OriginClass::Person) {
             RuleId::DefaultDeny
         } else {
-            self.document_state.admission.subject_refusal(subject)?
+            let action = Action::of(self.command_metadata(command));
+            let decision = self.document_state.admission.decide(subject, &action, None);
+            // Every runner refuses a command with no catalog row as no such
+            // command, with its Command Log row; no bridge arm exists
+            // without a row (`bridge.rs`). Anything but an Allow is refused
+            // here: with no mode nothing asks, and nothing runs unasked.
+            if decision.verdict == PermissionVerdict::Allow || decision.rule == RuleId::NoCatalogRow
+            {
+                return None;
+            }
+            decision.rule
         };
         if window {
             let line = t!(
@@ -60,21 +93,10 @@ impl Signex {
         let reason = admission_reason(command, rule);
         Some(RequestOutcome::refused(reason, RefusalCause::Denied(rule)))
     }
-
-    /// Admission's subject step for owed work of `subject` that has not
-    /// started: the en-US reason it is refused for, if it is (ADR-0008 D9).
-    pub(crate) fn owed_subject_refusal(
-        &self,
-        command: &AppCommandId,
-        subject: &Subject,
-    ) -> Option<String> {
-        let rule = self.document_state.admission.subject_refusal(subject)?;
-        Some(admission_reason(command, rule))
-    }
 }
 
 /// Why admission refused `command`, in en-US so a reply is locale-invariant.
-fn admission_reason(command: &AppCommandId, rule: RuleId) -> String {
+pub(crate) fn admission_reason(command: &AppCommandId, rule: RuleId) -> String {
     Translatable::new(ids::COMMAND_NEEDS_ADMISSION)
         .arg("command", command.as_str())
         .arg("rule", rule.name())

@@ -599,16 +599,22 @@ admission, the revision check and one reading of the outcome.
 `headless::outcome_verdict` is that reading as the `status`, `reason` and
 `data` of a reply line.
 
-**Admission's subject step** (ADR-0008 D3, D6, D7; #3720). The surface's
-adapter stamps the request's subject and passes it in: the window stamps the
-app's one person (`Signex::window_subject`), the agent socket and a headless
-run an agent acting for that person (`Signex::agent_subject`); nothing in the
+**Admission** (ADR-0008 D3, D6, D7, D13; #3720). The surface's adapter
+stamps the request's subject and passes it in: the window stamps the app's
+one person (`Signex::window_subject`), the agent socket and a headless run an
+agent acting for that person (`Signex::agent_subject`); nothing in the
 request picks it. Before the revision check, a request is refused with
 `RefusalCause::Denied(rule)` and the rule id in its reason when the core
 holds no ceiling (`no-ceiling`), the acting user is not a member
-(`not-a-member`) or has no project read (`no-project-read`), or the subject
+(`not-a-member`) or has no project read (`no-project-read`), the subject
 does not match its surface (`default-deny`: `Person` only through `Gui`, and
-`Gui` only for `Person`). The desktop, the CLI and the tests boot with
+`Gui` only for `Person`), the command's row has no capability
+(`unclassified-row`), the ceiling does not hold its group
+(`outside-ceiling`), or it is a session-wide command without the ceiling's
+session-wide flag (`session-wide`). A command with no catalog row is refused
+by its runner, as before, with `NoSuchCommand`. No permission mode applies
+here: the agent socket decides its mode in the same admission before it
+calls the function. The desktop, the CLI and the tests boot with
 `unrestricted()`, so none of these refuses there. The rule ids are listed in
 `docs/AGENT_SOCKET.md`, "Admission".
 

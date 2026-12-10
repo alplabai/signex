@@ -20,6 +20,7 @@ use signex_commands::admission::Subject;
 
 pub use outcome::{RefusalCause, RequestOutcome};
 use provenance::step_provenance;
+pub(crate) use subject::admission_reason;
 
 use super::queries::is_query;
 use super::{CommandArgs, OperandValue};

@@ -137,9 +137,15 @@ impl Policy {
     }
 
     /// The group `meta` needs, when this run holds it; a command that reaches
-    /// the network also needs `network-read`, whatever its group (#3065).
+    /// the network also needs `network-read`, whatever its group (#3065). A
+    /// row with no group is unclassified and never runs (ADR-0008 D7).
     fn check_capabilities(&self, meta: &CommandMetadata) -> Result<Capability, String> {
-        let needed = capability_of(meta);
+        let Some(needed) = capability_of(meta) else {
+            return Err(format!(
+                "`{}` is refused: its catalog row has no capability (unclassified-row)",
+                meta.id
+            ));
+        };
         if !self.capabilities.contains(&needed) {
             return Err(needs_capability(meta.id, needed, self.mode));
         }
@@ -160,7 +166,8 @@ impl Policy {
     /// check and the app's own open or write is out of scope (docs/CLI.md).
     pub fn recheck(&self, approved: &Approved, roots: &[PathBuf]) -> Result<(), String> {
         let allowed = self.allowed(roots);
-        let writes = capability_of(approved.meta).writes_files();
+        let writes =
+            capability_of(approved.meta).is_some_and(|capability| capability.writes_files());
         for (name, text) in &approved.operands {
             if !is_path_operand(approved.meta, name, text) {
                 continue;

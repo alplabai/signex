@@ -45,11 +45,85 @@ fn an_agent_request_to_a_core_with_no_ceiling_is_refused_with_no_ceiling() {
     assert_eq!(revision(&app, "b.snxsch"), before);
 }
 
+/// D7 (part 2): the agent's mode is part of admission and deny overrides, so
+/// a request the subject step denies is refused at once and never waits for
+/// the person's answer first (Manual asks before an edit).
+#[test]
+fn a_request_the_subject_step_denies_is_never_parked_for_an_ask() {
+    let mut app = app_at_work();
+    app.agent.permission.project_modes.clear();
+    app.document_state.admission.forget_membership();
+    let refused = call(&mut app, "color_net", color_b());
+    refused_with_no_ceiling(&refused);
+    assert!(app.agent.permission.pending.is_empty(), "nothing waits");
+}
+
 #[test]
 fn the_same_request_runs_on_a_core_booted_with_the_unrestricted_ceiling() {
     let mut app = app_at_work();
     let ran = call(&mut app, "color_net", color_b());
     assert_eq!(ran["status"], "ran", "{ran}");
+}
+
+/// A person of their own, the one member, with every capability group and
+/// the session-wide flag as `session_wide` says. A membership never names
+/// the default id `unrestricted()` boots with (D6).
+fn with_session_wide(app: &mut Signex, session_wide: bool) {
+    use signex_commands::admission::{Ceiling, Membership};
+    use signex_commands::capability::Capability;
+    use signex_commands::permission::AgentPermissionMode;
+    let ceiling = Ceiling {
+        project_read: true,
+        capabilities: Capability::ALL.into_iter().collect(),
+        most_trusting_mode: AgentPermissionMode::FullAuto,
+        session_wide,
+    };
+    let person = signex_io::ActorId::opaque("member-a").expect("an opaque id");
+    app.configured_person = person.clone();
+    let membership = Membership::new([(person, ceiling)]).expect("one member");
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(membership).0;
+}
+
+/// An `apply_edits` call on `b.snxsch` whose one edit places a No ERC
+/// directive, a session-wide command (D13).
+fn no_erc_list(app: &Signex) -> Value {
+    json!({
+        "document": path("b.snxsch").display().to_string(),
+        "expect_revision": revision(app, "b.snxsch"),
+        "edits": [{"id": "place_no_erc", "args": {"at": "50,50"}}],
+    })
+}
+
+/// D7, D13: each edit of a list is admitted as a command of its own, so a
+/// session-wide edit in a list needs the session-wide flag like the command
+/// itself; refused, the list changes nothing.
+#[test]
+fn an_edit_list_carrying_a_session_wide_edit_needs_the_flag() {
+    let mut app = app_at_work();
+    with_session_wide(&mut app, false);
+    let before = revision(&app, "b.snxsch");
+    let args = no_erc_list(&app);
+
+    let reply = call(&mut app, "apply_edits", args);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("session-wide"), "{reason}");
+    assert_eq!(revision(&app, "b.snxsch"), before);
+}
+
+/// Control: with the flag the same list runs.
+#[test]
+fn an_edit_list_carrying_a_session_wide_edit_runs_with_the_flag() {
+    let mut app = app_at_work();
+    with_session_wide(&mut app, true);
+    let before = revision(&app, "b.snxsch");
+    let args = no_erc_list(&app);
+
+    let reply = call(&mut app, "apply_edits", args);
+
+    assert_ne!(reply["status"], "refused", "{reply}");
+    assert!(revision(&app, "b.snxsch") > before);
 }
 
 /// D3: the socket stamps an agent acting for the configurator's person,

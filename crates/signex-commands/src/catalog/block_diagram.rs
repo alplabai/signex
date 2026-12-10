@@ -263,6 +263,7 @@ pub(super) const BLOCK_DIAGRAM: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: QUERY_BLOCK_DIAGRAM,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

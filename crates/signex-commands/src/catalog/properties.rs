@@ -87,6 +87,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         // It opens the datasheet's address in the system browser.
         needs_network: true,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -111,6 +112,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1295: the Parameter Manager footer's Export… and Import… (no key, no
@@ -123,6 +125,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -133,6 +136,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -243,6 +247,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: operands::RICH_NOTE_EDIT,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -254,6 +259,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: operands::RICH_NOTE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -265,6 +271,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: operands::RICH_NOTE_WRAP,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -276,6 +283,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: operands::RICH_NOTE_LINK,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -287,6 +295,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::NONE,
         operands: operands::RICH_NOTE,
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1277: a part joins two named nets on purpose. No Properties row yet

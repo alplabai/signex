@@ -2,9 +2,107 @@ use std::collections::BTreeSet;
 
 use signex_io::{ActorId, OriginClass};
 
-use super::{Ceiling, Membership, MembershipError, RuleId, ServiceCheck, Subject, unrestricted};
-use crate::capability::Capability;
+use super::{
+    Ceiling, Membership, MembershipError, RuleId, SESSION_WIDE, ServiceCheck, Subject,
+    is_session_wide, unrestricted,
+};
+use crate::capability::{Capability, capability_of};
+use crate::catalog::metadata_for_str;
 use crate::permission::AgentPermissionMode;
+
+/// ADR-0008 D13: each session-wide id is a classified catalog command. The
+/// session-wide flag is a fact of its own beside the row's capability (D7),
+/// so a row pinned as `read` (l.242: one that opens the dialog its writes
+/// come from) can still be session-wide.
+#[test]
+fn every_session_wide_id_is_a_classified_catalog_command() {
+    for id in SESSION_WIDE {
+        let meta = metadata_for_str(id).unwrap_or_else(|| panic!("`{id}` left the catalog"));
+        assert!(capability_of(meta).is_some(), "`{id}` is unclassified");
+        assert!(is_session_wide(id));
+    }
+    assert!(!is_session_wide("rules_list"));
+    assert!(!is_session_wide("save_document"));
+}
+
+/// ADR-0008 D13 (l.409), read fail-closed (l.3): Save All, every writer of
+/// what `project_settings` answers with, and every rule writer. A change to
+/// the list is a change of who may run what in a shared session.
+#[test]
+fn the_session_wide_list_is_pinned() {
+    let pinned = BTreeSet::from([
+        "save_all",
+        "project_move_sheet",
+        "new_schematic_sheet",
+        "create_sheet_from_sheet_symbol",
+        "add_table_of_contents",
+        "project_add_variant",
+        "project_rename_variant",
+        "project_remove_variant",
+        "project_set_active_variant",
+        "project_set_default_variant",
+        "project_set_variant_fit",
+        "project_set_variant_alternate",
+        "project_set_variant_override",
+        "project_duplicate_variant",
+        "toggle_part_fit",
+        "project_move_library",
+        "new_library",
+        "import_library",
+        "project_set_annotate_undo",
+        "project_set_annotate_numbering",
+        "project_set_version_control",
+        "project_add_requirement",
+        "project_set_requirement",
+        "project_remove_requirement",
+        "project_enable_requirement",
+        "project_add_font",
+        "project_remove_font",
+        "project_set_font_license",
+        "rules_add",
+        "rules_set",
+        "rules_remove",
+        "rules_enable",
+        "rules_matrix_set",
+        "rules_set_create",
+        "rules_set_edit",
+        "rules_set_apply",
+        "rules_preset_apply",
+        "add_net_class",
+        "rename_net_class",
+        "delete_net_class",
+        "set_net_class_rules",
+        "assign_net_class",
+        "assign_board_net_class",
+        "project_set_rail",
+        "set_sheet_rule",
+        "add_sheet_keepout",
+        "remove_sheet_keepout",
+        "set_net_drawing_policy",
+        "create_module",
+        "rename_module",
+        "set_module_core",
+        "add_module_members",
+        "remove_module_members",
+        "delete_module",
+        "set_teardrop_rule",
+        "set_length_group",
+        "remove_length_group",
+        "waive_drc_violation",
+        "unwaive_drc_violation",
+        "edit_no_erc_rules",
+        "place_no_erc",
+        "place_parameter_set",
+        "set_net_tie",
+        "place_blanket",
+        "edit_blanket",
+        "place_compile_mask",
+        "place_diff_pair",
+    ]);
+    let listed: BTreeSet<&str> = SESSION_WIDE.iter().copied().collect();
+    assert_eq!(listed.len(), SESSION_WIDE.len(), "an id is listed twice");
+    assert_eq!(listed, pinned);
+}
 
 fn member(name: &str) -> ActorId {
     ActorId::opaque(name).expect("an opaque id")

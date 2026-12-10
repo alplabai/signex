@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::{Subscription, Task};
+use signex_commands::admission::{Decision, RuleId, Subject};
 use signex_i18n::{I18n, RenderTranslatable as _, Translatable, ids, t};
 
 use super::deferred::DeferredRequest;
@@ -18,12 +19,12 @@ use super::handler::Verdict;
 use super::journal::AccessEntry;
 use super::reply::Status;
 use super::{AgentMsg, Origin};
+use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
+use crate::app::core::ports::admission::{Action, ModeFacts};
 use crate::app::{Message, Signex};
-use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
-use crate::keymap::capability::capability_of;
-use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict, verdict};
+use crate::keymap::permission::{AgentPermissionMode, PermissionClass, PermissionVerdict};
 
 /// How long a request waits for the person's answer before it is refused.
 pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -185,11 +186,22 @@ fn plan_mode_refusal(command: &str) -> Translatable {
     Translatable::new(ids::COMMAND_NEEDS_AGENT_PLAN_MODE).arg("command", command)
 }
 
-/// What the mode says about a request that is not a read.
-struct ModeCheck {
+/// Why admission denied `command` by `rule`, in en-US: a mode's refusal
+/// keeps its own words.
+fn denial_reason(command: &AppCommandId, rule: RuleId) -> String {
+    match rule {
+        RuleId::ModeRefuses => plan_mode_refusal(command.as_str()).render_en_us(),
+        rule => admission_reason(command, rule),
+    }
+}
+
+/// What admission says about an agent's request, with what parking it for
+/// the person's answer needs.
+struct AgentAdmission {
     class: PermissionClass,
-    verdict: PermissionVerdict,
-    /// The named document's name and its project's file.
+    decision: Decision,
+    /// The named document's name and its project's file (not looked up for
+    /// a read, which never waits).
     named: Option<(String, Option<PathBuf>)>,
 }
 
@@ -212,74 +224,92 @@ impl Signex {
         Some((entry.name, entry.project.map(|p| p.path)))
     }
 
-    /// What the mode `peer` meets on the project `args` names says about
-    /// `command`; `None` for a read, which always runs. `asked` is the mode
-    /// the client sent for itself.
-    fn mode_check(
+    /// Admission for an agent's request (ADR-0008 D7, D8): the `subject` the
+    /// socket stamped, the command's row, and the mode `peer` meets on the
+    /// project `args` names, never looser than the mode the client `asked`
+    /// for itself. `owed`: work let in before, which a mode that now asks
+    /// lets run (#3684).
+    fn admit_agent(
         &mut self,
+        subject: &Subject,
         peer: &AgentPeer,
-        command: &AppCommandId,
-        args: &CommandArgs,
+        (command, args): (&AppCommandId, &CommandArgs),
         asked: Option<AgentPermissionMode>,
-    ) -> Option<ModeCheck> {
-        let class = capability_of(metadata_for(command)?).permission_class();
-        if class == PermissionClass::Read {
-            return None;
-        }
-        let named = self.agent_named_document(args);
+        owed: bool,
+    ) -> AgentAdmission {
+        let action = Action::of(self.command_metadata(command));
+        let class = match action {
+            Action::Row {
+                capability: Some(capability),
+                ..
+            } => capability.permission_class(),
+            _ => PermissionClass::Read,
+        };
+        let named = if class == PermissionClass::Read {
+            None
+        } else {
+            self.agent_named_document(args)
+        };
         let project = named.as_ref().and_then(|(_, project)| project.as_deref());
-        let mode = self.agent.permission.mode_for(peer, project, asked);
-        Some(ModeCheck {
+        let facts = ModeFacts {
+            mode: self.agent.permission.mode_for(peer, project, asked),
+            allowance: (self.agent.permission.allowances).contains(&(peer.clone(), class)),
+            owed,
+        };
+        let decision = self
+            .document_state
+            .admission
+            .decide(subject, &action, Some(&facts));
+        AgentAdmission {
             class,
-            verdict: verdict(mode, class),
+            decision,
             named,
-        })
+        }
     }
 
-    /// Owed work of `peer` meets the mode again before it runs (#3684;
-    /// ADR-0006, "Owed non-Person work passes admission again"): the reason a
-    /// new request gets when the mode now refuses it. A mode that now asks
+    /// Owed work of `peer` meets admission again before it runs (#3684;
+    /// ADR-0008 D9), under the `subject` it was stamped with: the reason a
+    /// new request gets when admission now denies it. A mode that now asks
     /// lets it run: the person's Allow answered this very request, or the
     /// mode let it in. The client's own `mode` was met on arrival and can only
     /// have refused then, so it is not needed here.
-    pub(super) fn owed_mode_refusal(
+    pub(super) fn owed_refusal(
         &mut self,
+        subject: &Subject,
         peer: &AgentPeer,
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<String> {
-        let check = self.mode_check(peer, command, args, None)?;
-        (check.verdict == PermissionVerdict::Refuse)
-            .then(|| plan_mode_refusal(command.as_str()).render_en_us())
+        let admitted = self.admit_agent(subject, peer, (command, args), None, true);
+        (admitted.decision.verdict == PermissionVerdict::Refuse)
+            .then(|| denial_reason(command, admitted.decision.rule))
     }
 
-    /// The permission mode's gate (#2274), after the allowlist and the
-    /// document gate: `None` lets the request run now; otherwise its verdict
-    /// (a refusal, or a wait for the person's answer) and the task it left.
-    /// `asked` is the mode the client sent for itself.
+    /// Admission's gate for a socket request (#2274; ADR-0008 D7), after the
+    /// allowlist and the document gate: `None` lets the request run now;
+    /// otherwise its verdict (a refusal, or a wait for the person's answer)
+    /// and the task it left. Deny overrides, so nothing that admission denies
+    /// waits for an answer first. `asked` is the mode the client sent for
+    /// itself.
     pub(super) fn permission_gate(
         &mut self,
         request: &CommandRequest,
         asked: Option<AgentPermissionMode>,
     ) -> Option<(Verdict, Task<Message>)> {
         let peer = self.agent_peer();
-        let ModeCheck {
+        let subject = self.agent_subject();
+        let what = (&request.command, &request.args);
+        let AgentAdmission {
             class,
-            verdict,
+            decision,
             named,
-        } = self.mode_check(&peer, &request.command, &request.args, asked)?;
+        } = self.admit_agent(&subject, &peer, what, asked, false);
         let command = request.command.as_str();
-        match verdict {
+        match decision.verdict {
             PermissionVerdict::Allow => None,
-            PermissionVerdict::Refuse => Some((refusal(plan_mode_refusal(command)), Task::none())),
-            PermissionVerdict::Ask
-                if self
-                    .agent
-                    .permission
-                    .allowances
-                    .contains(&(peer.clone(), class)) =>
-            {
-                None
+            PermissionVerdict::Refuse => {
+                let why = denial_reason(&request.command, decision.rule);
+                Some(((Status::Refused, Some(why), None), Task::none()))
             }
             PermissionVerdict::Ask => {
                 let Some((document, project)) = named else {

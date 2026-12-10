@@ -120,7 +120,7 @@ impl Attached {
         })
         .map_err(refused)?;
         named_by_call.extend(named.iter().cloned());
-        if capability_of(approved.meta).writes_files() {
+        if capability_of(approved.meta).is_some_and(|capability| capability.writes_files()) {
             policy.check_write_targets(&named, roots).map_err(refused)?;
             check_side_writes(policy, roots, connection, &approved).map_err(refused)?;
         }
@@ -217,7 +217,7 @@ fn names_its_document(approved: &Approved) -> Result<(), String> {
             .iter()
             .any(|operand| operand.name == *name && operand.kind == OperandKind::Document)
     });
-    if acts_on_a_document && !names_one && capability_of(approved.meta) != Capability::Read {
+    if acts_on_a_document && !names_one && capability_of(approved.meta) != Some(Capability::Read) {
         return Err(format!(
             "`{}` needs an explicit `document`: name the document; an attached run never acts on the person's active one",
             approved.command.as_str()
