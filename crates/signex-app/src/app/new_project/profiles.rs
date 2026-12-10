@@ -277,7 +277,9 @@ impl Signex {
             }
             ProfileUndo::Removed { profile, at } => {
                 // The profile is back: it is no longer a removed one.
-                self.document_state.removed_profile_names.remove(&profile.id);
+                self.document_state
+                    .removed_profile_names
+                    .remove(&profile.id);
                 if !users.iter().any(|p| p.id == profile.id) {
                     let at = at.min(users.len());
                     users.insert(at, profile);

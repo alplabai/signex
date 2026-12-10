@@ -13,8 +13,7 @@ use crate::keymap::AppCommandId;
 fn a_section_command_on_a_held_project_is_refused() {
     let (host, book) = holder_host();
     let dir = tempfile::tempdir().expect("a folder");
-    let mut app =
-        app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]).with_extensions(host);
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]).with_extensions(host);
     let project = &app.document_state.projects[0];
     write_project(&project.path, &project.data).expect("the project file");
     let file = project.path.clone();

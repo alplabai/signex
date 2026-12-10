@@ -46,7 +46,8 @@ fn folder() -> tempfile::TempDir {
 fn a_file_over_the_cap_is_refused_with_a_warning_not_missing() {
     let dir = folder();
     let file = std::fs::File::create(dir.path().join(LISTED)).expect("a file");
-    file.set_len(MAX_PROJECT_FONT_BYTES + 1).expect("a sparse file");
+    file.set_len(MAX_PROJECT_FONT_BYTES + 1)
+        .expect("a sparse file");
     drop(file);
 
     let read = read(dir.path());
