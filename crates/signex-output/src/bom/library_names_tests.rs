@@ -30,6 +30,17 @@ fn a_part_number_is_not_overwritten_by_a_library_name() {
     assert_eq!(lib_ref(&typed, "L:S", &names()), "PN-1");
 }
 
+/// A blank LibRef keeps shadowing a Part Number, as before #3758: the part
+/// shows its raw id. With no Part Number the library name still fills it.
+#[test]
+fn a_blank_libref_shows_the_raw_id_over_a_part_number() {
+    let shadowed = fields(&[("LibRef", "  "), ("Part Number", "PN-1")]);
+    assert_eq!(lib_ref(&shadowed, "L:S", &names()), "L:S");
+    let blank = fields(&[("LibRef", "")]);
+    assert_eq!(lib_ref(&blank, "L:S", &names()), "Passives/R");
+    assert_eq!(lib_ref(&blank, "X:Y", &names()), "X:Y");
+}
+
 /// #3758: the library name is read after the units are merged, so a Part
 /// Number typed on unit 2 wins over the name of the library symbol.
 #[test]
