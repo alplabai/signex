@@ -224,17 +224,22 @@ impl Signex {
                 .map_err(|error| error.to_string())
                 .and_then(|done| done);
                 let shown = path.display().to_string();
-                match written {
+                let ok = written.is_ok();
+                let line = match written {
                     Ok(()) => t!(i18n, ids::NOTEBOOK_TIMELINE_EXPORTED, "path" => shown),
                     Err(why) => t!(
                         i18n, ids::NOTEBOOK_TIMELINE_EXPORT_FAILED,
                         "path" => shown, "why" => why
                     ),
-                }
-                .into_string()
+                };
+                (ok, line.into_string())
             },
-            |line| {
-                crate::diagnostics::log_info(line);
+            |(ok, line)| {
+                if ok {
+                    crate::diagnostics::log_info(line);
+                } else {
+                    crate::diagnostics::log_warning(line);
+                }
                 Message::noop()
             },
         )
