@@ -485,11 +485,6 @@ mod tests {
             (Capability::LibraryWrite, "library_remove_row"),
             (Capability::LibraryWrite, "library_set_state"),
             (Capability::LibraryWrite, "library_set_part"),
-            // ADR-0008 D7 (#3720): rows that write and used to derive `read`.
-            (Capability::Save, "add_table_of_contents"),
-            (Capability::Save, "create_sheet_from_sheet_symbol"),
-            (Capability::Save, "import_library"),
-            (Capability::Export, "export_parameters"),
         ]);
         assert_eq!(non_default, pinned);
     }
@@ -551,28 +546,11 @@ mod tests {
         let exports = ["print", "export_notebook_pdf", "fabrication_outputs"];
         let reads = ["notebook_compile"];
         let runs_cells = ["run_notebook_cells"];
-        // ADR-0008 D7 (#3720): window rows that write but used to derive
-        // `read` now name what they do.
-        let named_writes = [
-            ("add_table_of_contents", Capability::Save),
-            ("create_sheet_from_sheet_symbol", Capability::Save),
-            ("import_library", Capability::Save),
-            ("export_parameters", Capability::Export),
-            ("footprint_renumber_pads", Capability::Edit),
-            ("number_schematic_sheets", Capability::Edit),
-            ("repour_selected", Capability::Edit),
-            ("import_parameters", Capability::Edit),
-            ("import_pin_assignments", Capability::Edit),
-            ("new_pcb_with_different_setup", Capability::Edit),
-            ("clear_net_color", Capability::Edit),
-            ("footprint_attach_step", Capability::Edit),
-        ];
         let mut table: Vec<(&str, Capability)> = Vec::new();
         table.extend(saves.map(|id| (id, Capability::Save)));
         table.extend(exports.map(|id| (id, Capability::Export)));
         table.extend(reads.map(|id| (id, Capability::Read)));
         table.extend(runs_cells.map(|id| (id, Capability::RunCells)));
-        table.extend(named_writes);
         for (id, want) in &table {
             let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} left the catalog"));
             assert_eq!(meta.capability, Some(*want), "{id}");

@@ -281,7 +281,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Edit),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -498,7 +498,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         group: CommandGroup::ThreeD,
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Edit),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
 ];

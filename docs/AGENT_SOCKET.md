@@ -102,10 +102,11 @@ stamped as an agent acting for the app's one person; no field of the request
 request once, in this order, and a denial wins over everything after it:
 the subject, the command's catalog row, the acting user's ceiling, then the
 permission mode ("Permission modes" below). So a request admission denies
-is refused at once and never waits for the person's answer. It decides
-again before work a request left owed runs (its reads landed, or the person
-allowed it); there a mode that now asks lets it run, as before. A refusal is
-`refused` with a reason that names the rule:
+is refused at once and never waits for the person's answer. Each edit of an
+`apply_edits` list is admitted as a command of its own before any of them
+runs. Admission decides again before work a request left owed runs (its
+reads landed, or the person allowed it); there a mode that now asks lets it
+run, as before. A refusal is `refused` with a reason that names the rule:
 
 | Rule id | Refused when |
 |---|---|
@@ -116,7 +117,7 @@ allowed it); there a mode that now asks lets it run, as before. A refusal is
 | `no-catalog-row` | the command has no catalog row (the allowlist refuses such a request first) |
 | `unclassified-row` | the command's row has no capability |
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
-| `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter and net tie directives); `signex_commands::admission::SESSION_WIDE` lists them |
+| `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
 
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,

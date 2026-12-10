@@ -79,7 +79,10 @@ pub const SESSION_WIDE: &[&str] = &[
     "set_length_group",
     "remove_length_group",
     // Exceptions to the checks' rules, and the directives that set rules on
-    // a sheet: No ERC, net parameters, net ties. Deleting such a directive
+    // a sheet: No ERC, net parameters, net ties, and the #2420 directives
+    // (`docs/SCHEMATIC_DIRECTIVES.md`): a Net Blanket's net class and ERC
+    // exclusions, a Compile Mask taking its contents out of the netlist and
+    // ERC, a Differential Pair's diff-pair class. Deleting such a directive
     // with the generic `delete` also changes a rule, which an id list cannot
     // see (#3729).
     "waive_drc_violation",
@@ -88,6 +91,10 @@ pub const SESSION_WIDE: &[&str] = &[
     "place_no_erc",
     "place_parameter_set",
     "set_net_tie",
+    "place_blanket",
+    "edit_blanket",
+    "place_compile_mask",
+    "place_diff_pair",
 ];
 
 pub fn is_session_wide(id: &str) -> bool {

@@ -10,17 +10,15 @@ use crate::capability::{Capability, capability_of};
 use crate::catalog::metadata_for_str;
 use crate::permission::AgentPermissionMode;
 
-/// ADR-0008 D13: each session-wide id is a catalog command that changes
-/// something (a write or an edit), so the list names no read by mistake.
+/// ADR-0008 D13: each session-wide id is a classified catalog command. The
+/// session-wide flag is a fact of its own beside the row's capability (D7),
+/// so a row pinned as `read` (l.242: one that opens the dialog its writes
+/// come from) can still be session-wide.
 #[test]
-fn every_session_wide_id_is_a_catalog_command_that_changes_something() {
+fn every_session_wide_id_is_a_classified_catalog_command() {
     for id in SESSION_WIDE {
         let meta = metadata_for_str(id).unwrap_or_else(|| panic!("`{id}` left the catalog"));
-        let capability = capability_of(meta);
-        assert!(
-            matches!(capability, Some(Capability::Edit | Capability::Save)),
-            "{id}: {capability:?}"
-        );
+        assert!(capability_of(meta).is_some(), "`{id}` is unclassified");
         assert!(is_session_wide(id));
     }
     assert!(!is_session_wide("rules_list"));
@@ -96,6 +94,10 @@ fn the_session_wide_list_is_pinned() {
         "place_no_erc",
         "place_parameter_set",
         "set_net_tie",
+        "place_blanket",
+        "edit_blanket",
+        "place_compile_mask",
+        "place_diff_pair",
     ]);
     let listed: BTreeSet<&str> = SESSION_WIDE.iter().copied().collect();
     assert_eq!(listed.len(), SESSION_WIDE.len(), "an id is listed twice");

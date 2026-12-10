@@ -11,6 +11,7 @@ use signex_io::OriginClass;
 
 use super::{RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
+use crate::app::agent::Origin;
 use crate::app::core::ports::admission::Action;
 use crate::keymap::AppCommandId;
 
@@ -24,6 +25,24 @@ impl Signex {
     /// an agent acting for the configurator's person.
     pub fn agent_subject(&self) -> Subject {
         Subject::agent(self.configured_person.clone())
+    }
+
+    /// The stamp of the transport behind `origin`: the window's for the
+    /// person, an agent's for the socket and a headless run.
+    pub(crate) fn subject_of(&self, origin: &Origin) -> Subject {
+        if origin.is_agent() {
+            self.agent_subject()
+        } else {
+            self.window_subject()
+        }
+    }
+
+    /// The core's decision on `command`'s own row for `subject`, with no
+    /// mode (ADR-0008 D7): the rule, when it does not allow.
+    pub(crate) fn row_refusal(&self, command: &AppCommandId, subject: &Subject) -> Option<RuleId> {
+        let action = Action::of(self.command_metadata(command));
+        let decision = self.document_state.admission.decide(subject, &action, None);
+        (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
     }
 
     /// [`Self::window_subject`] for a test outside this crate that drives the

@@ -16,6 +16,7 @@ use super::wire::{
 };
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
+use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
 use crate::app::{Message, Signex};
@@ -87,6 +88,9 @@ fn names_board(app: &Signex, value: &str) -> bool {
 /// typo in the last one changes nothing. An edit acts on the call's document,
 /// which is filled in where the command takes one, or on the sheet its own
 /// `document` names: one of the same project as the call's, never another.
+/// Each edit is admitted as a command of its own (ADR-0008 D7, D13), so a
+/// session-wide edit needs the flag in a list too, and again when the list
+/// runs as owed work (D9).
 fn prepare(
     app: &Signex,
     specs: &[EditSpec],
@@ -94,6 +98,8 @@ fn prepare(
     call_path: &Path,
     call_project: Option<&Path>,
 ) -> Result<Vec<Prepared>, String> {
+    // The stamp of the transport the running list came from.
+    let subject = app.subject_of(&app.agent.origin);
     specs
         .iter()
         .enumerate()
@@ -102,6 +108,9 @@ fn prepare(
             let id = AppCommandId::new(spec.id.as_str()).map_err(|e| at(e.to_string()))?;
             if let Some(reason) = edit_refusal(&id) {
                 return Err(at(reason));
+            }
+            if let Some(rule) = app.row_refusal(&id, &subject) {
+                return Err(at(admission_reason(&id, rule)));
             }
             let named = spec
                 .operands

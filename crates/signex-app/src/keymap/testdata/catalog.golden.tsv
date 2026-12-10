@@ -3,15 +3,15 @@ new_document	file	New	New Project	General	-	-	Always	-	path:path,overwrite:bool?
 new_project_with_profile	file	New project from a profile	-	General	-	-	Always	-	name:text,location:path,make_folder:bool?,profile:text?,overrides:text?,template:text?	save
 new_schematic_sheet	file	New schematic sheet in the project	Schematic	Schematic	-	-	Always	mutates_doc	profile:text?,name:text?,template:text?,scope:text?	save
 new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?	edit
-new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-	edit
+new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-	read
 open_document	file	Open document	Open…	General	-	-	Always	-	path:path	read
 open_gerber_viewer	file	Open the Gerber Viewer	-	General	-	-	Always	-	path:path?	read
 save_document	file	Save document	Save	General	-	-	Always	-	document:document	save
 save_document_as	file	Save as	Save As…	General	-	-	Always	-	document:document,path:path,overwrite:bool?	save
 save_all	file	Save all unsaved documents	Save All	General	-	-	Always	gui_only	-	save
 save_project_as	file	Save the project to a new folder	Save Project As…	General	-	-	Always	gui_only	-	save
-import_library	file	Import a library made in another tool	Library…	General	-	-	Always	gui_only	-	save
-import_pin_assignments	file	Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply	Pin Assignments…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	edit
+import_library	file	Import a library made in another tool	Library…	General	-	-	Always	gui_only	-	read
+import_pin_assignments	file	Import pin assignments from an .ioc, XDC or CSV file as net labels, with a preview to apply	Pin Assignments…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 revert	edit	Revert an agent's edit step	-	General	-	-	Always	mutates_doc	document:document,group:text,documents:text?	edit
 close_active_document	file	Close active document	Close Document	General	-	-	Always	-	document:document	read
 close_all_documents	window	Close all documents	Close All Documents	General	-	-	Always	gui_only	-	read
@@ -126,8 +126,8 @@ autoplace_fields	edit	Autoplace fields	Autoplace Fields	General	-	-	RequiresSele
 open_datasheet	edit	Open datasheet	Open Datasheet	General	-	-	RequiresSelection	gui_only	-	read
 change_component	edit	Change the selected part's component	Change Component…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	document:document,id:text,library:text,part:text,pins:text?,drop:text?,dry_run:bool?	edit
 open_parameter_manager	design	Open Parameter Manager	Parameter Manager…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
-export_parameters	design	Export the parameters of the sheets the Parameter Manager lists to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	export
-import_parameters	design	Import parameters from a CSV file, with a preview to apply	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	edit
+export_parameters	design	Export the parameters of the sheets the Parameter Manager lists to a CSV file	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
+import_parameters	design	Import parameters from a CSV file, with a preview to apply	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 set_symbol_parameter	edit	Set a parameter of a placed part	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,name:text,value:text?,document:document?	edit
 set_object_text	edit	Set a part's designator or value, a label's name or a text note's text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,field:text,value:text?,document:document?	edit
 set_sheet_variable	edit	Set a sheet variable	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,value:text?,remove:bool?,document:document?	edit
@@ -314,11 +314,11 @@ draw_hierarchical_sheet	place	Draw hierarchical sheet	-	Schematic	-	-	RequiresDo
 place_sheet_symbol	place	Place sheet symbol	Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,name:text,file:text,allow_merge:bool?,document:document?	edit
 place_sheet_entry	place	Place sheet entry	Sheet Entry	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	sheet:text,at:point/mm,name:text,direction:text?,document:document?	edit
 place_device_sheet_symbol	place	Place device sheet symbol	Device Sheet Symbol	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
-create_sheet_from_sheet_symbol	design	Create a child sheet from the selected sheet symbol	Create Sheet From Sheet Symbol	Schematic	-	-	RequiresSelection	gui_only	-	save
+create_sheet_from_sheet_symbol	design	Create a child sheet from the selected sheet symbol	Create Sheet From Sheet Symbol	Schematic	-	-	RequiresSelection	gui_only	-	read
 sync_sheet_pins	design	Sync the selected sheet symbol's pins with its child sheet	Sync Sheet Pins	Schematic	-	-	RequiresSelection	mutates_doc,undoable	sheet:text,document:document?	edit
 create_sheet_symbol_from_sheet	design	Create a sheet symbol from a sheet file, with an entry for every port	Create Sheet Symbol From Sheet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm?,allow_merge:bool?,document:document?	edit
 sync_sheet_entries	design	Synchronize the selected sheet symbol's entries and its sheet's ports, with a preview	Synchronize Sheet Entries and Ports…	Schematic	-	-	RequiresSelection	mutates_doc,undoable	symbol:text,direction:text,document:document?	edit
-number_schematic_sheets	design	Number schematic sheets	Number Schematic Sheets…	Schematic	-	-	Always	gui_only	-	edit
+number_schematic_sheets	design	Number schematic sheets	Number Schematic Sheets…	Schematic	-	-	Always	gui_only	-	read
 compile_project	design	Compile the project	Compile Project	Schematic	-	-	Always	gui_only	-	read
 generate_block_diagram	design	Generate a block diagram from the sheet hierarchy	Generate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,overwrite:bool?	save
 regenerate_block_diagram	design	Regenerate the block diagram from the sheet hierarchy	Regenerate Block Diagram	Schematic	-	-	Always	-	document:document,path:path?,apply:bool?,unlink:text?	save
@@ -330,7 +330,7 @@ previous_sheet	navigation	Previous sheet	-	Schematic	-	-	RequiresDocument(Schema
 sheet_navigation_back	navigation	Sheet navigation back	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 sheet_navigation_forward	navigation	Sheet navigation forward	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 set_sheet_symbol_size	edit	Set the size of a sheet symbol	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,size:point/mm,document:document?	edit
-add_table_of_contents	design	Add table of contents sheet	Add Table of Contents Sheet	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	save
+add_table_of_contents	design	Add table of contents sheet	Add Table of Contents Sheet	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 annotate_schematic	design	Annotate schematic	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 annotate_schematic_quietly	design	Annotate schematic quietly	Annotate Schematics Quietly	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
 force_annotate_all_schematics	design	Force annotate all schematics	Force Annotate All Schematics	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?	edit
@@ -389,7 +389,7 @@ board_sketch	design	Enter or leave the board sketch	Board Sketch	PCB	-	-	Require
 place_board_polygon_pour	place	Place a polygon pour on the active copper layer, filled clear of other nets	Polygon Pour	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text,net:text?	edit
 place_board_pour_cutout	place	Place a cutout region the polygon pours on the active copper layer leave empty	Pour Cutout	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,corners:text	edit
 place_board_slice_pour	place	Slice the polygon pours on the active copper layer along a line	Slice Pour	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
-repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	edit
+repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 repour_all	pcb	Fill every polygon pour of the board again and report their copper	Repour All	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
 set_pour_properties	modify	Set the fill priority and island removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,dead_copper:bool?	edit
 unfill_selected	pcb	Clear the copper of the selected polygon pours until the next repour	Unfill Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
@@ -447,7 +447,7 @@ next_highlighted_net_item	select	Next item on highlighted net	-	Schematic	-	-	Re
 previous_highlighted_net_item	select	Previous item on highlighted net	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 go_to_net_partner	navigation	Go to net partner on another sheet	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 color_net	view	Color net	Custom Color…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,color:color,document:document	edit
-clear_net_color	view	Clear net color	Clear Net Color	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	edit
+clear_net_color	view	Clear net color	Clear Net Color	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 clear_all_net_colors	view	Clear all net colors	Clear All Net Colors	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document	edit
 open_net_color_palette	view	Open net color palette	Net Color…	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 open_net_inspector	panels	Open Net Inspector panel	Net Inspector	General	-	-	Always	gui_only	-	read
@@ -541,7 +541,7 @@ footprint_mode_pads	library	Switch footprint editor to Pads mode	-	3D	-	-	Requir
 footprint_mode_sketch	library	Switch footprint editor to Sketch mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
 footprint_mode_view_3d	library	Switch footprint editor to 3D View mode	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
 footprint_recompute_courtyard_outline	library	Recompute footprint courtyard outline from pads	-	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
-footprint_attach_step	library	Attach a STEP model to the footprint being edited	Attach STEP Model…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	edit
+footprint_attach_step	library	Attach a STEP model to the footprint being edited	Attach STEP Model…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
 symbol_draw_elliptical_arc	place	Draw an elliptical arc on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,center:point/mm,radius_x:length/mm,radius_y:length/mm,start_angle:turn/deg,end_angle:turn/deg	edit
 symbol_draw_bezier	place	Draw a Bezier curve on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,control_1:point/mm,control_2:point/mm,end:point/mm	edit
 symbol_draw_round_rectangle	place	Draw a round rectangle on a symbol	-	General	-	-	RequiresDocument(Symbol)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,corner_radius:length/mm?	edit
@@ -559,7 +559,7 @@ library_set_row	library	Set a field of a library row	-	General	-	-	Always	mutate
 library_remove_row	library	Remove a row from a library	-	General	-	-	Always	mutates_doc	library:text,part:text,revision:text?	library-write
 library_set_state	library	Set the lifecycle state of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,state:text,revision:text?	library-write
 library_set_part	library	Set the manufacturer part of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,manufacturer:text?,mpn:text?,revision:text?	library-write
-footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	edit
+footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-	read
 open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-	read
 open_preferences	preferences	Open preferences	Preferences…	General	-	-	Always	gui_only	-	read
 open_schematic_preferences	preferences	Open schematic preferences	-	General	-	-	Always	gui_only	-	read

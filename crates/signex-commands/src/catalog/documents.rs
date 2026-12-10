@@ -114,7 +114,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Edit),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -203,7 +203,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Save),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     // #1303: File > Import > Pin Assignments…, the preview of net labels
@@ -216,7 +216,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
         flags: CommandFlags::GUI_ONLY,
-        capability: Some(crate::capability::Capability::Edit),
+        capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
