@@ -310,7 +310,7 @@ fn placed_by_line(i18n: &signex_i18n::I18n, symbols: &[PlacingSymbol]) -> signex
 
 #[cfg(test)]
 mod tests {
-    use super::{NameParts, current_name};
+    use super::NameParts;
     use std::path::Path;
 
     /// A file's extension is a fixed suffix: the field shows the stem and an
@@ -331,6 +331,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_prompt_names_a_file_whose_name_is_not_utf8() {
+        use super::current_name;
         use std::os::unix::ffi::OsStrExt;
         let target = Path::new("/p").join(std::ffi::OsStr::from_bytes(b"caf\xE9.snxsch"));
         assert_eq!(current_name(&target, false), "caf\u{FFFD}.snxsch");
