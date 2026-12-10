@@ -1080,6 +1080,29 @@ fn renaming_a_sheet_symbol_mid_flight_refuses_the_replace() {
 }
 
 #[test]
+fn the_sheet_symbol_warning_has_no_runs_of_spaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, _child) = placed_twice_on_disk(&dir);
+    let (generation, prep, _second) = prepared_single_instance_replace(&mut app, &top);
+
+    app.document_state
+        .engines
+        .get_mut(&top)
+        .unwrap()
+        .execute(signex_engine::Command::ModifyChildSheet {
+            sheet_id: uuid::Uuid::from_u128(PLACEMENT_A),
+            name: Some("Renamed".into()),
+            filename: None,
+        })
+        .unwrap();
+    deliver(&mut app, generation, prep);
+
+    assert!(logged(
+        "while the sheets were being read, so the designators' instances may differ. Nothing was changed"
+    ));
+}
+
+#[test]
 fn an_unchanged_hierarchy_still_applies_the_replace() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, child) = placed_twice_on_disk(&dir);
