@@ -35,6 +35,7 @@ pub(in crate::app) mod pcb_strip;
 mod pdf_preview;
 mod print_preview;
 mod status;
+mod tab_body;
 mod tiled_panes;
 mod variant_tag;
 
