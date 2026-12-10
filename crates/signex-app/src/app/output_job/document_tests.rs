@@ -22,7 +22,7 @@ use crate::app::output_job::file::{
 use crate::app::state::{ErrorNotice, NoticeAction, verbatim};
 use crate::app::{Message, OverlayMsg, Signex};
 use crate::keymap::AppCommandId;
-use crate::persist::{ContentHash, SaveOutcome};
+use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
 fn open(app: &mut Signex, job: &Path) {
     let task = app.open_output_job_tab(job.to_path_buf());
@@ -325,4 +325,105 @@ fn a_read_from_before_a_run_record_is_taken_again() {
     let saved = read_output_job(&job).unwrap();
     assert!(!saved.outputs[0].enabled, "the save lands");
     assert_eq!(saved.history.len(), 1, "with the record");
+}
+
+fn save(app: &mut Signex) {
+    let task = app.save_active_document().expect("the save is asked for");
+    settle(app, task);
+}
+
+/// The File Changed on Disk cards of `job`, up or queued.
+fn disk_cards(app: &Signex, job: &Path) -> usize {
+    let view = &app.document_view;
+    (view.error_notice.iter().chain(&view.queued_notices))
+        .filter(|notice| {
+            matches!(&notice.action, Some(NoticeAction::DiskChanged { path, .. }) if path == job)
+        })
+        .count()
+}
+
+/// A job opened and edited, an Export Failed card up, the file rewritten
+/// outside the app and Ctrl+S refused, its card queued behind the first.
+/// Also the file's bytes as the job was opened.
+fn refused_behind_a_card(dir: &Path) -> (Signex, PathBuf, Vec<u8>) {
+    let mut app = project_app(dir);
+    let job = write_job(dir, &profile_job());
+    let opened = std::fs::read(&job).unwrap();
+    open(&mut app, &job);
+    toggle_pdf(&mut app, &job);
+    let earlier = ErrorNotice::export(verbatim("the PDF could not be written"));
+    app.document_view.error_notice = Some(earlier);
+    write_output_job(&job, &outside_job()).unwrap();
+    save(&mut app);
+    assert_eq!(disk_cards(&app, &job), 1, "the card is queued");
+    (app, job, opened)
+}
+
+/// Two refusals of one job, changed and then gone, leave one card: the
+/// newer one, which says the file is gone.
+#[test]
+fn a_newer_refusal_replaces_the_queued_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, _) = refused_behind_a_card(dir.path());
+    std::fs::remove_file(&job).unwrap();
+    save(&mut app);
+    assert_eq!(disk_cards(&app, &job), 1, "one card for the job");
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    assert!(card_for(&app, &job), "the card follows");
+    let action = (app.document_view.error_notice.as_ref()).and_then(|n| n.action.as_ref());
+    assert!(
+        matches!(action, Some(NoticeAction::DiskChanged { drift, .. }) if *drift == DiskDrift::Missing),
+        "the card says the file is gone: {action:?}"
+    );
+}
+
+/// A save that lands after a refusal drops the refusal's queued card, so
+/// no Overwrite is offered over what the save wrote.
+#[test]
+fn a_save_after_a_refusal_leaves_no_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, opened) = refused_behind_a_card(dir.path());
+    std::fs::write(&job, &opened).unwrap();
+    save(&mut app);
+    assert!(!read_output_job(&job).unwrap().outputs[0].enabled, "saved");
+    assert_eq!(disk_cards(&app, &job), 0, "the queued card is dropped");
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    assert!(app.document_view.error_notice.is_none(), "no card follows");
+}
+
+/// Closing the job's tab drops its queued card; the draft stays held.
+#[test]
+fn closing_the_tab_leaves_no_queued_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, _) = refused_behind_a_card(dir.path());
+    let idx = (app.document_state.tabs.iter())
+        .position(|tab| tab.kind.is_output_job() && tab.path == job)
+        .expect("the job's tab");
+    let task = app.close_tab_parking_dirty(idx);
+    settle(&mut app, task);
+    assert_eq!(disk_cards(&app, &job), 0, "the queued card is dropped");
+    assert!(
+        app.document_state.is_document_dirty(&job),
+        "the draft stays"
+    );
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    assert!(app.document_view.error_notice.is_none(), "no card follows");
+}
+
+/// A queued card is compared with the file again when its turn comes: the
+/// file holds what the job was opened from again, so no card shows and
+/// the draft keeps its edits for the next save.
+#[test]
+fn a_queued_card_is_compared_with_the_file_before_it_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, job, opened) = refused_behind_a_card(dir.path());
+    std::fs::write(&job, &opened).unwrap();
+
+    choose(&mut app, OverlayMsg::DismissErrorNotice);
+    assert!(app.document_view.error_notice.is_none(), "no stale card");
+    assert_eq!(disk_cards(&app, &job), 0);
+    assert!(app.document_state.is_document_dirty(&job));
 }
