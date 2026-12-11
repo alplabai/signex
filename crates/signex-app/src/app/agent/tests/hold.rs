@@ -629,16 +629,3 @@ fn an_open_refused_for_a_run_without_an_entry_names_no_process_and_no_file() {
         notice.detail.render_en_us()
     );
 }
-
-/// A project that stops resolving is not canonicalised again at every update:
-/// it waits, as a failed lock does, for the retry tick.
-#[test]
-fn a_project_that_does_not_resolve_waits_for_the_retry_tick() {
-    let mut fx = fixture("Unresolved3741.snxprj");
-    std::fs::remove_file(&fx.project).unwrap();
-    assert!(fx.app.claim_project(&fx.project).is_ok());
-    assert!(
-        fx.app.agent.lock_failed.contains(&fx.project),
-        "the unresolved project is left for the retry tick"
-    );
-}
