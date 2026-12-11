@@ -106,6 +106,12 @@ unseen="$(awk -F'\t' '
 # crate holds such a path only until ADR-0006 slice 5a moves its adapter out
 # (crates/signex-library/src/io_ports).
 shell_own_file="${DOMAIN_IO_SHELL_OWN:-scripts/io-census/shell-own.txt}"
+# A list that cannot be read must fail the gate, never read as "no path" or
+# "every path".
+if [[ ! -f "$shell_own_file" || ! -r "$shell_own_file" ]]; then
+  echo "Domain IO gate: FAIL — cannot read the shell-own list $shell_own_file."
+  exit 2
+fi
 if [[ -n "$unseen" ]]; then
   unseen="$(awk -F'\t' '
     FILENAME == ARGV[1] { sub(/\r$/, ""); if ($0 !~ /^[[:space:]]*(#|$)/) own[$1] = 1; next }

@@ -7,5 +7,5 @@
 mod attributes_file;
 mod skip_stamp;
 
-pub(crate) use attributes_file::{AttributesFile, Confined, LocalAttributesFile};
+pub(crate) use attributes_file::{AttributesFile, LocalAttributesFile, Place};
 pub(crate) use skip_stamp::{LocalSkipStamp, SkipStamp};

@@ -1,73 +1,61 @@
-//! The `.gitattributes` of a library, judged by where it really is (#3750).
+//! The `.gitattributes` of a library, which is never followed as a link
+//! (#3750).
 //!
-//! A cloned library can ship `.gitattributes` as a link to any file. The rules
-//! are written only when the link, resolved now, ends at a regular file under
-//! the library's own folder.
+//! A cloned library can ship `.gitattributes` as a link to any file, its own
+//! `.git/config` included. The rules are written only to a regular file.
 
 use std::io;
 use std::path::Path;
 
-/// Where the file at a path really is, set against the library folder.
+/// What is at the path of the attributes file, a link not followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Confined {
+pub(crate) enum Place {
     /// Nothing is there.
     Absent,
-    /// A regular file under the library folder, or a link that ends at one.
-    Inside,
-    /// A link that leaves the folder or dangles, or something that is not a
-    /// regular file.
-    Refused,
+    /// A regular file.
+    Regular,
+    /// A link, wherever it ends, or something else that is not a regular
+    /// file.
+    Other,
 }
 
 /// Access to the library's `.gitattributes`.
 pub(crate) trait AttributesFile {
-    /// Where `path` really is, set against `root`.
-    fn confine(&self, root: &Path, path: &Path) -> io::Result<Confined>;
+    /// What is at `path` now, a link not followed.
+    fn place(&self, path: &Path) -> io::Result<Place>;
 
-    /// Blocking: the text of the file `path` names (a link is followed).
+    /// Blocking: the text of the file at `path`.
     fn read_to_string(&self, path: &Path) -> io::Result<String>;
 
-    /// Blocking: write `bytes` to the file `path` ends at, only if it is
-    /// still [`Confined::Inside`] `root`. False when it is not: nothing was
-    /// written. A link is written through and kept.
-    fn write_confined(&self, root: &Path, path: &Path, bytes: &[u8]) -> io::Result<bool>;
+    /// Blocking: replace the file at `path` with `bytes`, only if it is
+    /// still [`Place::Regular`]. False when it is not: nothing was written.
+    fn write_regular(&self, path: &Path, bytes: &[u8]) -> io::Result<bool>;
 }
 
 /// The attributes file on the local disk.
 pub(crate) struct LocalAttributesFile;
 
 impl AttributesFile for LocalAttributesFile {
-    fn confine(&self, root: &Path, path: &Path) -> io::Result<Confined> {
+    fn place(&self, path: &Path) -> io::Result<Place> {
         match std::fs::symlink_metadata(path) {
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Confined::Absent),
-            Err(error) => return Err(error),
+            Ok(meta) if meta.is_file() => Ok(Place::Regular),
+            Ok(_) => Ok(Place::Other),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Place::Absent),
+            Err(error) => Err(error),
         }
-        let root = std::fs::canonicalize(root)?;
-        // A link that dangles or loops cannot be canonicalised: refused.
-        let Ok(target) = std::fs::canonicalize(path) else {
-            return Ok(Confined::Refused);
-        };
-        let regular = std::fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_file());
-        Ok(if regular && target.starts_with(&root) {
-            Confined::Inside
-        } else {
-            Confined::Refused
-        })
     }
 
     fn read_to_string(&self, path: &Path) -> io::Result<String> {
         std::fs::read_to_string(path)
     }
 
-    fn write_confined(&self, root: &Path, path: &Path, bytes: &[u8]) -> io::Result<bool> {
-        if self.confine(root, path)? != Confined::Inside {
+    fn write_regular(&self, path: &Path, bytes: &[u8]) -> io::Result<bool> {
+        if self.place(path)? != Place::Regular {
             return Ok(false);
         }
-        // The file the link ends at, so the replace lands on that file and
-        // the link stays where it is.
-        let target = std::fs::canonicalize(path)?;
-        signex_types::atomic_io::atomic_write_existing_dir(&target, bytes)?;
+        // Replaces what is at `path` and never follows a link, so a link
+        // swapped in since the look above cannot move the write elsewhere.
+        signex_types::atomic_io::atomic_write(path, bytes)?;
         Ok(true)
     }
 }
