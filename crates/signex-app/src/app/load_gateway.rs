@@ -147,6 +147,7 @@ impl Signex {
             self.interaction_state.editing_text = None;
         }
         signex_engine::Engine::new_with_path(sheet, Some(path.to_path_buf()))
+            .map(super::engine_ids::with_app_ids)
     }
 
     /// Make `result` the engine of the active tab at `p`; a failure reaches

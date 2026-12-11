@@ -490,6 +490,7 @@ impl Signex {
             let read_hash = sheet.take_source_hash();
             crate::app::sheet_repairs::take_and_log(parent, &mut sheet);
             let engine = signex_engine::Engine::new_with_path(sheet, Some(parent.clone()))
+                .map(crate::app::engine_ids::with_app_ids)
                 .map_err(|e| format!("could not be loaded: {e}"))?;
             self.document_state.insert_engine(parent.clone(), engine);
             self.settle_parked_sheet(parent, read_hash);
