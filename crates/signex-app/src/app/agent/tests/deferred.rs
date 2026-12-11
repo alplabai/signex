@@ -417,6 +417,77 @@ fn an_approved_edit_waiting_for_its_reads_is_not_asked_again() {
     assert!(revision_in(&app, dir.path(), "b.snxsch") > started);
 }
 
+/// #3792: a request run again after its read that waits once more keeps its
+/// caller waiting, and the reply is the outcome of that second wait, never
+/// "unexpected outcome Deferred". `block_add` is run again on a second
+/// diagram that is not open either, so it reads that one and waits for it.
+#[test]
+fn a_request_that_waits_again_after_its_read_is_answered_with_the_final_outcome() {
+    use crate::app::block_diagram::BlockDiagramMsg;
+    use crate::app::command::CommandArgs;
+    use crate::task_driver::TaskDriver;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let corpus = |name: &str| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        root.join("../signex-types/tests/corpus/block_diagram")
+            .join(name)
+    };
+    let (first, second) = (
+        dir.path().join("first.snxblk"),
+        dir.path().join("second.snxblk"),
+    );
+    std::fs::copy(corpus("dcdc-buck.snxblk"), &first).expect("copy the first diagram");
+    std::fs::copy(corpus("empty.snxblk"), &second).expect("copy the second diagram");
+    let args = json!({"document": first.display().to_string(), "name": "Sensor"});
+    let super::Pending { task, mut answer } = super::call_pending(&mut app, "block_add", args);
+    assert_eq!(answer.try_recv().expect("the reply is kept"), None);
+
+    let block_add = crate::keymap::AppCommandId::new("block_add").expect("a catalog id");
+    let document = format!("document={}", second.display());
+    let again = CommandArgs::parse_operands(&block_add, &[document.as_str(), "name=Sensor"])
+        .expect("operands parse");
+    let landed = TaskDriver::new().outputs(task).expect("the read lands");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                path,
+                result,
+                mut rerun,
+            }) => {
+                rerun.waiting.args = again.clone();
+                Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                    path,
+                    result,
+                    rerun,
+                })
+            }
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    assert_eq!(
+        answer.try_recv().expect("the reply is kept"),
+        None,
+        "still waiting for the second read"
+    );
+    TaskDriver::new()
+        .settle(&mut app, iced::Task::batch(next))
+        .expect("the second read lands");
+
+    let reply = answer
+        .try_recv()
+        .expect("the reply was sent")
+        .expect("answered once the second read landed");
+    let reply: serde_json::Value = serde_json::from_str(&reply).expect("JSON");
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let id = reply["data"]["id"].as_str().expect("the new block's id");
+    let editor = &app.document_state.block_diagrams.editors[&second];
+    assert!(editor.diagram.blocks.iter().any(|b| b.id.to_string() == id));
+}
+
 fn revision_in(app: &crate::app::Signex, dir: &std::path::Path, file: &str) -> u64 {
     app.document_state.engines[&dir.join(file)].revision()
 }

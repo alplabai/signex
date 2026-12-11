@@ -802,8 +802,8 @@ impl Signex {
                 Task::none(),
             );
         }
-        // A by-name command run again on its reuse listing that waited once
-        // more left its outcome on the next ticket (#3756).
+        // A command run again after its read that waited once more left its
+        // outcome on the next ticket (#3756, #3792).
         let mut ticket = ticket;
         while let Some(next) = self.document_state.take_moved_edit(ticket) {
             ticket = next;
