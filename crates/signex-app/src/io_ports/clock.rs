@@ -2,12 +2,13 @@
 //! reads): the date and time the computed strings print (`${CurrentDate}`,
 //! `${CurrentTime}`, an empty title-block Date) and the date a watermark's
 //! revision line carries. The runtime layer reads it; `view` and the core
-//! read the stamp it left in state. A test pins it with [`Clock::Fixed`].
+//! read the stamp it left in state. A test pins it with [`Clock::Fixed`],
+//! which also ends every [`Clock::sleep`] at once (#3619).
 
 use chrono::{DateTime, Local};
 
 /// Where the app's wall-clock reads come from.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Hash)]
 pub enum Clock {
     /// The system's local time.
     #[default]
@@ -24,10 +25,15 @@ impl Clock {
             Clock::Fixed(at) => *at,
         }
     }
-}
 
-/// Wait `duration` of real time: the one timer a subscription waits on,
-/// such as the agent approval line's answer guard (#3320).
-pub async fn sleep(duration: std::time::Duration) {
-    tokio::time::sleep(duration).await;
+    /// Wait `duration` by this clock: real time on the system clock, no
+    /// time at all on a fixed one. The timers a subscription waits on (the
+    /// agent approval line's answer guard and timeout) wait through it, so
+    /// a test decides their time.
+    pub async fn sleep(self, duration: std::time::Duration) {
+        if let Clock::Fixed(_) = self {
+            return;
+        }
+        tokio::time::sleep(duration).await;
+    }
 }

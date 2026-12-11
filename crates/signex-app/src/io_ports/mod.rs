@@ -18,7 +18,6 @@ pub(crate) mod worker;
 
 pub(crate) use capped_read::read_capped;
 pub use clock::Clock;
-pub(crate) use clock::sleep;
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -48,7 +47,8 @@ pub struct IoPorts {
     pub picker: Picker,
     pub opener: Opener,
     pub git: GitCommits,
-    /// The wall clock the runtime reads (`Clock::System` but in a test).
+    /// The wall clock the runtime reads and its timers wait on
+    /// (`Clock::System` but in a test).
     pub clock: Clock,
     /// Where Delete moves files: the OS bin, a fake one in a test build.
     pub bin: RecycleBin,
