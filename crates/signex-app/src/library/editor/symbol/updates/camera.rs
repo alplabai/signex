@@ -1,7 +1,8 @@
 //! Symbol editor — pan / zoom / fit / cursor camera update logic.
 
-use super::{SymEditor, symbol_bbox};
+use super::SymEditor;
 use crate::app::SymbolViewRequest;
+use crate::library::editor::symbol::state::symbol_bbox;
 use crate::library::messages::SymbolEditorMsg;
 
 pub(super) fn apply_symbol_camera(editor: &mut SymEditor, msg: SymbolEditorMsg) {

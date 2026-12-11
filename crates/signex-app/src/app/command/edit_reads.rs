@@ -781,31 +781,16 @@ impl Signex {
                 "Reading the files `{}` needs failed: {why}",
                 loaded.command.as_str()
             ));
-            return (
-                CommandOutcome::disabled(format!(
-                    "reading the files this edit needs failed ({why}); nothing was applied"
-                )),
-                Task::none(),
-            );
         }
-        // A revision that moved, or a project sheet opened or closed.
-        if self.watched_revisions(&loaded.target) != loaded.revisions {
-            return (
-                CommandOutcome::disabled(
-                    "the document changed while its project and files were read; retry. Nothing was applied",
-                ),
-                Task::none(),
-            );
-        }
-        self.document_state.agent_edits.reads = Some(loaded.reads);
-        let ran = self.with_origin(loaded.origin, |app| {
-            let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-            let ran = app.run_operands(&loaded.command, &loaded.args);
-            app.agent.serving = serving;
-            ran
+        let placed = self.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
+            Ok(app.with_origin(loaded.origin, |app| {
+                let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
+                let ran = app.run_operands(&loaded.command, &loaded.args);
+                app.agent.serving = serving;
+                ran
+            }))
         });
-        self.document_state.agent_edits.reads = None;
-        ran
+        placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
     }
 
     /// A deferred edit run to its end: `task` is driven here (a headless run

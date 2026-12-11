@@ -336,7 +336,7 @@ impl Signex {
         self.sync_sheet_symbol_repeat_view();
         self.document_view.panel_ctx.selection_form.kinds =
             crate::panels::SelectionKinds::of(&self.interaction_state.active_canvas().selected);
-        let selected = &self.interaction_state.active_canvas_mut().selected;
+        let selected = &self.interaction_state.active_canvas().selected;
         self.document_view.panel_ctx.selection_count = selected.len();
         self.document_view.panel_ctx.selection_info.clear();
         self.document_view.panel_ctx.symbol_choices.clear();
@@ -358,10 +358,8 @@ impl Signex {
             }
             _ => Default::default(),
         };
-        let selected_items = selected.clone();
         self.document_view.panel_ctx.multi_footprint_choices =
-            self.common_footprint_choices(&selected_items);
-        let selected = &self.interaction_state.active_canvas_mut().selected;
+            self.common_footprint_choices(selected);
 
         if selected.len() != 1 {
             if !selected.is_empty() {

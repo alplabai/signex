@@ -16,7 +16,7 @@ mod picker;
 mod recycle_bin;
 pub(crate) mod worker;
 
-pub(crate) use capped_read::read_capped;
+pub(crate) use capped_read::{LocalRegularFiles, RegularFileRead, read_capped};
 pub use clock::Clock;
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};

@@ -89,12 +89,18 @@ impl LineChange {
         while !old.is_char_boundary(prefix) || !new.is_char_boundary(prefix) {
             prefix -= 1;
         }
-        let suffix = old[prefix..]
+        let mut suffix = old[prefix..]
             .bytes()
             .rev()
             .zip(new[prefix..].bytes().rev())
             .take_while(|(a, b)| a == b)
             .count();
+        // The shared end must start on a character of both texts: "ş" and
+        // "ğ" end in the same byte.
+        while !old.is_char_boundary(old.len() - suffix) || !new.is_char_boundary(new.len() - suffix)
+        {
+            suffix -= 1;
+        }
         let line_of = |text: &str, at: usize| text[..at].matches('\n').count();
         Some(LineChange {
             first: line_of(old, prefix),

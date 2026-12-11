@@ -894,7 +894,7 @@ fn a_windows_history_that_is_current_is_not_swapped_again() {
         .window_history
         .get_mut(&f.window)
         .unwrap()
-        .entries = vec![entry("abc")];
+        .entries = std::sync::Arc::new(vec![entry("abc")]);
     let task = f.app.finish_update();
     settle_task(&mut f.app, task);
     assert!(

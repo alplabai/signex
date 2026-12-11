@@ -182,7 +182,6 @@ pub fn triangulate_with_holes(
         return Err("triangulation failed".to_owned());
     }
 
-    let mut positions = Vec::with_capacity(triangles.len() * 9);
     let mut indices = Vec::with_capacity(triangles.len() * 3);
     for tri in &triangles {
         for &i in tri {
@@ -190,10 +189,11 @@ pub fn triangulate_with_holes(
             let Some(&c) = lift.get(&(q.x.to_bits(), q.y.to_bits())) else {
                 return Err("triangulation failed".to_owned());
             };
-            indices.push((positions.len() / 3) as u32);
-            positions.extend_from_slice(&corners[c]);
+            indices.push(c as u32);
         }
     }
+    // Each corner once, shared by the triangles that meet there.
+    let positions: Vec<f32> = corners.iter().flatten().copied().collect();
     Ok(VrmlMesh {
         positions,
         indices,

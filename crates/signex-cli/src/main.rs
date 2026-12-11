@@ -54,6 +54,9 @@ fn main() -> ExitCode {
             }
         }
         Ok(Invocation::Library(command)) => {
+            if let Err(error) = check_listing(&command) {
+                return fail(&error);
+            }
             match cli::library::run(&command, &mut io::stdout().lock()) {
                 Ok(true) => ExitCode::SUCCESS,
                 Ok(false) => ExitCode::from(EXIT_NOT_OK),
@@ -62,6 +65,28 @@ fn main() -> ExitCode {
         }
         Err(error) => fail(&format!("{error}\n\n{USAGE}")),
     }
+}
+
+/// `library render` lists the library's folders, and a wrong path must fail,
+/// not render nothing and succeed (#3767). The listing is this shell's IO;
+/// the decision on each answer is `library_render::listing_failure`.
+fn check_listing(command: &cli::library::LibraryCommand) -> Result<(), String> {
+    use cli::library_render::{library_root, listing_failure};
+    let cli::library::LibraryCommand::Render(options) = command else {
+        return Ok(());
+    };
+    let list = |dir: &std::path::Path| std::fs::read_dir(dir).map(drop);
+    let root = library_root(&options.library, options.library.is_file());
+    if let Some(error) = listing_failure(&root, &list(&root), false) {
+        return Err(error);
+    }
+    for sub in ["symbols", "footprints"] {
+        let dir = root.join(sub);
+        if let Some(error) = listing_failure(&dir, &list(&dir), true) {
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 fn print_line(text: &str) -> ExitCode {

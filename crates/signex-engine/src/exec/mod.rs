@@ -65,6 +65,8 @@ mod port_text_tests;
 #[cfg(test)]
 mod register_lib_symbol_tests;
 #[cfg(test)]
+mod reorder_tests;
+#[cfg(test)]
 mod replace_lib_symbol_tests;
 #[cfg(test)]
 mod sheet_page_tests;

@@ -342,24 +342,6 @@ pub(crate) const PAINT_ORDER: [OverlayId; 104] = [
     OverlayId::AgentApproval,
 ];
 
-/// The overlays that can actually reach the screen right now.
-///
-/// A blocking modal owns the stack: `collect_overlays` returns right
-/// after the pre-blocking block, so nothing later paints even when its
-/// state is set. Both the painter and the Esc ladder must agree on that
-/// or Esc dismisses a card the user cannot see — see the module docs.
-///
-/// Callers pass their own `has_blocking_modal` on purpose — the painter's
-/// (`Signex::has_blocking_modal`, `bars.rs`) reads live state, the Esc
-/// ladder's (`OpenOverlays::has_blocking_modal`) reads a snapshot — but
-/// the two must agree term for term. They did not until #547: the ladder
-/// filtered a print preview detached into its own OS window and the
-/// painter did not, so with the preview detached the painter suppressed
-/// the whole stack while nothing painted in its place, and Esc resolved
-/// against overlays that were not on screen. The divergence predated this
-/// module; #535 part 2 wrote it down here rather than fix it, because
-/// unifying it inside a refactor whose whole claim is behaviour-neutrality
-/// would have smuggled a real behaviour change through that claim.
 /// Whether this overlay must stop a mouse wheel from reaching the canvas
 /// underneath it (#562).
 ///
@@ -604,6 +586,10 @@ pub(crate) fn scope_pcb_canvas_message(window_id: iced::window::Id, message: Mes
     }
 }
 
+/// The overlays that can reach the screen right now. A blocking modal owns
+/// the stack, so only the pre-blocking ids paint. The painter and the Esc
+/// ladder pass their own `has_blocking_modal` and must agree term for term;
+/// see docs/DETACHED_MODALS.md, "Blocking-modal predicates" (#547).
 pub(crate) fn visible(has_blocking_modal: bool) -> &'static [OverlayId] {
     if has_blocking_modal {
         &PAINT_ORDER[..PRE_BLOCKING]

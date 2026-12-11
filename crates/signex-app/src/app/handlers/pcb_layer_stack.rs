@@ -25,11 +25,11 @@ use crate::app::new_project::profile_name_id;
 use crate::app::state::ProjectId;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
+use crate::panels::layer_stack::parse_bare_number;
 use crate::panels::layer_stack::{
     CopperUse, DrillPairRow, FinishFacts, MaterialDraft, MaterialPick, StackSubTab, StackUnit,
     UserLibrary, kind_label,
 };
-use crate::panels::pcb_primitive_properties::parse_number;
 use crate::panels::{LayerStackFacts, LayerStackMsg, StackField};
 use crate::pcb_canvas::layer_style;
 
@@ -216,7 +216,7 @@ impl Signex {
 
     /// Enter in a cell: read the typed text and apply it.
     fn submit_stack_text(&mut self, board: &Path, row: usize, field: StackField, text: &str) {
-        let number = || parse_number(text);
+        let number = || parse_bare_number(text);
         let edit = match field {
             StackField::Name => Some(StackEdit::SetName {
                 row,
@@ -228,10 +228,8 @@ impl Signex {
             }),
             StackField::Thickness => {
                 let unit = self.interaction_state.pcb_layer_stack.unit;
-                number().map(|value| StackEdit::SetThickness {
-                    row,
-                    mm: unit.to_mm(value),
-                })
+                unit.parse_mm(text)
+                    .map(|mm| StackEdit::SetThickness { row, mm })
             }
             StackField::DielectricConstant => {
                 number().map(|value| StackEdit::SetDielectricConstant { row, value })

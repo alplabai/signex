@@ -6,6 +6,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use signex_types::project_vcs_files::{ManagedFileError, read_for_edit};
+
 use crate::adapter::LibraryError;
 use crate::adapters::local_git::{is_write_lock_file, lfs, skip_write_lock_files};
 use crate::git_identity::identity_for_repo;
@@ -301,13 +303,22 @@ fn keep_line_endings(repo: &git2::Repository) -> Result<(), LibraryError> {
 
 /// Add [`BYTES_AS_WRITTEN_ATTRIBUTE`] and [`FOOTPRINT_DIFF_ATTRIBUTE`] to
 /// `.gitattributes` unless a line already says each; the rest of the file
-/// is kept.
+/// is kept. A link (never read through), read-only, hard-linked or non-UTF-8
+/// file is left as it is, with a warning.
 fn ensure_attributes(root: &Path) -> Result<(), LibraryError> {
     let path = root.join(".gitattributes");
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(backend(&format!("read {}", path.display()), e)),
+    let existing = match read_for_edit(&path) {
+        Ok(text) => text.unwrap_or_default(),
+        Err(e @ (ManagedFileError::Read { .. } | ManagedFileError::Write { .. })) => {
+            return Err(backend("read attributes", e));
+        }
+        Err(e) => {
+            tracing::warn!(
+                target: "signex::library",
+                "line-ending and diff attributes not added: {e}"
+            );
+            return Ok(());
+        }
     };
     let merged = signex_types::managed_block::append_missing_lines(
         &existing,
@@ -449,6 +460,31 @@ mod tests {
             attributes,
             "*.step filter=lfs\n* -text\n*.snxfpt diff=snxfpt\n"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_attributes_file_in_an_existing_repo_is_never_followed() {
+        let dir = library_dir();
+        git2::Repository::init(dir.path()).unwrap();
+        let target = dir.path().join("notes.txt");
+        std::fs::write(&target, "kept\n").unwrap();
+        let link = dir.path().join(".gitattributes");
+        std::os::unix::fs::symlink("notes.txt", &link).unwrap();
+
+        assert!(!prepare_snapshot_repo(dir.path()).unwrap());
+        assert!(commit_snapshot(dir.path(), IMPORT).unwrap().is_some());
+
+        let meta = std::fs::symlink_metadata(&link).unwrap();
+        assert!(meta.file_type().is_symlink(), "the link was replaced");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "kept\n");
+        // The commit holds the link itself: its blob is the path it names.
+        let repo = git2::Repository::open(dir.path()).unwrap();
+        let tree = repo.head().unwrap().peel_to_tree().unwrap();
+        let entry = tree.get_name(".gitattributes").unwrap();
+        assert_eq!(entry.filemode(), 0o120000);
+        let blob = repo.find_blob(entry.id()).unwrap();
+        assert_eq!(blob.content(), b"notes.txt");
     }
 
     #[test]

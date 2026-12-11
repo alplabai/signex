@@ -37,6 +37,8 @@ pub mod hash;
 pub mod identity;
 #[cfg(feature = "local-git")]
 pub mod import_snapshot;
+#[cfg(feature = "local-git")]
+pub(crate) mod io_ports;
 pub mod library_file;
 #[cfg(feature = "local-git")]
 pub mod library_vcs;

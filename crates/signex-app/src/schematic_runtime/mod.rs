@@ -125,7 +125,7 @@ impl SchematicSheetExt for SchematicSheet {
     }
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct SchematicRenderCache {
     sheet: Option<SchematicSheet>,
     preview: Option<SchematicSheet>,
@@ -175,6 +175,7 @@ impl SchematicRenderCache {
     ) {
         self.preview = None;
         let in_step = self.revision == base_revision;
+        let mut reclone = false;
         match self.sheet.as_mut() {
             Some(cached)
                 if in_step
@@ -183,10 +184,15 @@ impl SchematicRenderCache {
             {
                 copy_invalidated(cached, sheet, invalidation);
             }
-            _ => self.sheet = Some(sheet.clone()),
+            _ => {
+                self.sheet = Some(sheet.clone());
+                reclone = true;
+            }
         }
         self.revision = revision;
-        self.directive_nets = signex_net::pair_tag_nets(sheet);
+        if reclone || invalidation.moves_connectivity() {
+            self.directive_nets = signex_net::pair_tag_nets(sheet);
+        }
     }
 
     /// The nets the sheet's Tag pairs sit on, by directive uuid.

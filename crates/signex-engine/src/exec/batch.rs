@@ -82,6 +82,11 @@ impl Engine {
         let mark = self.revision_mark();
         self.bump_revision();
         let before = self.document.clone();
+        let (warnings, notices, unkept_pins) = (
+            self.warnings.len(),
+            self.notices.len(),
+            self.unkept_pins.len(),
+        );
 
         // Everything between here and the reset runs with `record_history`
         // disabled. `run_batch` exists so the `?` inside its loop cannot
@@ -102,6 +107,10 @@ impl Engine {
                 // Nothing reached `history` and the redo stack was never
                 // cleared, so restoring the pre-image is the whole rollback.
                 self.document = before;
+                // Notices about edits that never happened are not shown.
+                self.warnings.truncate(warnings);
+                self.notices.truncate(notices);
+                self.unkept_pins.truncate(unkept_pins);
                 return Err(error);
             }
         };

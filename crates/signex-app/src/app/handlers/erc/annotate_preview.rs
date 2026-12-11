@@ -101,7 +101,7 @@ struct PreviewSheets {
 /// not be read.
 #[derive(Debug)]
 pub struct AnnotatePreviewLoad {
-    sheets: PreviewSheets,
+    sheets: Arc<PreviewSheets>,
     warnings: Vec<String>,
 }
 
@@ -215,14 +215,14 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
         .as_ref()
         .map(StoredSheetPrefixes::known);
     AnnotatePreviewLoad {
-        sheets: PreviewSheets {
+        sheets: Arc::new(PreviewSheets {
             sheets: out,
             multi,
             scheme: inputs.scheme,
             pages,
             prefixes,
             known,
-        },
+        }),
         warnings,
     }
 }
@@ -629,20 +629,14 @@ impl Signex {
                 for warning in &load.warnings {
                     crate::diagnostics::log_warning(warning);
                 }
-                self.ui_state.annotate_preview.sheets = Arc::new(load.sheets.clone());
+                self.ui_state.annotate_preview.sheets = Arc::clone(&load.sheets);
                 self.recompute_annotate_entries();
             }
             Err(why) => {
                 crate::diagnostics::log_warning(format!("Annotate preview failed: {why}"));
                 // Not remembered as loaded: the next refresh retries.
-                let cache = &mut self.ui_state.annotate_preview;
-                cache.fingerprint = None;
-                cache.load_failed = true;
-                cache.sheets = Arc::default();
-                cache.entries.clear();
-                cache.starts.clear();
-                cache.numbering_problem = None;
-                cache.examples.clear();
+                self.invalidate_annotate_preview();
+                self.ui_state.annotate_preview.load_failed = true;
             }
         }
     }

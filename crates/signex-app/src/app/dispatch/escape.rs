@@ -44,12 +44,19 @@ impl Signex {
         if self.close_measurement_menu_in(window) {
             return Task::none();
         }
+        // These edits live in the main window's panels. Only the main and
+        // undocked-tab windows paint them; an Esc typed in a detached modal
+        // belongs to that modal (#547) and must keep the typed text.
+        let in_workspace = matches!(
+            self.input_target(window),
+            InputTarget::Main | InputTarget::UndockedTab
+        );
         // Esc in a drawing's number box puts the old value back (#2768).
-        if self.restore_drawing_field() {
+        if in_workspace && self.restore_drawing_field() {
             return self.finish_update();
         }
         // Esc in an Object List cell puts its text back (#2953).
-        if self.cancel_object_list_cell_edit() {
+        if in_workspace && self.cancel_object_list_cell_edit() {
             return self.finish_update();
         }
         // Esc in an edited To-Do task puts its text back (#3505).
@@ -62,7 +69,7 @@ impl Signex {
             return Task::none();
         }
         // Esc mid-drag drops the panel where it floats and clears the preview.
-        if self.cancel_floating_drag() {
+        if in_workspace && self.cancel_floating_drag() {
             return Task::none();
         }
         // An open Components panel table popover takes Esc before anything
@@ -756,6 +763,26 @@ mod tests {
         assert!(
             !app.ui_state.windows.contains_key(&prefs_window),
             "closing the modal must take its OS window with it"
+        );
+    }
+
+    /// Esc in a detached modal closes the modal; the main window's dock
+    /// drag preview is none of its business.
+    #[test]
+    fn esc_in_a_detached_modal_leaves_the_main_windows_drag_alone() {
+        let mut app = quiet_app();
+        app.ui_state.preferences_open = true;
+        let prefs_window = detach(&mut app, ModalId::Preferences);
+        app.document_view.dock.drop_preview = Some(crate::dock::PanelPosition::Left);
+
+        let _task = app.update(Message::Input(InputMsg::EscapePressed {
+            window: Some(prefs_window),
+        }));
+
+        assert!(!app.ui_state.preferences_open, "the modal must close");
+        assert!(
+            app.document_view.dock.drop_preview.is_some(),
+            "a detached modal's Esc must not cancel a main-window drag"
         );
     }
 

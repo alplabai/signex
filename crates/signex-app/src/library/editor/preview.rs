@@ -19,6 +19,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
+use super::general::{PadMatch, pad_match};
 use super::kit::{self, SP, TS};
 
 /// The General tab (mockup row 128): see [`super::general::view`].
@@ -151,26 +152,40 @@ pub(super) fn pin_lines<'p>(
     .collect()
 }
 
-/// Graphite Match cell: how the pin's pad was found.
+/// The Pin Map Match cell's pill text and tone; `None` when no footprint is
+/// loaded to match against, which shows a dash instead.
+fn pin_map_pill(
+    matched: &PadMatch,
+    pad: &str,
+    i18n: &I18n,
+) -> Option<(String, crate::styles::PillTone)> {
+    use crate::styles::PillTone;
+    let (id, tone) = match matched {
+        PadMatch::Override => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_OVERRIDE, PillTone::Info),
+        PadMatch::ByNumber => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_BY_NUMBER, PillTone::Ok),
+        PadMatch::NoPad => (ids::EDITORS_COMPONENT_PIN_MAP_PILL_NO_PAD, PillTone::Warn),
+        PadMatch::NoFootprint => return None,
+    };
+    Some((t!(i18n, id, "pad" => pad).to_string(), tone))
+}
+
+/// Pin Map Match cell: how the pin's pad was found.
 fn match_pill<'a>(
     state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use crate::styles::PillTone;
-    if line.is_override {
-        return kit::toned_pill("Override".to_string(), PillTone::Info, tokens);
-    }
-    let Some(footprint) = state.gui.footprint.as_ref() else {
-        return text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
+    let has_pad = state
+        .gui
+        .footprint
+        .as_ref()
+        .map(|f| f.pads.iter().any(|p| p.number == line.pad));
+    match pin_map_pill(&pad_match(line.is_override, has_pad), &line.pad, i18n) {
+        Some((label, tone)) => kit::toned_pill(label, tone, tokens),
+        None => text(t!(i18n, ids::EDITORS_COMPONENT_NO_MATCH))
             .size(TS.body)
-            .boxed();
-    };
-    if footprint.pads.iter().any(|p| p.number == line.pad) {
-        kit::toned_pill("By number".to_string(), PillTone::Ok, tokens)
-    } else {
-        kit::toned_pill(format!("No pad '{}'", line.pad), PillTone::Warn, tokens)
+            .boxed(),
     }
 }
 
@@ -413,6 +428,20 @@ pub(super) fn where_used_label(i18n: &I18n, sheets: usize, projects: usize) -> L
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Pin Map pill keeps the pad number and its words.
+    #[test]
+    fn the_pin_map_pill_names_the_pad_it_did_not_find() {
+        let i18n = I18n::en_us();
+        let words = |matched: PadMatch| {
+            pin_map_pill(&matched, "B2", &i18n)
+                .map(|(label, _)| label.replace(['\u{2068}', '\u{2069}'], ""))
+        };
+        assert_eq!(words(PadMatch::NoPad).as_deref(), Some("No pad 'B2'"));
+        assert_eq!(words(PadMatch::ByNumber).as_deref(), Some("By number"));
+        assert_eq!(words(PadMatch::Override).as_deref(), Some("Override"));
+        assert_eq!(words(PadMatch::NoFootprint), None);
+    }
 
     #[test]
     fn pin_lines_one_per_pin_with_overrides_marked() {

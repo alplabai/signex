@@ -35,6 +35,7 @@ pub(in crate::app) mod pcb_strip;
 mod pdf_preview;
 mod print_preview;
 mod status;
+mod tab_body;
 mod tiled_panes;
 mod variant_tag;
 
@@ -342,23 +343,16 @@ impl Signex {
         // A document page tab stays on the main strip while its owner is
         // undocked, so it can be the strip's only tab.
         let shows_page = is_main_window && document.tabs.iter().any(|t| t.kind.is_document_page());
+        // "Really dragging": Some only once the cursor is past the 6 px
+        // threshold from the press origin, so a click-to-switch does not
+        // flip the cursor to Grabbing or flash the drag ghost.
+        let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
+            let (mx, my) = interaction.last_mouse_pos;
+            let dx = mx - ox;
+            let dy = my - oy;
+            (dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX).then_some(idx)
+        });
         if shows_tabs && !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
-            // Resolve "really dragging" — Some only after the
-            // cursor has travelled past a 6 px threshold from
-            // the press origin. Without this, every click-to-
-            // switch armed the drag state and flipped the
-            // cursor to Grabbing instantaneously, plus flashed
-            // the drag ghost.
-            let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
-                let (mx, my) = interaction.last_mouse_pos;
-                let dx = mx - ox;
-                let dy = my - oy;
-                if dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX {
-                    Some(idx)
-                } else {
-                    None
-                }
-            });
             let dirty_paths = tab_bar::dirty_tab_paths(self, &document.tabs);
             let read_only_paths = tab_bar::read_only_tab_paths(&document.tabs, &document.engines);
             main = main.push(
@@ -413,19 +407,9 @@ impl Signex {
         if is_main_window && let Some(target) = self.pane_drop_overlay() {
             overlays.push(target);
         }
-        // Tab drag ghost: only renders once the cursor has travelled past
-        // the same 6 px threshold the cursor gating uses
-        // (`tab_bar::view`). Mirrors that gate here so press-without-move
-        // keeps the ghost off.
-        if let Some((tab_idx, ox, oy)) = ui.tab_dragging
-            && let Some(tab) = document.tabs.get(tab_idx)
-        {
-            let (mx, my) = interaction.last_mouse_pos;
-            let dx = mx - ox;
-            let dy = my - oy;
-            if dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX {
-                overlays.push(self.view_tab_drag_ghost(&tab.title));
-            }
+        // Tab drag ghost: only once past the drag threshold (`dragging`).
+        if let Some(tab) = dragging.and_then(|idx| document.tabs.get(idx)) {
+            overlays.push(self.view_tab_drag_ghost(&tab.title));
         }
         if !overlays.is_empty() {
             let mut stack = iced::widget::Stack::new().push(main);
