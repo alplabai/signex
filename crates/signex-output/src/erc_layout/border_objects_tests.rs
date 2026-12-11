@@ -8,7 +8,8 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::{BorderObject, border_objects};
-use crate::erc_layout::sheet_layout;
+use crate::context::{BuiltinTemplates, FrameTemplates};
+use crate::erc_layout::{sheet_inner_border, sheet_layout};
 
 /// An A4 sheet with a part whose body is x 95..105, y 76..82, a wire from
 /// (10, 10) to (30, 10) and a net label at (100, 50).
@@ -102,4 +103,89 @@ fn an_object_partly_outside_the_border_is_outside_and_one_on_the_line_is_inside(
     // Moved back inside, it is inside again.
     let past = object(Aabb::new(5.0, 20.0, 15.0, 30.0));
     assert!(!past.shifted(10.0, 0.0).is_outside(&border));
+}
+
+/// The objects ERC's `object_outside_border` flags on `sheet`, run on the
+/// frame it draws with, by their selection.
+fn erc_outside(
+    sheet: &SchematicSheet,
+    layout: signex_erc::SheetLayout,
+) -> std::collections::BTreeSet<(Uuid, String)> {
+    use signex_erc::{ErcConfig, ProjectErcInput, RuleKind, Severity, run_project};
+    use signex_net::assemble::{project_graph, project_roots, sheet_key_with};
+    use signex_types::path_key::CaseFold;
+    use std::collections::{BTreeSet, HashMap, HashSet};
+    use std::path::{Path, PathBuf};
+
+    let dir = Path::new("/proj").to_path_buf();
+    let root = dir.join("root.snxsch");
+    let sheets = HashMap::from([(root.clone(), sheet.clone())]);
+    let fold = CaseFold::PRESERVE;
+    let graph = project_graph(&sheets, Some(&dir), Some(&root), fold, |_| {});
+    let roots = project_roots(
+        sheet_key_with(&root, Some(&dir), fold),
+        &[],
+        &graph,
+        Some(&dir),
+        fold,
+    );
+    let project_paths: HashSet<PathBuf> = sheets.keys().cloned().collect();
+    let mut overrides: HashMap<RuleKind, Severity> =
+        RuleKind::ALL.iter().map(|k| (*k, Severity::Off)).collect();
+    overrides.insert(RuleKind::ObjectOutsideBorder, Severity::Warning);
+    let naming = signex_types::project::ChannelNaming::default();
+    let report = run_project(ProjectErcInput {
+        sheets: &sheets,
+        project_paths: &project_paths,
+        graph: &graph,
+        roots: &roots,
+        base_dir: Some(&dir),
+        fold,
+        dsl_rules: &[],
+        config: &ErcConfig::default(),
+        overrides: &overrides,
+        missing_images: &HashMap::<PathBuf, BTreeSet<(String, String)>>::new(),
+        layouts: HashMap::from([(root, layout)]),
+        channel_naming: Some(&naming),
+        net_waivers: &Default::default(),
+        violation_waivers: &[],
+    });
+    (report.by_path.values().flatten())
+        .filter(|v| v.rule == RuleKind::ObjectOutsideBorder)
+        .filter_map(|v| v.primary)
+        .map(|item| (item.uuid, format!("{:?}", item.kind)))
+        .collect()
+}
+
+#[test]
+fn erc_and_the_canvas_cue_find_the_same_objects_outside_the_border() {
+    let mut sheet = sheet();
+    let template = BuiltinTemplates.for_sheet(&sheet);
+    let border = sheet_inner_border(&sheet, &template).expect("the frame draws a border");
+    // The part straddles the right edge, the wire starts left of the left
+    // edge, the label runs past the right edge; a second wire is inside.
+    sheet.symbols[0].position = Point::new(border.max_x, 80.0);
+    let y = border.min_y + 20.0;
+    sheet.wires[0].start = Point::new(border.min_x - 5.0, y);
+    sheet.wires[0].end = Point::new(border.min_x + 20.0, y);
+    sheet.labels[0].position = Point::new(border.max_x - 0.5, 50.0);
+    let mut inside = sheet.wires[0].clone();
+    inside.uuid = Uuid::from_u128(0x3845_0004);
+    inside.start = Point::new(border.min_x + 30.0, y);
+    inside.end = Point::new(border.min_x + 60.0, y);
+    sheet.wires.push(inside);
+    let layout = sheet_layout(&sheet, Some(&*template));
+
+    let erc = erc_outside(&sheet, layout);
+    let cue: std::collections::BTreeSet<(Uuid, String)> = (border_objects(&sheet).iter())
+        .filter(|object| object.is_outside(&border))
+        .map(|object| (object.item.uuid, format!("{:?}", object.item.kind)))
+        .collect();
+
+    assert_eq!(
+        cue.len(),
+        3,
+        "the part, the first wire and the label: {cue:?}"
+    );
+    assert_eq!(cue, erc);
 }

@@ -65,7 +65,7 @@ pub use diagnostic::{Diagnostic, LocationSpace};
 pub use group::RuleGroup;
 pub use hierarchy::HierarchyMemo;
 pub use images::ErcImage;
-pub use layout::{LayoutText, SheetLayout};
+pub use layout::{BorderObject, LayoutText, SheetLayout};
 pub use net_finding::{NetFinding, NetFindingPin};
 pub use net_policy::project_net_policies;
 pub use overrides::apply_overrides;
