@@ -4,13 +4,15 @@
 //! draws none, or the run cannot read its template) is not checked. Unlike
 //! `SymbolOutsideSheet`, which tests a symbol's anchor against the paper,
 //! this tests what is drawn against the border: see `docs/ERC_RULES.md`.
+//! The test is `Aabb::holds_box` / `Aabb::holds_point`, the one the
+//! canvas's off-sheet cue uses (#3845).
 //!
 //! One finding per object, at its anchor (a wire's end outside); bodies in
 //! uuid order, then wires in sheet order, then labels in uuid order.
 
 use signex_types::schematic::SelectedKind;
 
-use super::layout_objects::{Owners, holds_box, holds_point, text_item};
+use super::layout_objects::{Owners, text_item};
 use crate::context::ErcContext;
 use crate::diagnostic::Diagnostic;
 use crate::{LayoutText, RuleKind, sel};
@@ -23,7 +25,7 @@ pub(crate) fn object_outside_border(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
     };
     let owners = Owners::of(ctx);
     for (&id, body) in &ctx.layout.symbol_bodies {
-        if holds_box(&border, body) {
+        if border.holds_box(body) {
             continue;
         }
         let message = format!("Part '{}' {OUTSIDE}", owners.part_name(id));
@@ -35,7 +37,7 @@ pub(crate) fn object_outside_border(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
     }
     for wire in &ctx.wires {
         let ends = [wire.start, wire.end];
-        let Some(end) = ends.into_iter().find(|p| !holds_point(&border, p)) else {
+        let Some(end) = ends.into_iter().find(|p| !border.holds_point(p)) else {
             continue;
         };
         let message = format!(
@@ -48,7 +50,7 @@ pub(crate) fn object_outside_border(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
         );
     }
     for (&key, text_box) in &ctx.layout.text_boxes {
-        if key.1 != LayoutText::Label || holds_box(&border, text_box) {
+        if key.1 != LayoutText::Label || border.holds_box(text_box) {
             continue;
         }
         let message = format!("{} {OUTSIDE}", owners.text_subject(key));

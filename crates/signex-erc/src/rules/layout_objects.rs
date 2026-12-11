@@ -2,7 +2,8 @@
 //! names the sheet's objects. The boxes are `ErcContext::layout`'s (see
 //! `crate::layout`). Every test is strict with a 1 µm slack, so boxes that
 //! only touch, or meet within float noise, never count as overlapping, and an
-//! object on the border line is inside it.
+//! object on the border line is inside it. The inside test is
+//! `Aabb::holds_box` / `Aabb::holds_point`, shared with the canvas (#3845).
 
 use std::collections::HashMap;
 
@@ -12,9 +13,8 @@ use uuid::Uuid;
 use crate::context::{ErcContext, ErcLabel, ErcSymbol};
 use crate::{LayoutText, sel};
 
-/// How far two boxes must reach into each other to overlap, in mm: 1 µm,
-/// the `signex_net::pt_key` step.
-pub(super) const TOUCH_MM: f64 = 1e-3;
+// How far two boxes must reach into each other to overlap, in mm.
+pub(super) use signex_types::schematic::LAYOUT_TOUCH_MM as TOUCH_MM;
 
 /// The area `a` and `b` share; `None` when they only touch or are apart.
 pub(super) fn shared_area(a: &Aabb, b: &Aabb) -> Option<Aabb> {
@@ -28,20 +28,6 @@ pub(super) fn shared_area(a: &Aabb, b: &Aabb) -> Option<Aabb> {
         max_x,
         max_y,
     })
-}
-
-/// Whether `p` lies inside `area`, its edge included.
-pub(super) fn holds_point(area: &Aabb, p: &Point) -> bool {
-    p.x >= area.min_x - TOUCH_MM
-        && p.x <= area.max_x + TOUCH_MM
-        && p.y >= area.min_y - TOUCH_MM
-        && p.y <= area.max_y + TOUCH_MM
-}
-
-/// Whether `b` lies inside `area`, its edge included.
-pub(super) fn holds_box(area: &Aabb, b: &Aabb) -> bool {
-    holds_point(area, &Point::new(b.min_x, b.min_y))
-        && holds_point(area, &Point::new(b.max_x, b.max_y))
 }
 
 pub(super) fn centre(b: &Aabb) -> Point {
