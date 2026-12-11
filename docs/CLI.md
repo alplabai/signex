@@ -1095,8 +1095,11 @@ footprint_sketch_move document=<footprint> entity=<id> by=dx,dy
 - Until then the move is owed work: it meets admission again under its
   issuer (ADR-0008 D9). Denied, the footprint's owed moves are taken back to
   the last solved sketch, Messages names the rule, and the request is
-  refused. A move the sketch's constraints refuse is taken back and refused
-  too.
+  refused. The whole owed batch goes back, another issuer's moves in it
+  included. A move the sketch's constraints refuse is taken back and
+  refused too.
+- On a footprint an extension holds (#3076) it is refused and moves
+  nothing.
 - An edit list refuses it: its solve cannot be waited on inside a list.
 
 These footprint editor actions stay in the window, each for its reason:

@@ -145,20 +145,14 @@ impl Signex {
             self.start_sketch_drag_row(newest.filter(|seq| Some(*seq) != before));
             return ran;
         };
-        let ticket = self.command_log_enter();
         self.begin_replay_capture();
         let (outcome, task) = run(self);
-        // The tick's edit is in the row's operands, as the first tick's was.
+        // The tick's edit is in the row's `by`, as the first tick's was.
         let _edit = self.end_replay_capture();
-        let took = self.command_log_leave(ticket).unwrap_or_default();
-        let logged = dispatch_outcome(command.as_str(), &outcome);
-        if logged.is_failed() {
-            let source = self.dispatch_source(None);
-            let document = self.command_document(None, &operands);
-            let _ = self.record_command(command.as_str(), operands, logged, took, source, document);
-        } else {
-            self.continue_sketch_drag_row(seq, &operands);
+        if dispatch_outcome(command.as_str(), &outcome).is_failed() {
+            return self.logged_command(command, operands, None, |_| (outcome, task));
         }
+        self.continue_sketch_drag_row(seq, &operands);
         (outcome, task)
     }
 

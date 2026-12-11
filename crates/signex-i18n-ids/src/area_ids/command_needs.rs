@@ -61,4 +61,7 @@ define_ids! {
     COMMAND_NEEDS_BOARD_VIEW_NOT_SHOWN = "command-needs-board-view-not-shown";
     COMMAND_NEEDS_BOARD_VIEW_NOT_A_BOARD = "command-needs-board-view-not-a-board";
     COMMAND_NEEDS_DOCUMENTS_SHOWN = "command-needs-documents-shown";
+    COMMAND_NEEDS_OWED_MOVE_DENIED = "command-needs-owed-move-denied";
+    COMMAND_NEEDS_OWED_MOVE_CLOSED = "command-needs-owed-move-closed";
+    COMMAND_NEEDS_OWED_MOVE_REJECTED = "command-needs-owed-move-rejected";
 }

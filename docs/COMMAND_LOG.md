@@ -35,9 +35,10 @@ The model is `panels::command_log::model` (UI-free); the app records rows in
 - **A sketch drag** on a footprint tab's canvas runs `footprint_sketch_move`
   for each tick (Hakan 2026-12-10, #3720), and its ticks share one row while
   each comes within two seconds of the last: the row's `by` is their sum.
-  It was a `move_selection` row before. A board sketch's drag, which no
-  catalog command names, keeps its `move_selection` row. Replay refuses
-  both, as every editor row (below).
+  It was a `move_selection` row before. A tick on a footprint an extension
+  holds (#3076) is refused before it runs, as a pad drag is, and logs no
+  row. A board sketch's drag, which no catalog command names, keeps its
+  `move_selection` row. Replay refuses both, as every editor row (below).
 - **Not logged:** other pointer gestures (a click on the canvas, a placement
   click), other panel interactions, and the panel's own actions.
 

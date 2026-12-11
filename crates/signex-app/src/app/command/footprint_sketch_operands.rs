@@ -17,7 +17,7 @@ use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::messages::{FootprintEditorMsg, PrimitiveEdit};
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -52,6 +52,11 @@ pub(super) fn footprint_sketch_move(app: &mut Signex, args: &CommandArgs) -> Ran
         Ok(path) => path,
         Err(reason) => return refused(reason),
     };
+    // A held footprint (#3076) would drop the tick, and the move would read
+    // as run.
+    if let Some(reason) = app.editor_edit_refusal(&path) {
+        return refused(reason);
+    }
     let Some(OperandValue::Text(entity)) = args.operand("entity") else {
         return refused("the operand `entity` is needed");
     };
@@ -70,21 +75,39 @@ pub(super) fn footprint_sketch_move(app: &mut Signex, args: &CommandArgs) -> Ran
 }
 
 impl Signex {
-    /// A sketch drag tick from the footprint canvas. On a footprint tab it
-    /// runs `footprint_sketch_move`, as the palette, CLI and agent do; a
-    /// board sketch, which no catalog command names, takes it as its edit.
+    /// A board sketch's canvas drag tick is the editor message it was before
+    /// #3720, since no catalog command names a board sketch; any other
+    /// message is left as it is.
+    pub(crate) fn board_sketch_tick_as_edit(&self, msg: LibraryMessage) -> LibraryMessage {
+        match msg {
+            LibraryMessage::SketchDragTicked { path, tick }
+                if self.board_sketch_takes(&path, &tick) =>
+            {
+                LibraryMessage::PrimitiveEditorEvent {
+                    path,
+                    msg: PrimitiveEdit::Footprint(tick),
+                }
+            }
+            msg => msg,
+        }
+    }
+
+    /// A sketch drag tick from a footprint tab's canvas: it runs
+    /// `footprint_sketch_move`, as the palette, CLI and agent do.
     pub(crate) fn handle_sketch_drag_ticked(
         &mut self,
         path: PathBuf,
         tick: FootprintEditorMsg,
     ) -> Task<Message> {
-        let moved = match &tick {
+        let (id, dx, dy) = match tick {
             FootprintEditorMsg::SketchMovePoint { id, dx, dy }
-            | FootprintEditorMsg::SketchMoveLine { id, dx, dy } => Some((*id, *dx, *dy)),
-            _ => None,
-        };
-        let Some((id, dx, dy)) = moved.filter(|_| !self.board_sketch_takes(&path, &tick)) else {
-            return self.handle_primitive_editor_event(path, PrimitiveEdit::Footprint(tick));
+            | FootprintEditorMsg::SketchMoveLine { id, dx, dy } => (id, dx, dy),
+            // Only a move tick comes as one; any other is its editor message.
+            tick => {
+                let msg = PrimitiveEdit::Footprint(tick);
+                let edit = LibraryMessage::PrimitiveEditorEvent { path, msg };
+                return Task::done(Message::Library(edit));
+            }
         };
         let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
         let operands = [

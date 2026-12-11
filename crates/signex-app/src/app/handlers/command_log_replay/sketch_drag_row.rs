@@ -1,9 +1,7 @@
 //! The row of a footprint canvas sketch drag (`footprint_sketch_move`,
 //! #3720): its first tick logs it, and each tick after adds its offset to the
 //! row's `by`, so one drag reads as one row. Replay refuses it, as every
-//! editor row.
-
-use std::time::Instant;
+//! editor row. Ticks are timed by the app's clock port, which a test pins.
 
 use serde_json::{Map, Value};
 
@@ -27,15 +25,16 @@ impl Signex {
         &self,
         operands: &Map<String, Value>,
     ) -> Option<u64> {
-        let (seq, at) = self.ui_state.command_replay.last_gesture?;
+        let (seq, at) = self.ui_state.command_replay.sketch_drag?;
         let newest = self.ui_state.command_log.log.rows().next_back()?;
         let same = |name: &str| newest.operands.get(name) == operands.get(name);
+        let gap = (self.ui_state.io.clock.now() - at).to_std();
         let continues = newest.seq == seq
             && newest.command == DRAG_ROW
             && !newest.outcome.is_failed()
             && same("document")
             && same("entity")
-            && at.elapsed() < DRAG_RUN;
+            && gap.is_ok_and(|gap| gap < DRAG_RUN);
         continues.then_some(seq)
     }
 
@@ -47,7 +46,8 @@ impl Signex {
             return;
         };
         if row.command == DRAG_ROW && !row.outcome.is_failed() {
-            self.ui_state.command_replay.last_gesture = Some((row.seq, Instant::now()));
+            let now = self.ui_state.io.clock.now();
+            self.ui_state.command_replay.sketch_drag = Some((row.seq, now));
         }
     }
 
@@ -63,7 +63,8 @@ impl Signex {
             return;
         };
         log.set_recorded(seq, "by", Value::String(format!("{},{}", x + dx, y + dy)));
-        self.ui_state.command_replay.last_gesture = Some((seq, Instant::now()));
+        let now = self.ui_state.io.clock.now();
+        self.ui_state.command_replay.sketch_drag = Some((seq, now));
         self.sync_command_log_panel_ctx();
     }
 }

@@ -489,10 +489,10 @@ impl Signex {
     ) -> (CommandOutcome, Task<Message>) {
         // With no socket there is no access event: the refusal is the
         // outcome its headless run takes.
-        let Some(pid) = self.agent.waiting.get(&ticket).map(|w| w.pid) else {
-            return (CommandOutcome::disabled(reason), Task::none());
+        let refused = match self.agent.waiting.get(&ticket).map(|w| w.pid) {
+            Some(pid) => self.journal_turned_away(pid, Some(&reason), named),
+            None => Task::none(),
         };
-        let refused = self.journal_turned_away(pid, Some(&reason), named);
         (CommandOutcome::disabled(reason), refused)
     }
 

@@ -145,3 +145,42 @@ fn a_canvas_drag_tick_admission_denies_changes_nothing_and_logs_no_row() {
         "{said:?}"
     );
 }
+
+/// #3076 (review of #3805): a canvas drag tick on a footprint an extension
+/// holds is refused before it runs, as the pad drag is: nothing moves and
+/// the Command Log gets no `footprint_sketch_move` row.
+#[test]
+fn a_canvas_drag_tick_on_a_held_footprint_moves_nothing_and_logs_no_row() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (app, path, point) = app_with_sketch(dir.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &path);
+
+    canvas_tick(&mut app, &path, point, (0.5, 0.0));
+
+    assert_eq!(point_at(editor(&app, &path), point), (0.0, 0.0));
+    assert_eq!(rows_named(&app, "footprint_sketch_move"), 0);
+}
+
+/// A tick more than two seconds after the last one, by the app's clock,
+/// starts a row of its own: it is another drag.
+#[test]
+fn a_canvas_tick_after_the_drag_paused_two_seconds_starts_a_new_row() {
+    use crate::io_ports::Clock;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, path, point) = app_with_sketch(dir.path());
+    let start = chrono::Local::now();
+    app.ui_state.io.clock = Clock::Fixed(start);
+    canvas_tick(&mut app, &path, point, (0.5, 0.0));
+    app.ui_state.io.clock = Clock::Fixed(start + chrono::TimeDelta::seconds(1));
+    canvas_tick(&mut app, &path, point, (0.5, 0.0));
+    assert_eq!(rows_named(&app, "footprint_sketch_move"), 1, "one drag");
+
+    app.ui_state.io.clock = Clock::Fixed(start + chrono::TimeDelta::seconds(4));
+    canvas_tick(&mut app, &path, point, (0.25, 0.0));
+
+    assert_eq!(rows_named(&app, "footprint_sketch_move"), 2);
+    assert_eq!(operand(&app, "by").as_deref(), Some("0.25,0"));
+}

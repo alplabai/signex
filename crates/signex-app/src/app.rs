@@ -343,8 +343,8 @@ impl Signex {
         self.ui_state.command_replay.enter_update();
         // Owed work meets admission again before the message runs (ADR-0008
         // D9).
-        let readmitted = self.readmit_owed_solves();
-        let mut tasks = vec![readmitted, self.dispatch_update(message)];
+        self.readmit_owed_solves();
+        let mut tasks = vec![self.dispatch_update(message)];
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }

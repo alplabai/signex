@@ -277,19 +277,8 @@ pub(crate) fn dispatch_pending(
     editor: &mut crate::app::FootprintDocument,
     path: &Path,
 ) -> Task<LibraryMessage> {
-    match claim_pending(editor) {
-        Some(request) => solve_task(path, request),
-        None => Task::none(),
-    }
-}
-
-/// [`dispatch_pending`]'s claim: the solve to run, or `None` when one is
-/// running or there is no sketch to solve.
-pub(crate) fn claim_pending(
-    editor: &mut crate::app::FootprintDocument,
-) -> Option<SketchSolveRequest> {
     if !editor.draft.content.sketch_solve.can_start() {
-        return None;
+        return Task::none();
     }
     let request = snapshot_request(editor);
     editor
@@ -297,12 +286,9 @@ pub(crate) fn claim_pending(
         .content
         .sketch_solve
         .claim(request.as_ref().map(|r| r.generation));
-    request
-}
-
-/// The task that runs `request` off the update thread and hands the answer
-/// to the footprint at `path`.
-pub(crate) fn solve_task(path: &Path, request: SketchSolveRequest) -> Task<LibraryMessage> {
+    let Some(request) = request else {
+        return Task::none();
+    };
     let path = path.to_path_buf();
     Task::perform(run_solve_blocking(request), move |msg| {
         LibraryMessage::PrimitiveEditorEvent {
@@ -310,4 +296,17 @@ pub(crate) fn solve_task(path: &Path, request: SketchSolveRequest) -> Task<Libra
             msg: PrimitiveEdit::Footprint(msg),
         }
     })
+}
+
+/// Take the batch `editor` owes a solve for back to its last finished
+/// state, as a rejected solve is (ADR-0003 D3), and solve the sketch it
+/// restored on this thread, as an unsolved settle is (ADR-0008 D11): owed
+/// work that admission denied (D9). A solve still running goes stale.
+/// `false` when no batch is owed.
+pub(crate) fn roll_back_owed(editor: &mut crate::app::FootprintDocument) -> bool {
+    if !super::updates::take_back_owed(editor) {
+        return false;
+    }
+    super::updates::settle_pending_inline(editor);
+    true
 }

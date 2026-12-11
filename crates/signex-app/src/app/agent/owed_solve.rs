@@ -8,14 +8,13 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::Task;
+use signex_i18n::{MessageId, Translatable, ids};
 
 use super::ChangeSnapshot;
 use super::deferred::{OwedWork, Waited, WaitingCommand};
+use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::editor::footprint::sketch_solve_task::solve_task;
 
 /// Where the reply to a move starts from: the Messages entry before it ran
 /// and the documents' revisions then.
@@ -32,6 +31,13 @@ pub(crate) struct OwedSolve {
     /// The editor's solve rejections once the move ran: more by the time it
     /// is answered means the solver took the move back.
     rejections: u32,
+}
+
+/// A refusal with the catalog message `id`.
+fn refused(id: MessageId) -> CommandOutcome {
+    CommandOutcome::Disabled {
+        reason: Translatable::new(id),
+    }
 }
 
 impl Signex {
@@ -59,9 +65,14 @@ impl Signex {
             return CommandOutcome::Ran;
         }
         let rejections = editor.gui.state.conflict.rejections();
+        let waits = self.agent.origin.is_agent();
+        // A move that waits for no answer is owed once per footprint and
+        // subject: admission decides the same for each of its ticks.
+        if !waits && self.owes_unanswered(path) {
+            return CommandOutcome::Ran;
+        }
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
-        let waits = waiting.origin.is_agent();
         self.agent.owed_solves.push(OwedSolve {
             footprint: path.to_path_buf(),
             waiting,
@@ -75,12 +86,22 @@ impl Signex {
         }
     }
 
+    /// Whether the footprint at `path` already owes a solve to a move of the
+    /// current subject that waits for no answer.
+    fn owes_unanswered(&self, path: &Path) -> bool {
+        let subject = self.subject_of(&self.agent.origin);
+        self.agent.owed_solves.iter().any(|owed| {
+            let origin = &owed.waiting.origin;
+            owed.footprint == path && !origin.is_agent() && self.subject_of(origin) == subject
+        })
+    }
+
     /// Admit the issuer of every owed solve again (D9), before the update
-    /// runs. A denial takes the footprint's whole owed batch back, so every
-    /// move in it is answered refused; the task solves the restored sketch.
-    pub(crate) fn readmit_owed_solves(&mut self) -> Task<Message> {
+    /// runs. A denial takes the footprint's whole owed batch back and solves
+    /// the sketch it restored, so every move in it is answered refused.
+    pub(crate) fn readmit_owed_solves(&mut self) {
         if self.agent.owed_solves.is_empty() {
-            return Task::none();
+            return;
         }
         let owed = std::mem::take(&mut self.agent.owed_solves);
         let mut denied: Vec<(PathBuf, String)> = Vec::new();
@@ -98,7 +119,6 @@ impl Signex {
         let reason_for = |path: &Path| {
             (denied.iter().find(|(denied, _)| denied == path)).map(|(_, why)| why.clone())
         };
-        let mut solves = Vec::new();
         let mut refused = Vec::new();
         for solve in owed {
             match reason_for(&solve.footprint) {
@@ -106,16 +126,17 @@ impl Signex {
                 None => self.agent.owed_solves.push(solve),
             }
         }
+        let mut rolled_back = false;
         for (path, _) in &denied {
-            if let Some(request) = self.document_state.roll_back_owed_sketch(path) {
-                solves.push(solve_task(path, request).map(Message::Library));
-            }
+            rolled_back |= self.document_state.roll_back_owed_sketch(path);
         }
-        self.refresh_panel_ctx();
+        if rolled_back {
+            self.refresh_panel_ctx();
+        }
         for (solve, why) in refused {
-            self.answer_owed_solve(solve, CommandOutcome::disabled(why));
+            let reason = Translatable::new(ids::COMMAND_NEEDS_OWED_MOVE_DENIED).arg("reason", why);
+            self.answer_owed_solve(solve, CommandOutcome::Disabled { reason });
         }
-        Task::batch(solves)
     }
 
     /// Answer every move whose solve landed during the update (D9). The
@@ -128,17 +149,13 @@ impl Signex {
         for solve in owed {
             let editor = self.document_state.footprint_editors.get(&solve.footprint);
             let outcome = match editor {
-                None => {
-                    CommandOutcome::disabled("the footprint closed before the move's solve landed")
-                }
+                None => refused(ids::COMMAND_NEEDS_OWED_MOVE_CLOSED),
                 Some(e) if e.draft.content.sketch_solve.is_solve_owed() => {
                     self.agent.owed_solves.push(solve);
                     continue;
                 }
                 Some(e) if e.gui.state.conflict.rejections() > solve.rejections => {
-                    CommandOutcome::disabled(
-                        "the sketch's constraints refused the move, and it was taken back",
-                    )
+                    refused(ids::COMMAND_NEEDS_OWED_MOVE_REJECTED)
                 }
                 Some(_) => CommandOutcome::Ran,
             };

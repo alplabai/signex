@@ -31,20 +31,29 @@ fn app_with_sketch(dir: &Path) -> (Signex, PathBuf, SketchEntityId) {
     (app, path, point)
 }
 
-/// A headless run, as process `pid`, moves `point` of the footprint at
-/// `path` by (1, 0) mm: it waits for the move's solve on a ticket.
-fn start_move(
+/// A headless run, as process `pid`, runs `footprint_sketch_move` on
+/// `point` of the footprint at `path` by (1, 0) mm.
+fn run_move(
     app: &mut Signex,
     path: &Path,
     (point, pid): (SketchEntityId, u32),
-) -> (u64, iced::Task<Message>) {
+) -> (CommandOutcome, iced::Task<Message>) {
     let id = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
     let document = format!("document={}", path.display());
     let entity = format!("entity={}", point.0);
     let operands = [document.as_str(), entity.as_str(), "by=1,0"];
     let args = CommandArgs::parse_operands(&id, &operands).expect("operands");
     let origin = Origin::agent(Some(pid));
-    match app.with_origin(origin, |app| app.run_operands(&id, &args)) {
+    app.with_origin(origin, |app| app.run_operands(&id, &args))
+}
+
+/// [`run_move`], which waits for the move's solve on a ticket.
+fn start_move(
+    app: &mut Signex,
+    path: &Path,
+    (point, pid): (SketchEntityId, u32),
+) -> (u64, iced::Task<Message>) {
+    match run_move(app, path, (point, pid)) {
         (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
         (outcome, _) => panic!("the move waits for its solve: {outcome:?}"),
     }
@@ -133,4 +142,82 @@ fn an_agent_sketch_move_whose_ceiling_holds_runs_once_its_solve_landed() {
     assert!(!messages_hold(mark, &["footprint_sketch_move", "refused"]));
     save(&mut app);
     assert_eq!(point_on_disk(&path, point), (1.0, 0.0), "saved");
+}
+
+/// #3076 (review of #3805): a move on a footprint an extension holds moves
+/// nothing, and the run is told it was refused, not that it ran.
+#[test]
+fn an_agent_sketch_move_on_a_held_footprint_is_refused() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (app, path, point) = app_with_sketch(dir.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &path);
+
+    let (outcome, _) = run_move(&mut app, &path, (point, 4281));
+
+    let CommandOutcome::Disabled { reason } = &outcome else {
+        panic!("refused: {outcome:?}");
+    };
+    assert!(reason.render_en_us().contains(HELD_REASON), "{outcome:?}");
+    assert_eq!(point_at(editor(&app, &path), point), (0.0, 0.0));
+}
+
+/// Review of #3805: the ticks of one canvas drag owe one re-admission, not
+/// one each. The window waits for no answer, and admission decides the
+/// same for each of its ticks (ADR-0008 D9).
+#[test]
+fn a_canvas_drag_faster_than_its_solve_owes_one_entry_for_all_its_ticks() {
+    use crate::library::messages::{FootprintEditorMsg, LibraryMessage};
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, path, point) = app_with_sketch(dir.path());
+
+    for _ in 0..5 {
+        let tick = FootprintEditorMsg::SketchMovePoint {
+            id: point,
+            dx: 0.5,
+            dy: 0.0,
+        };
+        let path = path.clone();
+        let _solve_never_lands = app.update(Message::Library(LibraryMessage::SketchDragTicked {
+            path,
+            tick,
+        }));
+    }
+
+    assert_eq!(point_at(editor(&app, &path), point), (2.5, 0.0), "moved");
+    assert_eq!(app.agent.owed_solves.len(), 1);
+}
+
+/// ADR-0008 D9, pinned (review of #3805): a denial takes the footprint's
+/// whole owed batch back to its last finished state. A person's edit in the
+/// same batch, which no re-admission covers, goes with the agent's move.
+#[test]
+fn a_denied_move_takes_back_the_whole_owed_batch_another_origins_edit_included() {
+    use crate::app::footprint_fixture_tests::send_before_the_solve_lands;
+    use crate::library::messages::FootprintEditorMsg;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, path, point) = app_with_sketch(dir.path());
+    let (ticket, task) = start_move(&mut app, &path, (point, 4282));
+    let persons = FootprintEditorMsg::SketchMovePoint {
+        id: point,
+        dx: 0.0,
+        dy: 2.0,
+    };
+    send_before_the_solve_lands(&mut app, &path, persons);
+    assert_eq!(point_at(editor(&app, &path), point), (1.0, 2.0), "both");
+    app.document_state.admission.forget_membership();
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        point_at(editor(&app, &path), point),
+        (0.0, 0.0),
+        "the person's edit is taken back with the agent's move"
+    );
 }
