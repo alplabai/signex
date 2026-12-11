@@ -161,16 +161,40 @@ fn an_unwritable_access_journal_is_said_at_every_write() {
 
     let mark = crate::diagnostics::newest_entry_id();
     for pid in [4301, 4302] {
-        let reason = "a test".to_string();
-        let refused = AgentMsg::PeerRefused {
-            pid: Some(pid),
-            reason,
-        };
-        let task = f.app.update(Message::Agent(refused));
+        let task = f.app.update(refused(pid));
         f.driver.settle(&mut f.app, task).unwrap();
     }
 
     assert_eq!(journal_warnings(&f, mark), 2, "two access lines, two said");
+}
+
+/// Two access lines of one write that fail alike are two Messages lines: the
+/// edit and access journals do not dedup (#3809 review).
+#[test]
+fn an_access_journal_says_each_failed_line_of_one_write() {
+    let mut f = fixture();
+    std::fs::write(f.dir.path().join(".signex"), "in the way").unwrap();
+
+    let mark = crate::diagnostics::newest_entry_id();
+    // The first line's write is held, so the next two wait and go in one.
+    let first = f.app.update(refused(4301));
+    for pid in [4302, 4303] {
+        let waits = f.app.update(refused(pid));
+        f.driver.settle(&mut f.app, waits).unwrap();
+    }
+    f.driver.settle(&mut f.app, first).unwrap();
+
+    let said = journal_warnings(&f, mark);
+    assert_eq!(said, 3, "a write of two lines said one");
+}
+
+/// A refused peer, which writes one access line.
+fn refused(pid: u32) -> Message {
+    let reason = "a test".to_string();
+    Message::Agent(AgentMsg::PeerRefused {
+        pid: Some(pid),
+        reason,
+    })
 }
 
 /// A socket read is decided at its gate, which meets the mode, and again on
