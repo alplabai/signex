@@ -21,7 +21,7 @@ use crate::app::footprint_fixture_tests::send;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode as Mode;
-use crate::library::messages::FootprintEditorMsg;
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage};
 use crate::library::server_gate_tests::mount_local_library;
 
 /// The `refused` lines of the access journal in the project folder `dir`.
@@ -157,6 +157,28 @@ fn the_cli_lists_a_footprint_of_an_open_library_no_project_lists_with_no_project
     let entry = documents.iter().find(|doc| doc["path"] == named);
     let entry = entry.unwrap_or_else(|| panic!("the footprint is listed: {listed}"));
     assert!(entry["project"].is_null(), "{entry}");
+}
+
+/// A message that closes a library hands the open libraries over again
+/// before the end-of-update revision tracker reads a footprint's owner:
+/// after Close Library, the footprint the closed library held is loose in
+/// P's folder, so P's.
+#[test]
+fn closing_a_library_gives_its_footprint_the_owner_of_its_folder_in_that_update() {
+    let mut f = fixture();
+    let root = mount_local_library(&mut f.app.library, f.dir.path(), "lib");
+    let path = pads_footprint(&mut f);
+    // The fixture mounted it outside any update: hand it over as one would.
+    f.app.sync_open_library_files();
+    assert!(f.app.document_state.project_of(&path).is_none());
+
+    let close = LibraryMessage::CloseLibrary(root.clone());
+    // The close is synchronous: no write runs, so its task carries nothing.
+    let _closed = f.app.update(Message::Library(close));
+
+    assert!(f.app.library.library_at(&root).is_none(), "closed");
+    let owner = f.app.document_state.project_of(&path);
+    assert_eq!(owner.map(|p| p.data.name.as_str()), Some("P"));
 }
 
 /// Its refused request names no project, so its access line goes to every

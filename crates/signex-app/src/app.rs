@@ -424,7 +424,9 @@ impl Signex {
         self.sync_rules_analysis();
         self.sync_undo_depth();
         // A sheet's or a library draft's step this message made moves its
-        // revision, whichever path made it (ADR-0008 D7).
+        // revision, whichever path made it (ADR-0008 D7), kept with the
+        // owner the libraries this message opened or closed give (#3803).
+        self.sync_open_library_files();
         self.document_state.track_document_revisions();
         // A sketch move whose owed solve landed is answered (ADR-0008 D9).
         self.answer_landed_solves();
