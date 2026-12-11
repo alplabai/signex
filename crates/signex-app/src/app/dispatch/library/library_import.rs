@@ -337,9 +337,14 @@ impl Signex {
         let stage = run.stage.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
-                    .await
-                    .unwrap_or(false)
+                // A panicked wait is logged as a worker failure and counts as
+                // done, so quit goes on.
+                crate::app::worker_join::wait_finished(
+                    "Quit: library import wait",
+                    tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
+                        .await
+                        .map_err(|error| error.to_string()),
+                )
             },
             |done| {
                 if !done {

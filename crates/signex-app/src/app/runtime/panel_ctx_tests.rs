@@ -36,6 +36,31 @@ fn symbol_lists_are_reused_until_the_engine_revision_moves() {
     assert_eq!(app.document_view.panel_ctx.symbol_lists_key, key);
 }
 
+/// #3745: a rebuild keeps the held diagnostics ring while no entry was
+/// logged, instead of cloning the whole ring again.
+#[test]
+fn the_diagnostics_ring_is_kept_across_a_rebuild_while_nothing_is_logged() {
+    let (mut app, _task) = Signex::new();
+    let _ = crate::diagnostics::logged_count("snx-3745-ring");
+    crate::diagnostics::log_warning("snx-3745-ring");
+    app.refresh_panel_ctx();
+    let newest = app.document_view.panel_ctx.diagnostics.last().map(|e| e.id);
+    if newest != crate::diagnostics::newest_entry_id() {
+        // Another test logged in between: the ring really moved.
+        return;
+    }
+    let Some(last) = app.document_view.panel_ctx.diagnostics.last_mut() else {
+        panic!("the ring holds the logged line");
+    };
+    last.message = "kept-sentinel".to_owned();
+    app.refresh_panel_ctx();
+    if crate::diagnostics::newest_entry_id() != newest {
+        return;
+    }
+    let held = app.document_view.panel_ctx.diagnostics.last().unwrap();
+    assert_eq!(held.message, "kept-sentinel");
+}
+
 /// #2262: a component editor tab, active in a fresh layout, folds the
 /// left dock to its rail on the next panel refresh.
 #[test]

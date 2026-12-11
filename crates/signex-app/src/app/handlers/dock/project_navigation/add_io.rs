@@ -12,9 +12,9 @@ use crate::app::state::scope::CaseFold;
 pub(crate) async fn on_blocking_pool<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tokio::task::spawn_blocking(work)
+    crate::io_ports::worker::run_job(work)
         .await
-        .unwrap_or_else(|e| Err(format!("worker thread failed: {e}")))
+        .and_then(|done| done)
 }
 
 /// One picked file of an Add Existing batch, planned in `update` (pure path

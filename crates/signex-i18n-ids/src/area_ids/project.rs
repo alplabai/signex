@@ -479,6 +479,7 @@ define_ids! {
     PROJECT_FONTS_NO_FAMILY = "project-fonts-no-family";
     PROJECT_FONTS_RESTRICTED = "project-fonts-restricted";
     PROJECT_FONTS_IO = "project-fonts-io";
+    PROJECT_FONTS_UNREAD = "project-fonts-unread";
     PROJECT_FONTS_NOT_A_REGULAR_FILE = "project-fonts-not-a-regular-file";
     PROJECT_FONTS_OUTSIDE_PROJECT = "project-fonts-outside-project";
     PROJECT_FONTS_LIST_UNREADABLE = "project-fonts-list-unreadable";

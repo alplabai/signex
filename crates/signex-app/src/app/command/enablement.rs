@@ -329,7 +329,7 @@ impl Signex {
             can_redo,
             project_dirty: self.active_project_is_dirty(),
             document_has_file: own.has_file,
-            has_dirty_documents: !self.unsaved_set().is_empty()
+            has_dirty_documents: self.has_unsaved()
                 || (document.engines.values()).any(|e| e.live_edit_drawing().is_some())
                 || self.has_typed_sheet_draft(),
             has_document: !document.tabs.is_empty(),

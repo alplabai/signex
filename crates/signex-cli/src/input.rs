@@ -41,7 +41,7 @@ pub fn read_line(reader: &mut impl BufRead, max: usize) -> io::Result<Option<Lin
     let mut buf = Vec::new();
     let read = reader
         .by_ref()
-        .take(max as u64 + 1)
+        .take((max as u64).saturating_add(1))
         .read_until(b'\n', &mut buf)?;
     if read == 0 {
         return Ok(None);
@@ -98,6 +98,11 @@ mod tests {
         assert_eq!(lines(b"a\r\nb\nc", 10), [text("a"), text("b"), text("c")]);
         assert_eq!(lines(b"", 10), []);
         assert_eq!(lines(b"\n", 10), [text("")]);
+    }
+
+    #[test]
+    fn a_limit_at_the_maximum_reads_lines_without_overflowing() {
+        assert_eq!(lines(b"a\nb", usize::MAX), [text("a"), text("b")]);
     }
 
     #[test]

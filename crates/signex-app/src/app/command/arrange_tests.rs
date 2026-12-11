@@ -260,3 +260,24 @@ fn the_placement_row_sets_a_drawing_above_and_undo_restores() {
         .unwrap();
     assert_eq!(placement(&app), DrawingPlacement::Behind);
 }
+
+/// Bring to Front with the selection already in front is not reported as
+/// run (the engine records no step); one that moves something still runs.
+#[test]
+fn bring_to_front_of_a_selection_already_in_front_is_not_reported_as_run() {
+    let mut app = app_with_drawings();
+    let id = AppCommandId::new("bring_to_front").unwrap();
+
+    select(&mut app, vec![drawing(3), drawing(4)]);
+    let (outcome, _task) = app.dispatch_command_reporting(&id, CommandArgs::none(), None);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert!(!app.document_state.active_engine().unwrap().can_undo());
+
+    select(&mut app, vec![drawing(1)]);
+    let (outcome, _task) = app.dispatch_command_reporting(&id, CommandArgs::none(), None);
+    assert_eq!(outcome, CommandOutcome::Ran);
+    assert_eq!(order(&app), [2, 3, 4, 1]);
+}

@@ -167,11 +167,11 @@ impl Signex {
         }
         // Counted until the probes land: a branch switch waits (#3076).
         self.document_state.begin_save_all_probe();
+        let probed = dirs.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || probe_dirs(dirs))
-                    .await
-                    .unwrap_or_default()
+                let joined = crate::io_ports::worker::run_job(move || probe_dirs(probed)).await;
+                probes_landed(dirs, joined)
             },
             move |(probes, undecided)| {
                 Message::File(FileMsg::SaveAllProbed(Box::new(SaveAllPlan {
@@ -368,12 +368,7 @@ impl Signex {
                     "it changed while it was being saved, or a save of it is still running"
                         .to_string()
                 });
-            let name = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("(unnamed file)")
-                .to_string();
-            failed.push((name, reason));
+            failed.push((crate::app::state::sheet_refs::file_label(path), reason));
         }
         failed.extend(rows_failed);
         failed.extend(rows.iter().filter_map(|address| {
@@ -751,6 +746,23 @@ pub(super) type DirProbes = (
     HashMap<std::path::PathBuf, bool>,
     Vec<(std::path::PathBuf, CaseProbeOutcome)>,
 );
+
+/// The probe worker's answer. One that panicked leaves every directory
+/// undecided, so the undecided warning fires, rather than an empty answer.
+pub(super) fn probes_landed(
+    dirs: Vec<std::path::PathBuf>,
+    joined: Result<DirProbes, String>,
+) -> DirProbes {
+    joined.unwrap_or_else(|error| {
+        crate::app::worker_join::log_worker_failure("Save All case probe", &error);
+        let reason = format!("the probe worker failed: {error}");
+        let undecided = dirs
+            .into_iter()
+            .map(|dir| (dir, CaseProbeOutcome::StatFailed(reason.clone())))
+            .collect();
+        (HashMap::new(), undecided)
+    })
+}
 
 /// Ask each directory's volume whether it ignores case. Pure: the caller
 /// reports the undecided ones from `update`.

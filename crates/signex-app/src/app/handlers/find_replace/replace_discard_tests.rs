@@ -1,0 +1,61 @@
+//! A take-back of a replace reports what the discard left in the engine's
+//! notice queue, at the take-back and not at some later edit.
+
+use signex_types::schematic::{FillType, Point, SchDrawing};
+
+use super::project_replace::Applied;
+use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
+
+fn rect(id: uuid::Uuid, right: f64) -> SchDrawing {
+    SchDrawing::Rect {
+        uuid: id,
+        start: Point::new(0.0, 0.0),
+        end: Point::new(right, 10.0),
+        width: 0.2,
+        fill: FillType::None,
+        stroke_color: None,
+        locked: false,
+    }
+}
+
+/// The group placed a drawing and the person is typing into it: taking the
+/// group back drops the typing, and the notice is drained at the take-back.
+#[test]
+fn a_take_back_that_drops_a_typed_drawing_edit_reports_it_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, root_sheet, _child) = placed_twice_on_disk(&dir);
+    let group = app.mint_undo_group();
+    let id = uuid::Uuid::now_v7();
+    let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
+    engine
+        .execute_batch_grouped(
+            [signex_engine::Command::PlaceSchDrawing {
+                drawing: rect(id, 20.0),
+            }],
+            Some(group),
+        )
+        .unwrap();
+    engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+    app.roll_back_replace(
+        group,
+        &[Applied {
+            path: root_sheet.clone(),
+            tabless: false,
+            hits: 1,
+            patch: None,
+        }],
+    );
+
+    let engine = app.document_state.engines.get_mut(&root_sheet).unwrap();
+    assert!(engine.document().drawings.is_empty(), "the group is gone");
+    assert!(
+        engine.take_notices().is_empty(),
+        "the take-back already showed the dropped typing"
+    );
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|entry| entry.message.contains("the value you typed was dropped"))
+    );
+}

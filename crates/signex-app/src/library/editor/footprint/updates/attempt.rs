@@ -21,8 +21,9 @@ pub(super) struct EditAttempt {
     is_drag_tick: bool,
     /// A message that may be refused without changing anything (deleting
     /// sketch-owned silk, #1718; a constraint the selection cannot take,
-    /// mockup row 188; a centre pick that no longer applies, #3232): then
-    /// it is not an edit either.
+    /// mockup row 188; a centre pick that no longer applies, #3232; a role,
+    /// profile pad or corner unlink with nothing to change): then it is not
+    /// an edit either.
     may_be_refused: bool,
 }
 
@@ -86,6 +87,9 @@ impl EditAttempt {
                 msg,
                 FootprintEditorMsg::DeleteSilkF
                     | FootprintEditorMsg::SketchAddConstraintForSelection(_)
+                    | FootprintEditorMsg::SketchSetRole { .. }
+                    | FootprintEditorMsg::SketchMakePadFromProfile
+                    | FootprintEditorMsg::SketchUnlinkCornerRadius { .. }
             ) || answers_centre_pick(editor, msg)
                 || super::draw_layer::is_refused_draw(editor, msg),
         }

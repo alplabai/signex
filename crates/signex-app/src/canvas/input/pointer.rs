@@ -198,19 +198,14 @@ impl SchematicCanvas<'_> {
             // should immediately select-and-drag in one gesture.
             let (on_selected, on_unselected_item) =
                 if !self.drawing_mode && !self.tool_places_on_click() {
-                    if let Some(snapshot) = self.active_snapshot() {
-                        if let Some(hit) = crate::schematic_runtime::hit_test::hit_test_styled(
-                            snapshot,
-                            &self.designators,
-                            wx,
-                            wy,
-                            self.wire_widths(),
-                        ) {
-                            let sel = self.selected.iter().any(|s| s.uuid == hit.uuid);
-                            (sel, !sel)
-                        } else {
-                            (false, false)
-                        }
+                    if let Some(hit) = self.slot.hit_item_at(
+                        wx,
+                        wy,
+                        self.wire_widths(),
+                        self.prefs.wire_class_revision,
+                    ) {
+                        let sel = self.selected.iter().any(|s| s.uuid == hit.uuid);
+                        (sel, !sel)
                     } else {
                         (false, false)
                     }
@@ -687,6 +682,29 @@ mod tests {
             press_lands_on_an_item(&wide),
             "the class width widens what a press can grab"
         );
+    }
+
+    /// A press reads the hover hit index, so the first press builds it and
+    /// later ones reuse it instead of testing the whole sheet again.
+    #[test]
+    fn a_press_goes_through_the_cached_hit_index() {
+        let mut slot = slot_with_wire();
+        let sheet = slot.active_snapshot().expect("snapshot").clone();
+        slot.set_render_cache(Some(
+            crate::schematic_runtime::SchematicRenderCache::from_sheet_at(&sheet, 1),
+        ));
+        assert!(slot.hit_cache.borrow().is_none());
+        let (ox, oy, scale) = slot.live_camera();
+        let at = iced::Point::new(20.0 * scale + ox, 10.0 * scale + oy);
+        let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 600.0));
+        let styles = crate::schematic_runtime::WireClassStyles::new();
+        let (overrides, filters) = Default::default();
+        let view = SchematicCanvas::new(&slot, test_prefs_styled(&overrides, &filters, &styles));
+        let mut state = CanvasState::default();
+
+        let _ = view.update_left_pressed(&mut state, bounds, mouse::Cursor::Available(at));
+
+        assert!(slot.hit_cache.borrow().is_some());
     }
 
     #[test]

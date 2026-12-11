@@ -219,10 +219,7 @@ impl Signex {
             crate::diagnostics::log_info(format!(
                 "{} deleted from {}. Not used by open sheets or mounted libraries; closed sheets of open projects checked, other projects not.",
                 pending.warning.name,
-                pending.path.file_name().map_or_else(
-                    || pending.path.display().to_string(),
-                    |n| n.to_string_lossy().into_owned()
-                )
+                crate::app::state::sheet_refs::file_label(&pending.path)
             ));
             self.delete_symbol_from_container(&pending.path, pending.warning.idx, pending.symbol);
             return Task::none();
@@ -235,12 +232,7 @@ impl Signex {
     /// open and has been closed (its saved copy was never read), and any
     /// sheet or child reference the plan now has that the scan never reached.
     fn note_unscanned(&self, scan: &mut ClosedSheetScan, asked: &ScanPlan) {
-        let name = |p: &std::path::Path| {
-            p.file_name().map_or_else(
-                || p.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        };
+        let name = crate::app::state::sheet_refs::file_label;
         for sheet in &asked.open {
             if !self.document_state.engines.contains_key(sheet) {
                 scan.unreadable

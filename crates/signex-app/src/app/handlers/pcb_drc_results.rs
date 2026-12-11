@@ -451,9 +451,10 @@ impl Signex {
         Ok(self.drc_results_json())
     }
 
-    /// The board in view's DRC results as the panel shows them, filtered.
+    /// The board in view's DRC results, filtered. Every finding of the run
+    /// is counted and filtered, not only the rows the panel lists.
     pub(crate) fn drc_results_json(&self) -> Value {
-        let Some(panel) = self.pcb_drc_panel() else {
+        let Some(panel) = self.pcb_drc_panel_all() else {
             return json!({ "ran": false });
         };
         let rows: Vec<Value> = panel

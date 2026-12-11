@@ -62,7 +62,8 @@ impl Signex {
         if started.is_empty() {
             return Vec::new();
         }
-        let open = open_sheets_snapshot(&self.document_state);
+        // One snapshot shared by every assembly, not a deep copy per window.
+        let open = std::sync::Arc::new(open_sheets_snapshot(&self.document_state));
         started
             .into_iter()
             .map(|(generation, request)| {

@@ -64,4 +64,5 @@ define_ids! {
     COMMAND_NEEDS_OWED_MOVE_DENIED = "command-needs-owed-move-denied";
     COMMAND_NEEDS_OWED_MOVE_CLOSED = "command-needs-owed-move-closed";
     COMMAND_NEEDS_OWED_MOVE_REJECTED = "command-needs-owed-move-rejected";
+    COMMAND_NEEDS_NOTHING_TO_REORDER = "command-needs-nothing-to-reorder";
 }

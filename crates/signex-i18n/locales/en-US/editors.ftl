@@ -192,6 +192,12 @@ editors-component-column-link = LINK
 # Pin Map Match cell when no footprint is loaded to match against.
 editors-component-no-match = —
 
+# Pin Map Match cell pills: the pin has a pad of its number, is overridden to
+# another pad, or the footprint has no pad $pad for it.
+editors-component-pin-map-pill-by-number = By number
+editors-component-pin-map-pill-override = Override
+editors-component-pin-map-pill-no-pad = No pad '{ $pad }'
+
 ## Symbol editor body and part card.
 
 # Caption in front of the Normal / Alternate body switch.

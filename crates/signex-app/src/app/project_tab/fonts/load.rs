@@ -91,8 +91,8 @@ pub struct ProjectFontRead {
     pub files: Vec<ReadFontFile>,
     /// Files already in the font system and still on disk; not read again.
     pub kept: Vec<String>,
-    /// Listed paths that could not be read: gone, not a regular file, too
-    /// large, or not a path this build reads.
+    /// Listed paths with no file to read: gone, not a regular file, or not a
+    /// path this build reads. A file too large or unreadable is a warning.
     pub missing: Vec<String>,
     /// Files refused now or by an earlier read; never loaded.
     pub refused: Vec<String>,
@@ -296,8 +296,20 @@ pub(super) fn read_font_files(
                 read.warnings.push(RefusedFont { path, why });
                 continue;
             }
+            // Over the cap: refused for good, not missing.
+            if size > MAX_PROJECT_FONT_BYTES {
+                let why = Translatable::new(ids::PROJECT_FONTS_TOO_LARGE)
+                    .arg("file", path.clone())
+                    .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024));
+                read.refused.push(path.clone());
+                read.warnings.push(RefusedFont { path, why });
+                continue;
+            }
             let Ok(bytes) = read_regular_file(&target, MAX_PROJECT_FONT_BYTES) else {
-                read.missing.push(path);
+                // Listed, a regular file a moment ago, and not readable now:
+                // say so, once per read, instead of calling it missing.
+                let why = Translatable::new(ids::PROJECT_FONTS_UNREAD).arg("file", path.clone());
+                read.warnings.push(RefusedFont { path, why });
                 continue;
             };
             // What was read is spent, accepted or not.

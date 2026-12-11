@@ -132,3 +132,13 @@ fn a_fold_whose_section_grew_unfolds() {
 fn equal_texts_make_no_change() {
     assert_eq!(LineChange::between(TEXT, TEXT, Some(3)), None);
 }
+
+#[test]
+fn a_letter_swapped_for_one_sharing_its_last_byte_is_read_on_its_line() {
+    // "ş" is C5 9F and "ğ" is C4 9F: the texts share a last byte inside a
+    // character, which must not be cut there.
+    let change = LineChange::between("= Şeker\nx", "= Ğeker\nx", None).unwrap();
+    assert_eq!((change.first, change.old_last, change.new_last), (0, 0, 0));
+    let change = LineChange::between("aş", "ağ", None).unwrap();
+    assert_eq!((change.first, change.old_last, change.new_last), (0, 0, 0));
+}

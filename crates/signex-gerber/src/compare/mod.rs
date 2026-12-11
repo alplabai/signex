@@ -189,7 +189,7 @@ pub fn compare_with_board(
     };
     let copper_count = reference::copper_count(&reference);
     let matching = matching::match_layers(package, &reference, copper_count, by_hand);
-    let pins = objects::pins_of(&reference);
+    let pins = objects::pins_of(&reference, tolerance);
     let mut differences = Vec::new();
     for found in &matching {
         let image = &package.layers[found.layer].image;

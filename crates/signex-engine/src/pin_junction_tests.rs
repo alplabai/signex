@@ -666,3 +666,44 @@ fn a_moved_pin_gets_no_dot_that_would_short_the_part_already_there() {
     });
     assert!(!shorted, "R2 is not shorted");
 }
+
+/// A batch that fails rolls the sheet back, and the notices its rolled-back
+/// edits raised go with it.
+#[test]
+fn a_failed_batch_leaves_no_notices_of_its_rolled_back_edits() {
+    let mut sheet = test_sheet();
+    let _ = two_net_overlap(&mut sheet);
+    let tp1 = add_pin(&mut sheet, "TP1", (50.0, 10.0));
+    add_pin(&mut sheet, "J3", (20.0, 10.0));
+    add_wire(&mut sheet, (20.0, 10.0), (50.0, 10.0));
+    let mut control = Engine::new(sheet.clone()).unwrap();
+    let mut engine = Engine::new(sheet).unwrap();
+
+    let place = Command::PlaceNoConnect {
+        no_connect: signex_types::schematic::NoConnect {
+            uuid: Uuid::now_v7(),
+            position: Point::new(0.0, 0.0),
+        },
+    };
+    let moved = Command::MoveSelection {
+        items: vec![SelectedItem::new(tp1, SelectedKind::Symbol)],
+        dx: 0.0,
+        dy: 30.0,
+        keep_wires: true,
+        wiring: signex_types::corner::DragWiringMode::Auto,
+    };
+    // Control: the same move in a batch that succeeds does raise a warning
+    // and a notice, so the empty lists below come from the rollback.
+    control.execute_batch([moved.clone()]).unwrap();
+    assert!(!control.take_warnings().is_empty());
+    assert!(!control.take_notices().is_empty());
+
+    // The second placement reuses the id, so the batch fails after the move.
+    engine
+        .execute_batch([moved, place.clone(), place])
+        .unwrap_err();
+
+    assert!(engine.take_warnings().is_empty());
+    assert!(engine.take_notices().is_empty());
+    assert!(engine.take_unkept_pins().is_empty());
+}

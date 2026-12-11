@@ -25,6 +25,31 @@ fn the_print_preview_follows_the_cross_out_preference() {
     assert!(!job.options.pdf.draw_not_fitted);
 }
 
+/// #3735: the first render carries the options every later render does.
+#[test]
+fn the_first_print_preview_render_uses_the_later_render_options() {
+    let mut app = placed_app("/w/first_render", &["top.snxsch"], &[], Vec::new());
+    // A project default the export applies and the open-time options lack.
+    app.document_state.projects[0]
+        .data
+        .schematic_defaults
+        .wire_width_mm = Some(0.5);
+    let _ = app.handle_print_preview_requested();
+    let first = app
+        .document_view
+        .preview
+        .as_ref()
+        .and_then(|p| p.raster_source.as_ref())
+        .map(|source| source.options.pdf.schematic_defaults)
+        .expect("the first render's source");
+    let later = app.preview_raster_job().expect("a page to render");
+    assert_eq!(first, later.options.pdf.schematic_defaults);
+    assert!(
+        (first.wire_width_mm - 0.5).abs() < 1e-9,
+        "the project's wire width"
+    );
+}
+
 const DIR: &str = "/w/split_part";
 
 /// A project whose two-unit part U1 has unit A, marked DNP, on the root page

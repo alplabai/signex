@@ -128,10 +128,15 @@ pub fn schematic_class_edit(
     let mut commands = Vec::new();
     for class in classes {
         let Some(existing) = table.iter().find(|c| c.name == class.name) else {
+            // Added empty, then each net assigned: `Add` alone leaves a net
+            // in its old class, which would keep winning.
             let mut added = NetClass::named(&class.name);
-            added.nets.clone_from(&class.nets);
             added.set_board_rules(wanted_rules(class, added.board_rules(), diff_pair_classes));
             commands.push(NetClassCommand::Add { class: added });
+            commands.extend(class.nets.iter().map(|net| NetClassCommand::AssignNet {
+                net: net.clone(),
+                class: Some(class.name.clone()),
+            }));
             continue;
         };
         for net in &class.nets {
@@ -264,5 +269,21 @@ mod tests {
         power.patterns = vec!["V*".to_string()];
         let wanted = class("POWER", &["VIN"], NetRules::default());
         assert_eq!(schematic_class_edit(&[power], &[wanted], &[]), None);
+    }
+
+    /// A new class takes its nets out of the class that held them, so it
+    /// wins at once, not after a second Update PCB.
+    #[test]
+    fn a_new_class_takes_its_nets_out_of_their_old_class() {
+        let mut old = NetClass::named("OLD");
+        old.nets = vec!["CLK".to_string(), "KEEP".to_string()];
+        let wanted = class("HS", &["CLK"], NetRules::default());
+        let table = applied(&[old], &[wanted], &[]);
+        assert_eq!(
+            first_matching_class(&table, "CLK").map(|c| c.name.as_str()),
+            Some("HS")
+        );
+        let old = table.iter().find(|c| c.name == "OLD").expect("OLD");
+        assert_eq!(old.nets, ["KEEP"]);
     }
 }
