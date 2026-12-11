@@ -665,6 +665,11 @@ impl Engine {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
     }
 
+    /// Whether the host set the id source ([`Self::set_id_source`]).
+    pub fn has_host_id_source(&self) -> bool {
+        self.derived_ids.is_from_host()
+    }
+
     /// The pins the last commands could not keep connected (drained).
     pub fn take_unkept_pins(&mut self) -> Vec<String> {
         if self.transaction.is_some() {

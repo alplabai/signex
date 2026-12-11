@@ -14,11 +14,22 @@ pub(crate) struct DerivedIds {
     ids: Box<dyn IdSource + Send + Sync>,
     /// Ids drawn while a batch runs, for its id index; `None` outside one.
     drawn: Option<Vec<Uuid>>,
+    /// Whether the host set `ids`, not the stand-in.
+    from_host: bool,
 }
 
 impl DerivedIds {
     pub(crate) fn new(ids: Box<dyn IdSource + Send + Sync>) -> Self {
-        Self { ids, drawn: None }
+        Self {
+            ids,
+            drawn: None,
+            from_host: true,
+        }
+    }
+
+    /// Whether the host set the source.
+    pub(crate) fn is_from_host(&self) -> bool {
+        self.from_host
     }
 
     /// The source to draw the next ids from.
@@ -51,7 +62,11 @@ impl IdSource for DerivedIds {
 
 impl Default for DerivedIds {
     fn default() -> Self {
-        Self::new(v7_stand_in())
+        Self {
+            ids: v7_stand_in(),
+            drawn: None,
+            from_host: false,
+        }
     }
 }
 
