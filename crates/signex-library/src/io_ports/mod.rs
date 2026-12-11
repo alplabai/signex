@@ -6,4 +6,4 @@
 
 mod attributes_file;
 
-pub(crate) use attributes_file::{AttributesFile, Confined, LocalAttributesFile};
+pub(crate) use attributes_file::{AttributesFile, LocalAttributesFile, Place};

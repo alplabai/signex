@@ -665,20 +665,25 @@ pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryErro
     ensure_lfs_attributes_with(&crate::io_ports::LocalAttributesFile, root_dir)
 }
 
-/// [`ensure_lfs_attributes`] on the given disk. A link that leaves the
-/// library folder, dangles or ends at something else is left alone and
-/// nothing is added: the answer is false.
+/// [`ensure_lfs_attributes`] on the given disk. Anything but a regular file
+/// is left alone, a link above all: it is never followed, wherever it ends.
+/// Nothing is added then, and the answer is false.
 pub(super) fn ensure_lfs_attributes_with(
     disk: &impl crate::io_ports::AttributesFile,
     root_dir: &Path,
 ) -> Result<bool, LibraryError> {
-    use crate::io_ports::Confined;
+    use crate::io_ports::Place;
     let path = root_dir.join(GITATTRIBUTES_FILE);
-    let place = disk.confine(root_dir, &path)?;
-    if place == Confined::Refused {
+    let place = disk.place(&path)?;
+    if place == Place::Other {
+        tracing::warn!(
+            target: "signex::library",
+            "LFS rules not added: {} is not a regular file (a link or special file)",
+            path.display()
+        );
         return Ok(false);
     }
-    if place == Confined::Absent {
+    if place == Place::Absent {
         write_lfs_attributes(root_dir)?;
         return Ok(true);
     }
@@ -696,9 +701,8 @@ pub(super) fn ensure_lfs_attributes_with(
         }
     }
     if changed {
-        // Judged again at write time; a link inside the folder is written
-        // through and kept.
-        return Ok(disk.write_confined(root_dir, &path, text.as_bytes())?);
+        // Looked at again at write time.
+        return Ok(disk.write_regular(&path, text.as_bytes())?);
     }
     Ok(changed)
 }

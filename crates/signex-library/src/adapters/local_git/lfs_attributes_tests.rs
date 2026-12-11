@@ -1,9 +1,11 @@
-//! `ensure_lfs_attributes` writes a library's `.gitattributes` only where the
-//! file it really is lies inside the library folder.
+//! `ensure_lfs_attributes` writes a library's `.gitattributes` only when it is
+//! a regular file: a link is never followed.
 
 use std::path::{Path, PathBuf};
 
-use crate::io_ports::{AttributesFile, Confined};
+#[cfg(unix)]
+use crate::io_ports::LocalAttributesFile;
+use crate::io_ports::{AttributesFile, Place};
 
 const RULES: &str = "filter=lfs";
 
@@ -45,20 +47,41 @@ fn outside_is_untouched(f: &Fixture) {
 
 #[cfg(unix)]
 #[test]
-fn a_symlinked_gitattributes_stays_a_link_and_its_target_gains_the_rules() {
+fn a_link_to_any_file_inside_the_library_is_left_alone() {
+    for name in ["shared-attributes", ".git/config", "Parts.snxlib"] {
+        let f = fixture();
+        let target = f.root.join(name);
+        std::fs::create_dir_all(target.parent().expect("parent")).expect("folder");
+        std::fs::write(&target, "kept\n").expect("write target");
+        let link = f.root.join(".gitattributes");
+        std::os::unix::fs::symlink(name, &link).expect("symlink");
+
+        let changed = super::helpers::ensure_lfs_attributes(&f.root).expect("ensure");
+
+        assert!(!changed, "{name}");
+        assert!(is_link(&link), "{name}: the link was replaced");
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("read target"),
+            "kept\n",
+            "{name}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_swapped_in_before_the_write_is_not_written() {
     let f = fixture();
-    let target = f.root.join("shared-attributes");
-    std::fs::write(&target, "* text=auto\n").expect("write target");
     let link = f.root.join(".gitattributes");
-    std::os::unix::fs::symlink(&target, &link).expect("symlink");
+    std::os::unix::fs::symlink(&f.outside, &link).expect("symlink");
 
-    let changed = super::helpers::ensure_lfs_attributes(&f.root).expect("ensure");
+    let written = LocalAttributesFile
+        .write_regular(&link, b"rules")
+        .expect("write");
 
-    assert!(changed);
-    assert!(is_link(&link), "the link was replaced by a regular file");
-    let text = std::fs::read_to_string(&target).expect("read target");
-    assert!(text.contains(RULES), "{text}");
-    assert!(text.contains("* text=auto"), "{text}");
+    assert!(!written);
+    assert!(is_link(&link), "the link was replaced");
+    outside_is_untouched(&f);
 }
 
 #[cfg(unix)]
@@ -133,20 +156,20 @@ fn a_plain_gitattributes_gains_the_rules() {
     assert!(text.contains(RULES), "{text}");
 }
 
-/// A disk that sees the file inside the folder at the first look and refuses
-/// it at the write: the file moved between the two.
+/// A disk that sees a regular file at the first look and refuses it at the
+/// write: the file was swapped between the two.
 struct MovedBeforeTheWrite;
 
 impl AttributesFile for MovedBeforeTheWrite {
-    fn confine(&self, _root: &Path, _path: &Path) -> std::io::Result<Confined> {
-        Ok(Confined::Inside)
+    fn place(&self, _path: &Path) -> std::io::Result<Place> {
+        Ok(Place::Regular)
     }
 
     fn read_to_string(&self, path: &Path) -> std::io::Result<String> {
         std::fs::read_to_string(path)
     }
 
-    fn write_confined(&self, _root: &Path, _path: &Path, _bytes: &[u8]) -> std::io::Result<bool> {
+    fn write_regular(&self, _path: &Path, _bytes: &[u8]) -> std::io::Result<bool> {
         Ok(false)
     }
 }
