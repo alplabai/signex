@@ -116,7 +116,8 @@ out by the line ranges of test items, so a call under a statement-level
 Production code only: `crates/*/src`. Test code is left out by module, never
 by file name: items under a test attribute (`utils/in-test.yml`), the file of
 an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
-every module declared in such a file. Code behind the `test-support`,
+every module declared in such a file (`scripts/io-census/test-mods.jq`, which
+the ambient-read ratchet shares). Code behind the `test-support`,
 `test-identity` and `__internal_tests` features counts as test code too:
 only dev-dependencies enable those features, so it never ships. Comments
 never count. The adapter crates are out of the census (ADR-0006 puts

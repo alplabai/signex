@@ -267,6 +267,7 @@ fn query_provenance_lists_a_diagrams_steps_by_who_made_them() {
         command: "block_add".to_string(),
         operands: vec![("name".to_string(), "B".to_string())],
         origin: StepOrigin::Cli,
+        rule: "ceiling-holds",
     });
     let doc = format!("document={}", path.display());
     let outcome = app.stamped(&cli, |app| run(app, "block_add", &[&doc, "name=B"]));

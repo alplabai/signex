@@ -3,6 +3,8 @@
 //! listener reported as up; a request is run as `Signex::update` runs it.
 
 mod admission;
+mod admission_journal;
+mod admission_journal_sites;
 mod at_work;
 mod channel_forms;
 mod channel_view;

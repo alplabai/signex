@@ -194,6 +194,8 @@ fn step_json(history: &str, step: &AppliedStep) -> Value {
         "command": provenance.map(|p| p.command.as_str()),
         "operands": operands,
         "origin": origin.key(),
+        // The rule admission let its request go on by (ADR-0008 D7).
+        "rule": provenance.map(|p| p.rule),
         "added": objects(&step.changes.added),
         "changed": objects(&step.changes.changed),
         "removed": objects(&step.changes.removed),

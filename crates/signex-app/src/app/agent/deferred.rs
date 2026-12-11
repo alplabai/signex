@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::{RuleId, Subject};
+use signex_commands::admission::{Decision, RuleId, Subject};
 use signex_i18n::{Translatable, ids, t};
 
 use super::reply::outcome_verdict;
@@ -396,7 +396,18 @@ impl Signex {
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
         let gate = match consent {
-            Err(rule) => Some(admission_reason(&command, rule)),
+            Err(rule) => {
+                let subject = (self.agent.waiting.get(&ticket))
+                    .map_or_else(|| self.agent_subject(), |w| w.subject.clone());
+                let what = (command.as_str(), Some(&args));
+                self.journal_decision(
+                    &subject,
+                    &super::peer_of(&origin),
+                    what,
+                    Decision::deny(rule),
+                );
+                Some(admission_reason(&command, rule))
+            }
             Ok(proof) => {
                 let answered = OwedWork::Answered(proof);
                 self.agent_gate_closed(ticket, (&command, &args), answered, &origin)
@@ -559,7 +570,8 @@ impl Signex {
             if owed == OwedWork::Done {
                 return None;
             }
-            let rule = self.row_refusal(command, &self.subject_of(origin))?;
+            let subject = self.subject_of(origin);
+            let rule = self.row_refusal((command, args), &subject, &super::peer_of(origin))?;
             return Some(self.owed_work_denied(command, rule));
         };
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {

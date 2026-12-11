@@ -3,18 +3,21 @@
 //! over a request's subject, its action and, for an agent on a channel that
 //! can ask, its mode. Deny overrides, and the default is deny. The driving
 //! adapter stamps the subject and passes it in; the core never stamps one.
-//! The vocabulary is `signex_commands::admission`. Owed-work rollback and
-//! journaling join in the later parts (#3720).
+//! The vocabulary is `signex_commands::admission`. What is journaled is
+//! [`is_journaled`]; the golden table (`testdata/admission.golden.tsv`) and
+//! the monotonicity test pin the decision over its closed fact space.
 
 mod consent;
 mod tickets;
 
 use signex_commands::admission::{
-    Ceiling, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, Subject, is_session_wide,
+    Ceiling, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, ServiceRow, Subject,
+    is_session_wide,
 };
 use signex_commands::capability::{Capability, capability_of};
 use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
+use signex_io::OriginClass;
 
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 pub(crate) use tickets::ConsentTickets;
@@ -39,6 +42,15 @@ pub(crate) enum Action {
         capability: Option<Capability>,
         session_wide: bool,
     },
+    /// One of the `Service` rows (D7).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the policy and timer adapters call it from SS-6 and SS-7"
+        )
+    )]
+    Service(ServiceRow),
 }
 
 impl Action {
@@ -78,9 +90,13 @@ impl Admission {
     }
 
     /// The subject step alone (D6, D7): `Err(rule)` denies. The `answer`
-    /// call is admitted by it like any call before its answer is recorded.
+    /// call is admitted by it like any call before its answer is recorded;
+    /// it is no `Service` row, so the core's own service is denied it.
     pub(crate) fn subject_step(&self, subject: &Subject) -> Result<(), RuleId> {
-        self.subject_ceiling(subject).map(|_| ())
+        match self.subject_ceiling(subject)? {
+            Some(_) => Ok(()),
+            None => Err(RuleId::DefaultDeny),
+        }
     }
 
     /// Admission's decision. `mode` is `None` where no mode applies: the
@@ -93,10 +109,18 @@ impl Admission {
         mode: Option<&ModeFacts>,
     ) -> Decision {
         let ceiling = match self.subject_ceiling(subject) {
-            Ok(ceiling) => ceiling,
             Err(rule) => return Decision::deny(rule),
+            // The core's own service may do exactly its rows, and no catalog
+            // command (D3, D7).
+            Ok(None) if matches!(action, Action::Service(_)) => {
+                return Decision::allow(RuleId::ServiceRow);
+            }
+            Ok(None) => return Decision::deny(RuleId::DefaultDeny),
+            Ok(Some(ceiling)) => ceiling,
         };
         let capability = match *action {
+            // A `Service` row is no member's.
+            Action::Service(_) => return Decision::deny(RuleId::DefaultDeny),
             Action::NoRow => return Decision::deny(RuleId::NoCatalogRow),
             Action::Row {
                 capability: None, ..
@@ -120,14 +144,16 @@ impl Admission {
         }
     }
 
-    /// The subject step: the acting user's ceiling, or the rule that denies.
-    fn subject_ceiling(&self, subject: &Subject) -> Result<&Ceiling, RuleId> {
+    /// The subject step: the acting user's ceiling, `None` for the core's
+    /// own service (no member, D3), or the rule that denies. No ceiling
+    /// denies every subject, the service too; #3811 decides that its "apply a
+    /// policy snapshot" row passes first (D21), a follow-up change.
+    fn subject_ceiling(&self, subject: &Subject) -> Result<Option<&Ceiling>, RuleId> {
         let Some(membership) = &self.membership else {
             return Err(RuleId::NoCeiling);
         };
         if self.service.accepts(subject) {
-            // No catalog command is a `Service` row (D7).
-            return Err(RuleId::DefaultDeny);
+            return Ok(None);
         }
         match subject
             .actor()
@@ -135,14 +161,14 @@ impl Admission {
         {
             None => Err(RuleId::NotAMember),
             Some(ceiling) if !ceiling.project_read => Err(RuleId::NoProjectRead),
-            Some(ceiling) => Ok(ceiling),
+            Some(ceiling) => Ok(Some(ceiling)),
         }
     }
 
     /// The subject step alone: `Some(rule)` denies.
     #[cfg(test)]
     pub(crate) fn subject_refusal(&self, subject: &Subject) -> Option<RuleId> {
-        self.subject_ceiling(subject).err()
+        self.subject_step(subject).err()
     }
 
     /// A core that never got its policy, or a restarted one before its
@@ -151,6 +177,13 @@ impl Admission {
     pub(crate) fn forget_membership(&mut self) {
         self.membership = None;
     }
+}
+
+/// D7: a decision is journaled when it is not Allow, or when its subject is
+/// not a person. A person's Allow is not: its rule goes on the undo step
+/// and into provenance, so the desktop writes nothing per drag tick.
+pub(crate) fn is_journaled(subject: &Subject, decision: &Decision) -> bool {
+    decision.verdict != PermissionVerdict::Allow || subject.origin() != OriginClass::Person
 }
 
 /// D8: the mode, clamped to the ceiling's most trusting mode, decides for
@@ -185,5 +218,11 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
 mod consent_tests;
 #[cfg(test)]
 mod decide_tests;
+#[cfg(test)]
+mod fact_space_tests;
+#[cfg(test)]
+mod golden_tests;
+#[cfg(test)]
+mod monotonicity_tests;
 #[cfg(test)]
 mod tests;
