@@ -267,10 +267,10 @@ fn a_since_that_is_not_a_revision_is_refused() {
 fn each_surface_has_its_origin() {
     use signex_engine::StepOrigin;
     let app = app_at_work();
-    assert_eq!(app.surface_step_origin(GUI), StepOrigin::Window);
+    assert_eq!(app.request_source(GUI), ((None, None), StepOrigin::Window));
     assert_eq!(
-        app.surface_step_origin(RequestSurface::Headless),
-        StepOrigin::Cli
+        app.request_source(RequestSurface::Headless),
+        ((Some(std::process::id()), None), StepOrigin::Cli)
     );
     let agent = |client: Option<&str>| crate::app::core::origin::Origin::Agent {
         pid: Some(1),

@@ -13,7 +13,7 @@ use signex_types::agent_journal::AgentJournalSettings;
 
 use super::append::Journal;
 use super::entry::{AccessEntry, EditEntry, JOURNAL_VERSION};
-use super::queue::{Queued, QuitFlush};
+use super::queue::Queued;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, parse_edit_list};
 use crate::app::document_ids::{DocumentEntry, DocumentTarget};
 use crate::app::{Message, Signex};
@@ -34,7 +34,7 @@ pub(crate) struct Started {
     revision_before: Option<u64>,
 }
 
-pub(super) fn now() -> String {
+fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -412,22 +412,19 @@ impl Signex {
         // Every connection still open ends with the app: its `closed` line is
         // queued first, so the flush below writes it.
         let closed = self.journal_connections_closed_at_quit();
-        let flushes = [
-            self.agent.journal.take_for_quit(),
-            self.agent.admission_journal.take_for_quit(),
-        ];
-        if flushes.iter().all(QuitFlush::is_idle) {
+        // The admission queue shares the journal's gate: one wait, both queues.
+        let admission = self.agent.admission_journal.take_for_quit();
+        let flush = self.agent.journal.take_for_quit().and(admission);
+        if flush.is_idle() {
             return next;
         }
         let flushed = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
-                    flushes.into_iter().flat_map(QuitFlush::run).collect()
-                })
-                .await
-                .unwrap_or_else(|error| {
-                    vec![format!("the journal flush at quit did not finish: {error}")]
-                })
+                tokio::task::spawn_blocking(move || flush.run())
+                    .await
+                    .unwrap_or_else(|error| {
+                        vec![format!("the journal flush at quit did not finish: {error}")]
+                    })
             },
             |failures| {
                 Message::Agent(super::super::AgentMsg::JournalDrained {

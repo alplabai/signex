@@ -9,6 +9,7 @@ use signex_engine::{StepOrigin, StepProvenance};
 
 use super::RequestSurface;
 use crate::app::Signex;
+use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::CommandArgs;
 use crate::app::core::origin::Origin;
 use crate::keymap::AppCommandId;
@@ -97,12 +98,17 @@ impl Signex {
         self.stamped(&step_provenance(command, args, origin, rule), run)
     }
 
-    /// Where a request from `surface` comes from.
-    pub(crate) fn surface_step_origin(&self, surface: RequestSurface) -> StepOrigin {
+    /// The connection a request from `surface` comes on, as its admission
+    /// lines name it (none for the window; this process for a headless run,
+    /// whose client is the run's name), and where its steps come from.
+    pub(crate) fn request_source(&self, surface: RequestSurface) -> (AgentPeer, StepOrigin) {
         match surface {
-            RequestSurface::Gui { .. } => StepOrigin::Window,
-            RequestSurface::Headless => StepOrigin::Cli,
-            RequestSurface::Agent(_) => self.step_origin_of(&self.agent.origin),
+            RequestSurface::Gui { .. } => ((None, None), StepOrigin::Window),
+            RequestSurface::Headless => ((Some(std::process::id()), None), StepOrigin::Cli),
+            RequestSurface::Agent(_) => {
+                let origin = &self.agent.origin;
+                (peer_of(origin), self.step_origin_of(origin))
+            }
         }
     }
 

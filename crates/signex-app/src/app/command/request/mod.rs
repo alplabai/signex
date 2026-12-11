@@ -124,7 +124,8 @@ impl Signex {
             args,
             if_revision,
         } = request;
-        let rule = match self.request_admission(&command, surface, subject) {
+        let (peer, origin) = self.request_source(surface);
+        let rule = match self.request_admission((&command, &args), surface, subject, &peer) {
             Ok(rule) => rule,
             Err(refusal) => return (refusal, Task::none()),
         };
@@ -135,7 +136,6 @@ impl Signex {
         }
         // Every step the request records carries its command (#3067) and
         // the rule admission let it go on by (D7).
-        let origin = self.surface_step_origin(surface);
         let provenance = step_provenance(&command, &args, origin, rule);
         let watch = self.watch_run();
         let (outcome, task) = self.stamped(&provenance, |app| match surface {
@@ -163,10 +163,10 @@ impl Signex {
     ) -> Task<Message> {
         let surface = RequestSurface::Gui { window: None };
         let person = self.window_subject();
-        let Ok(rule) = self.request_admission(command, surface, &person) else {
+        let (peer, origin) = self.request_source(surface);
+        let Ok(rule) = self.request_admission((command, args), surface, &person, &peer) else {
             return Task::none();
         };
-        let origin = self.surface_step_origin(surface);
         let provenance = step_provenance(command, args, origin, rule);
         self.stamped(&provenance, |app| {
             let person = crate::app::agent::Origin::Person;

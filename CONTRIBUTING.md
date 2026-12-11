@@ -131,7 +131,7 @@ bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine
 bash scripts/io-census/collect_facts.sh -o facts.jsonl && IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh  # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.3 as in CI, jq, cargo-dylint; docs/architecture/io-census.md)
 bash scripts/check_domain_io.sh       # its clippy half: every banned call in the DOMAIN crates is a census hit (builds; needs ast-grep, jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
-bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches may only fall, to 0 in ADR-0008 SS-1 (needs ast-grep, jq)
+bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches and agent_peer() / with_origin(..) calls may only fall, to 0 in ADR-0008 SS-1 (needs ast-grep, jq)
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
 bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
 bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)

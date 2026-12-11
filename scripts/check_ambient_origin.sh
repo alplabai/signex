@@ -5,23 +5,29 @@
 # call and `agent.serving` marks an agent request in flight; owed work,
 # effects and undo steps outlive the call, so SS-1 threads the subject
 # through and this count reaches 0. Until then it may only get smaller: the
-# production touches of `agent.origin` and `agent.serving` under crates/ must
-# equal scripts/ambient-origin-baseline.txt. More fails, and fewer fails
-# until the same change lowers the baseline.
+# production touches under crates/ must equal
+# scripts/ambient-origin-baseline.txt. More fails, and fewer fails until the
+# same change lowers the baseline.
 #
 # The touches come from ast-grep (scripts/ambient-origin.yml): `$X.agent.origin`
-# and `$X.agent.serving`, the ADR's own count, not inside an item under
-# `#[cfg(test)]`. Test files (`tests.rs`, `*_tests.rs`, anything under a
-# `tests/` or `*_tests/` directory) are skipped. Blind spots: the fields
+# and `$X.agent.serving`, the ADR's own count, and the calls of the two
+# helpers that read or swap the origin for their caller, `$X.agent_peer()`
+# and `$X.with_origin(..)`, not inside an item under `#[cfg(test)]`. Test
+# code is skipped by module, as the IO census does
+# (scripts/io-census/test-mods.jq: the file an outline `#[cfg(test)] mod x;`
+# names and every module under it), and by name (`tests.rs`, `*_tests.rs`,
+# anything under a `tests/` or `*_tests/` directory). Blind spots: the fields
 # reached without the `agent.` step (`let agent = &self.agent; agent.origin`,
-# or `self.origin` inside an `impl` of the agent state), and a rename.
+# or `self.origin` inside an `impl` of the agent state), any other helper that
+# reads them for its caller, and a rename.
 #
 # Usage: scripts/check_ambient_origin.sh   (AMBIENT_ORIGIN_ROOT overrides the
 # tree, for scripts/test_check_ambient_origin.sh)
 set -euo pipefail
 
 ROOT="${AMBIENT_ORIGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
-RULE="$(cd "$(dirname "$0")" && pwd)/ambient-origin.yml"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RULE="$HERE/ambient-origin.yml"
 SRC="crates"
 BASELINE="scripts/ambient-origin-baseline.txt"
 
@@ -41,9 +47,18 @@ if ! scan="$(ast-grep scan --rule "$RULE" --json=compact "$SRC")"; then
   echo "Ambient-read ratchet: FAIL — ast-grep could not run $RULE."
   exit 2
 fi
-hits="$(printf '%s' "$scan" | jq -r '.[]
-  | select(.file | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)
-  | "\(.file):\(.range.start.line + 1)"' | sort)"
+# The outline test modules, by the census's own rules and program.
+if ! mods="$(ast-grep scan -c "$HERE/io-census/sgconfig.yml" --filter '^census-' --json=stream "$SRC")" ||
+  ! testmods="$(jq -n "$(<"$HERE/io-census/test-mods.jq")" <<<"$mods")"; then
+  echo "Ambient-read ratchet: FAIL — the test modules could not be listed."
+  exit 2
+fi
+hits="$(printf '%s' "$scan" | jq -r --argjson testmods "$testmods" '
+  def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
+  .[] | (.file | gsub("\\\\"; "/")) as $f
+  | select($f | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)
+  | select(any(($f | sub("\\.rs$"; "")), ($f | folders); $testmods[.]) | not)
+  | "\($f):\(.range.start.line + 1)"' | sort)"
 found="$(printf '%s\n' "$hits" | grep -c . || true)"
 allowed="$(grep -vE '^[[:space:]]*(#|$)' "$BASELINE" | head -n 1 | tr -d '[:space:]')"
 
@@ -52,7 +67,7 @@ if [[ ! "$allowed" =~ ^[0-9]+$ ]]; then
   exit 2
 fi
 if (( found > allowed )); then
-  echo "Ambient-read ratchet: FAIL — $found production touches of agent.origin and agent.serving, baseline $allowed."
+  echo "Ambient-read ratchet: FAIL — $found production touches of the ambient origin, baseline $allowed."
   echo "Pass the subject or the origin the call came with instead (ADR-0008 D3):"
   printf '%s\n' "$hits" | awk 'NF { print "  " $0 }'
   exit 1
@@ -61,4 +76,4 @@ if (( found < allowed )); then
   echo "Ambient-read ratchet: FAIL — $found production touches, baseline $allowed; lower $BASELINE to $found."
   exit 1
 fi
-echo "Ambient-read ratchet: OK — $found production touches of agent.origin and agent.serving (baseline $allowed)."
+echo "Ambient-read ratchet: OK — $found production touches of the ambient origin (baseline $allowed)."

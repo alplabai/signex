@@ -61,7 +61,8 @@ pub(crate) struct AgentState {
     pub(super) reached_handler: bool,
     /// The journal lines waiting to be written, by project folder.
     pub(crate) journal: JournalQueue,
-    /// The admission journal's lines (ADR-0008 D7), on a queue of their own.
+    /// The admission journal's lines (ADR-0008 D7), on a queue of their own
+    /// that shares `journal`'s gate, so the quit path waits for both.
     pub(crate) admission_journal: JournalQueue,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
@@ -144,6 +145,8 @@ impl AgentState {
         } else {
             (files::runtime_dir(), None)
         };
+        let journal = JournalQueue::default();
+        let admission_journal = journal.sharing_gate();
         Self {
             ids,
             runtime_dir,
@@ -159,8 +162,8 @@ impl AgentState {
             journals_on: false,
             run_client: None,
             reached_handler: false,
-            journal: JournalQueue::default(),
-            admission_journal: JournalQueue::default(),
+            journal,
+            admission_journal,
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),

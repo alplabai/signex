@@ -571,7 +571,7 @@ impl Signex {
                 return None;
             }
             let subject = self.subject_of(origin);
-            let rule = self.row_refusal(command, &subject, &super::peer_of(origin))?;
+            let rule = self.row_refusal((command, args), &subject, &super::peer_of(origin))?;
             return Some(self.owed_work_denied(command, rule));
         };
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {

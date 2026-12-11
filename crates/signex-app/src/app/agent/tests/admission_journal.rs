@@ -12,13 +12,13 @@ use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSu
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
-struct Fixture {
-    dir: tempfile::TempDir,
-    app: Signex,
-    driver: TaskDriver,
+pub(super) struct Fixture {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) app: Signex,
+    pub(super) driver: TaskDriver,
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
     app.agent.journals_on = true;
@@ -30,12 +30,12 @@ fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    fn doc(&self, file: &str) -> String {
+    pub(super) fn doc(&self, file: &str) -> String {
         self.dir.path().join(file).display().to_string()
     }
 
     /// Run a socket request from process 4242 and drive what it left.
-    fn ask(&mut self, id: &str, args: Value) -> Value {
+    pub(super) fn ask(&mut self, id: &str, args: Value) -> Value {
         let text = line(&self.app, id, args);
         let (reply, task) = ask_with_task(&mut self.app, Input::Line(text));
         self.driver.settle(&mut self.app, task).unwrap();
@@ -57,25 +57,102 @@ impl Fixture {
         outcome
     }
 
-    fn admission(&self) -> Report<AdmissionEntry> {
-        let path = self
-            .dir
-            .path()
-            .join(".signex")
-            .join(Journal::Admission.file_name());
-        read_journal(&path).unwrap()
+    pub(super) fn admission(&self) -> Report<AdmissionEntry> {
+        admission_at(self.dir.path()).expect("an admission journal")
     }
 
     /// Each line's command, verdict and rule.
-    fn decisions(&self) -> Vec<(String, String, String)> {
+    pub(super) fn decisions(&self) -> Vec<(String, String, String)> {
         (self.admission().entries.into_iter())
             .map(|entry| (entry.command, entry.verdict, entry.rule))
             .collect()
     }
 }
 
-fn decision(command: &str, verdict: &str, rule: &str) -> (String, String, String) {
+/// The admission journal of the project in `dir`, if it has one.
+fn admission_at(dir: &std::path::Path) -> Option<Report<AdmissionEntry>> {
+    let path = dir.join(".signex").join(Journal::Admission.file_name());
+    path.exists().then(|| read_journal(&path).unwrap())
+}
+
+pub(super) fn decision(command: &str, verdict: &str, rule: &str) -> (String, String, String) {
     (command.to_string(), verdict.to_string(), rule.to_string())
+}
+
+/// A second project, Q, open beside the fixture's P, in a folder of its own.
+fn open_project_q(f: &mut Fixture) -> tempfile::TempDir {
+    let other = tempfile::tempdir().unwrap();
+    let mut q = f.app.document_state.projects[0].clone();
+    q.id = f.app.document_state.mint_project_id();
+    q.path = other.path().join("Q.snxprj");
+    q.data.name = "Q".into();
+    q.data.dir = other.path().to_string_lossy().into_owned();
+    q.data.document_id = Some(signex_types::document_id::DocumentId::new());
+    q.data.sheets = Vec::new();
+    q.data.schematic_root = None;
+    f.app.document_state.projects.push(q);
+    other
+}
+
+/// Item 2 of the #3809 review: every line of a request that names a document
+/// goes to that document's project; another open project gets nothing.
+#[test]
+fn a_request_naming_a_document_of_one_project_writes_to_that_project_only() {
+    let mut f = fixture();
+    let q = open_project_q(&mut f);
+    let doc = f.doc("b.snxsch");
+
+    let reply = f.ask("read_document", json!({"document": doc}));
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert_eq!(f.decisions().len(), 2, "the gate's and the request path's");
+    let leaked = admission_at(q.path()).map(|report| report.entries.len());
+    assert_eq!(leaked, None, "project Q got lines of a read on P");
+    assert!(!q.path().join(".signex").exists());
+}
+
+/// Item 9 of the #3809 review: a journal that cannot be written is said in
+/// Messages once, not at every agent request, until it writes again.
+#[test]
+fn an_unwritable_admission_journal_is_said_once_until_it_writes_again() {
+    let mut f = fixture();
+    let signex = f.dir.path().join(".signex");
+    std::fs::write(&signex, "in the way").unwrap();
+    let doc = f.doc("b.snxsch");
+    // The diagnostics ring is shared by every test thread (#2227): only this
+    // project's folder, a temporary name of its own, counts.
+    let folder = f
+        .dir
+        .path()
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let warnings = |mark| {
+        let said = crate::diagnostics::entries_since(mark).entries;
+        (said.iter())
+            .filter(|e| e.message.starts_with("Agent journal:") && e.message.contains(&folder))
+            .count()
+    };
+
+    let mark = crate::diagnostics::newest_entry_id();
+    f.ask("read_document", json!({"document": doc}));
+    let first = warnings(mark);
+    assert!(first >= 1, "the failure is said");
+    for _ in 0..4 {
+        f.ask("read_document", json!({"document": doc}));
+    }
+    assert_eq!(warnings(mark), first, "four more reads said it again");
+
+    std::fs::remove_file(&signex).unwrap();
+    f.ask("read_document", json!({"document": doc}));
+    assert!(f.admission().entries.len() >= 2, "it writes again");
+    std::fs::remove_dir_all(&signex).unwrap();
+    std::fs::write(&signex, "in the way").unwrap();
+    let mark = crate::diagnostics::newest_entry_id();
+    f.ask("read_document", json!({"document": doc}));
+    f.ask("read_document", json!({"document": doc}));
+    assert_eq!(warnings(mark), first, "said again, once, after it wrote");
 }
 
 /// A socket read is decided at its gate, which meets the mode, and again on

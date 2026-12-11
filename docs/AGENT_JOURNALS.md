@@ -12,8 +12,11 @@ partial last line, and YAML's implicit typing reads `NO` as `false`).
 | `agent-access.jsonl` | a connection accepted, refused (with the reason) or closed; the rights a client reported; a headless run's start and end; the permission mode's asks, answers, timeouts and mode changes (#2274) |
 | `agent-admission.jsonl` | admission's decisions (ADR-0008 D7): every one that is not Allow, and every one for a subject that is not the person, reads included |
 
-Read queries are not in the edit or access journal: an agent's read is one
-line of the admission journal. Journals are not documents: they never mark
+Read queries are not in the edit or access journal: an agent's read over
+the socket is two lines of the admission journal, its gate's decision and
+the request path's, and a headless run's read is one. A line goes to the
+project of the document the request names, and to every open project only
+when it names none. Journals are not documents: they never mark
 one dirty and are not part of Save All. They are written when the event
 happens.
 
@@ -194,11 +197,14 @@ worker, in the order the events happened; the time of a line is taken in
 `update`, when the event happens, not by the task. An admission line is often
 decided where no task can be returned (a socket request's gate, owed work met
 again), so it waits unstarted on a queue of its own until the update, or the
-request of a headless run, ends and starts it. The quit path flushes both
-queues. A failure (a read-only
-folder, a refused link, a lock error) is said in Messages as "Agent journal:
-...", and on standard error for the CLI. It never stops the command, which
-answers as it would without a journal.
+request of a headless run, ends and starts it; its time comes from the app's
+clock port. The two queues share one gate, so the quit path waits for and
+flushes both. A failure (a read-only folder, a refused link, a lock error) is
+said in Messages as "Agent journal: ...", and on standard error for the CLI:
+once per project and queue, then not again until a write of that project's
+lines succeeds, so a journal that cannot be written does not flood Messages at
+every request. It never stops the command, which answers as it would without
+a journal.
 
 At quit the queue is flushed like the preference writes (`wait_for_journal_then`
 in `flush_quit_writes_then`): the lines that had not started are taken, the

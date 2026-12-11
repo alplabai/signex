@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use chrono::{SecondsFormat, Utc};
 use iced::Task;
 use signex_commands::admission::{Decision, Subject};
 use signex_commands::permission::PermissionVerdict;
@@ -13,7 +14,6 @@ use signex_io::OriginClass;
 
 use super::append::Journal;
 use super::entry::{AdmissionEntry, JOURNAL_VERSION};
-use super::record::now;
 use crate::app::agent::AgentPeer;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::core::ports::admission::is_journaled;
@@ -34,9 +34,11 @@ impl Signex {
             return;
         }
         let (pid, client) = peer.clone();
+        // The app's clock port, not a clock read of its own (ADR-0006).
+        let at = self.ui_state.io.clock.now().with_timezone(&Utc);
         let mut entry = AdmissionEntry {
             v: JOURNAL_VERSION,
-            ts: now(),
+            ts: at.to_rfc3339_opts(SecondsFormat::Millis, true),
             pid,
             client: client.or_else(|| self.agent.run_client.clone()),
             subject: origin_name(subject.origin()),
@@ -60,9 +62,7 @@ impl Signex {
     /// Start writing the admission lines that wait, where a task can be
     /// returned: at the end of every update and of every request.
     pub(crate) fn start_admission_lines(&mut self) -> Task<Message> {
-        self.agent
-            .admission_journal
-            .start_idle(super::Lane::Admission)
+        self.agent.admission_journal.start_idle()
     }
 
     /// The project file of the document `args` names, or every open one.

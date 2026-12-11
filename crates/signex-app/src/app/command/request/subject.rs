@@ -12,6 +12,7 @@ use signex_io::OriginClass;
 use super::{RefusalCause, RequestOutcome, RequestSurface};
 use crate::app::Signex;
 use crate::app::agent::{AgentPeer, Origin};
+use crate::app::command::CommandArgs;
 use crate::app::core::ports::admission::Action;
 use crate::keymap::AppCommandId;
 
@@ -45,15 +46,16 @@ impl Signex {
     }
 
     /// [`Self::row_decision`] for `subject` on the connection `peer`,
-    /// journaled as D7 says: the rule, when it does not allow.
+    /// journaled as D7 says, to the project of the document `args` names:
+    /// the rule, when it does not allow.
     pub(crate) fn row_refusal(
         &mut self,
-        command: &AppCommandId,
+        (command, args): (&AppCommandId, &CommandArgs),
         subject: &Subject,
         peer: &AgentPeer,
     ) -> Option<RuleId> {
         let decision = self.row_decision(command, subject);
-        self.journal_decision(subject, peer, (command.as_str(), None), decision);
+        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
         (decision.verdict != PermissionVerdict::Allow).then_some(decision.rule)
     }
 
@@ -64,19 +66,21 @@ impl Signex {
         self.window_subject()
     }
 
-    /// Admission of `command` for `subject` from `surface`, journaled as D7
-    /// says: the rule the request goes on by, or its refusal. `Person` comes
-    /// only through the window and the window stamps nothing else, so a
-    /// subject that does not match its surface is refused too
-    /// (`default-deny`). No mode applies here: the socket met its mode in
+    /// Admission of `command` with `args` for `subject` from `surface`, on
+    /// the connection `peer`, journaled as D7 says to the project of the
+    /// document `args` names: the rule the request goes on by, or its
+    /// refusal. `Person` comes only through the window and the window stamps
+    /// nothing else, so a subject that does not match its surface is refused
+    /// too (`default-deny`). No mode applies here: the socket met its mode in
     /// its gate, and a headless run's policy narrowed it. The window's own
     /// refusal is also said in Messages; an agent's and a headless run's
     /// reach their reply.
     pub(super) fn request_admission(
         &mut self,
-        command: &AppCommandId,
+        (command, args): (&AppCommandId, &CommandArgs),
         surface: RequestSurface,
         subject: &Subject,
+        peer: &AgentPeer,
     ) -> Result<RuleId, RequestOutcome> {
         let window = matches!(surface, RequestSurface::Gui { .. });
         let decision = if window != (subject.origin() == OriginClass::Person) {
@@ -84,13 +88,7 @@ impl Signex {
         } else {
             self.row_decision(command, subject)
         };
-        let peer = match surface {
-            RequestSurface::Gui { .. } => (None, None),
-            RequestSurface::Agent(_) => self.agent_peer(),
-            // A headless run's own process; its client is the run's name.
-            RequestSurface::Headless => (Some(std::process::id()), None),
-        };
-        self.journal_decision(subject, &peer, (command.as_str(), None), decision);
+        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
         // Every runner refuses a command with no catalog row as no such
         // command, with its Command Log row; no bridge arm exists without a
         // row (`bridge.rs`). Anything but an Allow is refused here: with no

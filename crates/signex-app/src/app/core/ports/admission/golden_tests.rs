@@ -7,7 +7,7 @@
 //! snapshot to refresh: edit the table only with the decision that names it.
 
 use super::fact_space_tests::{Point, space};
-use signex_commands::admission::Decision;
+use signex_commands::admission::{Decision, ServiceRow};
 use signex_commands::permission::PermissionVerdict;
 
 const GOLDEN: &str = include_str!("testdata/admission.golden.tsv");
@@ -105,6 +105,22 @@ fn every_point_of_the_fact_space_decides_as_its_golden_line() {
         .map(|(line, _)| line.number)
         .collect();
     assert!(dead.is_empty(), "golden lines no point reaches: {dead:?}");
+}
+
+/// D7: "The golden table lists these rows explicitly": one `allow
+/// service-row` line names each row of `ServiceRow::ALL` by its name, and no
+/// such line names anything else, so a new row, or a renamed one, fails here
+/// until the table lists it.
+#[test]
+fn the_golden_table_lists_each_service_row_by_name() {
+    let listed: Vec<String> = (table().into_iter())
+        .filter(|line| line.outcome == "allow\tservice-row")
+        .map(|line| line.cells[3].clone())
+        .collect();
+    let rows: Vec<String> = (ServiceRow::ALL.into_iter())
+        .map(|row| format!("service:{}", row.name()))
+        .collect();
+    assert_eq!(listed, rows, "the Service rows the golden table lists");
 }
 
 #[test]

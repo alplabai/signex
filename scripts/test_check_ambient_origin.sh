@@ -11,11 +11,16 @@ trap 'rm -rf "$TMP"' EXIT
 failures=0
 
 # run_case <name> <expected: fail|pass> <file under crates> <body> <baseline>
+#          [<second file under crates> <its body>]
 run_case() {
   local name="$1" expect="$2" file="$3" body="$4" baseline="$5" tree status
   tree="$TMP/$name"
   mkdir -p "$tree/crates/$(dirname "$file")" "$tree/scripts"
   printf '%s\n' "$body" > "$tree/crates/$file"
+  if [[ $# -ge 7 ]]; then
+    mkdir -p "$tree/crates/$(dirname "$6")"
+    printf '%s\n' "$7" > "$tree/crates/$6"
+  fi
   printf '%s\n' "$baseline" > "$tree/scripts/ambient-origin-baseline.txt"
   status=0
   AMBIENT_ORIGIN_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
@@ -45,6 +50,16 @@ run_case tests_file pass "$APP/save_tests.rs" 'fn t(app: &Signex) -> bool { app.
 run_case tests_dir pass "$APP/agent/tests/client.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }' 0
 run_case suffixed_tests_dir pass "$APP/dispatch/window_action_tests/undo.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }' 0
 run_case tests_named_prod_dir fail "$APP/dispatch/contests/x.rs" 'fn f(app: &Signex) -> bool { app.agent.serving }' 0
+# A file an outline `#[cfg(test)] mod x;` declares is test code, whatever its
+# name; the same declaration without the attribute is production.
+run_case outline_test_mod pass "$APP/notebook/mod.rs" '#[cfg(test)]
+mod tests_confine;' 0 \
+  "$APP/notebook/tests_confine.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }'
+run_case outline_prod_mod fail "$APP/notebook/mod.rs" 'mod confine;' 0 \
+  "$APP/notebook/confine.rs" 'fn f(app: &Signex) -> bool { app.agent.serving }'
+# The helpers that read or swap the origin for their caller count at the call.
+run_case agent_peer_call fail "$APP/ui.rs" 'fn f(&self) -> AgentPeer { self.agent_peer() }' 0
+run_case with_origin_call fail "$APP/ui.rs" 'fn f(&mut self) { self.with_origin(Origin::Person, |app| app.run()); }' 0
 
 # A tree without the sources is an error, never a pass.
 mkdir -p "$TMP/no_src/scripts"

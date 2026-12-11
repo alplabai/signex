@@ -16,6 +16,7 @@ use super::group_run::run_group;
 use super::wire::{
     EditSpec, board_step_refusal, edit_refusal, parse_edit_list, parse_expect_revisions,
 };
+use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::command::request::admission_reason;
@@ -36,8 +37,9 @@ pub(super) fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
 }
 
-/// An admission decision `prepare` made: for whom, on which edit, and what.
-type Decided = (Subject, AppCommandId, Decision);
+/// An admission decision `prepare` made: for whom, on which connection, on
+/// which edit, and what.
+type Decided = (Subject, AgentPeer, AppCommandId, Decision);
 
 /// One edit, checked and ready to run on `path`.
 pub(super) struct Prepared {
@@ -105,8 +107,10 @@ fn prepare(
     call_project: Option<&Path>,
     decided: &mut Vec<Decided>,
 ) -> Result<Vec<Prepared>, String> {
-    // The stamp of the transport the running list came from.
-    let subject = app.subject_of(&app.agent.origin);
+    // The stamp of the transport the running list came from, and the
+    // connection its decisions are journaled with.
+    let origin = &app.agent.origin;
+    let (subject, peer) = (app.subject_of(origin), peer_of(origin));
     specs
         .iter()
         .enumerate()
@@ -117,7 +121,7 @@ fn prepare(
                 return Err(at(reason));
             }
             let decision = app.row_decision(&id, &subject);
-            decided.push((subject.clone(), id.clone(), decision));
+            decided.push((subject.clone(), peer.clone(), id.clone(), decision));
             if decision.verdict != PermissionVerdict::Allow {
                 return Err(at(admission_reason(&id, decision.rule)));
             }
@@ -296,8 +300,7 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         project.as_deref(),
         &mut decided,
     );
-    let peer = app.agent_peer();
-    for (subject, id, decision) in decided {
+    for (subject, peer, id, decision) in decided {
         app.journal_decision(&subject, &peer, (id.as_str(), Some(args)), decision);
     }
     let edits = match prepared {

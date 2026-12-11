@@ -4,6 +4,7 @@
 
 mod admission;
 mod admission_journal;
+mod admission_journal_sites;
 mod channel_forms;
 mod channel_view;
 mod channel_writers;

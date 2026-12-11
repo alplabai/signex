@@ -149,12 +149,18 @@ impl Signex {
             AgentMsg::JournalDrained {
                 project,
                 lane,
-                failures,
+                mut failures,
             } => {
-                for failure in failures {
-                    crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+                let queue = self.agent.queue_of(lane);
+                // Said once per project until its journal writes again, and a
+                // failure that repeats the one before it once.
+                if queue.newly_failing(&project, !failures.is_empty()) {
+                    failures.dedup();
+                    for failure in failures {
+                        crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+                    }
                 }
-                self.agent.queue_of(lane).drained(&project, lane)
+                queue.drained(&project)
             }
             AgentMsg::ListenerStarted { boot_id, endpoint } => {
                 // A start that lands after the setting went off, or from a

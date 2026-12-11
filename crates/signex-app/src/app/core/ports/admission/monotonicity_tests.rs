@@ -13,13 +13,43 @@ fn stricter(mode: Mode) -> impl Iterator<Item = Mode> {
     Mode::ALL.into_iter().filter(move |other| *other < mode)
 }
 
-/// Every point that differs from `p` by one narrowed input: less project
-/// read, ceiling, flag, policy or trust; a mode, a stricter mode, or a lost
-/// allowance, answer or owed mark; a row that is session-wide, unclassified
-/// or gone.
+/// The agent's mode facts with nothing the person or the mode gave it: no
+/// allowance, recorded answer or owed mark.
+fn bare_agent_modes() -> impl Iterator<Item = ModeFact> {
+    (modes(Who::Agent).into_iter().flatten())
+        .filter(|mode| !mode.allowance && !mode.answered && !mode.owed)
+}
+
+/// Every point that differs from `p` by one narrowed input: a subject that is
+/// trusted less (the person's agent instead of the person, a handle another
+/// core issued instead of this core's own); less project read, ceiling, flag,
+/// policy or trust; a mode, a stricter mode, or a lost allowance, answer or
+/// owed mark; a row that is session-wide, unclassified or gone.
 fn narrowings(p: &Point) -> Vec<Point> {
     let mut out = Vec::new();
     let mut push = |q: Point| out.push(q);
+    match p.who {
+        // The person's agent, with no mode (a transport that narrowed the
+        // request itself) or any mode that gives it nothing.
+        Who::Person => {
+            let agent = Point {
+                who: Who::Agent,
+                ..*p
+            };
+            push(agent);
+            for mode in bare_agent_modes() {
+                push(Point {
+                    mode: Some(mode),
+                    ..agent
+                });
+            }
+        }
+        Who::Service => push(Point {
+            who: Who::OtherService,
+            ..*p
+        }),
+        Who::Agent | Who::OtherService => {}
+    }
     if p.project_read {
         push(Point {
             project_read: false,
@@ -93,13 +123,11 @@ fn narrowings(p: &Point) -> Vec<Point> {
         }
         // A mode where none applied: the transport did not narrow it.
         None if p.who == Who::Agent => {
-            for mode in modes(Who::Agent).into_iter().flatten() {
-                if !mode.allowance && !mode.answered && !mode.owed {
-                    push(Point {
-                        mode: Some(mode),
-                        ..*p
-                    });
-                }
+            for mode in bare_agent_modes() {
+                push(Point {
+                    mode: Some(mode),
+                    ..*p
+                });
             }
         }
         None => {}

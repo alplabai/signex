@@ -11,8 +11,17 @@
 # instance must accept its first snapshot) is open for SS-6 (#3720).
 *	none	*	*	*	*	*	*	*	*	*	*	deny	no-ceiling
 other-service	*	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
-# Service is no member: it may do exactly its rows, and no catalog command (D3, D7).
-service	*	*	service:*	*	*	*	*	*	*	*	*	allow	service-row
+# Service is no member: it may do exactly its rows, listed one by one (D7,
+# "The golden table lists these rows explicitly"), and no catalog command (D3).
+service	*	*	service:apply-policy-snapshot	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:write-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:remove-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:write-set-aside-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:renew-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:expire-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:release-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:settle-owed-work	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:poll-external-changes	*	*	*	*	*	*	*	*	allow	service-row
 service	*	*	*	*	*	*	*	*	*	*	*	deny	default-deny
 *	not-member	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
 *	member	no	*	*	*	*	*	*	*	*	*	deny	no-project-read
