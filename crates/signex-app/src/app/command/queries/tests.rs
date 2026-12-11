@@ -189,6 +189,18 @@ fn paint_wire_a(app: &mut Signex) {
     .expect("the sheet takes a colour");
 }
 
+/// #3836: the fixtures' folder belongs to this test process, so a file
+/// another test (or an earlier run) left in the old shared folder is not
+/// in it.
+#[test]
+fn the_fixture_folder_is_this_processs_own() {
+    let dir = path("a.snxsch").parent().expect("a folder").to_path_buf();
+    let shared = std::env::temp_dir().join("snx-2172");
+    assert_ne!(dir, shared, "the folder every test process shares");
+    assert!(dir.starts_with(std::env::temp_dir()), "{dir:?}");
+    assert_eq!(path("P.snxprj").parent(), Some(dir.as_path()));
+}
+
 #[test]
 fn a_loaded_sheet_is_listed_with_its_own_uuid_as_id() {
     let mut app = app_with(&[("a.snxsch", SHEET)]);
