@@ -799,8 +799,9 @@ impl Signex {
 
     /// Throw away the unsaved state of the document at `path`: its sheet
     /// engine and save records, its net colours, its dirty mark, a parked
-    /// Export Job draft, and any symbol / footprint editor and tab. The one discard both Discard All
-    /// prompts (Close Project, Close Library) run per file.
+    /// Export Job draft, and any symbol / footprint editor and tab. The one
+    /// discard both Discard All prompts (Close Project, Close Library) run
+    /// per file.
     pub(crate) fn discard_document_draft(&mut self, path: &std::path::Path) -> Task<Message> {
         self.document_state
             .document_saves
