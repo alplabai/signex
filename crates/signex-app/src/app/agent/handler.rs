@@ -151,10 +151,13 @@ impl Signex {
                 lane,
                 mut failures,
             } => {
+                // A headless run's reply carries what its own request met, so
+                // it says every failure; the window says one per project
+                // until its journal writes again, not one at every request.
+                let every_time = self.headless_answers().is_some();
                 let queue = self.agent.queue_of(lane);
-                // Said once per project until its journal writes again, and a
-                // failure that repeats the one before it once.
-                if queue.newly_failing(&project, !failures.is_empty()) {
+                let newly = queue.newly_failing(&project, !failures.is_empty());
+                if newly || every_time {
                     failures.dedup();
                     for failure in failures {
                         crate::diagnostics::log_warning(format!("Agent journal: {failure}"));

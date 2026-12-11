@@ -200,11 +200,12 @@ again), so it waits unstarted on a queue of its own until the update, or the
 request of a headless run, ends and starts it; its time comes from the app's
 clock port. The two queues share one gate, so the quit path waits for and
 flushes both. A failure (a read-only folder, a refused link, a lock error) is
-said in Messages as "Agent journal: ...", and on standard error for the CLI:
-once per project and queue, then not again until a write of that project's
-lines succeeds, so a journal that cannot be written does not flood Messages at
-every request. It never stops the command, which answers as it would without
-a journal.
+said in Messages as "Agent journal: ...", and on standard error for the CLI.
+The window says it once per project and queue, then not again until a write
+of that project's lines succeeds, so a journal that cannot be written does not
+flood Messages at every request; a headless run says it in the reply of every
+request that met it, since each reply carries what its own request met. It
+never stops the command, which answers as it would without a journal.
 
 At quit the queue is flushed like the preference writes (`wait_for_journal_then`
 in `flush_quit_writes_then`): the lines that had not started are taken, the
