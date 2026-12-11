@@ -496,6 +496,9 @@ impl Signex {
         {
             return (CommandOutcome::disabled(reason), Task::none());
         }
+        // No `update` runs here, so a footprint's owner reads the open
+        // libraries as they are now (#3803).
+        self.sync_open_library_files();
         // Operands run only through the command's own operand handler; one
         // without a handler is refused, never run as if it had none (#2155).
         let missing = (!args.has_operands())

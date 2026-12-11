@@ -665,6 +665,7 @@ impl Signex {
                 project_fs: Default::default(),
                 disk_poll: Default::default(),
                 ownership: Default::default(),
+                open_library_files: Vec::new(),
                 erc_fallback_noted: Default::default(),
                 profile_drift_noted: Default::default(),
                 read_only_refusal_noted: Default::default(),
