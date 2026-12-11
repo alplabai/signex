@@ -279,3 +279,29 @@ fn on_a_small_screen_the_window_fits_and_keeps_its_buttons() {
         }
     }
 }
+
+/// #3844: the footer's Cancel and Create project labels sit centred in
+/// their buttons, not against the top edge, in Graphite Light and Dark.
+#[test]
+fn the_footer_labels_are_centred_in_their_buttons() {
+    use crate::layout_probe::{frame_around, lay_out_frames};
+    use signex_types::theme::ThemeId;
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let (mut app, _main) = app_with_dialog();
+        app.ui_state.theme_id = id;
+        app.document_view.panel_ctx.tokens = app.tokens_for(id);
+        let window = app.detached_window_of(ModalId::NewProject).expect("window");
+        let size = iced::Size::new(1400.0, 900.0);
+        let texts = lay_out_texts(app.view(window), size);
+        let frames = lay_out_frames(app.view(window), size);
+        for label in ["Cancel", "Create project"] {
+            let b = find(&texts, label).bounds;
+            let button = frame_around(&frames, b);
+            let off = b.center_y() - button.center_y();
+            assert!(
+                off.abs() <= 1.0,
+                "{id:?} {label:?} {off} px off centre: {b:?} in {button:?}"
+            );
+        }
+    }
+}

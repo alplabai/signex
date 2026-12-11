@@ -527,6 +527,32 @@ mod tests {
         }
     }
 
+    /// #3844: a small kit button's label sits centred in its 22 px, not
+    /// against the top edge, in both themes.
+    #[test]
+    fn a_small_buttons_label_is_centred_in_it() {
+        use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_texts};
+        let window = iced::Size::new(600.0, 100.0);
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let el = || {
+                small_labelled(
+                    signex_i18n::UserText::new("Clear").into(),
+                    small(&t),
+                    Some(()),
+                )
+            };
+            let label = find(&lay_out_texts(el(), window), "Clear").bounds;
+            let frame = frame_around(&lay_out_frames(el(), window), label);
+            assert!(
+                (frame.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
+                "{id:?} {frame:?}"
+            );
+            let off = label.center_y() - frame.center_y();
+            assert!(off.abs() <= 1.0, "{id:?}: {off} px off centre");
+        }
+    }
+
     fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
         style(&Theme::Dark, button::Status::Active)
     }

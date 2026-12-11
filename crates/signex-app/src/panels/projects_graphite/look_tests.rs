@@ -115,3 +115,50 @@ fn the_last_commit_caption_shows_once_the_history_has_loaded() {
         assert!(super::super::graphite::last_commit_line(&ctx).is_none());
     }
 }
+
+/// #3844: in the selected (and open) schematic row under SCHEMATICS, the
+/// file name and its SCH tag sit centred in the row's highlight, in both
+/// themes.
+#[test]
+fn the_selected_rows_name_and_tag_are_centred_in_it() {
+    use crate::layout_probe::{find, frame_around, lay_out_frames};
+    let window = iced::Size::new(360.0, 900.0);
+    for id in THEMES {
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.tokens = theme_tokens(id);
+        ctx.project_tree = vec![
+            TreeNode::branch(
+                "proj",
+                TreeIcon::Folder,
+                vec![TreeNode::branch(
+                    SOURCE,
+                    TreeIcon::Folder,
+                    vec![
+                        TreeNode::leaf("a.snxsch", TreeIcon::SnxSchematic)
+                            .with_key("a.snxsch")
+                            .with_active(true),
+                    ],
+                )],
+            )
+            .with_key("proj"),
+        ];
+        ctx.project_tree_selected = Some(vec![
+            "proj".to_owned(),
+            SOURCE.to_owned(),
+            "a.snxsch".to_owned(),
+        ]);
+        let texts = lay_out_texts(view(&ctx), window);
+        let frames = lay_out_frames(view(&ctx), window);
+        let name = find(&texts, "a.snxsch").bounds;
+        let row = frame_around(&frames, name);
+        assert!(
+            (row.height - super::super::graphite::tree_style(&ctx.tokens).row_height).abs() < 0.5,
+            "{id:?}: {row:?} is not the row"
+        );
+        for (what, b) in [("name", name), ("tag", find(&texts, "SCH").bounds)] {
+            let off = b.center_y() - row.center_y();
+            assert!(off.abs() <= 1.0, "{id:?} {what} {off} px off: {b:?} in {row:?}");
+        }
+    }
+}

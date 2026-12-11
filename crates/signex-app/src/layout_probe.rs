@@ -66,6 +66,35 @@ pub(crate) fn lay_out_containers<M>(
     collect.0
 }
 
+/// The bounds of every frame of `element` (a container or a button, with or
+/// without an id) laid out in a window of `window`, in tree order.
+pub(crate) fn lay_out_frames<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<Rectangle> {
+    let mut collect = CollectFrames(Vec::new());
+    operate_laid_out(element, window, &mut collect);
+    collect.0
+}
+
+/// The smallest of `frames` around `inner` that is taller than it: the
+/// button or the row a label sits in, not a box that only hugs the label.
+pub(crate) fn frame_around(frames: &[Rectangle], inner: Rectangle) -> Rectangle {
+    const EPS: f32 = 0.01;
+    frames
+        .iter()
+        .filter(|f| {
+            f.height > inner.height + EPS
+                && f.x <= inner.x + EPS
+                && f.y <= inner.y + EPS
+                && f.x + f.width + EPS >= inner.x + inner.width
+                && f.y + f.height + EPS >= inner.y + inner.height
+        })
+        .min_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
+        .copied()
+        .unwrap_or_else(|| panic!("no frame around {inner:?} in {frames:#?}"))
+}
+
 /// The texts of the overlays `element` shows laid out in a window of
 /// `window` with no cursor over it: an open drop-down's list, not a
 /// tooltip, which opens only on hover.
@@ -684,6 +713,18 @@ impl<T> Operation<T> for CollectContainers {
         if let Some(id) = id {
             self.0.push((id.clone(), bounds));
         }
+    }
+}
+
+struct CollectFrames(Vec<Rectangle>);
+
+impl<T> Operation<T> for CollectFrames {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, _id: Option<&Id>, bounds: Rectangle, _viewport: &Rectangle) {
+        self.0.push(bounds);
     }
 }
 
