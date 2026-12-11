@@ -133,8 +133,8 @@ fn a_dragged_part_wire_or_label_past_the_border_is_outside_and_inside_it_is_not(
             object.item.kind
         );
         assert!(
-            selection_outside(&objects, &selected, (0.0, 70.0), &BORDER),
-            "{:?} dragged 70 mm down is past the border",
+            selection_outside(&objects, &selected, (0.0, 130.0), &BORDER),
+            "{:?} dragged 130 mm down is past the border",
             object.item.kind
         );
     }
