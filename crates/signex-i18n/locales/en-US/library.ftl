@@ -1424,7 +1424,3 @@ library-server-no-restore = Restoring from history is not available for a librar
 library-server-no-version-control = Enable Version Control is not available for a library-server library: { $library } is not a folder of files.
 library-server-no-primitive-files = Saving a symbol or footprint file is not available for a library-server library: { $library } keeps no files beside its library file.
 library-server-no-git-repair = Repairing a git repository is not available for a library-server library: { $library } has none.
-# A footprint saved through a library that the project holding the file does not list as project-local (#3835); $library is the library file's name, $project the project's name. An agent's save is refused:
-library-save-not-project-local-refused = The save was refused: { $project } does not list { $library } as a project-local library, and an agent saves footprints only into the libraries it lists.
-# A person's save writes the file and is warned:
-library-save-not-project-local-warning = Saved into { $library }, which { $project } does not list as a project-local library.

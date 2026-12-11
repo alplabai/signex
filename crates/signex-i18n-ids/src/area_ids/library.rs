@@ -679,7 +679,4 @@ define_ids! {
     LIBRARY_SERVER_NO_VERSION_CONTROL = "library-server-no-version-control";
     LIBRARY_SERVER_NO_PRIMITIVE_FILES = "library-server-no-primitive-files";
     LIBRARY_SERVER_NO_GIT_REPAIR = "library-server-no-git-repair";
-    // footprint saves through a library the project does not list (#3835)
-    LIBRARY_SAVE_NOT_PROJECT_LOCAL_REFUSED = "library-save-not-project-local-refused";
-    LIBRARY_SAVE_NOT_PROJECT_LOCAL_WARNING = "library-save-not-project-local-warning";
 }

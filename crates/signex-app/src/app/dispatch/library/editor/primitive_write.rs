@@ -4,7 +4,6 @@
 
 use super::cascade::{self, OtherLibrary, SaveLibrary, SavedKind, same_library_file};
 use super::container_save::{self, ContainerWrite, SaveOptions};
-use super::project_local::{ProjectLocalCheck, Verdict};
 use crate::persist::{PrimitiveConflict, PrimitiveSaveOutcome, PrimitiveWritten, WrittenContainer};
 use signex_library::{FootprintFile, LibraryError, SymbolFile};
 use uuid::Uuid;
@@ -54,9 +53,6 @@ pub(super) struct PrimitiveWrite {
     /// The conflict card's Overwrite: replace another writer's change to a
     /// primitive this editor changed too, still merging the rest (#3197).
     pub overwrite_their_changes: bool,
-    /// A footprint in an open project's folder: the libraries that project
-    /// lists as project-local, judged against the one found on disk (#3835).
-    pub project_local: Option<ProjectLocalCheck>,
 }
 
 /// What both container kinds' writes share.
@@ -142,17 +138,6 @@ impl PrimitiveWrite {
         let (path, mounted) = self.route();
         let library = SaveLibrary::resolve(&path, mounted.as_deref());
         let through = library.root();
-        // #3835: a library the project does not list as project-local.
-        let warning = match (&self.project_local, through.as_deref()) {
-            (Some(check), Some(root)) => match check.verdict(root) {
-                Verdict::Listed => None,
-                Verdict::Warned(line) => Some(line),
-                Verdict::Refused(reason) => {
-                    return Err(format!("{reason} (writing {})", path.display()));
-                }
-            },
-            _ => None,
-        };
         // Every place in a write order this save holds. The library the
         // write goes through may not be the one the UI thread picked (a
         // nested library that is not mounted, or an alias the worker
@@ -216,9 +201,6 @@ impl PrimitiveWrite {
             } => write_footprint(&context, file, &baseline, &name, &owed),
         };
         library.report_held_back();
-        if let (Ok(PrimitiveSaveOutcome::Written(_)), Some(line)) = (&written, warning) {
-            crate::diagnostics::log_worded_warning(line);
-        }
         // The reason leads: the Messages panel cuts long lines.
         written.map_err(|e| format!("{e} (writing {})", path.display()))
     }
