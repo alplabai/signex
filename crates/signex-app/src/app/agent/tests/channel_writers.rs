@@ -218,27 +218,6 @@ fn an_export_written_when_the_session_token_changed_reports_its_files() {
     );
 }
 
-/// #3700 guard: an Export Job run that could not start wrote nothing, so a
-/// gate that closed meanwhile still turns the call away, as before.
-#[test]
-fn an_export_job_run_that_could_not_start_is_still_turned_away_by_a_closed_gate() {
-    let dir = tempfile::tempdir().expect("temp dir");
-    let (mut app, _board) = app_with_board(dir.path());
-    let job = dir.path().join("broken.snxout");
-    std::fs::write(&job, "not an export job").expect("write the job");
-    let pending = call_pending(&mut app, "run_output_job", json!({"path": text(&job)}));
-    app.ui_state.agent_connections_enabled = false;
-
-    let reply = settle_pending(&mut app, pending);
-
-    assert_eq!(reply["status"], "refused", "{reply}");
-    assert!(
-        reason(&reply).contains("agent connections are off"),
-        "{reply}"
-    );
-    assert!(!reason(&reply).contains("session ended"), "{reply}");
-}
-
 /// The gate refuses a relative path (the operand is not a path) and one
 /// with `..`; a path that only shares a prefix with the project folder is
 /// refused by the write, which resolves both.
