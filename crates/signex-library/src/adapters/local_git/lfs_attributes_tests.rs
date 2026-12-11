@@ -13,6 +13,7 @@ const RULES: &str = "filter=lfs";
 struct Fixture {
     _dir: tempfile::TempDir,
     root: PathBuf,
+    #[cfg(unix)]
     outside: PathBuf,
 }
 
@@ -25,6 +26,7 @@ fn fixture() -> Fixture {
     Fixture {
         _dir: dir,
         root,
+        #[cfg(unix)]
         outside,
     }
 }
