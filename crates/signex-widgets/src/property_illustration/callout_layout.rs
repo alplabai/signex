@@ -4,7 +4,10 @@
 //! character count with a slightly wide advance. A label moves as little as
 //! it can; an object's own name (the monospace role) stays on its object
 //! and the others make room for it, moving only off another name. A callout label
-//! moved off its dimension line is tied back to it (`callout_tether`).
+//! moved off its dimension line is tied back to it (`callout_tether`). The
+//! other labels also keep off the dimension lines and object outlines
+//! (`obstacles`), and a drawing with no free spot for a label grows taller
+//! (`fitted_height`).
 
 use iced::{Point, Rectangle, Size, Vector};
 
@@ -12,6 +15,7 @@ use super::draw::label_placement;
 use super::geometry::{Baseline, Fit, LabelPlacement, callout_geometry, leader_label};
 use super::illustration::{Illustration, Part};
 use super::metrics::Metrics;
+use super::obstacles::{Obstacle, obstacle_of};
 use super::primitive::{Anchor, Primitive, TextRole};
 
 /// Average advance of a character, in text sizes.
@@ -26,7 +30,7 @@ pub(super) const CLEARANCE_EM: f32 = 0.2;
 /// word ("C1+5V", #3459).
 const NAME_GAP_CLEARANCES: f32 = 3.5;
 /// Slack on the clearance test, so a box placed exactly at it counts as clear.
-const TOUCH_TOLERANCE: f32 = 1e-3;
+pub(super) const TOUCH_TOLERANCE: f32 = 1e-3;
 
 /// Who keeps its place when two labels want the same spot: lower ranks are
 /// placed first.
@@ -47,14 +51,35 @@ pub(super) struct LabelSlot {
     pub rank: LabelRank,
 }
 
+/// The shifts of a fit pass, and whether a label found no free spot.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Fitted {
+    pub shifts: Vec<Vector>,
+    pub is_crowded: bool,
+}
+
 /// The shift of each slot that keeps it inside `bounds` and `clearance` away
 /// from the others; two object names keep a wider gap side by side
 /// (`NAME_GAP_CLEARANCES`). A label with no free spot stays inside the
 /// bounds; one wider than them keeps its start visible.
+#[cfg(test)]
 pub(super) fn fit_labels(slots: &[LabelSlot], bounds: Size, clearance: f32) -> Vec<Vector> {
+    fit_labels_around(slots, &[], bounds, clearance).shifts
+}
+
+/// `fit_labels` with every callout and note label also kept `clearance`
+/// away from the drawn lines `obstacles` (#3347); an object's name stays on
+/// its object.
+pub(super) fn fit_labels_around(
+    slots: &[LabelSlot],
+    obstacles: &[Obstacle],
+    bounds: Size,
+    clearance: f32,
+) -> Fitted {
     let mut order: Vec<usize> = (0..slots.len()).collect();
     order.sort_by_key(|&i| slots[i].rank);
     let mut shifts = vec![Vector::new(0.0, 0.0); slots.len()];
+    let mut is_crowded = false;
     let mut placed: Vec<(Rectangle, LabelRank)> = Vec::with_capacity(slots.len());
     for i in order {
         let (wanted, rank) = (slots[i].rect, slots[i].rank);
@@ -67,12 +92,30 @@ pub(super) fn fit_labels(slots: &[LabelSlot], bounds: Size, clearance: f32) -> V
         let spot = if rank == LabelRank::Pinned && !on_a_name {
             wanted.position()
         } else {
-            free_spot(wanted, rank, &placed, bounds, clearance)
+            let lines: &[Obstacle] = if rank == LabelRank::Pinned {
+                &[]
+            } else {
+                obstacles
+            };
+            match free_spot(wanted, rank, &placed, lines, bounds, clearance) {
+                Some(spot) => spot,
+                None => {
+                    is_crowded = true;
+                    inside(wanted, bounds)
+                }
+            }
         };
         shifts[i] = spot - wanted.position();
         placed.push((Rectangle::new(spot, wanted.size()), rank));
     }
-    shifts
+    Fitted { shifts, is_crowded }
+}
+
+/// The spot nearest to `wanted` inside `bounds`; a box wider or taller than
+/// them keeps its start.
+fn inside(wanted: Rectangle, bounds: Size) -> Point {
+    let (max_x, max_y) = (bounds.width - wanted.width, bounds.height - wanted.height);
+    Point::new(wanted.x.min(max_x).max(0.0), wanted.y.min(max_y).max(0.0))
 }
 
 /// The (across, down) space kept between a label of rank `a` and one of
@@ -85,22 +128,34 @@ fn gaps(a: LabelRank, b: LabelRank, clearance: f32) -> (f32, f32) {
     }
 }
 
-/// The spot nearest to `wanted` that is inside `bounds` and clear of `placed`.
+/// The spot nearest to `wanted` that is inside `bounds` and clear of
+/// `placed` and of the lines `obstacles`; `None` when there is none.
 fn free_spot(
     wanted: Rectangle,
     rank: LabelRank,
     placed: &[(Rectangle, LabelRank)],
+    obstacles: &[Obstacle],
     bounds: Size,
     clearance: f32,
-) -> Point {
+) -> Option<Point> {
     let (max_x, max_y) = (bounds.width - wanted.width, bounds.height - wanted.height);
-    let inside = Point::new(wanted.x.min(max_x).max(0.0), wanted.y.min(max_y).max(0.0));
+    let inside = inside(wanted, bounds);
     let mut xs = vec![inside.x];
     let mut ys = vec![inside.y];
     for (p, r) in placed {
         let (across, down) = gaps(rank, *r, clearance);
         xs.extend([p.x - wanted.width - across, p.x + p.width + across]);
         ys.extend([p.y - wanted.height - down, p.y + p.height + down]);
+    }
+    for line in obstacles.iter().map(Obstacle::bounds) {
+        xs.extend([
+            line.x - wanted.width - clearance,
+            line.x + line.width + clearance,
+        ]);
+        ys.extend([
+            line.y - wanted.height - clearance,
+            line.y + line.height + clearance,
+        ]);
     }
     xs.retain(|x| *x == inside.x || (*x >= 0.0 && *x <= max_x));
     ys.retain(|y| *y == inside.y || (*y >= 0.0 && *y <= max_y));
@@ -113,6 +168,7 @@ fn free_spot(
             if placed
                 .iter()
                 .any(|(p, r)| crowds_by(candidate, *p, gaps(rank, *r, clearance)))
+                || obstacles.iter().any(|o| o.crowds(candidate, clearance))
             {
                 continue;
             }
@@ -123,7 +179,7 @@ fn free_spot(
             }
         }
     }
-    best.map_or(inside, |(_, spot)| spot)
+    best.map(|(_, spot)| spot)
 }
 
 /// True when `a` and `b` are closer than `clearance` on both axes.
@@ -277,9 +333,29 @@ pub fn fitted_label_boxes(
         .collect()
 }
 
-/// The height `illustration` is drawn at `width` wide.
-pub(super) fn fitted_height(illustration: &Illustration, _width: f32, metrics: &Metrics) -> f32 {
-    metrics.height(illustration.height_in_em())
+/// The height `illustration` is drawn at `width` wide: its own height,
+/// grown a caption line at a time while a label finds no free spot (#3346),
+/// by at most one line per label. Growth that frees no spot is not taken.
+/// The view keeps the scale of the own height (`Fit::grown`), so the growth
+/// is room above and below it.
+pub(super) fn fitted_height(illustration: &Illustration, width: f32, metrics: &Metrics) -> f32 {
+    let base = metrics.height(illustration.height_in_em());
+    if !width.is_finite() || width <= 0.0 {
+        return base;
+    }
+    let step = metrics.line_height(TextRole::Caption) + metrics.clearance();
+    let labels = illustration
+        .visible_parts()
+        .filter(|p| p.primitive.is_annotation())
+        .count();
+    (0..=labels)
+        .map(|lines| base + step * lines as f32)
+        .find(|&height| {
+            let bounds = Size::new(width, height);
+            let fit = Fit::grown(illustration.view_size(), bounds, base);
+            !fit_parts(illustration.visible_parts(), &fit, metrics, bounds).is_crowded
+        })
+        .unwrap_or(base)
 }
 
 /// The shift of each of `parts`' labels in a drawing of `bounds`; a part
@@ -290,16 +366,37 @@ pub(super) fn label_shifts<'a>(
     metrics: &Metrics,
     bounds: Size,
 ) -> Vec<Vector> {
-    let slots: Vec<Option<LabelSlot>> = parts.map(|p| part_slot(p, fit, metrics)).collect();
-    let drawn: Vec<LabelSlot> = slots.iter().flatten().copied().collect();
-    let mut fitted = fit_labels(&drawn, bounds, metrics.text_size * CLEARANCE_EM).into_iter();
-    slots
+    fit_parts(parts, fit, metrics, bounds).shifts
+}
+
+/// The fit pass over `parts`' labels, kept off the parts' drawn lines, with
+/// one shift per part.
+fn fit_parts<'a>(
+    parts: impl Iterator<Item = &'a Part>,
+    fit: &Fit,
+    metrics: &Metrics,
+    bounds: Size,
+) -> Fitted {
+    let parts: Vec<&Part> = parts.collect();
+    let slots: Vec<Option<LabelSlot>> = parts.iter().map(|p| part_slot(p, fit, metrics)).collect();
+    let obstacles: Vec<Obstacle> = parts
         .iter()
-        .map(|slot| match slot {
-            Some(_) => fitted.next().unwrap_or(Vector::new(0.0, 0.0)),
-            None => Vector::new(0.0, 0.0),
-        })
-        .collect()
+        .filter_map(|p| obstacle_of(p, fit, metrics))
+        .collect();
+    let drawn: Vec<LabelSlot> = slots.iter().flatten().copied().collect();
+    let clearance = metrics.text_size * CLEARANCE_EM;
+    let fitted = fit_labels_around(&drawn, &obstacles, bounds, clearance);
+    let mut shifts = fitted.shifts.into_iter();
+    Fitted {
+        shifts: slots
+            .iter()
+            .map(|slot| match slot {
+                Some(_) => shifts.next().unwrap_or(Vector::new(0.0, 0.0)),
+                None => Vector::new(0.0, 0.0),
+            })
+            .collect(),
+        is_crowded: fitted.is_crowded,
+    }
 }
 
 #[cfg(test)]
