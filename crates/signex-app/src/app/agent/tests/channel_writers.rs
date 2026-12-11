@@ -176,6 +176,66 @@ fn an_export_written_before_the_mode_became_plan_reports_its_files() {
     }
 }
 
+/// #3700: an export whose worker wrote its files while the agent session
+/// ended (`end`) reports them, with a note that the session ended, and its
+/// Messages line is logged, never a refusal for files on disk.
+fn export_written_after_the_session_ended(end: fn(&mut Signex), why: &str) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let fab = dir.path().join("fab");
+    let args = json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"});
+    let pending = call_pending(&mut app, "fabrication_outputs", args);
+    end(&mut app);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(reason(&reply).contains("session ended"), "{reply}");
+    assert!(reason(&reply).contains(why), "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&fab) && path.is_file(), "{file}");
+    }
+    let messages = reply["messages"].as_array().expect("messages");
+    assert!(!messages.is_empty(), "the export's Messages line: {reply}");
+}
+
+#[test]
+fn an_export_written_when_connections_went_off_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.ui_state.agent_connections_enabled = false,
+        "agent connections are off",
+    );
+}
+
+#[test]
+fn an_export_written_when_the_session_token_changed_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.agent.rotate_ids(),
+        "the session token is missing or wrong",
+    );
+}
+
+/// #3700 guard: an Export Job run that could not start wrote nothing, so a
+/// gate that closed meanwhile still turns the call away, as before.
+#[test]
+fn an_export_job_run_that_could_not_start_is_still_turned_away_by_a_closed_gate() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, _board) = app_with_board(dir.path());
+    let job = dir.path().join("broken.snxout");
+    std::fs::write(&job, "not an export job").expect("write the job");
+    let pending = call_pending(&mut app, "run_output_job", json!({"path": text(&job)}));
+    app.ui_state.agent_connections_enabled = false;
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    assert!(reason(&reply).contains("agent connections are off"), "{reply}");
+    assert!(!reason(&reply).contains("session ended"), "{reply}");
+}
+
 /// The gate refuses a relative path (the operand is not a path) and one
 /// with `..`; a path that only shares a prefix with the project folder is
 /// refused by the write, which resolves both.
