@@ -33,6 +33,16 @@ pub fn size(small: bool) -> ButtonSize {
     }
 }
 
+/// `face` stretched to a kit button's fixed height and centred in it. The
+/// fork's button lays its content out at the top of the padded area and
+/// [`size`] pads only the sides, so a bare face hugs the top edge (#3844).
+/// Only for a button of fixed height: in a fitted one the face would grow.
+pub fn centred<'a, W>(face: W) -> iced::widget::Container<'a, W> {
+    iced::widget::container(face)
+        .height(Length::Fill)
+        .align_y(iced::Alignment::Center)
+}
+
 fn fill(c: Color) -> Option<Background> {
     Some(Background::Color(c))
 }
@@ -269,9 +279,9 @@ pub fn small_labelled<'a, M: Clone + 'a>(
 ) -> iced::Element<'a, M> {
     use iced::Widget as _;
     let size = size(true);
-    signex_widgets::button(
+    signex_widgets::button(centred(
         signex_widgets::text(label).size(crate::styles::TypeScale::DEFAULT.caption),
-    )
+    ))
     .height(size.height)
     .padding(size.padding)
     .style(look)
@@ -300,7 +310,7 @@ pub fn small_menu<'a, M: Clone + 'a>(
     ]
     .spacing(metrics::BUTTON_GAP)
     .align_y(iced::Alignment::Center);
-    signex_widgets::button(face)
+    signex_widgets::button(centred(face))
         .height(size.height)
         .padding(size.padding)
         .style(small(tokens))
@@ -317,7 +327,7 @@ pub fn small_face<'a, M: Clone + 'a>(
 ) -> iced::Element<'a, M> {
     use iced::Widget as _;
     let size = size(true);
-    signex_widgets::button(face.into())
+    signex_widgets::button(centred(face.into()))
         .padding(size.padding)
         .height(size.height)
         .style(small(tokens))
@@ -527,11 +537,14 @@ mod tests {
         }
     }
 
-    /// #3844: a small kit button's label sits centred in its 22 px, not
-    /// against the top edge, in both themes.
+    /// #3844: a small kit button's label is drawn centred in its 22 px, not
+    /// against the top edge, in both themes (the ink of "Clear", which has
+    /// no descender).
     #[test]
     fn a_small_buttons_label_is_centred_in_it() {
-        use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_texts};
+        use crate::layout_probe::{
+            draw_pixels, find, frame_around, ink_offset, lay_out_frames, lay_out_texts,
+        };
         let window = iced::Size::new(600.0, 100.0);
         for id in THEMES {
             let t = theme_tokens(id);
@@ -548,7 +561,9 @@ mod tests {
                 (frame.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
                 "{id:?} {frame:?}"
             );
-            let off = label.center_y() - frame.center_y();
+            let pixels = draw_pixels(el(), window);
+            let cols = label.x.ceil() as usize..(label.x + label.width) as usize;
+            let off = ink_offset(&pixels, window.width as usize, frame, cols);
             assert!(off.abs() <= 1.0, "{id:?}: {off} px off centre");
         }
     }

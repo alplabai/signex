@@ -132,7 +132,7 @@ fn profile_field<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         ink3,
     ));
     let size = crate::kit::button::size(false);
-    button(face)
+    button(crate::kit::button::centred(face))
         .width(Length::Fixed(crate::kit::metrics::TOOLBAR_FIELD_WIDTH))
         .height(size.height)
         .padding(size.padding)

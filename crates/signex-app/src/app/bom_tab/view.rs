@@ -87,7 +87,7 @@ impl<'a> Studio<'a> {
         on_press: Option<Message>,
     ) -> Element<'a, Message> {
         let size = kit_button::size(false);
-        button(label_text(label).size(TS.body))
+        button(kit_button::centred(label_text(label).size(TS.body)))
             .height(size.height)
             .padding(size.padding)
             .style(face)

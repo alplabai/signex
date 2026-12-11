@@ -324,7 +324,7 @@ fn rotate_button<'a>(
     let icon = iced::widget::svg(crate::icons::icon_dd_rotate_cw(theme))
         .width(TS.body)
         .height(TS.body);
-    let face = button(container(icon).center_y(Length::Fill))
+    let face = button(crate::kit::button::centred(icon))
         .padding(crate::kit::button::size(true).padding)
         .height(Length::Fill)
         .style(crate::kit::button::ghost(tokens))

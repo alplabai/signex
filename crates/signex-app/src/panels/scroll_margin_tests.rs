@@ -1,7 +1,8 @@
 //! A dock panel body sits one side inset in from the left and ends, at the
-//! right, the same inset plus the scrollbar's room in from the panel edge,
-//! whether or not the bar shows (Caner, 2026-12-03, #3473, #3480): nothing
-//! runs under the bar and nothing moves when it appears. Every dock panel,
+//! right, the same inset in from the panel edge, plus the scrollbar's room
+//! while the body scrolls (Caner, 2026-12-03, #3473, #3480; the room only
+//! while it scrolls, Caner, 2026-12-11, #3844): nothing runs under the bar
+//! and a body that fits has equal side insets. Every dock panel,
 //! at the default and the narrowest dock width, in Graphite Light and Dark,
 //! in a window short enough that the body scrolls and in one tall enough that
 //! it does not. The main panels are filled with long rows, so text reaches
@@ -76,7 +77,9 @@ fn crossings(scrolls: &[LaidOutScroll], texts: &[LaidOutText]) -> (Vec<String>, 
             continue;
         }
         let start = scroll.bounds.x + PANEL_SIDE_INSET;
-        let end = scroll.bounds.x + scroll.bounds.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
+        let scrolls = scroll.content.height > scroll.bounds.height + EPSILON;
+        let room = if scrolls { PANE_SCROLL_ROOM } else { 0.0 };
+        let end = scroll.bounds.x + scroll.bounds.width - PANEL_SIDE_INSET - room;
         for text in texts {
             if !scroll.bounds.contains(text.bounds.center()) {
                 continue;
