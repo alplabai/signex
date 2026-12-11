@@ -311,6 +311,7 @@ impl Signex {
             others,
             origin: None,
             overwrite_their_changes: false,
+            project_local: self.project_local_check(path),
         };
         let guard = self
             .document_state
