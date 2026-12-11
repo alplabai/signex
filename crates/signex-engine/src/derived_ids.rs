@@ -60,20 +60,18 @@ impl IdSource for DerivedIds {
     }
 }
 
-impl Default for DerivedIds {
-    fn default() -> Self {
+impl DerivedIds {
+    /// The source an engine draws from until the host sets its own; on the
+    /// engine id allowlist (`scripts/engine-ids-allowlist.txt`), with one
+    /// caller. No `Default`, so a second engine constructor cannot take it
+    /// unseen by `scripts/check_engine_ids.sh` (#2681).
+    pub(crate) fn v7_stand_in() -> Self {
         Self {
-            ids: v7_stand_in(),
+            ids: Box::new(UuidV7Ids),
             drawn: None,
             from_host: false,
         }
     }
-}
-
-/// The source an engine draws from until a shell sets its own; on the
-/// engine id allowlist (`scripts/engine-ids-allowlist.txt`).
-fn v7_stand_in() -> Box<dyn IdSource + Send + Sync> {
-    Box::new(UuidV7Ids)
 }
 
 impl std::fmt::Debug for DerivedIds {
