@@ -694,9 +694,22 @@ impl canvas::Program<Message> for PcbCanvas {
             return Some(action);
         }
         if self.resolve_pending_fit(bounds) {
-            return Some(canvas::Action::publish(Message::CanvasEvent(
-                CanvasEvent::CursorMoved,
-            )));
+            // The backdrop follows the new camera; a pointer move, press or
+            // release that found the fit due still reaches the tool (#3848).
+            self.bg_cache.clear();
+            let pointer = matches!(
+                event,
+                Event::Mouse(
+                    mouse::Event::CursorMoved { .. }
+                        | mouse::Event::ButtonPressed(_)
+                        | mouse::Event::ButtonReleased(_)
+                )
+            );
+            if !pointer {
+                return Some(canvas::Action::publish(Message::CanvasEvent(
+                    CanvasEvent::CursorMoved,
+                )));
+            }
         }
 
         // A key released while another window had the focus never reaches

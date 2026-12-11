@@ -262,13 +262,15 @@ impl Signex {
         let person = self.window_subject();
         let (outcome, task) =
             self.run_command_request(RequestSurface::Gui { window }, person, request);
-        // Only the missing-operand refusal is said here; every other command
+        // The missing-operand refusal is said here, and a board tool asked
+        // for where no board is in view (#3848); every other command
         // reports (or stays silent) exactly as before.
         if let RequestOutcome::Refused {
             reason,
             cause: RefusalCause::NotAvailable,
         } = outcome
-            && operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
+            && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
+                || command.as_str().starts_with("place_board_"))
         {
             crate::diagnostics::log_info(format!(
                 "Command: {} did nothing: {reason}",
