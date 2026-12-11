@@ -164,20 +164,34 @@ impl OwnershipIndex {
     }
 
     /// The project whose folder holds `path` at any depth: the deepest folder,
-    /// the earlier project on a tie. Each folder is compared under its
-    /// project's case rule.
+    /// the earlier project on a tie.
     fn holding_folder<'a>(
         &self,
         projects: &'a [LoadedProject],
         path: &Path,
     ) -> Option<&'a LoadedProject> {
-        projects
-            .iter()
-            .zip(&self.listed)
+        let holders = self.deepest_holding_folders(projects, path);
+        holders.into_iter().next()
+    }
+
+    /// Every project whose folder is the deepest one holding `path`, in
+    /// `projects` order: several when they share that folder. Each folder is
+    /// compared under its project's case rule.
+    pub(super) fn deepest_holding_folders<'a>(
+        &self,
+        projects: &'a [LoadedProject],
+        path: &Path,
+    ) -> Vec<&'a LoadedProject> {
+        let holders: Vec<(&LoadedProject, usize)> = (projects.iter().zip(&self.listed))
             .zip(&self.folders)
             .filter(|((_, (fold, _)), folder)| folder_holds(folder, &path_key_with(path, *fold)))
-            .min_by_key(|(_, folder)| std::cmp::Reverse(folder.len()))
-            .map(|((project, _), _)| project)
+            .map(|((project, _), folder)| (project, folder.len()))
+            .collect();
+        let deepest = holders.iter().map(|(_, depth)| *depth).max();
+        (holders.into_iter())
+            .filter(|(_, depth)| Some(*depth) == deepest)
+            .map(|(project, _)| project)
+            .collect()
     }
 }
 
@@ -207,13 +221,17 @@ impl DocumentState {
 
     /// The open project the document at `path` belongs to, whatever its
     /// kind: the project file itself, a document the project lists or
-    /// reaches ([`Self::document_project`]), its Design Notebook, or a block
-    /// diagram in its folder (a diagram is not listed in `.snxprj`). The
-    /// one answer for a document's entry and for the documents a consent
-    /// ticket hashes (ADR-0008 D7, D10), so the two always agree.
+    /// reaches ([`Self::document_project`]), its Design Notebook, a block
+    /// diagram in its folder (a diagram is not listed in `.snxprj`), or a
+    /// footprint ([`Self::footprint_owner`]). The one answer for a
+    /// document's entry and for the documents a consent ticket hashes
+    /// (ADR-0008 D7, D10), so the two always agree.
     pub(crate) fn project_of(&self, path: &std::path::Path) -> Option<&LoadedProject> {
         if let Some(project) = self.projects.iter().find(|p| p.path == path) {
             return Some(project);
+        }
+        if super::footprint_owner::is_footprint_path(path) {
+            return self.footprint_owner(path).ok().flatten();
         }
         if let Some(project) = self.document_project(path) {
             return Some(project);

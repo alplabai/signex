@@ -424,12 +424,28 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). Today the socket refuses the footprint commands
-  (`footprint_move_pads`, `footprint_align_pads` and `footprint_sketch_move`)
-  although they are on the allowlist: the project-ownership gate
-  (`document_gate`) passes only a document an open project lists, no project
-  lists an open footprint, so the request is refused before the command runs
-  (#3803). A headless run reaches them. The other library dialog commands
+  dialogs"). The project-ownership gate (`document_gate`) passes a footprint
+  open in a tab when one open project alone owns it (#3803). Its library is
+  the deepest library, listed by an open project or open in the app, whose
+  folder holds it. In a library exactly one open project lists as
+  project-local, it is that project's. In no library, it is the project's
+  whose folder is the deepest one holding it. Otherwise it belongs to no
+  project and is refused with the reason, in this order: a library an open
+  project lists as shared or global; an open library no open project lists;
+  a library more than one open project lists; a folder that is the folder
+  of more than one open project. The refusal puts the reason before the
+  footprint and the library, so the Messages line keeps it. The owner is
+  the one `DocumentState::project_of` gives, so a footprint of no project
+  is not in the socket's listing and its journal lines go where a request
+  naming no project's go. The gate reads no disk:
+  libraries and folders are matched by how their paths are spelled, so a
+  library reached through a symbolic link is matched by the spelling the
+  tab's path uses, and a library path that is not absolute on this machine
+  (`C:\…` read on macOS) holds no footprint. A library on disk that is
+  neither open nor listed is not seen, and a footprint in it counts as
+  loose (#3835). A footprint that is not open in a tab is not
+  opened for the request. Its project's lease and fence cover its writes and commits
+  (ADR-0008 D11). A headless run reaches them all. The other library dialog commands
   take a file path or name no document, so they stay off the channel, as do
   the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
