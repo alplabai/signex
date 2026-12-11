@@ -5,10 +5,10 @@
 //! arming or reset, no repeat-placement memory, no wire continuation, no
 //! shape anchor.
 //!
-//! The points are explicit input in mm and are not snapped: one a click would
-//! snap elsewhere is refused, so nothing lands off the grid silently. That check
-//! still reads the person's grid and snap setting (`ui_state`), a declared 6.P3
-//! exception until sheets carry their own grid (docs/DECISIONS.md, 2026-11-24). A point
+//! The points are explicit input in mm and are not snapped: one the snap would
+//! move is refused, so nothing lands off the grid silently. The snap is the
+//! edited sheet's own grid with snapping and hotspot capture always on, never
+//! the person's view grid or snap settings (#2874). A point
 //! may instead be a pin reference, `R1.2`, which is the pin's tip on the sheet
 //! the edit targets, on or off the grid (#2199). What the operands do not name
 //! (width, fill, wire colour, text size, font, justification) comes from the
@@ -22,7 +22,10 @@
 use iced::Task;
 use signex_engine::DocumentPatch;
 use signex_net::NameChange;
-use signex_types::schematic::{LabelType, NoErcDirective, Point};
+use signex_types::schematic::{
+    DEFAULT_SHEET_GRID_MM, LabelType, NoErcDirective, Point, hotspot_capture_radius,
+    snap_to_hotspot,
+};
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::canvas::{
@@ -249,26 +252,45 @@ fn placed(was_placed: bool) -> Result<(), String> {
 }
 
 impl Signex {
-    /// The point operand `name`, refused when a click would snap it
-    /// elsewhere (snapping on, and off the grid).
+    /// The point operand `name`, refused when off the edited sheet's grid.
     pub(super) fn grid_point(&self, args: &CommandArgs, name: &str) -> Result<Point, String> {
-        self.point_where_a_click_lands(args, name, Self::snap_to_grid)
+        self.point_where_a_click_lands(args, name, Self::snap_to_edit_sheet_grid)
     }
 
-    /// Where a wire click lands on the sheet the edit targets (the named
-    /// `document`, else the active sheet): its engine, never the render
-    /// snapshot (#2542).
-    fn snap_wire_on_edit_sheet(&self, x: f64, y: f64) -> (f64, f64) {
-        let sheet = self
-            .document_state
+    /// The grid of the sheet the edit targets (the named `document`, else the
+    /// active sheet), read from its engine (#2874); never the person's.
+    fn edit_sheet_grid_mm(&self) -> f64 {
+        self.document_state
             .edit_engine()
-            .map(signex_engine::Engine::document);
-        self.snap_wire_point(sheet, x, y)
+            .map_or(DEFAULT_SHEET_GRID_MM, |engine| engine.document().grid_mm)
+    }
+
+    /// `(x, y)` on the edited sheet's grid, snapping always on.
+    fn snap_to_edit_sheet_grid(&self, x: f64, y: f64) -> (f64, f64) {
+        crate::canvas::placement_ghost::ghost_anchor((x, y), true, self.edit_sheet_grid_mm())
+    }
+
+    /// Where a wire lands on the sheet the edit targets: on its nearest pin
+    /// end, wire end or junction within the capture radius of its grid,
+    /// else on its grid. Hotspot capture is always on, and the sheet is its
+    /// engine, never the render snapshot (#2542, #2874).
+    fn snap_wire_on_edit_sheet(&self, x: f64, y: f64) -> (f64, f64) {
+        let hotspot = self.document_state.edit_engine().and_then(|engine| {
+            snap_to_hotspot(
+                engine.document(),
+                Point::new(x, y),
+                hotspot_capture_radius(self.edit_sheet_grid_mm()),
+            )
+        });
+        match hotspot {
+            Some(p) => (p.x, p.y),
+            None => self.snap_to_edit_sheet_grid(x, y),
+        }
     }
 
     /// The point operand `name`: a pin reference is that pin's tip, wherever
-    /// it is; a coordinate is refused unless `snap` (what the click of the
-    /// same tool applies) leaves it where it is.
+    /// it is; a coordinate is refused unless `snap` (the edited sheet's grid,
+    /// and for a wire its hotspots) leaves it where it is.
     fn point_where_a_click_lands(
         &self,
         args: &CommandArgs,
@@ -288,10 +310,10 @@ impl Signex {
         let nm = |mm: f64| (mm * 1e6).round() as i64;
         if (nm(sx), nm(sy)) != (nm(*x), nm(*y)) {
             // The snap may be the grid or, for a wire, a nearby pin end, wire
-            // end or junction (the electrical grid, Shift+E).
+            // end or junction (the electrical grid).
             return Err(format!(
                 "`{name}` is not where a click lands (the {} mm grid, and for a wire the electrical grid): a click there lands on {sx},{sy}; pass that point",
-                self.ui_state.grid_size_mm
+                self.edit_sheet_grid_mm()
             ));
         }
         Ok(Point::new(*x, *y))
@@ -471,12 +493,12 @@ impl Signex {
                 "a bus does not connect to pins; give `start` and `end` as coordinates".to_string(),
             );
         }
-        // A wire click also pulls onto a nearby pin end, wire end or junction
-        // on the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus,
-        // line or rectangle click only snaps to the grid.
+        // A wire also pulls onto a nearby pin end, wire end or junction on
+        // the sheet the edit targets (`snap_wire_on_edit_sheet`); a bus, line
+        // or rectangle only snaps to that sheet's grid.
         let snap = match placement {
             Placement::Wire => Self::snap_wire_on_edit_sheet,
-            _ => Self::snap_to_grid,
+            _ => Self::snap_to_edit_sheet_grid,
         };
         let (start, end) = (
             self.point_where_a_click_lands(args, "start", snap)?,

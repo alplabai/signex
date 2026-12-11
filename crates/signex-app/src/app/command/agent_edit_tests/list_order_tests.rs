@@ -33,6 +33,8 @@ fn app_with_drawings() -> Signex {
     let (mut app, _task) = Signex::new();
     let mut drawn = sheet(A);
     drawn.drawings = DRAWINGS.iter().copied().map(line).collect();
+    // On it are both the whole-mm and the 1.27 mm points placed (#2874).
+    drawn.grid_mm = 0.1;
     fixture::add_sheet_with(&mut app, &path(FILE), drawn);
     app.document_state.mark_document_clean(&path(FILE));
     app.ui_state.snap_enabled = false;

@@ -463,6 +463,15 @@ pub struct SchematicSheet {
     pub typst_release: Option<String>,
     #[serde(default = "default_root_sheet_page")]
     pub root_sheet_page: String,
+    /// The grid (mm, above zero) an agent or CLI placement on this sheet
+    /// snaps to (#2874); the person's view grid is their own. Saved as
+    /// `grid_mm` in the `.snxsch` header only when not
+    /// [`DEFAULT_SHEET_GRID_MM`].
+    #[serde(
+        default = "default_sheet_grid_mm",
+        skip_serializing_if = "is_default_sheet_grid"
+    )]
+    pub grid_mm: f64,
     #[serde(default)]
     pub symbols: Vec<Symbol>,
     #[serde(default)]
@@ -557,6 +566,15 @@ fn default_root_sheet_page() -> String {
     "1".to_string()
 }
 
+fn default_sheet_grid_mm() -> f64 {
+    DEFAULT_SHEET_GRID_MM
+}
+
+/// `skip_serializing_if` predicate: the default grid is not written.
+fn is_default_sheet_grid(grid_mm: &f64) -> bool {
+    *grid_mm == DEFAULT_SHEET_GRID_MM
+}
+
 /// An empty sheet with a nil uuid; every other field equals its serde default
 /// (pinned by `sheet_default_equals_deserialized_empty_manifest`).
 /// For fixtures and partial literals; production code builds sheets
@@ -572,6 +590,7 @@ impl Default for SchematicSheet {
             font_family: None,
             typst_release: None,
             root_sheet_page: default_root_sheet_page(),
+            grid_mm: DEFAULT_SHEET_GRID_MM,
             symbols: Vec::new(),
             wires: Vec::new(),
             junctions: Vec::new(),

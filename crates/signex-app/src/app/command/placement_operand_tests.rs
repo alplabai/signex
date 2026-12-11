@@ -315,7 +315,8 @@ fn an_off_grid_point_is_refused_and_changes_nothing() {
         let before = sheet_shape(&app);
         let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
         let outcome = run(&mut app, id, &operands);
-        // The refusal names the person's grid, which still decides (6.P3 exception).
+        // The refusal names the sheet's grid, here the same 1.27 mm as the
+        // person's (#2874).
         let grid_named = format!("the {} mm grid", app.ui_state.grid_size_mm);
         assert!(
             matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains(&grid_named)),

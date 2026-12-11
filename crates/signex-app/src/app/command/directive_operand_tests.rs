@@ -254,8 +254,9 @@ fn typing_a_class_in_properties_is_one_undo_step_and_a_rule_checkbox_another() {
 
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
-    use super::queries::tests::{app_with, path};
-    let mut app = app_with(&[("directives.snxsch", 300)]);
+    use super::queries::tests::{app_with_grid, path};
+    // The whole-mm points placed are on the sheet's grid (#2874).
+    let mut app = app_with_grid(&[("directives.snxsch", 300)], 1.0);
     app.ui_state.snap_enabled = false;
     let file = path("directives.snxsch");
     let document = format!("document={}", file.display());

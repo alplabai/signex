@@ -707,10 +707,10 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     ),
     // A footprint editor tab clears its own selection (#3233).
     (&["unselect_all"], Bridge, &[ActiveDocument, Selection]),
-    // The placement handlers: a point must be where a click lands (grid,
-    // and for a wire the electrical grid of the edited sheet's engine, #2542);
-    // what the operands leave out comes from the project defaults, never the
-    // pre-placement form (#2326).
+    // The placement handlers: a point must be on the edited sheet's own grid,
+    // and for a wire where that sheet's hotspots leave it (#2542, #2874); the
+    // wire draw mode is tool state. What the operands leave out comes
+    // from the project defaults, never the pre-placement form (#2326).
     (&["place_wire", "draw_wire"], Operand, &[ToolState]),
     (&["place_bus", "draw_bus"], Operand, &[ToolState]),
     (PLACEMENTS, Operand, &[ToolState]),
