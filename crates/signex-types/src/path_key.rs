@@ -116,7 +116,7 @@ pub fn fold_key(path: &Path, fold: CaseFold) -> String {
 /// changes between two saves. It merges every pair any [`CaseFold`] makes one
 /// file (the order key of a path equals the order key of each of its
 /// [`fold_key`]s), and over-merges the rest, which is safe for ordering only.
-/// NFD, then [`fold_char`], then NFD again. `ι` is kept as U+0345, the
+/// NFD, then `fold_char`, then NFD again. `ι` is kept as U+0345, the
 /// combining mark that folds to it, so canonical ordering sees both alike.
 pub fn order_key(path: &Path) -> String {
     use unicode_normalization::UnicodeNormalization;
