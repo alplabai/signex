@@ -1,7 +1,6 @@
 //! The locale in force: its bundle, the `en-US` fallback and the language
 //! list for Preferences.
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::{LazyLock, Mutex, OnceLock, PoisonError};
@@ -199,6 +198,21 @@ impl I18n {
     /// `en-US` lacks too shows its id and is logged. A nested message
     /// argument is rendered first, in this language, as plain text.
     pub fn message(&self, id: MessageId, args: &[(&str, Arg)]) -> Localized {
+        self.render_with(id, args, bundle::render)
+    }
+
+    /// [`Self::message`] as plain text, without the bidi isolation marks
+    /// (U+2068, U+2069) Fluent puts around the arguments: for a label that is
+    /// measured by character count or drawn by a native widget. Marks inside
+    /// an argument's own text stay. The bundle still isolates, so the marks
+    /// stay for text that mixes scripts.
+    pub fn message_plain(&self, id: MessageId, args: &[(&str, Arg)]) -> String {
+        self.render_with(id, args, bundle::render_plain)
+            .into_string()
+    }
+
+    /// `id` rendered by `render`, with [`Self::message`]'s fallback.
+    fn render_with(&self, id: MessageId, args: &[(&str, Arg)], render: Render) -> Localized {
         // Copy the arguments only when one is nested; this runs every frame.
         let rendered: Vec<(&str, Arg)>;
         let args = if args.iter().any(|(_, arg)| arg.is_message()) {
@@ -210,14 +224,14 @@ impl I18n {
         } else {
             args
         };
-        if let Some(done) = bundle::render(&self.primary, id.as_str(), args) {
+        if let Some(done) = render(&self.primary, id.as_str(), args) {
             return self.finish(id, done);
         }
         if self.locale != EN_US {
             self.report_once(Problem::FellBack, id, || {
                 log::debug!("No {} message {}; using en-US", self.locale, id.as_str());
             });
-            if let Some(done) = bundle::render(&self.fallback, id.as_str(), args) {
+            if let Some(done) = render(&self.fallback, id.as_str(), args) {
                 return self.finish(id, done);
             }
         }
@@ -225,18 +239,6 @@ impl I18n {
             log::warn!("Message {} is missing from the catalog", id.as_str());
         });
         Localized::new(id.as_str().to_owned())
-    }
-
-    /// [`Self::message`] as plain text, without Fluent's bidi isolation marks
-    /// (U+2068, U+2069) around the arguments: for a label that is measured by
-    /// character count or drawn by a native widget. The bundle still isolates,
-    /// so the marks stay for text that mixes scripts.
-    pub fn message_plain(&self, id: MessageId, args: &[(&str, Arg)]) -> String {
-        let text = self.message(id, args).into_string();
-        if let Cow::Owned(stripped) = without_isolation(&text) {
-            return stripped;
-        }
-        text
     }
 
     /// [`Self::message_plain`] as [`Localized`]: for a short name made of a
@@ -294,15 +296,8 @@ impl I18n {
     }
 }
 
-/// `text` without bidi isolation marks; borrowed as it is when it has none.
-fn without_isolation(text: &str) -> Cow<'_, str> {
-    const MARKS: [char; 2] = ['\u{2068}', '\u{2069}'];
-    if text.contains(MARKS) {
-        Cow::Owned(text.replace(MARKS, ""))
-    } else {
-        Cow::Borrowed(text)
-    }
-}
+/// One way to render a message in a bundle: isolated or plain.
+type Render = fn(&Bundle, &str, &[(&str, Arg)]) -> Option<bundle::Rendered>;
 
 fn language_name_id(tag: &str) -> String {
     format!("language-name-{}", tag.to_lowercase())
@@ -324,19 +319,4 @@ fn language_options(current: &Bundle, fallback: &Bundle) -> Vec<LanguageOption> 
     })
     .chain(named)
     .collect()
-}
-
-#[cfg(test)]
-mod isolation_tests {
-    use super::*;
-
-    #[test]
-    fn text_without_isolation_marks_is_returned_uncopied() {
-        let text = "Board Reports";
-        let plain = without_isolation(text);
-        assert!(matches!(plain, Cow::Borrowed(_)), "{plain:?}");
-        assert_eq!(plain.as_ptr(), text.as_ptr());
-        let marked = "Net \u{2068}GND\u{2069} has \u{2068}3\u{2069} pins";
-        assert_eq!(without_isolation(marked), "Net GND has 3 pins");
-    }
 }
