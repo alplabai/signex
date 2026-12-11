@@ -1,11 +1,11 @@
 //! The subject step of admission (ADR-0008 D3, D6, D7; SS-0b part 1, #3720).
 
-use signex_commands::admission::{Ceiling, Membership, RuleId, Subject, unrestricted};
+use signex_commands::admission::{Ceiling, Decision, Membership, RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
 use signex_commands::permission::AgentPermissionMode;
 use signex_io::ActorId;
 
-use super::Admission;
+use super::{Admission, is_journaled};
 
 fn member(name: &str) -> ActorId {
     ActorId::opaque(name).expect("an opaque id")
@@ -90,6 +90,31 @@ fn a_member_without_project_read_is_denied() {
             Some(RuleId::NoProjectRead),
             "{subject:?}"
         );
+    }
+}
+
+/// D7: every decision that is not Allow is journaled, and every decision
+/// for a subject that is not a person; a person's Allow is not.
+#[test]
+fn only_a_persons_allow_goes_unjournaled() {
+    let (_admission, own) = Admission::new(unrestricted().0);
+    let person = Subject::person(unrestricted().1);
+    let agent = Subject::agent(unrestricted().1);
+    let service = Subject::service(&own);
+    let allow = Decision::allow(RuleId::CeilingHolds);
+    let ask = Decision::ask(RuleId::ModeAsks);
+    let deny = Decision::deny(RuleId::OutsideCeiling);
+    assert!(!is_journaled(&person, &allow), "the person's Allow");
+    for decision in [ask, deny] {
+        assert!(is_journaled(&person, &decision), "{decision:?}");
+    }
+    for subject in [agent, service] {
+        for decision in [allow, ask, deny] {
+            assert!(
+                is_journaled(&subject, &decision),
+                "{subject:?} {decision:?}"
+            );
+        }
     }
 }
 

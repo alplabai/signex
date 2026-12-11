@@ -2,6 +2,7 @@
 //! the request's arguments as the core's ticket operations take them, and
 //! the window's `answer` call. The core computes the hash itself.
 
+use signex_commands::admission::Decision;
 use signex_i18n::{ids, t};
 
 use crate::app::Signex;
@@ -16,17 +17,23 @@ pub(super) fn consent_operands(request: &CommandRequest) -> Vec<(String, String)
 
 impl Signex {
     /// The window's `answer` call on `ticket`, stamped as the person: `true`
-    /// when admission recorded it. Otherwise Messages says why, and the
-    /// request still waits.
+    /// when admission recorded it. Otherwise Messages says why, the refusal
+    /// is journaled under the request's command (D7), and the request still
+    /// waits.
     pub(super) fn record_window_answer(&mut self, ticket: u64, allow: bool) -> bool {
         let person = self.window_subject();
         let Err(rule) = self.document_state.record_answer(ticket, &person, allow) else {
             return true;
         };
-        let command = (self.agent.permission.pending.get(&ticket))
-            .map_or_else(String::new, |pending| {
-                pending.request.command.as_str().to_string()
-            });
+        let request = (self.agent.permission.pending.get(&ticket)).map(|p| p.request.clone());
+        let command = request
+            .as_ref()
+            .map_or_else(String::new, |request| request.command.as_str().to_string());
+        let what = (
+            command.as_str(),
+            request.as_ref().map(|request| &request.args),
+        );
+        self.journal_decision(&person, &(None, None), what, Decision::deny(rule));
         let line = t!(
             self.ui_state.i18n,
             ids::COMMAND_NEEDS_ADMISSION_ANSWER,

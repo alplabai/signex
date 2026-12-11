@@ -1,19 +1,22 @@
 //! The agent journals (#2253): a persistent, append-safe record, per project
-//! under `.signex/`, of what agents changed (`agent-edits.jsonl`) and who
-//! connected with what rights (`agent-access.jsonl`). One JSON object per
+//! under `.signex/`, of what agents changed (`agent-edits.jsonl`), who
+//! connected with what rights (`agent-access.jsonl`) and what admission
+//! decided (`agent-admission.jsonl`, ADR-0008 D7). One JSON object per
 //! line, every line `"v": 1`.
 //!
-//! - [`entry`]: the two line types, their size cap, the replay check.
+//! - [`entry`]: the line types, their size cap, the replay check.
 //! - [`append`], [`rotate`], [`safe_fs`]: the safe write (lock, one `write`,
 //!   no links followed, private files, rotation at the line cap).
 //! - [`read`]: the reader the viewer and the tests use.
-//! - [`queue`], [`record`]: the app side: an ordered queue drained off the
-//!   update thread, and the lines built from what `update` knows.
+//! - [`queue`], [`record`], [`admission`]: the app side: ordered queues
+//!   drained off the update thread, and the lines built from what `update`
+//!   knows.
 //! - [`summary`]: the per-file edit list a save commit carries in its body.
 //!
 //! The rules, the formats and the failure handling are in
 //! `docs/AGENT_JOURNALS.md`.
 
+mod admission;
 pub mod append;
 pub mod entry;
 pub(crate) mod queue;
@@ -24,7 +27,10 @@ mod safe_fs;
 pub(crate) mod summary;
 
 pub use append::{Journal, LOCK_FILE, append_line};
-pub use entry::{AccessEntry, EditEntry, JOURNAL_VERSION, MAX_ENTRY_BYTES, MIN_LINE_BYTES};
+pub use entry::{
+    AccessEntry, AdmissionEntry, EditEntry, JOURNAL_VERSION, MAX_ENTRY_BYTES, MIN_LINE_BYTES,
+};
+pub use queue::Lane;
 pub use read::{Report, read_journal};
 
 #[cfg(test)]

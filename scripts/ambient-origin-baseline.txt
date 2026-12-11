@@ -1,0 +1,6 @@
+# Production touches of the ambient origin under crates/, counted by
+# scripts/check_ambient_origin.sh (ADR-0008 D3, SS-0b, #3720): 65 of
+# `agent.origin` and `agent.serving`, 2 calls of `agent_peer()` and 9 of
+# `with_origin(..)`, the count on trunk 37db6f0ca. It may only fall, and SS-1
+# takes it to 0: lower it in the change that removes a touch, never raise it.
+76

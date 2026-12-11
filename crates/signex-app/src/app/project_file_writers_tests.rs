@@ -40,6 +40,7 @@ const ENCODE_ONLY: Writer = Exempt("encodes the project in memory and writes no 
 #[rustfmt::skip]
 const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/agent/journal/queue.rs", "drained", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "start_idle", OTHER_MAP),
     ("app/agent/journal/queue.rs", "take_for_quit", OTHER_MAP),
     ("app/board_reuse/store.rs", "answer_read_failure", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_answered_failure", OTHER_MAP),

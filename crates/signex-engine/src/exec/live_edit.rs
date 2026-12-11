@@ -282,6 +282,7 @@ mod tests {
             command: command.to_string(),
             operands: Vec::new(),
             origin: crate::StepOrigin::Socket,
+            rule: "ceiling-holds",
         })
     }
 

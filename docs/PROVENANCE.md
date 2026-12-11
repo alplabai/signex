@@ -50,6 +50,12 @@ of each history, `app::command::request::provenance` (stamping) and
 - **A step no request made** (a canvas drag, a typed field, a panel edit)
   has no command; the answer gives `"command": null` and the origin
   `window`.
+- **The rule that admitted it** (ADR-0008 D7). A step a request made names
+  the rule the one request path admitted the request by (`ceiling-holds` on
+  the desktop and the CLI). The person's Allow is not journaled, so this is
+  where it is kept; a step with no command answers `"rule": null`. A socket
+  request's gate, which meets the permission mode, is a line of the
+  admission journal (`docs/AGENT_JOURNALS.md`).
 - **What a step holds.** The operands are kept as the request gave them, so
   a long `apply_edits` payload is held by the steps it made, up to the undo
   depth; the steps of one request share one copy.

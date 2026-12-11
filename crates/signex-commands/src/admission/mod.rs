@@ -6,6 +6,7 @@
 mod ceiling;
 mod decision;
 mod rule;
+mod service_row;
 mod session_wide;
 mod subject;
 #[cfg(test)]
@@ -14,5 +15,6 @@ mod tests;
 pub use ceiling::{Ceiling, Membership, MembershipError, unrestricted};
 pub use decision::Decision;
 pub use rule::RuleId;
+pub use service_row::ServiceRow;
 pub use session_wide::{SESSION_WIDE, is_session_wide};
 pub use subject::{ServiceCheck, ServiceHandle, Subject};

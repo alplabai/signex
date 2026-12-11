@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use signex_io::{ActorId, OriginClass};
 
 use super::{
-    Ceiling, Membership, MembershipError, RuleId, SESSION_WIDE, ServiceCheck, Subject,
+    Ceiling, Membership, MembershipError, RuleId, SESSION_WIDE, ServiceCheck, ServiceRow, Subject,
     is_session_wide, unrestricted,
 };
 use crate::capability::{Capability, capability_of};
@@ -203,4 +203,19 @@ fn every_rule_id_has_its_own_kebab_case_name() {
         RuleId::MultiMemberNotReady.to_string(),
         "multi-member-not-ready"
     );
+}
+
+/// D7: the `Service` rows, each named once, in kebab case, and none the
+/// name of a catalog command (no catalog command is a `Service` row).
+#[test]
+fn every_service_row_has_its_own_kebab_case_name_and_no_command_id() {
+    let names: Vec<_> = ServiceRow::ALL.iter().map(|row| row.name()).collect();
+    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
+    for name in &names {
+        assert!(
+            name.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+            "{name}"
+        );
+        assert!(metadata_for_str(name).is_none(), "{name} is a command id");
+    }
 }
