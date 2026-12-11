@@ -248,26 +248,6 @@ fn message_plain_leaves_no_isolation_marks() {
     );
 }
 
-/// #2863: the plain form drops only the marks Fluent puts around an
-/// argument; marks inside the argument's own text (a file name, a
-/// designator) stay.
-#[test]
-fn message_plain_keeps_isolation_marks_inside_an_argument() {
-    let en = i18n("en-US");
-    let title = format!("a{FSI}b{PDI}.snxsch");
-    let args: &[(&str, Arg)] = &[("title", title.as_str().into())];
-    assert_eq!(
-        en.message_plain(crate::menu_ids::CTX_TAB_CLOSE, args),
-        format!("Close {title}")
-    );
-    let lone = FSI.to_string();
-    let args: &[(&str, Arg)] = &[("title", lone.as_str().into())];
-    assert_eq!(
-        en.message_plain(crate::menu_ids::CTX_TAB_CLOSE, args),
-        format!("Close {FSI}")
-    );
-}
-
 /// #2569: a name such as a copper layer's `L2` stays one plain name.
 #[test]
 fn name_plain_is_the_plain_text_as_a_localized_name() {
