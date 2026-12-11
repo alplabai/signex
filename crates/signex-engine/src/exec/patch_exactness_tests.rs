@@ -367,6 +367,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
         paper_size,
         font_family,
         root_sheet_page,
+        grid_mm,
         symbols,
         wires,
         junctions,
@@ -442,6 +443,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
     flag(
         differ(paper_size, &b.paper_size)
             || differ(root_sheet_page, &b.root_sheet_page)
+            || differ(grid_mm, &b.grid_mm)
             || differ(&sorted(title_block), &sorted(&b.title_block))
             || differ(variables, &b.variables)
             || differ(page, &b.page)

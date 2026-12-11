@@ -38,6 +38,9 @@ pub(crate) fn copy_invalidated(
         // A net's parameter list is not drawn on the canvas (Properties reads
         // it from the document), so there is nothing here to refresh (#3482).
         net_parameters: _,
+        // Not drawn: operand placements read the sheet grid from the engine
+        // (#2874).
+        grid_mm: _,
         paper_size,
         font_family,
         typst_release,

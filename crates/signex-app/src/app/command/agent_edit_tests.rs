@@ -8,7 +8,7 @@ use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 
 use super::interaction_snapshot_tests::interaction_snapshot;
-use super::queries::tests::{WIRE_A, app_with, path, uid};
+use super::queries::tests::{WIRE_A, app_with, app_with_grid, path, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
@@ -134,7 +134,8 @@ fn state(app: &Signex, file: &str) -> (u64, usize, bool, String) {
 /// Two clean sheets, `b` the active tab, with the person at work on it: a
 /// wire selected, the wire tool, a wire in progress, a move armed.
 fn app_at_work() -> Signex {
-    let mut app = app_with(&[("a.snxsch", A), ("b.snxsch", B)]);
+    // The whole-mm points the tests place on are on the sheets' grid (#2874).
+    let mut app = app_with_grid(&[("a.snxsch", A), ("b.snxsch", B)], 1.0);
     app.ui_state.snap_enabled = false;
     fixture::activate(&mut app, &path("b.snxsch"));
     let canvas = app.interaction_state.active_canvas_mut();
@@ -998,6 +999,8 @@ fn a_rolled_back_edit_is_never_left_on_the_persons_canvas() {
 #[test]
 fn a_wire_edit_snaps_to_the_target_sheets_hotspots() {
     let mut app = app_idle();
+    // A 2.5 mm grid captures 1.25 mm round a hotspot (#2874).
+    fixture::set_sheet_grid(&mut app, &path("a.snxsch"), 2.5);
     assert!(app.ui_state.snap_hotspots);
     assert!(matches!(
         apply(
@@ -1305,7 +1308,7 @@ fn a_rolled_back_list_shows_no_handler_line_and_a_landed_one_does() {
     };
     // One sheet per case: the log is shared with the tests running beside.
     for (file, lands) in [("held-2178-a.snxsch", false), ("held-2178-b.snxsch", true)] {
-        let mut app = app_with(&[(file, 150)]);
+        let mut app = app_with_grid(&[(file, 150)], 1.0);
         app.ui_state.snap_enabled = false;
         applied(
             &mut app,

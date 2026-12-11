@@ -559,10 +559,11 @@ bottom justified, the default shape width and fill, a wire of the default
 width and the theme's colour. It never reads the person's pre-placement (Tab)
 form, so what the person has set there does not change what an agent places
 (#2326, [DECISIONS.md](DECISIONS.md) 2026-11-24). The person's own clicks
-still place what their form holds. Two inputs still come from the person, as
-declared exceptions: the off-grid check uses their grid size and snap setting
-(the refusal names the grid), and `add_board_graphic` takes their PCB tool
-form for what its operands leave out.
+still place what their form holds. One input still comes from the person, as
+a declared exception: `add_board_graphic` takes their PCB tool form for what
+its operands leave out. The off-grid check uses the edited sheet's own grid,
+with snapping and hotspot capture always on, never the person's (#2874,
+[DECISIONS.md](DECISIONS.md) 2026-12-11).
 
 A move or turn an agent makes takes its wire handling as an operand, never
 the person's "keep wires" preference: `set_object_position` and

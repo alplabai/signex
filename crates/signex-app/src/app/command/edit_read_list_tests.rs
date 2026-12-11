@@ -41,9 +41,12 @@ fn charger() -> SchematicSheet {
     }
 }
 
+/// An empty sheet on a 1 mm grid, which the whole-mm points placed on it sit
+/// on (#2874).
 fn empty() -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
+        grid_mm: 1.0,
         ..Default::default()
     }
 }

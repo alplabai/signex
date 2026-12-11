@@ -21,6 +21,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         generator_version: String::new(),
         paper_size: paper.to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires: Vec::new(),
         junctions: Vec::new(),

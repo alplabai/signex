@@ -151,6 +151,11 @@ pub enum FormatError {
     /// A table keyed by object uuid holds a key that is not one.
     #[error("[{table}] key {key:?} is not a uuid; fix or remove the entry to open this file")]
     KeyNotAUuid { table: &'static str, key: String },
+    /// The `.snxsch` header names a sheet grid that is not above zero (#2874).
+    #[error(
+        "header key grid_mm is {grid_mm}; a sheet grid must be above zero, fix or remove the key to open this file"
+    )]
+    SheetGridNotPositive { grid_mm: f64 },
     /// Two board objects whose `[extras.*]` table is keyed by uuid share one,
     /// so one's extras would be written over the other's (#3779).
     #[error(

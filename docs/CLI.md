@@ -382,6 +382,13 @@ not put the placements on the agent channel: they stay reachable through
 through a running Signex"), a placement without `document` is refused there,
 as every command that takes one is, so it never acts on the person's active tab.
 
+A coordinate a placement takes must be on the grid of that sheet: the
+`grid_mm` key of its `.snxsch` header, 1.27 mm when the file has none
+(#2874). Snapping and the electrical grid are always on for it, so a wire
+point within the capture radius of a pin end, wire end or junction lands on
+that point. A coordinate the snap would move is refused, naming where it
+would land. The person's own grid, Snap and Shift+E settings play no part.
+
 ## Pin references
 
 A point operand (`at`, `start`, `end`) also takes `<designator>.<pin>`, split at
