@@ -397,3 +397,76 @@ fn a_tag_is_picked_on_the_text_its_net_gives_it() {
     assert!(hit(&snap, Some(&nets), id, right));
     assert!(!hit(&snap, None, id, right));
 }
+
+/// `tagged_pair_on_wire` with a part whose one pin sits on the wire's end:
+/// a net exists only where a terminal lands, so a bare wire has none.
+fn tagged_pair_on_a_pinned_wire() -> SchematicRenderSnapshot {
+    use signex_types::schematic::{LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Symbol};
+    let mut sheet = tagged_pair_on_wire();
+    sheet.lib_symbols.insert(
+        "R".to_string(),
+        LibSymbol {
+            id: "R".to_string(),
+            reference: String::new(),
+            value: String::new(),
+            footprint: String::new(),
+            datasheet: String::new(),
+            description: String::new(),
+            keywords: String::new(),
+            fp_filters: String::new(),
+            in_bom: true,
+            on_board: true,
+            in_pos_files: true,
+            duplicate_pin_numbers_are_jumpers: false,
+            graphics: Vec::new(),
+            pins: vec![LibPin {
+                unit: 0,
+                body_style: 1,
+                pin: Pin {
+                    direction: PinDirection::Passive,
+                    shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
+                    position: Point::new(0.0, 0.0),
+                    rotation: 0.0,
+                    length: 0.0,
+                    name: String::new(),
+                    number: "1".to_string(),
+                    visible: true,
+                    name_visible: true,
+                    number_visible: true,
+                },
+            }],
+            show_pin_numbers: true,
+            show_pin_names: true,
+            pin_name_offset: 0.0,
+        },
+    );
+    sheet.symbols.push(Symbol {
+        lib_id: "R".to_string(),
+        reference: "R1".to_string(),
+        position: Point::new(60.0, 70.0),
+        ..Default::default()
+    });
+    sheet
+}
+
+/// An edit that moves no connectivity (a note, a drawing) leaves the Tag
+/// nets as they were instead of building the netlist again; one that does
+/// (a wire) works them out anew.
+#[test]
+fn the_tag_nets_are_rebuilt_only_for_a_connectivity_edit() {
+    let before = tagged_pair_on_a_pinned_wire();
+    let mut cache = SchematicRenderCache::from_sheet_at(&before, 1);
+    let kept = cache.directive_nets().clone();
+    assert_eq!(kept.len(), 1, "the Tag sits on the wire's net");
+
+    let mut moved = before.clone();
+    moved.wires[0].start = Point::new(160.0, 170.0);
+    moved.wires[0].end = Point::new(190.0, 170.0);
+
+    cache.update_from_sheet(&moved, RenderInvalidation::TEXT_NOTES, 1, 2);
+    assert_eq!(cache.directive_nets(), &kept);
+
+    cache.update_from_sheet(&moved, RenderInvalidation::WIRES, 2, 3);
+    assert!(cache.directive_nets().is_empty(), "the Tag lost its wire");
+}

@@ -121,6 +121,28 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
     );
 }
 
+/// With the setting off a project whose path does not resolve starts no retry
+/// timer, and is claimed at the first update that resolves it.
+#[test]
+fn while_the_setting_is_off_an_unresolved_project_starts_no_timer() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut app = super::app_in(root.path());
+    app.ui_state.agent_connections_enabled = false;
+    let project = app.document_state.projects[0].path.clone();
+    assert!(!project.exists(), "the path does not resolve");
+    let _ = app.update(crate::app::Message::noop());
+    assert_eq!(app.agent_listener_subscription().units(), 0);
+    assert!(!app.agent.project_locks.contains_key(&project));
+
+    std::fs::write(&project, b"").expect("project file");
+    let _ = app.update(crate::app::Message::noop());
+    assert!(
+        app.agent.project_locks.contains_key(&project),
+        "the lock is taken once the path resolves again"
+    );
+    assert_eq!(app.agent_listener_subscription().units(), 0);
+}
+
 #[test]
 fn a_missing_or_wrong_token_is_refused_and_the_command_is_not_even_named() {
     let mut app = app_at_work();

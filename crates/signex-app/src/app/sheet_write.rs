@@ -140,13 +140,16 @@ impl Signex {
         changed: &[Changed],
     ) {
         for done in changed {
-            if let Some(engine) = self.document_state.engines.get_mut(&done.path)
-                && let Err(error) = engine.discard_undo_group_top(group)
-            {
-                crate::diagnostics::log_error(
-                    &format!("{label}: could not put back '{}'", done.path.display()),
-                    &anyhow::Error::new(error),
-                );
+            if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
+                let discarded = engine.discard_undo_group_top(group);
+                // A discard can leave a notice (typed drawing edit dropped).
+                Signex::report_engine_warnings(engine);
+                if let Err(error) = discarded {
+                    crate::diagnostics::log_error(
+                        &format!("{label}: could not put back '{}'", done.path.display()),
+                        &anyhow::Error::new(error),
+                    );
+                }
             }
             self.drop_unchanged_tabless(&done.path, done.tabless);
         }

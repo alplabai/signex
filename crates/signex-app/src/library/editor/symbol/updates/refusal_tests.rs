@@ -57,6 +57,65 @@ fn a_canvas_pin_rename_with_cr_nul_del_or_a_mix_is_refused_and_says_why() {
 }
 
 #[test]
+fn a_pin_already_holding_unstorable_text_does_not_excuse_new_text_on_another() {
+    let mut editor = editor_with_pin();
+    editor.primitive_mut().pins[0].name = "A\rB".into();
+    editor.primitive_mut().pins.push(SymbolPin::new("8", "IN"));
+
+    apply_symbol_primitive_edit(
+        &mut editor,
+        SymbolEditorMsg::SetPinName {
+            idx: 1,
+            name: "C\rD".into(),
+        },
+    );
+
+    assert_eq!(
+        editor.primitive().pins[1].name,
+        "IN",
+        "new bad text refused"
+    );
+    assert_eq!(
+        editor.gui.pin_text_refusal,
+        Some(UnstorablePinText {
+            pin_index: 1,
+            column: "name",
+            character: '\r',
+        })
+    );
+}
+
+#[test]
+fn deleting_a_clean_pin_above_a_pin_with_held_bad_text_is_not_refused() {
+    let mut before = Symbol::empty("OPAMP");
+    before.pins.push(SymbolPin::new("1", "A"));
+    before.pins.push(SymbolPin::new("2", "B"));
+    before.pins.push(SymbolPin::new("3", "A\rB"));
+    let mut after = before.clone();
+    after.pins.remove(0);
+
+    assert_eq!(new_unstorable_pin_text(&before, &after), None);
+}
+
+#[test]
+fn bad_text_copied_onto_another_pin_is_new_even_when_a_pin_holds_the_same() {
+    let mut before = Symbol::empty("OPAMP");
+    before.pins.push(SymbolPin::new("1", "A\rB"));
+    before.pins.push(SymbolPin::new("2", "B"));
+    let mut after = before.clone();
+    after.pins[1].name = "A\rB".into();
+
+    assert_eq!(
+        new_unstorable_pin_text(&before, &after),
+        Some(UnstorablePinText {
+            pin_index: 1,
+            column: "name",
+            character: '\r',
+        })
+    );
+}
+
+#[test]
 fn a_clean_rename_after_a_refusal_applies_and_clears_it() {
     let mut editor = editor_with_pin();
     let rename = |name: &str| SymbolEditorMsg::SetPinNumber {

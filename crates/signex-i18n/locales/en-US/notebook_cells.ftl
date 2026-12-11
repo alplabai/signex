@@ -65,6 +65,7 @@ notebook-cells-worker-hand-off = The cell could not be handed to the worker: { $
 notebook-cells-worker-not-watched = The Python worker could not be watched: { $why }
 notebook-cells-worker-inside = The Python worker did not run the cell: { $why }
 notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this { -brand-name } speaks { $expected }. Install the runtime again.
+notebook-cells-worker-forged-reply = The reply did not come from the Python worker: the cell wrote it itself.
 notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
 notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
 # What the sweep after a run did, every part in one line. A Signex document

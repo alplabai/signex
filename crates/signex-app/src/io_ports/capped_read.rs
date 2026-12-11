@@ -13,3 +13,20 @@ use crate::app::untrusted_file::{UntrustedRead, read_regular_file};
 pub(crate) fn read_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, UntrustedRead> {
     read_regular_file(path, max_bytes)
 }
+
+/// The capped regular-file read as a port. The document head read and the
+/// checklist library read take it through `dyn`, so neither names a read
+/// call of its own (#3750).
+pub(crate) trait RegularFileRead {
+    /// Blocking: the bytes of the regular file at `path`, at most `max_bytes`.
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, UntrustedRead>;
+}
+
+/// The regular-file read on the local disk.
+pub(crate) struct LocalRegularFiles;
+
+impl RegularFileRead for LocalRegularFiles {
+    fn read_capped(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, UntrustedRead> {
+        read_regular_file(path, max_bytes)
+    }
+}

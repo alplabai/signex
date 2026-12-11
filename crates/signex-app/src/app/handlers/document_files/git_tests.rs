@@ -202,3 +202,44 @@ fn a_commit_that_cannot_take_the_repository_lock_is_reported_not_committed() {
     });
     assert!(reported, "the failed commit reaches Messages");
 }
+
+/// A second git-enabled project rooted at `dir`, pushed after the first.
+fn push_git_project(app: &mut Signex, dir: &std::path::Path) {
+    let mut project = app.document_state.projects[0].clone();
+    project.id = app.document_state.mint_project_id();
+    project.path = dir.join("Inner.snxprj");
+    project.data.dir = dir.to_string_lossy().into_owned();
+    project.data.enable_git = true;
+    app.document_state.projects.push(project);
+}
+
+/// app-handlers-1-3: with nested open projects a commit goes to the deepest
+/// owner, not the first project that holds the path.
+#[test]
+fn a_commit_in_a_nested_project_goes_to_the_inner_repository() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = git_app(dir.path());
+    let inner = dir.path().join("inner");
+    push_git_project(&mut app, &inner);
+
+    app.commit_save_to_project_git(&inner.join("a.snxsch"), "Save a");
+
+    let queued = &app.document_state.pending_git_commits;
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].project_root, inner);
+    assert_eq!(queued[0].rel_path, PathBuf::from("a.snxsch"));
+}
+
+/// app-handlers-1-3: on a case-folding volume a path spelled in another case
+/// still belongs to the project, so its commit is queued, not skipped.
+#[test]
+fn a_commit_of_a_differently_cased_path_is_queued_on_a_folding_volume() {
+    let mut app = git_app(std::path::Path::new("/w/Proj"));
+    app.document_state.projects[0].case_fold = signex_types::path_key::CaseFold::from_probe(true);
+
+    app.commit_save_to_project_git(std::path::Path::new("/w/proj/Sub/a.snxsch"), "Save a");
+
+    let queued = &app.document_state.pending_git_commits;
+    assert_eq!(queued.len(), 1, "the commit was skipped");
+    assert_eq!(queued[0].rel_path, PathBuf::from("Sub/a.snxsch"));
+}

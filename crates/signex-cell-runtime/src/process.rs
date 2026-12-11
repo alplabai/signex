@@ -331,25 +331,7 @@ impl ProcessRunner {
         };
         let bytes = reply.join().unwrap_or_default();
         match serde_json::from_slice::<WorkerReply>(&bytes) {
-            Ok(reply) if reply.protocol == WORKER_PROTOCOL => {
-                let mut output = reply.output;
-                // A cell can forge the reply; a reason only the app makes
-                // (a sweep finding, a limit) is not the worker's to send.
-                if let Some(CellError::Worker { problem }) = &output.error
-                    && !problem.worker_may_send()
-                {
-                    return Err(WorkerProblem::OtherProtocol {
-                        found: reply.protocol,
-                        expected: WORKER_PROTOCOL,
-                    });
-                }
-                enforce_caps(&mut output, &self.limits);
-                Ok(output)
-            }
-            Ok(reply) => Err(WorkerProblem::OtherProtocol {
-                found: reply.protocol,
-                expected: WORKER_PROTOCOL,
-            }),
+            Ok(reply) => accept_reply(reply, &self.limits),
             Err(_) => {
                 let ending = Ending {
                     status,
@@ -528,6 +510,27 @@ fn ended_without_reply(
     })
 }
 
+/// What a worker reply gives: its output held to `limits`, or why it is
+/// refused (another protocol, or a reply a cell forged).
+fn accept_reply(reply: WorkerReply, limits: &CellLimits) -> Result<RunOutput, WorkerProblem> {
+    if reply.protocol != WORKER_PROTOCOL {
+        return Err(WorkerProblem::OtherProtocol {
+            found: reply.protocol,
+            expected: WORKER_PROTOCOL,
+        });
+    }
+    let mut output = reply.output;
+    // A cell can forge the reply; a reason only the app makes (a sweep
+    // finding, a limit) is not the worker's to send.
+    if let Some(CellError::Worker { problem }) = &output.error
+        && !problem.worker_may_send()
+    {
+        return Err(WorkerProblem::ForgedReply);
+    }
+    enforce_caps(&mut output, limits);
+    Ok(output)
+}
+
 /// Hold the answer to the limits whatever the worker said: the printed
 /// text cut at [`CellLimits::text_bytes`], at most
 /// [`CellLimits::figures`] figures, none past [`CellLimits::figure_bytes`].
@@ -626,6 +629,37 @@ mod tests {
             svg: svg.into(),
             caption: String::new(),
         }
+    }
+
+    fn reply(protocol: u32, error: Option<CellError>) -> WorkerReply {
+        WorkerReply {
+            protocol,
+            output: RunOutput {
+                error,
+                ..RunOutput::default()
+            },
+        }
+    }
+
+    /// A reply a cell wrote itself, naming a reason only the app makes, is
+    /// its own problem, not a protocol mismatch between equal versions.
+    #[test]
+    fn a_forged_reply_is_not_a_protocol_mismatch() {
+        let own = CellError::Worker {
+            problem: WorkerProblem::OverQuota { mib: 1 },
+        };
+        assert_eq!(
+            accept_reply(reply(WORKER_PROTOCOL, Some(own)), &limits()),
+            Err(WorkerProblem::ForgedReply)
+        );
+        assert_eq!(
+            accept_reply(reply(WORKER_PROTOCOL + 1, None), &limits()),
+            Err(WorkerProblem::OtherProtocol {
+                found: WORKER_PROTOCOL + 1,
+                expected: WORKER_PROTOCOL,
+            })
+        );
+        assert!(accept_reply(reply(WORKER_PROTOCOL, None), &limits()).is_ok());
     }
 
     #[test]

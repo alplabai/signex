@@ -266,7 +266,8 @@ fn designator_of(sheet: &SchematicSheet, symbol: Uuid) -> String {
 }
 
 /// Refused when `key` (the tip of `pin`) is the middle of a wire or the tip
-/// of a pin other than the two swapped: neither can be moved with it.
+/// of a pin other than the two swapped, or an end of a bus entry or a child
+/// sheet's pin sits on it: none can be moved with it.
 fn check_movable(
     sheet: &SchematicSheet,
     pin: PlacedPin<'_>,
@@ -283,6 +284,19 @@ fn check_movable(
         if key != start && key != end && point_on_segment(key, start, end) {
             return Err(unmovable());
         }
+    }
+    for entry in &sheet.bus_entries {
+        let far = Point::new(
+            entry.position.x + entry.size.0,
+            entry.position.y + entry.size.1,
+        );
+        if pt_key(&entry.position) == key || pt_key(&far) == key {
+            return Err(unmovable());
+        }
+    }
+    let mut sheet_pins = sheet.child_sheets.iter().flat_map(|child| &child.pins);
+    if sheet_pins.any(|p| pt_key(&p.position) == key) {
+        return Err(unmovable());
     }
     for symbol in &sheet.symbols {
         let Some(lib) = sheet.resolve_lib_symbol(symbol) else {

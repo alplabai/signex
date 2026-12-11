@@ -19,29 +19,13 @@ impl Signex {
     /// early-returns from `collect_overlays` before any tool/menu overlay
     /// is pushed.
     ///
-    /// The print-preview term is detachment-filtered (#547). It was not
-    /// until then, and the omission cost the main window its entire
-    /// overlay stack: once the preview moved into its own OS window
-    /// `print_preview_overlay` stopped painting the in-window card, but
-    /// this predicate still reported the stack blocked, so
-    /// `collect_overlays` took its early return and every one of the five
-    /// pre-blocking builders then returned nothing. Ctrl+G grid
-    /// properties, the quit confirm, Preferences, the library modals —
-    /// all opened their state, none appeared, and nothing on screen
-    /// explained why. Detaching a modal is precisely the gesture that
-    /// stops it covering this window.
+    /// Each term is filtered by detachment: a modal detached into its own
+    /// OS window no longer covers this window (#547).
     ///
-    /// Only Print Preview needs the filter: `error_notice` and
-    /// `netlist_incomplete_prompt` have no `ModalId` and so no detached
-    /// form, and the custom net-colour picker
-    /// (`ui_state.net_color_custom`) is a different overlay from the
-    /// detachable F5 palette (`ModalId::NetColorPalette`,
-    /// `ui_state.net_color_palette_open`), which is not one of these four.
-    ///
-    /// `OpenOverlays::has_blocking_modal` (`app/bootstrap/subscription.rs`)
-    /// is the Esc ladder's copy of this predicate, built from a snapshot
-    /// rather than live state. The two must agree term for term or Esc
-    /// resolves against a stack that is not on screen.
+    /// `OpenOverlays::has_blocking_modal`
+    /// (`app/bootstrap/subscription/esc_ladder.rs`) is the Esc ladder's copy,
+    /// built from a snapshot. The two must agree term for term. History:
+    /// docs/DETACHED_MODALS.md, "Blocking-modal predicates".
     pub(crate) fn has_blocking_modal(&self) -> bool {
         (self.document_view.error_notice.is_some()
             && !self.modal_detached(crate::app::state::ModalId::ErrorNotice))

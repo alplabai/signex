@@ -458,3 +458,19 @@ fn flags_follow_the_report_and_a_reroll_drops_the_selection() {
         None
     );
 }
+
+/// The preview is pinned to its source: an option change rebuilds from that
+/// document even when the focused tab is another one (#3735).
+#[test]
+fn an_option_change_rebuilds_from_the_pinned_source_not_the_active_tab() {
+    let mut app = app_with_sheet();
+    app.document_state.active_path = None;
+    let preview = app.document_view.bom_preview.as_mut().unwrap();
+    assert!(!preview.table.rows.is_empty());
+    preview.table = signex_output::BomTable::default();
+
+    app.handle_bom_preview_set_variant(None);
+
+    let preview = app.document_view.bom_preview.as_ref().unwrap();
+    assert!(!preview.table.rows.is_empty(), "the table was rebuilt");
+}

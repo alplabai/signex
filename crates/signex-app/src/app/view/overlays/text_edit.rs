@@ -34,6 +34,13 @@ impl Signex {
         let interaction = &self.interaction_state;
         let engine = document.engine_for_window(window_id, &self.ui_state)?;
         let edit_state = interaction.editing_text.as_ref()?;
+        // Only the window showing the edited sheet paints the editor.
+        let shown = document.sheet_path_for_window(window_id, &self.ui_state)?;
+        if edit_state.sheet.as_ref() != Some(shown) {
+            return None;
+        }
+        let undocked = (self.ui_state.main_window_id != Some(window_id)).then_some(window_id);
+        let bounds = self.canvas_bounds_in(undocked);
         let text = edit_state.text.clone();
         let placeholder: signex_widgets::Label<'static> =
             match crate::app::handlers::canvas::editor_placeholder(edit_state.kind) {
@@ -46,7 +53,7 @@ impl Signex {
         let (anchor_x, anchor_y) = canvas_region::world_to_window(
             (edit_state.world_x, edit_state.world_y),
             camera,
-            self.canvas_bounds(),
+            bounds,
         );
         // Font size in pixels matches the rendered label (10 pt ≈ 1.8 mm).
         let font_px = (camera.2 * 1.8).clamp(10.0, 64.0);
@@ -108,7 +115,7 @@ impl Signex {
                 + 2.0 * SP.m
                 + 2.0;
             layers.push(positioned(
-                hint_left(left, hint_w, self.canvas_bounds()),
+                hint_left(left, hint_w, bounds),
                 top - hint_h - SP.xs,
                 key_hint(hint_id, tokens, &self.ui_state.i18n),
             ));

@@ -337,6 +337,23 @@ fn the_cached_preview_is_reloaded_after_an_edit() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// app-handlers-1-9: a landed load hands its sheets to the cache, it does not
+/// deep-copy them out of the shared result.
+#[test]
+fn a_landed_load_shares_its_sheets_with_the_cache() {
+    let (mut app, dir) = fixture();
+    app.ui_state.annotate_dialog_open = true;
+    let (generation, inputs) = app.begin_annotate_preview_load().expect("load");
+    let landed = std::sync::Arc::new(Ok::<_, String>(super::load_preview_sheets(inputs)));
+    app.handle_annotate_preview_loaded(generation, &landed);
+    let load = (*landed).as_ref().expect("built as Ok");
+    assert!(std::sync::Arc::ptr_eq(
+        &app.ui_state.annotate_preview.sheets,
+        &load.sheets
+    ));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn toggling_a_lock_rederives_the_rows_without_reloading() {
     let (mut app, dir) = fixture();

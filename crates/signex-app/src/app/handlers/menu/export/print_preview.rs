@@ -87,7 +87,7 @@ impl Signex {
         if let Some(rgb) = remembered_colour {
             dialog.watermark.pick_colour(rgb);
         }
-        let mut preview = crate::app::state::PreviewState {
+        let preview = crate::app::state::PreviewState {
             source,
             pages: Vec::new(),
             raster_source: None,
@@ -113,27 +113,14 @@ impl Signex {
         };
         // The first render runs in the background like every later one; the
         // modal opens at once with an empty page area.
-        let (generation, latest) = self.document_view.raster_queue.begin();
-        preview.begin_raster(generation);
-        let options = PreviewOptions {
-            pdf: preview.pdf_options.clone(),
-            dpi: initial_quality.preview_dpi(),
-        };
-        // The placed images are read on the job's thread, as the PDF does (#3249).
-        let images = self.export_image_reads(&ctx);
-        let ctx = std::sync::Arc::new(ctx);
-        preview.raster_source = Some(RasterSource::new(
-            generation,
-            std::sync::Arc::clone(&ctx),
-            options.clone(),
-        ));
-        let job = PreviewRasterJob::layout(generation, latest, ctx, options, preview.selected)
-            .reading_images(images);
+        // The job comes from the same builder as every later render, so the
+        // first page carries the options the export does (#3735).
         self.document_view.preview = Some(preview);
+        let raster = self.rerasterize_print_preview();
         // Open Export PDF as its own OS window so the user can drag it off
         // the app's client area — matches the Annotate / ERC modals.
         Task::batch([
-            self.launch_raster(job),
+            raster,
             self.handle_detach_modal(crate::app::state::ModalId::PrintPreview),
         ])
     }
@@ -381,16 +368,7 @@ impl Signex {
         // not open in a tab are styled in the preview as in the export.
         let mut pdf_opts = pdf_opts;
         super::apply_printed_variant(&mut ctx.metadata, &mut pdf_opts.variant);
-        pdf_opts.net_class_styles =
-            super::class_styles::export_class_styles(&self.document_state, &source, &ctx);
-        pdf_opts.schematic_defaults = self.document_state.schematic_defaults_for(&source);
-        pdf_opts.port_cross_refs = issues
-            .sheet_numbering
-            .as_ref()
-            .map(|numbering| numbering.cross_refs().clone())
-            .unwrap_or_default();
-        pdf_opts.draw_not_fitted = self.ui_state.cross_out_not_fitted;
-        pdf_opts.sheet_templates = self.pdf_sheet_templates(&ctx);
+        self.finish_pdf_options(&mut pdf_opts, &source, &ctx, &issues);
         // Re-seed the picker from the freshly built context. `sheet_files` was
         // captured once at modal open; if the active document changed while the
         // preview was up, the stale list names paths no longer in `ctx` and the

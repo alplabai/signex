@@ -319,14 +319,18 @@ fn cached(source: &str) -> CachedCell {
 fn the_cache_file_round_trips_with_its_token() {
     let mut cache = CellCache::default();
     cache.insert("ripple-vs-vin", cached("x = 1"));
-    let bytes = cache.to_bytes();
+    let bytes = cache.to_bytes().unwrap();
     let text = String::from_utf8(bytes.clone()).unwrap();
     let token = format!("\"format\": \"{CELL_CACHE_FORMAT}\"");
     assert!(text.contains(&token), "{text}");
     let (read, note) = CellCache::read(&bytes);
     assert_eq!(note, None);
     assert_eq!(read, cache);
-    assert_eq!(read.to_bytes(), bytes, "the same results, the same file");
+    assert_eq!(
+        read.to_bytes().unwrap(),
+        bytes,
+        "the same results, the same file"
+    );
 }
 
 #[test]
@@ -349,4 +353,28 @@ fn the_source_hash_changes_with_the_source() {
     assert_eq!(source_hash("x = 1"), source_hash("x = 1"));
     assert_ne!(source_hash("x = 1"), source_hash("x = 2"));
     assert_eq!(source_hash("").len(), 64);
+}
+
+#[test]
+fn a_signex_document_is_named_by_one_rule_for_the_sandbox_and_the_sweep() {
+    use crate::cell::names_signex_document;
+    for name in [
+        "board.snxsch",
+        "Board.SNXSCH.",
+        "x.snxsch:stream",
+        "a.snxnbk ",
+    ] {
+        assert!(names_signex_document(name), "{name}");
+    }
+    for name in ["board.csv", "snxsch", "notes.txt."] {
+        assert!(!names_signex_document(name), "{name}");
+    }
+}
+
+#[test]
+fn sha256_is_written_as_lower_case_hex() {
+    let known = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(crate::cell::sha256_hex(b"abc"), known);
+    assert_eq!(crate::cell::cache_file_hash(b"abc"), known);
+    assert_eq!(source_hash("abc"), known);
 }
