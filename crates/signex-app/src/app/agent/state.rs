@@ -36,10 +36,6 @@ pub(crate) struct AgentState {
     /// True while an agent request runs, so the code under it can tell an
     /// agent's call from a click.
     pub(crate) serving: bool,
-    /// True while a GUI translator runs a person's command
-    /// (`command::translator`): its operands come from what is in view, so
-    /// a handler does not read again what the view already holds.
-    pub(crate) from_view: bool,
     /// The run of `update_pcb_from_schematic` from operands waiting for its
     /// change list, with its caller's ticket (#2470, #2987): its state and
     /// its call, apart from the person's dialog (#3032).
@@ -141,7 +137,6 @@ impl AgentState {
             endpoint: None,
             registered: None,
             serving: false,
-            from_view: false,
             update_pcb_run: None,
             update_pcb_reads: 0,
             origin: super::Origin::Person,

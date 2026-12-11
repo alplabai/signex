@@ -385,6 +385,7 @@ impl Signex {
                                 let context = crate::app::command::InvocationContext {
                                     origin: None,
                                     project: Some(id.to_string()),
+                                    from_view: false,
                                 };
                                 let args = crate::app::command::CommandArgs::in_context(context);
                                 self.dispatch_command(&command, args, None)

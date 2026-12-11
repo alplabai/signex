@@ -790,8 +790,9 @@ fn a_menu_place_of_a_kept_block_while_a_read_is_owed_places_it_at_once() {
     assert!(app.document_state.agent_edits.finished.is_empty());
 }
 
-/// A menu run ends `from_view`: an agent's Place after it, while the
-/// project's blocks are owed a read, still reads them first (`Deferred`).
+/// A menu run's `from_view` is in its own arguments, not the Model: an
+/// agent's Place after it, while the project's blocks are owed a read,
+/// still reads them first (`Deferred`).
 #[test]
 fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
     let dir = tempfile::tempdir().unwrap();
@@ -799,7 +800,6 @@ fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
     save_channel_a(&mut app);
     place_on_u2(&mut app, "R1-U1");
     assert!(translator::ran("place_board_reuse_block"));
-    assert!(!app.agent.from_view, "the translator restores it");
 
     let failed = super::BlocksOnDisk {
         error: Some("the read did not finish".into()),

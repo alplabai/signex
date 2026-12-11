@@ -171,17 +171,19 @@ impl Signex {
 
     /// Swap `request` on `footprint` of `board` and its schematic part, as
     /// one undo step. A refusal is returned, and said in Messages unless the
-    /// board menu runs it (`agent.from_view`), which says it itself.
+    /// board menu runs it (`from_view`, `InvocationContext::from_view`),
+    /// which says it itself.
     pub(crate) fn swap_part(
         &mut self,
         board: &Path,
         footprint: Uuid,
         request: &SwapRequest,
+        from_view: bool,
     ) -> Result<PartSwapReport, String> {
         let kind = request.kind();
         let result = self.run_part_swap(board, footprint, request);
         if let Err(why) = &result
-            && !self.agent.from_view
+            && !from_view
         {
             self.refuse_part_swap(kind, why);
         }

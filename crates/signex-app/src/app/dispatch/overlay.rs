@@ -549,6 +549,7 @@ impl Signex {
                             crate::app::command::InvocationContext {
                                 origin: opened_at,
                                 project,
+                                from_view: false,
                             },
                         );
                         // Gated and run in the menu's window, as a key or the

@@ -336,6 +336,7 @@ fn swap_gates_on_pads_of_two_gates_trades_the_gates_and_one_gate_is_refused() {
         &board,
         FP,
         &SwapRequest::GatesOfPins("1".into(), "2".into()),
+        false,
     );
     assert!(
         refused.is_err_and(|why| why.contains("one gate")),
