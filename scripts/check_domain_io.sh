@@ -20,8 +20,9 @@
 # census baseline's question, not this script's.
 #
 # Usage: scripts/check_domain_io.sh
-# DOMAIN_IO_CLIPPY_JSON=<file> reads clippy's JSON from a file and
-# DOMAIN_IO_CENSUS_HITS=<file> reads the census hits from a file
+# DOMAIN_IO_CLIPPY_JSON=<file> reads clippy's JSON from a file,
+# DOMAIN_IO_CENSUS_HITS=<file> reads the census hits from a file and
+# DOMAIN_IO_SHELL_OWN=<file> replaces scripts/io-census/shell-own.txt
 # (scripts/test_check_domain_io.sh).
 set -euo pipefail
 
