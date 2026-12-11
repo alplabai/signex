@@ -220,11 +220,13 @@ impl Signex {
             switch,
             container(filter).width(Length::Fill.min(FILTER_W).max(FILTER_W)),
             // Hugs its label, as the mockup's `.btn`.
-            button(text(t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX)).size(TS.body))
-                .height(button_size.height)
-                .padding(button_size.padding)
-                .on_press_maybe(reprefix)
-                .style(crate::kit::secondary(tokens)),
+            button(crate::kit::button::centred(
+                text(t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX)).size(TS.body),
+            ))
+            .height(button_size.height)
+            .padding(button_size.padding)
+            .on_press_maybe(reprefix)
+            .style(crate::kit::secondary(tokens)),
         ]
         .spacing(SP.s + SP.xs)
         .align_y(Alignment::Center);

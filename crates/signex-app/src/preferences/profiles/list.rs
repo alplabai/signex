@@ -209,20 +209,22 @@ fn actions<'a>(
     // `.btn.sm`: 22 px high, content width.
     let small = crate::kit::button::size(true);
     let action = |label: MessageId, enabled: bool, msg: PrefMsg| {
-        button(text(t!(i18n, label)).size(TS.caption))
-            .height(small.height)
-            .padding(small.padding)
-            .on_press_maybe(enabled.then_some(msg))
-            .style(crate::kit::button::small(tokens))
+        button(crate::kit::button::centred(
+            text(t!(i18n, label)).size(TS.caption),
+        ))
+        .height(small.height)
+        .padding(small.padding)
+        .on_press_maybe(enabled.then_some(msg))
+        .style(crate::kit::button::small(tokens))
     };
-    let new = button(
+    let new = button(crate::kit::button::centred(
         row![
             svg_glyph::svg_ink(crate::icons::icon_plus(ThemeId::GraphiteDark), GLYPH, ink),
             text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.caption),
         ]
         .spacing(SP.xs)
         .align_y(Alignment::Center),
-    )
+    ))
     .height(small.height)
     .padding(small.padding)
     .on_press(page(ProfilePageMsg::NamePromptOpened(

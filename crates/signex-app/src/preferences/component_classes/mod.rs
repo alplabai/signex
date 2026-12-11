@@ -166,10 +166,12 @@ fn toolbar<'a>(
     // `.btn.sm`: 22 px high, content width, like the mockup's toolbar.
     let small = crate::kit::button::size(true);
     let action = |label: MessageId, msg: ClassesViewMsg, ghost: bool| {
-        let look = button(text(t!(i18n, label)).size(TS.caption))
-            .height(small.height)
-            .padding(small.padding)
-            .on_press(classes_msg(msg));
+        let look = button(crate::kit::button::centred(
+            text(t!(i18n, label)).size(TS.caption),
+        ))
+        .height(small.height)
+        .padding(small.padding)
+        .on_press(classes_msg(msg));
         if ghost {
             look.style(crate::kit::button::ghost(tokens))
         } else {
