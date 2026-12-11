@@ -317,6 +317,9 @@ pcb-route-no-net = click on copper of a net to start
 pcb-route-no-net-copper = there is no copper of a net on this board yet; place parts from the schematic, or use { $track } to draw free copper
 # A board tool asked for in a window that shows no board. $tool is its name.
 pcb-tool-no-board-in-view = { $tool } is not armed: this window shows no board; use it in the window that shows the board
+# A board tool asked for in a window that shows no board while another
+# window shows one.
+pcb-tool-board-in-other-window = The board is open in another window. Use the tool there, or open the board in this window.
 pcb-route-no-pair = { $net } is in no differential pair; name its nets with _P and _N (or + and -), or give their net class a pair gap
 pcb-route-member-no-copper = { $net } has no copper on the active layer to start from
 pcb-route-bus-needs-nets = select copper of two or more nets first

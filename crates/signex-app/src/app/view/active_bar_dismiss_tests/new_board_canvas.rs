@@ -176,14 +176,9 @@ fn probe_an_added_board_in_an_undocked_window() {
     follows_and_places(&mut app, &path, &probe);
 }
 
-/// Probe 1b: the board undocked, a board tool asked for from main's
-/// keyboard. Main shows no board, so nothing arms; Messages says why
-/// instead of nothing happening (#3848).
-#[test]
-fn a_board_tool_asked_for_in_a_window_with_no_board_says_why() {
-    let (mut app, _main, path, _dir) = app_with_added_board(SetupProfile::Hdi);
-    let _window = undock(&mut app, &path);
-    let command = "place_board_polygon_pour";
+/// `command` from main's keyboard arms nothing, and Messages carries a line
+/// with `why`.
+fn keyboard_refusal_says(app: &mut Signex, command: &str, why: &str) {
     let id = crate::keymap::AppCommandId::new(command).expect("a command");
     let _ = app.dispatch_command(&id, crate::app::command::CommandArgs::none(), None);
     assert!(
@@ -192,13 +187,34 @@ fn a_board_tool_asked_for_in_a_window_with_no_board_says_why() {
     );
     let said = crate::diagnostics::recent_entries().iter().any(|entry| {
         let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-        text.contains("is not armed: this window shows no board")
-            || text.contains(&format!("Command: {command} did nothing"))
+        text.contains(&format!("Command: {command} did nothing: {why}"))
     });
-    assert!(
-        said,
-        "the refusal is said in Messages: {:?}",
-        messages_panel()
+    assert!(said, "Messages says {why:?}: {:?}", messages_panel());
+}
+
+/// Probe 1b: the board undocked, a board tool asked for from main's
+/// keyboard. Main shows no board, so nothing arms; Messages says the board
+/// is in another window (#3848).
+#[test]
+fn a_board_tool_asked_for_while_the_board_is_in_another_window_says_so() {
+    let (mut app, _main, path, _dir) = app_with_added_board(SetupProfile::Hdi);
+    let _window = undock(&mut app, &path);
+    keyboard_refusal_says(
+        &mut app,
+        "place_board_polygon_pour",
+        "The board is open in another window. Use the tool there, or open the board in this window.",
+    );
+}
+
+/// No board open anywhere: the refusal keeps its old text.
+#[test]
+fn a_board_tool_asked_for_with_no_board_open_says_none_is_open() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _main) = app();
+    keyboard_refusal_says(
+        &mut app,
+        "place_board_via",
+        "No PCB is open, or the board is read-only",
     );
 }
 

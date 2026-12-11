@@ -272,6 +272,18 @@ impl Signex {
             && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
                 || command.as_str().starts_with("place_board_"))
         {
+            // "No PCB is open" misleads while another window shows one.
+            let elsewhere = command.as_str().starts_with("place_board_")
+                && self.board_shown_in_another_window();
+            let reason = if elsewhere {
+                signex_i18n::t!(
+                    &self.ui_state.i18n,
+                    signex_i18n::ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW
+                )
+                .into_string()
+            } else {
+                reason
+            };
             crate::diagnostics::log_info(format!(
                 "Command: {} did nothing: {reason}",
                 command.as_str()

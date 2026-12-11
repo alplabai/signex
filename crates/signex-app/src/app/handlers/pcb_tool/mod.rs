@@ -181,6 +181,15 @@ impl BoardToolSession {
 }
 
 impl Signex {
+    /// Whether an undocked window other than the acting one shows a board.
+    pub(crate) fn board_shown_in_another_window(&self) -> bool {
+        let acting = self.interaction_state.acting_window;
+        self.ui_state
+            .windows
+            .keys()
+            .any(|id| Some(*id) != acting && self.undocked_pcb_path(*id).is_some())
+    }
+
     /// Arm `tool` on the board in view, ending a Move, paste or part on the
     /// cursor and a net pick. Nothing without a board in view, or for
     /// Component, which puts a picked part on the cursor instead (#2505).
@@ -188,10 +197,13 @@ impl Signex {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
             // Said, not silent (#3848).
             let i18n = &self.ui_state.i18n;
-            let name = t!(i18n, tool.name()).into_string();
-            crate::diagnostics::log_warning(
-                t!(i18n, ids::PCB_TOOL_NO_BOARD_IN_VIEW, "tool" => name).into_string(),
-            );
+            let line = if self.board_shown_in_another_window() {
+                t!(i18n, ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW).into_string()
+            } else {
+                let name = t!(i18n, tool.name()).into_string();
+                t!(i18n, ids::PCB_TOOL_NO_BOARD_IN_VIEW, "tool" => name).into_string()
+            };
+            crate::diagnostics::log_warning(line);
             return;
         };
         if tool == BoardPlaceTool::Component {
