@@ -61,6 +61,8 @@ pub(crate) struct ToastCard {
     action: Option<ToastAction>,
     dismiss: Option<ToastDismiss>,
     width: Option<Length>,
+    /// The text takes the room the card leaves it ([`Self::wrapped_at`]).
+    text_fills: bool,
     link_below: bool,
 }
 
@@ -74,6 +76,7 @@ impl ToastCard {
             action: None,
             dismiss: None,
             width: None,
+            text_fills: false,
             link_below: false,
         }
     }
@@ -105,6 +108,17 @@ impl ToastCard {
         self
     }
 
+    /// As wide as its content, at most `max`: past it the text wraps and the
+    /// link and buttons after it stay on the card (#3847). A shrinking card
+    /// resolves a filling text to the text's own width, so it only wraps
+    /// where the maximum leaves too little room.
+    #[must_use]
+    pub fn wrapped_at(mut self, max: f32) -> Self {
+        self.width = Some(Length::Shrink.max(max));
+        self.text_fills = true;
+        self
+    }
+
     /// The card's width; with `Fill` the text takes the space left.
     #[must_use]
     pub fn width(mut self, width: Length) -> Self {
@@ -115,7 +129,7 @@ impl ToastCard {
     pub fn view<'a>(self, tokens: &ThemeTokens) -> Element<'a, Message> {
         let tone = self.tone;
         let ink = ink_of(tone, tokens);
-        let fills = self.width == Some(Length::Fill);
+        let fills = self.text_fills || self.width == Some(Length::Fill);
         let spacing = match tone {
             ToastTone::Done => SP.m,
             ToastTone::Inverse => SP.m + SP.xs,

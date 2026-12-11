@@ -8,6 +8,7 @@ use iced::widget::{Column, container};
 use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{RenderTranslatable as _, ids, t};
 
+use super::orientation::{cluster_rects, tile_size_of};
 use super::scroll_guard;
 use crate::app::toast::{ShellToast, ToastAction, ToastCard, ToastLink, ToastMsg, ToastTone};
 use crate::app::{Message, Signex, UiMsg};
@@ -15,8 +16,11 @@ use crate::app::{Message, Signex, UiMsg};
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// The widest a toast grows (mockup row 208); longer text wraps.
 const MAX_WIDTH: f32 = 520.0;
-/// The space between the newest toast and the canvas's bottom edge.
+/// The space between the newest toast and the canvas's bottom edge, and
+/// between a toast and the corner cluster beside it.
 const EDGE_GAP: f32 = 14.0;
+/// Each toast card, for the layout tests.
+pub(in crate::app::view) const TOAST_CARD_ID: &str = "signex.shell.toast";
 
 impl Signex {
     /// The toast stack, in the main window only.
@@ -35,11 +39,16 @@ impl Signex {
         // zoom pill is: `window_size` only moves on a resize event.
         let layer = iced::widget::responsive(move |size: iced::Size| {
             let canvas = self.toast_canvas(window_id, size);
+            let width = self.toast_width(window_id, canvas);
             let cards = shown.iter().fold(
                 Column::<Element<'_, Message>>::new()
                     .spacing(SP.s)
                     .align_x(iced::alignment::Horizontal::Center),
-                |stack, toast| stack.push(scroll_guard(self.shell_toast(toast))),
+                |stack, toast| {
+                    let card = container(self.shell_toast(toast, width))
+                        .id(iced::widget::Id::new(TOAST_CARD_ID));
+                    stack.push(scroll_guard(card.boxed()))
+                },
             );
             container(cards)
                 .width(Length::Fill)
@@ -73,10 +82,35 @@ impl Signex {
         }
     }
 
-    /// One toast: the check, what was done, its "Change…" link when it has
-    /// one (#3475), and its Undo when it has one, greyed once its step is no
-    /// longer the newest.
-    fn shell_toast(&self, toast: &ShellToast) -> Element<'_, Message> {
+    /// The widest a toast may be on `canvas`: centred, it keeps the edge gap
+    /// to the corner cluster on its row, the tile at the left and Home and
+    /// the zoom pill at the right (#3847); never wider than [`MAX_WIDTH`].
+    pub(in crate::app::view) fn toast_width(
+        &self,
+        window_id: iced::window::Id,
+        canvas: iced::Rectangle,
+    ) -> f32 {
+        let (left, right) = match self.view_orientation(window_id) {
+            Some(orientation) => {
+                let tile = orientation
+                    .tile_shown()
+                    .then(|| tile_size_of(orientation, &self.ui_state.i18n));
+                let rects = cluster_rects(canvas, tile);
+                let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
+                (left, rects.home.x)
+            }
+            None => (canvas.x, canvas.x + canvas.width),
+        };
+        let centre = canvas.center_x();
+        let half = (centre - left).min(right - centre) - EDGE_GAP;
+        (2.0 * half).clamp(0.0, MAX_WIDTH)
+    }
+
+    /// One toast, at most `width` wide: the check, what was done, its
+    /// "Change…" link when it has one (#3475), and its Undo when it has one,
+    /// greyed once its step is no longer the newest. A long text wraps, so
+    /// the link and the Undo stay on the card.
+    fn shell_toast(&self, toast: &ShellToast, width: f32) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let toast_msg = |msg| Message::Ui(UiMsg::Toast(msg));
@@ -95,6 +129,6 @@ impl Signex {
                 on_press: live.then(|| toast_msg(ToastMsg::UndoPressed(toast.id))),
             });
         }
-        card.width(Length::Fit.max(MAX_WIDTH)).view(tokens)
+        card.wrapped_at(width).view(tokens)
     }
 }
