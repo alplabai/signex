@@ -57,6 +57,13 @@ mod tests_confine;' 0 \
   "$APP/notebook/tests_confine.rs" 'fn t(app: &Signex) -> bool { app.agent.serving }'
 run_case outline_prod_mod fail "$APP/notebook/mod.rs" 'mod confine;' 0 \
   "$APP/notebook/confine.rs" 'fn f(app: &Signex) -> bool { app.agent.serving }'
+# A test-module map of about 1.5 MB, over every argv cap (Linux: 128 KiB per
+# argument; macOS: 1 MiB in all): the gate must hand it to jq as a file.
+pad="$(printf '%0480d' 0)"
+many=""
+for i in $(seq 1 3000); do many+="#[cfg(test)]"$'\n'"mod t${i}_${pad};"$'\n'; done
+run_case big_test_mod_map pass "$APP/ui.rs" 'fn f(&self) -> bool { self.agent.serving }' 1 \
+  "$APP/many/mod.rs" "$many"
 # The helpers that read or swap the origin for their caller count at the call.
 run_case agent_peer_call fail "$APP/ui.rs" 'fn f(&self) -> AgentPeer { self.agent_peer() }' 0
 run_case with_origin_call fail "$APP/ui.rs" 'fn f(&mut self) { self.with_origin(Origin::Person, |app| app.run()); }' 0

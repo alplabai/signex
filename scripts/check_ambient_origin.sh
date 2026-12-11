@@ -53,11 +53,16 @@ if ! mods="$(ast-grep scan -c "$HERE/io-census/sgconfig.yml" --filter '^census-'
   echo "Ambient-read ratchet: FAIL — the test modules could not be listed."
   exit 2
 fi
-hits="$(printf '%s' "$scan" | jq -r --argjson testmods "$testmods" '
+# A file, as the census hands it over: Linux caps one argument at 128 KiB, and
+# the native jq on Windows cannot open Git Bash's /dev/fd paths.
+testmods_file="$(mktemp)"
+trap 'rm -f "$testmods_file"' EXIT
+printf '%s' "$testmods" > "$testmods_file"
+hits="$(printf '%s' "$scan" | jq -r --slurpfile testmods "$testmods_file" '
   def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
   .[] | (.file | gsub("\\\\"; "/")) as $f
   | select($f | test("(^|/|_)tests/|(^|/|_)tests\\.rs$") | not)
-  | select(any(($f | sub("\\.rs$"; "")), ($f | folders); $testmods[.]) | not)
+  | select(any(($f | sub("\\.rs$"; "")), ($f | folders); $testmods[0][.]) | not)
   | "\($f):\(.range.start.line + 1)"' | sort)"
 found="$(printf '%s\n' "$hits" | grep -c . || true)"
 allowed="$(grep -vE '^[[:space:]]*(#|$)' "$BASELINE" | head -n 1 | tr -d '[:space:]')"
