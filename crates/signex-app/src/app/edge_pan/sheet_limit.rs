@@ -84,9 +84,12 @@ impl Signex {
     pub(crate) fn sheet_pan_limit(&self) -> Option<Aabb> {
         let path = self.document_state.active_path.as_deref()?;
         let paper = self.document_state.engines.get(path)?.document().paper_mm();
-        let border = self
-            .sheet_inner_border(path)
-            .unwrap_or(Aabb::new(0.0, 0.0, paper.0, paper.1));
+        // The border measured with the sheet's cue, else read now.
+        let border = match self.measured_sheet_border(path) {
+            Some(measured) => measured,
+            None => self.sheet_inner_border(path),
+        };
+        let border = border.unwrap_or(Aabb::new(0.0, 0.0, paper.0, paper.1));
         Some(pan_limit(&border, paper))
     }
 }

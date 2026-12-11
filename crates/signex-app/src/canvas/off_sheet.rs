@@ -1,14 +1,20 @@
-//! The off-sheet cue on the schematic canvas (#3845): a placement ghost or
-//! a dragged selection partly or wholly outside the sheet's inner border is
-//! outlined in the warning ink, and a drag tells the status bar. The test
+//! The off-sheet cue on the schematic canvas (#3845): a placement ghost, a
+//! power-port or label-tool ghost, or a dragged selection partly or wholly
+//! outside the sheet's inner border is outlined in the warning ink, and a
+//! drag tells the status bar. The wire being drawn, grip drags and the
+//! stretch of rubber-banded wires have no live cue. The test
 //! is ERC's `object_outside_border` one
 //! ([`signex_output::erc_layout::BorderObject`]). Placed objects outside the
 //! border are marked from the view (`app::off_sheet`).
 
+use std::collections::HashSet;
+
 use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer};
-use signex_output::erc_layout::BorderObject;
-use signex_types::schematic::{Aabb, Label, SelectedItem, Symbol};
+use signex_output::erc_layout::{BorderObject, border_objects};
+use signex_types::schematic::{
+    Aabb, Label, SchematicSheet, SelectedItem, Symbol, power_port_lib_symbol,
+};
 
 use super::{CanvasState, SchematicCanvas};
 use crate::kit::off_sheet_ink::OffSheetInk;
@@ -48,12 +54,14 @@ pub fn ghost_outline_ink(outside: bool, ink: &OffSheetInk) -> Option<Color> {
     outside.then_some(ink.ghost)
 }
 
-/// The objects of `selected` among `objects`, moved by `delta` mm.
+/// The objects of `selected` among `objects`, moved by `delta` mm. The
+/// selection is looked up through a set built once, not walked per object.
 fn moved<'a>(
     objects: &'a [BorderObject],
-    selected: &'a [SelectedItem],
+    selected: &[SelectedItem],
     (dx, dy): (f64, f64),
 ) -> impl Iterator<Item = BorderObject> + 'a {
+    let selected: HashSet<SelectedItem> = selected.iter().copied().collect();
     (objects.iter())
         .filter(move |object| selected.contains(&object.item))
         .map(move |object| object.shifted(dx, dy))
@@ -74,24 +82,34 @@ pub fn selection_outside(
 /// The objects of the power-port ghost `symbol`, where it stands, as the
 /// border test checks a placed port: its library body.
 #[must_use]
-pub fn power_port_ghost_objects(_symbol: &Symbol) -> Vec<BorderObject> {
-    Vec::new()
+pub fn power_port_ghost_objects(symbol: &Symbol) -> Vec<BorderObject> {
+    let mut fragment = SchematicSheet::default();
+    let body = power_port_lib_symbol(&symbol.lib_id);
+    fragment.lib_symbols.insert(symbol.lib_id.clone(), body);
+    fragment.symbols.push(symbol.clone());
+    border_objects(&fragment)
 }
 
 /// The objects of the label-tool ghost `label`, where it stands, on a sheet
 /// whose text face is `font_family`: its text box.
 #[must_use]
-pub fn label_ghost_objects(_label: &Label, _font_family: Option<&str>) -> Vec<BorderObject> {
-    Vec::new()
+pub fn label_ghost_objects(label: &Label, font_family: Option<&str>) -> Vec<BorderObject> {
+    let fragment = SchematicSheet {
+        labels: vec![label.clone()],
+        font_family: font_family.map(str::to_string),
+        ..SchematicSheet::default()
+    };
+    border_objects(&fragment)
 }
 
 impl super::CanvasSlot {
     /// Whether this canvas draws the ghosts on the cursor now: placement
     /// is not paused and the canvas knows where the pointer is (held at its
-    /// edge when off it), as the overlay draws them.
+    /// edge when off it, `EdgePanLink::drawn_cursor`), as the overlay
+    /// draws them.
     #[must_use]
     pub fn shows_cursor_ghosts(&self) -> bool {
-        !self.placement_paused
+        !self.placement_paused && self.edge_pan.pointer().is_some()
     }
 }
 
@@ -124,6 +142,32 @@ impl SchematicCanvas<'_> {
                 })
         });
         self.move_off_sheet.set(outside);
+    }
+
+    /// The warning outline over a power-port or label-tool ghost, around
+    /// each of its `objects` (where the ghost stands), while any of it lies
+    /// outside the border. `objects` is only measured with a border to test.
+    pub(in crate::canvas) fn draw_ghost_off_sheet(
+        &self,
+        frame: &mut canvas::Frame,
+        bounds: Rectangle,
+        objects: impl FnOnce() -> Vec<BorderObject>,
+    ) {
+        let view = &self.prefs.off_sheet;
+        let Some(border) = view.border else {
+            return;
+        };
+        let objects = objects();
+        let outside = objects.iter().any(|object| object.is_outside(&border));
+        let Some(ink) = ghost_outline_ink(outside, &view.ink) else {
+            return;
+        };
+        let cam = self.camera().clone();
+        let to_screen =
+            |x: f64, y: f64| cam.world_to_screen(iced::Point::new(x as f32, y as f32), bounds);
+        for object in &objects {
+            stroke_box(frame, &object.bounds, to_screen, ink);
+        }
     }
 
     /// The warning outline of a dragged selection outside the border, at

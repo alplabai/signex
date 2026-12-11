@@ -41,6 +41,10 @@ impl SchematicCanvas<'_> {
                 &ghost_transform,
                 &self.prefs.canvas_colors,
             );
+            // #3845: any of its body outside the sheet border.
+            self.draw_ghost_off_sheet(frame, bounds, || {
+                super::super::off_sheet::power_port_ghost_objects(&preview)
+            });
         }
     }
 
@@ -264,6 +268,13 @@ impl SchematicCanvas<'_> {
                 self.active_snapshot()
                     .and_then(|sheet| sheet.font_family.as_deref()),
             );
+            // #3845: any of its text box outside the sheet border.
+            self.draw_ghost_off_sheet(frame, bounds, || {
+                let face = self
+                    .active_snapshot()
+                    .and_then(|s| s.font_family.as_deref());
+                super::super::off_sheet::label_ghost_objects(&preview_label, face)
+            });
         }
     }
 }

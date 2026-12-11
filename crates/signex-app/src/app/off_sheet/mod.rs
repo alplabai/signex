@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n::ids;
 use signex_output::erc_layout::{BorderObject, border_objects};
-use signex_types::schematic::Aabb;
+use signex_types::schematic::{Aabb, Label, Point, Symbol};
 
 use crate::app::Signex;
-use crate::canvas::off_sheet::OffSheetView;
+use crate::app::state::WindowKind;
+use crate::canvas::off_sheet::{OffSheetView, label_ghost_objects, power_port_ghost_objects};
 use crate::canvas::placement_ghost::ghost_anchor;
 
 #[cfg(test)]
@@ -50,7 +51,10 @@ impl Signex {
             cues.remove(path);
             return;
         };
-        let measured: Measured = (engine.revision(), self.ui_state.sheet_templates.landed());
+        let measured: Measured = (
+            engine.revision(),
+            self.ui_state.sheet_templates.generation(),
+        );
         if cues.get(path).is_some_and(|cue| cue.measured == measured) {
             return;
         }
@@ -78,12 +82,28 @@ impl Signex {
             .insert(path.to_path_buf(), cue);
     }
 
-    /// [`Self::refresh_off_sheet_cue`] of the active sheet; the cues of
-    /// sheets no longer open are dropped.
+    /// [`Self::refresh_off_sheet_cue`] of every sheet a canvas shows: the
+    /// active one, each tiled pane's and each undocked window's. The cues
+    /// of sheets no longer open are dropped.
     pub(crate) fn refresh_off_sheet_cues(&mut self) {
         let engines = &self.document_state.engines;
         (self.document_view.off_sheet.by_path).retain(|path, _| engines.contains_key(path));
-        if let Some(path) = self.document_state.active_path.clone() {
+        let undocked = self
+            .ui_state
+            .windows
+            .values()
+            .filter_map(|window| match window {
+                WindowKind::UndockedTab { path, .. } => Some(path),
+                _ => None,
+            });
+        let mut shown: Vec<PathBuf> = (self.document_state.active_path.iter())
+            .chain(self.interaction_state.tile_panes.schematic.keys())
+            .chain(undocked)
+            .cloned()
+            .collect();
+        shown.sort();
+        shown.dedup();
+        for path in shown {
             self.refresh_off_sheet_cue(&path);
         }
     }
@@ -98,6 +118,12 @@ impl Signex {
     ) -> Vec<signex_types::schematic::SelectedItem> {
         let cue = self.document_view.off_sheet.by_path.get(path);
         cue.map_or_else(Vec::new, |cue| cue.outside.iter().map(|o| o.item).collect())
+    }
+
+    /// The inner border measured with the cue of the sheet at `path`
+    /// (`Some(None)`: it draws none); `None` while it is not measured.
+    pub(crate) fn measured_sheet_border(&self, path: &Path) -> Option<Option<Aabb>> {
+        (self.document_view.off_sheet.by_path.get(path)).map(|cue| cue.border)
     }
 
     /// The canvas's view of the cue of the sheet at `path`.
@@ -118,29 +144,52 @@ impl Signex {
     pub(crate) fn off_sheet_status(&self, window_id: iced::window::Id) -> Option<String> {
         let canvas = self.interaction_state.canvas_for_window(window_id);
         let drag = canvas.move_behaviour.get().is_some() && canvas.move_off_sheet.get();
-        let ghost = !canvas.placement_paused && self.ghost_off_sheet(window_id);
+        // The ghosts count only while the canvas draws them.
+        let ghost = canvas.shows_cursor_ghosts() && self.ghost_off_sheet(window_id);
         (drag || ghost)
             .then(|| (self.ui_state.i18n).message_plain(ids::PANELS_STATUS_BAR_OUTSIDE_SHEET, &[]))
     }
 
-    /// Whether the ghost `window_id` draws, at the grid point a click there
-    /// would place it on, has any part outside its sheet's border.
+    /// Whether a ghost `window_id` draws on the cursor (the placement ghost,
+    /// a power port or a label), at the grid point a click there would put
+    /// it on, has any part outside its sheet's border.
     fn ghost_off_sheet(&self, window_id: iced::window::Id) -> bool {
-        let Some(ghost) = self.placement_ghost_for_window(window_id) else {
+        let docs = &self.document_state;
+        let Some(path) = docs.sheet_path_for_window(window_id, &self.ui_state) else {
             return false;
         };
-        let docs = &self.document_state;
-        let border = (docs.sheet_path_for_window(window_id, &self.ui_state))
-            .and_then(|path| self.document_view.off_sheet.by_path.get(path))
-            .and_then(|cue| cue.border);
+        let border = (self.document_view.off_sheet.by_path.get(path)).and_then(|cue| cue.border);
         let Some(border) = border else {
             return false;
         };
-        let anchor = ghost_anchor(
+        let (x, y) = ghost_anchor(
             (self.ui_state.cursor_x, self.ui_state.cursor_y),
             self.ui_state.snap_enabled,
             crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm),
         );
-        ghost.is_outside(&border, anchor)
+        if let Some(ghost) = self.placement_ghost_for_window(window_id)
+            && ghost.is_outside(&border, (x, y))
+        {
+            return true;
+        }
+        let at = Point::new(x, y);
+        let canvas = self.interaction_state.canvas_for_window(window_id);
+        let port = canvas.ghost_symbol.as_ref().map(|symbol| {
+            power_port_ghost_objects(&Symbol {
+                position: at,
+                ..symbol.clone()
+            })
+        });
+        let face = (docs.engines.get(path)).and_then(|e| e.document().font_family.clone());
+        let label = canvas.ghost_label.as_ref().map(|label| {
+            let placed = Label {
+                position: at,
+                ..label.clone()
+            };
+            label_ghost_objects(&placed, face.as_deref())
+        });
+        (port.into_iter().chain(label))
+            .flatten()
+            .any(|object| object.is_outside(&border))
     }
 }
