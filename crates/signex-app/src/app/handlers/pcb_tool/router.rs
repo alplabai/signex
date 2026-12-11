@@ -241,11 +241,21 @@ impl Signex {
         else {
             return;
         };
+        // A route starts only on copper of a net, a pad or a track (Caner,
+        // 2026-12-11, #3848); a click anywhere else says why, in the status
+        // bar until the next click.
+        let defaults = &self.interaction_state.pcb_tool_defaults;
+        let start = start_on_copper(board, defaults, at, defaults.track_style(board, at, layer));
+        if start.net == 0 {
+            let line = self.route_start_refusal(board);
+            self.note_board_tool(line);
+            return;
+        }
         let (rules, classes) = match self.board_design_rules(&path, board) {
             Ok(found) => found,
             Err(why) => {
                 let line = t!(self.ui_state.i18n, ids::PCB_ROUTE_NO_RULES, "why" => why);
-                crate::diagnostics::log_warning(line.into_string());
+                self.note_board_tool(line.into_string());
                 return;
             }
         };
@@ -283,6 +293,24 @@ impl Signex {
                 gloss: RouteGlossState::default(),
             });
         }
+    }
+
+    /// Why a click off copper of a net started no route: on a board with no
+    /// such copper at all, that there is none yet and Track draws free
+    /// copper; else to click on some.
+    fn route_start_refusal(&self, board: &PcbBoard) -> String {
+        let i18n = &self.ui_state.i18n;
+        let tool = self
+            .own_board_tool()
+            .map_or(BoardPlaceTool::InteractiveRouting, |s| s.tool);
+        let why = if signex_engine::pcb::route::has_netted_copper(board) {
+            t!(i18n, ids::PCB_ROUTE_NO_NET).into_string()
+        } else {
+            let track = t!(i18n, BoardPlaceTool::Track.name()).into_string();
+            t!(i18n, ids::PCB_ROUTE_NO_NET_COPPER, "track" => track).into_string()
+        };
+        let name = t!(i18n, tool.name()).into_string();
+        t!(i18n, ids::PCB_ROUTE_REFUSED, "tool" => name, "why" => why).into_string()
     }
 
     /// End the route on the board in view (its end clicked, Esc or a

@@ -313,6 +313,8 @@ pcb-tool-hint-multi-route = Multi-Route: select copper of the nets to route, cli
 # reasons below ($net is a net's name).
 pcb-route-refused = { $tool }: { $why }
 pcb-route-no-net = click on copper of a net to start
+# $track is the Track tool's name.
+pcb-route-no-net-copper = there is no copper of a net on this board yet; place parts from the schematic, or use { $track } to draw free copper
 pcb-route-no-pair = { $net } is in no differential pair; name its nets with _P and _N (or + and -), or give their net class a pair gap
 pcb-route-member-no-copper = { $net } has no copper on the active layer to start from
 pcb-route-bus-needs-nets = select copper of two or more nets first

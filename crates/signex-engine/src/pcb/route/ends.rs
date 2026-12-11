@@ -68,6 +68,12 @@ pub fn copper_under(board: &PcbBoard, at: Point) -> Option<(CopperLayer, u32)> {
     })
 }
 
+/// Whether `board` holds copper of any net on any layer: a pad, a track, a
+/// via or a pour a route could start from (#3848).
+pub fn has_netted_copper(board: &PcbBoard) -> bool {
+    collect_copper(board).iter().any(|item| item.net != 0)
+}
+
 /// `style`, started at `at`: with no net on its layer there and none set by
 /// the caller (`net_set`, the tool's form), it takes the layer and net of the
 /// netted copper under `at` on another copper layer (a surface pad off the

@@ -36,8 +36,8 @@ pub use bus::{
     route_bus_leg,
 };
 pub use ends::{
-    PadAt, PadEnd, copper_under, end_via, join_pads, lands_on_pad_of, pad_end, reaches_pad_of,
-    start_on_copper, via_fits, via_pad_end,
+    PadAt, PadEnd, copper_under, end_via, has_netted_copper, join_pads, lands_on_pad_of, pad_end,
+    reaches_pad_of, start_on_copper, via_fits, via_pad_end,
 };
 pub use gloss::{
     GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_limits, gloss_skip,

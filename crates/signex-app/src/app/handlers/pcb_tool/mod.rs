@@ -96,6 +96,8 @@ mod loop_removal_tests;
 #[cfg(test)]
 mod net_focus_tests;
 #[cfg(test)]
+mod new_board_tests;
+#[cfg(test)]
 mod outline_preview_tests;
 #[cfg(test)]
 mod pause_tests;
@@ -113,6 +115,8 @@ mod route_options_tests;
 mod route_order_tests;
 #[cfg(test)]
 mod route_page_tests;
+#[cfg(test)]
+mod route_profile_tests;
 #[cfg(test)]
 mod route_rats_tests;
 #[cfg(test)]
