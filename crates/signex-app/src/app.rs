@@ -45,6 +45,7 @@ mod document_lease;
 pub mod document_read;
 mod documents;
 pub(crate) mod edge_pan;
+pub(crate) mod engine_ids;
 pub(crate) mod engine_notices;
 pub(crate) mod fab_outputs;
 pub(crate) mod full_window;
@@ -465,6 +466,8 @@ impl Signex {
         if let Some(registry) = self.sync_agent_registry() {
             tasks.push(registry);
         }
+        // The admission lines this message's decisions left (ADR-0008 D7).
+        tasks.push(self.start_admission_lines());
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();

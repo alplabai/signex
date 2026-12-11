@@ -35,6 +35,7 @@ fn by(command: &str, origin: StepOrigin) -> Arc<StepProvenance> {
         command: command.to_string(),
         operands: vec![("document".to_string(), "sheet".to_string())],
         origin,
+        rule: "ceiling-holds",
     })
 }
 

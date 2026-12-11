@@ -47,7 +47,7 @@ pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
-pub(crate) use permission::{agent_peer_label, mode_label};
+pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
     ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
 };
@@ -111,10 +111,12 @@ pub enum AgentMsg {
     /// The answer guard `guard` ran `permission::ANSWER_GUARD`: the waiting
     /// request's answers take clicks again (#3320).
     AnswerGuardEnded { guard: u64 },
-    /// The task that appended a project's queued journal lines is done;
-    /// `failures` is what could not be written, to be said in Messages.
+    /// The task that appended a project's queued journal lines, from the
+    /// queue of `lane`, is done; `failures` is what could not be written, to
+    /// be said in Messages.
     JournalDrained {
         project: std::path::PathBuf,
+        lane: journal::Lane,
         failures: Vec<String>,
     },
 }

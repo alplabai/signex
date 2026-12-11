@@ -1,0 +1,68 @@
+# who	policy	read	row	sw	holds	flag	trusting	mode	allowance	answered	owed	verdict	rule
+# Admission's golden table (ADR-0008 D7, SS-0b exit check 8), read by
+# golden_tests.rs: the first line that matches a point decides it. `sw`: the
+# row is session-wide; `holds`: the ceiling holds the row's capability group;
+# `flag`: the ceiling's session-wide flag; `trusting`: the ceiling's most
+# trusting mode; `mode` and the three after it: an agent's mode facts, `-`
+# where no mode applies.
+#
+# The subject step (D3, D6). No ceiling denies every subject, the core's own
+# Service included, except its row "apply a policy snapshot", so a restarted
+# instance can accept its first snapshot (D21; decided in #3811).
+service	*	*	service:apply-policy-snapshot	*	*	*	*	*	*	*	*	allow	service-row
+*	none	*	*	*	*	*	*	*	*	*	*	deny	no-ceiling
+other-service	*	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
+# Service is no member: it may do exactly its rows, listed one by one (D7,
+# "The golden table lists these rows explicitly"; the first is above), and no
+# catalog command (D3).
+service	*	*	service:write-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:remove-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:write-set-aside-copy	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:renew-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:expire-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:release-lease	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:settle-owed-work	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	service:poll-external-changes	*	*	*	*	*	*	*	*	allow	service-row
+service	*	*	*	*	*	*	*	*	*	*	*	deny	default-deny
+*	not-member	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
+*	member	no	*	*	*	*	*	*	*	*	*	deny	no-project-read
+# The action (D7, D13). A Service row is no member's.
+*	member	yes	service:*	*	*	*	*	*	*	*	*	deny	default-deny
+*	member	yes	no-row	*	*	*	*	*	*	*	*	deny	no-catalog-row
+*	member	yes	unclassified	*	*	*	*	*	*	*	*	deny	unclassified-row
+*	member	yes	*	*	no	*	*	*	*	*	*	deny	outside-ceiling
+*	member	yes	*	yes	yes	no	*	*	*	*	*	deny	session-wide
+# No mode applies: the person, or an agent on a transport that narrowed the
+# request itself (a headless run) or passed its mode at its gate (the socket).
+*	member	yes	*	*	yes	*	*	-	*	*	*	allow	ceiling-holds
+# An agent's mode, clamped to the ceiling's most trusting mode, by the row's
+# permission class (D8): reads are always allowed; Plan refuses the rest.
+agent	member	yes	read|network-read	*	yes	*	*	*	*	*	*	allow	mode-allows
+agent	member	yes	*	*	yes	*	plan	*	*	*	*	deny	mode-refuses
+agent	member	yes	*	*	yes	*	*	plan	*	*	*	deny	mode-refuses
+# Manual asks for an edit and a disk write. A recorded answer, owed work the
+# mode let in before, then a session allowance turn the Ask into Allow (D7).
+agent	member	yes	*	*	yes	*	manual	*	*	yes	*	allow	recorded-answer
+agent	member	yes	*	*	yes	*	*	manual	*	yes	*	allow	recorded-answer
+agent	member	yes	*	*	yes	*	manual	*	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	*	manual	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	manual	*	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	*	manual	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	manual	*	*	*	*	ask	mode-asks
+agent	member	yes	*	*	yes	*	*	manual	*	*	*	ask	mode-asks
+# Auto-edit allows an edit and asks for a disk write.
+agent	member	yes	edit	*	yes	*	*	*	*	*	*	allow	mode-allows
+agent	member	yes	*	*	yes	*	auto-edit	*	*	yes	*	allow	recorded-answer
+agent	member	yes	*	*	yes	*	*	auto-edit	*	yes	*	allow	recorded-answer
+agent	member	yes	*	*	yes	*	auto-edit	*	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	*	auto-edit	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	auto-edit	*	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	*	auto-edit	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	auto-edit	*	*	*	*	ask	mode-asks
+agent	member	yes	*	*	yes	*	*	auto-edit	*	*	*	ask	mode-asks
+# Full auto allows every class.
+agent	member	yes	*	*	yes	*	*	*	*	*	*	allow	mode-allows
+# Not in this table: a multi-document command in a session of more than one
+# member, admitted for Save too (D10). A membership of two is refused at
+# construction until the gate opens (multi-member-not-ready, D19), so no
+# point of SS-0b reaches it; SS-7's exit check tests it.

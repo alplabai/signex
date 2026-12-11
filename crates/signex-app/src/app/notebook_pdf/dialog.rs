@@ -281,7 +281,7 @@ impl Signex {
         if let Some(waiting) = request.waiting {
             let answer = answer_json(&request.project_dir, &request.notebook, &path, &summary);
             let answered =
-                self.finish_completed_command(waiting, &path, |_| CommandOutcome::Answered(answer));
+                self.finish_written_command(waiting, &path, |_| CommandOutcome::Answered(answer));
             return Task::batch([written, answered]);
         }
         self.edit_notebook_pdf(|dialog| {

@@ -163,7 +163,9 @@ impl Signex {
         sheet: &SchematicSheet,
         commands: &[signex_engine::Command],
     ) -> Result<SchematicSheet, String> {
-        let mut scratch = signex_engine::Engine::new(sheet.clone()).map_err(|e| e.to_string())?;
+        let mut scratch = signex_engine::Engine::new(sheet.clone())
+            .map(crate::app::engine_ids::with_app_ids)
+            .map_err(|e| e.to_string())?;
         scratch
             .execute_batch(commands.to_vec())
             .map_err(|e| e.to_string())?;

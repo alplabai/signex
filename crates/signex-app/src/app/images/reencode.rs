@@ -150,7 +150,9 @@ impl SheetSnapshot {
     /// The sheet's bytes, as the save encoded them. The widths were measured
     /// when the snapshot was taken, so the encode keeps them as recorded.
     fn encode(self) -> Result<Vec<u8>, String> {
-        let engine = signex_engine::Engine::new(self.sheet).map_err(|e| e.to_string())?;
+        let engine = signex_engine::Engine::new(self.sheet)
+            .map(crate::app::engine_ids::with_app_ids)
+            .map_err(|e| e.to_string())?;
         let encoded = match &self.bodies {
             Bodies::Copy(id) => engine.serialize_as_copy_with_extents(*id, |_| None),
             Bodies::Project { table, pointer } => {

@@ -680,6 +680,42 @@ fn the_report_names_the_rule_set_it_used() {
     assert_eq!(sha.len(), 64, "{stored}");
 }
 
+/// #3640: a window with no `User Default` profile file whose edit of the
+/// machine's rules could not be written runs the edited rules, and the
+/// check report names them, not the built-in defaults.
+#[test]
+fn a_check_after_an_unsaved_edit_of_the_machine_rules_names_the_edited_rules() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    write(&child_path(&dir), child_with_free_wire(100.0));
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+    let dangling = |report: &Value| {
+        report["findings"]
+            .as_array()
+            .expect("findings")
+            .iter()
+            .any(|f| f["rule"] == "builtin::dangling_wire_endpoint")
+    };
+    let before = report(&mut app, &top(&dir), &[]);
+    assert!(dangling(&before), "{before}");
+
+    let _ = app.handle_erc_severity_changed(
+        signex_erc::RuleKind::DanglingWire,
+        signex_erc::Severity::Off,
+    );
+    let _ = app.handle_profile_write_finished(&Err("the profile folder is read-only".into()));
+
+    let after = report(&mut app, &top(&dir), &[]);
+    assert!(!dangling(&after), "the edited rules ran: {after}");
+    let rule_set = &after["rule_set"];
+    assert_eq!(rule_set["rule_source"], "edited_unsaved", "{rule_set}");
+    let note = rule_set["rule_source_note"].as_str().unwrap_or_default();
+    assert!(note.contains("edited"), "{rule_set}");
+    assert!(!note.contains("built-in defaults"), "{rule_set}");
+}
+
 /// Run ERC's count of the findings each net waiver hides (the panel's
 /// "hidden" line), one finding hidden.
 #[test]

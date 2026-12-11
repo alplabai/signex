@@ -1631,11 +1631,14 @@ too):
   cannot read), `profile` (the profile it was saved from, or `null`),
   `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`,
   `rule_profile` when a named profile ran, and `rule_source_note` when the
-  built-in defaults ran (why) or a named profile was not used.
+  built-in defaults ran (why), unsaved edits ran, or a named profile was not
+  used.
 - `rule_source` (#3600, ERC and DRC): `project` (the project's stored rule
   set), `user_default` (the person's `User Default` profile), `named_profile`
-  (another profile of theirs) or `built_in_defaults`. `source` stays
-  `machine` for every rule set that is not the project's.
+  (another profile of theirs), `edited_unsaved` (over the agent channel: the
+  window's rules as edited this session, with no `User Default` file holding
+  them yet, #3640) or `built_in_defaults`. `source` stays `machine` for every
+  rule set that is not the project's.
 - Without `--rules` a headless run checks a project that stores no rules
   with the built-in defaults, and `rule_source_note` says no profile was
   named. It reads no profile of the person's, so the same command gives the
@@ -3728,8 +3731,9 @@ document, oldest first: a sheet, a board, a symbol or footprint file, a
 block diagram (#3174), a component row, or a project (its General, rule and
 net-class histories as one timeline). For each step: the history it is
 on, the catalog command that made it, the operands it ran with, where it
-came from (`window`, `cli` or `socket`) and the objects it added, changed
-and removed. With `since` only the steps applied after that revision are
+came from (`window`, `cli` or `socket`), the admission rule the request
+was allowed by (ADR-0008 D7; `null` for a step no request made) and the
+objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
 with its command when it is redone. A board in sketch mode also answers
 `sketch_steps`, the steps of the sketch's working copy. A document that is
@@ -3743,11 +3747,13 @@ not loaded is refused. It reads the histories only. The rules are in
   "since": 0,
   "steps": [
     { "history": "sheet", "revision": 790, "command": "delete_selection",
-      "operands": {}, "origin": "window", "added": [], "changed": [],
+      "operands": {}, "origin": "window", "rule": "ceiling-holds",
+      "added": [], "changed": [],
       "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
     { "history": "sheet", "revision": 812, "command": "apply_edits",
       "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
-      "origin": "cli", "added": [ { "kind": "junction", "id": "<uuid>" } ],
+      "origin": "cli", "rule": "ceiling-holds",
+      "added": [ { "kind": "junction", "id": "<uuid>" } ],
       "changed": [], "removed": [] }
   ]
 }

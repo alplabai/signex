@@ -193,3 +193,31 @@ fn a_journal_that_cannot_be_written_never_stops_the_command() {
         "in the way"
     );
 }
+
+/// The window says an admission journal's failure once per project; a
+/// headless reply says the failure its own request met, each time (#3809
+/// review). Only the admission journal fails here: the access journal writes.
+#[test]
+fn each_headless_reply_says_the_admission_journal_failure_it_met() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    // A folder where the admission journal's file goes.
+    std::fs::create_dir_all(fx.dir.join(".signex/agent-admission.jsonl")).unwrap();
+
+    let project = fx.project.to_str().unwrap();
+    let mut live = Live::start(&["run", project, "--headless", "--keep-going", "--save"]);
+    let open = live.send(&json!({"id": "open_document", "args": {"path": "main.snxsch"}}));
+    let read = live.send(&json!({"id": "read_document", "args": {"document": "main.snxsch"}}));
+    live.finish();
+
+    for reply in [&open, &read] {
+        assert_eq!(reply["status"], "answered", "{reply}");
+        let said = reply["messages"].to_string();
+        assert!(
+            said.contains("Agent journal:") && said.contains("agent-admission.jsonl"),
+            "{said}"
+        );
+    }
+    let access = std::fs::read_to_string(fx.dir.join(".signex/agent-access.jsonl")).unwrap();
+    assert!(access.contains(r#""event":"started""#), "{access}");
+}

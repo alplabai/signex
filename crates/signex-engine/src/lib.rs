@@ -592,7 +592,7 @@ impl Engine {
             taps_before: None,
             crossed_taps: Vec::new(),
             move_refused: false,
-            derived_ids: derived_ids::DerivedIds::default(),
+            derived_ids: derived_ids::DerivedIds::v7_stand_in(),
             notices: Vec::new(),
             preset_taps: None,
             preset_pin_owners: None,
@@ -617,44 +617,9 @@ impl Engine {
         let snx = signex_types::format::SnxSchematic::parse(&text)
             .map_err(|error| EngineError::OpenFailed(anyhow::Error::msg(error.to_string())))?;
 
-        Ok(Self {
-            document: snx.sheet,
-            path: Some(path.to_path_buf()),
-            history: History::at_start(DEFAULT_UNDO_DEPTH),
-            history_suppressed: false,
-            transaction: None,
-            batch_ids: Default::default(),
-            field_edit_run: None,
-            text_mark: None,
-            typing_start: None,
-            live_edit: None,
-            #[cfg(test)]
-            pre_image_clones: 0,
-            revision: crate::next_revision(),
-            base_revision: 0,
-            connectivity_revision: crate::next_revision(),
-            instance: crate::next_revision(),
-            warnings: Vec::new(),
-            unkept_pins: Vec::new(),
-            preset_before: None,
-            preset_base: None,
-            preset_dots: None,
-            preset_wires: None,
-            preset_sheet: None,
-            taps_before: None,
-            crossed_taps: Vec::new(),
-            move_refused: false,
-            derived_ids: derived_ids::DerivedIds::default(),
-            notices: Vec::new(),
-            preset_taps: None,
-            preset_pin_owners: None,
-            #[cfg(test)]
-            full_scan_moves: false,
-            #[cfg(test)]
-            full_scan_guard: false,
-            #[cfg(test)]
-            full_scan_follow: false,
-        })
+        let mut engine = Self::new_with_path(snx.sheet, Some(path.to_path_buf()))?;
+        engine.history = History::at_start(DEFAULT_UNDO_DEPTH);
+        Ok(engine)
     }
 
     /// Where the ids of the objects this engine derives come from (pin and
@@ -663,6 +628,11 @@ impl Engine {
     /// it is set.
     pub fn set_id_source(&mut self, ids: Box<dyn signex_types::object_id::IdSource + Send + Sync>) {
         self.derived_ids = derived_ids::DerivedIds::new(ids);
+    }
+
+    /// Whether the host set the id source ([`Self::set_id_source`]).
+    pub fn has_host_id_source(&self) -> bool {
+        self.derived_ids.is_from_host()
     }
 
     /// The pins the last commands could not keep connected (drained).

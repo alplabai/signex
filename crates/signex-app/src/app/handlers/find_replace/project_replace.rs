@@ -440,7 +440,9 @@ impl Signex {
         let mut sheet = sheet.clone();
         let read_hash = sheet.take_source_hash();
         crate::app::sheet_repairs::take_and_log(path, &mut sheet);
-        match Engine::new_with_path(sheet, Some(path.to_path_buf())) {
+        match Engine::new_with_path(sheet, Some(path.to_path_buf()))
+            .map(crate::app::engine_ids::with_app_ids)
+        {
             Ok(engine) => {
                 self.document_state
                     .insert_engine(path.to_path_buf(), engine);

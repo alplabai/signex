@@ -795,9 +795,10 @@ impl Signex {
     }
 
     /// Throw away the unsaved state of the document at `path`: its sheet
-    /// engine and save records, its net colours, its dirty mark, and any
-    /// symbol / footprint editor and tab. The one discard both Discard All
-    /// prompts (Close Project, Close Library) run per file.
+    /// engine and save records, its net colours, its dirty mark, a parked
+    /// Export Job draft, and any symbol / footprint editor and tab. The one
+    /// discard both Discard All prompts (Close Project, Close Library) run
+    /// per file.
     pub(crate) fn discard_document_draft(&mut self, path: &std::path::Path) -> Task<Message> {
         self.document_state
             .document_saves
@@ -805,6 +806,7 @@ impl Signex {
         self.document_state.document_saves.forget_disk_records(path);
         self.document_state.remove_engine(path);
         self.document_state.clear_document_dirty(path);
+        self.discard_parked_output_job(path);
         // What was typed while the prompt was up goes with the edits.
         self.drop_drafts_of_closed_sheets();
         self.discard_generated_report_at(path);

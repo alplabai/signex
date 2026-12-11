@@ -186,8 +186,9 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
     }
 }
 
+/// The sheet's own uuid is in its id space, as on load (#3794).
 fn id_index(sheet: &SchematicSheet) -> IdIndex {
-    let mut index = IdIndex::new();
+    let mut index = IdIndex::from([sheet.uuid]);
     index.extend(sheet.symbols.iter().map(|o| o.uuid));
     index.extend(sheet.wires.iter().map(|o| o.uuid));
     index.extend(sheet.buses.iter().map(|o| o.uuid));
@@ -208,9 +209,10 @@ fn id_index(sheet: &SchematicSheet) -> IdIndex {
     index
 }
 
-/// Whether any object of `sheet` carries `id`.
+/// Whether `sheet` itself or any of its objects carries `id`.
 pub(crate) fn holds_id(sheet: &SchematicSheet, id: Uuid) -> bool {
-    sheet.symbols.iter().any(|o| o.uuid == id)
+    sheet.uuid == id
+        || sheet.symbols.iter().any(|o| o.uuid == id)
         || sheet.wires.iter().any(|o| o.uuid == id)
         || sheet.buses.iter().any(|o| o.uuid == id)
         || sheet.bus_entries.iter().any(|o| o.uuid == id)
