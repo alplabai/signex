@@ -5,10 +5,10 @@
 
 use serde_json::{Value, json};
 
-use super::{Input, app_in, ask_with_task, line};
-use crate::app::Signex;
+use super::{AgentMsg, Input, app_in, ask_with_task, line};
 use crate::app::agent::journal::{AdmissionEntry, Journal, Report, read_journal};
 use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
@@ -111,38 +111,34 @@ fn a_request_naming_a_document_of_one_project_writes_to_that_project_only() {
     assert!(!q.path().join(".signex").exists());
 }
 
-/// Item 9 of the #3809 review: a journal that cannot be written is said in
-/// Messages once, not at every agent request, until it writes again.
+/// The "Agent journal:" lines Messages got since `mark` for `f`'s project.
+/// The diagnostics ring is shared by every test thread (#2227): only this
+/// project's folder, a temporary name of its own, counts.
+fn journal_warnings(f: &Fixture, mark: Option<u64>) -> usize {
+    let folder = f.dir.path().file_name().unwrap().to_string_lossy();
+    (crate::diagnostics::entries_since(mark).entries.iter())
+        .filter(|e| e.message.starts_with("Agent journal:") && e.message.contains(&*folder))
+        .count()
+}
+
+/// Item 9 of the #3809 review: an admission journal that cannot be written
+/// is said in Messages once, not at every agent request, until it writes
+/// again. A read's two lines fail alike in one write: one line says it.
 #[test]
 fn an_unwritable_admission_journal_is_said_once_until_it_writes_again() {
     let mut f = fixture();
     let signex = f.dir.path().join(".signex");
     std::fs::write(&signex, "in the way").unwrap();
     let doc = f.doc("b.snxsch");
-    // The diagnostics ring is shared by every test thread (#2227): only this
-    // project's folder, a temporary name of its own, counts.
-    let folder = f
-        .dir
-        .path()
-        .file_name()
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    let warnings = |mark| {
-        let said = crate::diagnostics::entries_since(mark).entries;
-        (said.iter())
-            .filter(|e| e.message.starts_with("Agent journal:") && e.message.contains(&folder))
-            .count()
-    };
 
     let mark = crate::diagnostics::newest_entry_id();
     f.ask("read_document", json!({"document": doc}));
-    let first = warnings(mark);
-    assert!(first >= 1, "the failure is said");
+    assert_eq!(journal_warnings(&f, mark), 1, "the failure is said once");
     for _ in 0..4 {
         f.ask("read_document", json!({"document": doc}));
     }
-    assert_eq!(warnings(mark), first, "four more reads said it again");
+    let more = journal_warnings(&f, mark);
+    assert_eq!(more, 1, "four more reads said it again");
 
     std::fs::remove_file(&signex).unwrap();
     f.ask("read_document", json!({"document": doc}));
@@ -152,7 +148,29 @@ fn an_unwritable_admission_journal_is_said_once_until_it_writes_again() {
     let mark = crate::diagnostics::newest_entry_id();
     f.ask("read_document", json!({"document": doc}));
     f.ask("read_document", json!({"document": doc}));
-    assert_eq!(warnings(mark), first, "said again, once, after it wrote");
+    let again = journal_warnings(&f, mark);
+    assert_eq!(again, 1, "said again, once, after it wrote");
+}
+
+/// The edit and access journals say each failed write, as before: the
+/// once-per-project rule is the admission journal's alone (#3809 review).
+#[test]
+fn an_unwritable_access_journal_is_said_at_every_write() {
+    let mut f = fixture();
+    std::fs::write(f.dir.path().join(".signex"), "in the way").unwrap();
+
+    let mark = crate::diagnostics::newest_entry_id();
+    for pid in [4301, 4302] {
+        let reason = "a test".to_string();
+        let refused = AgentMsg::PeerRefused {
+            pid: Some(pid),
+            reason,
+        };
+        let task = f.app.update(Message::Agent(refused));
+        f.driver.settle(&mut f.app, task).unwrap();
+    }
+
+    assert_eq!(journal_warnings(&f, mark), 2, "two access lines, two said");
 }
 
 /// A socket read is decided at its gate, which meets the mode, and again on

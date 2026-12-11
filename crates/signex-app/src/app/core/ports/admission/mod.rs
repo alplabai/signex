@@ -146,8 +146,8 @@ impl Admission {
 
     /// The subject step: the acting user's ceiling, `None` for the core's
     /// own service (no member, D3), or the rule that denies. No ceiling
-    /// denies every subject, the service too; whether its rows pass first
-    /// (D21) is open (#3720).
+    /// denies every subject, the service too; #3811 decides that its "apply a
+    /// policy snapshot" row passes first (D21), a follow-up change.
     fn subject_ceiling(&self, subject: &Subject) -> Result<Option<&Ceiling>, RuleId> {
         let Some(membership) = &self.membership else {
             return Err(RuleId::NoCeiling);

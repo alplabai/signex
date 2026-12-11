@@ -7,8 +7,9 @@
 # where no mode applies.
 #
 # The subject step (D3, D6). No ceiling denies every subject, the core's own
-# Service included: whether a Service row passes before it (D21: a restarted
-# instance must accept its first snapshot) is open for SS-6 (#3720).
+# Service included. #3811 decides that with no ceiling the Service row "apply a
+# policy snapshot" passes (D21: a restarted instance must accept its first
+# snapshot); that change is a follow-up, so this pins the order before it.
 *	none	*	*	*	*	*	*	*	*	*	*	deny	no-ceiling
 other-service	*	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
 # Service is no member: it may do exactly its rows, listed one by one (D7,

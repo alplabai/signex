@@ -1,8 +1,8 @@
 //! The ordered per-project queue of journal lines (#2253). `update` only puts
 //! a line on it; one task per project at a time appends what is waiting, off
 //! the update thread, in the order the events happened. What the task reports
-//! comes back as `AgentMsg::JournalDrained`, and a project's failure reaches
-//! Messages once until its journal writes again (`newly_failing`). The quit
+//! comes back as `AgentMsg::JournalDrained`; the admission queue's failure
+//! reaches Messages once until it writes again (`newly_failing`). The quit
 //! path takes what has not started and waits for what has (`take_for_quit`).
 //! See `docs/AGENT_JOURNALS.md`, "Writing".
 
@@ -137,7 +137,8 @@ impl Drop for Running {
 pub(crate) struct JournalQueue {
     projects: BTreeMap<PathBuf, ProjectQueue>,
     gate: Arc<Gate>,
-    /// The project folders whose last write failed and was said.
+    /// The project folders whose last write failed and was said (the
+    /// admission queue's; the other queue says every failure).
     failing: BTreeSet<PathBuf>,
 }
 
@@ -228,8 +229,8 @@ impl JournalQueue {
 
     /// A write for `project_dir` ended, `failed` or not: whether its failure
     /// is said. The first failure is; the next are not until a write of the
-    /// project's lines succeeds again, so a journal that cannot be written
-    /// does not flood Messages at every request.
+    /// project's lines succeeds again, so the admission journal, written at
+    /// every request, does not flood Messages when it cannot be written.
     pub(crate) fn newly_failing(&mut self, project_dir: &Path, failed: bool) -> bool {
         if !failed {
             self.failing.remove(project_dir);

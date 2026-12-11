@@ -7,8 +7,8 @@
 use iced::{Subscription, Task};
 use serde_json::Value;
 
-use super::journal::AccessEntry;
 use super::journal::record::rights_within;
+use super::journal::{AccessEntry, Lane};
 use super::reply::{Status, changed_between, messages_since};
 use super::wire::{self, Request};
 use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
@@ -151,19 +151,22 @@ impl Signex {
                 lane,
                 mut failures,
             } => {
-                // A headless run's reply carries what its own request met, so
-                // it says every failure; the window says one per project
-                // until its journal writes again, not one at every request.
-                let every_time = self.headless_answers().is_some();
-                let queue = self.agent.queue_of(lane);
-                let newly = queue.newly_failing(&project, !failures.is_empty());
-                if newly || every_time {
+                // The admission journal writes at every agent request, so the
+                // window says its failure once per project until it writes
+                // again (#3809 review); a headless run's reply says what its
+                // own request met. The edit and access journals say each one.
+                if lane == Lane::Admission {
                     failures.dedup();
-                    for failure in failures {
-                        crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+                    let queue = &mut self.agent.admission_journal;
+                    let newly = queue.newly_failing(&project, !failures.is_empty());
+                    if !newly && self.headless_answers().is_none() {
+                        failures.clear();
                     }
                 }
-                queue.drained(&project)
+                for failure in failures {
+                    crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+                }
+                self.agent.queue_of(lane).drained(&project)
             }
             AgentMsg::ListenerStarted { boot_id, endpoint } => {
                 // A start that lands after the setting went off, or from a
