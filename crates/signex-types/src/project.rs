@@ -138,8 +138,8 @@ pub use schematic_design::{
     SchematicDesignSettings,
 };
 pub use setup::{
-    COPPER_LAYERS, DEFAULT_DESIGNATORS, NEW_BOARD_GRID_MM, PcbDefaults, PcbField, PcbValueError,
-    ProjectDefaults, SHEET_SIZES, SheetDefaults, copper_layers,
+    BoardDrawingDefaults, COPPER_LAYERS, DEFAULT_DESIGNATORS, NEW_BOARD_GRID_MM, PcbDefaults,
+    PcbField, PcbValueError, ProjectDefaults, SHEET_SIZES, SheetDefaults, copper_layers,
 };
 pub use setup_profile::{
     FabTemplate, LAYER_STEP, MIN_STEPPED_LAYERS, ProjectSetup, ResolvedSetup, SetupProfile,

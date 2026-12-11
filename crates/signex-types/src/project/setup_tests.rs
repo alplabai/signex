@@ -517,3 +517,44 @@ fn a_project_stores_its_board_drawing_defaults() {
     let wanted: serde_json::Value = serde_json::from_str(&wild).unwrap();
     assert_eq!(saved(&data)["project_defaults"], wanted["project_defaults"]);
 }
+
+/// #2876: PCB defaults from before the drawing part take the built-in
+/// drawing values; a file's own values are read back as written.
+#[test]
+fn pcb_defaults_from_before_take_the_built_in_drawing_defaults() {
+    let old = format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB}}}}}}}"#);
+    let pcb = opened(&old).project_defaults.pcb.expect("PCB defaults");
+    assert_eq!(pcb.drawing, BoardDrawingDefaults::default());
+    assert_eq!(
+        (pcb.drawing.width_mm, pcb.drawing.text_height_mm),
+        (
+            crate::pcb::PCB_DEFAULT_GRAPHIC_WIDTH_MM,
+            crate::pcb::PCB_DEFAULT_TEXT_SIZE_MM
+        )
+    );
+
+    let own = format!(
+        r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{{"width_mm":0.25}}}}}}}}"#
+    );
+    let pcb = opened(&own).project_defaults.pcb.expect("PCB defaults");
+    assert_eq!(pcb.drawing.width_mm, 0.25);
+    assert_eq!(
+        pcb.drawing.text_height_mm,
+        crate::pcb::PCB_DEFAULT_TEXT_SIZE_MM,
+        "a missing part takes the built-in value"
+    );
+}
+
+/// #2876: board drawing defaults are no part of a tier, so a project that
+/// stores its own still reads back as the tier its rules match.
+#[test]
+fn drawing_defaults_do_not_change_the_tier_a_stored_setup_matches() {
+    let mut hdi = ProjectSetup::from_profile(SetupProfile::Hdi);
+    hdi.pcb.drawing = BoardDrawingDefaults {
+        width_mm: 0.25,
+        text_height_mm: 1.5,
+    };
+    let back = ProjectSetup::from_stored(&hdi.defaults(), None);
+    assert_eq!(back.profile, SetupProfile::Hdi);
+    assert_eq!(back.pcb, hdi.pcb);
+}

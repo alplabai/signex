@@ -62,6 +62,7 @@ impl Builder {
             track_width_mm: rules.track,
             via_diameter_mm: rules.via_diameter,
             via_drill_mm: rules.via_drill,
+            drawing: Default::default(),
         }
         .new_board();
         // The new-board stack lacks the courtyard and fab layers the
