@@ -217,6 +217,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "this command needs the operands `document` and `pad_numbers` — \
              select the pads and use Move Selection By or Align Selection",
         ),
+        // #3720: a person drags the point or line in the sketch.
+        "footprint_sketch_move" => Some(
+            "`footprint_sketch_move` needs the operands `document`, `entity` and `by` — \
+             drag the point or line in the footprint's sketch",
+        ),
         // #3013: a person answers the library dialogs themselves.
         "set_library_document_options" => Some(
             "`set_library_document_options` needs the operand `library` — \

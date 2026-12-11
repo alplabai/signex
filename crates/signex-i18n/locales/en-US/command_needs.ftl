@@ -72,3 +72,8 @@ command-needs-board-view-not-shown = No window shows { $document }; open it in a
 command-needs-board-view-not-a-board = { $document } is not a board; `view_rotate` turns a board view.
 # A full-window view hides the documents an edit would change (#3175).
 command-needs-documents-shown = A full-window view hides the documents; leave it to edit them.
+# A sketch move whose solve was still owed (ADR-0008 D9, #3720). $reason is
+# why admission denied its issuer when it met it again.
+command-needs-owed-move-denied = The move was taken back before its solve landed: { $reason }
+command-needs-owed-move-closed = The footprint closed before the move's solve landed.
+command-needs-owed-move-rejected = The sketch's constraints refused the move, and it was taken back.

@@ -855,6 +855,7 @@ define_ids! {
         CMD_EDIT_SYMBOL_PINS = "cmd-edit-symbol-pins";
         CMD_FOOTPRINT_MOVE_PADS = "cmd-footprint-move-pads";
         CMD_FOOTPRINT_ALIGN_PADS = "cmd-footprint-align-pads";
+        CMD_FOOTPRINT_SKETCH_MOVE = "cmd-footprint-sketch-move";
         CMD_SET_LIBRARY_DOCUMENT_OPTIONS = "cmd-set-library-document-options";
         CMD_APPLY_LIBRARY_UPDATES = "cmd-apply-library-updates";
         CMD_COPY_STOCK_TO_LIBRARY = "cmd-copy-stock-to-library";

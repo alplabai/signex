@@ -139,6 +139,30 @@ impl Signex {
         (self.with_landed_group(outcome, watch, surface), task)
     }
 
+    /// One tick of a canvas sketch drag, as the window's `command`
+    /// (`footprint_sketch_move`, #3720): admitted as any window request,
+    /// then run through its operand handler as the person's command. The
+    /// drag's ticks join one Command Log row.
+    pub(crate) fn run_window_drag_tick(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Task<Message> {
+        let surface = RequestSurface::Gui { window: None };
+        let person = self.window_subject();
+        if self.admission_refusal(command, surface, &person).is_some() {
+            return Task::none();
+        }
+        let provenance = step_provenance(command, args, self.surface_step_origin(surface));
+        self.stamped(&provenance, |app| {
+            let person = crate::app::agent::Origin::Person;
+            let (_, task) = app.logged_drag_tick(command, args, |app| {
+                app.with_origin(person, |app| app.run_operands(command, args))
+            });
+            task
+        })
+    }
+
     /// The agent channel's runner: a window-layout command runs as its menu
     /// row does and answers with the layout, a query answers through its
     /// handler, any other command runs its operands and is journaled.

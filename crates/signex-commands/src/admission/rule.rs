@@ -58,10 +58,13 @@ pub enum RuleId {
     /// A consent ticket whose request changed since it was asked: its
     /// command, its arguments or a revision in its footprint (D7).
     ConsentStale,
+    /// An inline settle that ends with a sketch solve still owed: a
+    /// rejected solve, rolled back (D11, D9).
+    SketchUnsolved,
 }
 
 impl RuleId {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::NoCeiling,
         Self::MultiMemberNotReady,
         Self::NotAMember,
@@ -83,6 +86,7 @@ impl RuleId {
         Self::NotTheRequester,
         Self::ConsentUsed,
         Self::ConsentStale,
+        Self::SketchUnsolved,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -108,6 +112,7 @@ impl RuleId {
             Self::NotTheRequester => "not-the-requester",
             Self::ConsentUsed => "consent-used",
             Self::ConsentStale => "consent-stale",
+            Self::SketchUnsolved => "sketch-unsolved",
         }
     }
 }

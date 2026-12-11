@@ -297,3 +297,16 @@ pub(crate) fn dispatch_pending(
         }
     })
 }
+
+/// Take the batch `editor` owes a solve for back to its last finished
+/// state, as a rejected solve is (ADR-0003 D3), and solve the sketch it
+/// restored on this thread, as an unsolved settle is (ADR-0008 D11): owed
+/// work that admission denied (D9). A solve still running goes stale.
+/// `false` when no batch is owed.
+pub(crate) fn roll_back_owed(editor: &mut crate::app::FootprintDocument) -> bool {
+    if !super::updates::take_back_owed(editor) {
+        return false;
+    }
+    super::updates::settle_pending_inline(editor);
+    true
+}

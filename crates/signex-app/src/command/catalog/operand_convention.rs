@@ -410,6 +410,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("h", OperandKind::Text),
     ("title", OperandKind::Text),
     ("core", OperandKind::Text),
+    // #3720: a sketch entity by its id (`footprint_sketch_move`).
+    ("entity", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

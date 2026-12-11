@@ -320,6 +320,8 @@ mod tests {
                 // footprint's pads.
                 "footprint_align_pads",
                 "footprint_move_pads",
+                // #3720: the sketch drag on the named footprint.
+                "footprint_sketch_move",
                 // #2945: the design report of the named project.
                 "generate_design_notebook",
                 "get_schematic_layout_rules",

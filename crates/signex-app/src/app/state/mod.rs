@@ -43,6 +43,7 @@ pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
 mod output_jobs;
+mod owed_sketch;
 pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;

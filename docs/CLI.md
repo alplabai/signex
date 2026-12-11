@@ -1081,6 +1081,27 @@ footprint_align_pads document=<footprint> pad_numbers=<numbers> [horizontal=left
 - `undo document=<footprint>` is not available for a footprint yet; Undo in
   the footprint editor steps the edit back.
 
+`footprint_sketch_move` is one sketch drag tick on a named entity (#3720):
+it moves the sketch Point `entity` (its id), or the Line by both its ends,
+by `by` (dx, dy) mm on the open footprint `document` names, as dragging it
+in the sketch does.
+
+```text
+footprint_sketch_move document=<footprint> entity=<id> by=dx,dy
+```
+
+- The move applies at once and owes its solve, which runs after it. An
+  agent's request and a headless run are answered once the solve landed.
+- Until then the move is owed work: it meets admission again under its
+  issuer (ADR-0008 D9). Denied, the footprint's owed moves are taken back to
+  the last solved sketch, Messages names the rule, and the request is
+  refused. The whole owed batch goes back, another issuer's moves in it
+  included. A move the sketch's constraints refuse is taken back and
+  refused too.
+- On a footprint an extension holds (#3076) it is refused and moves
+  nothing.
+- An edit list refuses it: its solve cannot be waited on inside a list.
+
 These footprint editor actions stay in the window, each for its reason:
 
 - Rectangular Pattern… arms the sketch's pattern tool, which takes its

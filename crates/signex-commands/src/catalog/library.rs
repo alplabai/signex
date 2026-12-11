@@ -86,6 +86,15 @@ const FOOTPRINT_ALIGN_PADS: &[Operand] = &[
     optional("vertical", OperandKind::Text),
 ];
 
+/// The sketch drag on a named entity (SS-0b part 4, #3720): the open
+/// footprint `document`, the sketch Point or Line `entity` (its id) and the
+/// offset `by`.
+const FOOTPRINT_SKETCH_MOVE: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("entity", OperandKind::Text),
+    required("by", OperandKind::Point),
+];
+
 /// Document Options (mockup row 132): the open `library` (its id or
 /// `.snxlib` path) and the settings to change; one left out keeps its value.
 const LIBRARY_DOCUMENT_OPTIONS: &[Operand] = &[
@@ -365,6 +374,19 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::RequiresDocument(DocumentKind::Footprint),
         flags: CommandFlags::MUTATES,
         operands: FOOTPRINT_ALIGN_PADS,
+        ..CommandMetadata::DEFAULT
+    },
+    // SS-0b part 4 (#3720): one sketch drag tick on a named Point or Line;
+    // its solve is owed work, admitted again before it counts (ADR-0008 D9).
+    CommandMetadata {
+        id: "footprint_sketch_move",
+        category: "modify",
+        label: command_ids::CMD_FOOTPRINT_SKETCH_MOVE,
+        menu_label: None,
+        group: CommandGroup::ThreeD,
+        enable: Enablement::RequiresDocument(DocumentKind::Footprint),
+        flags: CommandFlags::MUTATES,
+        operands: FOOTPRINT_SKETCH_MOVE,
         ..CommandMetadata::DEFAULT
     },
     // #3013: the library dialogs' actions (mockup rows 132-138), each run
