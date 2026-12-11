@@ -18,6 +18,20 @@ fn the_tokens_are_the_names_the_json_carries() {
     assert_eq!(RuleSource::UserDefault.as_str(), "user_default");
     assert_eq!(RuleSource::NamedProfile.as_str(), "named_profile");
     assert_eq!(RuleSource::BuiltInDefaults.as_str(), "built_in_defaults");
+    assert_eq!(RuleSource::EditedUnsaved.as_str(), "edited_unsaved");
+}
+
+/// #3640: edits of the machine's rules that no profile file holds.
+#[test]
+fn the_edited_unsaved_notes_say_the_edited_rules_ran() {
+    assert_eq!(
+        en_us(edited_unsaved()),
+        "this machine's rules were edited this session and are not saved to a rule profile; the edited rules used"
+    );
+    assert_eq!(
+        en_us(unreadable_rules_edited_unsaved()),
+        "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and this machine's rules as edited this session, not saved to a rule profile, are used."
+    );
 }
 
 #[test]

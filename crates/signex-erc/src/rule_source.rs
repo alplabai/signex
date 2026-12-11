@@ -18,6 +18,9 @@ pub enum RuleSource {
     NamedProfile,
     /// No stored rules and no profile read: the shipped defaults.
     BuiltInDefaults,
+    /// The machine's rules as edited this session, with no profile file
+    /// holding them yet (#3640).
+    EditedUnsaved,
 }
 
 impl RuleSource {
@@ -28,6 +31,7 @@ impl RuleSource {
             RuleSource::UserDefault => "user_default",
             RuleSource::NamedProfile => "named_profile",
             RuleSource::BuiltInDefaults => "built_in_defaults",
+            RuleSource::EditedUnsaved => "edited_unsaved",
         }
     }
 }
@@ -54,6 +58,18 @@ pub fn unreadable_rules_hermetic() -> Translatable {
 /// (no profile was read).
 pub fn unreadable_rules_built_in() -> Translatable {
     Translatable::new(ids::RULE_SOURCE_UNREADABLE_BUILT_IN)
+}
+
+/// A project's stored rule set cannot be read and the machine's rules, as
+/// edited this session and not saved, run instead (#3640).
+pub fn unreadable_rules_edited_unsaved() -> Translatable {
+    Translatable::new(ids::RULE_SOURCE_UNREADABLE_EDITED_UNSAVED)
+}
+
+/// The machine's rules were edited this session and no profile file holds
+/// them: the edited rules ran (#3640).
+pub fn edited_unsaved() -> Translatable {
+    Translatable::new(ids::RULE_SOURCE_EDITED_UNSAVED)
 }
 
 /// The project stores rules, so the profile `name` a run named was not used.

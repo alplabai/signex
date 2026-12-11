@@ -7,14 +7,14 @@
 # where no mode applies.
 #
 # The subject step (D3, D6). No ceiling denies every subject, the core's own
-# Service included. #3811 decides that with no ceiling the Service row "apply a
-# policy snapshot" passes (D21: a restarted instance must accept its first
-# snapshot); that change is a follow-up, so this pins the order before it.
+# Service included, except its row "apply a policy snapshot", so a restarted
+# instance can accept its first snapshot (D21; decided in #3811).
+service	*	*	service:apply-policy-snapshot	*	*	*	*	*	*	*	*	allow	service-row
 *	none	*	*	*	*	*	*	*	*	*	*	deny	no-ceiling
 other-service	*	*	*	*	*	*	*	*	*	*	*	deny	not-a-member
 # Service is no member: it may do exactly its rows, listed one by one (D7,
-# "The golden table lists these rows explicitly"), and no catalog command (D3).
-service	*	*	service:apply-policy-snapshot	*	*	*	*	*	*	*	*	allow	service-row
+# "The golden table lists these rows explicitly"; the first is above), and no
+# catalog command (D3).
 service	*	*	service:write-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
 service	*	*	service:remove-recovery-copy	*	*	*	*	*	*	*	*	allow	service-row
 service	*	*	service:write-set-aside-copy	*	*	*	*	*	*	*	*	allow	service-row

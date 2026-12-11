@@ -20,7 +20,8 @@ impl DocumentState {
         let path = self.active_tab_path();
         match (path, schematic) {
             (Some(p), Some(sheet)) => {
-                let result = Engine::new_with_path(sheet, Some(p.clone()));
+                let result = Engine::new_with_path(sheet, Some(p.clone()))
+                    .map(crate::app::engine_ids::with_app_ids);
                 self.install_active(p, result)
             }
             _ => {

@@ -60,6 +60,16 @@ run_case uuid_v7_ids_after_multiline_import fail lib.rs 'use signex_types::objec
 fn f() { IdSource::next_id(&mut UuidV7Ids); }'
 run_case uuid_v7_ids_listed pass derived_ids.rs 'fn v7_stand_in() -> Box<dyn IdSource> { Box::new(UuidV7Ids) }
 fn default() -> Self { Self::new(v7_stand_in()) }' 'derived_ids.rs:v7_stand_in 1'
+# The engine's stand-in source taken by default is minting too (#2681).
+run_case derived_ids_default fail lib.rs 'fn new_with_path() -> Self { Self { derived_ids: derived_ids::DerivedIds::default() } }'
+run_case derived_ids_default_field fail lib.rs 'fn open() -> Self { Self { derived_ids: Default::default() } }'
+run_case derived_ids_from_host pass lib.rs 'fn set_id_source(&mut self, ids: Ids) { self.derived_ids = derived_ids::DerivedIds::new(ids); }'
+# A second caller of the stand-in grows its count.
+run_case stand_in_new_caller fail derived_ids.rs 'fn v7_stand_in() -> Self { Self { ids: Box::new(UuidV7Ids) } }
+fn new_with_path() { DerivedIds::v7_stand_in(); }
+fn open() { DerivedIds::v7_stand_in(); }' 'derived_ids.rs:v7_stand_in 1'
+run_case stand_in_one_caller pass derived_ids.rs 'fn v7_stand_in() -> Self { Self { ids: Box::new(UuidV7Ids) } }
+fn new_with_path() { DerivedIds::v7_stand_in(); }' 'derived_ids.rs:v7_stand_in 1'
 # A `fn` named in a doc comment does not become the enclosing fn of a hit.
 run_case doc_comment_fn fail sheet.rs 'fn listed() { Uuid::now_v7(); }
 fn other() {

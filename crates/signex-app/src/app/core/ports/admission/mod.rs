@@ -109,6 +109,14 @@ impl Admission {
         mode: Option<&ModeFacts>,
     ) -> Decision {
         let ceiling = match self.subject_ceiling(subject) {
+            // With no ceiling the core's own service may still apply its
+            // first policy snapshot; nothing else passes (D21, #3811).
+            Err(RuleId::NoCeiling)
+                if matches!(action, Action::Service(ServiceRow::ApplyPolicySnapshot))
+                    && self.service.accepts(subject) =>
+            {
+                return Decision::allow(RuleId::ServiceRow);
+            }
             Err(rule) => return Decision::deny(rule),
             // The core's own service may do exactly its rows, and no catalog
             // command (D3, D7).
@@ -146,8 +154,8 @@ impl Admission {
 
     /// The subject step: the acting user's ceiling, `None` for the core's
     /// own service (no member, D3), or the rule that denies. No ceiling
-    /// denies every subject, the service too; #3811 decides that its "apply a
-    /// policy snapshot" row passes first (D21), a follow-up change.
+    /// denies every subject, the service too; `decide` lets the service's
+    /// "apply a policy snapshot" row through first (D21, #3811).
     fn subject_ceiling(&self, subject: &Subject) -> Result<Option<&Ceiling>, RuleId> {
         let Some(membership) = &self.membership else {
             return Err(RuleId::NoCeiling);
