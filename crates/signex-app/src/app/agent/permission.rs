@@ -162,6 +162,15 @@ impl PermissionState {
     }
 }
 
+/// The connection a command run under `origin` comes from; none for the
+/// person.
+pub(crate) fn peer_of(origin: &Origin) -> AgentPeer {
+    match origin {
+        Origin::Agent { pid, client } => (*pid, client.clone()),
+        Origin::Person => (None, None),
+    }
+}
+
 /// `peer` as the person reads it: its client's name, else its process.
 pub(crate) fn agent_peer_label(peer: &AgentPeer, i18n: &I18n) -> String {
     match peer {
@@ -214,11 +223,8 @@ struct AgentAdmission {
 
 impl Signex {
     /// The connection the request running now comes from.
-    pub(super) fn agent_peer(&self) -> AgentPeer {
-        match &self.agent.origin {
-            Origin::Agent { pid, client } => (*pid, client.clone()),
-            Origin::Person => (None, None),
-        }
+    pub(crate) fn agent_peer(&self) -> AgentPeer {
+        peer_of(&self.agent.origin)
     }
 
     /// The `document` a request names: its name and its project's file. A
@@ -236,7 +242,7 @@ impl Signex {
     /// project `args` names, never looser than the mode the client `asked`
     /// for itself. `let_in`: the request was let in before, by a recorded
     /// answer of the person (D7) or as owed work the mode let in (#3684); a
-    /// mode that now asks lets either run.
+    /// mode that now asks lets either run. Every decision is journaled (D7).
     fn admit_agent(
         &mut self,
         subject: &Subject,
@@ -275,6 +281,7 @@ impl Signex {
             .document_state
             .admission
             .decide(subject, &action, Some(&facts));
+        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
         AgentAdmission {
             class,
             decision,

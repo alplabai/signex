@@ -146,11 +146,15 @@ impl Signex {
                     AccessEntry::new(ts, "closed", "socket").with_peer(pid, None)
                 })
             }
-            AgentMsg::JournalDrained { project, failures } => {
+            AgentMsg::JournalDrained {
+                project,
+                lane,
+                failures,
+            } => {
                 for failure in failures {
                     crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
                 }
-                self.agent.journal.drained(&project)
+                self.agent.queue_of(lane).drained(&project, lane)
             }
             AgentMsg::ListenerStarted { boot_id, endpoint } => {
                 // A start that lands after the setting went off, or from a

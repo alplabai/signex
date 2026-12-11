@@ -138,6 +138,15 @@ pub(crate) struct JournalQueue {
     gate: Arc<Gate>,
 }
 
+/// Which queue a drain belongs to: the edit and access lines, or the
+/// admission lines, which wait on a queue of their own (ADR-0008 D7). The
+/// queue does not keep it: the caller that starts a task names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lane {
+    Records,
+    Admission,
+}
+
 /// What the quit path writes: the lines that had not started, after the
 /// writes in flight are done.
 pub(crate) struct QuitFlush {
@@ -186,9 +195,18 @@ impl QuitFlush {
 }
 
 impl JournalQueue {
-    /// Queue `item` for `project_dir`. The task to start when none is running
-    /// for it already; its lines are then appended in order.
+    /// Queue the edit or access line `item` for `project_dir`. The task to
+    /// start when none is running for it already; its lines are then
+    /// appended in order.
     pub(crate) fn push(&mut self, project_dir: &Path, item: Queued) -> Task<Message> {
+        self.hold(project_dir, item);
+        let queue = self.projects.entry(project_dir.to_path_buf()).or_default();
+        Self::start_if_idle(&self.gate, Lane::Records, project_dir, queue)
+    }
+
+    /// Queue `item` for `project_dir` without starting its task, for a line
+    /// made where no task can be returned: [`Self::start_idle`] starts it.
+    pub(crate) fn hold(&mut self, project_dir: &Path, item: Queued) {
         let queue = self.projects.entry(project_dir.to_path_buf()).or_default();
         queue.pending.push_back(item);
         self.gate
@@ -198,7 +216,16 @@ impl JournalQueue {
             .entry(project_dir.to_path_buf())
             .or_default()
             .pushed += 1;
-        Self::start_if_idle(&self.gate, project_dir, queue)
+    }
+
+    /// The tasks, of this queue's `lane`, for every project whose lines wait
+    /// with none running.
+    pub(crate) fn start_idle(&mut self, lane: Lane) -> Task<Message> {
+        let Self { projects, gate } = self;
+        let tasks: Vec<_> = (projects.iter_mut())
+            .map(|(dir, queue)| Self::start_if_idle(gate, lane, dir, queue))
+            .collect();
+        Task::batch(tasks)
     }
 
     /// The lines of `project_dir` queued so far, to be waited for by a worker
@@ -218,9 +245,9 @@ impl JournalQueue {
         }
     }
 
-    /// A task for `project_dir` ended: the task for what has waited since, if
-    /// any; the project's queue is dropped when it is empty.
-    pub(crate) fn drained(&mut self, project_dir: &Path) -> Task<Message> {
+    /// A task of `lane` for `project_dir` ended: the task for what has waited
+    /// since, if any; the project's queue is dropped when it is empty.
+    pub(crate) fn drained(&mut self, project_dir: &Path, lane: Lane) -> Task<Message> {
         let Some(queue) = self.projects.get_mut(project_dir) else {
             return Task::none();
         };
@@ -229,7 +256,7 @@ impl JournalQueue {
             self.projects.remove(project_dir);
             return Task::none();
         }
-        Self::start_if_idle(&self.gate, project_dir, queue)
+        Self::start_if_idle(&self.gate, lane, project_dir, queue)
     }
 
     /// The quit path: take every line that has not started (so no task starts
@@ -258,6 +285,7 @@ impl JournalQueue {
 
     fn start_if_idle(
         gate: &Arc<Gate>,
+        lane: Lane,
         project_dir: &Path,
         queue: &mut ProjectQueue,
     ) -> Task<Message> {
@@ -267,12 +295,17 @@ impl JournalQueue {
         queue.draining = true;
         let batch: Vec<Queued> = queue.pending.drain(..).collect();
         let running = Running::enter(gate, project_dir, batch.len());
-        drain_task(project_dir.to_path_buf(), batch, running)
+        drain_task(project_dir.to_path_buf(), lane, batch, running)
     }
 }
 
 /// Append `batch` to the project's journals, in order, on a worker.
-fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Task<Message> {
+fn drain_task(
+    project_dir: PathBuf,
+    lane: Lane,
+    batch: Vec<Queued>,
+    running: Running,
+) -> Task<Message> {
     let reported = project_dir.clone();
     Task::perform(
         async move {
@@ -287,6 +320,7 @@ fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Tas
         move |failures| {
             Message::Agent(AgentMsg::JournalDrained {
                 project: reported.clone(),
+                lane,
                 failures,
             })
         },

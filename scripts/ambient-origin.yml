@@ -1,0 +1,25 @@
+# ast-grep rule for scripts/check_ambient_origin.sh: a touch of the ambient
+# origin (ADR-0008 D3, the ADR's own count: `$X.agent.origin`,
+# `$X.agent.serving`) outside an item under `#[cfg(test)]`. Kept out of
+# ast-grep/rules on purpose, like scripts/app-catch-unwind.yml.
+id: ambient-origin
+language: rust
+rule:
+  any:
+    - pattern: $X.agent.origin
+    - pattern: $X.agent.serving
+  not:
+    inside:
+      stopBy: end
+      any:
+        - kind: mod_item
+        - kind: function_item
+        - kind: impl_item
+      follows:
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+        pattern: '#[cfg(test)]'

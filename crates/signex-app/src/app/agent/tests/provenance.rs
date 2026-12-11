@@ -135,6 +135,36 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     );
 }
 
+/// ADR-0008 D7: the person's Allow is not journaled, so the rule a request
+/// went on by is on its step, whatever its origin; a step no request made
+/// (typing in a cell) has none.
+#[test]
+fn each_step_names_the_rule_its_request_went_on_by() {
+    let mut app = three_origins();
+    let engine = app
+        .document_state
+        .engines
+        .get_mut(&path("b.snxsch"))
+        .unwrap();
+    let typed = signex_engine::Command::SetSymbolField {
+        symbol_id: uid(7),
+        key: "MPN".into(),
+        value: "a".into(),
+    };
+    assert!(engine.execute(typed).unwrap().changed);
+
+    let answer = provenance(&mut app, &doc("b.snxsch"), None);
+    let rules: Vec<Value> = (steps(&answer).iter())
+        .map(|step| step["rule"].clone())
+        .collect();
+    let holds = json!("ceiling-holds");
+    assert_eq!(
+        rules,
+        [holds.clone(), holds.clone(), holds, Value::Null],
+        "{answer}"
+    );
+}
+
 #[test]
 fn since_a_revision_lists_the_later_steps_only() {
     let mut app = three_origins();
@@ -312,6 +342,7 @@ fn a_socket_request_and_a_typing_run_never_share_a_step() {
         command: "apply_edits".into(),
         operands: Vec::new(),
         origin: StepOrigin::Socket,
+        rule: "ceiling-holds",
     });
     app.stamped(&bot, |app| type_value(app, "ab"));
     type_value(&mut app, "abc");

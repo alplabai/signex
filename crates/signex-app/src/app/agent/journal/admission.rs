@@ -1,0 +1,97 @@
+//! Admission's decisions in the admission journal (ADR-0008 D7): every one
+//! that is not Allow, and every one for a subject that is not the person. A
+//! decision is often made where no task can be returned, so its line waits
+//! on the admission queue until the update, or a headless request, ends
+//! ([`Signex::start_admission_lines`]). See `docs/AGENT_JOURNALS.md`.
+
+use std::path::PathBuf;
+
+use iced::Task;
+use signex_commands::admission::{Decision, Subject};
+use signex_commands::permission::PermissionVerdict;
+use signex_io::OriginClass;
+
+use super::append::Journal;
+use super::entry::{AdmissionEntry, JOURNAL_VERSION};
+use super::record::now;
+use crate::app::agent::AgentPeer;
+use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::core::ports::admission::is_journaled;
+use crate::app::{Message, Signex};
+
+impl Signex {
+    /// Journal admission's `decision` on `command` for `subject`, whose
+    /// connection is `peer`, if D7 journals it: to the project of the
+    /// document `args` names, else to every open project.
+    pub(crate) fn journal_decision(
+        &mut self,
+        subject: &Subject,
+        peer: &AgentPeer,
+        (command, args): (&str, Option<&CommandArgs>),
+        decision: Decision,
+    ) {
+        if !self.agent.journals_on || !is_journaled(subject, &decision) {
+            return;
+        }
+        let (pid, client) = peer.clone();
+        let mut entry = AdmissionEntry {
+            v: JOURNAL_VERSION,
+            ts: now(),
+            pid,
+            client: client.or_else(|| self.agent.run_client.clone()),
+            subject: origin_name(subject.origin()),
+            command: command.to_string(),
+            verdict: verdict_name(decision.verdict).to_string(),
+            rule: decision.rule.name().to_string(),
+        };
+        if let Some(token) = self.agent.token_text() {
+            // Before the free fields are cut to length (see `scrub`).
+            entry.scrub(token);
+        }
+        let line = entry.to_line();
+        for project in self.decision_projects(args) {
+            let queued = self.queued_line(&project, Journal::Admission, line.clone());
+            if let Some((folder, item)) = queued {
+                self.agent.admission_journal.hold(&folder, item);
+            }
+        }
+    }
+
+    /// Start writing the admission lines that wait, where a task can be
+    /// returned: at the end of every update and of every request.
+    pub(crate) fn start_admission_lines(&mut self) -> Task<Message> {
+        self.agent
+            .admission_journal
+            .start_idle(super::Lane::Admission)
+    }
+
+    /// The project file of the document `args` names, or every open one.
+    fn decision_projects(&self, args: Option<&CommandArgs>) -> Vec<PathBuf> {
+        let named = match args.and_then(|args| args.operand("document")) {
+            Some(OperandValue::Document(target)) => self.resolve_document_target(target).ok(),
+            _ => None,
+        };
+        match named.and_then(|entry| entry.project) {
+            Some(project) => vec![project.path],
+            None => self.open_project_files(),
+        }
+    }
+}
+
+fn origin_name(origin: OriginClass) -> String {
+    match origin {
+        OriginClass::Person => "person".to_string(),
+        OriginClass::Agent => "agent".to_string(),
+        OriginClass::Service => "service".to_string(),
+        // No transport stamps another class yet (D3).
+        other => format!("{other:?}"),
+    }
+}
+
+fn verdict_name(verdict: PermissionVerdict) -> &'static str {
+    match verdict {
+        PermissionVerdict::Allow => "allow",
+        PermissionVerdict::Ask => "ask",
+        PermissionVerdict::Refuse => "deny",
+    }
+}

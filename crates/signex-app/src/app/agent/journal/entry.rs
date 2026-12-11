@@ -80,6 +80,44 @@ pub struct AccessEntry {
     pub truncated: bool,
 }
 
+/// One decision of admission (ADR-0008 D7): every one that is not Allow,
+/// and every one for a subject that is not the person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdmissionEntry {
+    pub v: u64,
+    pub ts: String,
+    /// An agent's connection: its process and the name it gave.
+    pub pid: Option<u32>,
+    pub client: Option<String>,
+    /// The subject's origin class: `person`, `agent` or `service`.
+    pub subject: String,
+    /// The command asked for.
+    pub command: String,
+    /// `allow`, `ask` or `deny`.
+    pub verdict: String,
+    /// The rule id that decided.
+    pub rule: String,
+}
+
+impl AdmissionEntry {
+    /// Replace `secret` in every text of the entry, before any is cut to length.
+    pub fn scrub(&mut self, secret: &str) {
+        redact(&mut self.command, secret);
+        if let Some(client) = &mut self.client {
+            redact(client, secret);
+        }
+    }
+
+    /// The line, without its newline: its free texts cut to a bounded
+    /// length, so it is always within [`MAX_ENTRY_BYTES`].
+    pub fn to_line(mut self) -> String {
+        self.v = JOURNAL_VERSION;
+        self.client = self.client.take().map(|text| shorten(&text));
+        self.command = shorten(&self.command);
+        encode(&self)
+    }
+}
+
 fn is_false(flag: &bool) -> bool {
     !*flag
 }

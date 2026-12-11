@@ -305,14 +305,16 @@ pub fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// The three files a run that may save writes under `.signex/` (#2253).
-pub const JOURNAL_FILES: [&str; 3] = [
+/// The files a run that may save writes under `.signex/` (#2253; the
+/// admission journal, ADR-0008 D7).
+pub const JOURNAL_FILES: [&str; 4] = [
     "agent-edits.jsonl",
     "agent-access.jsonl",
+    "agent-admission.jsonl",
     "agent-journal.lock",
 ];
 
-/// `snapshot` without those three files: only they are ignored, so any other
+/// `snapshot` without those files: only they are ignored, so any other
 /// file a run leaves under `.signex/` (or anywhere) still shows.
 pub fn without_journals(mut files: BTreeMap<PathBuf, Vec<u8>>) -> BTreeMap<PathBuf, Vec<u8>> {
     files.retain(|path, _| {

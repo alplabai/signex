@@ -41,12 +41,15 @@ impl StepOrigin {
 }
 
 /// The catalog command that made a step: its id, its operands as
-/// `name`/`value` texts and where it came from.
+/// `name`/`value` texts, where it came from, and the id of the admission
+/// rule the request went on by (ADR-0008 D7: a person's Allow is kept here,
+/// not journaled).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProvenance {
     pub command: String,
     pub operands: Vec<(String, String)>,
     pub origin: StepOrigin,
+    pub rule: &'static str,
 }
 
 /// A point in the order steps are recorded in: every step recorded after

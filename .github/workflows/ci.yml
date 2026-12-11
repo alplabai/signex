@@ -1311,6 +1311,18 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_app_catch_unwind.sh
 
+      # Admission reads no ambient current origin (ADR-0008 D3, #3720): the
+      # production touches of agent.origin and agent.serving may only get
+      # fewer, and SS-1 takes them to 0. Rules and blind spots live in the
+      # script. Hard gate.
+      - name: Ambient-read ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_ambient_origin.sh
+
+      - name: Ambient-read ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_ambient_origin.sh
+
       # The projector draws documents and writes none (#2326 slice 3, #2705):
       # no core-state write and no wrapper call under app/projector.
       # Rules and blind spots live in the script. Hard gate.

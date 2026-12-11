@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::json;
+use signex_commands::admission::{Decision, Subject};
+use signex_commands::permission::PermissionVerdict;
 
 use super::group_run::run_group;
 use super::wire::{
@@ -33,6 +35,9 @@ const LABEL_CHARS: usize = 80;
 pub(super) fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
 }
+
+/// An admission decision `prepare` made: for whom, on which edit, and what.
+type Decided = (Subject, AppCommandId, Decision);
 
 /// One edit, checked and ready to run on `path`.
 pub(super) struct Prepared {
@@ -90,13 +95,15 @@ fn names_board(app: &Signex, value: &str) -> bool {
 /// `document` names: one of the same project as the call's, never another.
 /// Each edit is admitted as a command of its own (ADR-0008 D7, D13), so a
 /// session-wide edit needs the flag in a list too, and again when the list
-/// runs as owed work (D9).
+/// runs as owed work (D9); each decision made is put in `decided`, for the
+/// journal.
 fn prepare(
     app: &Signex,
     specs: &[EditSpec],
     document: &str,
     call_path: &Path,
     call_project: Option<&Path>,
+    decided: &mut Vec<Decided>,
 ) -> Result<Vec<Prepared>, String> {
     // The stamp of the transport the running list came from.
     let subject = app.subject_of(&app.agent.origin);
@@ -109,8 +116,10 @@ fn prepare(
             if let Some(reason) = edit_refusal(&id) {
                 return Err(at(reason));
             }
-            if let Some(rule) = app.row_refusal(&id, &subject) {
-                return Err(at(admission_reason(&id, rule)));
+            let decision = app.row_decision(&id, &subject);
+            decided.push((subject.clone(), id.clone(), decision));
+            if decision.verdict != PermissionVerdict::Allow {
+                return Err(at(admission_reason(&id, decision.rule)));
             }
             let named = spec
                 .operands
@@ -183,7 +192,18 @@ pub(in crate::app::command) fn listed_edits(
     };
     let specs = parse_edit_list(text(args, "edits").unwrap_or_default()).ok()?;
     let project = project_of(app, target);
-    let edits = prepare(app, &specs, &target.to_string(), &path, project.as_deref()).ok()?;
+    // Planning only: the decisions are journaled when the list runs.
+    let mut decided = Vec::new();
+    let document = target.to_string();
+    let edits = prepare(
+        app,
+        &specs,
+        &document,
+        &path,
+        project.as_deref(),
+        &mut decided,
+    )
+    .ok()?;
     Some(edits.into_iter().map(|e| (e.id, e.args, e.path)).collect())
 }
 
@@ -266,7 +286,21 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         Err(reason) => return refused(reason),
     };
     let project = project_of(app, target);
-    let edits = match prepare(app, &specs, &target.to_string(), &path, project.as_deref()) {
+    let mut decided = Vec::new();
+    let document = target.to_string();
+    let prepared = prepare(
+        app,
+        &specs,
+        &document,
+        &path,
+        project.as_deref(),
+        &mut decided,
+    );
+    let peer = app.agent_peer();
+    for (subject, id, decision) in decided {
+        app.journal_decision(&subject, &peer, (id.as_str(), Some(args)), decision);
+    }
+    let edits = match prepared {
         Ok(edits) => edits,
         Err(reason) => return refused(reason),
     };

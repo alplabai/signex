@@ -1,9 +1,10 @@
-//! Stamping the undo steps a request made with its command, operands and
-//! origin (#3067), so `query_provenance` can say who made each one. Rules:
-//! `docs/PROVENANCE.md`.
+//! Stamping the undo steps a request made with its command, operands, origin
+//! (#3067) and the rule admission let it go on by (ADR-0008 D7), so
+//! `query_provenance` can say who made each one. Rules: `docs/PROVENANCE.md`.
 
 use std::sync::Arc;
 
+use signex_commands::admission::RuleId;
 use signex_engine::{StepOrigin, StepProvenance};
 
 use super::RequestSurface;
@@ -13,11 +14,13 @@ use crate::app::core::origin::Origin;
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{LogSource, SourceKind};
 
-/// The provenance of `command` run with `args` from `origin`.
+/// The provenance of `command` run with `args` from `origin`, admitted by
+/// `rule`.
 pub(crate) fn step_provenance(
     command: &AppCommandId,
     args: &CommandArgs,
     origin: StepOrigin,
+    rule: RuleId,
 ) -> Arc<StepProvenance> {
     Arc::new(StepProvenance {
         command: command.as_str().to_string(),
@@ -27,6 +30,7 @@ pub(crate) fn step_provenance(
             .map(|(name, text)| (name.clone(), text.clone()))
             .collect(),
         origin,
+        rule: rule.name(),
     })
 }
 
@@ -79,15 +83,18 @@ impl Signex {
     }
 
     /// [`Self::stamped`] for `command` run under the current origin: the
-    /// second run of a waiting request, whose origin is put back for it.
+    /// second run of a waiting request, whose origin is put back for it. Its
+    /// rule is the one its first run went on by: its row's, for its subject.
     pub(crate) fn stamped_by_origin<R>(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
         run: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let origin = self.step_origin_of(&self.agent.origin);
-        self.stamped(&step_provenance(command, args, origin), run)
+        let current = self.agent.origin.clone();
+        let origin = self.step_origin_of(&current);
+        let rule = self.row_decision(command, &self.subject_of(&current)).rule;
+        self.stamped(&step_provenance(command, args, origin, rule), run)
     }
 
     /// Where a request from `surface` comes from.

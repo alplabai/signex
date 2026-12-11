@@ -2,7 +2,7 @@
 
 A project keeps a persistent record of what agents did in it, so a person can
 see later which changes an agent made, under which rights and when, and replay
-them. Two files under `.signex/` in the project folder, both JSON Lines (one
+them. Three files under `.signex/` in the project folder, all JSON Lines (one
 event per line, never YAML: an append that is cut short leaves at most one
 partial last line, and YAML's implicit typing reads `NO` as `false`).
 
@@ -10,10 +10,12 @@ partial last line, and YAML's implicit typing reads `NO` as `false`).
 |---|---|
 | `agent-edits.jsonl` | every agent command that changes a document, or writes or closes one (a `mutates_doc` command, `save_document`, `save_document_as`, `new_document`, `new_project_with_profile`, `close_active_document`), whatever came of it |
 | `agent-access.jsonl` | a connection accepted, refused (with the reason) or closed; the rights a client reported; a headless run's start and end; the permission mode's asks, answers, timeouts and mode changes (#2274) |
+| `agent-admission.jsonl` | admission's decisions (ADR-0008 D7): every one that is not Allow, and every one for a subject that is not the person, reads included |
 
-Read queries are not logged one by one: the access record covers them.
-Journals are not documents: they never mark one dirty and are not part of Save
-All. They are written when the event happens.
+Read queries are not in the edit or access journal: an agent's read is one
+line of the admission journal. Journals are not documents: they never mark
+one dirty and are not part of Save All. They are written when the event
+happens.
 
 ## Lines
 
@@ -42,6 +44,21 @@ line the command and the document's name, or the new mode's name),
 `capabilities` (`read`, `edit`, `save`, ..., `allow-path:<dir>`) and, when
 something was cut, `truncated`.
 
+An admission line: `ts`, `pid` and `client` (an agent's), `subject` (the
+origin class: `person`, `agent` or `service`), `command`, `verdict`
+(`allow`, `ask` or `deny`) and `rule` (the rule id that decided,
+`docs/AGENT_SOCKET.md`, "Admission"). The person's Allow is not a line: its rule goes on the undo
+step instead (`docs/PROVENANCE.md`), so a drag writes nothing per tick.
+Every decision is a line, so one request can be several: a socket request
+is decided at its gate, which meets the permission mode, and again on the
+request path; each edit of an `apply_edits` list is decided on its own; and
+owed work is decided again before it runs (ADR-0008 D9), once per update
+while it is owed. An answer the person gives that admission refuses
+(`person-only`, `not-the-requester`), and a consent ticket refused when the
+work it allowed runs (`consent-stale`, `consent-used`), are lines too. A
+policy snapshot is a line once the core takes one (ADR-0008 SS-6); none does
+yet.
+
 A line is at most 64 KiB. An edit over that keeps its `summary` and drops its
 other operands, with `"truncated": true, "replayable": false`. An access line
 over it keeps the first 64 rights, each at most 1,024 characters, and drops them
@@ -68,7 +85,7 @@ what reached the disk (the run's end-of-run log names the unsaved documents).
 A session token never reaches a journal: it is replaced by `[redacted]` in every
 text of an entry before the free fields are cut to length (so a token cut at the
 boundary cannot survive as a prefix), and again in the encoded line before it is
-queued, so no field of either journal can carry it, whether an echoed operand, a
+queued, so no field of any journal can carry it, whether an echoed operand, a
 client name or a right.
 
 ## Append
@@ -91,7 +108,7 @@ client name or a right.
 2. The sibling `.signex/agent-journal.lock` is opened, and an exclusive advisory
    lock is taken on it (`File::lock`: `flock` on Unix, `LockFileEx` on
    Windows). It is a sibling because rotation renames the journal, which would
-   orphan a lock on the old file. Both journals share it. It is in the managed
+   orphan a lock on the old file. Every journal shares it. It is in the managed
    `.gitignore` block always.
 3. The journal is opened `O_NOFOLLOW` (Windows: `FILE_FLAG_OPEN_REPARSE_POINT`),
    created with mode 0600, and refused unless it is a regular file with exactly
@@ -146,7 +163,12 @@ table and the problems on standard error; it writes nothing.
 - **A headless run** journals only with `--save`. A run without it writes
   nothing in the project folder: no `.signex/`, no journals. That is the
   existing promise of `docs/CLI.md`, "No writes without `--save`". A run with
-  `--save` writes an access line at start and end, and an edit line per command.
+  `--save` writes an access line at start and end, an edit line per command
+  that changes a document, and an admission line per decision.
+- **Which project an admission line goes to.** The project of the document
+  the request names; a request that names none, or a document in no open
+  project, goes to every open project. A line names no path, only the
+  command, so it says nothing of another project.
 - **Which project an access event goes to.** A project's journal never names
   another project's place:
   - `accepted` and `closed` carry only a pid and go to every project the app has
@@ -169,7 +191,11 @@ table and the problems on standard error; it writes nothing.
 `update` only puts a line on an ordered per-project queue
 (`journal/queue.rs`). One task per project at a time appends what waits, on a
 worker, in the order the events happened; the time of a line is taken in
-`update`, when the event happens, not by the task. A failure (a read-only
+`update`, when the event happens, not by the task. An admission line is often
+decided where no task can be returned (a socket request's gate, owed work met
+again), so it waits unstarted on a queue of its own until the update, or the
+request of a headless run, ends and starts it. The quit path flushes both
+queues. A failure (a read-only
 folder, a refused link, a lock error) is said in Messages as "Agent journal:
 ...", and on standard error for the CLI. It never stops the command, which
 answers as it would without a journal.

@@ -101,11 +101,22 @@ impl Signex {
     /// Run `request` from `surface` for `subject`, which the surface's
     /// adapter stamped, and say what it came to. The subject step of
     /// admission, then the `if_revision` check, come first: a request they
-    /// refuse never reaches a runner.
+    /// refuse never reaches a runner. The admission lines its decisions
+    /// left start with its task (ADR-0008 D7).
     pub fn run_command_request(
         &mut self,
         surface: RequestSurface,
         subject: Subject,
+        request: CommandRequest,
+    ) -> (RequestOutcome, Task<Message>) {
+        let (outcome, task) = self.run_admitted_request(surface, &subject, request);
+        (outcome, Task::batch([task, self.start_admission_lines()]))
+    }
+
+    fn run_admitted_request(
+        &mut self,
+        surface: RequestSurface,
+        subject: &Subject,
         request: CommandRequest,
     ) -> (RequestOutcome, Task<Message>) {
         let CommandRequest {
@@ -113,17 +124,19 @@ impl Signex {
             args,
             if_revision,
         } = request;
-        if let Some(refusal) = self.admission_refusal(&command, surface, &subject) {
-            return (refusal, Task::none());
-        }
+        let rule = match self.request_admission(&command, surface, subject) {
+            Ok(rule) => rule,
+            Err(refusal) => return (refusal, Task::none()),
+        };
         if let Some(expected) = if_revision
             && let Some(refusal) = self.revision_refusal(&args, expected)
         {
             return (refusal, Task::none());
         }
-        // Every step the request records carries its command (#3067).
+        // Every step the request records carries its command (#3067) and
+        // the rule admission let it go on by (D7).
         let origin = self.surface_step_origin(surface);
-        let provenance = step_provenance(&command, &args, origin);
+        let provenance = step_provenance(&command, &args, origin, rule);
         let watch = self.watch_run();
         let (outcome, task) = self.stamped(&provenance, |app| match surface {
             RequestSurface::Gui { window } => {
@@ -150,10 +163,11 @@ impl Signex {
     ) -> Task<Message> {
         let surface = RequestSurface::Gui { window: None };
         let person = self.window_subject();
-        if self.admission_refusal(command, surface, &person).is_some() {
+        let Ok(rule) = self.request_admission(command, surface, &person) else {
             return Task::none();
-        }
-        let provenance = step_provenance(command, args, self.surface_step_origin(surface));
+        };
+        let origin = self.surface_step_origin(surface);
+        let provenance = step_provenance(command, args, origin, rule);
         self.stamped(&provenance, |app| {
             let person = crate::app::agent::Origin::Person;
             let (_, task) = app.logged_drag_tick(command, args, |app| {

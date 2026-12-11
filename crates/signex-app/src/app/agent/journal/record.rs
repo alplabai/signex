@@ -13,7 +13,7 @@ use signex_types::agent_journal::AgentJournalSettings;
 
 use super::append::Journal;
 use super::entry::{AccessEntry, EditEntry, JOURNAL_VERSION};
-use super::queue::Queued;
+use super::queue::{Queued, QuitFlush};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, parse_edit_list};
 use crate::app::document_ids::{DocumentEntry, DocumentTarget};
 use crate::app::{Message, Signex};
@@ -34,7 +34,7 @@ pub(crate) struct Started {
     revision_before: Option<u64>,
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -412,21 +412,27 @@ impl Signex {
         // Every connection still open ends with the app: its `closed` line is
         // queued first, so the flush below writes it.
         let closed = self.journal_connections_closed_at_quit();
-        let flush = self.agent.journal.take_for_quit();
-        if flush.is_idle() {
+        let flushes = [
+            self.agent.journal.take_for_quit(),
+            self.agent.admission_journal.take_for_quit(),
+        ];
+        if flushes.iter().all(QuitFlush::is_idle) {
             return next;
         }
         let flushed = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || flush.run())
-                    .await
-                    .unwrap_or_else(|error| {
-                        vec![format!("the journal flush at quit did not finish: {error}")]
-                    })
+                tokio::task::spawn_blocking(move || {
+                    flushes.into_iter().flat_map(QuitFlush::run).collect()
+                })
+                .await
+                .unwrap_or_else(|error| {
+                    vec![format!("the journal flush at quit did not finish: {error}")]
+                })
             },
             |failures| {
                 Message::Agent(super::super::AgentMsg::JournalDrained {
                     project: PathBuf::new(),
+                    lane: super::Lane::Records,
                     failures,
                 })
             },
@@ -460,17 +466,30 @@ impl Signex {
     }
 
     /// Put `line` on the queue of the project whose file is `project_file`,
-    /// with that project's line cap. The session token is replaced wherever it
-    /// stands in the encoded line, so no field of either journal can carry it.
+    /// with that project's line cap.
     fn queue_journal_line(
         &mut self,
         project_file: &Path,
         journal: Journal,
         line: String,
     ) -> Task<Message> {
-        let Some(folder) = project_file.parent() else {
+        let Some((folder, item)) = self.queued_line(project_file, journal, line) else {
             return Task::none();
         };
+        self.agent.journal.push(&folder, item)
+    }
+
+    /// `line` as the queue of the project whose file is `project_file` takes
+    /// it: with that project's line cap, and the session token replaced
+    /// wherever it stands in the encoded line, so no field of any journal can
+    /// carry it. Its folder, the queue's key.
+    pub(super) fn queued_line(
+        &self,
+        project_file: &Path,
+        journal: Journal,
+        line: String,
+    ) -> Option<(PathBuf, Queued)> {
+        let folder = project_file.parent()?;
         let line = match self.agent.token_text() {
             Some(token) if !token.is_empty() => line.replace(token, REDACTED),
             _ => line,
@@ -488,6 +507,6 @@ impl Signex {
             line,
             max_lines: settings.clamped().max_lines,
         };
-        self.agent.journal.push(folder, item)
+        Some((folder.to_path_buf(), item))
     }
 }
