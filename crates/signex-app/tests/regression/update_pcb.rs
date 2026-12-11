@@ -757,6 +757,7 @@ fn a_new_pcb_takes_the_project_defaults_and_is_not_written() {
             track_width_mm: 0.1,
             via_diameter_mm: 0.3,
             via_drill_mm: 0.15,
+            drawing: Default::default(),
         }),
         sheet: None,
         profile: None,

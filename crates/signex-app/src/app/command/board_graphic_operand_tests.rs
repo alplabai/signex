@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::pcb::{PcbBoard, Point};
+use signex_types::pcb::{PCB_DEFAULT_GRAPHIC_WIDTH_MM, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard, Point};
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome};
@@ -167,4 +167,75 @@ fn an_agent_sets_one_field_of_a_drawing_in_one_step() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let board = app.document_state.pcb_board(&path).unwrap();
     assert_eq!(board.graphics[0].layer, "TopFab", "the layer was one step");
+}
+
+/// The project's PCB defaults, with `drawing` as their board drawing part.
+fn set_project_drawing_defaults(app: &mut Signex, drawing: serde_json::Value) {
+    let pcb = serde_json::from_value(serde_json::json!({
+        "copper_layers": 2,
+        "thickness_mm": 1.6,
+        "clearance_mm": 0.15,
+        "track_width_mm": 0.2,
+        "via_diameter_mm": 0.5,
+        "via_drill_mm": 0.25,
+        "drawing": drawing,
+    }))
+    .expect("PCB defaults");
+    app.document_state.projects[0].data.project_defaults.pcb = Some(pcb);
+}
+
+/// #2876: an agent's drawing takes the project's board drawing defaults for
+/// what its operands leave out, whatever the person's Graphics tool form
+/// holds; a project without them takes the built-in ones.
+#[test]
+fn an_agent_drawing_takes_the_project_defaults_over_the_persons_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let form = &mut app.interaction_state.pcb_tool_defaults;
+    form.graphic_width_mm = Some(0.4);
+    form.frame_text_height_mm = Some(2.0);
+    let document = format!("document={}", path.display());
+    let line = [
+        document.as_str(),
+        "kind=line",
+        "start=1,1",
+        "end=5,1",
+        "layer=TopSilkscreen",
+    ];
+    let frame = [
+        document.as_str(),
+        "kind=text_frame",
+        "start=10,10",
+        "end=20,15",
+        "layer=TopSilkscreen",
+    ];
+
+    answered(headless(&mut app, "add_board_graphic", &line));
+    answered(headless(&mut app, "add_board_graphic", &frame));
+    let board = app.document_state.pcb_board(&path).unwrap();
+    assert_eq!(board.graphics[0].width, PCB_DEFAULT_GRAPHIC_WIDTH_MM);
+    assert_eq!(
+        (board.graphics[1].width, board.graphics[1].font_size),
+        (PCB_DEFAULT_GRAPHIC_WIDTH_MM, PCB_DEFAULT_TEXT_SIZE_MM),
+        "no project drawing defaults: the built-in ones"
+    );
+
+    set_project_drawing_defaults(
+        &mut app,
+        serde_json::json!({ "width_mm": 0.25, "text_height_mm": 1.5 }),
+    );
+    answered(headless(&mut app, "add_board_graphic", &line));
+    answered(headless(&mut app, "add_board_graphic", &frame));
+    let board = app.document_state.pcb_board(&path).unwrap();
+    assert_eq!(board.graphics[2].width, 0.25);
+    assert_eq!(
+        (board.graphics[3].width, board.graphics[3].font_size),
+        (0.25, 1.5)
+    );
+    let form = &app.interaction_state.pcb_tool_defaults;
+    assert_eq!(
+        (form.graphic_width_mm, form.frame_text_height_mm),
+        (Some(0.4), Some(2.0)),
+        "the person's form is untouched"
+    );
 }

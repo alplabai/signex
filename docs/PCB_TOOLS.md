@@ -1498,7 +1498,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   circle's centre `at`; optional `layer` and `text`) and `set_board_graphic`
   (`document`, `id`, `field`, `value`) take points and X/Y from the board
   origin with Y up, are one undo step each and answer with the drawing as
-  JSON.
+  JSON. An added drawing's line width and a text frame's text height are
+  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
 
