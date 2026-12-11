@@ -61,10 +61,12 @@ pub enum RuleId {
     /// An inline settle that ends with a sketch solve still owed: a
     /// rejected solve, rolled back (D11, D9).
     SketchUnsolved,
+    /// The core's own `Service` asks for one of its rows (D3, D7).
+    ServiceRow,
 }
 
 impl RuleId {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::NoCeiling,
         Self::MultiMemberNotReady,
         Self::NotAMember,
@@ -87,6 +89,7 @@ impl RuleId {
         Self::ConsentUsed,
         Self::ConsentStale,
         Self::SketchUnsolved,
+        Self::ServiceRow,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -113,6 +116,7 @@ impl RuleId {
             Self::ConsentUsed => "consent-used",
             Self::ConsentStale => "consent-stale",
             Self::SketchUnsolved => "sketch-unsolved",
+            Self::ServiceRow => "service-row",
         }
     }
 }

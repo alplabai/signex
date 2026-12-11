@@ -162,6 +162,15 @@ impl PermissionState {
     }
 }
 
+/// The connection a command run under `origin` comes from; none for the
+/// person.
+pub(crate) fn peer_of(origin: &Origin) -> AgentPeer {
+    match origin {
+        Origin::Agent { pid, client } => (*pid, client.clone()),
+        Origin::Person => (None, None),
+    }
+}
+
 /// `peer` as the person reads it: its client's name, else its process.
 pub(crate) fn agent_peer_label(peer: &AgentPeer, i18n: &I18n) -> String {
     match peer {
@@ -214,11 +223,8 @@ struct AgentAdmission {
 
 impl Signex {
     /// The connection the request running now comes from.
-    pub(super) fn agent_peer(&self) -> AgentPeer {
-        match &self.agent.origin {
-            Origin::Agent { pid, client } => (*pid, client.clone()),
-            Origin::Person => (None, None),
-        }
+    pub(crate) fn agent_peer(&self) -> AgentPeer {
+        peer_of(&self.agent.origin)
     }
 
     /// The `document` a request names: its name and its project's file. A
@@ -236,7 +242,8 @@ impl Signex {
     /// project `args` names, never looser than the mode the client `asked`
     /// for itself. `let_in`: the request was let in before, by a recorded
     /// answer of the person (D7) or as owed work the mode let in (#3684); a
-    /// mode that now asks lets either run.
+    /// mode that now asks lets either run. The caller journals the decision
+    /// as the outcome it comes to (D7).
     fn admit_agent(
         &mut self,
         subject: &Subject,
@@ -287,7 +294,8 @@ impl Signex {
     /// rule when admission now denies it. A mode that now asks lets it run:
     /// the person's recorded answer (`Answered`), or the mode let it in
     /// (`NotStarted`). The client's own `mode` was met on arrival and can
-    /// only have refused then, so it is not needed here.
+    /// only have refused then, so it is not needed here. The decision is
+    /// journaled (D7).
     pub(super) fn owed_refusal(
         &mut self,
         subject: &Subject,
@@ -296,8 +304,11 @@ impl Signex {
         let_in: OwedWork,
     ) -> Option<RuleId> {
         let what = (command, args);
-        let admitted = self.admit_agent(subject, peer, what, None, Some(let_in));
-        (admitted.decision.verdict == PermissionVerdict::Refuse).then_some(admitted.decision.rule)
+        let decision = self
+            .admit_agent(subject, peer, what, None, Some(let_in))
+            .decision;
+        self.journal_decision(subject, peer, (command.as_str(), Some(args)), decision);
+        (decision.verdict == PermissionVerdict::Refuse).then_some(decision.rule)
     }
 
     /// Admission's gate for a socket request (#2274; ADR-0008 D7), after the
@@ -305,7 +316,8 @@ impl Signex {
     /// otherwise its verdict (a refusal, or a wait for the person's answer)
     /// and the task it left. Deny overrides, so nothing that admission denies
     /// waits for an answer first. `asked` is the mode the client sent for
-    /// itself.
+    /// itself. The decision is journaled as the outcome it comes to: an Ask
+    /// with no open document to ask about is refused, and journaled so (D7).
     pub(super) fn permission_gate(
         &mut self,
         request: &CommandRequest,
@@ -320,6 +332,11 @@ impl Signex {
             named,
         } = self.admit_agent(&subject, &peer, what, asked, None);
         let command = request.command.as_str();
+        let outcome = match (decision.verdict, &named) {
+            (PermissionVerdict::Ask, None) => Decision::deny(decision.rule),
+            _ => decision,
+        };
+        self.journal_decision(&subject, &peer, (command, Some(&request.args)), outcome);
         match decision.verdict {
             PermissionVerdict::Allow => None,
             PermissionVerdict::Refuse => {

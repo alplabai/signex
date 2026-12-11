@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use super::files;
+use super::journal::queue::{JournalQueue, Lane};
 use super::listener::ListenerConfig;
 use super::registry::Owner;
 use super::token::{Token, boot_id};
@@ -59,7 +60,10 @@ pub(crate) struct AgentState {
     /// handler; a refusal before that is an access event.
     pub(super) reached_handler: bool,
     /// The journal lines waiting to be written, by project folder.
-    pub(crate) journal: super::journal::queue::JournalQueue,
+    pub(crate) journal: JournalQueue,
+    /// The admission journal's lines (ADR-0008 D7), on a queue of their own
+    /// that shares `journal`'s gate, so the quit path waits for both.
+    pub(crate) admission_journal: JournalQueue,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
     pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,
@@ -125,6 +129,14 @@ impl AgentState {
         self.update_pcb_reads
     }
 
+    /// The journal queue a drain of `lane` came from.
+    pub(crate) fn queue_of(&mut self, lane: Lane) -> &mut JournalQueue {
+        match lane {
+            Lane::Records => &mut self.journal,
+            Lane::Admission => &mut self.admission_journal,
+        }
+    }
+
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
         let (runtime_dir, test_dir) = if cfg!(test) {
@@ -133,6 +145,8 @@ impl AgentState {
         } else {
             (files::runtime_dir(), None)
         };
+        let journal = JournalQueue::default();
+        let admission_journal = journal.sharing_gate();
         Self {
             ids,
             runtime_dir,
@@ -148,7 +162,8 @@ impl AgentState {
             journals_on: false,
             run_client: None,
             reached_handler: false,
-            journal: super::journal::queue::JournalQueue::default(),
+            journal,
+            admission_journal,
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),
