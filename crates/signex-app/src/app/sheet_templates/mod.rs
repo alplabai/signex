@@ -167,7 +167,7 @@ impl SheetTemplates {
 
     /// The generation of the listing in hand: it moves whenever the
     /// templates found may have changed.
-    pub(crate) fn generation(&self) -> u64 {
+    pub(crate) fn landed_generation(&self) -> u64 {
         self.landed
     }
 

@@ -3,6 +3,7 @@
 //! inside, neither. And the placement ghost's warning outline reaches the
 //! pixels.
 
+use iced::widget::Widget as _;
 use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer, Theme, mouse};
 use signex_types::schematic::{Label, LabelType, Point, Symbol};

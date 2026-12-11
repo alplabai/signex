@@ -53,7 +53,7 @@ impl Signex {
         };
         let measured: Measured = (
             engine.revision(),
-            self.ui_state.sheet_templates.generation(),
+            self.ui_state.sheet_templates.landed_generation(),
         );
         if cues.get(path).is_some_and(|cue| cue.measured == measured) {
             return;

@@ -20,7 +20,7 @@ use super::{CanvasState, SchematicCanvas};
 use crate::kit::off_sheet_ink::OffSheetInk;
 
 /// What the canvas reads for the off-sheet cue, from app state in `view`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct OffSheetView<'a> {
     /// The inner border of the sheet shown; `None` draws no cue, as ERC
     /// checks no sheet without one.
@@ -30,17 +30,6 @@ pub struct OffSheetView<'a> {
     /// Those of `objects` outside the border: each keeps a faint outline.
     pub outside: &'a [BorderObject],
     pub ink: OffSheetInk,
-}
-
-impl Default for OffSheetView<'_> {
-    fn default() -> Self {
-        Self {
-            border: None,
-            objects: &[],
-            outside: &[],
-            ink: OffSheetInk::default(),
-        }
-    }
 }
 
 /// Width of a ghost's or a dragged object's off-sheet outline, in screen px:
