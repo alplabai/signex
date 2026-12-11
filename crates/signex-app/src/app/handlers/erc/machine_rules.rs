@@ -252,8 +252,8 @@ impl Signex {
     }
 
     /// Put where a check's rules came from in its report's `rule_set` (#3600):
-    /// `rule_source`, and `rule_source_note` when the built-in defaults stand
-    /// in for the machine's rules. Returns the warning the report carries
+    /// `rule_source`, and `rule_source_note` when the built-in defaults or
+    /// unsaved edits stand in for the machine's rules. Returns the warning the report carries
     /// when the `User Default` profile could not be read.
     pub(crate) fn insert_rule_source(
         &self,
@@ -285,6 +285,7 @@ impl Signex {
             MachineRulesOrigin::UserDefault => note::unreadable_rules_user_default(),
             MachineRulesOrigin::Named { name, .. } => note::unreadable_rules_named(name),
             MachineRulesOrigin::Hermetic => note::unreadable_rules_hermetic(),
+            MachineRulesOrigin::EditedUnsaved => note::unreadable_rules_edited_unsaved(),
             MachineRulesOrigin::NotRead
             | MachineRulesOrigin::NoProfile
             | MachineRulesOrigin::NoConfigFolder
@@ -294,8 +295,8 @@ impl Signex {
     }
 
     /// Why a check that uses the machine's rules runs with the built-in
-    /// defaults, or why a profile the run named did not run, in en-US (the
-    /// check report's language); `None` otherwise.
+    /// defaults or with unsaved edits, or why a profile the run named did
+    /// not run, in en-US (the check report's language); `None` otherwise.
     pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
         use signex_erc::rule_source as note;
         let origin = &self.document_state.machine_rules.origin;
@@ -312,6 +313,8 @@ impl Signex {
             MachineRulesOrigin::NoProfile => note::no_user_default(),
             MachineRulesOrigin::NoConfigFolder => note::no_config_folder(),
             MachineRulesOrigin::Unreadable(why) => note::profile_unreadable(why),
+            // Edits no profile file holds yet ran (#3640).
+            MachineRulesOrigin::EditedUnsaved => note::edited_unsaved(),
         };
         Some(said.render_en_us())
     }

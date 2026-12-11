@@ -140,7 +140,7 @@ impl Signex {
     ) -> Task<Message> {
         let target = run.board.clone();
         let waiting = run.waiting.clone();
-        self.finish_completed_command(waiting, &target, move |app| {
+        self.finish_written_command(waiting, &target, move |app| {
             app.log_fab_outcome(result.as_ref().map(|(written, _)| written));
             match result {
                 Ok((written, files)) => {

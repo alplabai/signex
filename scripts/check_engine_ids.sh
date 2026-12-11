@@ -69,8 +69,10 @@ TEST_MOD_AWK='
 # Prints `<fn name>` once per minting call in the production part of `$1`.
 # Minting: a time-based or random `Uuid` constructor, the uuid `Builder`, a
 # `Uuid::from_*` fed by `rand`, the signex-types constructors that mint
-# their own id (`Label::new`, `DocumentId::new`, the sketch ids), and any use
-# of the production source `UuidV7Ids` outside a `use` item.
+# their own id (`Label::new`, `DocumentId::new`, the sketch ids), any use
+# of the production source `UuidV7Ids` outside a `use` item, and a default
+# `DerivedIds` (`DerivedIds::default`, `derived_ids: Default::default()`),
+# which would take that source unseen (#2681).
 minting_fns() {
   awk "$TEST_MOD_AWK"'
     /^[[:space:]]*\/\// { next }
@@ -87,7 +89,9 @@ minting_fns() {
           || $0 ~ /uuid::Builder|Builder::from_(random_bytes|[a-z_]*timestamp)/ \
           || ($0 ~ /Uuid::from_/ && $0 ~ /rand/) \
           || $0 ~ /(^|[^A-Za-z0-9_])(Label|DocumentId|SketchEntityId|ConstraintId|PlaneId|ArrayId)::new[[:space:]]*\(/ \
-          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use)) {
+          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use) \
+          || $0 ~ /(^|[^A-Za-z0-9_])DerivedIds(::default|[[:space:]]+as[[:space:]]+Default)([^A-Za-z0-9_]|$)/ \
+          || $0 ~ /(^|[^A-Za-z0-9_])derived_ids[[:space:]]*:[[:space:]]*Default::default/) {
         print (current == "" ? "<top level>" : current)
       }
     }
