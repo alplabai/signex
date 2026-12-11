@@ -106,7 +106,11 @@ is refused at once and never waits for the person's answer. Each edit of an
 `apply_edits` list is admitted as a command of its own before any of them
 runs. Admission decides again before work a request left owed runs (its
 reads landed, or the person allowed it); there a mode that now asks lets it
-run, as before. A refusal is `refused` with a reason that names the rule:
+run, as before. So does a headless run's owed work, under the subject its
+run stamps (ADR-0008 D9). Owed work denied there is said in Messages with
+the rule id, and a change it already made is taken back to the document's
+last finished state. A refusal is `refused` with a reason that names the
+rule:
 
 | Rule id | Refused when |
 |---|---|
@@ -126,9 +130,12 @@ A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
 `session-allowance`, `recorded-answer` or `owed-work`, or waits for the
 person by `mode-asks`. The person's answer itself is refused by
 `person-only` or `not-the-requester`.
-The mode is clamped to the ceiling's most trusting mode. Every id but
-`no-ceiling`, `multi-member-not-ready` and `effect-exceeds-capability` is
-one this slice chose for a rule ADR-0008 D7 names without one. The desktop
+A footprint's inline settle that ends with its sketch solve still owed is a
+rejected solve, rolled back with `sketch-unsolved` and a Messages line
+(ADR-0008 D11). The mode is clamped to the ceiling's most trusting mode.
+Every id but `no-ceiling`, `multi-member-not-ready`,
+`effect-exceeds-capability` and `sketch-unsolved` is one this slice chose
+for a rule ADR-0008 D7 names without one. The desktop
 and the CLI start with the full ceiling for their one person, so only the
 mode refuses or asks there, as before.
 
@@ -403,10 +410,19 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the footprint editor's `footprint_move_pads` and `footprint_align_pads`
   (#3013; one undo step of the named footprint, answered with its named
   pads as JSON; [CLI.md](CLI.md), "Footprint pads"), and
+  `footprint_sketch_move` (#3720; a sketch drag tick on the named
+  footprint, answered once its owed solve landed, and taken back when its
+  re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel, as do the library row writes
+  dialogs"). Today the socket refuses the footprint commands
+  (`footprint_move_pads`, `footprint_align_pads` and `footprint_sketch_move`)
+  although they are on the allowlist: the project-ownership gate
+  (`document_gate`) passes only a document an open project lists, no project
+  lists an open footprint, so the request is refused before the command runs
+  (#3803). A headless run reaches them. The other library dialog commands
+  take a file path or name no document, so they stay off the channel, as do
+  the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
   `library_set_state` and `library_set_part`, [CLI.md](CLI.md), "Library
   rows"): they name a library, not a document. The Design Checklist's commands

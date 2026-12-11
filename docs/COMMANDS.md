@@ -779,3 +779,4 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `footprint_move_pads` | Move footprint pads by an offset | modify | — | — |
 | `footprint_recompute_courtyard_outline` | Recompute footprint courtyard outline from pads | library | — | — |
 | `footprint_renumber_pads` | Renumber the pads of the footprint being edited | library | `Shift+R` | — |
+| `footprint_sketch_move` | Move a footprint sketch point or line by an offset | modify | — | — |

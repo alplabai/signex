@@ -65,6 +65,7 @@ mod footprint_pad_operands;
 #[cfg(test)]
 mod footprint_place_operand_tests;
 mod footprint_place_operands;
+mod footprint_sketch_operands;
 #[cfg(test)]
 mod footprint_text_operand_tests;
 mod footprint_text_operands;

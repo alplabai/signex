@@ -13,6 +13,7 @@
 //! - [`rebase`]: a recorded whole object on the sheet as it is now.
 //! - [`editors`]: the footprint and symbol editors.
 //! - [`editor_panel`]: their Properties panel edits and pad drags.
+//! - [`sketch_drag_row`]: the one row of a footprint canvas sketch drag.
 //! - [`selection`]: holding and putting back the person's selection.
 
 mod book;
@@ -28,6 +29,7 @@ mod safe_list;
 mod scope;
 mod selection;
 mod sheet_guard;
+mod sketch_drag_row;
 
 pub(crate) use book::{BoardDrop, ReplayBook};
 #[cfg(test)]

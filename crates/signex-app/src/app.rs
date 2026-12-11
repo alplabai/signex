@@ -341,6 +341,9 @@ impl Signex {
         let before = self.active_tab_path();
         let popover = self.watch_grid_snap_popover();
         self.ui_state.command_replay.enter_update();
+        // Owed work meets admission again before the message runs (ADR-0008
+        // D9).
+        self.readmit_owed_solves();
         let mut tasks = vec![self.dispatch_update(message)];
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
@@ -419,6 +422,8 @@ impl Signex {
         // A sheet's or a library draft's step this message made moves its
         // revision, whichever path made it (ADR-0008 D7).
         self.document_state.track_document_revisions();
+        // A sketch move whose owed solve landed is answered (ADR-0008 D9).
+        self.answer_landed_solves();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.

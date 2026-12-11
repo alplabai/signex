@@ -453,6 +453,18 @@ pub(super) fn view_footprint_canvas<'a>(
 /// ahead of the general arm) is directly testable.
 fn translate_footprint_canvas_msg(msg: LibraryMessage, path: &Path) -> LibraryMessage {
     match msg {
+        // A sketch drag tick runs as `footprint_sketch_move` (#3720).
+        LibraryMessage::EditorEvent {
+            msg:
+                EditorMsg::Footprint(
+                    tick @ (FootprintEditorMsg::SketchMovePoint { .. }
+                    | FootprintEditorMsg::SketchMoveLine { .. }),
+                ),
+            ..
+        } => LibraryMessage::SketchDragTicked {
+            path: path.to_path_buf(),
+            tick,
+        },
         LibraryMessage::EditorEvent {
             msg: EditorMsg::Footprint(msg),
             ..
@@ -531,6 +543,26 @@ mod tests {
                 ..
             } => {}
             other => panic!("expected uniform Footprint passthrough, got {other:?}"),
+        }
+    }
+
+    // A sketch drag tick runs as `footprint_sketch_move` (#3720), so it
+    // leaves the canvas as a drag event of the editor's path.
+    #[test]
+    fn a_sketch_drag_tick_becomes_a_drag_event_of_the_editor_path() {
+        let path = PathBuf::from("t.snxfpt");
+        let id = signex_sketch::id::SketchEntityId::new();
+        let tick = FootprintEditorMsg::SketchMovePoint {
+            id,
+            dx: 1.0,
+            dy: 0.0,
+        };
+        match translate_footprint_canvas_msg(wrap(tick), &path) {
+            LibraryMessage::SketchDragTicked {
+                path: to,
+                tick: FootprintEditorMsg::SketchMovePoint { id: moved, .. },
+            } => assert_eq!((to, moved), (path, id)),
+            other => panic!("expected a sketch drag event, got {other:?}"),
         }
     }
 

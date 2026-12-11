@@ -7,8 +7,8 @@ use signex_library::{PrimitiveKind, RowId, UseSite};
 
 use super::super::state::PrimitivePickerTarget;
 use super::{
-    BrowserEditMsg, CloseLibraryChoice, EditorMsg, PickerMsg, PrimitiveEdit, PrimitivePickerMsg,
-    SettingsMsg,
+    BrowserEditMsg, CloseLibraryChoice, EditorMsg, FootprintEditorMsg, PickerMsg, PrimitiveEdit,
+    PrimitivePickerMsg, SettingsMsg,
 };
 use crate::app::core::editor_address::EditorAddress;
 use crate::app::core::resolved_placement::ResolvedPlacement;
@@ -291,6 +291,13 @@ pub enum LibraryMessage {
     PrimitiveEditorEvent {
         path: PathBuf,
         msg: PrimitiveEdit,
+    },
+    /// The footprint canvas ticked a sketch drag (`SketchMovePoint` or
+    /// `SketchMoveLine`) in the editor at `path`. A footprint tab runs it as
+    /// `footprint_sketch_move`; a board sketch as its own edit (#3720).
+    SketchDragTicked {
+        path: PathBuf,
+        tick: FootprintEditorMsg,
     },
     // ── Library Browser tab ──────────────────────────────────────────
     /// Open the Library Browser tab for `.snxlib` at `library_path`.

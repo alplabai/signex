@@ -599,6 +599,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     // #3013: the pads of the footprint they name.
                     "footprint_move_pads",
                     "footprint_align_pads",
+                    // #3720: the sketch of the footprint it names.
+                    "footprint_sketch_move",
                     // #3013: the sheet whose library updates wait, and the
                     // project a new library is created for.
                     "apply_library_updates",
