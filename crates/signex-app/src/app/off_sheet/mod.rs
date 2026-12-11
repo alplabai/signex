@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use signex_i18n::ids;
 use signex_output::erc_layout::{BorderObject, border_objects};
-use signex_types::schematic::{Aabb, SelectedItem};
+use signex_types::schematic::Aabb;
 
 use crate::app::Signex;
 use crate::canvas::off_sheet::OffSheetView;
@@ -20,12 +20,8 @@ use crate::canvas::placement_ghost::ghost_anchor;
 mod tests;
 
 /// What a sheet's cue was measured from: the engine's revision and the
-/// frame-template listing in hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Measured {
-    revision: u64,
-    templates: u64,
-}
+/// generation of the frame-template listing in hand.
+type Measured = (u64, u64);
 
 /// One sheet's cue.
 #[derive(Debug, Clone)]
@@ -54,10 +50,7 @@ impl Signex {
             cues.remove(path);
             return;
         };
-        let measured = Measured {
-            revision: engine.revision(),
-            templates: self.ui_state.sheet_templates.landed(),
-        };
+        let measured: Measured = (engine.revision(), self.ui_state.sheet_templates.landed());
         if cues.get(path).is_some_and(|cue| cue.measured == measured) {
             return;
         }
@@ -96,8 +89,13 @@ impl Signex {
     }
 
     /// The placed objects of the sheet at `path` outside its border, each
-    /// keeping a faint outline until it is back inside.
-    pub(crate) fn placed_off_sheet(&self, path: &Path) -> Vec<SelectedItem> {
+    /// keeping a faint outline until it is back inside. The canvas reads
+    /// them through [`Self::off_sheet_view`]; this names them for tests.
+    #[cfg(test)]
+    pub(crate) fn placed_off_sheet(
+        &self,
+        path: &Path,
+    ) -> Vec<signex_types::schematic::SelectedItem> {
         let cue = self.document_view.off_sheet.by_path.get(path);
         cue.map_or_else(Vec::new, |cue| cue.outside.iter().map(|o| o.item).collect())
     }

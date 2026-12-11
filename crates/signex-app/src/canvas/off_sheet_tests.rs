@@ -165,7 +165,7 @@ fn send(slot: &CanvasSlot, state: &mut CanvasState, event: Event, at: iced::Poin
         ..test_prefs(&overrides, &filters)
     };
     let view = SchematicCanvas::new(slot, prefs);
-    let _ = view.update(state, &event, BOUNDS, mouse::Cursor::Available(at));
+    let _action = view.update(state, &event, BOUNDS, mouse::Cursor::Available(at));
 }
 
 #[test]

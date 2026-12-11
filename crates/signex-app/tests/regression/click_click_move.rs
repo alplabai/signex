@@ -455,6 +455,7 @@ fn deliver(
             placement: with_ghost
                 .then(|| app.interaction_state.placement.as_ref().map(|s| &s.ghost))
                 .flatten(),
+            off_sheet: Default::default(),
             power_port_pending: false,
             swallow_right_release: false,
             unions: signex_app::schematic_runtime::unions::UnionView {
