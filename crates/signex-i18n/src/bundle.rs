@@ -1,11 +1,10 @@
 //! One Fluent bundle per locale, and rendering a message through it.
 
 use std::borrow::Cow;
-use std::fmt;
 use std::sync::{Arc, OnceLock};
 
 use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
 use crate::catalog::{self, EN_US, EN_XA};
@@ -119,49 +118,13 @@ pub(crate) fn render(bundle: &Bundle, id: &str, args: &[(&str, Arg)]) -> Option<
     let fluent_args = fluent_args(args);
     let mut errors = Vec::new();
     let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
-    Some(rendered(bundle, text, &errors))
-}
-
-/// [`render`] without the bidi isolation marks Fluent puts around each
-/// placeable. Marks inside an argument's own text stay (#2863).
-pub(crate) fn render_plain(bundle: &Bundle, id: &str, args: &[(&str, Arg)]) -> Option<Rendered> {
-    let pattern = bundle.get_message(id)?.value()?;
-    let fluent_args = fluent_args(args);
-    let mut errors = Vec::new();
-    let mut text = WithoutIsolation::default();
-    let written = bundle.write_pattern(&mut text, pattern, Some(&fluent_args), &mut errors);
-    debug_assert!(written.is_ok(), "writing to a String cannot fail");
-    Some(rendered(bundle, Cow::Owned(text.0), &errors))
-}
-
-fn rendered(bundle: &Bundle, text: Cow<'_, str>, errors: &[FluentError]) -> Rendered {
     let problems = (!errors.is_empty()).then(|| format!("{errors:?}"));
     let text = if is_pseudo(bundle) {
         format!("[{text}]")
     } else {
         text.into_owned()
     };
-    Rendered { text, problems }
-}
-
-/// A writer that drops the isolation marks Fluent writes around a
-/// placeable. Fluent writes each mark as one `write_char` and an argument's
-/// text through `write_str`, so text an argument holds is kept as it is.
-#[derive(Default)]
-struct WithoutIsolation(String);
-
-impl fmt::Write for WithoutIsolation {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.push_str(text);
-        Ok(())
-    }
-
-    fn write_char(&mut self, c: char) -> fmt::Result {
-        if !matches!(c, '\u{2068}' | '\u{2069}') {
-            self.0.push(c);
-        }
-        Ok(())
-    }
+    Some(Rendered { text, problems })
 }
 
 /// `args` as Fluent arguments; a text argument is borrowed, not copied.
@@ -190,37 +153,6 @@ mod args_tests {
         };
         assert_eq!(*text, "R1");
         assert!(matches!(fluent.get("count"), Some(FluentValue::Number(_))));
-    }
-}
-
-#[cfg(test)]
-mod plain_tests {
-    use std::fmt::Write as _;
-
-    use super::*;
-
-    /// Text without marks is kept as it is; the marks Fluent places are
-    /// dropped and the ones an argument holds kept (#2863).
-    #[test]
-    fn the_plain_render_drops_only_the_placed_marks() {
-        let mut text = WithoutIsolation::default();
-        text.write_str("Board Reports").unwrap();
-        assert_eq!(text.0, "Board Reports");
-
-        let sources = ["hello = Hello { $name } and { $count }\n"];
-        let bundle = build_from(EN_US, &sources);
-        let args = [
-            ("name", Arg::from("R\u{2068}1\u{2069}")),
-            ("count", Arg::from(3_u32)),
-        ];
-        let isolated = render(&bundle, "hello", &args).unwrap().text;
-        assert_eq!(
-            isolated,
-            "Hello \u{2068}R\u{2068}1\u{2069}\u{2069} and \u{2068}3\u{2069}"
-        );
-        let plain = render_plain(&bundle, "hello", &args).unwrap().text;
-        assert_eq!(plain, "Hello R\u{2068}1\u{2069} and 3");
-        assert!(render_plain(&bundle, "absent", &args).is_none());
     }
 }
 
