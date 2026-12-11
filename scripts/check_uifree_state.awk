@@ -166,6 +166,13 @@ function collect(   i, c, body, path, bind, k, t, name, kind, depth, opens, clos
       if (bind != "_") bind_name(bind, use_abs(path))
       continue
     }
+    # `extern crate X as Y;` binds Y like a `use`.
+    if (match(c, /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
+      t = substr(c, RSTART, RLENGTH)
+      bind = t; sub(/^.*[[:space:]]/, "", bind)
+      path = t; sub(/[[:space:]]+as[[:space:]].*$/, "", path); sub(/^.*[[:space:]]/, "", path)
+      if (bind != "_") bind_name(bind, path == "self" ? "crate" : path)
+    }
     t = c
     while (match(t, /(^|[^A-Za-z0-9_])(struct|enum|union|trait|type|const|static|mod)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
       name = substr(t, RSTART, RLENGTH)
@@ -205,7 +212,8 @@ function type_origins(ty,   t, tok, after, o, out, seen) {
     if (tok in keyword) continue
     # An associated type binding (`Item = X`) names no type.
     if (after ~ /^[[:space:]]*=[^=]/) continue
-    o = classify(resolve(tok))
+    # A macro may be named after a prelude type (`Option!()`); what it makes is unknown.
+    o = after ~ /^[[:space:]]*!/ ? "unresolved" : classify(resolve(tok))
     if (o != "" && !((o) in seen)) { seen[o] = 1; out = out (out == "" ? "" : ", ") o }
   }
   return out
@@ -231,13 +239,59 @@ function fields(   i, s, name, o, idx, owner, sel) {
 
 function viol(ln, what, o) { print "VIOL\t" file ":" ln " " what " (" o ")" }
 
-function closure(   i, c, body, path, k, t, tok, pre, h, r, o) {
+# The line with the paths of built-in tool attributes (`clippy::x`,
+# `rustfmt::skip`) cut from inside `#[..]` / `#![..]`: they name no module.
+# The lexer has joined an attribute split over lines.
+function drop_tool_paths(c,   out, i, n, ch, d, rest) {
+  out = ""; n = length(c); d = 0
+  for (i = 1; i <= n; i++) {
+    ch = substr(c, i, 1); rest = substr(c, i)
+    if (d == 0) {
+      if (ch == "#" && match(rest, /^#!?[[:space:]]*\[/)) { d = 1; out = out substr(rest, 1, RLENGTH); i += RLENGTH - 1; continue }
+    } else if (ch == "[") d++
+    else if (ch == "]") d--
+    else if (match(rest, /^(clippy|rustfmt)(::[A-Za-z_][A-Za-z0-9_]*)+/) && (i == 1 || substr(c, i - 1, 1) !~ /[A-Za-z0-9_:]/)) {
+      i += RLENGTH - 1; continue
+    }
+    out = out ch
+  }
+  return out
+}
+
+# Block scope of the closure walk: `{` / `}` in `seg` move bdepth, and a
+# block's `use` bindings (stack bname/bdepth_of) end with it.
+function advance(seg,   n, i, ch) {
+  n = length(seg)
+  for (i = 1; i <= n; i++) {
+    ch = substr(seg, i, 1)
+    if (ch == "{") bdepth++
+    else if (ch == "}" && bdepth > 0) {
+      bdepth--
+      while (nb > 0 && bdepth_of[nb] > bdepth) nb--
+    }
+  }
+}
+
+function block_bound(name,   j) {
+  for (j = nb; j > 0; j--) if (bname[j] == name) return 1
+  return 0
+}
+
+function closure(   i, c, body, path, k, t, tok, pre, h, r, o, bind) {
+  bdepth = 0; nb = 0
   for (i = 1; i <= nl; i++) {
-    if (in_test(lno[i])) continue
     c = lcode[i]
+    if (in_test(lno[i])) { advance(c); continue }
     if (c ~ /^use /) {
       body = c; sub(/^use /, "", body); sub(/;[[:space:]]*$/, "", body)
-      if ((k = index(body, " as ")) > 0) body = substr(body, 1, k - 1)
+      bind = ""
+      if ((k = index(body, " as ")) > 0) { bind = substr(body, k + 4); body = substr(body, 1, k - 1) }
+      gsub(/[[:space:]]/, "", bind)
+      # A `use` in a block binds its name there; the `use` itself is judged below.
+      if (bdepth > 0 && body !~ /(^|::)\*$/) {
+        if (bind == "") { bind = body; sub(/::self$/, "", bind); bind = last_seg(bind) }
+        if (bind != "_") { nb++; bname[nb] = bind; bdepth_of[nb] = bdepth }
+      }
       sub(/(::)?\*$/, "", body); sub(/::self$/, "", body)
       path = body == "" ? "" : use_abs(body)
       o = classify(path)
@@ -251,18 +305,21 @@ function closure(   i, c, body, path, k, t, tok, pre, h, r, o) {
       o = classify(tok == "self" ? "crate" : tok)
       if (o != "") viol(lno[i], "links extern crate " tok, o)
     }
-    t = c
+    t = drop_tool_paths(c)
     while (match(t, PATH_RE)) {
       tok = substr(t, RSTART, RLENGTH)
       pre = RSTART > 1 ? substr(t, RSTART - 1, 1) : ""
+      body = substr(t, 1, RSTART - 1)
       t = substr(t, RSTART + RLENGTH)
+      advance(body)
       if (index(tok, "::") == 0) continue
       # `<T as Trait>::f`: a qualified path, its parts were judged as tokens.
       if (pre == ">" && tok ~ /^::/) continue
       h = head_of(tok)
       if (h == "Self" || h in prim) continue
-      # A judged `use` binds it, or it is an item of this module.
-      if (h in usemap || (h in local && !(h in localmod))) continue
+      # A judged `use` binds it (at module scope or in an enclosing block),
+      # or it is an item of this module.
+      if (h in usemap || block_bound(h) || (h in local && !(h in localmod))) continue
       r = resolve(tok)
       if (r == "") {
         # An unbound capitalised head is a type or variant a judged `use` or
@@ -274,6 +331,7 @@ function closure(   i, c, body, path, k, t, tok, pre, h, r, o) {
       o = classify(r)
       if (o != "") viol(lno[i], "names " tok, o)
     }
+    advance(t)
   }
 }
 
