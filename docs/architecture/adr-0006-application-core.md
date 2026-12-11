@@ -11,6 +11,8 @@
 - **Amended 2026-12-06** (Hakan): "Where the tiers live" in "Testing through the ports": one test binary with a module per tier until the lift, the core tier in its own test crate at slice 9 (choice 8, #3601).
 - **Amended 2026-12-07** (Hakan): slice 4a is closed; the 5a port questions are decided (the `signex-io` dependency set, the installed ports, the host facts, the order key, IO-1's scope, deadlines as values, one home for case comparison, the `StoreKey` principle, and what waits for later slices). Port design decision 1 stays open. The `Origin` location under "Admission and confine" is corrected. Each changed place carries a "decided 2026-12-07" or "amended 2026-12-07" note.
 - **Amended 2026-12-08** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7509773470) item 3, Hakan, #3669): every effect gets at most one `complete`, and exactly one unless its reply is leaked or its post breaks the contract, not "exactly one". No behaviour change. Each changed place carries an "amended 2026-12-08" note.
+- **Amended by [ADR-0008](adr-0008-shared-sessions.md)** (accepted 2026-12-09, #3694): one authoritative core per project session, a subject on every request. The places its "Changes to other records" lists under ADR-0006 carry an "Amended by ADR-0008" pointer (#3726).
+- **Corrected 2026-12-11** (#3631, #3653), facts only: the front doors under "Where the tiers live", the `CaseFold` and `NewLibraryDefaults` locations under "Safety net before the high-risk slices", and the `signex-io-fs` adapter crate under "Crates of the IO path". Each changed place carries a "corrected 2026-12-11" note.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
@@ -272,6 +274,8 @@ Arrows into the core are calls. The core returns events and effects to its calle
 
 `shell = configurator + driving adapters + effect runner + adapters, around one or more cores`. A hosted server shell may run many core instances (S2).
 
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 1):* cores of different trust domains share a process only once the S2 baseline is empty (ADR-0008 D16).
+
 ### Inside the hexagon
 
 - The domain crates of ADR-0001 A2.
@@ -372,12 +376,16 @@ Rules:
 - `execute(command id, args, origin) -> (outcome, CoreOutput)`;
 - `complete(effect id, result) -> CoreOutput`, for finished effects;
 - `query` for read-only answers, with a typed error.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 2):* `query` takes a `CallContext` and is admitted for membership and project read.
 
 **Call context and origin** (*amended 2026-12-02*).
 - `execute` takes a `CallContext { origin, now, consent }` in place of the bare origin. `now` is an instant plus the person's UTC offset.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 3):* `consent` is a ticket, recorded only from a `Person` `answer` call and used once (ADR-0008 D7).
 - **A driving adapter stamps the origin** from its own transport and identity, never from request content. `Origin` has no `Default`. Decisions match it positively (`is_person()`), so an unknown or new origin gets the strictest treatment; inside the workspace `Origin` stays exhaustive.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 4):* `Person` is bound to a transport, and `Service` to a handle (ADR-0008 D3).
 - **Extensions get their own origin**, `Extension { id }`, with Extension API v2, treated like an agent for `Grants`, `Settings` and person-only commands. A transport an extension hosts reaches the agent surface through an extension point, after the same gate. `describe()` returns a `Translatable` (S4).
 - **One owner per instance.** A core instance has one owner. The configurator binds the per-person ports to that owner: `PersonalStore`, the `RecoveryStore` namespace, the `DerivedCache` budget and credentials. The acting user rides in the origin (ADR-0007 D4) for the journal, revert and git authorship. An instance that serves several people needs its own ADR.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 5):* replaced by ADR-0008 D1 and D4: one instance per session serves every member, and the per-person ports route by acting user.
 
 Every core command names its document and its targets in its arguments (epic D1). A front end fills in what a person leaves implicit before it calls `execute`: the active document, the selection, the pre-placement form. A front end that must protect a person's in-progress drag or text edit passes that as plain data in the arguments, never as a callback into the GUI.
 
@@ -439,6 +447,7 @@ The reason: a core that touches its host directly cannot move to another shell, 
 | `signex-core` | core | `AppCore`, the contexts, the registry, admission and the effect envelope (`Effect`, `EffectResult`, `perform`). Replaces the planned `signex-workspace`. |
 | `signex-io` | contract, leaf | The storage port contracts the core drives: `DocumentStore`, `RecoveryStore`, `PersonalStore` and the core's `DerivedCache` port, with their vocabulary (`StoreKey`, `ContentHash`, `WriteOutcome`, `Accept`), plus `Reply<T>` and its drop ticket, and `EffectScope` with its `OriginClass` projection. A conformance suite behind a test-support feature. No IO, no runtime. A hosted store adapter depends on this crate only and never compiles the core. |
 | `signex-io-<env>` | IO | The adapters for one environment: `signex-io-native` (desktop and CLI), `signex-io-memory` (a production adapter: tests and the CLI), `signex-io-browser` (only if a web front end is scheduled). The hosted adapter lives outside this repository and implements the same contracts. |
+| `signex-io-fs` | IO | *Corrected 2026-12-11 (#3653):* the adapter crate on trunk (#1304, `scripts/arch-roles.txt` role `adapter`): the file-system adapter for headless callers, with capped reads, folder listing, atomic writes through `signex_types::atomic_io` and a read-only reader of local libraries. It depends on `signex-types` and `signex-library`, not on `signex-io`; it fills the ports `signex-batch` defines (`ProjectFiles`, `LibrarySource`). Only `signex-batch`'s `main.rs` names it (`scripts/io-census/adapter-users.txt`); `signex-app` takes it as a dev-dependency for the batch parity test. |
 | `signex-shell-io` | contract | The shell's own ports: `ProfileStore` (preferences UI values, keymap, layout, recent files) and `CacheStore` (the shell's caches), keyed by a slot name the shell owns and holding opaque bytes; schema and migration are the shell's. They are the shell's rooted handles; there is no separate `ShellFiles` (*decided 2026-12-02*). On a hosted shell the profile is per user, with device-scoped kinds for window and layout state (*decided 2026-12-02*). The same `signex-io-<env>` adapters implement it. The core does not depend on it, so Cargo enforces H7. |
 | `signex-commands` | contract | The driving vocabulary: the catalog, operands, `Origin`, `CallContext` and `CoreEvent`. The event payload types move down into it with `CoreEvent`. |
 
@@ -466,9 +475,12 @@ flowchart LR
   domain --> io
   adapters --> io
   adapters --> shellio
+  batch["signex-batch<br/>(headless CLI, no core)"]
+  iofs["signex-io-fs<br/>(on trunk)"]
+  batch --> iofs
 ```
 
-`signex-core` never depends on `signex-shell-io` or on any adapter crate.
+`signex-core` never depends on `signex-shell-io` or on any adapter crate. *Corrected 2026-12-11 (#3653):* `signex-io-fs` is drawn as it is on trunk, outside the target arrows: `signex-batch` names it, and it depends on `signex-types` and `signex-library`, not on `signex-io`.
 
 **Dependencies of `signex-io`** (*decided 2026-12-07*, Hakan, port design decision 2). `signex-io` depends only on `serde` and `sha2`, plus `unicode-normalization` if a key fold lives in it. Any other normal or feature dependency needs a maintainer's approval and must not open a file, thread, clock or runtime. IO-1 adds `-p signex-io` to the wasm32 step, and a `cargo metadata` check fails a dependency not on this list. Dev-dependencies are exempt.
 
@@ -480,7 +492,7 @@ flowchart LR
 | `RecoveryStore` | keeping recovery copies | `signex-io` | yes | 5a |
 | `JournalSink` | the agent edit journal: append under a lock, no links followed, rotation | `signex-io` | yes | 5a |
 | `PersonalStore` | a person's settings, grants and reusable data | `signex-io` | yes | 5e |
-| `DerivedCache` | pricing, 3D and other derived caches, keyed by owner with a budget per owner | `signex-io` | no | 5e |
+| `DerivedCache` | pricing, 3D and other derived caches, keyed by owner with a budget per owner (*amended by [ADR-0008](adr-0008-shared-sessions.md), "Changes to other records", ADR-0006 item 6:* credential-derived data is keyed by the credential's owner) | `signex-io` | no | 5e |
 | `ProjectLease` | holding a project for writing | `signex-io` | no | S-A |
 | `VersionHistory` | reading design history | `signex-vcs` | no | 5c |
 | `VersionRecorder` | recording design history (commit) | `signex-vcs` | no | 5c |
@@ -523,9 +535,12 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 
 - Admission lives in the core. Its verdict comes from catalog row flags (capability, agent-access class, person-only, writes-in-project, writes-user-config, adapter-view), from `Grants` and from the origin. The hand-written lists of `agent/allow.rs` become catalog metadata; the CLI's `policy.rs` keeps only argument parsing. The agent allowlist stays policy, applied by the core.
 - Admission stamps an `EffectScope { origin, capability, confine }`, and `perform` passes it to every port call. `EffectScope` is defined in `signex-io`, so a port trait can name it. Its `origin` is a projection `signex-io` owns: an `OriginClass` (`Person`, `Agent`, `Extension { id }`) plus the acting-user id. The app's `Origin` maps into it. *Amended 2026-12-07:* on trunk `Origin` is `crates/signex-app/src/app/core/origin.rs`, not a `signex-commands` type; the crate table above places it in `signex-commands` as the target.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 7):* `EffectScope` drops its `capability` field: it is `EffectScope { origin, confine }` (ADR-0008 D4). The origin classes include `Service` (ADR-0008 D3).
 - *Decided 2026-12-07 (Hakan), later, not now:* the acting-user id waits for 5c, and `EffectScope` is marked `#[non_exhaustive]` so it can be added. The extension id type waits for `OriginClass`; its validator then moves into `signex-io`, so one extension cannot pass another's id. `EffectScope`, `OriginClass` and `StoreKey` land with admission, not in IO-1.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 8; "What this reverses"):* the acting user lands in SS-0a, not ADR-0006 5c. This reverses the 2026-12-07 decision above (ADR-0008 D4).
 - **Crate edges run one way:** `signex-commands` → `signex-io`; `signex-core` → both; a domain crate holding a port trait → `signex-io`; never the reverse. `signex-io` stays a leaf; its dependency set is decided under "Crates of the IO path" (*amended 2026-12-07*).
 - Confine roots are configurator input: the whole store for a desktop person, the project root plus `--allow-path` roots for agent and headless runs, the tenant root on a hosted shell. "Unconfined" is never derived from an origin.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 9):* the confine is `Confine { read, write }` (ADR-0008 D5).
 - Adapters enforce the confine on disk, with links resolved. A reference that leaves the confine gets a typed refused-reference outcome, and a missing platform grant a `PermissionNeeded` outcome, both distinct from `NotFound`.
 - `Grants` writes are person-only; other kinds follow the admission verdict for their kind (an extension may write its own ext.<name> kinds).
 - Trunk's rules are pinned as characterization tests in the safety net first: a link that escapes, a FIFO or device refused, a write under a link, a `.git` target. Reserving `.signex/` as well is a behaviour change with its own `docs/DECISIONS.md` row, [acked by Caner](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164): a project with its own `.signex/` folder gets a clear notice, never a silent overwrite.
@@ -533,6 +548,8 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 ### Personal settings and grants (N11)
 
 *Amended 2026-12-02 (maintainer decision, Hakan). Amends epic D7 ("passed in by every adapter").*
+
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 10):* kinds declare a locality, and a synced item is a claim (ADR-0008 D18).
 
 - `PersonalStore` is a core-owned port "for keeping a person's own settings and reusable data across projects". It holds the kinds `Settings` (the `CoreSettings` values) and `Grants` (agent permission modes per project, the notebook cells a person allowed, trusted library origins).
 - The trait lives in `signex-io`, beside `DocumentStore` and `RecoveryStore`, so the `signex-io-<env>` adapters implement it without depending on the core. "Core-owned" means the core defines the kinds and their rules, not that the trait sits in `signex-core`.
@@ -600,6 +617,8 @@ N4 supersedes, for saved extents, the #3358 installed-wins rule confirmed for #3
 - In a running window the agent socket does not own or call the core. Its requests enter the GUI loop through the ADR-0001 D8 channel → `Subscription` bridge. The GUI calls `execute` with an agent origin, projects the events like its own, and hands the reply and the events back to the socket.
 - Only a process without a GUI (the CLI, a server) lets another driving adapter own the core. An adapter serving out-of-process clients forwards the events it received over its own transport.
 - *Amended 2026-12-02 (owed agent work):* each event, or the `CoreOutput`, carries the origin of its cause, and owed work keeps its issuing origin through `complete`, as trunk's deferred agent work does today. An event whose origin is not this adapter's Person never changes the person's active tab, focus, selection, tool or panels; the named window-layout commands are the exception. Owed non-Person work passes admission again before it runs, and the adapter ends a driver session when its token rotates or connections go off. Both rules are pinned in the slice C safety net.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 11):* all owed work is re-admitted; returned and chained effects follow ADR-0008 D9.
+- *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 12), this section and H2:* per-member fan-out: document and check results go to every member; an Ask and an agent's diagnostics follow ADR-0008 D8 and D15; another member's event never moves my view.
 
 ### Driving adapters
 
@@ -685,6 +704,8 @@ A rule about document content belongs in the engine or a domain crate, never in 
 
 The goal: one core, hosted by any shell. Signex is designed as a modern EDA tool whose core can be offered on the desktop, on the web or on mobile, and can equally be consumed over a network API, which is what ports and adapters give (the vocabulary is `signex-commands`, epic D11). Each shell wraps the same core with its own adapters: the desktop GUI, a web or mobile front end, a server, the CLI, an AI agent, the test harness. Which shells ship, and when, is a separate product decision; epic D10 still holds, and no web front end is scheduled. Keeping the core free of UI and native IO keeps every shell possible. Multi-user editing, presence and authorisation belong to the design of whatever service hosts the core for several people, and are out of scope here (ADR-0007 D7).
 
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 13; "What this reverses"):* the sentence that multi-user editing, presence and authorisation are out of scope is replaced: ADR-0008 decides the core's part (the subject, admission, leases and per-member undo), and presence stays with the shell.
+
 The rules follow Cockburn's Ports and Adapters (HaT Technical Report 2005.02) and Cockburn and Garrido de Paz, *Hexagonal Architecture Explained* (2024). H7 and H8 apply Fowler's Presentation Model (2004): presentation state and logic are plain data and code, but they belong to the presentation, not to the domain. Sources and quotes: [the research note](research/hexagonal-ddd.md), §1 and §5.1.
 
 ### Hexagonal
@@ -695,6 +716,7 @@ The rules follow Cockburn's Ports and Adapters (HaT Technical Report 2005.02) an
   - Driven ports: for storing documents and for reading libraries.
   - Results and events return to the caller. A "for notifying" port exists only for a recipient that is not the caller.
   - When several drivers share one instance, one adapter owns it and forwards (epic D12; "Events are a return value, not a bus").
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 12):* per-member fan-out, as under "Events are a return value, not a bus".
 - **H3 Adapters live outside.** The desktop GUI, the CLI, an agent, the test harness, a web or mobile front end and a REST API are all adapters. The clients of a REST API (another agent or service) are driving actors like any other. [1; 2, fig. 6.18]
 - **H4 Drivers are equal.** Every driver uses the same driving ports with the same meaning. No driver gets a private entry. [1]
 - **H5 Dependencies point inward.** The core owns the port contracts. [3; 2, fig. 6.24]
@@ -726,6 +748,7 @@ Apply it per value, not per struct.
    - A rule about document content (what a point picks, where it snaps, what is valid) lives inside, whoever calls it.
 1. Would a second driver of the same core, one that never saw this adapter's state, need the value to get the same document, history, saved state or check result? Then it is core.
 2. Is it one actor's unfinished change, such as a typed preview or a drag? Then it is core only as a port operation with begin, commit and cancel that the core settles itself before the next command or save (#3194). Otherwise it is adapter state.
+   - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 14):* this step holds per document, with the document's lease holder as the actor (ADR-0008 D20).
 3. Anything else is adapter state. If a port call needs the value, the adapter passes it as an argument. A value that can be rebuilt from a query or from events is a projection.
 
 Under this test, the view types in `app/core/` today move out: block diagram view state (#3169, done), the Variant Manager UI, row drag, the rule editor filter and tabs, the drawing field edit, the command log filters and `PinSelectionMode`. In `DocumentTimes` the clock becomes an argument and formatting moves to the adapter. *Amended 2026-12-02:* `${CurrentDate}`, `${CurrentTime}` and `${ModifiedDate}` end up in exported bytes, so they are document content (step 0): they are formatted in the core or in `signex-output`, from an instant plus the person's UTC offset. Only time shown purely for display goes to the adapters. `CompiledResult.miniatures` leaves the core result.
@@ -768,6 +791,7 @@ The application core and the crates it uses get the treatment ADR-0001 D5 gives 
   - `signex-core` never depends on `signex-shell-io` or a `signex-io-<env>` crate, and only configurators name an adapter crate; the arch guard checks both edges, so Cargo enforces H7 for shell-own data.
   - The census rules and clippy bans are published as a reusable gate that an extension's repository runs.
 - **S2 statics ratchet** (*amended 2026-12-02*). No non-const `static`, `OnceLock`, `LazyLock` or `thread_local!` outside `cfg(test)` in `DOMAIN` crates and `app/core/`, on a baseline that only shrinks.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 15):* the ratchet's scope widens (ADR-0008 D16).
 - **No `wasm32-unknown-unknown` gate now** (epic D10: native first).
   - *Amended 2026-12-02 by [ADR-0007](adr-0007-cloud-boundary.md) D5 (accepted, #2431): CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. It does not cover the core.*
   - If a web front end is ever scheduled, a wasm32 build of the core and the crates below it would keep OS-bound dependencies (git2, tokio's IO and multi-thread runtime) out.
@@ -864,7 +888,7 @@ A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 function
 
 A tier is a unit of the test suite, not yet a crate. Until the lift, the core lives inside `signex-app` (`src/app/core/`), and `test_adapter` drives the whole `Signex`. A separate "core tests" crate would therefore link the same `signex-app`, iced and wgpu included, as a second test binary: it would gain no isolation and add one more link. What costs build time is the number of test binaries, each of which links `signex-app` once (#3586).
 
-- **Until the lift:** `signex-app`'s integration tests are one binary, `crates/signex-app/tests/it/main.rs`, with one module per tier: `it/core/` drives the core through `test_adapter`, `it/gui/` drives `Signex::update` through `test_gui`, and `it/fixtures/` holds shared start states (#3503). CI can run one tier by module filter. The drivers stay inside `signex-app`, behind the `__internal_tests` feature, because they call its crate-private front doors. #3601 does the move once its scope is set against #2966.
+- **Until the lift:** `signex-app`'s integration tests are one binary, `crates/signex-app/tests/it/main.rs`, with one module per tier: `it/core/` drives the core through `test_adapter`, `it/gui/` drives `Signex::update` through `test_gui`, and `it/fixtures/` holds shared start states (#3503). CI can run one tier by module filter. The drivers stay inside `signex-app`, behind the `__internal_tests` feature, because they call its front doors, some of them crate-private (`dispatch_command`, `run_operands`; *corrected 2026-12-11*, #3631: `Signex::update` is `pub`). #3601 does the move once its scope is set against #2966.
 - **At the lift (slice 9):** the core tier moves into a test crate over `signex-core` and `signex-io-memory` (with the contract crates they expose, such as `signex-commands`) and no GUI crate: no iced, wgpu or winit. It links no GUI stack, and the compiler then holds it to the core's public port. Its tests move by swapping the driver (Rules, "Two layers"), not by rewriting them. The GUI tier stays in `signex-app`'s single binary.
 
 ### Choices
@@ -911,6 +935,7 @@ Every slice has the same stop rule: stop and come back to the maintainers if its
 **Slice gates** (*amended 2026-12-02*). A slice does not start until its gate holds:
 - 4a is closed (*amended 2026-12-07*).
 - 5a needs admission and confine (N12), the port table and the compatibility rules, and the census (IO-0). Its first PR is IO-1, the contract crate `signex-io` with `Reply`, and `perform` in completion style, so no adapter is ever written synchronous first.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0006 item 16):* 5a needs SS-0a's types. ADR-0008's reading: until SS-0b lands, 5a's effects are admitted by today's rules (the allowlist and the mode gate) applied to the subject.
   - *IO-1 scope, decided 2026-12-07 (Hakan):* IO-1 ships `Reply<T>`, its drop ticket, `Lost`, `Unsupported`, `ContentHash` (moved from persist and re-exported there), and a `perform` skeleton with a test-only effect. Its tests show that a reply dropped unsent, a closure that never ran, or a panic each post `Lost` exactly once. The IO-1 PR adds any `app/core/` types its `perform` skeleton introduces to `core-closure-roots.txt` (code-owned by both maintainers); `signex-io` types are not roots there. `EffectScope`, `OriginClass` and `StoreKey` land with admission (N12). No storage method and no `WriteOutcome` before decision 1.
 - 6 needs the registry open at construction and the completed `DocumentKind` contract.
 - S-A needs the wire protocol version and its capabilities exchange.
@@ -989,7 +1014,7 @@ A structural sweep (2026-11-17) found more core facts held in UI types. Each get
 - **Before 4a: the project General history** moves from `ProjectTabState` into `DocumentState`, next to `rules_history` (done, #2975): it is `DocumentState::general_history`, keyed by `ProjectId` like `rules_history`.
 - **Before 5a and 6: in-progress edits** (`PanelDrafts`, title-block text a person has typed) are committed by one GUI step before every boundary command, which keeps each boundary's scope from the 2026-11-04 decision (#2027: Save and Save As commit that document's sheets, Close Project that project's drafts, an export its document's project; another project's drafts stay pending). The existing `title_block_persist_tests` pin the scopes and must pass unchanged.
 - **Before 4b:** `ErcRunOutcome`, `WaivedFinding` and `PageFrames` move to a UI-free module.
-- **Before slice C needs them (done, #2456):** `Origin`, `ResolvedPlacement`, `ProjectId`, `CaseFold`, `DocumentKey` and `NewLibraryDefaults` moved to the application core module `app/core/`; `persist::project_save` imports `CaseFold` and `NewLibraryDefaults` from there. The gateway's `CommandOutcome` is now `MutationOutcome`, so it no longer shares a name with the command one.
+- **Before slice C needs them (done, #2456):** `Origin`, `ResolvedPlacement`, `ProjectId`, `CaseFold`, `DocumentKey` and `NewLibraryDefaults` moved to the application core module `app/core/`; `persist::project_save` imports `CaseFold` and `NewLibraryDefaults` from there. *Corrected 2026-12-11 (#3653):* on trunk `CaseFold` is in `signex-types` (`signex_types::path_key`, moved there by #3645), and `NewLibraryDefaults` is in `library/state/new_library_defaults.rs`; `persist::project_save` imports them from those places. The gateway's `CommandOutcome` is now `MutationOutcome`, so it no longer shares a name with the command one.
 
 Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*): component row drafts (unsaved rows, staged datasheet bytes) move into the core in 4a ([maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239070786)); a second driver, such as an agent saving the library, must see them, so they pass step 1 of the classification test, like the symbol draft. Two, decided (*amended 2026-12-06*, Hakan, #2448): Run ERC and live ERC read every sheet from its engine document; the canvas render cache is no longer an ERC input.
 

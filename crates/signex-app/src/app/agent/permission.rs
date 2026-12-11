@@ -405,22 +405,24 @@ impl Signex {
 
     /// One timer per waiting request: it reports the ticket timed out after
     /// [`APPROVAL_TIMEOUT`], and ends with the wait (an answer drops it).
+    /// Both timers wait on the app's clock port (#3619).
     pub(super) fn approval_timers(&self) -> Subscription<Message> {
+        let clock = self.ui_state.io.clock;
         let timeouts = self.agent.permission.pending.keys().map(|ticket| {
-            Subscription::run_with(*ticket, |ticket| {
-                let ticket = *ticket;
+            Subscription::run_with((*ticket, clock), |(ticket, clock)| {
+                let (ticket, clock) = (*ticket, *clock);
                 iced::futures::stream::once(async move {
-                    tokio::time::sleep(APPROVAL_TIMEOUT).await;
+                    clock.sleep(APPROVAL_TIMEOUT).await;
                     Message::Agent(AgentMsg::ApprovalTimedOut { ticket })
                 })
             })
         });
         // The answer guard's end (#3320), while one is on.
         let guard = self.agent.permission.answer_guard.map(|guard| {
-            Subscription::run_with(("agent-answer-guard", guard), |(_, guard)| {
-                let guard = *guard;
+            Subscription::run_with(("agent-answer-guard", guard, clock), |(_, guard, clock)| {
+                let (guard, clock) = (*guard, *clock);
                 iced::futures::stream::once(async move {
-                    crate::io_ports::sleep(ANSWER_GUARD).await;
+                    clock.sleep(ANSWER_GUARD).await;
                     Message::Agent(AgentMsg::AnswerGuardEnded { guard })
                 })
             })

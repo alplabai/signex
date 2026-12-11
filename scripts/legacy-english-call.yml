@@ -24,3 +24,68 @@ rule:
   has:
     field: function
     regex: "(^|::)Notice::legacy_english$"
+---
+# `Translatable::verbatim(UserText::new(..))` or `Translatable::from(..)` of
+# text built from a string literal (#2707): a literal, a SCREAMING_CASE
+# const, `format!`/`concat!`, or a literal through `to_string`/`to_owned`/
+# `into`/`String::from`. UserText built from a value (what the user typed,
+# an error's own text) is left alone.
+id: translatable-verbatim-literal
+language: rust
+utils:
+  literal:
+    any:
+      - kind: string_literal
+      - kind: raw_string_literal
+  built-from-literal:
+    any:
+      - matches: literal
+      - kind: identifier
+        regex: "^[A-Z][A-Z0-9_]*$"
+      - kind: scoped_identifier
+        has:
+          field: name
+          regex: "^[A-Z][A-Z0-9_]*$"
+      - kind: macro_invocation
+        has:
+          field: macro
+          regex: "(^|::)(format|concat)$"
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              kind: field_expression
+              regex: "\\.(to_string|to_owned|into)$"
+              has:
+                field: value
+                matches: literal
+      - kind: call_expression
+        all:
+          - has:
+              field: function
+              regex: "(^|::)String::from$"
+          - has:
+              field: arguments
+              has:
+                nthChild: 1
+                matches: literal
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: "(^|::)Translatable::(verbatim|from)$"
+    - has:
+        field: arguments
+        has:
+          nthChild: 1
+          kind: call_expression
+          all:
+            - has:
+                field: function
+                regex: "(^|::)UserText::new$"
+            - has:
+                field: arguments
+                has:
+                  nthChild: 1
+                  matches: built-from-literal

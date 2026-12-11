@@ -14,12 +14,14 @@ rule:
       regex: '^(ui_state|interaction_state|panel_ctx|window_panel_ctx)$'
 ---
 # #2704: no trait and no trait impl, whose methods would reach the core half
-# under a name the wrapper list does not see.
+# under a name the wrapper list does not see. No macro_rules! either (#2708):
+# its body can expand to such an impl, and a token tree is not parsed.
 id: sheet-change-trait
 language: rust
 rule:
   any:
     - kind: trait_item
+    - kind: macro_definition
     - kind: impl_item
       has:
         field: trait
