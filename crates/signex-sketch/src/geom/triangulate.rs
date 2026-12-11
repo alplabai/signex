@@ -159,7 +159,9 @@ enum BlockerIndex {
 
 /// `true` when the triangle at index `(prev, curr, next)` is an ear
 /// of the CCW-oriented polygon: convex AND no other polygon vertex
-/// lies inside it (edges included, except coincident corner duplicates).
+/// lies inside it (edges included — a bridge edge through another remaining
+/// vertex collapses the ring, see `ear_clip_partitions_l_shape_area_exactly`
+/// — except coincident corner duplicates).
 fn is_ear(
     polygon: &[Point2],
     alive: &[bool],
@@ -500,5 +502,103 @@ mod tests {
                 "centroid {m:?} inside hole"
             );
         }
+    }
+
+    fn count_non_convex(pts: &[Point2]) -> usize {
+        let n = pts.len();
+        let ccw = signed_area(pts) > 0.0;
+        (0..n)
+            .filter(|&i| {
+                let (prev, next) = if ccw {
+                    ((i + n - 1) % n, (i + 1) % n)
+                } else {
+                    ((i + 1) % n, (i + n - 1) % n)
+                };
+                !matches!(orient2d(pts[prev], pts[i], pts[next]), Sign::Positive)
+            })
+            .count()
+    }
+
+    fn assert_valid_partition(pts: &[Point2], tris: &[[usize; 3]]) {
+        assert_eq!(tris.len(), pts.len() - 2);
+        let expected = signed_area(pts);
+        let want_sign = if expected > 0.0 {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        };
+        let mut total = 0.0;
+        for &[a, b, c] in tris {
+            assert_eq!(
+                orient2d(pts[a], pts[b], pts[c]),
+                want_sign,
+                "triangle [{a}, {b}, {c}] has wrong orientation"
+            );
+            total += signed_area(&[pts[a], pts[b], pts[c]]);
+        }
+        assert!(
+            (total - expected).abs() <= expected.abs() * 1e-9,
+            "triangle area sum {total}, want {expected}"
+        );
+    }
+
+    #[test]
+    fn ear_clip_grid_gear_and_comb_partition_area_in_both_windings() {
+        // 64-vertex gear (32 reflex vertices) exercises BlockerIndex::Grid.
+        let n_gear = 64usize;
+        let gear: Vec<Point2> = (0..n_gear)
+            .map(|i| {
+                let theta = std::f64::consts::TAU * (i as f64) / (n_gear as f64);
+                let r = if i % 2 == 0 { 10.0 } else { 6.0 };
+                p(r * theta.cos(), r * theta.sin())
+            })
+            .collect();
+        assert!(count_non_convex(&gear) > 16);
+        assert_valid_partition(&gear, &ear_clip(&gear));
+        let gear_cw: Vec<Point2> = gear.iter().copied().rev().collect();
+        assert_valid_partition(&gear_cw, &ear_clip(&gear_cw));
+
+        // 20-tooth comb (20 reflex valleys) exercises BlockerIndex::Grid and
+        // repeated blocker lookups across adjacent ear candidates.
+        let teeth = 20usize;
+        let mut comb = Vec::with_capacity(2 * teeth + 3);
+        comb.push(p(0.0, 0.0));
+        comb.push(p((2 * teeth) as f64, 0.0));
+        for i in (0..=teeth).rev() {
+            let x = (2 * i) as f64;
+            comb.push(p(x, 4.0));
+            if i > 0 {
+                comb.push(p(x - 1.0, 1.0));
+            }
+        }
+        assert!(count_non_convex(&comb) > 16);
+        assert_valid_partition(&comb, &ear_clip(&comb));
+        let comb_cw: Vec<Point2> = comb.iter().copied().rev().collect();
+        assert_valid_partition(&comb_cw, &ear_clip(&comb_cw));
+    }
+
+    #[test]
+    fn ear_clip_grid_collinear_comb_blocks_on_edge_vertices() {
+        // Axis-aligned comb with 20 notches whose inner corners all lie on
+        // y = 2 and whose diagonal from (0, 0) to (4, 4) passes directly
+        // through inner corner (2, 2), exercising strict on-edge blocking on
+        // the BlockerIndex::Grid branch.
+        let notches = 20usize;
+        let mut pts = Vec::with_capacity(4 * notches + 4);
+        pts.push(p(0.0, 0.0));
+        pts.push(p((4 * notches + 2) as f64, 0.0));
+        pts.push(p((4 * notches + 2) as f64, 4.0));
+        for i in (0..notches).rev() {
+            let x_right = (4 * i + 4) as f64;
+            let x_left = (4 * i + 2) as f64;
+            pts.push(p(x_right, 4.0));
+            pts.push(p(x_right, 2.0));
+            pts.push(p(x_left, 2.0));
+            pts.push(p(x_left, 4.0));
+        }
+        pts.push(p(0.0, 4.0));
+
+        assert!(count_non_convex(&pts) > 16);
+        assert_valid_partition(&pts, &ear_clip(&pts));
     }
 }
