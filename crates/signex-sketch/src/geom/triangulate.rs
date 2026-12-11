@@ -1,15 +1,13 @@
 //! Polygon triangulation via ear-clipping.
 //!
-//! Time complexity: each pass rescans for an ear from the start of
-//! the ring and each ear test is O(n), so a pass costs O(n) when an
-//! early vertex is an ear and O(n²) in the worst case; the full
-//! clip is O(n²) to O(n³). With holes pre-merged via the bridge-edge
-//! technique n becomes the total vertex count including holes.
-//! Typical sketch closed loops have ≤ ~64 vertices (rounded rect = 8 + 4·arc_segments),
-//! where the basic form's constant factors beat the more
-//! sophisticated O(n log n) variants.
+//! Time complexity: `ear_clip` uses a doubly-linked index ring (O(1) removal)
+//! and indexes only initially non-convex vertices in a [`PointGrid`] (falling
+//! back to a small linear slice when there are at most 16 non-convex vertices,
+//! and O(1) when the polygon is convex). With holes pre-merged via the
+//! bridge-edge technique, `ear_clip_with_holes` uses `tolerant_clip`.
 
 use super::Point2;
+use super::point_grid::PointGrid;
 use super::predicates::{Sign, orient2d, signed_area};
 
 fn is_finite(p: &Point2) -> bool {
@@ -55,45 +53,71 @@ pub fn ear_clip(polygon: &[Point2]) -> Vec<[usize; 3]> {
     }
     let ccw = area > 0.0;
 
-    // Working index ring. We'll repeatedly pop ears off this list.
-    // Stored in CCW order — for CW input we walk in reverse.
-    let mut indices: Vec<usize> = if ccw {
-        (0..polygon.len()).collect()
+    let n = polygon.len();
+    // Doubly-linked ring over original indices in CCW order.
+    let (mut prev, mut next): (Vec<usize>, Vec<usize>) = if ccw {
+        (
+            (0..n).map(|i| (i + n - 1) % n).collect(),
+            (0..n).map(|i| (i + 1) % n).collect(),
+        )
     } else {
-        (0..polygon.len()).rev().collect()
+        (
+            (0..n).map(|i| (i + 1) % n).collect(),
+            (0..n).map(|i| (i + n - 1) % n).collect(),
+        )
     };
+    let mut alive = vec![true; n];
+    let mut count = n;
 
-    let mut triangles: Vec<[usize; 3]> = Vec::with_capacity(polygon.len().saturating_sub(2));
+    // Only non-convex vertices can block an ear in a simple polygon, and
+    // clipping a strict ear never turns a convex vertex non-convex.
+    let non_convex: Vec<usize> = (0..n)
+        .filter(|&i| {
+            !matches!(
+                orient2d(polygon[prev[i]], polygon[i], polygon[next[i]]),
+                Sign::Positive
+            )
+        })
+        .collect();
+    let blockers = if non_convex.is_empty() {
+        BlockerIndex::Empty
+    } else if non_convex.len() <= 16 {
+        BlockerIndex::Small(non_convex)
+    } else {
+        BlockerIndex::Grid(PointGrid::new(
+            non_convex.into_iter().map(|i| (polygon[i], i)).collect(),
+        ))
+    };
+    let mut last_blocker: Option<usize> = None;
 
-    // Bounded loop — every successful ear-clip removes one vertex,
-    // so the loop terminates in at most n iterations. The `safety`
-    // counter catches the pathological case where no ear is found
-    // (degenerate input) so we don't infinite-loop.
-    let mut safety = polygon.len() * polygon.len();
-    while indices.len() > 3 {
-        if safety == 0 {
-            return Vec::new();
-        }
-        safety -= 1;
+    let mut triangles: Vec<[usize; 3]> = Vec::with_capacity(n.saturating_sub(2));
+    let mut cursor = 0usize;
 
+    while count > 3 {
         let mut ear: Option<usize> = None;
-        let n = indices.len();
-        for i in 0..n {
-            let i_prev = indices[(i + n - 1) % n];
-            let i_curr = indices[i];
-            let i_next = indices[(i + 1) % n];
-            if is_ear(polygon, &indices, i_prev, i_curr, i_next) {
-                ear = Some(i);
+        let mut v = cursor;
+        for _ in 0..count {
+            let i_prev = prev[v];
+            let i_next = next[v];
+            if is_ear(
+                polygon,
+                &alive,
+                &blockers,
+                &mut last_blocker,
+                i_prev,
+                v,
+                i_next,
+            ) {
+                ear = Some(v);
                 break;
             }
+            v = i_next;
         }
 
         match ear {
-            Some(idx) => {
-                let n = indices.len();
-                let i_prev = indices[(idx + n - 1) % n];
-                let i_curr = indices[idx];
-                let i_next = indices[(idx + 1) % n];
+            Some(i_curr) => {
+                let i_prev = prev[i_curr];
+                let i_next = next[i_curr];
                 if ccw {
                     triangles.push([i_prev, i_curr, i_next]);
                 } else {
@@ -102,17 +126,21 @@ pub fn ear_clip(polygon: &[Point2]) -> Vec<[usize; 3]> {
                     // the original polygon.
                     triangles.push([i_next, i_curr, i_prev]);
                 }
-                indices.remove(idx);
+                next[i_prev] = i_next;
+                prev[i_next] = i_prev;
+                alive[i_curr] = false;
+                count -= 1;
+                cursor = i_next;
             }
             None => return Vec::new(),
         }
     }
 
     // Three indices remain — emit the final triangle.
-    if indices.len() == 3 {
-        let i_prev = indices[0];
-        let i_curr = indices[1];
-        let i_next = indices[2];
+    if count == 3 {
+        let i_prev = cursor;
+        let i_curr = next[i_prev];
+        let i_next = next[i_curr];
         if ccw {
             triangles.push([i_prev, i_curr, i_next]);
         } else {
@@ -123,46 +151,56 @@ pub fn ear_clip(polygon: &[Point2]) -> Vec<[usize; 3]> {
     triangles
 }
 
+enum BlockerIndex {
+    Empty,
+    Small(Vec<usize>),
+    Grid(PointGrid<usize>),
+}
+
 /// `true` when the triangle at index `(prev, curr, next)` is an ear
 /// of the CCW-oriented polygon: convex AND no other polygon vertex
-/// lies inside it. Operates on the CCW-canonicalised view via
-/// `ring`.
-fn is_ear(polygon: &[Point2], ring: &[usize], prev: usize, curr: usize, next: usize) -> bool {
+/// lies inside it (edges included, except coincident corner duplicates).
+fn is_ear(
+    polygon: &[Point2],
+    alive: &[bool],
+    blockers: &BlockerIndex,
+    last_blocker: &mut Option<usize>,
+    prev: usize,
+    curr: usize,
+    next: usize,
+) -> bool {
     let a = polygon[prev];
     let b = polygon[curr];
     let c = polygon[next];
-    // Convex test on CCW polygon: orient2d must be Positive.
     if !matches!(orient2d(a, b, c), Sign::Positive) {
         return false;
     }
-    // No other vertex of the polygon may lie inside the triangle, INCLUDING
-    // exactly on one of its edges. We allow on-edge / on-vertex matches at
-    // the three corners themselves (excluded above) — but nowhere else: a
-    // bridge edge (prev -> next) created by clipping this ear that happens
-    // to pass exactly through another remaining vertex corrupts the
-    // topology (the two rings the bridge was meant to separate collapse
-    // into a self-intersecting remainder). See
-    // `ear_clip_partitions_l_shape_area_exactly` below — the regression
-    // test for a real failure this produced on an axis-aligned L-shape.
-    //
-    // Exception: a ring vertex whose COORDINATES coincide exactly with one
-    // of this ear's own corners is the same geometric point under a
-    // different index — `ear_clip_with_holes`'s bridge stitch deliberately
-    // duplicates the two cut vertices this way, so a coincident duplicate
-    // must not block the ear it is itself a corner of.
-    for &i in ring.iter() {
-        if i == prev || i == curr || i == next {
-            continue;
-        }
-        let p = polygon[i];
-        if p == a || p == b || p == c {
-            continue;
-        }
-        if point_in_triangle(p, a, b, c) {
+    let blocks = |q: usize| -> bool {
+        if !alive[q] || q == prev || q == curr || q == next {
             return false;
         }
+        let p = polygon[q];
+        if p == a || p == b || p == c {
+            return false;
+        }
+        point_in_triangle(p, a, b, c)
+    };
+    match blockers {
+        BlockerIndex::Empty => true,
+        BlockerIndex::Small(verts) => !verts.iter().copied().any(blocks),
+        BlockerIndex::Grid(grid) => {
+            if let Some(q) = *last_blocker
+                && blocks(q)
+            {
+                return false;
+            }
+            if let Some(&q) = grid.query_triangle([a, b, c]).find(|&&q| blocks(q)) {
+                *last_blocker = Some(q);
+                return false;
+            }
+            true
+        }
     }
-    true
 }
 
 /// Whether `p` lies inside the triangle `a,b,c`, OR exactly on one of its
