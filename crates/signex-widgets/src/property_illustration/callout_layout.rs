@@ -277,6 +277,11 @@ pub fn fitted_label_boxes(
         .collect()
 }
 
+/// The height `illustration` is drawn at `width` wide.
+pub(super) fn fitted_height(illustration: &Illustration, _width: f32, metrics: &Metrics) -> f32 {
+    metrics.height(illustration.height_in_em())
+}
+
 /// The shift of each of `parts`' labels in a drawing of `bounds`; a part
 /// without text gets none.
 pub(super) fn label_shifts<'a>(
@@ -566,6 +571,148 @@ mod tests {
         for (rect, shift) in boxes {
             assert!(shift.x.hypot(shift.y) <= gap, "{rect:?} moved {shift:?}");
         }
+    }
+
+    /// The widths the illustration layout is checked at: the narrow column
+    /// and the default dock.
+    const LAYOUT_WIDTHS: [f32; 2] = [NARROW_WIDTH, 300.0];
+
+    /// The pad drawing with the pad's outline drawn under its callouts.
+    fn outlined_pad_drawing() -> Illustration {
+        pad_drawing().part(Part::new(
+            Primitive::RoundedRect {
+                rect: Rectangle::new(Point::new(49.0, 58.0), Size::new(110.0, 44.0)),
+                radius: 11.0,
+            },
+            crate::property_illustration::Style::edge(),
+        ))
+    }
+
+    /// The fitted label boxes of `drawing` at `width` in a drawing as tall
+    /// as `fitted_height` says, and its bounds. The test drawings are width
+    /// limited, so the plain fit of the grown bounds is the one drawn.
+    fn laid_out(drawing: &Illustration, width: f32) -> (Size, Vec<Rectangle>) {
+        let metrics = Metrics::new(CAPTION);
+        let bounds = Size::new(width, fitted_height(drawing, width, &metrics));
+        let fit = Fit::new(drawing.view_size(), bounds);
+        let shifts = label_shifts(drawing.visible_parts(), &fit, &metrics, bounds);
+        let boxes = drawing
+            .visible_parts()
+            .zip(&shifts)
+            .filter_map(|(p, s)| Some(moved(&part_slot(p, &fit, &metrics)?, *s)))
+            .collect();
+        (bounds, boxes)
+    }
+
+    /// Each callout's dimension line and each rounded rectangle's edges, in
+    /// a drawing of `bounds`.
+    fn drawn_lines(drawing: &Illustration, bounds: Size) -> Vec<(Point, Point)> {
+        let metrics = Metrics::new(CAPTION);
+        let fit = Fit::new(drawing.view_size(), bounds);
+        drawing
+            .visible_parts()
+            .flat_map(|p| match &p.primitive {
+                Primitive::Callout(c) => vec![callout_geometry(c, &fit, &metrics).line],
+                Primitive::RoundedRect { rect, .. } => {
+                    let r = fit.rect(*rect);
+                    let (left, top) = (r.x, r.y);
+                    let (right, bottom) = (r.x + r.width, r.y + r.height);
+                    vec![
+                        (Point::new(left, top), Point::new(right, top)),
+                        (Point::new(right, top), Point::new(right, bottom)),
+                        (Point::new(right, bottom), Point::new(left, bottom)),
+                        (Point::new(left, bottom), Point::new(left, top)),
+                    ]
+                }
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// True when the segment from `a` to `b` runs through `rect`, sampled
+    /// every quarter pixel.
+    fn covers(rect: &Rectangle, (a, b): (Point, Point)) -> bool {
+        let steps = ((b.x - a.x).hypot(b.y - a.y) * 4.0).ceil().max(1.0) as usize;
+        (0..=steps).any(|i| {
+            let t = i as f32 / steps as f32;
+            rect.contains(Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        })
+    }
+
+    /// #3347 (mockup row 125): at 160 px and at the default 300 px no label
+    /// covers a dimension line or the pad's outline. At 160 px "Size Y"
+    /// was pushed in from the right edge onto its own line and the pad.
+    #[test]
+    fn no_label_covers_a_dimension_line_or_the_pad_outline() {
+        let drawing = outlined_pad_drawing();
+        for width in LAYOUT_WIDTHS {
+            let (bounds, boxes) = laid_out(&drawing, width);
+            assert_eq!(boxes.len(), 6, "every label has a box");
+            let lines = drawn_lines(&drawing, bounds);
+            assert_eq!(lines.len(), 6, "two dimension lines and four edges");
+            for label in &boxes {
+                for line in &lines {
+                    assert!(!covers(label, *line), "{width}: {label:?} covers {line:?}");
+                }
+            }
+        }
+    }
+
+    /// Ten notes that all want the middle of a drawing four captions tall:
+    /// no row of it holds them all at 160 px or at 300 px.
+    fn crowded_drawing() -> Illustration {
+        (0..10).fold(
+            Illustration::new(200.0, 20.0).height_em(4.0),
+            |drawing, i| {
+                drawing.part(Part::label(
+                    TextLabel {
+                        at: Point::new(100.0, 10.0),
+                        text: text(&format!("Note {i:02} mm")),
+                        anchor: Anchor::Middle,
+                        role: TextRole::Note,
+                    },
+                    Ink::Faint,
+                ))
+            },
+        )
+    }
+
+    /// #3346: a drawing with no free spot for a label grows taller instead
+    /// of drawing it over another, at 160 px and at 300 px.
+    #[test]
+    fn a_crowded_drawing_grows_until_no_label_overlaps() {
+        let drawing = crowded_drawing();
+        let base = Metrics::new(CAPTION).height(drawing.height_in_em());
+        for width in LAYOUT_WIDTHS {
+            let (bounds, boxes) = laid_out(&drawing, width);
+            assert!(
+                bounds.height > base,
+                "{width}: the drawing stays {base} tall"
+            );
+            assert_eq!(boxes.len(), 10, "every label has a box");
+            for (i, a) in boxes.iter().enumerate() {
+                assert!(a.x >= -EDGE_SLACK, "{width}: {a:?}");
+                assert!(a.x + a.width <= bounds.width + EDGE_SLACK, "{width}: {a:?}");
+                assert!(a.y >= -EDGE_SLACK, "{width}: {a:?}");
+                assert!(
+                    a.y + a.height <= bounds.height + EDGE_SLACK,
+                    "{width}: {a:?}"
+                );
+                for b in &boxes[i + 1..] {
+                    let clearance = CAPTION * CLEARANCE_EM;
+                    assert!(!crowds(*a, *b, clearance), "{width}: {a:?} and {b:?}");
+                }
+            }
+        }
+    }
+
+    /// A drawing with a free spot for every label keeps its own height.
+    #[test]
+    fn a_drawing_with_room_for_its_labels_keeps_its_height() {
+        let metrics = Metrics::new(CAPTION);
+        let drawing = outlined_pad_drawing();
+        let base = metrics.height(drawing.height_in_em());
+        assert_eq!(fitted_height(&drawing, 300.0, &metrics), base);
     }
 
     #[test]
