@@ -92,6 +92,33 @@ fn files(root: &Path, sub: &str, ext: &str) -> Vec<PathBuf> {
     found
 }
 
+/// The folder the primitives are listed from: the library folder, or the
+/// folder that holds a `.snxlib` file.
+pub fn library_root(library: &Path, is_file: bool) -> PathBuf {
+    if is_file {
+        library.parent().unwrap_or(Path::new(".")).to_path_buf()
+    } else {
+        library.to_path_buf()
+    }
+}
+
+/// The failure of listing `dir`, from what the shell's listing answered. The
+/// shell lists the library root and its `symbols` and `footprints` folders
+/// before the render (the listing is its IO, the decision is here): the root
+/// must be there, a primitive folder may be absent (it holds none), and any
+/// other error is the run's.
+pub fn listing_failure(
+    dir: &Path,
+    read: &std::io::Result<()>,
+    may_be_absent: bool,
+) -> Option<String> {
+    match read {
+        Ok(()) => None,
+        Err(e) if may_be_absent && e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => Some(format!("listing {}: {e}", dir.display())),
+    }
+}
+
 /// One output line; a write error is the run's error, as in the other verbs.
 fn say(out: &mut (impl Write + ?Sized), line: std::fmt::Arguments<'_>) -> Result<(), String> {
     writeln!(out, "{line}").map_err(|e| format!("writing to standard output: {e}"))
@@ -101,13 +128,9 @@ fn say(out: &mut (impl Write + ?Sized), line: std::fmt::Arguments<'_>) -> Result
 /// matched nothing or a file did not read.
 pub fn run(options: &LibraryRenderOptions, out: &mut impl Write) -> Result<bool, String> {
     let root = if options.library.is_file() {
-        options
-            .library
-            .parent()
-            .unwrap_or(Path::new("."))
-            .to_path_buf()
+        library_root(&options.library, true)
     } else {
-        options.library.clone()
+        library_root(&options.library, false)
     };
     std::fs::create_dir_all(&options.out)
         .map_err(|e| format!("creating {}: {e}", options.out.display()))?;
@@ -202,6 +225,34 @@ mod tests {
 
     fn parsed(args: &[&str]) -> Result<LibraryRenderOptions, String> {
         parse(args.iter().map(ToString::to_string))
+    }
+
+    #[test]
+    fn a_missing_root_fails_but_a_missing_primitive_folder_does_not() {
+        let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        let denied = || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        let dir = Path::new("lib/symbols");
+        assert_eq!(listing_failure(dir, &Ok(()), false), None);
+        assert!(
+            listing_failure(dir, &gone(), false)
+                .unwrap()
+                .contains("lib")
+        );
+        assert_eq!(listing_failure(dir, &gone(), true), None);
+        assert!(
+            listing_failure(dir, &denied(), true)
+                .unwrap()
+                .contains("symbols")
+        );
+    }
+
+    #[test]
+    fn a_library_file_is_listed_from_its_folder() {
+        assert_eq!(
+            library_root(Path::new("a/b.snxlib"), true),
+            PathBuf::from("a")
+        );
+        assert_eq!(library_root(Path::new("a/b"), false), PathBuf::from("a/b"));
     }
 
     #[test]

@@ -326,3 +326,13 @@ fn a_hovered_field_is_panel_state_the_summary_carries() {
     );
     assert_eq!(hover(&app).hovered(), None);
 }
+
+/// #3736: a grid step the geometry cannot hold is refused, as the shared
+/// mm-to-nm conversion refuses it.
+#[test]
+fn a_grid_step_beyond_the_geometry_range_is_refused() {
+    assert_eq!(Signex::board_grid_step(1.27), Some(1.27));
+    assert_eq!(Signex::board_grid_step(0.0000001), None);
+    assert_eq!(Signex::board_grid_step(2.0e6), None);
+    assert_eq!(Signex::board_grid_step(f64::NAN), None);
+}

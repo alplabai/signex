@@ -4,8 +4,8 @@
 //! of units that draw the same pins.
 
 use signex_types::schematic::{
-    LibPin, LibSymbol, NoConnect, Pin, PinDirection, PinShapeStyle, Point, SchematicSheet, Symbol,
-    Wire,
+    BusEntry, ChildSheet, LibPin, LibSymbol, NoConnect, Pin, PinDirection, PinShapeStyle, Point,
+    SchematicSheet, SheetPin, Symbol, Wire,
 };
 use uuid::Uuid;
 
@@ -103,6 +103,55 @@ fn the_wire_ends_on_two_pins_trade_places() {
     assert_eq!(ends(&after, 1), ((5.0, 0.0), (-5.0, -10.0)));
     assert_eq!(ends(&after, 2), ((-5.0, 0.0), (5.0, -10.0)));
     assert_eq!(after.symbols, before.symbols, "the part stays where it is");
+}
+
+fn unmovable(pin: &str) -> SheetSwapRefusal {
+    SheetSwapRefusal::Unmovable {
+        designator: "U1".into(),
+        pin: pin.into(),
+    }
+}
+
+#[test]
+fn a_bus_entry_on_a_pin_tip_is_refused() {
+    let mut before = sheet(vec![wire(1, (5.0, 0.0), (5.0, -10.0))]);
+    // The entry's far end is on pin 1's tip.
+    before.bus_entries.push(BusEntry {
+        uuid: Uuid::from_u128(7),
+        position: Point::new(-7.54, -2.54),
+        size: (2.54, 2.54),
+    });
+    assert_eq!(
+        rewire_pins(&before, pin(A, "1"), pin(A, "2")).unwrap_err(),
+        unmovable("1")
+    );
+}
+
+#[test]
+fn a_child_sheet_pin_on_a_pin_tip_is_refused() {
+    let mut before = sheet(vec![wire(1, (-5.0, 0.0), (-5.0, -10.0))]);
+    let mut child: ChildSheet = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(0xC0),
+        "name": "Child",
+        "filename": "child.snxsch",
+        "position": {"x": 5.0, "y": 0.0},
+        "size": [30.0, 30.0],
+    }))
+    .unwrap();
+    child.pins.push(SheetPin {
+        uuid: Uuid::from_u128(0xC1),
+        name: "SDA".into(),
+        direction: "input".into(),
+        position: Point::new(5.0, 0.0),
+        rotation: 0.0,
+        auto_generated: false,
+        user_moved: false,
+    });
+    before.child_sheets.push(child);
+    assert_eq!(
+        rewire_pins(&before, pin(A, "1"), pin(A, "2")).unwrap_err(),
+        unmovable("2")
+    );
 }
 
 #[test]

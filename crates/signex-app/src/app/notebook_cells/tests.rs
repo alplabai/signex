@@ -224,7 +224,7 @@ fn results_the_app_did_not_write_ask_again_and_are_not_printed() {
     std::fs::create_dir_all(dir.path().join(".signex")).expect("the folder");
     std::fs::write(
         dir.path().join(signex_notebook::cell::CELL_CACHE_PATH),
-        forged.to_bytes(),
+        forged.to_bytes().unwrap(),
     )
     .expect("a results file");
     let (mut app, id) = app_with(dir.path(), CELL);

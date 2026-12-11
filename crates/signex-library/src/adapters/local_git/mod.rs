@@ -585,6 +585,8 @@ pub(crate) use write_lock::lock_library_file;
 #[cfg(test)]
 mod ledger_hygiene_tests;
 pub(crate) mod lfs;
+#[cfg(test)]
+mod lfs_attributes_tests;
 mod pinned_assets;
 mod primitives;
 mod provenance;
@@ -667,6 +669,44 @@ mod tests {
         f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
             .unwrap();
         assert!(adapter.warn_footprint_skipped_once(&bad, "e"));
+    }
+
+    /// #3757 — a second scan of the same unchanged unreadable footprint file
+    /// does not warn again; the file is skipped both times.
+    #[cfg(unix)]
+    #[test]
+    fn an_unchanged_unreadable_footprint_warns_once_across_scans() {
+        use std::os::unix::fs::PermissionsExt;
+        crate::git_identity::test_identity::install();
+        let dir = tempfile::tempdir().unwrap();
+        let path = fixture_snxlib_path(&dir, "Scans");
+        let adapter = LocalGitAdapter::init(
+            &path,
+            fixture_snx_manifest("Scans"),
+            LibraryInitOptions {
+                enable_git: false,
+                use_lfs: false,
+            },
+        )
+        .unwrap();
+        let folder = adapter.root_dir.join(FOOTPRINTS_DIR);
+        std::fs::create_dir_all(&folder).unwrap();
+        let bad = folder.join(format!("{}.snxfpt", Uuid::now_v7()));
+        std::fs::write(&bad, b"x").unwrap();
+        std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&bad).is_ok() {
+            return;
+        }
+
+        let first = adapter.list_primitive_summaries(PrimitiveKind::Footprint);
+        let second = adapter.list_primitive_summaries(PrimitiveKind::Footprint);
+        let warned_again =
+            adapter.warn_listing_skipped_once(&crate::io_ports::LocalSkipStamp, &bad, "unreadable");
+
+        std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(first.unwrap().is_empty());
+        assert!(second.unwrap().is_empty());
+        assert!(!warned_again, "the unchanged file was warned about twice");
     }
 
     #[test]

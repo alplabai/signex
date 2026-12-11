@@ -158,7 +158,8 @@ impl Signex {
 
     /// Save the primitive at `path` now, on this thread, for the flows that
     /// must have the bytes on disk before they go on (the Exclude prompt's
-    /// Save). Waits for running writes first, so this one lands last.
+    /// Save). The caller waits on the `document_saves` barrier first, which
+    /// is what orders this write after any running one.
     pub(crate) fn save_primitive_tab_blocking(
         &mut self,
         path: &std::path::Path,

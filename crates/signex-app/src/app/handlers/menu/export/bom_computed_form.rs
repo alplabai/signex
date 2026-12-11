@@ -143,7 +143,7 @@ impl Signex {
         };
         let mut opts = preview.options.clone();
         opts.columns.push(column.clone());
-        let Some((table, _)) = self.rebuild_bom_table(&opts) else {
+        let Some((table, _)) = self.rebuild_bom_table(&preview.source, &opts) else {
             return ComputedPreview::default();
         };
         let first = table.rows.first().and_then(|row| {

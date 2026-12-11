@@ -120,9 +120,6 @@ impl Signex {
         let Some(project) = self.project_of_sheet(sheet) else {
             return Task::none();
         };
-        if self.ready_net_data(project).is_some() {
-            return Task::none();
-        }
         match self.net_index_lookup(project) {
             IndexLookup::Building(build) => build,
             IndexLookup::Ready(_) | IndexLookup::Unavailable => Task::none(),

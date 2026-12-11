@@ -544,6 +544,8 @@ impl Signex {
                 std::mem::take(&mut ctx.placed_symbols),
             )
         });
+        // The held ring is kept and only refreshed when something was logged.
+        let kept_diagnostics = std::mem::take(&mut self.document_view.panel_ctx.diagnostics);
 
         // The tree is a pure function of `projects`; keep the previous one
         // (and its expand/collapse state) while they are unchanged (#1383).
@@ -841,7 +843,7 @@ impl Signex {
             erc_ran: !self.document_state.erc.violations_by_path.is_empty(),
             validation: self.validation_panels_view(),
             diagnostics_level: crate::diagnostics::configured_level_label().to_string(),
-            diagnostics: crate::diagnostics::recent_entries(),
+            diagnostics: kept_diagnostics,
             pcb_drc: self.pcb_drc_panel(),
             selection_filters: self.interaction_state.selection_filters.clone(),
             custom_filter_presets: self.interaction_state.custom_filter_presets.clone(),
@@ -875,6 +877,7 @@ impl Signex {
                 ..self.document_view.panel_ctx.selection_form.clone()
             },
         };
+        self.sync_diagnostics_panel_ctx();
         self.sync_pcb_frame_text();
         self.fill_symbol_lists(kept_symbol_lists);
         if !tree_unchanged {

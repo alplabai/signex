@@ -2,6 +2,8 @@
 //! repaired, until a save writes the repair, and pin text a save could not
 //! store. The panel edits call the same two refusals as the canvas ones.
 
+use std::collections::HashMap;
+
 use signex_i18n::{Arg, I18n, Localized, Translatable, ids, t};
 use signex_library::UnstorablePinText;
 
@@ -111,16 +113,46 @@ pub(crate) fn refuse_read_only(editor: &mut SymEditor) {
 }
 
 /// The pin text the change from `before` to `after` brought in that a save
-/// would refuse; text `before` already held is not counted again.
+/// would refuse; text `before` already held is not counted again. Held text
+/// is matched by (column, text) as a multiset over all pins, so removing,
+/// inserting or reordering pins does not turn held text into new text, and a
+/// copy of held bad text onto another pin still does.
 pub(crate) fn new_unstorable_pin_text(
     before: &signex_library::Symbol,
     after: &signex_library::Symbol,
 ) -> Option<UnstorablePinText> {
-    let refusal = after.first_unstorable_pin_text()?;
-    before
-        .first_unstorable_pin_text()
-        .is_none()
-        .then_some(refusal)
+    let mut held: HashMap<(&str, &str), usize> = HashMap::new();
+    for cell in before.pins.iter().flat_map(pin_text_cells) {
+        *held.entry(cell).or_default() += 1;
+    }
+    after.pins.iter().enumerate().find_map(|(pin_index, pin)| {
+        pin_text_cells(pin).find_map(|(column, text)| {
+            if let Some(count) = held.get_mut(&(column, text))
+                && *count > 0
+            {
+                *count -= 1;
+                return None;
+            }
+            signex_library::toml_literal::first_unstorable_in_cell(text).map(|character| {
+                UnstorablePinText {
+                    pin_index,
+                    column,
+                    character,
+                }
+            })
+        })
+    })
+}
+
+/// The free-text cells of a pin, with the column names the file uses.
+fn pin_text_cells(pin: &signex_library::SymbolPin) -> impl Iterator<Item = (&'static str, &str)> {
+    [
+        ("number", pin.number.as_str()),
+        ("name", pin.name.as_str()),
+        ("description", pin.description.as_str()),
+    ]
+    .into_iter()
+    .chain(pin.function.iter().map(|f| ("function", f.as_str())))
 }
 
 /// Keep the refusal for the Properties panel and the status line.

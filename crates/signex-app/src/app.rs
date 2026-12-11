@@ -173,6 +173,7 @@ mod selection_request;
 pub(crate) mod sheet_hierarchy;
 mod state;
 pub mod window_geometry;
+pub(crate) mod worker_join;
 pub(crate) use state::library_entry;
 pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;

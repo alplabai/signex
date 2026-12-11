@@ -109,10 +109,17 @@ impl Signex {
         // further out never gets a repository started in it. A file no
         // git-enabled project holds falls back to the project that contains it
         // (a repository that exists with auto-commit off).
-        let Some(project_root) = self
+        let Some((project_root, rel_path)) = self
             .git_project_for(&full_path)
-            .map(|project| std::path::PathBuf::from(&project.data.dir))
-            .or_else(|| self.owning_project_root(&full_path))
+            .or_else(|| self.document_state.project_owning(&full_path))
+            .and_then(|project| {
+                // The path inside the folder is matched under the project's
+                // own case folding, like the commit queue does.
+                Some((
+                    std::path::PathBuf::from(&project.data.dir),
+                    Self::path_in_project(project, &full_path)?,
+                ))
+            })
         else {
             self.report_restore_failure(format!(
                 "{} does not belong to an open project, so it has no history to restore.",
@@ -132,12 +139,6 @@ impl Signex {
             ));
             return Task::none();
         }
-        let Ok(rel_path) = full_path
-            .strip_prefix(&project_root)
-            .map(|p| p.to_path_buf())
-        else {
-            return Task::none();
-        };
         // A commit that holds the bytes it records (a document save, a
         // restore) is unaffected by this restore, but one that reads the file
         // when its worker starts (a primitive-editor save, say) would record
@@ -200,18 +201,18 @@ impl Signex {
 
     /// Whether a queued or running commit of `path` reads the file when its
     /// worker starts (see `DocumentState::unbound_git_commits`). Resolved the
-    /// way the commit queue resolves it: the first git-enabled project that
-    /// holds the file, compared under that project's case folding.
+    /// way the commit queue resolves it: the deepest git-enabled owner of the
+    /// file, compared under that project's case folding.
     fn has_unbound_commit_of(&self, path: &std::path::Path) -> bool {
         use crate::app::state::scope::path_key_with;
         let Some(project) = self.git_project_for(path) else {
             return false;
         };
         let root = std::path::Path::new(&project.data.dir);
-        let Ok(rel) = path.strip_prefix(root) else {
+        let Some(rel) = Self::path_in_project(project, path) else {
             return false;
         };
-        let wanted = path_key_with(rel, project.case_fold);
+        let wanted = path_key_with(&rel, project.case_fold);
         self.document_state
             .unbound_git_commits
             .iter()
@@ -249,15 +250,6 @@ impl Signex {
         let outcome = crate::app::restore_job::read_back(kind, &tab.path);
         let task = self.apply_reloaded(idx, outcome, None);
         crate::app::path_ops::settle_task(self, task);
-    }
-
-    /// The root directory of the open project that contains `path`.
-    fn owning_project_root(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
-        self.document_state
-            .projects
-            .iter()
-            .map(|p| std::path::PathBuf::from(&p.data.dir))
-            .find(|dir| path.starts_with(dir))
     }
 
     /// Apply a finished restore - unless it went stale while it ran (the
@@ -372,8 +364,9 @@ impl Signex {
     fn note_restored(&mut self, path: &std::path::Path, sha: &str) {
         self.document_state.mark_document_dirty(path);
         let shown = self
-            .owning_project_root(path)
-            .and_then(|root| path.strip_prefix(root).ok().map(|p| p.to_path_buf()))
+            .document_state
+            .project_owning(path)
+            .and_then(|project| Self::path_in_project(project, path))
             .unwrap_or_else(|| path.to_path_buf());
         crate::diagnostics::log_info(format!("[git] restored {} to {sha}", shown.display()));
     }

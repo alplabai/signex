@@ -217,8 +217,10 @@ impl Signex {
             return self.refresh_find_matches();
         }
         if job.child_sheets != self.child_sheet_signature() {
-            crate::diagnostics::log_warning(
-                "Replace cancelled: a sheet symbol was placed, removed or changed while the                  sheets were being read, so the designators' instances may differ.                  Nothing was changed; run Replace All again.",
+            crate::diagnostics::log_worded_warning(
+                "Replace cancelled: a sheet symbol was placed, removed or changed while the \
+                 sheets were being read, so the designators' instances may differ. \
+                 Nothing was changed; run Replace All again.",
             );
             return self.refresh_find_matches();
         }
@@ -351,13 +353,16 @@ impl Signex {
         applied: &[Applied],
     ) {
         for done in applied {
-            if let Some(engine) = self.document_state.engines.get_mut(&done.path)
-                && let Err(error) = engine.discard_undo_group_top(group)
-            {
-                crate::diagnostics::log_error(
-                    &format!("Replace: could not put back '{}'", done.path.display()),
-                    &anyhow::Error::new(error),
-                );
+            if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
+                let discarded = engine.discard_undo_group_top(group);
+                // A discard can leave a notice (typed drawing edit dropped).
+                crate::app::Signex::report_engine_warnings(engine);
+                if let Err(error) = discarded {
+                    crate::diagnostics::log_error(
+                        &format!("Replace: could not put back '{}'", done.path.display()),
+                        &anyhow::Error::new(error),
+                    );
+                }
             }
             self.drop_unchanged_tabless(&done.path, done.tabless);
         }

@@ -73,6 +73,7 @@ mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 pub(crate) mod scope;
+mod setup_profile_names;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;

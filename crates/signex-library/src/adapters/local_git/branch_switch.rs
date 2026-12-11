@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::commit_lock::lock_repo_for_commit;
+use super::index_lock::update_index_locked;
 use super::lfs::{self, LfsPointer};
 use super::project_repo::SwitchRefusal;
 use super::tree_path::is_safe_to_write;
@@ -200,16 +201,21 @@ struct Stash {
     moved: Vec<(PathBuf, PathBuf)>,
 }
 
+/// Makes each switch's stash folder name differ within one process: a folder
+/// a failed switch kept holds the only copy of a file it could not put back.
+static STASH_SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Stash {
     fn begin(
         repo: &git2::Repository,
         workdir: &Path,
         changes: &[LfsChange],
     ) -> Result<Self, SwitchRefusal> {
+        let sequence = STASH_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = repo
             .path()
             .join("signex")
-            .join(format!("switch-{}", std::process::id()));
+            .join(format!("switch-{}-{sequence}", std::process::id()));
         let mut stash = Self {
             dir,
             moved: Vec::new(),
@@ -533,11 +539,28 @@ fn restore_plain(
     lost
 }
 
-fn restore_index(repo: &git2::Repository, saved: Option<&[u8]>) -> Result<(), git2::Error> {
-    if let Some(bytes) = saved {
-        signex_types::atomic_io::atomic_write(&repo.path().join("index"), bytes)
-            .map_err(|e| git2::Error::from_str(&format!("restore index: {e}")))?;
-    }
+/// The index entries as they are before the switch, held in memory. A switch
+/// whose index cannot be read is refused: rollback could not put it back.
+fn read_saved_index(repo: &git2::Repository) -> Result<Vec<git2::IndexEntry>, SwitchRefusal> {
+    let mut index = repo
+        .index()
+        .map_err(|e| failed("read the saved index", e))?;
+    index
+        .read(true)
+        .map_err(|e| failed("read the saved index", e))?;
+    Ok(index.iter().collect())
+}
+
+/// Put the saved index back through `index.lock`, so a git process that holds
+/// the lock is not written over.
+fn restore_index(repo: &git2::Repository, saved: &[git2::IndexEntry]) -> Result<(), git2::Error> {
+    update_index_locked(repo, |index| {
+        index.clear()?;
+        for entry in saved {
+            index.add(entry)?;
+        }
+        Ok::<(), git2::Error>(())
+    })??;
     repo.index()?.read(true)
 }
 
@@ -549,7 +572,7 @@ fn roll_back(
     from: &git2::Tree<'_>,
     plan: &Plan,
     stash: &mut Stash,
-    saved_index: Option<&[u8]>,
+    saved_index: &[git2::IndexEntry],
     wrote_plain: bool,
 ) -> Vec<String> {
     let mut lost = stash.put_back(workdir, &plan.lfs);
@@ -586,7 +609,7 @@ pub(crate) fn switch(
         .ok_or_else(|| SwitchRefusal::Failed("the repository has no working tree".into()))?
         .to_path_buf();
     let plan = plan_switch(&repo, &workdir, &from, &to, held)?;
-    let saved_index = fs::read(repo.path().join("index")).ok();
+    let saved_index = read_saved_index(&repo)?;
     let mut stash = Stash::begin(&repo, &workdir, &plan.lfs)?;
     match apply_switch(&repo, &workdir, target, &commit, &to, &plan) {
         Ok(name) => {
@@ -602,7 +625,7 @@ pub(crate) fn switch(
                 &from,
                 &plan,
                 &mut stash,
-                saved_index.as_deref(),
+                &saved_index,
                 wrote_plain,
             );
             Err(if lost.is_empty() {

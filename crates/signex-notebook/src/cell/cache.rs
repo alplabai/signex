@@ -57,10 +57,32 @@ struct CacheFile {
     cells: BTreeMap<String, CachedCell>,
 }
 
+/// [`CacheFile`] as written: borrowing the results, so none is copied.
+#[derive(Serialize)]
+struct CacheFileRef<'a> {
+    format: &'a str,
+    cells: &'a BTreeMap<String, CachedCell>,
+}
+
 /// The hash a cached result keeps of the source it ran: SHA-256, in hex.
 pub fn source_hash(source: &str) -> String {
-    let digest = Sha256::digest(source.as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    sha256_hex(source.as_bytes())
+}
+
+/// SHA-256 of `bytes`, in lower-case hex.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex_lower(&Sha256::digest(bytes))
+}
+
+/// `bytes` as lower-case hex, in one string.
+pub(super) fn hex_lower(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        hex.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        hex.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    hex
 }
 
 impl CellCache {
@@ -83,14 +105,14 @@ impl CellCache {
 
     /// The cache as the bytes of its file: keys sorted, so the same results
     /// write the same file.
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let file = CacheFile {
-            format: CELL_CACHE_FORMAT.to_string(),
-            cells: self.cells.clone(),
+    pub fn to_bytes(&self) -> Result<Vec<u8>, serde_json::Error> {
+        let file = CacheFileRef {
+            format: CELL_CACHE_FORMAT,
+            cells: &self.cells,
         };
-        let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
+        let mut bytes = serde_json::to_vec_pretty(&file)?;
         bytes.push(b'\n');
-        bytes
+        Ok(bytes)
     }
 
     /// The last result of the cell labelled `label`.
@@ -134,10 +156,7 @@ pub struct CacheRecord {
 
 /// The hash of a cache file's bytes.
 pub fn cache_file_hash(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    sha256_hex(bytes)
 }
 
 impl CacheRecord {

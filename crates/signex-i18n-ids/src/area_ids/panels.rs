@@ -354,7 +354,8 @@ define_ids! {
     PANELS_MESSAGES_NET_PARAMETER_REPEATED = "panels-messages-net-parameter-repeated";
     PANELS_MESSAGES_NET_PARAMETER_INVALID = "panels-messages-net-parameter-invalid";
     PANELS_MESSAGES_NET_PARAMETER_UNNAMED = "panels-messages-net-parameter-unnamed";
-    PANELS_MESSAGES_LIST_MORE = "panels-messages-list-more";
+    PANELS_MESSAGES_TYPED_DRAWING_EDIT_DROPPED = "panels-messages-typed-drawing-edit-dropped";
+    PANELS_MESSAGES_LIST_MORE ="panels-messages-list-more";
     // Multi-channel sheets and the Compiled Design panel (#1279, #1308).
     PANELS_KIND_COMPILED_DESIGN = "panels-kind-compiled-design";
     PANELS_COMPILED_DESIGN_RECOMPILE = "panels-compiled-design-recompile";

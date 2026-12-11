@@ -666,6 +666,7 @@ project-fonts-unreadable-file = { $file } is not a font this build can read
 project-fonts-no-family = the font file names no font family
 project-fonts-restricted = { $family } does not allow embedding, so it is not copied into the project
 project-fonts-io = { $file } could not be read or copied: { $why }
+project-fonts-unread = { $file } is listed but could not be read. Check that the file is readable.
 project-fonts-not-a-regular-file = { $file } is not a regular file
 # { $path } is where the font would be stored, inside the project folder.
 project-fonts-outside-project = { $path } leaves the project folder through a link, so the font is not copied

@@ -164,13 +164,16 @@ impl Signex {
         what: &str,
     ) {
         for sheet in changed {
-            if let Some(engine) = self.document_state.engines.get_mut(&sheet.path)
-                && let Err(error) = engine.discard_undo_group_top(group)
-            {
-                crate::diagnostics::log_error(
-                    &format!("{what}: could not put back '{}'", sheet.path.display()),
-                    &anyhow::Error::new(error),
-                );
+            if let Some(engine) = self.document_state.engines.get_mut(&sheet.path) {
+                let discarded = engine.discard_undo_group_top(group);
+                // A discard can leave a notice (typed drawing edit dropped).
+                crate::app::Signex::report_engine_warnings(engine);
+                if let Err(error) = discarded {
+                    crate::diagnostics::log_error(
+                        &format!("{what}: could not put back '{}'", sheet.path.display()),
+                        &anyhow::Error::new(error),
+                    );
+                }
             }
         }
     }

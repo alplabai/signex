@@ -1,7 +1,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::holes::{MAX_FILE_CUT_VERTICES, face_vertex_count, triangulate_with_holes};
+use super::holes::{
+    MAX_FACE_VERTICES, MAX_FILE_CUT_VERTICES, face_vertex_count, triangulate_with_holes,
+};
 use crate::vrml::parser::VrmlMesh;
+
+/// The one colour every STEP face is drawn in.
+const FACE_COLOR: [f32; 4] = [0.65, 0.65, 0.68, 1.0];
 
 #[derive(Debug)]
 pub struct StepMeshResult {
@@ -49,7 +54,9 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let mut edge_geometry: HashMap<u32, u32> = HashMap::new();
     // bound id -> (loop id, is FACE_OUTER_BOUND)
     let mut face_bounds: HashMap<u32, (u32, bool)> = HashMap::new();
-    let mut advanced_faces: HashMap<u32, Vec<u32>> = HashMap::new();
+    // Ordered by id, so the mesh order, the hole-cut budget and the report
+    // are the same on every run.
+    let mut advanced_faces: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
     let mut unsupported_entities: Vec<String> = Vec::new();
 
     for (&id, entity) in &entities {
@@ -110,7 +117,13 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
         }
     }
 
-    let mut meshes = Vec::<VrmlMesh>::new();
+    // Every face joins this one mesh: they share one colour, so one glTF
+    // mesh, material and node carry the whole model.
+    let mut merged = VrmlMesh {
+        positions: Vec::new(),
+        indices: Vec::new(),
+        color: FACE_COLOR,
+    };
 
     let loop_points_of = |loop_id: u32| -> Vec<[f32; 3]> {
         if let Some(vertex_refs) = poly_loops.get(&loop_id) {
@@ -151,6 +164,8 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let mut holes_not_cut: BTreeMap<String, usize> = BTreeMap::new();
     // Vertices still allowed through the hole cut for this file.
     let mut cut_budget = MAX_FILE_CUT_VERTICES;
+    // The same for outlines filled without a hole, which are ear-clipped too.
+    let mut fill_budget = MAX_FILE_CUT_VERTICES;
     for bound_refs in advanced_faces.values() {
         // A bound listed twice is one loop, not a second hole.
         let mut seen = std::collections::HashSet::new();
@@ -172,9 +187,16 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
                 .max_by(|&i, &j| loop_area(&loops[i].0).total_cmp(&loop_area(&loops[j].0))),
         };
         let Some(i) = outline else { continue };
-        let loop_points = loops.swap_remove(i).0;
+        let (loop_points, _, outline_curved) = loops.swap_remove(i);
         if loop_points.len() < 3 {
             continue;
+        }
+        // Same as a curved hole: only the end vertices are known, so the
+        // outline is drawn from chords.
+        if outline_curved {
+            *holes_not_cut
+                .entry("outline has curved edges".to_owned())
+                .or_default() += 1;
         }
         // A curved hole is only known by its end vertices, so cutting it would
         // cut the wrong shape (or nothing). Keep the outline fill and say so.
@@ -182,44 +204,48 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
         let holes: Vec<Vec<[f32; 3]>> = loops.into_iter().map(|l| l.0).collect();
         let needed = face_vertex_count(&loop_points, &holes);
         let mesh = if holes.is_empty() {
-            triangulate_polygon(&loop_points)
+            fill_outline(&loop_points, &mut fill_budget)
         } else if curved_holes > 0 {
             *holes_not_cut
                 .entry("hole has curved edges".to_owned())
                 .or_default() += holes.len();
-            triangulate_polygon(&loop_points)
+            fill_outline(&loop_points, &mut fill_budget)
+        } else if needed > MAX_FACE_VERTICES {
+            // Refused before any clipping, so it costs the budget nothing.
+            *holes_not_cut
+                .entry(format!("face has more than {MAX_FACE_VERTICES} vertices"))
+                .or_default() += holes.len();
+            fill_outline(&loop_points, &mut fill_budget)
         } else if needed > cut_budget {
             *holes_not_cut
                 .entry(format!(
                     "file has more than {MAX_FILE_CUT_VERTICES} vertices to cut"
                 ))
                 .or_default() += holes.len();
-            triangulate_polygon(&loop_points)
+            fill_outline(&loop_points, &mut fill_budget)
         } else {
             cut_budget -= needed;
             match triangulate_with_holes(&loop_points, &holes) {
                 Ok(mesh) => mesh,
                 Err(reason) => {
                     *holes_not_cut.entry(reason).or_default() += holes.len();
-                    triangulate_polygon(&loop_points)
+                    fill_outline(&loop_points, &mut fill_budget)
                 }
             }
         };
-        if !mesh.indices.is_empty() {
-            meshes.push(mesh);
-        }
+        append_mesh(&mut merged, mesh);
     }
     for (reason, count) in holes_not_cut {
         // Outside the shared 24-entry cap, which real files fill first.
         unsupported_entities.push(format!("FACE_BOUND (hole not cut: {reason}) x{count}"));
     }
 
-    if meshes.is_empty() {
+    if merged.indices.is_empty() {
         return Err(ParseError::EmptyGeometry);
     }
 
     Ok(StepMeshResult {
-        meshes,
+        meshes: vec![merged],
         unsupported_entities,
     })
 }
@@ -245,8 +271,8 @@ fn extract_data_section(source: &str) -> Option<&str> {
     Some(&source[data_body_start..data_body_start + end_rel])
 }
 
-fn parse_entities(data: &str) -> Result<HashMap<u32, Entity>, ParseError> {
-    let mut out = HashMap::new();
+fn parse_entities(data: &str) -> Result<BTreeMap<u32, Entity>, ParseError> {
+    let mut out = BTreeMap::new();
 
     for (statement, line) in split_statements(data) {
         let trimmed = statement.trim();
@@ -403,9 +429,12 @@ fn parse_numbers(params: &str, line: usize) -> Result<Vec<f32>, ParseError> {
             return Ok(());
         }
         let normalized = token.replace('D', "E").replace('d', "e");
+        // A value past f32 range parses to infinity, which would reach the GLB.
         let parsed = normalized
             .parse::<f32>()
-            .map_err(|_| ParseError::MalformedNumber {
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| ParseError::MalformedNumber {
                 line,
                 value: token.clone(),
             })?;
@@ -531,32 +560,43 @@ fn resolve_edge_loop_points(
     out
 }
 
+/// The outline as a fan from its first vertex: right for a convex outline,
+/// covers the notches of a concave one.
 fn triangulate_polygon(points: &[[f32; 3]]) -> VrmlMesh {
-    let mut positions = Vec::<f32>::new();
     let mut indices = Vec::<u32>::new();
-
-    if points.len() < 3 {
-        return VrmlMesh {
-            positions,
-            indices,
-            color: [0.65, 0.65, 0.68, 1.0],
-        };
-    }
-
-    for i in 1..points.len() - 1 {
-        let tri = [points[0], points[i], points[i + 1]];
-        for p in tri {
-            let idx = (positions.len() / 3) as u32;
-            positions.extend_from_slice(&p);
-            indices.push(idx);
+    let mut positions = Vec::<f32>::new();
+    if points.len() >= 3 {
+        positions.extend(points.iter().flatten());
+        for i in 1..points.len() as u32 - 1 {
+            indices.extend([0, i, i + 1]);
         }
     }
-
     VrmlMesh {
         positions,
         indices,
-        color: [0.65, 0.65, 0.68, 1.0],
+        color: FACE_COLOR,
     }
+}
+
+/// A face's outline without holes: ear-clipped so a concave outline keeps
+/// its notches, spending `budget` vertices. The fan is the fallback when the
+/// outline is too big, the budget is spent, or the clipper refuses it.
+fn fill_outline(points: &[[f32; 3]], budget: &mut usize) -> VrmlMesh {
+    if points.len() <= MAX_FACE_VERTICES && points.len() <= *budget {
+        *budget -= points.len();
+        if let Ok(mesh) = triangulate_with_holes(points, &[]) {
+            return mesh;
+        }
+    }
+    triangulate_polygon(points)
+}
+
+/// Adds `mesh` to `into`, its indices moved past the vertices already there.
+fn append_mesh(into: &mut VrmlMesh, mesh: VrmlMesh) {
+    let first = (into.positions.len() / 3) as u32;
+    into.positions.extend(mesh.positions);
+    into.indices
+        .extend(mesh.indices.into_iter().map(|i| i + first));
 }
 
 #[cfg(test)]
@@ -1044,6 +1084,203 @@ ENDSEC;
                 .unsupported_entities
                 .iter()
                 .any(|e| e.contains("hole"))
+        );
+    }
+
+    /// One planar face as its own block of entities, numbered from `base`
+    /// (the face is `base + 90_005`), with an optional triangular hole.
+    fn face_block(base: u32, outline: &[[f64; 3]], hole: &[[f64; 3]]) -> String {
+        let mut src = String::new();
+        for (k, p) in outline.iter().chain(hole).enumerate() {
+            let id = base + 1 + k as u32;
+            src += &format!(
+                "#{id} = CARTESIAN_POINT('',({:?},{:?},{:?}));\n",
+                p[0], p[1], p[2]
+            );
+        }
+        let refs = |from: usize, len: usize| {
+            (from..from + len)
+                .map(|k| format!("#{}", base + 1 + k as u32))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        src += &format!(
+            "#{} = POLY_LOOP('',({}));\n",
+            base + 90_001,
+            refs(0, outline.len())
+        );
+        src += &format!(
+            "#{} = FACE_OUTER_BOUND('',#{},.T.);\n",
+            base + 90_003,
+            base + 90_001
+        );
+        let mut bounds = format!("#{}", base + 90_003);
+        if !hole.is_empty() {
+            let at = outline.len();
+            src += &format!(
+                "#{} = POLY_LOOP('',({}));\n",
+                base + 90_002,
+                refs(at, hole.len())
+            );
+            src += &format!(
+                "#{} = FACE_BOUND('',#{},.T.);\n",
+                base + 90_004,
+                base + 90_002
+            );
+            bounds += &format!(",#{}", base + 90_004);
+        }
+        src += &format!(
+            "#{} = ADVANCED_FACE('',({bounds}),#999,.T.);\n",
+            base + 90_005
+        );
+        src
+    }
+
+    fn circle_points(n: usize, radius: f64) -> Vec<[f64; 3]> {
+        (0..n)
+            .map(|i| {
+                let a = i as f64 * std::f64::consts::TAU / n as f64;
+                [radius * a.cos(), radius * a.sin(), 0.0]
+            })
+            .collect()
+    }
+
+    const SMALL_HOLE: [[f64; 3]; 3] = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+
+    /// #3769: the mesh order and the report follow the entity ids, not a
+    /// hash order that changes with every run.
+    #[test]
+    fn mesh_order_and_report_do_not_depend_on_hash_order() {
+        let mut src = String::from("DATA;\n");
+        for n in 1..=12u32 {
+            let x = f64::from(n);
+            let tri = [[x, 0.0, 0.0], [x + 0.5, 0.0, 0.0], [x, 1.0, 0.0]];
+            src += &face_block(n * 100_000, &tri, &[]);
+        }
+        for i in 0..30 {
+            src += &format!("#{} = ZTYPE{i:02}('');\n", 8_000_000 + i);
+        }
+        src += "ENDSEC;";
+        let result = parse_to_meshes(&src).expect("parse");
+        let mut firsts = Vec::new();
+        for mesh in &result.meshes {
+            for tri in mesh.indices.chunks(3) {
+                firsts.push(mesh.positions[tri[0] as usize * 3]);
+            }
+        }
+        let want: Vec<f32> = (1..=12).map(|n| n as f32).collect();
+        assert_eq!(firsts, want);
+        let kinds: Vec<&str> = result
+            .unsupported_entities
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let want_kinds: Vec<String> = (0..24).map(|i| format!("ZTYPE{i:02}")).collect();
+        assert_eq!(kinds, want_kinds);
+    }
+
+    /// #3769: a concave face without holes is filled as its outline, not as
+    /// a fan from the first vertex across the notch.
+    #[test]
+    fn a_concave_face_without_holes_keeps_its_notch() {
+        let u_shape = [
+            [0.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [3.0, 3.0, 0.0],
+            [2.0, 3.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [1.0, 3.0, 0.0],
+            [0.0, 3.0, 0.0],
+        ];
+        let src = format!("DATA;\n{}ENDSEC;", face_block(0, &u_shape, &[]));
+        let result = parse_to_meshes(&src).expect("parse");
+        let area = total_area(&result.meshes[0]);
+        assert!((area - 7.0).abs() < 1e-4, "area {area}");
+    }
+
+    /// #3769: an outline with a curved edge is drawn from its end vertices,
+    /// and the report says so.
+    #[test]
+    fn a_curved_outline_is_reported() {
+        let mut src = String::from("DATA;\n#8 = CIRCLE('',#999,1.);\n#9 = LINE('',#1,#7);\n");
+        for (i, (x, y)) in [(0, 0), (10, 0), (10, 10), (0, 10)].iter().enumerate() {
+            let n = i + 1;
+            src += &format!("#{n} = CARTESIAN_POINT('',({x}.,{y}.,0.));\n");
+            src += &format!("#{} = VERTEX_POINT('',#{n});\n", 10 + n);
+        }
+        for i in 0..4 {
+            let (a, b) = (11 + i, 11 + (i + 1) % 4);
+            let geometry = if i == 1 { 8 } else { 9 };
+            src += &format!("#{} = EDGE_CURVE('',#{a},#{b},#{geometry},.T.);\n", 20 + i);
+            src += &format!("#{} = ORIENTED_EDGE('',*,*,#{},.T.);\n", 30 + i, 20 + i);
+        }
+        src += "#40 = EDGE_LOOP('',(#30,#31,#32,#33));\n#41 = FACE_OUTER_BOUND('',#40,.T.);\n";
+        src += "#300 = ADVANCED_FACE('',(#41),#999,.T.);\nENDSEC;";
+        let result = parse_to_meshes(&src).expect("parse");
+        assert!(
+            result
+                .unsupported_entities
+                .iter()
+                .any(|e| e.contains("outline has curved edges") && e.ends_with("x1")),
+            "{:?}",
+            result.unsupported_entities
+        );
+    }
+
+    /// #3769: a coordinate past f32 range fails the import instead of
+    /// reaching the GLB as infinity.
+    #[test]
+    fn a_coordinate_past_f32_range_is_a_malformed_number() {
+        let src = "DATA;\n#1 = CARTESIAN_POINT('',(1.E50,0.,0.));\nENDSEC;";
+        let err = parse_to_meshes(src).expect_err("overflow");
+        assert!(
+            matches!(err, ParseError::MalformedNumber { line: 2, .. }),
+            "{err:?}"
+        );
+    }
+
+    /// #3769: all faces share one mesh, and a face's corners are listed once.
+    #[test]
+    fn faces_share_one_indexed_mesh() {
+        let quad = [
+            [0.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [0.0, 2.0, 0.0],
+        ];
+        let tri = [[5.0, 0.0, 0.0], [6.0, 0.0, 0.0], [5.0, 1.0, 0.0]];
+        let src = format!(
+            "DATA;\n{}{}ENDSEC;",
+            face_block(0, &quad, &[]),
+            face_block(100_000, &tri, &[])
+        );
+        let result = parse_to_meshes(&src).expect("parse");
+        assert_eq!(result.meshes.len(), 1);
+        let mesh = &result.meshes[0];
+        assert_eq!(mesh.indices.len(), 9);
+        assert_eq!(mesh.positions.len() / 3, 7);
+    }
+
+    /// #3769: a cut refused for its size does not use up the file's cut
+    /// budget, so a later face still gets its hole.
+    #[test]
+    fn refused_cuts_do_not_spend_the_budget() {
+        const _: () = assert!(4_100 > MAX_FACE_VERTICES && 4_003 <= MAX_FACE_VERTICES);
+        let mut src = String::from("DATA;\n");
+        for n in 1..=16u32 {
+            src += &face_block(n * 100_000, &circle_points(4_100, 100.0), &SMALL_HOLE);
+        }
+        src += &face_block(17 * 100_000, &circle_points(4_000, 100.0), &SMALL_HOLE);
+        src += "ENDSEC;";
+        let result = parse_to_meshes(&src).expect("parse");
+        assert!(
+            !result
+                .unsupported_entities
+                .iter()
+                .any(|e| e.contains("file has more than")),
+            "{:?}",
+            result.unsupported_entities
         );
     }
 

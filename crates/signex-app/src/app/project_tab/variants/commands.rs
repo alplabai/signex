@@ -86,7 +86,12 @@ impl Signex {
             ..BomOptions::default()
         };
         let scope = self.project_library_ids(Some(project));
-        let (table, _) = self.bom_table_of(ctx, &opts, scope.as_ref());
+        let (table, _) = self.bom_table_of(
+            ctx,
+            &opts,
+            scope.as_ref(),
+            self.document_state.active_path.as_deref(),
+        );
         let lines: Vec<Value> = table
             .rows
             .iter()
