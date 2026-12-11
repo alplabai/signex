@@ -36,9 +36,8 @@ fn the_unrestricted_person_and_their_agents_pass_the_subject_step() {
     assert_eq!(admission.subject_refusal(&Subject::agent(person)), None);
 }
 
-/// D6: no ceiling means deny everything. Whether `Service` passes before
-/// this check (D21: a restarted instance accepts its first snapshot) is
-/// decided with the `Service` rows, so it is not pinned here.
+/// D6: no ceiling means deny everything. The one exception, the service's
+/// "apply a policy snapshot" row (D21, #3811), is pinned in `decide_tests`.
 #[test]
 fn no_ceiling_denies_every_member_subject() {
     let (membership, person) = unrestricted();
