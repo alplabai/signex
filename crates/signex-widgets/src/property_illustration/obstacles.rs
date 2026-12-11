@@ -251,4 +251,28 @@ mod tests {
         assert_eq!(obstacle_of(&rule, &fit, &metrics), None);
         assert_eq!(obstacle_of(&line(Style::dashed()), &fit, &metrics), None);
     }
+
+    #[test]
+    fn a_small_filled_mark_is_an_obstacle_and_a_large_fill_is_not() {
+        use crate::property_illustration::Tint;
+        let fit = Fit::new(Size::new(100.0, 100.0), Size::new(100.0, 100.0));
+        let metrics = Metrics::new(10.0);
+        let fill = Style::filled(Paint::Ink(Ink::Faint), Tint::Solid);
+        let dot = Part::new(
+            Primitive::Circle {
+                center: Point::new(50.0, 50.0),
+                radius: 0.9,
+            },
+            fill,
+        );
+        let obstacle = obstacle_of(&dot, &fit, &metrics).expect("a small dot is an obstacle");
+        assert!(obstacle.crowds(rect(48.0, 48.0, 20.0, 10.0), 2.0));
+        let area = Part::new(
+            Primitive::Rect {
+                rect: rect(10.0, 10.0, 60.0, 40.0),
+            },
+            fill,
+        );
+        assert_eq!(obstacle_of(&area, &fit, &metrics), None);
+    }
 }

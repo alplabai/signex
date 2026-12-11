@@ -755,6 +755,57 @@ mod tests {
         }
     }
 
+    /// A snap-grid sample: five by five small filled dots, with a note set
+    /// down on the patch.
+    fn dotted_drawing() -> Illustration {
+        use crate::property_illustration::{Paint, Style, Tint};
+        let dot = Style::filled(Paint::Ink(Ink::Faint), Tint::Solid);
+        let dots = (0..25).map(|k| {
+            let center = Point::new(30.0 + 4.0 * (k % 5) as f32, 40.0 + 4.0 * (k / 5) as f32);
+            Part::new(
+                Primitive::Circle {
+                    center,
+                    radius: 0.9,
+                },
+                dot,
+            )
+        });
+        dots.fold(Illustration::new(264.0, 120.0), |d, p| d.part(p))
+            .part(Part::label(
+                TextLabel {
+                    at: Point::new(30.0, 44.0),
+                    text: text("0, 0"),
+                    anchor: Anchor::Start,
+                    role: TextRole::Note,
+                },
+                Ink::Faint,
+            ))
+    }
+
+    /// A label next to a patch of small filled marks keeps off them, at
+    /// 160 px and at 300 px.
+    #[test]
+    fn a_label_by_a_patch_of_small_dots_keeps_off_them() {
+        let drawing = dotted_drawing();
+        for width in LAYOUT_WIDTHS {
+            let (bounds, boxes) = laid_out(&drawing, width);
+            assert_eq!(boxes.len(), 1, "the note has a box");
+            let fit = Fit::new(drawing.view_size(), bounds);
+            for part in drawing.visible_parts() {
+                if let Primitive::Circle { center, radius } = &part.primitive {
+                    let (c, r) = (fit.point(*center), fit.length(*radius));
+                    let dot =
+                        Rectangle::new(Point::new(c.x - r, c.y - r), Size::new(2.0 * r, 2.0 * r));
+                    assert!(
+                        boxes[0].intersection(&dot).is_none(),
+                        "{width}: {:?} covers the dot at {c:?}",
+                        boxes[0]
+                    );
+                }
+            }
+        }
+    }
+
     /// Ten notes that all want the middle of a drawing four captions tall:
     /// no row of it holds them all at 160 px or at 300 px.
     fn crowded_drawing() -> Illustration {
