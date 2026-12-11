@@ -6,8 +6,8 @@
 use iced::Padding;
 
 use super::metrics::{
-    INSET_BOTTOM, INSET_TOP, PANE_SCROLL_ROOM, PANEL_SIDE_INSET, STATUS_PILL_PAD_X,
-    STATUS_PILL_PAD_Y, TAG_PAD_Y, VALUE_BOX_PAD_X, VALUE_BOX_PAD_Y,
+    INSET_BOTTOM, INSET_TOP, PANEL_SIDE_INSET, STATUS_PILL_PAD_X, STATUS_PILL_PAD_Y, TAG_PAD_Y,
+    VALUE_BOX_PAD_X, VALUE_BOX_PAD_Y,
 };
 use crate::styles::Spacing;
 
@@ -35,12 +35,14 @@ pub fn panel_scrolled() -> Padding {
 }
 
 /// Padding for a fixed strip above a [`super::pane_scroll`] (a table header):
-/// the scroller's own edges, so the strip and the rows under it start and end
-/// at the same x.
+/// the scroller's own edges while nothing scrolls. Put the strip and the
+/// pane in [`super::pane_head::headed_pane`], which takes the bar's room off
+/// the strip while the pane scrolls, so the strip and the rows under it start
+/// and end at the same x either way (#3844).
 pub fn pane_edges() -> Padding {
     Padding {
         left: PANEL_SIDE_INSET,
-        right: PANEL_SIDE_INSET + PANE_SCROLL_ROOM,
+        right: PANEL_SIDE_INSET,
         ..Padding::ZERO
     }
 }

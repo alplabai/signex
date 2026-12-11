@@ -65,6 +65,7 @@ pub mod metrics;
 pub mod modal;
 pub mod note_face;
 pub mod outline_chip;
+pub mod pane_head;
 pub mod pane_scroll;
 pub mod panel;
 pub mod panel_faces;
