@@ -448,6 +448,55 @@ fn the_rule_source_turns_user_default_only_when_the_profile_write_lands() {
     );
 }
 
+/// #3640: with no `User Default` file to hold them, edited machine rules run
+/// as soon as they are edited; until a write of them lands, `rule_source`
+/// and both notes say the edited, unsaved rules ran.
+#[test]
+fn edited_machine_rules_that_are_not_saved_are_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    for origin in [
+        MachineRulesOrigin::NoProfile,
+        MachineRulesOrigin::NoConfigFolder,
+    ] {
+        let mut app = no_project();
+        app.document_state.set_machine_rules_origin(origin.clone());
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "edited_unsaved",
+            "{origin:?}: queued, not yet written"
+        );
+        let _ = app.handle_profile_write_finished(&Err("refused".into()));
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "edited_unsaved",
+            "{origin:?}"
+        );
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(true),
+            "project"
+        );
+        let note = app.rule_source_note(false).expect("a note");
+        assert!(note.contains("edited"), "{origin:?}: {note}");
+        assert!(!note.contains("built-in defaults"), "{origin:?}: {note}");
+        let unreadable = app.unreadable_rules_note();
+        assert!(unreadable.contains("edited"), "{origin:?}: {unreadable}");
+        assert!(
+            !unreadable.contains("built-in defaults"),
+            "{origin:?}: {unreadable}"
+        );
+
+        let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+        let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+        assert_eq!(
+            app.document_state.machine_rules.rule_source(false),
+            "user_default",
+            "{origin:?}"
+        );
+        assert_eq!(app.rule_source_note(false), None, "{origin:?}");
+    }
+}
+
 /// #3625: before the boot read of `User Default` lands, a window's check
 /// says the profile is not read yet; a hermetic headless run says no profile
 /// was named. Both run the built-in defaults.

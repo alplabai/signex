@@ -1,5 +1,5 @@
 # id	form	route	owner	implicit_inputs	basis
-add_board_graphic	operand_handler	run_operands: named document	core	tool state,pre-placement form,origin	handler
+add_board_graphic	operand_handler	run_operands: named document	core	tool state,origin	handler
 add_board_graphic	refusal_needs	Pcb	core	active document,window	routing
 add_board_graphic	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_board_graphic	headless_missing_operand	needs `document`	core	none	routing

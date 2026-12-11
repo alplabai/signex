@@ -176,6 +176,48 @@ fn an_export_written_before_the_mode_became_plan_reports_its_files() {
     }
 }
 
+/// #3700: an export whose worker wrote its files while the agent session
+/// ended (`end`) reports them, with a note that the session ended, and its
+/// Messages line is logged, never a refusal for files on disk.
+fn export_written_after_the_session_ended(end: fn(&mut Signex), why: &str) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, board) = app_with_board(dir.path());
+    let fab = dir.path().join("fab");
+    let args = json!({"document": text(&board), "path": text(&fab), "kinds": "gerber,drill"});
+    let pending = call_pending(&mut app, "fabrication_outputs", args);
+    end(&mut app);
+
+    let reply = settle_pending(&mut app, pending);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert!(reason(&reply).contains("session ended"), "{reply}");
+    assert!(reason(&reply).contains(why), "{reply}");
+    let files = reply["data"]["files"].as_array().expect("files");
+    assert!(!files.is_empty(), "{reply}");
+    for file in files {
+        let path = PathBuf::from(file["path"].as_str().expect("a path"));
+        assert!(path.starts_with(&fab) && path.is_file(), "{file}");
+    }
+    let messages = reply["messages"].as_array().expect("messages");
+    assert!(!messages.is_empty(), "the export's Messages line: {reply}");
+}
+
+#[test]
+fn an_export_written_when_connections_went_off_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.ui_state.agent_connections_enabled = false,
+        "agent connections are off",
+    );
+}
+
+#[test]
+fn an_export_written_when_the_session_token_changed_reports_its_files() {
+    export_written_after_the_session_ended(
+        |app| app.agent.rotate_ids(),
+        "the session token is missing or wrong",
+    );
+}
+
 /// The gate refuses a relative path (the operand is not a path) and one
 /// with `..`; a path that only shares a prefix with the project folder is
 /// refused by the write, which resolves both.

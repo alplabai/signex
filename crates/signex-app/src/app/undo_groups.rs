@@ -21,6 +21,8 @@
 
 use super::*;
 
+use signex_i18n::RenderTranslatable;
+
 use crate::app::core::undo_groups::file_names;
 pub use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 
@@ -169,7 +171,7 @@ impl Signex {
         }
         if !skipped.is_empty() {
             let line = recorded.out_of_reach(undo, &skipped);
-            crate::diagnostics::log_warning(line.render(&signex_i18n::I18n::en_us()));
+            crate::diagnostics::log_warning(line.render_en_us());
             return false;
         }
         if sheets.is_empty() && boards.is_empty() {

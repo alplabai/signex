@@ -728,13 +728,10 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #2953: a designator is written for the placement the sheet in view
     // shows, and only on that sheet (`designator_edit_commands`).
     (&["set_object_text"], Operand, &[ActiveDocument]),
-    // The tool defaults, and the active layer when `layer` is not given.
-    // Declared 6.P3 exception: still the person's form until #2876 (docs/DECISIONS.md, 2026-11-24).
-    (
-        &["add_board_graphic"],
-        Operand,
-        &[PrePlacementForm, ToolState],
-    ),
+    // The active layer when `layer` is not given. Width and text height are
+    // the project's drawing defaults, not the person's form (#2876,
+    // docs/DECISIONS.md, 2026-12-11).
+    (&["add_board_graphic"], Operand, &[ToolState]),
     // GUI routes.
     (&["find_similar_objects"], Bridge, &[Cursor, RenderCache]),
     (&["find_similar_objects"], BridgeContextMenu, &[RenderCache]),

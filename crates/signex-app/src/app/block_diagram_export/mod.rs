@@ -229,7 +229,7 @@ impl Signex {
             Ok((_, done)) => command::answered(&job, &done),
             Err(reason) => CommandOutcome::Disabled { reason },
         };
-        self.finish_completed_command(waiting, &job.diagram, move |_| answer)
+        self.finish_written_command(waiting, &job.diagram, move |_| answer)
     }
 }
 

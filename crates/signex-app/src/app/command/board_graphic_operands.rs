@@ -139,8 +139,12 @@ fn new_graphic(app: &Signex, board: &PcbBoard, args: &CommandArgs) -> Result<Boa
             .map(|p| origin.from_user(p))
             .ok_or_else(|| format!("a {} needs the operand `{name}`", kind.id()))
     };
-    let defaults = &app.interaction_state.pcb_tool_defaults;
-    let style = defaults.graphic_style(layer);
+    // The project's drawing defaults, not the person's tool form (#2876).
+    let defaults = app.document_state.board_drawing_defaults_for(&path);
+    let style = gfx::GraphicStyle {
+        layer,
+        width_mm: defaults.width_mm,
+    };
     let id = Uuid::now_v7();
     let drawing = match kind {
         BoardGraphicKind::Line => gfx::new_line(id, need("start")?, need("end")?, style),
@@ -153,7 +157,7 @@ fn new_graphic(app: &Signex, board: &PcbBoard, args: &CommandArgs) -> Result<Boa
                 text_from_field,
             );
             let (a, b) = (need("start")?, need("end")?);
-            gfx::new_text_frame(id, a, b, style, body, defaults.frame_text_height())
+            gfx::new_text_frame(id, a, b, style, body, defaults.text_height_mm)
         }
     };
     drawing.ok_or_else(|| format!("the points make no {}", kind.id()))

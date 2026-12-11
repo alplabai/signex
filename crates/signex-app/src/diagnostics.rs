@@ -4,6 +4,7 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::Result;
 use log::{Level, LevelFilter, Log, Metadata, Record, debug, error, info, warn};
+use signex_i18n::RenderTranslatable;
 
 pub(crate) const MAX_DIAGNOSTIC_ENTRIES: usize = 200;
 
@@ -249,7 +250,7 @@ pub fn log_part_warning(message: impl AsRef<str>, document: &std::path::Path, sy
 /// Tell the user which locked objects an edit passed over.
 pub fn log_locked_skips(skipped: &[String]) {
     if let Some(line) = crate::app::core::event::locked_skips(skipped) {
-        log_warning(line.render(&signex_i18n::I18n::off_screen()));
+        log_warning(line.render_en_us());
     }
 }
 

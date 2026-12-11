@@ -72,7 +72,7 @@ fn swap(app: &mut Signex, args: &CommandArgs, request: Result<SwapRequest, Strin
         }
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     };
-    match app.swap_part(&board, footprint, &request) {
+    match app.swap_part(&board, footprint, &request, args.context.from_view) {
         Ok(report) => {
             let mut answer = serde_json::to_value(&report).unwrap_or_else(|_| json!({}));
             answer["document"] = json!(board.display().to_string());
@@ -84,7 +84,7 @@ fn swap(app: &mut Signex, args: &CommandArgs, request: Result<SwapRequest, Strin
 
 /// `swap_pins document=<board> (ids=<uuid> | designator=<ref>) pins=<a>,<b>`.
 pub(crate) fn swap_pins(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let request = pair(args, "pins", app.agent.from_view).map(|(a, b)| SwapRequest::Pins(a, b));
+    let request = pair(args, "pins", args.context.from_view).map(|(a, b)| SwapRequest::Pins(a, b));
     swap(app, args, request)
 }
 

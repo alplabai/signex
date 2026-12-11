@@ -4,7 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use signex_commands::admission::{Ceiling, Decision, Membership, RuleId, Subject, unrestricted};
+use signex_commands::admission::{
+    Ceiling, Decision, Membership, RuleId, ServiceRow, Subject, unrestricted,
+};
 use signex_commands::capability::Capability;
 use signex_commands::permission::{AgentPermissionMode as Mode, verdict};
 use signex_io::ActorId;
@@ -222,6 +224,61 @@ fn a_subject_deny_comes_before_any_ask() {
         blind.decide(&a, &row(Capability::Read), Some(&mode(Mode::FullAuto))),
         Decision::deny(RuleId::NoProjectRead)
     );
+}
+
+/// D21, #3811: with no ceiling the core's own service may still apply its
+/// first policy snapshot.
+#[test]
+fn with_no_ceiling_the_cores_service_may_apply_a_policy_snapshot() {
+    let (mut admission, own) = Admission::new(unrestricted().0);
+    admission.forget_membership();
+    let snapshot = Action::Service(ServiceRow::ApplyPolicySnapshot);
+    assert_eq!(
+        admission.decide(&Subject::service(&own), &snapshot, None),
+        Decision::allow(RuleId::ServiceRow)
+    );
+}
+
+/// D6, #3811: with no ceiling every other `Service` row is refused.
+#[test]
+fn with_no_ceiling_every_other_service_row_is_refused() {
+    let (mut admission, own) = Admission::new(unrestricted().0);
+    admission.forget_membership();
+    let others = ServiceRow::ALL.into_iter();
+    for row in others.filter(|row| *row != ServiceRow::ApplyPolicySnapshot) {
+        assert_eq!(
+            admission.decide(&Subject::service(&own), &Action::Service(row), None),
+            Decision::deny(RuleId::NoCeiling),
+            "{row:?}"
+        );
+    }
+}
+
+/// D6, #3811: with no ceiling a person, an agent and another core's service
+/// are refused whatever they ask, the policy snapshot row included.
+#[test]
+fn with_no_ceiling_persons_agents_and_another_cores_service_are_refused() {
+    let (mut admission, person) = desktop();
+    admission.forget_membership();
+    let (_other, foreign) = Admission::new(unrestricted().0);
+    let subjects = [
+        Subject::person(person.clone()),
+        Subject::agent(person),
+        Subject::service(&foreign),
+    ];
+    let services = ServiceRow::ALL.map(Action::Service);
+    let rows = Capability::ALL.map(row);
+    for subject in &subjects {
+        for action in services.iter().chain(&rows) {
+            for facts in [None, Some(mode(Mode::FullAuto))] {
+                assert_eq!(
+                    admission.decide(subject, action, facts.as_ref()),
+                    Decision::deny(RuleId::NoCeiling),
+                    "{subject:?} {action:?} {facts:?}"
+                );
+            }
+        }
+    }
 }
 
 /// D7, exit check (6): an effect whose kind needs more than its row's

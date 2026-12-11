@@ -412,7 +412,9 @@ impl Signex {
         // Every connection still open ends with the app: its `closed` line is
         // queued first, so the flush below writes it.
         let closed = self.journal_connections_closed_at_quit();
-        let flush = self.agent.journal.take_for_quit();
+        // The admission queue shares the journal's gate: one wait, both queues.
+        let admission = self.agent.admission_journal.take_for_quit();
+        let flush = self.agent.journal.take_for_quit().and(admission);
         if flush.is_idle() {
             return next;
         }
@@ -427,6 +429,7 @@ impl Signex {
             |failures| {
                 Message::Agent(super::super::AgentMsg::JournalDrained {
                     project: PathBuf::new(),
+                    lane: super::Lane::Records,
                     failures,
                 })
             },
@@ -460,17 +463,30 @@ impl Signex {
     }
 
     /// Put `line` on the queue of the project whose file is `project_file`,
-    /// with that project's line cap. The session token is replaced wherever it
-    /// stands in the encoded line, so no field of either journal can carry it.
+    /// with that project's line cap.
     fn queue_journal_line(
         &mut self,
         project_file: &Path,
         journal: Journal,
         line: String,
     ) -> Task<Message> {
-        let Some(folder) = project_file.parent() else {
+        let Some((folder, item)) = self.queued_line(project_file, journal, line) else {
             return Task::none();
         };
+        self.agent.journal.push(&folder, item)
+    }
+
+    /// `line` as the queue of the project whose file is `project_file` takes
+    /// it: with that project's line cap, and the session token replaced
+    /// wherever it stands in the encoded line, so no field of any journal can
+    /// carry it. Its folder, the queue's key.
+    pub(super) fn queued_line(
+        &self,
+        project_file: &Path,
+        journal: Journal,
+        line: String,
+    ) -> Option<(PathBuf, Queued)> {
+        let folder = project_file.parent()?;
         let line = match self.agent.token_text() {
             Some(token) if !token.is_empty() => line.replace(token, REDACTED),
             _ => line,
@@ -488,6 +504,6 @@ impl Signex {
             line,
             max_lines: settings.clamped().max_lines,
         };
-        self.agent.journal.push(folder, item)
+        Some((folder.to_path_buf(), item))
     }
 }

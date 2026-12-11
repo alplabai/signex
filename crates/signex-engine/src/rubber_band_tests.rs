@@ -1758,8 +1758,9 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     };
     share.cases += 1;
     // A fallback is a notice that something could not be kept: a pin left as
-    // a plain move or a dragged wire's contact parted. A held pin kept off the wire it landed in is told, but
-    // kept; a refused pin dot is the plain move's own.
+    // a plain move or a dragged wire's contact parted. A held pin kept off the
+    // wire it landed in is told, but kept; a refused pin dot is the plain
+    // move's own.
     let dragged_parted = notices
         .iter()
         .any(|n| matches!(n, crate::EngineNotice::DraggedWireLeft { .. }));

@@ -84,6 +84,18 @@ impl DocumentState {
             })
     }
 
+    /// The board drawing defaults (#2876) of the project that owns `board`;
+    /// the built-in ones for a loose board or a project without PCB defaults.
+    pub(crate) fn board_drawing_defaults_for(
+        &self,
+        board: &std::path::Path,
+    ) -> signex_types::project::BoardDrawingDefaults {
+        self.document_project(board)
+            .and_then(|p| p.data.project_defaults.pcb.as_ref())
+            .map(|pcb| pcb.drawing)
+            .unwrap_or_default()
+    }
+
     /// [`Self::schematic_defaults_for`] the active document, or the sheet an
     /// agent's edit list runs on.
     pub fn active_schematic_defaults(&self) -> signex_types::schematic::SchematicDefaults {

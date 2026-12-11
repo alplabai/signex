@@ -109,7 +109,13 @@ The new `.snxprj` gets, in its first write and only when set (the rule
 profile copy is added after, as for every new project):
 
 - `project_defaults.pcb`: copper layers, thickness, clearance, track width,
-  via size and via drill (mm).
+  via size and via drill (mm). Its `drawing` part (#2876) holds the line
+  width (`width_mm`) and text frame text height (`text_height_mm`) a board
+  drawing added by an agent or the CLI (`add_board_graphic`) takes; it is
+  written only when it differs from the built-in 0.1 mm and 1.0 mm, and no
+  dialog sets it yet. A build from before reads the file and drops `drawing`
+  when it re-saves it. A width below zero or a text height not above zero
+  makes the section unusable, as below.
 - `project_defaults.sheet`: paper size token and title block on or off.
 - `project_defaults.profile`: the id of the profile picked (a built-in token
   such as `standard`, or a saved profile's `user-...` id). Only the id is

@@ -84,7 +84,7 @@ fn start(app: &mut Signex, args: &CommandArgs, id: &str, mode: SyncMode) -> Ran 
     }
     // A person's run (the translator) is answered in Messages; a caller with
     // operands waits on its ticket.
-    let waiting = (!app.agent.from_view).then(|| app.wait_for_command(&command, args));
+    let waiting = (!args.context.from_view).then(|| app.wait_for_command(&command, args));
     let ticket = waiting.as_ref().map(|w| w.ticket);
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || match base {
@@ -159,7 +159,7 @@ impl Signex {
             .find(|(open, _)| path_key_with(open, fold) == target_key);
         let (target, base) = match held {
             Some((open, editor)) if mode.writes() => {
-                let resync = self.agent.from_view
+                let resync = args.context.from_view
                     && mode == (SyncMode::Regenerate { apply: true })
                     && !editor.is_read_only();
                 if !resync {

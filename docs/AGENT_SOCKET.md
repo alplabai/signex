@@ -129,7 +129,14 @@ rule:
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
 `session-allowance`, `recorded-answer` or `owed-work`, or waits for the
 person by `mode-asks`. The person's answer itself is refused by
-`person-only` or `not-the-requester`.
+`person-only` or `not-the-requester`. The core's own `Service` (its policy
+and timer adapters, ADR-0008 D3) may do exactly its rows (apply a policy
+snapshot, write and remove recovery copies, write set-aside copies, renew,
+expire and release leases, settle owed work, and read for the
+external-change poll), each allowed by `service-row`, and no catalog
+command (`default-deny`); no adapter asks for one yet. The golden table
+`app/core/ports/admission/testdata/admission.golden.tsv` pins every
+decision over the facts admission reads.
 A footprint's inline settle that ends with its sketch solve still owed is a
 rejected solve, rolled back with `sketch-unsolved` and a Messages line
 (ADR-0008 D11). The mode is clamped to the ceiling's most trusting mode.
@@ -147,7 +154,9 @@ before its command was looked at: a bad token, a malformed line, a command off
 the allowlist; each with its reason), closed, and the `grants` a client
 reports when it first reports them or changes them. Each request that reaches
 the handler of a command that changes a document (or writes or closes one) is
-a line in the edit journal; read queries are not logged one by one.
+a line in the edit journal. Every admission decision on an agent's request,
+reads included, and every decision that does not allow, is a line in the
+admission journal, with its rule id (ADR-0008 D7).
 The session token is never written. See `docs/AGENT_JOURNALS.md`.
 
 ## Permission modes
@@ -559,11 +568,12 @@ bottom justified, the default shape width and fill, a wire of the default
 width and the theme's colour. It never reads the person's pre-placement (Tab)
 form, so what the person has set there does not change what an agent places
 (#2326, [DECISIONS.md](DECISIONS.md) 2026-11-24). The person's own clicks
-still place what their form holds. One input still comes from the person, as
-a declared exception: `add_board_graphic` takes their PCB tool form for what
-its operands leave out. The off-grid check uses the edited sheet's own grid,
+still place what their form holds. The two inputs that used to come from the
+person no longer do. The off-grid check uses the edited sheet's own grid,
 with snapping and hotspot capture always on, never the person's (#2874,
-[DECISIONS.md](DECISIONS.md) 2026-12-11).
+[DECISIONS.md](DECISIONS.md) 2026-12-11). `add_board_graphic` takes the
+project's board drawing defaults (line width, text frame text height) for
+what its operands leave out, never the person's PCB tool form (#2876).
 
 A move or turn an agent makes takes its wire handling as an operand, never
 the person's "keep wires" preference: `set_object_position` and

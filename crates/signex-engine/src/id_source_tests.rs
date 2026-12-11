@@ -260,6 +260,30 @@ fn a_batch_placing_one_id_twice_is_refused() {
     assert!(engine.document().no_connects.is_empty());
 }
 
+/// The sheet's own uuid is in the id space (#3794): a placement under it
+/// would get a new id on the next open.
+#[test]
+fn a_placement_under_the_sheet_uuid_is_refused() {
+    let mut sheet = test_sheet();
+    sheet.uuid = id(702);
+    let mut engine = Engine::new(sheet).unwrap();
+    assert_refused(&mut engine, no_connect(702, 0.0), id(702));
+}
+
+/// The batch index holds the sheet's own uuid too (#3794).
+#[test]
+fn a_batch_placing_under_the_sheet_uuid_is_refused() {
+    let mut sheet = test_sheet();
+    sheet.uuid = id(703);
+    let mut engine = Engine::new(sheet).unwrap();
+    let refused = engine.execute_batch([no_connect(704, 0.0), no_connect(703, 5.0)]);
+    assert!(
+        matches!(refused, Err(EngineError::IdInUse(got)) if got == id(703)),
+        "{refused:?}"
+    );
+    assert!(engine.document().no_connects.is_empty());
+}
+
 /// An edit that is not a plain placement leaves the batch index stale, so an
 /// id it brought into the sheet is refused later in the batch.
 #[test]

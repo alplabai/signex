@@ -35,8 +35,8 @@ pub struct MachineRules {
     pub origin: MachineRulesOrigin,
 }
 
-/// Where the machine's rule set came from. Anything but `UserDefault` and
-/// `Named` means the run uses the built-in defaults.
+/// Where the machine's rule set came from. Anything but `UserDefault`,
+/// `Named` and `EditedUnsaved` means the run uses the built-in defaults.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum MachineRulesOrigin {
     /// No profile was read yet: the built-in defaults until the boot read
@@ -59,12 +59,17 @@ pub enum MachineRulesOrigin {
     /// The `User Default` profile file could not be read, for the reason
     /// given; the file is left as it is.
     Unreadable(String),
+    /// Edited this session where no profile file held them (`NoProfile`,
+    /// `NoConfigFolder`), and no write of them has landed (#3640): the
+    /// edited rules run.
+    EditedUnsaved,
 }
 
 impl MachineRules {
     /// Which rules a check of a project uses (#3600): `project` when the
     /// project stores its own, else `user_default` when the profile was read,
-    /// `named_profile` for another profile a run named (#3625), else
+    /// `named_profile` for another profile a run named (#3625),
+    /// `edited_unsaved` for edits no profile file holds yet (#3640), else
     /// `built_in_defaults`.
     pub fn rule_source(&self, project_stores_rules: bool) -> &'static str {
         if project_stores_rules {
@@ -77,6 +82,7 @@ impl MachineRules {
                 ..
             } => RuleSource::UserDefault,
             MachineRulesOrigin::Named { .. } => RuleSource::NamedProfile,
+            MachineRulesOrigin::EditedUnsaved => RuleSource::EditedUnsaved,
             _ => RuleSource::BuiltInDefaults,
         }
         .as_str()
@@ -129,6 +135,18 @@ impl MachineRules {
     pub fn set_severity(&mut self, rule: RuleKind, severity: Severity) {
         self.severity
             .insert(rule, rule.normalize_override(severity));
+        self.note_edit();
+    }
+
+    /// An edit of rules no profile file held makes them the edited, unsaved
+    /// rules (#3640); a landed write makes them `UserDefault`.
+    fn note_edit(&mut self) {
+        if matches!(
+            self.origin,
+            MachineRulesOrigin::NoProfile | MachineRulesOrigin::NoConfigFolder
+        ) {
+            self.origin = MachineRulesOrigin::EditedUnsaved;
+        }
     }
 
     /// Cycle one pin-matrix pair Error -> Warning -> Info -> Off -> Error. A
@@ -146,11 +164,13 @@ impl MachineRules {
                 self.pin_matrix.insert(key, next);
             }
         }
+        self.note_edit();
     }
 
     /// Back to the shipped ERC rules; the DRC section is left as it is.
     pub fn reset_erc(&mut self) {
         self.severity.clear();
         self.pin_matrix.clear();
+        self.note_edit();
     }
 }

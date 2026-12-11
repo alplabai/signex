@@ -27,6 +27,12 @@ pub(crate) struct InvocationContext {
     /// `open_project_options` opens that project's tab; without one it acts
     /// on the active document's project.
     pub project: Option<String>,
+    /// The person's own surface runs it through the GUI translator
+    /// (`command::translator`), its operands filled from what is in view: a
+    /// handler does not read again what the view holds and leaves the
+    /// Messages line to that surface. A deferred re-run carries it with the
+    /// arguments (#2717).
+    pub from_view: bool,
 }
 
 /// Values a command acts on, parsed and checked against the catalog's
@@ -87,6 +93,7 @@ mod tests {
         let context = InvocationContext {
             origin: Some((1.0, 2.0)),
             project: Some("p1".to_string()),
+            from_view: false,
         };
         assert!(CommandArgs::none().operands.is_empty());
         assert!(CommandArgs::in_context(context).operands.is_empty());

@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, path, uid};
+use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, end_the_wire, path, uid};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::keymap::AppCommandId;
@@ -84,9 +84,7 @@ fn kinds(list: &Value) -> Vec<&str> {
 fn three_origins() -> Signex {
     let mut app = app_at_work();
     app.interaction_state.current_tool = crate::app::Tool::Select;
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
+    end_the_wire(&mut app);
     assert_eq!(gui(&mut app, "delete_selection"), RequestOutcome::ran());
     junction_at(&mut app, CLI_PID, "signex-cli", [20, 20]);
     junction_at(&mut app, BOT_PID, "bot", [30, 30]);
@@ -132,6 +130,36 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     assert_eq!(
         steps[2]["revision"], now,
         "the last step left the sheet now"
+    );
+}
+
+/// ADR-0008 D7: the person's Allow is not journaled, so the rule a request
+/// went on by is on its step, whatever its origin; a step no request made
+/// (typing in a cell) has none.
+#[test]
+fn each_step_names_the_rule_its_request_went_on_by() {
+    let mut app = three_origins();
+    let engine = app
+        .document_state
+        .engines
+        .get_mut(&path("b.snxsch"))
+        .unwrap();
+    let typed = signex_engine::Command::SetSymbolField {
+        symbol_id: uid(7),
+        key: "MPN".into(),
+        value: "a".into(),
+    };
+    assert!(engine.execute(typed).unwrap().changed);
+
+    let answer = provenance(&mut app, &doc("b.snxsch"), None);
+    let rules: Vec<Value> = (steps(&answer).iter())
+        .map(|step| step["rule"].clone())
+        .collect();
+    let holds = json!("ceiling-holds");
+    assert_eq!(
+        rules,
+        [holds.clone(), holds.clone(), holds, Value::Null],
+        "{answer}"
     );
 }
 
@@ -237,10 +265,10 @@ fn a_since_that_is_not_a_revision_is_refused() {
 fn each_surface_has_its_origin() {
     use signex_engine::StepOrigin;
     let app = app_at_work();
-    assert_eq!(app.surface_step_origin(GUI), StepOrigin::Window);
+    assert_eq!(app.request_source(GUI), ((None, None), StepOrigin::Window));
     assert_eq!(
-        app.surface_step_origin(RequestSurface::Headless),
-        StepOrigin::Cli
+        app.request_source(RequestSurface::Headless),
+        ((Some(std::process::id()), None), StepOrigin::Cli)
     );
     let agent = |client: Option<&str>| crate::app::core::origin::Origin::Agent {
         pid: Some(1),
@@ -312,6 +340,7 @@ fn a_socket_request_and_a_typing_run_never_share_a_step() {
         command: "apply_edits".into(),
         operands: Vec::new(),
         origin: StepOrigin::Socket,
+        rule: "ceiling-holds",
     });
     app.stamped(&bot, |app| type_value(app, "ab"));
     type_value(&mut app, "abc");
