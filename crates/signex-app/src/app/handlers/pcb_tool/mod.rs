@@ -186,6 +186,12 @@ impl Signex {
     /// Component, which puts a picked part on the cursor instead (#2505).
     pub(crate) fn arm_board_tool(&mut self, tool: BoardPlaceTool) {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
+            // Said, not silent (#3848).
+            let i18n = &self.ui_state.i18n;
+            let name = t!(i18n, tool.name()).into_string();
+            crate::diagnostics::log_warning(
+                t!(i18n, ids::PCB_TOOL_NO_BOARD_IN_VIEW, "tool" => name).into_string(),
+            );
             return;
         };
         if tool == BoardPlaceTool::Component {

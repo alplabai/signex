@@ -18,6 +18,8 @@ fn app_with_added_board(
     std::path::PathBuf,
     tempfile::TempDir,
 ) {
+    // Messages records nothing until the logger is installed.
+    let _ = crate::diagnostics::init_logging();
     let (mut app, main) = app();
     let dir = tempfile::tempdir().unwrap();
     let mut workspace = crate::app::handlers::menu::export::tests::app_workspace(
@@ -189,9 +191,9 @@ fn a_board_tool_asked_for_in_a_window_with_no_board_says_why() {
         "main shows no board, so nothing arms there"
     );
     let said = crate::diagnostics::recent_entries().iter().any(|entry| {
-        entry
-            .message
-            .contains(&format!("Command: {command} did nothing"))
+        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+        text.contains("is not armed: this window shows no board")
+            || text.contains(&format!("Command: {command} did nothing"))
     });
     assert!(
         said,

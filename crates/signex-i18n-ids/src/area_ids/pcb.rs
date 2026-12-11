@@ -199,6 +199,7 @@ define_ids! {
     PCB_ROUTE_REFUSED = "pcb-route-refused";
     PCB_ROUTE_NO_NET = "pcb-route-no-net";
     PCB_ROUTE_NO_NET_COPPER = "pcb-route-no-net-copper";
+    PCB_TOOL_NO_BOARD_IN_VIEW = "pcb-tool-no-board-in-view";
     PCB_ROUTE_NO_PAIR = "pcb-route-no-pair";
     PCB_ROUTE_MEMBER_NO_COPPER = "pcb-route-member-no-copper";
     PCB_ROUTE_BUS_NEEDS_NETS = "pcb-route-bus-needs-nets";
