@@ -1,5 +1,10 @@
 //! Minimum spanning trees, for the ratsnest between unrouted copper.
 
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+use rstar::{AABB, PointDistance, RTree, RTreeObject};
+
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
 
@@ -35,13 +40,16 @@ pub fn spanning_forest(node_count: usize, edges: &[Edge]) -> Vec<Edge> {
         .collect()
 }
 
-/// The Euclidean minimum spanning tree of `points` (Prim, O(n²)), as edges
-/// between point indices weighted by squared distance. Ties go to the lower
-/// index. Empty for fewer than two points.
+/// The Euclidean minimum spanning tree of `points`, as edges between point
+/// indices weighted by squared distance. Ties go to the lower index. Empty
+/// for fewer than two points.
 pub fn euclidean_mst(points: &[PointNm]) -> Vec<Edge> {
     let n = points.len();
     if n < 2 {
         return Vec::new();
+    }
+    if n >= 64 {
+        return euclidean_mst_rtree(points);
     }
     let mut in_tree = vec![false; n];
     // For every node outside the tree: its cheapest link into it.
@@ -70,6 +78,94 @@ pub fn euclidean_mst(points: &[PointNm]) -> Vec<Edge> {
             if d < best[i].0 {
                 best[i] = (d, next);
             }
+        }
+    }
+    edges
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PointNode {
+    point: PointNm,
+    index: usize,
+}
+
+impl RTreeObject for PointNode {
+    type Envelope = AABB<[i128; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_point([i128::from(self.point.x), i128::from(self.point.y)])
+    }
+}
+
+impl PointDistance for PointNode {
+    fn distance_2(&self, point: &[i128; 2]) -> i128 {
+        let dx = i128::from(self.point.x) - point[0];
+        let dy = i128::from(self.point.y) - point[1];
+        dx * dx + dy * dy
+    }
+}
+
+fn nearest_unvisited_point(rtree: &RTree<PointNode>, p: PointNm) -> Option<(i128, usize)> {
+    let query = [i128::from(p.x), i128::from(p.y)];
+    let first = rtree.nearest_neighbor(&query)?;
+    let best_d = first.distance_2(&query);
+    let mut best_idx = first.index;
+    for cand in rtree.locate_within_distance(query, best_d) {
+        if cand.index < best_idx {
+            best_idx = cand.index;
+        }
+    }
+    Some((best_d, best_idx))
+}
+
+/// Exact Euclidean MST via lazy-heap Prim backed by an `rstar::RTree` of
+/// unvisited points. Preserves lowest-index tie-breaking.
+fn euclidean_mst_rtree(points: &[PointNm]) -> Vec<Edge> {
+    let n = points.len();
+    let nodes: Vec<PointNode> = points
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(index, &point)| PointNode { point, index })
+        .collect();
+    let mut rtree = RTree::bulk_load(nodes);
+    let mut in_tree = vec![false; n];
+    in_tree[0] = true;
+
+    let mut heap: BinaryHeap<Reverse<(i128, usize, usize)>> = BinaryHeap::with_capacity(n);
+    if let Some((d, to)) = nearest_unvisited_point(&rtree, points[0]) {
+        heap.push(Reverse((d, to, 0)));
+    }
+
+    let mut edges = Vec::with_capacity(n - 1);
+    while edges.len() < n - 1 {
+        let Some(Reverse((weight, to, from))) = heap.pop() else {
+            break;
+        };
+        if in_tree[to] {
+            if let Some((d, next_to)) = nearest_unvisited_point(&rtree, points[from]) {
+                heap.push(Reverse((d, next_to, from)));
+            }
+            continue;
+        }
+        in_tree[to] = true;
+        rtree.remove(&PointNode {
+            point: points[to],
+            index: to,
+        });
+        edges.push(Edge {
+            a: from.min(to),
+            b: from.max(to),
+            weight,
+        });
+        if edges.len() == n - 1 {
+            break;
+        }
+        if let Some((d, next_to)) = nearest_unvisited_point(&rtree, points[from]) {
+            heap.push(Reverse((d, next_to, from)));
+        }
+        if let Some((d, next_to)) = nearest_unvisited_point(&rtree, points[to]) {
+            heap.push(Reverse((d, next_to, to)));
         }
     }
     edges
@@ -135,5 +231,34 @@ mod tests {
         let tree = euclidean_mst(&same);
         assert_eq!(tree.len(), 2);
         assert_eq!(total(&tree), 0);
+    }
+
+    #[test]
+    fn rtree_prim_matches_kruskal_on_large_point_set_with_ties() {
+        // 80 points (above the 64-point R-tree threshold), including a regular
+        // grid (many equal-distance ties) and duplicate coordinates.
+        let mut points = Vec::new();
+        for y in 0..8i64 {
+            for x in 0..9i64 {
+                points.push(PointNm::new(x * 1_000, y * 1_000));
+            }
+        }
+        for _ in 0..8 {
+            points.push(PointNm::new(3_000, 4_000));
+        }
+        let mut all = Vec::new();
+        for a in 0..points.len() {
+            for b in a + 1..points.len() {
+                all.push(Edge {
+                    a,
+                    b,
+                    weight: points[a].distance_sq(points[b]),
+                });
+            }
+        }
+        let prim = euclidean_mst(&points);
+        let kruskal = spanning_forest(points.len(), &all);
+        assert_eq!(prim.len(), points.len() - 1);
+        assert_eq!(total(&prim), total(&kruskal));
     }
 }
