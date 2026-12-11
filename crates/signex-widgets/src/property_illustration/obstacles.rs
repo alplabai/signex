@@ -3,6 +3,9 @@
 //! covers the line it names or the part it describes. An object outline is
 //! a solid stroke in the object ink or a document colour (see [`Ink`]); grid
 //! rules, dashed construction lines, leaders and labels are not obstacles.
+//! A small filled mark (a dot, a tick, a snap-grid sample) is one too: a
+//! fill no larger than `SMALL_MARK_EM` captions either way, whatever its ink.
+//! A larger fill (a board area, a band) is not; a label may sit on it.
 
 use iced::{Point, Rectangle, Size};
 
@@ -16,6 +19,9 @@ use super::style::{Ink, Paint, Stroke, Weight};
 
 /// The pieces a circle or an arc is cut into.
 const CURVE_PIECES: usize = 16;
+/// The largest filled mark, in captions either way, that a label keeps off:
+/// a mark no taller than a line of text would be hidden by a label on it.
+const SMALL_MARK_EM: f32 = 1.0;
 
 /// The drawn lines of one part, in screen space.
 #[derive(Debug, Clone, PartialEq)]
@@ -88,10 +94,19 @@ pub(super) fn obstacle_of(part: &Part, fit: &Fit, metrics: &Metrics) -> Option<O
             )
         }
         shape => {
-            let stroke = part.style.stroke.filter(|s| is_object_outline(*s))?;
-            Obstacle::new(outline(shape, fit), half(stroke.weight))
+            if let Some(stroke) = part.style.stroke.filter(|s| is_object_outline(*s)) {
+                return Obstacle::new(outline(shape, fit), half(stroke.weight));
+            }
+            part.style.fill?;
+            let mark = Obstacle::new(outline(shape, fit), 0.0)?;
+            is_small_mark(mark.bounds(), metrics).then_some(mark)
         }
     }
+}
+
+/// True for a fill no larger than `SMALL_MARK_EM` captions either way.
+fn is_small_mark(bounds: Rectangle, metrics: &Metrics) -> bool {
+    bounds.width.max(bounds.height) <= metrics.text_size * SMALL_MARK_EM
 }
 
 /// True for the solid stroke of an object's edge.
@@ -250,5 +265,29 @@ mod tests {
         let rule = line(Style::outline(Ink::Rule, Weight::Hairline));
         assert_eq!(obstacle_of(&rule, &fit, &metrics), None);
         assert_eq!(obstacle_of(&line(Style::dashed()), &fit, &metrics), None);
+    }
+
+    #[test]
+    fn a_small_filled_mark_is_an_obstacle_and_a_large_fill_is_not() {
+        use crate::property_illustration::Tint;
+        let fit = Fit::new(Size::new(100.0, 100.0), Size::new(100.0, 100.0));
+        let metrics = Metrics::new(10.0);
+        let fill = Style::filled(Paint::Ink(Ink::Faint), Tint::Solid);
+        let dot = Part::new(
+            Primitive::Circle {
+                center: Point::new(50.0, 50.0),
+                radius: 0.9,
+            },
+            fill,
+        );
+        let obstacle = obstacle_of(&dot, &fit, &metrics).expect("a small dot is an obstacle");
+        assert!(obstacle.crowds(rect(48.0, 48.0, 20.0, 10.0), 2.0));
+        let area = Part::new(
+            Primitive::Rect {
+                rect: rect(10.0, 10.0, 60.0, 40.0),
+            },
+            fill,
+        );
+        assert_eq!(obstacle_of(&area, &fit, &metrics), None);
     }
 }
