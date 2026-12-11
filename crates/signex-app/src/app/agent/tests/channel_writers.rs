@@ -232,7 +232,10 @@ fn an_export_job_run_that_could_not_start_is_still_turned_away_by_a_closed_gate(
     let reply = settle_pending(&mut app, pending);
 
     assert_eq!(reply["status"], "refused", "{reply}");
-    assert!(reason(&reply).contains("agent connections are off"), "{reply}");
+    assert!(
+        reason(&reply).contains("agent connections are off"),
+        "{reply}"
+    );
     assert!(!reason(&reply).contains("session ended"), "{reply}");
 }
 
