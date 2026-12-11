@@ -21,7 +21,12 @@ valid:
   - 'fn v() { stack([a, b]); grid([text(raw("X"))]); keyed_column([(1, a)]); keyed_column([("k", a)]); }'
   - 'fn v() { Stack::new().push(a); names.push("X"); Column::new().push(a); }'
   - 'fn v() { container(label); container(Self::Label); vec.push(MAX); vec.push(Self::MAX); }'
+  - 'fn v() { let label = name(); container(label); let n = "X"; names.push(n); button(text(raw(n))); }'
+  - 'fn v() { let label = "X"; } fn w() { container(label); }'
 invalid:
+  - 'fn v() { let label = "X"; container(label); }'
+  - 'fn v() { let label: &str = r"X"; iced::widget::button(label); }'
+  - 'fn v() { let tip = "X"; if c { Text::from(tip); } }'
   - 'fn v() { right_center("X"); }'
   - 'fn v() { bottom_center("X"); }'
   - 'fn v() { bottom_right("X"); }'
