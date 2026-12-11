@@ -18,6 +18,7 @@ use crate::app::agent::ApprovalAnswer;
 use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::footprint_fixture_tests::send;
+use crate::app::project_entry_disk::remove_entries;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode as Mode;
@@ -159,10 +160,11 @@ fn the_cli_lists_a_footprint_of_an_open_library_no_project_lists_with_no_project
     assert!(entry["project"].is_null(), "{entry}");
 }
 
-/// A message that closes a library hands the open libraries over again
-/// before the end-of-update revision tracker reads a footprint's owner:
-/// after Close Library, the footprint the closed library held is loose in
-/// P's folder, so P's.
+/// A message that closes a library leaves the open libraries handed over
+/// when its update returns: after Close Library, the footprint the closed
+/// library held is loose in P's folder, so P's. This pins that the copy is
+/// fresh after `update`, not that it is refreshed before the end-of-update
+/// revision tracker; that order is not pinned (#3831).
 #[test]
 fn closing_a_library_gives_its_footprint_the_owner_of_its_folder_in_that_update() {
     let mut f = fixture();
@@ -215,7 +217,7 @@ fn a_loose_footprint_in_a_nested_project_folder_is_the_inner_projects() {
     assert_eq!(owner, Some(inner));
 }
 
-/// Whether the footprint at `path` counts in the revisions of the project
+/// Whether the document at `path` counts in the revisions of the project
 /// whose file is `project`.
 fn counts_in(app: &Signex, project: &Path, path: &Path) -> bool {
     let revisions = app.document_state.footprint_revisions(Some(project));
@@ -239,4 +241,28 @@ fn a_footprint_that_loses_its_open_project_leaves_that_projects_revisions() {
 
     assert!(f.app.document_state.project_of(&path).is_none());
     assert!(!counts_in(&f.app, &p, &path), "still in P's revisions");
+}
+
+/// Review of #3831: the rule above is for footprints only. A sheet its open
+/// project stops listing (Remove from Project, its tab still open) stays in
+/// that project's revisions, as on trunk, so each later edit of it still
+/// makes the project's tickets stale.
+#[test]
+fn a_sheet_its_open_project_stops_listing_stays_in_that_projects_revisions() {
+    let mut f = fixture();
+    let dir = f.dir.path().to_path_buf();
+    let sheet = dir.join("b.snxsch");
+    let p = f.app.document_state.projects[0].path.clone();
+    f.app.document_state.mark_document_dirty(&sheet);
+    assert!(counts_in(&f.app, &p, &sheet), "P's while P lists it");
+    let project = &mut f.app.document_state.projects[0];
+    let fold = project.case_fold;
+    let removed = remove_entries(&mut project.data, &dir, &sheet, fold);
+    assert!(removed, "P lists it no more");
+    assert!(f.app.document_state.project_of(&sheet).is_none());
+
+    f.app.document_state.mark_document_dirty(&sheet);
+
+    let kept = counts_in(&f.app, &p, &sheet);
+    assert!(kept, "left P's revisions, P still open");
 }

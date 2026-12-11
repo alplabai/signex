@@ -20,16 +20,18 @@ use crate::app::core::ports::admission::FootprintRevision;
 impl DocumentState {
     /// The content of the document at `path` changed, dirty or clean again:
     /// its revision moves to a value it never had, kept with the project it
-    /// belongs to now. When it belongs to none now, it stays with the one it
+    /// belongs to now (or, when that is unknown now, the one it belonged to).
+    /// A footprint that belongs to no project now stays with the one it
     /// belonged to only if that project has closed: an open project that no
-    /// longer owns it (#3831) gives the answer of one that never did.
+    /// longer owns it gives the answer of one that never did (#3831).
     pub(crate) fn note_document_changed(&mut self, path: &Path) {
         let owner = self.project_of(path).map(|project| project.path.clone());
+        let is_footprint = super::footprint_owner::is_footprint_path(path);
         let projects = &self.projects;
-        let is_closed = |old: &PathBuf| !projects.iter().any(|p| &p.path == old);
+        let keeps = |old: &PathBuf| !is_footprint || !projects.iter().any(|p| &p.path == old);
         let revisions = &mut self.dirty_docs.revisions;
         let entry = revisions.entry(path.to_path_buf()).or_insert((None, 0));
-        entry.0 = owner.or_else(|| entry.0.take().filter(is_closed));
+        entry.0 = owner.or_else(|| entry.0.take().filter(keeps));
         entry.1 = signex_engine::next_revision();
     }
 
