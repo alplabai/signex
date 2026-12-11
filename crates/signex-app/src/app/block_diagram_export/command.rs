@@ -184,7 +184,7 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
     };
     // The tab's popover (the translator) is answered as the dialogs' export
     // is: a notice and a Messages line once the file is written.
-    if app.agent.from_view {
+    if args.context.from_view {
         let started = json!({
             "started": "export_block_diagram",
             "path": job.path.display().to_string(),

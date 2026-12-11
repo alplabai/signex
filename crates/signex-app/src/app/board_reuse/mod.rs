@@ -441,7 +441,7 @@ impl Signex {
         ];
         let (outcome, task) = translator::run(self, "place_board_reuse_block", &board, operands);
         // Answered: `place_reuse_block` says it. Deferred cannot come: the
-        // handler reads nothing for the menu (`agent.from_view`).
+        // handler reads nothing for the menu (`InvocationContext::from_view`).
         if let CommandOutcome::Disabled { reason } = outcome {
             let why = reason.render(&self.ui_state.i18n);
             self.refuse_reuse(command_ids::CMD_MENU_PLACE_BOARD_REUSE_BLOCK, &why);

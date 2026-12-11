@@ -14,7 +14,7 @@ use std::path::Path;
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 
-use super::args::Operands;
+use super::args::{InvocationContext, Operands};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
@@ -98,11 +98,11 @@ pub(crate) fn ran(id: &str) -> bool {
 /// the person's command (#3756): Save as Snippet once the reuse listing it
 /// waited for has landed.
 pub(crate) fn rerun(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
+    let mut args = args.clone();
+    args.context.from_view = true;
     let serving = std::mem::replace(&mut app.agent.serving, false);
-    let from_view = std::mem::replace(&mut app.agent.from_view, true);
-    let ran = app.run_operands(command, args);
+    let ran = app.run_operands(command, &args);
     app.agent.serving = serving;
-    app.agent.from_view = from_view;
     ran
 }
 
@@ -126,14 +126,16 @@ pub(crate) fn run(
     // The person's command, not an agent's: every open document is in
     // reach (`document_entries`) and no agent undo step wraps it.
     let serving = std::mem::replace(&mut app.agent.serving, false);
-    let from_view = std::mem::replace(&mut app.agent.from_view, true);
     let ran = match document_target(app, document) {
         Some(target) => {
             let mut values =
                 BTreeMap::from([("document".to_string(), OperandValue::Document(target))]);
             values.extend(operands.into_iter().map(|(n, v)| (n.to_string(), v)));
             let args = CommandArgs {
-                context: Default::default(),
+                context: InvocationContext {
+                    from_view: true,
+                    ..Default::default()
+                },
                 operands: Operands {
                     values,
                     texts: BTreeMap::new(),
@@ -144,7 +146,6 @@ pub(crate) fn run(
         None => (not_available(), Task::none()),
     };
     app.agent.serving = serving;
-    app.agent.from_view = from_view;
     let (outcome, task) = ran;
     let outcome = match outcome {
         CommandOutcome::Answered(_)

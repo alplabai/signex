@@ -85,13 +85,12 @@ impl ListAnswer {
 }
 
 /// How the command that waits for a listing came, so a by-name command
-/// runs again as it came (#3756).
+/// runs again as it came (#3756). A run from the person's own surfaces says
+/// so in its arguments (`InvocationContext::from_view`, #2717).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RerunAs {
     /// Over the agent socket.
     pub serving: bool,
-    /// From the person's own surfaces (`command::translator`).
-    pub from_view: bool,
 }
 
 /// The user's library folder, `None` when the platform has no config folder.
@@ -198,7 +197,6 @@ impl Signex {
         let ticket = waiting.ticket;
         let rerun_as = RerunAs {
             serving: self.agent.serving,
-            from_view: self.agent.from_view,
         };
         let task = Task::perform(
             async move {
@@ -256,7 +254,7 @@ impl Signex {
             origin,
         } = waiting;
         let previous = self.document_state.swap_reuse_listing(Some(listing));
-        let task = if rerun_as.from_view {
+        let task = if args.context.from_view {
             self.save_selection_on_listing(&command, &args)
         } else {
             self.rerun_on_reuse_listing(ticket, &command, &args, origin, rerun_as.serving)

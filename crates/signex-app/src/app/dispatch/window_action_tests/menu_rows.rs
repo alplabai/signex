@@ -86,6 +86,7 @@ fn menu_row_message(id: &str) -> Message {
     let args = CommandArgs::in_context(InvocationContext {
         origin: Some((5.0, 5.0)),
         project: None,
+        from_view: false,
     });
     core_to_message(&command, &args).unwrap_or_else(|| panic!("{id} resolves to a message"))
 }

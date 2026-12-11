@@ -33,7 +33,7 @@ impl Signex {
     /// The diagram `args` names when it is in a project's folder but not
     /// open, for a caller other than the person's own surfaces.
     fn diagram_to_open(&self, args: &CommandArgs) -> Option<PathBuf> {
-        if self.agent.from_view {
+        if args.context.from_view {
             return None;
         }
         let Some(OperandValue::Document(target)) = args.operand("document") else {

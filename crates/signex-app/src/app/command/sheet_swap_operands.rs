@@ -42,7 +42,7 @@ fn swap(
     let ran = named_sheet(app, args, "a schematic swap").and_then(|path| {
         let request = request?;
         let symbol = part_on(app, &path, args)?;
-        app.swap_on_sheet_at(&path, symbol, &request)
+        app.swap_on_sheet_at(&path, symbol, &request, args.context.from_view)
     });
     match ran {
         Ok(report) => {
@@ -51,7 +51,7 @@ fn swap(
         }
         Err(reason) => {
             // The Part Actions rows say it themselves (`handle_sheet_swap`).
-            if !app.agent.from_view {
+            if !args.context.from_view {
                 app.refuse_sheet_swap(command, &reason);
             }
             let reason = crate::app::sheet_swap::sheet_swap_refusal(command, reason);

@@ -67,7 +67,7 @@ fn read_first(app: &mut Signex, board: &Path, id: &str, args: &CommandArgs) -> O
         Ok(folder) => folder,
         Err(reason) => return Some(refused(reason)),
     };
-    if app.agent.from_view || !app.retry_and_need_read(&folder) {
+    if args.context.from_view || !app.retry_and_need_read(&folder) {
         return None;
     }
     let Ok(command) = AppCommandId::new(id) else {

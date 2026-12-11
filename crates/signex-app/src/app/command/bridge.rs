@@ -1804,7 +1804,8 @@ mod tests {
                 "find_similar_objects",
                 &CommandArgs::in_context(InvocationContext {
                     origin: Some((5.0, 20.0)),
-                    project: None
+                    project: None,
+                    from_view: false,
                 })
             ),
             Message::Selection(selection_request::SelectionRequest::FindSimilar(
@@ -1819,7 +1820,8 @@ mod tests {
                 "highlight_net_under_cursor",
                 &CommandArgs::in_context(InvocationContext {
                     origin: Some((5.0, 20.0)),
-                    project: None
+                    project: None,
+                    from_view: false,
                 })
             ),
             Message::Ui(UiMsg::NetNav(NetNavMsg::NetHighlightAtRequested {
@@ -1835,6 +1837,7 @@ mod tests {
             &CommandArgs::in_context(InvocationContext {
                 origin: None,
                 project: Some("p1".to_string()),
+                from_view: false,
             }),
         ) {
             Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
