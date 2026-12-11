@@ -67,6 +67,12 @@ run_case shell_own_left_out 0 '' "$(hit crates/signex-types/src/own/a.rs 1 std::
 run_case beside_shell_own_unseen 1 '' "$(hit crates/signex-types/src/own_not/a.rs 1 std::fs::read)"
 : > "$TMP/shell-own.txt"
 run_case empty_shell_own_unseen 1 '' "$(hit crates/signex-types/src/own/a.rs 1 std::fs::read)"
+# A list that is missing, or is a folder, is an error, even with no hit to check.
+rm "$TMP/shell-own.txt"
+run_case missing_shell_own 2 '' "$(hit crates/signex-types/src/own/a.rs 1 std::fs::read)"
+run_case missing_shell_own_no_hits 2 '' '{"reason":"build-finished","success":true}'
+mkdir "$TMP/shell-own.txt"
+run_case shell_own_is_a_folder 2 '' "$(hit crates/signex-types/src/own/a.rs 1 std::fs::read)"
 unset DOMAIN_IO_SHELL_OWN
 
 # A clippy run that fails (here: no output at all) is an error, never a pass.
