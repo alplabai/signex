@@ -10,7 +10,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::designator::DesignatorStandard;
-use crate::pcb::{LayerDef, PcbBoard, PcbSetup};
+use crate::pcb::{
+    LayerDef, PCB_DEFAULT_GRAPHIC_WIDTH_MM, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard, PcbSetup,
+};
 use crate::pcb_dimension_style::DimensionDefaults;
 use crate::pcb_layer::{CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
 use crate::schematic::SchematicSheet;
@@ -109,6 +111,43 @@ pub struct PcbDefaults {
     pub track_width_mm: f64,
     pub via_diameter_mm: f64,
     pub via_drill_mm: f64,
+    /// What an agent's or the CLI's board drawing takes where its operands
+    /// leave it out (#2876); written only when not the built-in values.
+    #[serde(default, skip_serializing_if = "BoardDrawingDefaults::is_built_in")]
+    pub drawing: BoardDrawingDefaults,
+}
+
+/// The line width and text frame text height (mm) of a board drawing an
+/// agent or the CLI adds (#2876). A person's Graphics tools keep their form.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BoardDrawingDefaults {
+    pub width_mm: f64,
+    pub text_height_mm: f64,
+}
+
+impl Default for BoardDrawingDefaults {
+    fn default() -> Self {
+        Self {
+            width_mm: PCB_DEFAULT_GRAPHIC_WIDTH_MM,
+            text_height_mm: PCB_DEFAULT_TEXT_SIZE_MM,
+        }
+    }
+}
+
+impl BoardDrawingDefaults {
+    /// The values a project without its own takes.
+    pub fn is_built_in(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// A width a drawing takes (at or above zero) and a text height above zero.
+    pub fn is_sound(&self) -> bool {
+        self.width_mm.is_finite()
+            && self.width_mm >= 0.0
+            && self.text_height_mm.is_finite()
+            && self.text_height_mm > 0.0
+    }
 }
 
 impl PcbDefaults {
@@ -308,6 +347,9 @@ pub(super) fn take_project_defaults(data: &mut super::ProjectData, raw: serde_js
                 .join(", "),
             _ if defaults.dimension.as_ref().is_some_and(|d| !d.is_sound()) => {
                 "dimension defaults out of range".to_string()
+            }
+            _ if defaults.pcb.as_ref().is_some_and(|p| !p.drawing.is_sound()) => {
+                "board drawing defaults out of range".to_string()
             }
             _ => {
                 data.project_defaults = defaults;

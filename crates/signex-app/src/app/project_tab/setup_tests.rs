@@ -243,6 +243,34 @@ fn a_profile_and_a_clearance_are_stored_as_a_project_edit() {
     );
 }
 
+/// #2876: the board drawing defaults are no part of the rules or a profile,
+/// so a card pick and a rule edit keep the project's own.
+#[test]
+fn a_card_pick_and_a_rule_edit_keep_the_board_drawing_defaults() {
+    let mut app = app();
+    let drawing = signex_types::project::BoardDrawingDefaults {
+        width_mm: 0.25,
+        text_height_mm: 1.5,
+    };
+    let mut pcb = SetupProfile::Standard.pcb(2);
+    pcb.drawing = drawing;
+    app.document_state.projects[0].data.project_defaults.pcb = Some(pcb);
+
+    edit(
+        &mut app,
+        NewProjectMsg::ProfilePicked(SetupProfile::Advanced),
+    );
+    edit(
+        &mut app,
+        NewProjectMsg::RuleEdited(PcbField::Clearance, "0.12".into()),
+    );
+
+    let stored = &app.document_state.projects[0].data.project_defaults;
+    let pcb = stored.pcb.as_ref().expect("PCB defaults");
+    assert_eq!(pcb.clearance_mm, 0.12, "the edits were stored");
+    assert_eq!(pcb.drawing, drawing);
+}
+
 #[test]
 fn undo_and_a_bad_value_leave_the_stored_defaults_unchanged() {
     let mut app = app();

@@ -28,7 +28,7 @@ impl Signex {
         if let Err(refusal) = self.refuse_while_project_moves(&saved.file, "save the snippet to") {
             return (not_written(&saved, refusal.to_string()), Task::none());
         }
-        let waiting = if self.agent.from_view {
+        let waiting = if args.context.from_view {
             None
         } else {
             match AppCommandId::new("save_snippet") {

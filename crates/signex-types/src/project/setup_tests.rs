@@ -480,3 +480,81 @@ fn a_project_stores_its_dimension_defaults() {
     assert!(back.project_defaults.dimension.is_none());
     assert!(back.has_unreadable_project_defaults());
 }
+
+const GOOD_PCB: &str = r#""copper_layers":4,"thickness_mm":1.6,"clearance_mm":0.15,"track_width_mm":0.2,"via_diameter_mm":0.5,"via_drill_mm":0.25"#;
+
+/// The `.snxprj` of `data` as JSON, after one save.
+fn saved(data: &ProjectData) -> serde_json::Value {
+    serde_json::from_slice(&encode_project(data).unwrap()).unwrap()
+}
+
+/// #2876: the board drawing defaults are saved with the project's PCB
+/// defaults; a file from before has none and re-saves without them; an
+/// unusable value keeps the section verbatim and unapplied.
+#[test]
+fn a_project_stores_its_board_drawing_defaults() {
+    let drawing = serde_json::json!({ "width_mm": 0.25, "text_height_mm": 1.5 });
+    let json =
+        format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{drawing}}}}}}}"#);
+    let data = opened(&json);
+    assert!(!data.has_unreadable_project_defaults());
+    assert_eq!(saved(&data)["project_defaults"]["pcb"]["drawing"], drawing);
+
+    let old = format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB}}}}}}}"#);
+    let data = opened(&old);
+    assert!(!data.has_unreadable_project_defaults());
+    let back = saved(&data);
+    let pcb = &back["project_defaults"]["pcb"];
+    assert!(pcb.get("drawing").is_none(), "{pcb}");
+    assert_eq!(pcb["copper_layers"], 4);
+
+    let wild = format!(
+        r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{{"width_mm":-1.0}}}}}}}}"#
+    );
+    let data = opened(&wild);
+    assert!(data.project_defaults.is_empty());
+    assert!(data.has_unreadable_project_defaults());
+    let wanted: serde_json::Value = serde_json::from_str(&wild).unwrap();
+    assert_eq!(saved(&data)["project_defaults"], wanted["project_defaults"]);
+}
+
+/// #2876: PCB defaults from before the drawing part take the built-in
+/// drawing values; a file's own values are read back as written.
+#[test]
+fn pcb_defaults_from_before_take_the_built_in_drawing_defaults() {
+    let old = format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB}}}}}}}"#);
+    let pcb = opened(&old).project_defaults.pcb.expect("PCB defaults");
+    assert_eq!(pcb.drawing, BoardDrawingDefaults::default());
+    assert_eq!(
+        (pcb.drawing.width_mm, pcb.drawing.text_height_mm),
+        (
+            crate::pcb::PCB_DEFAULT_GRAPHIC_WIDTH_MM,
+            crate::pcb::PCB_DEFAULT_TEXT_SIZE_MM
+        )
+    );
+
+    let own = format!(
+        r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{{"width_mm":0.25}}}}}}}}"#
+    );
+    let pcb = opened(&own).project_defaults.pcb.expect("PCB defaults");
+    assert_eq!(pcb.drawing.width_mm, 0.25);
+    assert_eq!(
+        pcb.drawing.text_height_mm,
+        crate::pcb::PCB_DEFAULT_TEXT_SIZE_MM,
+        "a missing part takes the built-in value"
+    );
+}
+
+/// #2876: board drawing defaults are no part of a tier, so a project that
+/// stores its own still reads back as the tier its rules match.
+#[test]
+fn drawing_defaults_do_not_change_the_tier_a_stored_setup_matches() {
+    let mut hdi = ProjectSetup::from_profile(SetupProfile::Hdi);
+    hdi.pcb.drawing = BoardDrawingDefaults {
+        width_mm: 0.25,
+        text_height_mm: 1.5,
+    };
+    let back = ProjectSetup::from_stored(&hdi.defaults(), None);
+    assert_eq!(back.profile, SetupProfile::Hdi);
+    assert_eq!(back.pcb, hdi.pcb);
+}

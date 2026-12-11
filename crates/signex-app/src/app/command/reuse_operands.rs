@@ -194,7 +194,7 @@ impl Signex {
     ) -> Option<Ran> {
         let edits = &self.document_state.agent_edits;
         let listed_or_inside = edits.reuse_listing.is_some() || edits.reads.is_some();
-        let view_lists = !self.agent.from_view || command.as_str() == "save_snippet";
+        let view_lists = !args.context.from_view || command.as_str() == "save_snippet";
         if !view_lists || listed_or_inside || edits.target.is_some() {
             return None;
         }

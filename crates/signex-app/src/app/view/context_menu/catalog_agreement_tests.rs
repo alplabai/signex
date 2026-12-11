@@ -295,6 +295,7 @@ fn check_live_row(
             let args = CommandArgs::in_context(InvocationContext {
                 origin: None,
                 project: project.clone(),
+                from_view: false,
             });
             dispatched.as_str() == id && bridge::core_to_message(&command, &args).is_some()
         }
