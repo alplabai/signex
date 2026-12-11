@@ -20,6 +20,7 @@ use signex_types::schematic::Point as MmPoint;
 use uuid::Uuid;
 
 use super::canvas::{CanvasLook, Fit, arrow_head};
+use super::canvas_routes::label_anchor;
 
 /// The worded line of each change that has a mark, by its place in the list.
 pub type PendingTips = BTreeMap<usize, String>;
@@ -97,17 +98,11 @@ impl PendingMarks {
             .connections
             .extend(added.map(|(_, _, link)| link.clone()));
         let marks = wanted.into_iter().filter_map(|(change, kind, link)| {
-            let points = scratch.route(&link)?;
-            let label = scratch.route_label_point(&points);
             Some(PendingMark {
                 change,
                 kind,
                 connection: link.id,
-                routed: RoutedConnection {
-                    id: link.id,
-                    points,
-                    label,
-                },
+                routed: scratch.routed(&link)?,
                 ground: kind == PendingKind::Remove && super::is_ground_link(&link),
                 label: link.label,
             })
@@ -206,10 +201,10 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
     let heavier = if hovered { 1.0 } else { 0.0 };
     let at = fit.to_screen(mark.routed.label);
     let word = |frame: &mut Frame, ink: Color| {
-        let above = Point::new(at.x, at.y - look.text_size * 0.7);
+        let beside = label_anchor(at, mark.routed.label_side, look.text_size * 0.7);
         frame.fill_text(canvas::Text {
             content: mark.label.clone(),
-            position: above,
+            position: beside,
             color: ink,
             size: iced::Pixels(look.text_size * 0.85),
             align_x: iced::advanced::text::Alignment::Center,

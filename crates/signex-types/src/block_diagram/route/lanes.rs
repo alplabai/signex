@@ -3,8 +3,8 @@
 //! one line and their labels never sit at one point. Rules:
 //! `docs/architecture/snxblk-format.md`, "Routing".
 
-use super::{ROUTE_CLEARANCE_MM, SAME_MM, straightened};
-use crate::block_diagram::{BlockDiagram, Connection, Endpoint};
+use super::{LabelSide, ROUTE_CLEARANCE_MM, SAME_MM, straightened};
+use crate::block_diagram::{BlockDiagram, Connection, Endpoint, distance_to_segment};
 use crate::schematic::Point;
 
 /// Where one connection of a group runs: the group's shared route, moved
@@ -64,6 +64,32 @@ impl BlockDiagram {
             offset: (index as f64 - (count - 1.0) / 2.0) * step,
             reversed: link.from.block != first.from.block,
         })
+    }
+
+    /// The side of `route` that `link`'s label, at `label`, is drawn on
+    /// (#3466): a lane moved below its group's shared route carries the
+    /// label below, on the side away from the lanes above it; every other
+    /// label sits above.
+    pub(super) fn label_side(&self, link: &Connection, route: &[Point], label: Point) -> LabelSide {
+        let Some(lane) = self.lane_of(link) else {
+            return LabelSide::Above;
+        };
+        // A lane drawn reversed is the shared route reversed and moved to
+        // the other side of its own direction.
+        let offset = if lane.reversed {
+            -lane.offset
+        } else {
+            lane.offset
+        };
+        let level_run = route.windows(2).find(|w| {
+            let level = (w[0].y - w[1].y).abs() <= SAME_MM && (w[1].x - w[0].x).abs() > SAME_MM;
+            level && distance_to_segment(label, w[0], w[1]) <= SAME_MM
+        });
+        // The left of a run going right (y down) is up.
+        match level_run {
+            Some(w) if (w[1].x - w[0].x) * offset < 0.0 => LabelSide::Below,
+            _ => LabelSide::Above,
+        }
     }
 }
 

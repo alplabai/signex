@@ -175,21 +175,26 @@ impl BlockDiagram {
     /// view that draws and hit-tests the diagram each frame keeps until the
     /// diagram changes, so it does not search again.
     pub fn routes(&self) -> DiagramRoutes {
-        let routed: Vec<RoutedConnection> = self
-            .connections
-            .iter()
-            .filter_map(|link| {
-                let points = self.route(link)?;
-                let label = self.route_label_point(&points);
-                Some(RoutedConnection {
-                    id: link.id,
-                    points,
-                    label,
-                })
-            })
+        let routed: Vec<RoutedConnection> = (self.connections.iter())
+            .filter_map(|link| self.routed(link))
             .collect();
         let index = routed.iter().enumerate().map(|(i, r)| (r.id, i)).collect();
         DiagramRoutes { routed, index }
+    }
+
+    /// Connection `link` as routed: its route, its label point and the side
+    /// of the route its label is drawn on. `None` when an end is not in the
+    /// diagram.
+    pub fn routed(&self, link: &Connection) -> Option<RoutedConnection> {
+        let points = self.route(link)?;
+        let label = self.route_label_point(&points);
+        let label_side = self.label_side(link, &points, label);
+        Some(RoutedConnection {
+            id: link.id,
+            points,
+            label,
+            label_side,
+        })
     }
 
     /// Where the label of a connection drawn along `route` sits: the middle
@@ -232,6 +237,15 @@ pub struct RoutedConnection {
     pub id: Uuid,
     pub points: Vec<Point>,
     pub label: Point,
+    pub label_side: LabelSide,
+}
+
+/// Which side of its route, on the screen, a connection's label is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LabelSide {
+    #[default]
+    Above,
+    Below,
 }
 
 /// The routes of one state of a diagram, from [`BlockDiagram::routes`].
