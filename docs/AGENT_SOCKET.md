@@ -106,7 +106,11 @@ is refused at once and never waits for the person's answer. Each edit of an
 `apply_edits` list is admitted as a command of its own before any of them
 runs. Admission decides again before work a request left owed runs (its
 reads landed, or the person allowed it); there a mode that now asks lets it
-run, as before. So does a headless run's owed work, under the subject its
+run, as before. Work that already made its change and still owes more (a
+`footprint_sketch_move`, whose solve is owed) is not let in by an Ask: until
+the person can be asked about it (#3731), it is refused with `owed-work`
+and its change is taken back. A headless run's owed work meets admission
+again too, under the subject its
 run stamps (ADR-0008 D9). Owed work denied there is said in Messages with
 the rule id, and a change it already made is taken back to the document's
 last finished state. A refusal is `refused` with a reason that names the
@@ -123,6 +127,7 @@ rule:
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
 | `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
+| `owed-work` | owed work that already made its change (a sketch move whose solve is owed) meets a mode that now asks; its change is taken back (ADR-0008 D9, until park-and-ask, #3731) |
 | `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
 | `consent-used` | its consent ticket was used already |
 

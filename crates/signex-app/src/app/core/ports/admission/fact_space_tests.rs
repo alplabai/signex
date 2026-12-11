@@ -14,7 +14,7 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::{AgentPermissionMode as Mode, PermissionVerdict};
 use signex_io::ActorId;
 
-use super::{Action, Admission, ConsentProof, ModeFacts};
+use super::{Action, Admission, ConsentProof, ModeFacts, OwedMark};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Who {
@@ -46,14 +46,19 @@ pub(super) enum Row {
 }
 
 /// An agent's mode facts (D8, D7): its mode, and whether it holds a session
-/// allowance, a recorded answer, or is owed work the mode let in before.
+/// allowance, a recorded answer, or is owed work the mode let in before,
+/// its change still to be made or made (#3731).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ModeFact {
     pub(super) mode: Mode,
     pub(super) allowance: bool,
     pub(super) answered: bool,
-    pub(super) owed: bool,
+    pub(super) owed: Option<OwedMark>,
 }
+
+/// Each value the owed mark takes.
+pub(super) const OWED: [Option<OwedMark>; 3] =
+    [None, Some(OwedMark::NotStarted), Some(OwedMark::Applied)];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Point {
@@ -161,6 +166,11 @@ impl Point {
         };
         let fact =
             |pick: fn(&ModeFact) -> bool| self.mode.as_ref().map_or("-".into(), |m| yes(pick(m)));
+        let owed = self.mode.map_or("-", |m| match m.owed {
+            None => "no",
+            Some(OwedMark::NotStarted) => "not-started",
+            Some(OwedMark::Applied) => "applied",
+        });
         [
             who.to_string(),
             policy.to_string(),
@@ -173,7 +183,7 @@ impl Point {
             self.mode.map_or("-".into(), |m| m.mode.name().to_string()),
             fact(|m| m.allowance),
             fact(|m| m.answered),
-            fact(|m| m.owed),
+            owed.to_string(),
         ]
     }
 }
@@ -206,13 +216,15 @@ pub(super) fn modes(who: Who) -> Vec<Option<ModeFact>> {
         return modes;
     }
     for mode in Mode::ALL {
-        for bits in 0..8_u8 {
-            modes.push(Some(ModeFact {
-                mode,
-                allowance: bits & 1 != 0,
-                answered: bits & 2 != 0,
-                owed: bits & 4 != 0,
-            }));
+        for bits in 0..4_u8 {
+            for owed in OWED {
+                modes.push(Some(ModeFact {
+                    mode,
+                    allowance: bits & 1 != 0,
+                    answered: bits & 2 != 0,
+                    owed,
+                }));
+            }
         }
     }
     modes

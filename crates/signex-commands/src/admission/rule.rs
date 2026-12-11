@@ -38,8 +38,9 @@ pub enum RuleId {
     /// A session allowance of the same acting user, connection and class
     /// (D7).
     SessionAllowance,
-    /// Owed work the mode let in before, whose mode now asks: it runs
-    /// (#3684, D9).
+    /// Owed work the mode let in before, whose mode now asks (D9): it runs
+    /// when its change is still to be made (#3684), and is denied and taken
+    /// back when its change is made, until park-and-ask lands (#3731).
     OwedWork,
     /// The ceiling holds the row's capability group, and no mode applies:
     /// the person, or a transport that narrowed the request itself (D7).

@@ -6,6 +6,7 @@
 
 use signex_commands::permission::AgentPermissionMode as Mode;
 
+use super::OwedMark;
 use super::fact_space_tests::{ModeFact, Point, Policy, Row, Who, modes, rank, space};
 
 /// The modes stricter than `mode`.
@@ -17,14 +18,15 @@ fn stricter(mode: Mode) -> impl Iterator<Item = Mode> {
 /// allowance, recorded answer or owed mark.
 fn bare_agent_modes() -> impl Iterator<Item = ModeFact> {
     (modes(Who::Agent).into_iter().flatten())
-        .filter(|mode| !mode.allowance && !mode.answered && !mode.owed)
+        .filter(|mode| !mode.allowance && !mode.answered && mode.owed.is_none())
 }
 
 /// Every point that differs from `p` by one narrowed input: a subject that is
 /// trusted less (the person's agent instead of the person, a handle another
 /// core issued instead of this core's own); less project read, ceiling, flag,
 /// policy or trust; a mode, a stricter mode, or a lost allowance, answer or
-/// owed mark; a row that is session-wide, unclassified or gone.
+/// owed mark, or owed work whose change is made instead (#3731); a row that
+/// is session-wide, unclassified or gone.
 fn narrowings(p: &Point) -> Vec<Point> {
     let mut out = Vec::new();
     let mut push = |q: Point| out.push(q);
@@ -106,9 +108,13 @@ fn narrowings(p: &Point) -> Vec<Point> {
                     },
                 ),
                 (
-                    fact.owed,
+                    fact.owed == Some(OwedMark::NotStarted),
+                    ModeFact { owed: None, ..fact },
+                ),
+                (
+                    fact.owed != Some(OwedMark::Applied),
                     ModeFact {
-                        owed: false,
+                        owed: Some(OwedMark::Applied),
                         ..fact
                     },
                 ),

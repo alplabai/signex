@@ -62,13 +62,27 @@ fn start_move(
 /// A ceiling again, so the save after a denial is the person's own, never
 /// refused for want of one.
 pub(super) fn restore_ceiling(app: &mut Signex) {
+    ceiling_trusts_at_most(
+        app,
+        signex_commands::permission::AgentPermissionMode::FullAuto,
+    );
+}
+
+/// One member, `member-a`, made the configured person, whose ceiling holds
+/// every group and trusts an agent's mode no further than `mode` (ADR-0008
+/// D8). Set before a request and again mid-request with a stricter `mode`,
+/// it is a policy change the request's stamped subject meets. (The default
+/// id is `unrestricted()`'s alone, never a member of a membership built here.)
+pub(super) fn ceiling_trusts_at_most(
+    app: &mut Signex,
+    mode: signex_commands::permission::AgentPermissionMode,
+) {
     use signex_commands::admission::{Ceiling, Membership};
     use signex_commands::capability::Capability;
-    use signex_commands::permission::AgentPermissionMode;
     let ceiling = Ceiling {
         project_read: true,
         capabilities: Capability::ALL.into_iter().collect(),
-        most_trusting_mode: AgentPermissionMode::FullAuto,
+        most_trusting_mode: mode,
         session_wide: true,
     };
     let person = signex_io::ActorId::opaque("member-a").expect("an opaque id");

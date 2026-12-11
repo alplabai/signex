@@ -241,9 +241,11 @@ impl Signex {
     /// socket stamped, the command's row, and the mode `peer` meets on the
     /// project `args` names, never looser than the mode the client `asked`
     /// for itself. `let_in`: the request was let in before, by a recorded
-    /// answer of the person (D7) or as owed work the mode let in (#3684); a
-    /// mode that now asks lets either run. The caller journals the decision
-    /// as the outcome it comes to (D7).
+    /// answer of the person (D7) or as owed work the mode let in (#3684). A
+    /// mode that now asks lets a recorded answer, and owed work whose change
+    /// is still to be made, run; it denies owed work whose change is made,
+    /// until park-and-ask lands (#3731). The caller journals the decision as
+    /// the outcome it comes to (D7).
     fn admit_agent(
         &mut self,
         subject: &Subject,
@@ -276,7 +278,7 @@ impl Signex {
                 Some(OwedWork::Answered(proof)) => Some(proof),
                 _ => None,
             },
-            owed: let_in == Some(OwedWork::NotStarted),
+            owed: let_in.and_then(OwedWork::owed_mark),
         };
         let decision = self
             .document_state
@@ -291,9 +293,11 @@ impl Signex {
 
     /// Work of `peer` let in before meets admission again before it runs
     /// (#3684; ADR-0008 D7, D9), under the `subject` it was stamped with: the
-    /// rule when admission now denies it. A mode that now asks lets it run:
-    /// the person's recorded answer (`Answered`), or the mode let it in
-    /// (`NotStarted`). The client's own `mode` was met on arrival and can
+    /// rule when admission now denies it. A mode that now asks lets it run
+    /// when the person's recorded answer let it in (`Answered`) or the mode
+    /// did and its change is still to be made (`NotStarted`); it denies work
+    /// whose change is made (`Applied`, `owed-work`) until park-and-ask
+    /// lands (#3731). The client's own `mode` was met on arrival and can
     /// only have refused then, so it is not needed here. The decision is
     /// journaled (D7).
     pub(super) fn owed_refusal(
