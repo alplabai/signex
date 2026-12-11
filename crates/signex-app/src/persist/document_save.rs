@@ -1223,4 +1223,70 @@ mod tests {
         let stale = saves.alias_of(Path::new("link"), Path::new("/real/old.snxsch"), |_| true);
         assert_eq!(stale, None);
     }
+
+    #[test]
+    fn final_sigma_long_s_and_nfd_spellings_share_one_order_slot() {
+        // Each pair is one file to the identity fold (#3651).
+        let pairs = [
+            ("/w/\u{3c3}.snxsch", "/w/\u{3c2}.snxsch"),
+            ("/w/\u{17f}heet.snxsch", "/w/sheet.snxsch"),
+            ("/w/caf\u{e9}.snxsch", "/w/cafe\u{301}.snxsch"),
+        ];
+        for (older_spelling, newer_spelling) in pairs {
+            let recorder = Arc::new(Recorder::default());
+            let mut saves = DocumentSaves::new(recorder.clone());
+            let older = saves.begin(older_spelling.into(), b"old".to_vec());
+            let newer = saves.begin(newer_spelling.into(), b"new".to_vec());
+            assert_eq!(newer.run().unwrap(), SaveOutcome::Written);
+            assert_eq!(
+                older.run().unwrap(),
+                SaveOutcome::Superseded,
+                "the older write to {older_spelling:?} landed over {newer_spelling:?}"
+            );
+            assert_eq!(*relock(&recorder.0), vec![b"new".to_vec()]);
+        }
+    }
+
+    #[test]
+    fn the_order_key_merges_every_pair_any_case_fold_identifies() {
+        use signex_types::path_key::{CaseFold, fold_key};
+
+        // Letters whose case or normal form the identity fold merges, the
+        // Kelvin and Angstrom look-alikes, U+0345 (a combining mark whose
+        // fold is a letter), a separator and a dot; every name up to three.
+        let alphabet: Vec<char> = "aAsS\u{17f}\u{3c3}\u{3c2}\u{3a3}\u{3b9}\u{399}\u{345}\u{1fbe}\
+             \u{1fb3}\u{1fb4}\u{3b1}e\u{e9}\u{c9}\u{301}\u{e5}\u{c5}\u{212b}kK\u{212a}\u{df}\
+             \u{1e9e}iI\u{130}\u{307}\u{1c4}\u{1c5}\u{1c6}\\."
+            .chars()
+            .collect();
+        let mut level = vec![String::new()];
+        let mut names = Vec::new();
+        for _ in 0..3 {
+            level = level
+                .iter()
+                .flat_map(|name| alphabet.iter().map(move |c| format!("{name}{c}")))
+                .collect();
+            names.extend(level.iter().cloned());
+        }
+        let folds = (0..8u8).map(|bits| CaseFold {
+            fold_case: bits & 1 != 0,
+            backslash_is_separator: bits & 2 != 0,
+            normalize_unicode: bits & 4 != 0,
+        });
+        let folds: Vec<CaseFold> = folds.collect();
+        for name in names.iter().filter(|name| *name != "." && *name != "..") {
+            let path = format!("/w/{name}");
+            let key = ledger_key(Path::new(&path));
+            for &fold in &folds {
+                // Two paths with one identity key under `fold` share the
+                // order key of that identity key.
+                let identity = fold_key(Path::new(&path), fold);
+                assert_eq!(
+                    ledger_key(Path::new(&identity)),
+                    key,
+                    "{path:?} and {identity:?} are one file under {fold:?}"
+                );
+            }
+        }
+    }
 }
