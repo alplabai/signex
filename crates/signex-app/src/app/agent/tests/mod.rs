@@ -3,6 +3,7 @@
 //! listener reported as up; a request is run as `Signex::update` runs it.
 
 mod admission;
+mod at_work;
 mod channel_forms;
 mod channel_view;
 mod channel_writers;
@@ -84,6 +85,17 @@ pub(in crate::app) fn app_at_work() -> Signex {
     app_in(path("a.snxsch").parent().unwrap())
 }
 
+/// The person ends the fixture's wire as popping its only vertex ends it
+/// (`pop_pending_vertex`): nothing is drawn on `b`, the tool stays armed.
+pub(in crate::app) fn end_the_wire(app: &mut Signex) {
+    let state = &mut app.interaction_state;
+    state.wire_drawing = false;
+    state.wire_points.clear();
+    let canvas = state.active_canvas_mut();
+    canvas.wire_preview.clear();
+    canvas.drawing_mode = false;
+}
+
 /// [`app_at_work`] with the project's folder `dir`: a test that writes files
 /// gives it a folder of its own.
 pub(super) fn app_in(dir: &std::path::Path) -> Signex {
@@ -137,9 +149,17 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     // As the window the person works in: it lists its open projects.
     app.agent.lists_projects = true;
     fixture::activate(&mut app, &dir.join("b.snxsch"));
-    let canvas = app.interaction_state.active_canvas_mut();
+    // The wire as its first click begins it (`start_wire_drawing`, #3399).
+    let start = Point::new(1.0, 2.0);
+    let start_style = app.wire_style_at(start);
+    let state = &mut app.interaction_state;
+    state.wire_drawing = true;
+    state.wire_window = state.acting_window;
+    state.wire_points = vec![start];
+    state.wire_start_style = start_style;
+    let canvas = state.active_canvas_mut();
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
-    canvas.wire_preview = vec![Point::new(1.0, 2.0)];
+    canvas.wire_preview = vec![start];
     canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     let _ = app.update(Message::CommandPalette(

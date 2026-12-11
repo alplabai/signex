@@ -7,7 +7,7 @@ use signex_types::pcb::Point;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
-use crate::app::agent::tests::app_at_work;
+use crate::app::agent::tests::{app_at_work, end_the_wire};
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
@@ -31,9 +31,8 @@ fn run_read_as_headless(app: &mut Signex, name: &str) -> RequestOutcome {
 
 fn select_the_wire(app: &mut Signex) {
     app.interaction_state.current_tool = crate::app::Tool::Select;
+    end_the_wire(app);
     let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
 }
 
