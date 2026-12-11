@@ -5,12 +5,14 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_engine::{Command, DocumentPatch};
-use signex_i18n_ids::ids;
+use signex_engine::{Command, DocumentPatch, EngineError};
+use signex_i18n::RenderTranslatable;
+use signex_i18n_ids::{MessageId, ids};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
+use super::execute::fail_next_engine_step;
 use crate::app::Signex;
-use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged, NoticeLevel};
+use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged, NoticeBody, NoticeLevel};
 use crate::app::core::mutation_outcome::MutationOutcome;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 
@@ -116,6 +118,52 @@ fn an_undo_returns_a_step_cause() {
     assert_eq!(changed[0].path, path);
     assert_eq!(changed[0].cause, ChangeCause::Step);
     assert!(!dirty(&app, &path), "back at the save point");
+}
+
+/// The id and en-US line of each text notice in `events`, in order.
+fn text_lines(events: &[CoreEvent]) -> Vec<(Option<MessageId>, String)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            CoreEvent::Notice(notice) => match &notice.body {
+                NoticeBody::Text(text) => Some((text.id(), text.render_en_us())),
+                NoticeBody::Engine(_) => None,
+            },
+            CoreEvent::DocumentChanged(_) => None,
+        })
+        .collect()
+}
+
+/// #2863: a failed engine undo logs the undo line and a failed redo the
+/// redo line, from the active sheet's step and from a step by path.
+#[test]
+fn a_failed_engine_step_logs_the_line_of_its_own_direction() {
+    let (mut app, path) = colours::app_with_sheet("core-half-step-failed.snxsch");
+    let error = anyhow::Error::new(EngineError::MissingPath);
+    let cases = [
+        (true, ids::NOTICE_EDIT_UNDO_FAILED, "Engine undo failed"),
+        (false, ids::NOTICE_EDIT_REDO_FAILED, "Engine redo failed"),
+    ];
+    for (undo, id, context) in cases {
+        let logged = vec![(Some(id), format!("{context}: {error:#}"))];
+
+        fail_next_engine_step();
+        let active = app
+            .document_state
+            .step_active_history(undo)
+            .expect("an active engine");
+        assert!(!active.stepped);
+        assert_eq!(text_lines(&active.events), logged, "undo: {undo}");
+
+        fail_next_engine_step();
+        let at = app.document_state.step_history_at(&path, undo);
+        assert!(!at.stepped);
+        assert_eq!(
+            at.refusal.as_deref(),
+            Some(EngineError::MissingPath.to_string().as_str())
+        );
+        assert_eq!(text_lines(&at.events), logged, "undo: {undo}");
+    }
 }
 
 #[test]
