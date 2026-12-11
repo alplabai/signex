@@ -265,20 +265,15 @@ impl Signex {
                 Task::none()
             }
             ToolMessage::CancelDrawing => {
-                if self.interaction_state.wire_drawing {
-                    self.interaction_state.wire_drawing = false;
-                    self.interaction_state.wire_points.clear();
-                    self.interaction_state
-                        .active_canvas_mut()
-                        .wire_preview
-                        .clear();
-                    self.interaction_state.active_canvas_mut().drawing_mode = false;
-                    self.interaction_state.current_tool = Tool::Select;
-                    self.interaction_state.active_canvas_mut().tool_preview = None;
-                } else if matches!(
-                    self.interaction_state.current_tool,
-                    Tool::Sheet | Tool::DeviceSheet
-                ) {
+                // A right-click while a wire is drawn drops the wire; the
+                // tool stays armed and a second right-click ends it (Caner,
+                // 2026-12-11, #3849).
+                if !self.drop_schematic_gesture()
+                    && matches!(
+                        self.interaction_state.current_tool,
+                        Tool::Sheet | Tool::DeviceSheet
+                    )
+                {
                     // Drops the half-placed corner or the device sheet on
                     // the cursor, and the ghost, back to Select.
                     return self.update(Message::Tool(ToolMessage::SelectTool(Tool::Select)));
@@ -523,6 +518,22 @@ impl Signex {
                 String::new(),
             ),
         }
+    }
+
+    /// Drop the drawing in progress on the sheet (a wire begun, a shape's or
+    /// a sheet's first corner, held arc, polyline or dimension points); the
+    /// tool stays armed. `false` when nothing is being drawn (#3849).
+    pub(crate) fn drop_schematic_gesture(&mut self) -> bool {
+        let state = &self.interaction_state;
+        let drawing = state.wire_drawing
+            || state.shape_anchor.is_some()
+            || !state.arc_points.is_empty()
+            || !state.polyline_points.is_empty()
+            || !state.annotation_tool.points.is_empty();
+        if drawing {
+            self.clear_drawing_buffers();
+        }
+        drawing
     }
 
     /// Drop the pending vertex of a draw in progress; `false` when there is

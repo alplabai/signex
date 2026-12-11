@@ -1208,7 +1208,10 @@ Wires connect pins and each other.
 4. The tool stays on with no wire in progress: the next click starts a new
    wire. To fix a corner and carry on drawing the same wire, press the add
    vertex key (`Insert`, `Alt+I` on macOS) instead of clicking.
-5. `Esc` or a right-click cancels the wire you are drawing.
+5. `Esc` or a right-click cancels the wire you are drawing and keeps the
+   tool on; a second right-click ends the tool, as on a board. Shapes and
+   sheets work the same way: the first right-click drops the corner you
+   clicked, the next one ends the tool.
 
 Wires snap to the grid while snapping is on. The status bar shows the active
 tool.
