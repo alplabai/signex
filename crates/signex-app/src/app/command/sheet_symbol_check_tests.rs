@@ -23,11 +23,15 @@ fn save(dir: &Path, name: &str, sheet: SchematicSheet) {
         .expect("write sheet");
 }
 
+/// A grid both the whole-mm and the 1.27 mm points placed sit on (#2874).
+const GRID_MM: f64 = 0.01;
+
 fn sheet(wires: Vec<Wire>, labels: Vec<Label>) -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
         wires,
         labels,
+        grid_mm: GRID_MM,
         ..Default::default()
     }
 }
@@ -280,6 +284,7 @@ fn incomplete_project(dir: &Path) {
                 filename: "new.snxsch".into(),
                 ..pending
             }],
+            grid_mm: GRID_MM,
             ..Default::default()
         },
     );

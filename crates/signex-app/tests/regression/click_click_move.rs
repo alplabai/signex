@@ -32,6 +32,7 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
         generator_version: String::new(),
         paper_size: "A4".to_string(),
         root_sheet_page: "1".to_string(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         symbols: Vec::new(),
         wires,
         junctions: Vec::new(),

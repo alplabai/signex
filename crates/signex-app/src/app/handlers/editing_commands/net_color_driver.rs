@@ -35,6 +35,24 @@ pub(crate) fn add_sheet_with(app: &mut Signex, path: &Path, sheet: SchematicShee
     app.apply_loaded_schematic(Some(sheet), false, false, false);
 }
 
+/// Put the open sheet at `path` on the grid `grid_mm`, as a file naming it
+/// would (#2874): the grid an agent or CLI placement on it snaps to. A clean
+/// sheet stays clean.
+pub(crate) fn set_sheet_grid(app: &mut Signex, path: &Path, grid_mm: f64) {
+    let was_clean = !app.document_state.is_document_dirty(path);
+    let engine = app
+        .document_state
+        .engines
+        .get_mut(path)
+        .expect("an open sheet");
+    let mut sheet = engine.document().clone();
+    sheet.grid_mm = grid_mm;
+    engine.set_document(sheet);
+    if was_clean {
+        app.document_state.mark_document_clean(path);
+    }
+}
+
 pub(crate) fn fixture_sheet() -> SchematicSheet {
     SchematicSheet {
         uuid: uuid::Uuid::now_v7(),

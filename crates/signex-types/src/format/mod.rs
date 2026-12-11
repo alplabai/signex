@@ -57,6 +57,7 @@ mod pour_cutouts;
 mod refinement_extras;
 mod sch_rows;
 mod sch_token;
+mod sheet_grid;
 mod sheet_template;
 mod sheet_template_rows;
 mod stackup;
@@ -185,6 +186,8 @@ mod refinement_tests;
 mod removed_rings_tests;
 #[cfg(test)]
 mod sheet_frame_tests;
+#[cfg(test)]
+mod sheet_grid_tests;
 #[cfg(test)]
 mod sheet_page_tests;
 #[cfg(test)]
@@ -409,6 +412,7 @@ impl SnxSchematic {
             generator_version: self.sheet.generator_version.clone(),
             paper_size: self.sheet.paper_size.clone(),
             root_sheet_page: self.sheet.root_sheet_page.clone(),
+            grid_mm: sheet_grid::encode(self.sheet.grid_mm),
             unknown: bodies.manifest_unknown(&self.sheet),
         };
         finite_toml::ensure_finite_manifest(&manifest)?;
@@ -583,6 +587,7 @@ impl SnxSchematic {
             font_family: sheet_extras.font_family,
             typst_release,
             root_sheet_page: raw.root_sheet_page,
+            grid_mm: sheet_grid::decode(raw.grid_mm)?,
             symbols,
             wires,
             junctions,
@@ -713,6 +718,9 @@ struct SchManifest {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    /// The sheet grid, left out at the default (`sheet_grid`, #2874).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grid_mm: Option<f64>,
     /// The `.snxprj` holding a `snxsch/1.6` sheet's bodies (#2212).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     body_table: Option<String>,
@@ -756,6 +764,8 @@ struct SchRaw {
     paper_size: String,
     #[serde(default)]
     root_sheet_page: String,
+    #[serde(default)]
+    grid_mm: Option<f64>,
     #[serde(default)]
     body_table: Option<String>,
     #[serde(default)]

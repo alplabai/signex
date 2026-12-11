@@ -338,6 +338,8 @@ older build keeps them as unknown keys and writes them back, so a sheet with
 rich notes keeps the token its other content needs
 (`docs/architecture/snxsch-note-format.md`).
 
+**The sheet grid needs no token.** The header key `grid_mm` (#2874) is written only when not 1.27 mm; an older build keeps it as an unknown header key and writes it back.
+
 **`.snxprj` stays `snxprj/1`.** The Schematic Refinement project settings
 (`schematic_design`: channel naming, harness definitions, differential pair
 classes) are one new top-level key, omitted at the defaults. An older build

@@ -60,6 +60,7 @@ fn every_field_is_accounted_for() {
         font_family: _,
         typst_release: _,
         root_sheet_page: _,
+        grid_mm: _,
         symbols: _,
         wires: _,
         junctions: _,

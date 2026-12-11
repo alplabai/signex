@@ -172,6 +172,8 @@ mod selection_operand_tests;
 mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
+#[cfg(test)]
+mod sheet_grid_snap_tests;
 mod sheet_swap_operands;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
