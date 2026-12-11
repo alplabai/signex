@@ -24,6 +24,12 @@ fn sheet_in_view() -> (Signex, iced::window::Id, PathBuf, Aabb) {
     let border = app
         .sheet_inner_border(&path)
         .expect("the standard frame draws a border");
+    // The canvas has seen the pointer, as its events tell it, so it draws
+    // the ghosts on the cursor.
+    app.interaction_state.active_canvas().edge_pan.observe(
+        Some(iced::Point::new(400.0, 300.0)),
+        iced::Size::new(800.0, 600.0),
+    );
     (app, window, path, border)
 }
 
@@ -160,5 +166,74 @@ fn a_sheet_that_draws_no_border_shows_no_cue_as_erc_checks_none() {
 
     assert!(app.placed_off_sheet(&path).is_empty());
     part_on_cursor(&mut app, &path, Point::new(border.min_x, middle(&border).y));
+    assert_ne!(status(&app, window).as_deref(), Some(OUTSIDE));
+}
+
+#[test]
+fn the_status_says_nothing_about_a_ghost_the_canvas_does_not_draw() {
+    let (mut app, window, path, border) = sheet_in_view();
+    part_on_cursor(&mut app, &path, Point::new(border.min_x, middle(&border).y));
+    assert_eq!(
+        status(&app, window).as_deref(),
+        Some(OUTSIDE),
+        "precondition"
+    );
+
+    // The focus left: the canvas forgot the pointer and draws no ghost.
+    app.interaction_state
+        .active_canvas()
+        .edge_pan
+        .forget_pointer();
+    assert_ne!(status(&app, window).as_deref(), Some(OUTSIDE));
+}
+
+/// The cursor at `at`, measured as `update` measures it.
+fn cursor_at(app: &mut Signex, at: Point) {
+    app.ui_state.cursor_x = at.x;
+    app.ui_state.cursor_y = at.y;
+    let _task = app.finish_update();
+}
+
+/// A ground port on the cursor, as the Active Bar arms it.
+fn ground_port_on_cursor(app: &mut Signex) {
+    app.interaction_state.current_tool = Tool::Component;
+    app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
+    app.interaction_state.active_canvas_mut().ghost_symbol =
+        Some(signex_types::schematic::Symbol {
+            lib_id: "power:GND".into(),
+            value: "GND".into(),
+            ..Default::default()
+        });
+}
+
+#[test]
+fn the_status_says_outside_the_sheet_while_a_power_port_ghost_is_partly_outside() {
+    let (mut app, window, _path, border) = sheet_in_view();
+    ground_port_on_cursor(&mut app);
+
+    cursor_at(&mut app, Point::new(border.min_x - 0.3, middle(&border).y));
+    assert_eq!(status(&app, window).as_deref(), Some(OUTSIDE));
+
+    cursor_at(&mut app, middle(&border));
+    assert_ne!(status(&app, window).as_deref(), Some(OUTSIDE));
+}
+
+#[test]
+fn the_status_says_outside_the_sheet_while_a_label_ghost_runs_past_the_border() {
+    let (mut app, window, _path, border) = sheet_in_view();
+    app.interaction_state.current_tool = Tool::Label;
+    app.interaction_state.active_canvas_mut().ghost_label =
+        Some(signex_types::schematic::Label::new(
+            "SDA",
+            Point::new(0.0, 0.0),
+            signex_types::schematic::LabelType::Net,
+        ));
+
+    // The text starts at the right edge (the grid snap moves it by under
+    // a millimetre) and runs past it.
+    cursor_at(&mut app, Point::new(border.max_x, middle(&border).y));
+    assert_eq!(status(&app, window).as_deref(), Some(OUTSIDE));
+
+    cursor_at(&mut app, middle(&border));
     assert_ne!(status(&app, window).as_deref(), Some(OUTSIDE));
 }

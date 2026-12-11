@@ -3,12 +3,72 @@
 //! above and below it; inside that it pans as before (#3496), and a hand
 //! pan is not limited.
 
-use iced::Point;
+use iced::widget::canvas::Program as _;
+use iced::{Event, Point, Rectangle, mouse};
 use signex_types::schematic::Aabb;
 
 use super::sheet_limit::{limit_sheet_pan, pan_limit};
 use super::tests::{RIGHT_BAND, SIZE, sheet_point, sheet_with_pointer, tick};
 use crate::app::{Signex, Tool};
+use crate::canvas::{CanvasState, SchematicCanvas, WheelMode};
+
+const BOUNDS: Rectangle = Rectangle {
+    x: 0.0,
+    y: 0.0,
+    width: SIZE.width,
+    height: SIZE.height,
+};
+
+/// `event` with the pointer at `at`, through the sheet canvas as the
+/// widget delivers it, and what it publishes through `Signex::update`.
+fn canvas_event(app: &mut Signex, state: &mut CanvasState, event: Event, at: Point) {
+    let window = iced::window::Id::unique();
+    let message = {
+        let prefs = app.canvas_view_prefs(window);
+        let view = SchematicCanvas::new(app.interaction_state.active_canvas(), prefs);
+        view.update(state, &event, BOUNDS, mouse::Cursor::Available(at))
+            .and_then(|action| action.into_inner().0)
+    };
+    if let Some(message) = message {
+        let _task = app.update(message);
+    }
+}
+
+/// A right-button drag from `from_x` to `to_x`, halfway down the canvas.
+fn right_drag(app: &mut Signex, state: &mut CanvasState, from_x: f32, to_x: f32) {
+    let (from, to) = (Point::new(from_x, 300.0), Point::new(to_x, 300.0));
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    canvas_event(app, state, press, from);
+    let step = Event::Mouse(mouse::Event::CursorMoved { position: to });
+    canvas_event(app, state, step, to);
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right));
+    canvas_event(app, state, release, to);
+}
+
+#[test]
+fn a_wheel_zoom_far_out_is_not_limited() {
+    let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));
+    app.ui_state.wheel_mode = WheelMode::Zoom;
+    let limit = expected_limit(&app);
+    let mut state = CanvasState::default();
+    let middle = Point::new(SIZE.width / 2.0, SIZE.height / 2.0);
+    let out = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+    });
+
+    for _ in 0..60 {
+        canvas_event(&mut app, &mut state, out.clone(), middle);
+    }
+
+    let left = f64::from(sheet_point(&app, Point::new(0.0, middle.y)).x);
+    let right = f64::from(view_right(&app));
+    assert!(
+        left < limit.min_x && right > limit.max_x,
+        "the zoom stopped at {left}..{right}, inside the limit {}..{}",
+        limit.min_x,
+        limit.max_x
+    );
+}
 
 /// The limit the pure tests pan against, in sheet mm.
 const LIMIT: Aabb = Aabb {
@@ -166,12 +226,16 @@ fn ticking_auto_pan_to_the_right_stops_one_paper_width_beyond_the_border() {
 fn a_hand_pan_is_not_limited_and_auto_pan_from_there_only_pans_back() {
     let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));
     let limit = expected_limit(&app);
-    let canvas = app.interaction_state.active_canvas();
-    let (_, _, scale) = canvas.live_camera();
-    // A right-button drag far to the left: the view lands well past the
-    // right limit.
-    let far = (limit.max_x as f32 + 200.0) * scale;
-    canvas.pan_view(-far, 0.0);
+    // Right-button drags across the canvas, through the canvas's own pan
+    // and the app's update: the view lands well past the right limit.
+    let mut state = CanvasState::default();
+    for _ in 0..4 {
+        right_drag(&mut app, &mut state, 790.0, 10.0);
+    }
+    app.interaction_state
+        .active_canvas()
+        .edge_pan
+        .observe(Some(RIGHT_BAND), SIZE);
     let past = view_right(&app);
     assert!(
         f64::from(past) > limit.max_x + 100.0,

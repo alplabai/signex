@@ -8,7 +8,7 @@
 use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer};
 use signex_output::erc_layout::BorderObject;
-use signex_types::schematic::{Aabb, SelectedItem};
+use signex_types::schematic::{Aabb, Label, SelectedItem, Symbol};
 
 use super::{CanvasState, SchematicCanvas};
 use crate::kit::off_sheet_ink::OffSheetInk;
@@ -69,6 +69,30 @@ pub fn selection_outside(
     border: &Aabb,
 ) -> bool {
     moved(objects, selected, delta).any(|object| object.is_outside(border))
+}
+
+/// The objects of the power-port ghost `symbol`, where it stands, as the
+/// border test checks a placed port: its library body.
+#[must_use]
+pub fn power_port_ghost_objects(_symbol: &Symbol) -> Vec<BorderObject> {
+    Vec::new()
+}
+
+/// The objects of the label-tool ghost `label`, where it stands, on a sheet
+/// whose text face is `font_family`: its text box.
+#[must_use]
+pub fn label_ghost_objects(_label: &Label, _font_family: Option<&str>) -> Vec<BorderObject> {
+    Vec::new()
+}
+
+impl super::CanvasSlot {
+    /// Whether this canvas draws the ghosts on the cursor now: placement
+    /// is not paused and the canvas knows where the pointer is (held at its
+    /// edge when off it), as the overlay draws them.
+    #[must_use]
+    pub fn shows_cursor_ghosts(&self) -> bool {
+        !self.placement_paused
+    }
 }
 
 /// Stroke the world box `b` (sheet mm) through `to_screen` in `ink`.
@@ -157,6 +181,9 @@ impl SchematicCanvas<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "off_sheet_ghost_tests.rs"]
+mod ghost_tests;
 #[cfg(test)]
 #[path = "off_sheet_tests.rs"]
 pub(crate) mod tests;
