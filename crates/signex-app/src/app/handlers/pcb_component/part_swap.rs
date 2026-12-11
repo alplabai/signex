@@ -64,6 +64,14 @@ pub(crate) struct PartSwapReport {
     pub sheet: Option<String>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// A refusal `run_part_swap` returns once its plan is built: no real
+    /// failure after the menu's plan is reachable yet (#2718).
+    pub(super) static FAIL_AFTER_PLAN: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// Both halves of a swap, built before anything runs.
 struct SwapPlan {
     designator: String,
@@ -187,6 +195,10 @@ impl Signex {
         request: &SwapRequest,
     ) -> Result<PartSwapReport, String> {
         let plan = self.plan_part_swap(board, footprint, request)?;
+        #[cfg(test)]
+        if let Some(why) = FAIL_AFTER_PLAN.with(|fail| fail.borrow().clone()) {
+            return Err(why);
+        }
         let what = self.part_swap_label(plan.kind);
         let mut report = PartSwapReport {
             designator: plan.designator.clone(),

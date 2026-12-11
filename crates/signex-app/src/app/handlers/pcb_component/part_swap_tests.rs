@@ -539,6 +539,29 @@ fn a_menu_swap_refused_by_its_operands_says_why_in_messages() {
     );
 }
 
+/// A refusal after the menu's plan (#2718), from the swap itself, reaches
+/// Messages exactly once: the menu says it, `swap_part` stays silent.
+#[test]
+fn a_menu_swap_refused_after_its_plan_says_why_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board, _) = app_with_part(dir.path());
+    let why = "the swap failed after its plan zq2718";
+    super::part_swap::FAIL_AFTER_PLAN.with(|fail| *fail.borrow_mut() = Some(why.to_string()));
+    let said = crate::diagnostics::logged_count(why);
+
+    click(&mut app, 7.0, 10.0, ClickMode::Replace);
+    click(&mut app, 9.0, 10.0, ClickMode::Add);
+    run(&mut app, "swap_pins");
+    super::part_swap::FAIL_AFTER_PLAN.with(|fail| *fail.borrow_mut() = None);
+
+    assert!(translator::ran("swap_pins"));
+    assert_eq!(crate::diagnostics::logged_count(why), said + 1);
+    assert_eq!(
+        pad_nets(&app, &board),
+        nets(&[("1", "A"), ("2", "B"), ("3", "C"), ("4", "D")])
+    );
+}
+
 /// Pad and pin 1 numbered "1 ": the menu sends the pad numbers as they are,
 /// so it swaps them as before the translator, where an agent's `pins` is
 /// trimmed.
