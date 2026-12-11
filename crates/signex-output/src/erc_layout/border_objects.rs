@@ -4,7 +4,8 @@
 //! ERC's `object_outside_border` measures and tests them, so the canvas's
 //! off-sheet cue and ERC always agree.
 
-use signex_types::schematic::{Aabb, SchematicSheet, SelectedItem};
+use signex_erc::LayoutText;
+use signex_types::schematic::{Aabb, SchematicSheet, SelectedItem, SelectedKind};
 
 /// An object the border test checks.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,8 +20,8 @@ pub struct BorderObject {
 impl BorderObject {
     /// Whether any of it lies outside `border`, as ERC tests it.
     #[must_use]
-    pub fn is_outside(&self, _border: &Aabb) -> bool {
-        false
+    pub fn is_outside(&self, border: &Aabb) -> bool {
+        !border.holds_box(&self.bounds)
     }
 
     /// The object moved by `(dx, dy)` mm.
@@ -43,8 +44,22 @@ impl BorderObject {
 /// order, then wires in sheet order, then labels in uuid order, the order
 /// ERC reports them in.
 #[must_use]
-pub fn border_objects(_sheet: &SchematicSheet) -> Vec<BorderObject> {
-    Vec::new()
+pub fn border_objects(sheet: &SchematicSheet) -> Vec<BorderObject> {
+    let layout = super::sheet_layout(sheet, None);
+    let object = |id, kind, bounds| BorderObject {
+        item: SelectedItem::new(id, kind),
+        bounds,
+    };
+    let bodies =
+        (layout.symbol_bodies.iter()).map(|(&id, &body)| object(id, SelectedKind::Symbol, body));
+    let wires = sheet.wires.iter().map(|wire| {
+        let (a, b) = (wire.start, wire.end);
+        object(wire.uuid, SelectedKind::Wire, Aabb::new(a.x, a.y, b.x, b.y))
+    });
+    let labels = (layout.text_boxes.iter())
+        .filter(|((_, which), _)| *which == LayoutText::Label)
+        .map(|(&(id, _), &text)| object(id, SelectedKind::Label, text));
+    bodies.chain(wires).chain(labels).collect()
 }
 
 #[cfg(test)]

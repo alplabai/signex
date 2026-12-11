@@ -7,8 +7,6 @@
 use iced::Color;
 use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
 
-use super::canvas_ink::CanvasInk;
-
 /// Alpha of a placed object's off-sheet outline, so it reads as a hint
 /// under the selection, not as one.
 pub const OFF_SHEET_PLACED_ALPHA: f32 = 0.4;
@@ -26,10 +24,13 @@ impl OffSheetInk {
     /// The off-sheet inks of `tokens`.
     #[must_use]
     pub fn from_tokens(tokens: &ThemeTokens) -> Self {
-        let ink = CanvasInk::from_tokens(tokens);
+        let warning = crate::styles::ti(tokens.warning);
         Self {
-            ghost: ink.ghost,
-            placed: ink.ghost,
+            ghost: warning,
+            placed: Color {
+                a: warning.a * OFF_SHEET_PLACED_ALPHA,
+                ..warning
+            },
         }
     }
 
@@ -50,6 +51,7 @@ impl Default for OffSheetInk {
 mod tests {
     use super::*;
     use crate::canvas::GraphiteCanvasInk;
+    use crate::kit::canvas_ink::CanvasInk;
 
     /// Graphite Light and Graphite Dark: the cue is the theme's warning
     /// token, the ink ERC warning markers are drawn in, and not the normal

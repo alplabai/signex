@@ -28,12 +28,41 @@ pub(crate) fn pan_limit(border: &Aabb, paper: (f64, f64)) -> Aabb {
 /// not pass `limit` at `scale` px per mm.
 #[must_use]
 pub(crate) fn limit_sheet_pan(
-    _view: &Aabb,
-    _limit: &Aabb,
-    _scale: f32,
-    step: (f32, f32),
+    view: &Aabb,
+    limit: &Aabb,
+    scale: f32,
+    (dx, dy): (f32, f32),
 ) -> (f32, f32) {
-    step
+    let scale = f64::from(scale);
+    (
+        limit_axis(
+            (view.min_x, view.max_x),
+            (limit.min_x, limit.max_x),
+            scale,
+            dx,
+        ),
+        limit_axis(
+            (view.min_y, view.max_y),
+            (limit.min_y, limit.max_y),
+            scale,
+            dy,
+        ),
+    )
+}
+
+/// One axis of [`limit_sheet_pan`]. A step of `step` px moves the view by
+/// `-step / scale` mm, so a negative step shows more of the high side.
+fn limit_axis((lo, hi): (f64, f64), (min, max): (f64, f64), scale: f64, step: f32) -> f32 {
+    if step == 0.0 || scale <= 0.0 {
+        return step;
+    }
+    let travel = -f64::from(step) / scale;
+    let allowed = if travel > 0.0 {
+        travel.min((max - hi).max(0.0))
+    } else {
+        travel.max((min - lo).min(0.0))
+    };
+    (-allowed * scale) as f32
 }
 
 /// What `canvas`, `size` canvas px, shows of its sheet, in sheet mm.

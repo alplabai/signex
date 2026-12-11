@@ -165,6 +165,12 @@ impl SheetTemplates {
         }
     }
 
+    /// The generation of the listing in hand: it moves whenever the
+    /// templates found may have changed.
+    pub(crate) fn landed(&self) -> u64 {
+        self.landed
+    }
+
     /// Whether the last listing read exactly `roots`.
     pub(crate) fn is_listed_for(&self, roots: &[FrameRoot]) -> bool {
         self.roots.as_deref() == Some(roots)

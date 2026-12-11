@@ -88,6 +88,16 @@ impl SchematicCanvas<'_> {
             device_px_per_logical_px: self.prefs.device_px_per_logical_px,
         };
         ghost.draw(frame, &camera, anchor, &self.prefs.canvas_colors);
+        // #3845: any of it outside the sheet border outlines it in warning.
+        let view = &self.prefs.off_sheet;
+        if let Some(border) = view.border
+            && let Some(ink) = super::super::off_sheet::ghost_outline_ink(
+                ghost.is_outside(&border, anchor),
+                &view.ink,
+            )
+        {
+            ghost.draw_outline(frame, &camera, anchor, ink);
+        }
     }
 
     /// Ghost text-note preview following the cursor.

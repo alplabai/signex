@@ -275,7 +275,7 @@ pub(crate) fn place(
 
 /// The screen box around `world`, padded: all four corners go through
 /// `to_screen`, since a turned board view turns the box.
-fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
+pub(crate) fn screen_rect(world: WorldBox, to_screen: &impl Fn(f64, f64) -> Point) -> Rectangle {
     let [x0, y0, x1, y1] = world;
     let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].map(|(x, y)| to_screen(x, y));
     let min_x = corners.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);

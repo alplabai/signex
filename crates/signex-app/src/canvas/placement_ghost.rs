@@ -98,6 +98,28 @@ impl PlacementGhost {
             .any(|object| object.shifted(anchor.0, anchor.1).is_outside(border))
     }
 
+    /// Stroke the ghost's outline in `ink`, its origin at `anchor`: its box
+    /// when it is drawn as one, else the box of each object the border test
+    /// checks (#3845).
+    pub fn draw_outline(
+        &self,
+        frame: &mut canvas::Frame,
+        camera: &ScreenTransform,
+        anchor: (f64, f64),
+        ink: iced::Color,
+    ) {
+        let at = Self::transform_at(camera, anchor);
+        let to_screen = |x: f64, y: f64| at.world_to_screen((x, y));
+        match &self.bounding_box {
+            Some(b) => super::off_sheet::stroke_box(frame, b, to_screen, ink),
+            None => {
+                for object in &self.border_objects {
+                    super::off_sheet::stroke_box(frame, &object.bounds, to_screen, ink);
+                }
+            }
+        }
+    }
+
     /// The items the ghost draws (designators as shown on the cursor).
     #[must_use]
     pub fn fragment(&self) -> &SchematicSheet {
