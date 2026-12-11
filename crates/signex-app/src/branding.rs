@@ -68,7 +68,7 @@ impl Signex {
     /// boot (#3797).
     pub fn set_branding(&mut self, branding: Branding) {
         let changed = *self.ui_state.branding != branding;
-        self.ui_state.branding = Box::new(branding);
+        *self.ui_state.branding = branding;
         if changed {
             self.relocalize_for_extensions();
         }
