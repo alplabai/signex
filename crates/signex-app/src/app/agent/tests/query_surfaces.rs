@@ -169,6 +169,33 @@ fn asked() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// The names of the rules a `rules_list` answer lists, in order.
+fn rule_names(listed: &Value) -> Vec<&str> {
+    let rules = listed["rules"].as_array().expect("a list of rules");
+    rules
+        .iter()
+        .map(|r| r["name"].as_str().expect("a name"))
+        .collect()
+}
+
+/// #2865: what the Rules rows answer, not only that the surfaces agree: a
+/// filter or a parse broken alike on every surface still fails here.
+#[test]
+fn the_rules_rows_answer_the_rules_the_project_stores() {
+    let mut app = app_asked();
+    let sheet = doc("a.snxsch");
+    let listed = by_socket(&mut app, "rules_list", &json!({"document": sheet})).expect("listed");
+    assert_eq!(listed["syntax_errors"], json!([]), "{listed}");
+    assert_eq!(rule_names(&listed), ["sig_a", "sig_b"], "{listed}");
+
+    let args = json!({"document": sheet, "enabled": true});
+    let enabled = by_socket(&mut app, "rules_list", &args).expect("listed");
+    assert_eq!(rule_names(&enabled), ["sig_a", "sig_b"], "both are on");
+    let args = json!({"document": sheet, "enabled": false});
+    let disabled = by_socket(&mut app, "rules_list", &args).expect("listed");
+    assert!(rule_names(&disabled).is_empty(), "none is off: {disabled}");
+}
+
 #[test]
 fn every_surface_gets_the_same_answer_to_each_query() {
     let mut app = app_asked();
