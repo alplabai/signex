@@ -327,6 +327,18 @@ impl Signex {
         roots
     }
 
+    /// Copy the open libraries' `.snxlib` files into the document state,
+    /// where a footprint's owner reads them (#3803). Run at each update's
+    /// start and end and each headless command's start; the copy is replaced
+    /// only when the set changed.
+    pub(crate) fn sync_open_library_files(&mut self) {
+        let open = self.library.open_libraries.iter().map(|lib| &lib.root);
+        let copy = &self.document_state.open_library_files;
+        if !open.clone().eq(copy.iter()) {
+            self.document_state.open_library_files = open.cloned().collect();
+        }
+    }
+
     /// The case rule that decides which library owns the draft at `path`:
     /// the one rule every prompt uses, so a draft has one owner in all of
     /// them on a volume that mixes case rules.

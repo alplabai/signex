@@ -1,9 +1,10 @@
 //! #3803: the socket's document gate admits a footprint of an open project,
 //! one in a library that project alone lists as project-local or a loose
-//! `.snxfpt` its folder holds. A shared or global library, one listed by
-//! more than one open project, or an open library its project does not list
-//! is refused with its reason and a Messages line. The project's lease and
-//! fence cover a project-local library's writes (ADR-0008 D11).
+//! `.snxfpt` its folder alone holds. A shared or global library, an open
+//! library no open project lists, a library more than one open project
+//! lists, or a folder several open projects share is refused with its reason
+//! and a Messages line. The project's lease and fence cover a project-local
+//! library's writes (ADR-0008 D11).
 
 use std::path::{Path, PathBuf};
 
@@ -16,13 +17,14 @@ use super::admission_journal::{Fixture, fixture};
 use super::owed_sketch::{messages_hold, point_on_disk, restore_ceiling};
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
 use crate::app::footprint_fixture_tests::{editor, one_point_footprint, open_in, point_at, save};
+use crate::app::state::ProjectId;
 use crate::app::{FootprintContent, FootprintDocument, Message, Signex};
 use crate::keymap::permission::AgentPermissionMode;
 use crate::library::server_gate_tests::mount_local_library;
 use crate::task_driver::TaskDriver;
 
 /// The library `lib/lib.snxlib` in `dir`, as project `P` lists it.
-fn library_entry(dir: &Path, kind: LibraryEntryKind) -> LibraryEntry {
+pub(super) fn library_entry(dir: &Path, kind: LibraryEntryKind) -> LibraryEntry {
     let path = match kind {
         LibraryEntryKind::ProjectLocal => PathBuf::from("lib/lib.snxlib"),
         LibraryEntryKind::Shared | LibraryEntryKind::Global => dir.join("lib/lib.snxlib"),
@@ -37,18 +39,43 @@ fn library_entry(dir: &Path, kind: LibraryEntryKind) -> LibraryEntry {
 
 /// Project `P` lists its library as `kind`, and its footprint is open
 /// ([`pads_footprint`]).
-fn library_footprint(f: &mut Fixture, kind: LibraryEntryKind) -> PathBuf {
+pub(super) fn library_footprint(f: &mut Fixture, kind: LibraryEntryKind) -> PathBuf {
     let entry = library_entry(f.dir.path(), kind);
     f.app.document_state.projects[0].data.libraries.push(entry);
     pads_footprint(f)
 }
 
-/// The footprint `lib/footprints/f.snxfpt`, with pads 1 and 2 at (0, 0) and
-/// (4, 0), open in a tab behind the person's sheet. The agent may edit
-/// unasked.
-fn pads_footprint(f: &mut Fixture) -> PathBuf {
+/// Another open project, `Q.snxprj` in `dir`, listing `libraries`.
+pub(super) fn other_project(
+    f: &mut Fixture,
+    dir: &Path,
+    libraries: Vec<LibraryEntry>,
+) -> ProjectId {
+    let docs = &mut f.app.document_state;
+    let mut other = docs.projects[0].clone();
+    other.id = docs.mint_project_id();
+    other.path = dir.join("Q.snxprj");
+    other.data.name = "Q".into();
+    other.data.dir = dir.to_string_lossy().into_owned();
+    other.data.document_id = Some(DocumentId::new());
+    other.data.sheets.clear();
+    other.data.schematic_root = None;
+    other.data.libraries = libraries;
+    let id = other.id;
+    docs.projects.push(other);
+    id
+}
+
+/// The footprint `lib/footprints/f.snxfpt` ([`pads_footprint_at`]).
+pub(super) fn pads_footprint(f: &mut Fixture) -> PathBuf {
+    let path = f.dir.path().join("lib/footprints/f.snxfpt");
+    pads_footprint_at(f, path)
+}
+
+/// The footprint at `path`, with pads 1 and 2 at (0, 0) and (4, 0), open in
+/// a tab behind the person's sheet. The agent may edit `P`'s unasked.
+pub(super) fn pads_footprint_at(f: &mut Fixture, path: PathBuf) -> PathBuf {
     let dir = f.dir.path();
-    let path = dir.join("lib/footprints/f.snxfpt");
     let file = FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
     let mut editor = FootprintDocument::new(path.clone(), file);
     for (x, y) in [(0.0, 0.0), (4.0, 0.0)] {
@@ -77,12 +104,12 @@ fn full_auto(app: &mut Signex, dir: &Path) {
 }
 
 /// Pad 1 by (1, 0) mm on the footprint at `path`, over the socket.
-fn move_pad_one(f: &mut Fixture, path: &Path) -> Value {
+pub(super) fn move_pad_one(f: &mut Fixture, path: &Path) -> Value {
     let args = json!({"document": path.display().to_string(), "pad_numbers": "1", "by": "1,0"});
     f.ask("footprint_move_pads", args)
 }
 
-fn pad_one(app: &Signex, path: &Path) -> (f64, f64) {
+pub(super) fn pad_one(app: &Signex, path: &Path) -> (f64, f64) {
     editor(app, path).draft.content.pads[0].position_mm
 }
 
@@ -128,15 +155,9 @@ fn a_footprint_of_a_shared_library_is_refused_with_its_reason() {
 fn a_footprint_of_a_library_two_open_projects_list_is_refused_with_its_reason() {
     let mut f = fixture();
     let path = library_footprint(&mut f, LibraryEntryKind::ProjectLocal);
-    let docs = &mut f.app.document_state;
-    let mut other = docs.projects[0].clone();
-    other.id = docs.mint_project_id();
-    other.path = f.dir.path().join("Q.snxprj");
-    other.data.name = "Q".into();
-    other.data.document_id = Some(DocumentId::new());
-    other.data.sheets.clear();
-    other.data.schematic_root = None;
-    docs.projects.push(other);
+    let dir = f.dir.path().to_path_buf();
+    let local = library_entry(&dir, LibraryEntryKind::ProjectLocal);
+    other_project(&mut f, &dir, vec![local]);
     let mark = crate::diagnostics::newest_entry_id();
 
     let reply = move_pad_one(&mut f, &path);
@@ -147,6 +168,139 @@ fn a_footprint_of_a_library_two_open_projects_list_is_refused_with_its_reason() 
     assert_eq!(pad_one(&f.app, &path), (0.0, 0.0));
     let said = ["footprint_move_pads", "more than one open project"];
     assert!(messages_hold(mark, &said));
+}
+
+/// Review of #3831: Messages keeps a line's first 160 bytes, so the reason
+/// comes before a footprint name that long.
+#[test]
+fn a_long_footprint_name_keeps_the_reason_in_messages() {
+    let mut f = fixture();
+    let dir = f.dir.path().to_path_buf();
+    let local = library_entry(&dir, LibraryEntryKind::ProjectLocal);
+    let p = &mut f.app.document_state.projects[0];
+    p.data.libraries.push(local.clone());
+    other_project(&mut f, &dir, vec![local]);
+    let name = "TerminalBlock_Phoenix_MKDS-1,5-12-5.08_1x12_P5.08mm_Horizontal";
+    let path = pads_footprint_at(&mut f, dir.join(format!("lib/footprints/{name}.snxfpt")));
+    let mark = crate::diagnostics::newest_entry_id();
+
+    let reply = move_pad_one(&mut f, &path);
+
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("more than one open project"), "{reply}");
+    assert!(reason.contains(name), "{reply}");
+    let said = ["footprint_move_pads", "more than one open project"];
+    assert!(
+        messages_hold(mark, &said),
+        "{:?}",
+        crate::diagnostics::entries_since(mark).entries
+    );
+}
+
+/// Review of #3831: a library one open project lists as project-local and
+/// another as shared is refused as shared, the first rule it breaks.
+#[test]
+fn a_library_listed_local_by_one_project_and_shared_by_another_is_refused_as_shared() {
+    let mut f = fixture();
+    let path = library_footprint(&mut f, LibraryEntryKind::ProjectLocal);
+    let dir = f.dir.path().to_path_buf();
+    let shared = library_entry(&dir, LibraryEntryKind::Shared);
+    other_project(&mut f, &dir, vec![shared]);
+
+    let reply = move_pad_one(&mut f, &path);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("shared or global library"), "{reply}");
+}
+
+/// Review of #3831: two libraries share the footprint's folder and only the
+/// second is shared; the refusal names that one.
+#[test]
+fn a_shared_refusal_names_the_shared_library_of_the_folder() {
+    let mut f = fixture();
+    let dir = f.dir.path().to_path_buf();
+    let libraries = &mut f.app.document_state.projects[0].data.libraries;
+    libraries.push(LibraryEntry {
+        path: PathBuf::from("lib/a.snxlib"),
+        ..library_entry(&dir, LibraryEntryKind::ProjectLocal)
+    });
+    libraries.push(LibraryEntry {
+        path: dir.join("lib/b.snxlib"),
+        ..library_entry(&dir, LibraryEntryKind::Shared)
+    });
+    let path = pads_footprint(&mut f);
+
+    let reply = move_pad_one(&mut f, &path);
+
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("b.snxlib"), "{reply}");
+    assert!(!reason.contains("a.snxlib"), "{reply}");
+}
+
+/// Two libraries share the footprint's folder: the project lists one as its
+/// own, the other is open and no open project lists it. The footprint is in
+/// both, so it belongs to no project (Hakan on #3831).
+#[test]
+fn a_footprint_also_held_by_an_open_library_no_project_lists_is_refused() {
+    let mut f = fixture();
+    let dir = f.dir.path().to_path_buf();
+    let p = &mut f.app.document_state.projects[0];
+    p.data.libraries.push(LibraryEntry {
+        path: PathBuf::from("lib/a.snxlib"),
+        ..library_entry(&dir, LibraryEntryKind::ProjectLocal)
+    });
+    mount_local_library(&mut f.app.library, &dir, "lib");
+    let path = pads_footprint(&mut f);
+
+    let reply = move_pad_one(&mut f, &path);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    let why = "an open library no open project lists";
+    assert!(reason.starts_with(why), "{reply}");
+    assert!(reason.contains("lib.snxlib"), "{reply}");
+    assert!(f.app.document_state.project_of(&path).is_none());
+}
+
+/// Hakan on #3831: two open projects share the folder that holds a loose
+/// footprint; neither owns it alone, so it is refused and has no project.
+#[test]
+fn a_loose_footprint_in_a_folder_two_open_projects_share_is_refused() {
+    let mut f = fixture();
+    let path = pads_footprint(&mut f);
+    let dir = f.dir.path().to_path_buf();
+    other_project(&mut f, &dir, Vec::new());
+
+    let reply = move_pad_one(&mut f, &path);
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    let why = "the folder of more than one open project";
+    assert!(reason.contains(why), "{reply}");
+    assert_eq!(pad_one(&f.app, &path), (0.0, 0.0));
+    assert!(f.app.document_state.project_of(&path).is_none());
+}
+
+/// Review of #3831: a `.snxprj` written on Windows lists `C:\Libs\…`, which
+/// names no folder on macOS or Linux; it holds no footprint, so the loose
+/// footprint in the project's folder is still the project's.
+#[test]
+fn a_shared_entry_that_is_not_absolute_here_holds_no_footprint() {
+    let mut f = fixture();
+    let windows = LibraryEntry {
+        path: PathBuf::from("C:\\Libs\\common.snxlib"),
+        ..library_entry(f.dir.path(), LibraryEntryKind::Shared)
+    };
+    let p = &mut f.app.document_state.projects[0];
+    p.data.libraries.push(windows);
+    let path = pads_footprint(&mut f);
+
+    let reply = move_pad_one(&mut f, &path);
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let owner = f.app.document_state.project_of(&path);
+    assert_eq!(owner.map(|p| p.data.name.as_str()), Some("P"));
 }
 
 /// A library open in the app that no open project lists, in the project's

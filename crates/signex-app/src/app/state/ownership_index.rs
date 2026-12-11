@@ -164,20 +164,34 @@ impl OwnershipIndex {
     }
 
     /// The project whose folder holds `path` at any depth: the deepest folder,
-    /// the earlier project on a tie. Each folder is compared under its
-    /// project's case rule.
-    pub(super) fn holding_folder<'a>(
+    /// the earlier project on a tie.
+    fn holding_folder<'a>(
         &self,
         projects: &'a [LoadedProject],
         path: &Path,
     ) -> Option<&'a LoadedProject> {
-        projects
-            .iter()
-            .zip(&self.listed)
+        let holders = self.deepest_holding_folders(projects, path);
+        holders.into_iter().next()
+    }
+
+    /// Every project whose folder is the deepest one holding `path`, in
+    /// `projects` order: several when they share that folder. Each folder is
+    /// compared under its project's case rule.
+    pub(super) fn deepest_holding_folders<'a>(
+        &self,
+        projects: &'a [LoadedProject],
+        path: &Path,
+    ) -> Vec<&'a LoadedProject> {
+        let holders: Vec<(&LoadedProject, usize)> = (projects.iter().zip(&self.listed))
             .zip(&self.folders)
             .filter(|((_, (fold, _)), folder)| folder_holds(folder, &path_key_with(path, *fold)))
-            .min_by_key(|(_, folder)| std::cmp::Reverse(folder.len()))
-            .map(|((project, _), _)| project)
+            .map(|((project, _), folder)| (project, folder.len()))
+            .collect();
+        let deepest = holders.iter().map(|(_, depth)| *depth).max();
+        (holders.into_iter())
+            .filter(|(_, depth)| Some(*depth) == deepest)
+            .map(|(project, _)| project)
+            .collect()
     }
 }
 
