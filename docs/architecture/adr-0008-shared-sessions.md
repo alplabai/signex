@@ -331,7 +331,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 
 - **Project lease.** On a shell that serves several people, `ProjectLease` (ADR-0006 l.484) holds the project for one instance.
   - It returns a *lease fence*, a number that only grows. A `Service` wake-up renews the lease (ADR-0006 l.397).
-  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes.
+  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes. Writes and commits of the project's own (project-local) libraries are covered like `DocumentStore` writes, and the store verifies them (SS-7) (*decided 2026-12-11, Hakan, #3803*).
   - **The store checks the fence, not the writer** (*this record's choice, the fail-closed option*). A stale instance's own adapter cannot know it is stale. The library row lock works because the server checks the `x-signex-lock` header and refuses everyone else (`crates/signex-library/src/adapters/database/edit_lock.rs:3-5`). So each write names its fence, and what verifies it is:
 
     | Write | Verified by | Cannot be fenced |

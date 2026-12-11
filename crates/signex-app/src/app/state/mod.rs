@@ -31,6 +31,7 @@ mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
 mod fast_grids;
+mod footprint_owner;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;
@@ -105,6 +106,7 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
+pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;

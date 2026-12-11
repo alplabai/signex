@@ -3,8 +3,8 @@
 //! owes its solve. Owed work denied before the solve landed is taken back to
 //! the last finished state, the holder gets a Messages line with the rule id,
 //! and a save after the denial never writes the move. Driven as a headless
-//! run, an agent's: the socket's document gate refuses a footprint, which no
-//! open project lists (`document_gate`), before the move runs.
+//! run, an agent's, on a footprint in no project; the same over the socket,
+//! on a footprint of an open project, is in `footprint_gate` (#3803).
 
 use std::path::{Path, PathBuf};
 
@@ -61,7 +61,7 @@ fn start_move(
 
 /// A ceiling again, so the save after a denial is the person's own, never
 /// refused for want of one.
-fn restore_ceiling(app: &mut Signex) {
+pub(super) fn restore_ceiling(app: &mut Signex) {
     use signex_commands::admission::{Ceiling, Membership};
     use signex_commands::capability::Capability;
     use signex_commands::permission::AgentPermissionMode;
@@ -78,14 +78,14 @@ fn restore_ceiling(app: &mut Signex) {
 }
 
 /// Whether Messages got a line since `mark` holding every one of `parts`.
-fn messages_hold(mark: Option<u64>, parts: &[&str]) -> bool {
+pub(super) fn messages_hold(mark: Option<u64>, parts: &[&str]) -> bool {
     let said = crate::diagnostics::entries_since(mark).entries;
     said.iter()
         .any(|entry| parts.iter().all(|part| entry.message.contains(part)))
 }
 
 /// Where Point `id` is in the footprint file at `path`.
-fn point_on_disk(path: &Path, id: SketchEntityId) -> (f64, f64) {
+pub(super) fn point_on_disk(path: &Path, id: SketchEntityId) -> (f64, f64) {
     let file = on_disk(path);
     let sketch = file.footprints[0].sketch.as_ref().expect("a sketch");
     (sketch.entities.iter())
