@@ -179,9 +179,11 @@ field histories next_undo_group
 field histories undo_depth
 
 # what: the agent journal.
-# evidence: 37 on e72fe7d47, mostly app/command/agent_edits/.
+# evidence: 35 on 0210bd8e81e, mostly app/command/agent_edits/ (37 on
+#   e72fe7d47; run_with_reads runs through with_gui_reads, which already sets
+#   and clears `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 37
+group agent_journal 35
 field agent_journal agent_edits
 
 # what: the kept ERC check runs, the ERC run state and results (#2448), the
@@ -197,8 +199,10 @@ field check_results erc
 field check_results machine_rules
 field check_results pcb_drc
 
-# what: the loaded projects, their ids and the setup profiles.
-# evidence: 33 on e72fe7d47.
+# what: the loaded projects, their ids and the setup profiles, and the open
+#   libraries' files a footprint's project is read from (#3803).
+# evidence: 33 on e72fe7d47. The open libraries' files are written only by
+#   `DocumentState::replace_open_library_files` (app/state/), so they add none.
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
 group projects 33
 field projects projects
@@ -207,6 +211,7 @@ field projects next_project_id
 field projects project_fs
 field projects setup_profiles
 field projects removed_profile_names
+field projects open_library_files
 
 # what: the once-per-open notice ledgers and due flags.
 # evidence: 11 on e72fe7d47.
@@ -221,10 +226,12 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 182 on e72fe7d47, most through the `&mut self` methods of
-#   document_saves, autosave and pending_path_ops.
+# evidence: 181 on rv/b01-i3734 (182 on e72fe7d47; autosave_pcb.rs now calls
+#   the shared autosave bytes task, one `autosave.begin(path)` fewer), most
+#   through the `&mut self` methods of document_saves, autosave and
+#   pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 182
+group owed_work 181
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave

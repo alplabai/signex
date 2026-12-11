@@ -24,7 +24,7 @@ mod worker;
 
 pub use cache::{
     CELL_CACHE_FORMAT, CELL_CACHE_PATH, CacheNote, CacheRecord, CachedCell, CellCache,
-    cache_file_hash, cache_state, source_hash, trusted_cache,
+    cache_file_hash, cache_state, sha256_hex, source_hash, trusted_cache,
 };
 pub use figure_preview::{PREVIEW_GROUP_ID, PREVIEW_INK, ValueShift, preview_svg, value_shifts};
 pub use inputs::{DesignValues, Field, InputValue, ValueRead, current_inputs, value_reads};
@@ -42,7 +42,7 @@ pub use sandbox::{
     Access, CELL_OUTPUT_DIR, CELL_WRITE_FOLDERS, FileProbe, MAX_CELL_THREADS, OWNER_RWX,
     PolicyRoots, Refusal, RefusalKind, SANDBOX_RULE, SIGNAL_OWNER_FCNTL, SIGNAL_OWNER_IOCTL,
     SandboxPolicy, THREAD_EVENT, UNREADABLE, classify, is_inside, is_native_file, may_start_thread,
-    path_positions, rules_on,
+    names_signex_document, path_positions, rules_on,
 };
 pub use schedule::{
     CellState, CellStatus, CellSummary, InputChange, RunContext, RunReport, Trigger, cell_states,

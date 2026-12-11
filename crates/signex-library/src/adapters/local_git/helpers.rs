@@ -662,12 +662,32 @@ pub(super) fn write_lfs_attributes(root_dir: &Path) -> Result<(), LibraryError> 
 /// Make `.gitattributes` carry the LFS rules, adding only the missing ones
 /// to a file that exists. True when the file changed.
 pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryError> {
+    ensure_lfs_attributes_with(&crate::io_ports::LocalAttributesFile, root_dir)
+}
+
+/// [`ensure_lfs_attributes`] on the given disk. Anything but a regular file
+/// is left alone, a link above all: it is never followed, wherever it ends.
+/// Nothing is added then, and the answer is false.
+pub(super) fn ensure_lfs_attributes_with(
+    disk: &impl crate::io_ports::AttributesFile,
+    root_dir: &Path,
+) -> Result<bool, LibraryError> {
+    use crate::io_ports::Place;
     let path = root_dir.join(GITATTRIBUTES_FILE);
-    if !path.exists() {
+    let place = disk.place(&path)?;
+    if place == Place::Other {
+        tracing::warn!(
+            target: "signex::library",
+            "LFS rules not added: {} is not a regular file (a link or special file)",
+            path.display()
+        );
+        return Ok(false);
+    }
+    if place == Place::Absent {
         write_lfs_attributes(root_dir)?;
         return Ok(true);
     }
-    let mut text = fs::read_to_string(&path)?;
+    let mut text = disk.read_to_string(&path)?;
     let mut changed = false;
     for ext in LFS_EXTENSIONS {
         let rule = format!("*.{ext} filter=lfs diff=lfs merge=lfs -text");
@@ -681,7 +701,8 @@ pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryErro
         }
     }
     if changed {
-        signex_types::atomic_io::atomic_write(&path, text.as_bytes())?;
+        // Looked at again at write time.
+        return Ok(disk.write_regular(&path, text.as_bytes())?);
     }
     Ok(changed)
 }

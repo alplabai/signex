@@ -555,16 +555,27 @@ pub fn nearest_intersection(
     let mut lines: Vec<(SketchEntityId, Segment2)> = Vec::new();
     let mut circles: Vec<(SketchEntityId, Circle2)> = Vec::new();
     let mut arcs: Vec<(SketchEntityId, Arc2)> = Vec::new();
+    // A crossing within `tol` of the cursor lies on both curves, so a curve
+    // farther than `tol` from the cursor can never win: it is dropped before
+    // any pair is tested. (An arc is kept by its full circle, a superset.)
+    let tol = state.snap_options.snap_distance_mm.max(1e-6);
+    let near_circle = |c: (f64, f64), radius: f64| {
+        (((raw.0 - c.0).powi(2) + (raw.1 - c.1).powi(2)).sqrt() - radius).abs() <= tol
+    };
     for e in &sketch.entities {
         match e.kind {
             EntityKind::Line { start, end } => {
-                if let (Some(s), Some(f)) = (resolve(start), resolve(end)) {
+                if let (Some(s), Some(f)) = (resolve(start), resolve(end))
+                    && signex_sketch::geom::point_to_segment_distance(raw, s, f) <= tol
+                {
                     let seg = Segment2::new(Point2::new(s.0, s.1), Point2::new(f.0, f.1));
                     lines.push((e.id, seg));
                 }
             }
             EntityKind::Circle { center, radius } => {
-                if let Some(c) = resolve(center) {
+                if let Some(c) = resolve(center)
+                    && near_circle(c, radius)
+                {
                     circles.push((e.id, Circle2::new(Point2::new(c.0, c.1), radius)));
                 }
             }
@@ -577,18 +588,19 @@ pub fn nearest_intersection(
                 if let (Some(c), Some(s), Some(f)) = (resolve(center), resolve(start), resolve(end))
                 {
                     let radius = ((s.0 - c.0).powi(2) + (s.1 - c.1).powi(2)).sqrt();
-                    let start_rad = (s.1 - c.1).atan2(s.0 - c.0);
-                    let end_rad = (f.1 - c.1).atan2(f.0 - c.0);
-                    let arc =
-                        Arc2::new(Point2::new(c.0, c.1), radius, start_rad, end_rad, sweep_ccw);
-                    arcs.push((e.id, arc));
+                    if near_circle(c, radius) {
+                        let start_rad = (s.1 - c.1).atan2(s.0 - c.0);
+                        let end_rad = (f.1 - c.1).atan2(f.0 - c.0);
+                        let arc =
+                            Arc2::new(Point2::new(c.0, c.1), radius, start_rad, end_rad, sweep_ccw);
+                        arcs.push((e.id, arc));
+                    }
                 }
             }
             EntityKind::Point { .. } => {}
         }
     }
 
-    let tol = state.snap_options.snap_distance_mm.max(1e-6);
     let mut best: Option<(f64, (f64, f64), SketchEntityId, SketchEntityId)> = None;
     let mut consider = |pt: Point2, a: SketchEntityId, b: SketchEntityId| {
         let d_sq = (pt.x - raw.0).powi(2) + (pt.y - raw.1).powi(2);

@@ -265,13 +265,17 @@ pub(crate) fn grid_value(size_mm: f32, unit: Unit) -> String {
 }
 
 /// The Grid span's value: the spacing in `unit`, or "OFF". Millimetres drop
-/// trailing zeros ("1.27 mm"), as the mockup's read-out does.
+/// trailing zeros ("1.27 mm"), as the mockup's read-out does, and keep four
+/// places so 1 mil reads 0.0254 mm, as the grid picker captions it.
 pub(super) fn grid_label(visible: bool, size_mm: f32, unit: Unit) -> String {
     if !visible {
         return "OFF".to_string();
     }
     match unit {
-        Unit::Mm => format!("{} {unit}", (f64::from(size_mm) * 1000.0).round() / 1000.0),
+        Unit::Mm => format!(
+            "{} {unit}",
+            (f64::from(size_mm) * 10_000.0).round() / 10_000.0
+        ),
         _ => grid_value(size_mm, unit),
     }
 }
@@ -425,6 +429,14 @@ mod tests {
         assert_eq!(grid_label(true, 0.1, Unit::Mm), "0.1 mm");
         assert_eq!(grid_label(true, 2.0, Unit::Mm), "2 mm");
         assert_eq!(grid_label(false, 1.27, Unit::Mm), "OFF");
+    }
+
+    /// Every mil rung reads in mm as the grid picker captions it (#2801).
+    #[test]
+    fn a_mil_step_reads_its_full_mm_value() {
+        assert_eq!(grid_label(true, 0.0254, Unit::Mm), "0.0254 mm");
+        assert_eq!(grid_label(true, 0.635, Unit::Mm), "0.635 mm");
+        assert_eq!(grid_label(true, 0.025, Unit::Mm), "0.025 mm");
     }
 
     /// The unit sits after Y, not by the grid, so the Grid read-out always

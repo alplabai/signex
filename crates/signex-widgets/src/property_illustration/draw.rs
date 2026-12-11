@@ -13,7 +13,7 @@ use super::primitive::{Anchor, Cap, Primitive, TextLabel, TextRole};
 use super::style::{Ink, Paint, Stroke, Weight};
 
 /// How much wider than the body a band's edge is, in base strokes.
-const BAND_EDGE_STROKES: f32 = 1.6;
+pub(super) const BAND_EDGE_STROKES: f32 = 1.6;
 
 /// Fit, metrics and palette for one paint pass.
 pub(super) struct Painter<'a> {

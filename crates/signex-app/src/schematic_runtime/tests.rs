@@ -9,6 +9,7 @@ pub(super) fn empty_snapshot() -> SchematicRenderSnapshot {
         generator: "signex-test".into(),
         generator_version: "0.0.0".into(),
         paper_size: "A4".into(),
+        grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
         root_sheet_page: "1".into(),
         symbols: Vec::new(),
         wires: Vec::new(),

@@ -31,6 +31,13 @@ impl RenderInvalidation {
     pub const UNIONS: Self = Self(1 << 20);
     pub const FULL: Self = Self(u32::MAX);
 
+    /// Whether the change can move a connection: any bit but the ones that
+    /// only redraw notes, drawings, paper, net colours or unions.
+    pub fn moves_connectivity(self) -> bool {
+        const PLAIN: u32 = (1 << 3) | (1 << 9) | (1 << 11) | (1 << 13) | (1 << 20);
+        self.0 & !PLAIN != 0
+    }
+
     /// True when any bit of `mask` is also set in `self`.
     pub fn intersects(self, mask: Self) -> bool {
         self.0 & mask.0 != 0

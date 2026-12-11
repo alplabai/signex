@@ -14,6 +14,7 @@
 
 pub mod aabb_index;
 pub mod boolean_general;
+mod centroid;
 pub mod curves;
 mod hole_ring;
 mod holes;
@@ -33,6 +34,7 @@ pub mod triangulate;
 
 pub use aabb_index::{Aabb, AabbIndex};
 pub use boolean_general::{BoolOp, PolygonOpError, polygon_op};
+pub use centroid::polygon_centroid;
 pub use curves::{arc_arc_intersections, arc_circle_intersections, circle_circle_intersections};
 pub use line_edit::{ChamferRefusal, ExtendHit, chamfer_cut, extension_hit};
 pub use offset::{CornerStyle, offset_polygon};

@@ -639,10 +639,7 @@ impl Signex {
             // repo. Best-effort, no-op when `enable_git` is off — the
             // primitive and project legs already do the equivalent
             // internally, so the three routes stay uniform.
-            let label = path
-                .file_name()
-                .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.display().to_string());
+            let label = crate::app::state::sheet_refs::file_label(path);
             self.commit_save_to_project_git(path, &format!("Save {label}"));
             return Ok(());
         }

@@ -77,3 +77,5 @@ command-needs-documents-shown = A full-window view hides the documents; leave it
 command-needs-owed-move-denied = The move was taken back before its solve landed: { $reason }
 command-needs-owed-move-closed = The footprint closed before the move's solve landed.
 command-needs-owed-move-rejected = The sketch's constraints refused the move, and it was taken back.
+# Bring to Front / Send to Back with every selected item already in place.
+command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.

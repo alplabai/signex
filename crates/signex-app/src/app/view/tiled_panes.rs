@@ -119,31 +119,9 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let panes = &self.interaction_state.tile_panes;
         let tab = self.document_state.tabs.get(index);
-        let content = match tab {
-            Some(tab) if tab.kind.as_project().is_some() => {
-                tab.kind.as_project().map(|id| self.view_project_tab(id))
-            }
-            Some(tab) if tab.kind.as_rules().is_some() => {
-                tab.kind.as_rules().map(|id| self.view_rules_tab(id))
-            }
-            Some(tab) if tab.kind.as_variant_manager().is_some() => tab
-                .kind
-                .as_variant_manager()
-                .map(|id| self.view_variant_manager_tab(id)),
-            Some(tab) if tab.kind.as_bom_studio().is_some() => tab
-                .kind
-                .as_bom_studio()
-                .map(|id| self.view_bom_studio_tab(id)),
-            Some(tab) if tab.kind.as_design_checklist().is_some() => tab
-                .kind
-                .as_design_checklist()
-                .map(|id| self.view_design_checklist_tab(id)),
-            Some(tab) if tab.kind.is_layer_stack() => Some(self.view_layer_stack_tab()),
-            Some(tab) if tab.kind.is_polygon_manager() => Some(self.view_polygon_manager_tab()),
-            Some(tab) if tab.kind.is_length_matching() => Some(self.view_length_matching_tab()),
-            Some(tab) if tab.kind.is_pin_table() => Some(self.view_pin_table_tab(&tab.path)),
-            Some(tab) => self
-                .view_library_tab(tab, window_id, true)
+        let content = tab.and_then(|tab| {
+            self.view_tab_body(tab)
+                .or_else(|| self.view_library_tab(tab, window_id, true))
                 .or_else(|| {
                     let slot = panes.schematic.of(&tab.path, pane)?;
                     Some(self.pane_schematic(slot, &tab.path, window_id))
@@ -151,9 +129,8 @@ impl Signex {
                 .or_else(|| {
                     let board = panes.board.of(&tab.path, pane)?;
                     Some(self.pane_board(board, &tab.path, window_id))
-                }),
-            None => None,
-        };
+                })
+        });
         content
             .unwrap_or_else(|| {
                 container(Space::new())
@@ -236,5 +213,37 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill);
         stack![base, content, texts, marks, outline].boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use crate::app::state::ProjectId;
+    use crate::app::{Signex, TabInfo, TabKind};
+
+    /// An unfocused pane holding a notebook drew a blank panel (#3739).
+    #[test]
+    fn an_unfocused_notebook_pane_draws_its_tab() {
+        let (mut app, _boot) = Signex::new();
+        let main = iced::window::Id::unique();
+        for (title, kind) in [
+            ("a", TabKind::Schematic),
+            ("n", TabKind::Notebook(ProjectId::test_id(1))),
+        ] {
+            app.document_state.tabs.push(TabInfo {
+                title: title.to_string(),
+                path: PathBuf::from(format!("{title}.snxsch")),
+                project_id: None,
+                kind,
+            });
+        }
+        app.document_state.active_tab = 0;
+        let texts = crate::layout_probe::lay_out_texts(
+            app.view_unfocused_pane(1, None, main),
+            iced::Size::new(600.0, 400.0),
+        );
+        assert!(!texts.is_empty(), "the pane is blank");
     }
 }

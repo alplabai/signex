@@ -80,6 +80,13 @@ run_case generic_trait_impl_in_core fail "$CORE_OK
 impl From<u8> for SheetEdit { fn from(_: u8) -> Self { todo!() } }" "$LIST_OK" "$WRAPPER"
 run_case inherent_impl_in_core pass "$CORE_OK
 impl DocumentState { fn helper(&self) {} }" "$LIST_OK" "$WRAPPER"
+# No macro_rules!: its body can expand to a trait impl the rule above does not
+# see (#2708). Calling a macro stays allowed.
+run_case macro_rules_in_core fail "$CORE_OK"'
+macro_rules! reach { ($t:ty) => { impl Reach for $t { fn reach(&mut self) { let _ = self.settle_sheet_at(); } } }; }
+reach!(DocumentState);' "$LIST_OK" "$WRAPPER"
+run_case macro_call_in_core pass "$CORE_OK
+fn bytes() -> Vec<u8> { vec![1] }" "$LIST_OK" "$WRAPPER"
 # Any pub(...) but pub(self) counts as visible.
 run_case pub_in_path fail "$CORE_OK
 pub(in crate::app) fn probe_hidden() {}" "$LIST_OK" "$WRAPPER" handlers/net_colors.rs 'fn f() { probe_hidden(); }'

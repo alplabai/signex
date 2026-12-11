@@ -2,6 +2,7 @@
 
 - **Status:** Proposed. *D5 and #2431 accepted 2026-12-02*, with Hakan's decision (2026-12-01/02 design thread) and [Caner's ack](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164). The rest of ADR-0007 stays proposed. Accepted: the domain-crate IO lint runs in CI; CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'), and driving that check from the DOMAIN set is still to do; the browser viewer is a system that hosts no core and reuses `DOMAIN` code only. Open question 1 is closed in favour of version-control ports.
 - **Amended 2026-11-27** ([maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928), Hakan): the core is shell-agnostic; whatever shell hosts it (the desktop app, a hosted service's server, a future web or mobile front end) wraps it with its own adapters (D7). D4, D5 and the Consequences carry a note where they read otherwise. D7 is decided; the rest of the record stays proposed.
+- **Amended by [ADR-0008](adr-0008-shared-sessions.md)** (accepted 2026-12-09, #3694): D4, D6.4, D6.6 and D7. Each carries an "Amended by ADR-0008" pointer (#3726).
 - **Scope:** what the shared code, and the application core of ADR-0006 in particular, may and may not contain so that a hosted service built outside this repository can use it:
   - no account, plan, licence or AI type in the core
   - git as the only remote-storage path
@@ -65,6 +66,7 @@ This record applies those clauses to a hosted service.
 
   Today `Origin` (`app/core/origin.rs`, #2456) is `Person` or `Agent { pid, client }`. The acting user and the extension origin are added by the slice that first needs them, as ADR-0006 adds every `CoreContext` field ("The contract grows with the slices"). The acting user is a plain value, such as the git author, not an account type (D1).
 - **Leases.** Operations that need exclusive access to a region of a board (routing, zone edits, push-and-shove, zone fill) may later be guarded by advisory leases. An agent acquires a lease the same way a person does, with no bypass, and that includes a hosted agent's tool calls.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0007 item 1; "What this reverses"):* leases are enforced by the core, with a holder and a fence: mandatory, per document and pessimistic in a session with more than one member. Region leases come later (ADR-0008 D11). The author rule of ADR-0008 D15 applies.
 
 ### D5. The browser preview is a read-only WASM viewer built from the DOMAIN crates
 
@@ -97,8 +99,10 @@ How co-editing works, and who builds it, is outside this repository. These point
 3. **`CoreOutput` carries per-object deltas** (before and after, by object id), next to the `DocumentPatch` redraw flags. Those flags say which collections changed, not which objects.
 4. **A remote origin can be added.** When co-editing is built, `Origin` gains a variant for a command that came from another session, beside the agent origin. It is not added now.
    - **Why it is not a cloud port (D2):** it is a value that names where a command came from, as the agent origin does. It names no service, transport or account, carries only opaque peer and session ids, and any relay can fill it in, including a test or a LAN one. The core still never calls out.
+   - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0007 item 2):* the remote origin is for sync between instances only.
 5. **Leases and provenance** as D4 states them hold for every peer, person or agent.
 6. **Undo becomes origin-scoped inverse deltas** instead of whole-document snapshots. Restoring a snapshot in a shared document would undo other people's work. This changes ADR-0003 D3, so **it is a separate ADR**; this record does not amend ADR-0003.
+   - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0007 item 3):* undo v1 (ADR-0008 D12: undo is per document in the shared instance, limited to the requester's own top step) is the interim rule.
 
 ### D7. The core is shell-agnostic (amended 2026-11-27)
 
@@ -108,6 +112,7 @@ How co-editing works, and who builds it, is outside this repository. These point
 - **Each shell has its configurator** (ADR-0006 H6). It creates the core instances and its adapters and connects them. Instances are independent and share no global state (S2).
 - **What the core needs for it** is already in ADR-0006: a separate crate with no GUI, GPU or runtime dependency (S1, slice 9), no shell assumptions (S3) and locale-neutral output (S4).
 - **What stays with the hosting service.** Multi-user editing, presence and authorisation are part of the hosting service's design and out of scope here. D1 and D2 still hold: that service's adapters hold accounts, plans and entitlements, and the core names none of them. D6 lists what the core keeps possible for co-editing.
+  - *Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0007 item 4; "What this reverses"):* policy belongs to the shell's policy source, enforcement to the core. ADR-0008 decides the core's part of multi-user editing and authorisation (the subject, admission, leases and per-member undo); presence stays with the shell.
 - A hosted service's code is built outside this repository. This repository ships the core crate it embeds; the licence note under "Consequences" says which way the dependency points.
 
 ## Changes to ADR-0006

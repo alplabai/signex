@@ -139,6 +139,7 @@ fn fallback(notice: &EngineNotice) -> Value {
         EngineNotice::NetParameterUnnamed { net, name } => {
             ("net_parameter_unnamed", vec![net.clone(), name.clone()])
         }
+        EngineNotice::TypedDrawingEditDropped => ("typed_drawing_edit_dropped", Vec::new()),
         EngineNotice::GripEndLeft { at } => {
             return json!({ "kind": "grip_end_left", "at": [at.x, at.y], "message": message });
         }

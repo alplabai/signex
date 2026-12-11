@@ -9,9 +9,10 @@
 //! minimum spanning forest. The answer is a pure function of the board and
 //! is the same on every run: integer nm throughout, sorted output.
 
-use std::collections::{BTreeMap, HashMap};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
-use rstar::{AABB, RTree, RTreeObject};
+use rstar::{AABB, PointDistance, RTree, RTreeObject};
 use signex_types::pcb::PcbBoard;
 
 use crate::area_touch::{areas_meet, shape_meets_area};
@@ -213,6 +214,9 @@ fn join_islands(groups: &[Vec<PointNm>]) -> Vec<(PointNm, PointNm)> {
             .map(|e| (reps[e.a], reps[e.b]))
             .collect();
     }
+    if groups.len() > 24 || cross_island_pairs(groups) > 1024 {
+        return join_islands_rtree(groups);
+    }
     let mut edges = Vec::new();
     let mut ends: HashMap<(usize, usize), (PointNm, PointNm)> = HashMap::new();
     for i in 0..groups.len() {
@@ -231,6 +235,137 @@ fn join_islands(groups: &[Vec<PointNm>]) -> Vec<(PointNm, PointNm)> {
         .into_iter()
         .filter_map(|e| ends.get(&(e.a, e.b)).copied())
         .collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PadNode {
+    point: PointNm,
+    island: usize,
+    id: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct CandidateEdge {
+    dist_sq: i128,
+    lo: PointNm,
+    hi: PointNm,
+    from_pad_id: usize,
+    to_island: usize,
+    a: PointNm,
+    b: PointNm,
+}
+
+impl RTreeObject for PadNode {
+    type Envelope = AABB<[i128; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        AABB::from_point([i128::from(self.point.x), i128::from(self.point.y)])
+    }
+}
+
+impl PointDistance for PadNode {
+    fn distance_2(&self, point: &[i128; 2]) -> i128 {
+        let dx = i128::from(self.point.x) - point[0];
+        let dy = i128::from(self.point.y) - point[1];
+        dx * dx + dy * dy
+    }
+}
+
+fn nearest_unvisited_pad(rtree: &RTree<PadNode>, p: PointNm) -> Option<(i128, PadNode)> {
+    let query = [i128::from(p.x), i128::from(p.y)];
+    let first = rtree.nearest_neighbor(&query)?;
+    let best_d = first.distance_2(&query);
+    let mut best = *first;
+    for cand in rtree.locate_within_distance(query, best_d) {
+        if (cand.point, cand.island, cand.id) < (best.point, best.island, best.id) {
+            best = *cand;
+        }
+    }
+    Some((best_d, best))
+}
+
+/// Exact multi-island MST via lazy-heap Prim backed by an `rstar::RTree` of
+/// unvisited pads, avoiding O(P²) pairwise enumeration and edge sorting.
+fn join_islands_rtree(groups: &[Vec<PointNm>]) -> Vec<(PointNm, PointNm)> {
+    let Some(start_island) = groups.iter().position(|g| !g.is_empty()) else {
+        return Vec::new();
+    };
+    let non_empty_islands = groups.iter().filter(|g| !g.is_empty()).count();
+    if non_empty_islands < 2 {
+        return Vec::new();
+    }
+
+    let total_pads: usize = groups.iter().map(Vec::len).sum();
+    let mut all_pads = Vec::with_capacity(total_pads);
+    let mut island_ranges = vec![0..0; groups.len()];
+    let mut rtree_nodes = Vec::with_capacity(total_pads.saturating_sub(groups[start_island].len()));
+    for (island, group) in groups.iter().enumerate() {
+        let start = all_pads.len();
+        for &point in group {
+            let node = PadNode {
+                point,
+                island,
+                id: all_pads.len(),
+            };
+            all_pads.push(node);
+            if island != start_island {
+                rtree_nodes.push(node);
+            }
+        }
+        island_ranges[island] = start..all_pads.len();
+    }
+
+    let mut rtree = RTree::bulk_load(rtree_nodes);
+    let mut in_tree = vec![false; groups.len()];
+    in_tree[start_island] = true;
+
+    let mut heap: BinaryHeap<Reverse<CandidateEdge>> = BinaryHeap::with_capacity(total_pads);
+    let push_nearest = |rtree: &RTree<PadNode>,
+                        from_pad: PadNode,
+                        heap: &mut BinaryHeap<Reverse<CandidateEdge>>| {
+        if let Some((dist_sq, to_pad)) = nearest_unvisited_pad(rtree, from_pad.point) {
+            let a = from_pad.point;
+            let b = to_pad.point;
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            heap.push(Reverse(CandidateEdge {
+                dist_sq,
+                lo,
+                hi,
+                from_pad_id: from_pad.id,
+                to_island: to_pad.island,
+                a,
+                b,
+            }));
+        }
+    };
+
+    for pad_id in island_ranges[start_island].clone() {
+        push_nearest(&rtree, all_pads[pad_id], &mut heap);
+    }
+
+    let mut out = Vec::with_capacity(non_empty_islands - 1);
+    while out.len() < non_empty_islands - 1 {
+        let Some(Reverse(edge)) = heap.pop() else {
+            break;
+        };
+        if in_tree[edge.to_island] {
+            push_nearest(&rtree, all_pads[edge.from_pad_id], &mut heap);
+            continue;
+        }
+        in_tree[edge.to_island] = true;
+        out.push((edge.a, edge.b));
+        if out.len() == non_empty_islands - 1 {
+            break;
+        }
+        for pad_id in island_ranges[edge.to_island].clone() {
+            rtree.remove(&all_pads[pad_id]);
+        }
+        push_nearest(&rtree, all_pads[edge.from_pad_id], &mut heap);
+        for pad_id in island_ranges[edge.to_island].clone() {
+            push_nearest(&rtree, all_pads[pad_id], &mut heap);
+        }
+    }
+    out
 }
 
 /// How many pad pairs lie in different islands: `(P^2 - sum n_i^2) / 2`.

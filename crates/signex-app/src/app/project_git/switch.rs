@@ -139,6 +139,7 @@ impl Signex {
             || d.agent_edits.in_flight > 0
             || self.library.import.running.is_some()
             || d.autosave.is_restoring()
+            || (self.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing())
     }
 
     /// The unsaved documents a switch of `root` puts at risk, sorted: those in
@@ -146,13 +147,18 @@ impl Signex {
     /// `../` child sheet), which its reopen would close.
     fn unsaved_paths_for_switch(&self, root: &Path) -> Vec<PathBuf> {
         let d = &self.document_state;
+        // Under the identity rule, so another spelling of the repository's
+        // folder still finds the document (#3743).
+        let root_key = d.document_path_key(root);
+        let in_root =
+            |path: &Path| Path::new(&d.document_path_key(path)).starts_with(Path::new(&root_key));
         let (mut paths, outside): (Vec<PathBuf>, Vec<PathBuf>) = d
             .dirty_document_paths()
             .into_iter()
-            .partition(|path| path.starts_with(root));
+            .partition(|path| in_root(path));
         if !outside.is_empty() {
             for (index, project) in d.projects.iter().enumerate() {
-                if !project.dir().starts_with(root) {
+                if !in_root(project.dir()) {
                     continue;
                 }
                 let reach = d.lexical_reach_sets(project.case_fold);
@@ -685,11 +691,16 @@ impl Signex {
     /// Reload the open clean sheets and boards the switch changed. A clean
     /// engine with no tab is dropped: the next open reads the file.
     fn reload_clean_documents(&mut self, root: &Path, changed: &[PathBuf]) -> Task<Message> {
-        let dirty = self.document_state.dirty_document_paths();
+        let d = &self.document_state;
+        // Dirty by identity, not by spelling: a document reached through
+        // another spelling of the folder is not reloaded over its edits.
+        let dirty: std::collections::HashSet<String> = (d.dirty_document_paths().iter())
+            .map(|path| d.document_path_key(path))
+            .collect();
         let stale: Vec<PathBuf> = changed
             .iter()
             .map(|rel| root.join(rel))
-            .filter(|path| !dirty.contains(path))
+            .filter(|path| !dirty.contains(&d.document_path_key(path)))
             .collect();
         let mut reloads = Vec::new();
         for path in stale {

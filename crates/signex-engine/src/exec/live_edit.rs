@@ -20,6 +20,60 @@ pub(crate) struct LiveEdit {
     opened: crate::provenance::StepMark,
 }
 
+/// A typed drawing laid aside for an undo, with when it was opened.
+pub(crate) struct SetAsideEdit {
+    drawing: SchDrawing,
+    /// The drawing as it was when the typing began.
+    base: Option<SchDrawing>,
+    opened: crate::provenance::StepMark,
+}
+
+/// `current` with the fields `typed` changed from `base` set on it, so a
+/// change the drawing took since `base` is not overwritten. `None` when the
+/// result cannot be read back.
+fn carry_typed_fields(
+    base: &SchDrawing,
+    typed: &SchDrawing,
+    current: &SchDrawing,
+) -> Option<SchDrawing> {
+    let (base, typed) = (
+        serde_json::to_value(base).ok()?,
+        serde_json::to_value(typed).ok()?,
+    );
+    let mut merged = serde_json::to_value(current).ok()?;
+    carry_changed(&base, &typed, &mut merged);
+    serde_json::from_value(merged).ok()
+}
+
+fn carry_changed(
+    base: &serde_json::Value,
+    typed: &serde_json::Value,
+    onto: &mut serde_json::Value,
+) {
+    use serde_json::Value;
+    if base == typed {
+        return;
+    }
+    let (Value::Object(base), Value::Object(typed), Value::Object(onto_fields)) =
+        (base, typed, &mut *onto)
+    else {
+        *onto = typed.clone();
+        return;
+    };
+    for (key, typed_value) in typed {
+        match (base.get(key), onto_fields.contains_key(key)) {
+            (Some(base_value), true) => {
+                if let Some(onto_value) = onto_fields.get_mut(key) {
+                    carry_changed(base_value, typed_value, onto_value);
+                }
+            }
+            _ => {
+                onto_fields.insert(key.clone(), typed_value.clone());
+            }
+        }
+    }
+}
+
 impl Engine {
     /// Show `drawing` in the document without a history entry. The first
     /// call opens the edit; a call for another drawing commits the open one.
@@ -95,6 +149,90 @@ impl Engine {
         self.document = live.before;
         self.bump_revision();
         Some(live.patch)
+    }
+
+    /// Lay the open preview aside for an undo of a step under it: the sheet
+    /// goes back to the committed one and the drawing as typed is returned,
+    /// for [`Engine::land_set_aside_edit`] once the undo is done.
+    pub(crate) fn set_aside_live_edit(&mut self) -> Option<SetAsideEdit> {
+        let live = self.live_edit.as_ref()?;
+        let (id, opened) = (live.drawing, live.opened);
+        let typed = self.document.drawings.iter().find(|d| d.uuid() == id);
+        let typed = typed.cloned();
+        let base = live
+            .before
+            .drawings
+            .iter()
+            .find(|d| d.uuid() == id)
+            .cloned();
+        self.cancel_live_edit();
+        typed.map(|drawing| SetAsideEdit {
+            drawing,
+            base,
+            opened,
+        })
+    }
+
+    /// Land a drawing set aside by [`Engine::set_aside_live_edit`] as its own
+    /// step, when it still exists. The patch covers `undone` and the edit.
+    pub(crate) fn land_set_aside_edit(
+        &mut self,
+        typed: Option<SetAsideEdit>,
+        undone: Option<PatchPair>,
+    ) -> Result<Option<PatchPair>, EngineError> {
+        let Some(SetAsideEdit {
+            drawing,
+            base,
+            opened,
+        }) = typed
+        else {
+            return Ok(undone);
+        };
+        let Some(current) = self
+            .document
+            .drawings
+            .iter()
+            .find(|d| d.uuid() == drawing.uuid())
+        else {
+            // The undone step made the drawing; its typed value has nowhere to go.
+            self.notices.push(EngineNotice::TypedDrawingEditDropped);
+            return Ok(undone);
+        };
+        // Only what was typed goes back: the undone step may have changed
+        // other fields of this drawing, and those stay undone.
+        let drawing = match &base {
+            Some(base) => carry_typed_fields(base, &drawing, current).unwrap_or(drawing),
+            None => drawing,
+        };
+        if &drawing == current {
+            return Ok(undone);
+        }
+        let landed = if self.history_suppressed || self.transaction.is_some() {
+            self.execute(Command::UpdateSchDrawing { drawing })?
+        } else {
+            // Record it under the time the person opened it, so the request
+            // that discarded does not take it as its own (#3067).
+            let before = self.document.clone();
+            self.history_suppressed = true;
+            let result = self.execute(Command::UpdateSchDrawing { drawing });
+            self.history_suppressed = false;
+            let landed = result?;
+            if let Some(patch) = landed.patch_pair {
+                self.record_history_opened(before, patch, None, Some(opened));
+            }
+            landed
+        };
+        Ok(match (undone, landed.patch_pair) {
+            (Some(a), Some(b)) => Some(PatchPair {
+                semantic: if a.semantic == b.semantic {
+                    a.semantic
+                } else {
+                    SemanticPatch::DocumentReplaced
+                },
+                document: a.document | b.document,
+            }),
+            (a, b) => a.or(b),
+        })
     }
 
     /// [`Engine::serialize_with_extents`] of the sheet without an open
@@ -309,6 +447,72 @@ mod tests {
         assert_eq!(steps[1].provenance.as_deref(), Some(&*by));
     }
 
+    fn place_no_connect() -> Command {
+        Command::PlaceNoConnect {
+            no_connect: NoConnect {
+                uuid: uuid::Uuid::now_v7(),
+                position: Point::new(0.0, 0.0),
+            },
+        }
+    }
+
+    /// Discarding a grouped step must not take the value being typed with it:
+    /// the group goes, the typed value stays as its own committed step.
+    #[test]
+    fn discarding_a_group_keeps_the_open_preview_as_its_own_step() {
+        let (mut engine, id) = engine();
+        let group = crate::UndoGroupId::new(7);
+        engine
+            .execute_batch_grouped([place_no_connect()], Some(group))
+            .unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert!(
+            engine.document().no_connects.is_empty(),
+            "the group is gone"
+        );
+        assert_eq!(right(&engine), 30.0, "the typed value stays");
+        assert_eq!(engine.live_edit_drawing(), None);
+        assert_eq!(engine.history.undo_len(), 1);
+        assert!(!engine.can_redo());
+        engine.undo().unwrap();
+        assert_eq!(right(&engine), 20.0);
+    }
+
+    /// The ungrouped discard has the same duty.
+    #[test]
+    fn discarding_the_top_step_keeps_the_open_preview_as_its_own_step() {
+        let (mut engine, id) = engine();
+        engine.execute(place_no_connect()).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_top().unwrap().is_some());
+        assert!(engine.document().no_connects.is_empty());
+        assert_eq!(right(&engine), 30.0);
+        assert_eq!(engine.history.undo_len(), 1);
+        assert!(!engine.can_redo());
+    }
+
+    /// #3067: the typed value that survives a discard stays the person's
+    /// step; the request that discarded does not take it.
+    #[test]
+    fn a_discard_does_not_stamp_the_open_preview_it_keeps() {
+        let (mut engine, id) = engine();
+        engine.execute(place_no_connect()).unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+        let mark = crate::step_mark();
+        assert!(engine.discard_undo_top().unwrap().is_some());
+        assert_eq!(right(&engine), 30.0, "the typed value survived the discard");
+        assert_eq!(
+            engine.stamp_steps_after(mark, &by("revert")),
+            0,
+            "the typed step opened before the discarding request"
+        );
+        let steps = engine.applied_steps_since(0);
+        assert_eq!(steps.last().unwrap().provenance, None);
+    }
+
     /// A preview the request itself opened is the request's step.
     #[test]
     fn a_preview_opened_inside_a_request_is_its_step() {
@@ -317,5 +521,61 @@ mod tests {
         engine.preview_drawing(rect(id, 30.0)).unwrap();
         engine.commit_live_edit();
         assert_eq!(engine.stamp_steps_after(mark, &by("set_drawing")), 1);
+    }
+
+    fn width_of(engine: &Engine) -> f64 {
+        match &engine.document().drawings[0] {
+            SchDrawing::Rect { width, .. } => *width,
+            other => panic!("not a rectangle: {other:?}"),
+        }
+    }
+
+    /// The discarded group changed the line width of the drawing the person
+    /// then typed a size into: the width goes back, the typed size stays.
+    #[test]
+    fn a_discard_keeps_only_the_typed_field_of_a_drawing_the_group_changed() {
+        let (mut engine, id) = engine();
+        let group = crate::UndoGroupId::new(9);
+        let mut wider = rect(id, 20.0);
+        if let SchDrawing::Rect { width, .. } = &mut wider {
+            *width = 1.5;
+        }
+        engine
+            .execute_batch_grouped([Command::UpdateSchDrawing { drawing: wider }], Some(group))
+            .unwrap();
+        let mut typed = rect(id, 30.0);
+        if let SchDrawing::Rect { width, .. } = &mut typed {
+            *width = 1.5;
+        }
+        engine.preview_drawing(typed).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert_eq!(width_of(&engine), 0.2, "the group's width change is gone");
+        assert_eq!(right(&engine), 30.0, "the typed size stays");
+    }
+
+    /// The discarded group made the drawing being typed into: it is gone with
+    /// the group, and the dropped value is reported.
+    #[test]
+    fn a_discard_of_the_group_that_made_the_drawing_reports_the_dropped_typing() {
+        let id = uuid::Uuid::now_v7();
+        let mut engine = Engine::new(test_sheet()).unwrap();
+        let group = crate::UndoGroupId::new(11);
+        engine
+            .execute_batch_grouped(
+                [Command::PlaceSchDrawing {
+                    drawing: rect(id, 20.0),
+                }],
+                Some(group),
+            )
+            .unwrap();
+        engine.preview_drawing(rect(id, 30.0)).unwrap();
+
+        assert!(engine.discard_undo_group_top(group).unwrap().is_some());
+        assert!(engine.document().drawings.is_empty());
+        assert_eq!(
+            engine.take_notices(),
+            vec![EngineNotice::TypedDrawingEditDropped]
+        );
     }
 }

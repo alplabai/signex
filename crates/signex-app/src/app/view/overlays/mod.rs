@@ -55,6 +55,8 @@ mod zoom_pill;
 #[cfg(test)]
 pub(super) use zoom_pill::pill_origin as zoom_pill_origin;
 #[cfg(test)]
+mod modal_fill_tests;
+#[cfg(test)]
 mod zoom_pill_bounds_tests;
 #[cfg(test)]
 mod zoom_pill_window_tests;

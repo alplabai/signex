@@ -48,7 +48,11 @@ fn app_with_window(main_tab: TabInfo, window_path: &Path) -> (Signex, iced::wind
             title: "w".to_string(),
         },
     );
-    app.interaction_state.editing_text = Some(editing());
+    // The editor is open on the undocked window's sheet.
+    app.interaction_state.editing_text = Some(crate::app::TextEditState {
+        sheet: Some(window_path.to_path_buf()),
+        ..editing()
+    });
     (app, window)
 }
 
@@ -79,5 +83,24 @@ fn an_undocked_window_without_an_engine_gets_no_schematic_bar_from_main() {
     assert!(app.has_active_schematic(), "main has a schematic");
 
     assert!(app.schematic_active_bar_overlay(window).is_none());
+    assert!(app.text_edit_overlay(window).is_none());
+}
+
+/// Both windows show a sheet; the editor opened on the main window's sheet
+/// paints there only (#3739).
+#[test]
+fn the_text_editor_paints_only_in_the_window_of_its_sheet() {
+    let main_sheet = PathBuf::from("m.snxsch");
+    let sheet = PathBuf::from("w.snxsch");
+    let (mut app, window) = app_with_window(tab(&main_sheet, TabKind::Schematic), &sheet);
+    let main = app.ui_state.main_window_id.expect("main window");
+    app.document_state
+        .engines
+        .insert(main_sheet.clone(), engine());
+    app.document_state.engines.insert(sheet, engine());
+    app.document_state.active_path = Some(main_sheet.clone());
+    app.interaction_state.editing_text.as_mut().unwrap().sheet = Some(main_sheet);
+
+    assert!(app.text_edit_overlay(main).is_some());
     assert!(app.text_edit_overlay(window).is_none());
 }

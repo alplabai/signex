@@ -152,6 +152,7 @@ mod pour_operands;
 pub(crate) mod project_name_tests;
 mod project_names;
 pub(crate) mod queries;
+mod reorder_noop;
 #[cfg(test)]
 mod repair_reset_operand_tests;
 mod repair_reset_operands;
@@ -171,6 +172,8 @@ mod selection_operand_tests;
 mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
+#[cfg(test)]
+mod sheet_grid_snap_tests;
 mod sheet_swap_operands;
 #[cfg(test)]
 mod sheet_symbol_check_tests;
@@ -420,6 +423,13 @@ impl Signex {
         // An edit of a document a full-window surface hides (#3175).
         if let Some(refusal) = self.surface_refusal(command, window) {
             return (refusal, Task::none());
+        }
+        // Bring to Front / Send to Back with the selection already in place
+        // records no step, so it is not reported as run.
+        if window.is_none()
+            && let Some(noop) = self.reorder_noop_outcome(command)
+        {
+            return (noop, Task::none());
         }
         // Close Document follows the window the stroke came from (#1787).
         if routing::closes_in_its_window(command)

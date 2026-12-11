@@ -277,8 +277,9 @@ impl Refusals {
 }
 
 fn push_unique(into: &mut Vec<String>, from: impl IntoIterator<Item = String>) {
+    let mut seen: HashSet<String> = into.iter().cloned().collect();
     for item in from {
-        if !into.contains(&item) {
+        if seen.insert(item.clone()) {
             into.push(item);
         }
     }
@@ -661,12 +662,20 @@ impl DocumentState {
                 scan.kept.push(path.clone());
             }
         }
+        // Each project's library keys, built once, not per row.
+        let library_keys: Vec<HashSet<String>> = (0..self.projects.len())
+            .map(|i| self.library_keys(i, keys))
+            .collect();
         for row in rows {
             let library = keys.key(&row.library_path);
-            let own = self.library_keys(closing, keys).contains(&library);
-            let listed_elsewhere = (0..self.projects.len())
-                .filter(|i| *i != closing)
-                .any(|i| self.library_keys(i, keys).contains(&library));
+            let own = library_keys
+                .get(closing)
+                .is_some_and(|set| set.contains(&library));
+            let listed_elsewhere = library_keys
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != closing)
+                .any(|(_, set)| set.contains(&library));
             let inside_other = self
                 .projects
                 .iter()
@@ -773,6 +782,7 @@ mod tests {
             generator_version: String::new(),
             paper_size: "A4".to_string(),
             root_sheet_page: "1".to_string(),
+            grid_mm: signex_types::schematic::DEFAULT_SHEET_GRID_MM,
             symbols: Vec::new(),
             wires: Vec::new(),
             junctions: Vec::new(),
@@ -1756,5 +1766,21 @@ mod tests {
             Some(&vec!["saved.snxsch".to_string()]),
             "`disk` holds the saved file's references; the engine's merge at use time",
         );
+    }
+
+    /// #3745: merging an untrusted sheet's references is linear, not
+    /// quadratic, and keeps first-seen order.
+    #[test]
+    fn merging_many_references_keeps_order_and_stays_fast() {
+        let mut into = vec!["a".to_string(), "b".to_string()];
+        let many = (0..100_000).map(|n| format!("sheet-{n}.snxsch"));
+        let started = std::time::Instant::now();
+        push_unique(
+            &mut into,
+            ["b".to_string(), "c".to_string()].into_iter().chain(many),
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        assert_eq!(&into[..4], ["a", "b", "c", "sheet-0.snxsch"]);
+        assert_eq!(into.len(), 100_003);
     }
 }

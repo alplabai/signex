@@ -31,6 +31,7 @@ mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
 mod fast_grids;
+mod footprint_owner;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;
@@ -73,6 +74,7 @@ mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
 pub(crate) mod scope;
+mod setup_profile_names;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
@@ -105,6 +107,7 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
+pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
 pub use keymap_status::KeymapStatus;
@@ -469,6 +472,12 @@ pub struct DocumentState {
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,
+    /// The `.snxlib` files of the libraries open in the app, a footprint's
+    /// owner reads (#3803, `state/footprint_owner.rs`). Handed over by the
+    /// shell at the start of each update and each headless command, and
+    /// before the end-of-update revision tracker
+    /// (`Signex::sync_open_library_files`).
+    pub(crate) open_library_files: Vec<PathBuf>,
     /// Projects already told (once per open) that an ERC run fell back to this
     /// machine's preferences because they store no rule set (#1085).
     pub erc_fallback_noted: std::collections::HashSet<ProjectId>,

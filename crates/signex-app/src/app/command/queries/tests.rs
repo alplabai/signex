@@ -137,10 +137,17 @@ pub(in crate::app) fn path(name: &str) -> PathBuf {
 /// An app with one clean sheet open per `(file name, sheet id)`; the last one
 /// opened is the active one.
 pub(in crate::app) fn app_with(sheets: &[(&str, u128)]) -> Signex {
+    app_with_grid(sheets, signex_types::schematic::DEFAULT_SHEET_GRID_MM)
+}
+
+/// [`app_with`], each sheet on the grid `grid_mm` (#2874).
+pub(in crate::app) fn app_with_grid(sheets: &[(&str, u128)], grid_mm: f64) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _task) = Signex::new();
     for (name, id) in sheets {
-        fixture::add_sheet_with(&mut app, &path(name), sheet(*id));
+        let mut sheet = sheet(*id);
+        sheet.grid_mm = grid_mm;
+        fixture::add_sheet_with(&mut app, &path(name), sheet);
         app.document_state.mark_document_clean(&path(name));
     }
     app

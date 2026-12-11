@@ -17,6 +17,8 @@ mod client;
 mod command_log_script;
 mod consent;
 mod deferred;
+mod footprint_gate;
+mod footprint_project;
 #[cfg(unix)]
 mod hold;
 mod journal;
@@ -104,7 +106,11 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let (mut app, _task) = Signex::new();
     for (name, id) in [("a.snxsch", SHEET_A), ("b.snxsch", SHEET_B)] {
-        fixture::add_sheet_with(&mut app, &dir.join(name), sheet(id));
+        // A grid both the whole-mm points and the 1.27 mm points the tests
+        // place on sit on (#2874).
+        let mut sheet = sheet(id);
+        sheet.grid_mm = 0.01;
+        fixture::add_sheet_with(&mut app, &dir.join(name), sheet);
         app.document_state.mark_document_clean(&dir.join(name));
     }
     let id = app.document_state.mint_project_id();

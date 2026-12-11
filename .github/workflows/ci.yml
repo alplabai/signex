@@ -1023,6 +1023,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/check_io_contract_deps.sh
 
+      - name: IO contract dependencies controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_io_contract_deps.sh
+
       # ADR-0006 (#2326): app/core/ names no crate:: path outside the core,
       # no iced, tokio, blocking helpers or std::fs/thread/process. Rules
       # and blind spots live in the script.
@@ -1244,8 +1248,9 @@ jobs:
         run: bash scripts/test_check_domain_io.sh
 
       # App-authored English with no catalog id (#2326 M2, #2644): calls of
-      # `CommandOutcome::disabled` and `Translatable::legacy_english` may only
-      # get fewer. Rules and blind spots live in the script. Hard gate.
+      # `CommandOutcome::disabled`, `Translatable::legacy_english` and a
+      # literal through `Translatable::verbatim(UserText::new(..))` (#2707)
+      # may only get fewer. Rules and blind spots live in the script. Hard gate.
       - name: Legacy-English ratchet
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/check_legacy_english.sh
@@ -1276,6 +1281,17 @@ jobs:
       - name: Load seam guard controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_document_load_seam.sh
+
+      # The path guards leave test-named files out (`*_tests.rs`, `tests/`);
+      # this checks that every mod loading one is under a test cfg (#2708).
+      # Rules and blind spots live in the script. Hard gate.
+      - name: Test-module guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_test_mod_cfg.sh
+
+      - name: Test-module guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_test_mod_cfg.sh
 
       # Command operands run only through the entries in app/command and the
       # agent route (#2731): zero production calls elsewhere in signex-app.

@@ -1,6 +1,7 @@
 # ADR-0003 — Deferred work: explicit owed state, one flush before boundaries, consistent history
 
 - **Status:** Accepted 2026-11-17 (Hakan; proposed 2026-10-25, applied since, and binding for ADR-0006)
+- **Amended by [ADR-0008](adr-0008-shared-sessions.md)** (accepted 2026-12-09, #3694): D2 and D3, for sessions with more than one member. Each carries an "Amended by ADR-0008" pointer (#3726).
 - **Scope:** `signex-app` — every piece of work that finishes after `update` returns (`Task::perform`, `spawn_blocking`, a `Subscription` producer, the document save queue), and the persistence, undo/redo and document-switch paths that can observe it
 - **Extends:** ADR-0001 §A1 (`update` is the only mutation site; IO is returned as a `Task`) and D8 (a background worker's join handle and cancel token are state in the Model; D1 extends that from workers to every piece of owed work). D2 knowingly blocks `update` for bounded waits; see D2
 - **Trigger:** each move of work off the UI thread reopened the same data-loss class and each feature solved it locally: schematic saves (#997, #1008, tracked in #859), the PDF preview (#940), and the footprint sketch drag solve (#1047, branch `perf/1047-async-sketch-solve`, not merged). Review of #1047 found four holes in a row (see the appendix); each wrote wrong geometry to disk, kept an unsolved state in undo history or marked a dirty document clean. Nothing in the codebase states the rules those fixes rely on.
@@ -51,6 +52,8 @@ The first adopter of the full shape is `SketchSolveSlot` (#1047 / PR #1095, `sig
 
 ### D2. One flush hook before every boundary
 
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0003 item 1):* in a session with more than one member, every way a document lease ends is a boundary (ADR-0008 D11), and owed work denied on re-admission is rolled back as a rejection (ADR-0008 D9). On a shell that serves several people, writing the set-aside copies of a lost project lease is a boundary too, for compute work and drafts only; an owed write in flight does not hold it back (ADR-0008 D11).
+
 Every boundary calls one per-document **`finish_pending()`** before it reads, writes, restores or replaces the document. It completes or cancels the owed work **synchronously**, with the same semantics as when the result arrives (so a rejected solve is rolled back exactly as the arriving rejection would be).
 
 The boundaries:
@@ -74,6 +77,8 @@ Today each site hand-writes the first flavour (`barrier().wait()` on the UI thre
 **Sanctioned exception to "`update` never blocks".** The barrier waits and the inline settles block `update` for a bounded time. ADR-0001 D8 routes IO through `Task`; this ADR treats these two bounded waits as the narrow exception, because the alternative (a chained `Task` between every boundary and its action) lets a second action interleave with the owed work, which is the bug class. The bound must stay: a write is short, a settle is at most three solves. A new unbounded wait is not covered.
 
 ### D3. Undo snapshots are always of finished states
+
+*Amended by [ADR-0008](adr-0008-shared-sessions.md) ("Changes to other records", ADR-0003 item 2):* in a session with more than one member, a document's batches and solves have one actor, its lease holder (ADR-0008 D20).
 
 An undo snapshot is taken only of a finished state. An async intermediate state is never recorded as its own lasting step: intermediates collapse into **one undo step per committed user action**, recorded once the result settles.
 

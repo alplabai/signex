@@ -131,7 +131,10 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         let Some(engine) = app.document_state.engines.get_mut(member) else {
             continue;
         };
-        match engine.discard_undo_group_top(group) {
+        let discarded = engine.discard_undo_group_top(group);
+        // A discard can leave a notice (typed drawing edit dropped).
+        Signex::report_engine_warnings(engine);
+        match discarded {
             Ok(Some(patch)) => taken.push((member.clone(), engine.revision(), patch.document)),
             Ok(None) => {
                 failure = Some("nothing was changed".to_string());

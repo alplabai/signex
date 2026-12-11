@@ -463,9 +463,11 @@ fn align_to_grid_that_shrinks_a_round_rectangle_lowers_its_radius() {
     place_round_rect(&mut editor, (10.16, 1.9));
     assert_eq!(stored_radius(&editor), 0.95);
     let selection = Some(state::SymbolSelection::Graphic(0));
+    let view = editor.view();
     assert!(state::align_selected_to_grid(
         editor.primitive_mut(),
         &selection,
+        view,
         1.27
     ));
     assert_eq!(stored_radius(&editor), 0.635);
