@@ -533,6 +533,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - Document leases do not survive a restart.
   - The project lease is taken anew with a higher fence, so the old instance's writes are refused.
   - The first snapshot it accepts must carry that new fence (D6).
+  - While it has no ceiling, only the core's own Service row "apply a policy snapshot" is admitted; every other request, Service rows included, is refused `no-ceiling` (*decided 2026-12-11, Hakan, #3811*).
   - Set-aside and autosave copies are found by their restart-stable recovery key (D4). The instance moves the old fence's autosave copies to set-aside copies as D11 says; a refused move is reported and does not hold back autosave. They are offered, and restoring is session-wide, except `run-ended` copies, which only their run's user restores, onto that run's branch (D11).
 - **A push or other external change** reaches a live core only as an external change (ADR-0006 l.572).
   - The core never writes over it silently.
