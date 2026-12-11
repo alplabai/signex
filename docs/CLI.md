@@ -1610,11 +1610,14 @@ too):
   cannot read), `profile` (the profile it was saved from, or `null`),
   `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`,
   `rule_profile` when a named profile ran, and `rule_source_note` when the
-  built-in defaults ran (why) or a named profile was not used.
+  built-in defaults ran (why), unsaved edits ran, or a named profile was not
+  used.
 - `rule_source` (#3600, ERC and DRC): `project` (the project's stored rule
   set), `user_default` (the person's `User Default` profile), `named_profile`
-  (another profile of theirs) or `built_in_defaults`. `source` stays
-  `machine` for every rule set that is not the project's.
+  (another profile of theirs), `edited_unsaved` (over the agent channel: the
+  window's rules as edited this session, with no `User Default` file holding
+  them yet, #3640) or `built_in_defaults`. `source` stays `machine` for every
+  rule set that is not the project's.
 - Without `--rules` a headless run checks a project that stores no rules
   with the built-in defaults, and `rule_source_note` says no profile was
   named. It reads no profile of the person's, so the same command gives the
