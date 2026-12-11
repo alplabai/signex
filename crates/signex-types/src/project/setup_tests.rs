@@ -480,3 +480,40 @@ fn a_project_stores_its_dimension_defaults() {
     assert!(back.project_defaults.dimension.is_none());
     assert!(back.has_unreadable_project_defaults());
 }
+
+const GOOD_PCB: &str = r#""copper_layers":4,"thickness_mm":1.6,"clearance_mm":0.15,"track_width_mm":0.2,"via_diameter_mm":0.5,"via_drill_mm":0.25"#;
+
+/// The `.snxprj` of `data` as JSON, after one save.
+fn saved(data: &ProjectData) -> serde_json::Value {
+    serde_json::from_slice(&encode_project(data).unwrap()).unwrap()
+}
+
+/// #2876: the board drawing defaults are saved with the project's PCB
+/// defaults; a file from before has none and re-saves without them; an
+/// unusable value keeps the section verbatim and unapplied.
+#[test]
+fn a_project_stores_its_board_drawing_defaults() {
+    let drawing = serde_json::json!({ "width_mm": 0.25, "text_height_mm": 1.5 });
+    let json =
+        format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{drawing}}}}}}}"#);
+    let data = opened(&json);
+    assert!(!data.has_unreadable_project_defaults());
+    assert_eq!(saved(&data)["project_defaults"]["pcb"]["drawing"], drawing);
+
+    let old = format!(r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB}}}}}}}"#);
+    let data = opened(&old);
+    assert!(!data.has_unreadable_project_defaults());
+    let back = saved(&data);
+    let pcb = &back["project_defaults"]["pcb"];
+    assert!(pcb.get("drawing").is_none(), "{pcb}");
+    assert_eq!(pcb["copper_layers"], 4);
+
+    let wild = format!(
+        r#"{{{BASE},"project_defaults":{{"pcb":{{{GOOD_PCB},"drawing":{{"width_mm":-1.0}}}}}}}}"#
+    );
+    let data = opened(&wild);
+    assert!(data.project_defaults.is_empty());
+    assert!(data.has_unreadable_project_defaults());
+    let wanted: serde_json::Value = serde_json::from_str(&wild).unwrap();
+    assert_eq!(saved(&data)["project_defaults"], wanted["project_defaults"]);
+}
