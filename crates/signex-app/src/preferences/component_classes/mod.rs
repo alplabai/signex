@@ -251,7 +251,7 @@ fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout_probe::{find, lay_out_texts, root_size};
+    use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_texts, root_size};
     use signex_types::theme::{ThemeId, theme_tokens};
 
     /// Mockup row 150: the toolbar is a 26 px filter beside 22 px small
@@ -281,11 +281,20 @@ mod tests {
                 &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string(),
             );
             let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
+            let frames = lay_out_frames(bar(), window);
             for label in [reset, add] {
-                // The label fills its button, so its height is the button's.
+                // The label is centred in a small button and fits within it
+                // (#3844: the label box is one line tall, not the button's).
+                let button = frame_around(&frames, label.bounds);
                 assert!(
-                    (label.bounds.height - button_h).abs() < 0.5,
-                    "{id:?}: {label:?}"
+                    (button.height - button_h).abs() < 0.5,
+                    "{id:?}: {button:?} around {label:?}"
+                );
+                assert!(
+                    (label.bounds.center_y() - button.center_y()).abs() <= 1.0
+                        && label.bounds.y >= button.y
+                        && label.bounds.y + label.bounds.height <= button.y + button.height,
+                    "{id:?}: {label:?} is not centred in {button:?}"
                 );
                 // Centred in the 26 px band, so a 22 px button fits in it.
                 let mid = SP.m + tall / 2.0;
