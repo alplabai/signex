@@ -200,13 +200,21 @@ impl Signex {
         let Some(waiting) = waiting else {
             return Task::none();
         };
-        let outcome = match result {
-            Ok(report) => CommandOutcome::Answered(
-                serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
-            ),
-            Err(reason) => super::super::operands::job_refusal(&job, reason),
-        };
-        self.finish_written_command(waiting, &job, move |_| outcome)
+        // Only a run that wrote its files reports them past a closed agent
+        // gate (#3700); a run that wrote nothing, unstarted ones included,
+        // is still turned away there.
+        match result {
+            Ok(report) => {
+                let outcome = CommandOutcome::Answered(
+                    serde_json::to_value(&report).unwrap_or(serde_json::Value::Null),
+                );
+                self.finish_written_command(waiting, &job, move |_| outcome)
+            }
+            Err(reason) => {
+                let outcome = super::super::operands::job_refusal(&job, reason);
+                self.finish_completed_command(waiting, &job, move |_| outcome)
+            }
+        }
     }
 
     /// Keep `record` in the history of `job`: in its open draft, and in the
