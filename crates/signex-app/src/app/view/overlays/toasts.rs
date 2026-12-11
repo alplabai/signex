@@ -16,6 +16,9 @@ use crate::app::{Message, Signex, UiMsg};
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// The widest a toast grows (mockup row 208); longer text wraps.
 const MAX_WIDTH: f32 = 520.0;
+/// The narrowest a toast is beside the corner cluster; with less room it
+/// rises above the cluster.
+const MIN_WIDTH: f32 = 280.0;
 /// The space between the newest toast and the canvas's bottom edge, and
 /// between a toast and the corner cluster beside it.
 const EDGE_GAP: f32 = 14.0;
@@ -39,7 +42,7 @@ impl Signex {
         // zoom pill is: `window_size` only moves on a resize event.
         let layer = iced::widget::responsive(move |size: iced::Size| {
             let canvas = self.toast_canvas(window_id, size);
-            let width = self.toast_width(window_id, canvas);
+            let (width, lift) = self.toast_place(window_id, canvas);
             let cards = shown.iter().fold(
                 Column::<Element<'_, Message>>::new()
                     .spacing(SP.s)
@@ -56,7 +59,7 @@ impl Signex {
                 .padding(Padding {
                     top: canvas.y.max(0.0),
                     right: (size.width - canvas.x - canvas.width).max(0.0),
-                    bottom: (size.height - canvas.y - canvas.height).max(0.0) + EDGE_GAP,
+                    bottom: (size.height - canvas.y - canvas.height).max(0.0) + lift + EDGE_GAP,
                     left: canvas.x.max(0.0),
                 })
                 .align_x(iced::alignment::Horizontal::Center)
@@ -85,25 +88,36 @@ impl Signex {
     /// The widest a toast may be on `canvas`: centred, it keeps the edge gap
     /// to the corner cluster on its row, the tile at the left and Home and
     /// the zoom pill at the right (#3847); never wider than [`MAX_WIDTH`].
-    pub(in crate::app::view) fn toast_width(
+    ///
+    /// Returns the width and how far above the canvas's foot the stack
+    /// sits: on a canvas too narrow for [`MIN_WIDTH`] beside the cluster,
+    /// the toasts rise over it and take the canvas's width instead.
+    pub(in crate::app::view) fn toast_place(
         &self,
         window_id: iced::window::Id,
         canvas: iced::Rectangle,
-    ) -> f32 {
-        let (left, right) = match self.view_orientation(window_id) {
-            Some(orientation) => {
-                let tile = orientation
-                    .tile_shown()
-                    .then(|| tile_size_of(orientation, &self.ui_state.i18n));
-                let rects = cluster_rects(canvas, tile);
-                let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
-                (left, rects.home.x)
-            }
-            None => (canvas.x, canvas.x + canvas.width),
-        };
+    ) -> (f32, f32) {
         let centre = canvas.center_x();
-        let half = (centre - left).min(right - centre) - EDGE_GAP;
-        (2.0 * half).clamp(0.0, MAX_WIDTH)
+        let across = (2.0 * (canvas.width / 2.0 - EDGE_GAP)).clamp(0.0, MAX_WIDTH);
+        let Some(orientation) = self.view_orientation(window_id) else {
+            return (across, 0.0);
+        };
+        let tile = orientation
+            .tile_shown()
+            .then(|| tile_size_of(orientation, &self.ui_state.i18n));
+        let rects = cluster_rects(canvas, tile);
+        let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
+        let half = (centre - left).min(rects.home.x - centre) - EDGE_GAP;
+        let beside = (2.0 * half).clamp(0.0, MAX_WIDTH);
+        if beside >= MIN_WIDTH {
+            return (beside, 0.0);
+        }
+        let top = [Some(rects.pill), Some(rects.home), rects.tile]
+            .into_iter()
+            .flatten()
+            .map(|rect| rect.y)
+            .fold(canvas.y + canvas.height, f32::min);
+        (across, canvas.y + canvas.height - top)
     }
 
     /// One toast, at most `width` wide: the check, what was done, its
