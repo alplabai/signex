@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, path, uid};
+use super::{Input, WIRE_A, app_at_work, ask_raw_as, call, end_the_wire, path, uid};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::keymap::AppCommandId;
@@ -84,9 +84,7 @@ fn kinds(list: &Value) -> Vec<&str> {
 fn three_origins() -> Signex {
     let mut app = app_at_work();
     app.interaction_state.current_tool = crate::app::Tool::Select;
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
+    end_the_wire(&mut app);
     assert_eq!(gui(&mut app, "delete_selection"), RequestOutcome::ran());
     junction_at(&mut app, CLI_PID, "signex-cli", [20, 20]);
     junction_at(&mut app, BOT_PID, "bot", [30, 30]);
