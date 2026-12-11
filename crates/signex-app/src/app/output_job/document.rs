@@ -686,7 +686,7 @@ impl Signex {
     /// next open reads the file.
     pub(crate) fn discard_parked_output_job(&mut self, job: &Path) {
         if !self.has_output_job_tab(job) {
-            self.document_state.output_jobs.remove(job);
+            self.document_state.set_output_job(job.to_path_buf(), None);
         }
     }
 
