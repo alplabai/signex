@@ -79,3 +79,18 @@ fn every_origin_says_its_catalog_line_in_en_us() {
         Some(rule_source::profile_not_used("Strict").render_en_us())
     );
 }
+
+/// #3640: unsaved edits of the machine's rules say their own catalog lines.
+#[test]
+fn edited_unsaved_rules_say_their_catalog_lines_in_en_us() {
+    let app = app_with(MachineRulesOrigin::EditedUnsaved);
+    assert_eq!(
+        app.rule_source_note(false),
+        Some(rule_source::edited_unsaved().render_en_us())
+    );
+    assert_eq!(
+        app.unreadable_rules_note(),
+        rule_source::unreadable_rules_edited_unsaved().render_en_us()
+    );
+    assert_eq!(app.rule_source_note(true), None);
+}
