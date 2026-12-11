@@ -2,8 +2,9 @@
 //! one open of [`read_regular_file`], its kind and size decided on the opened
 //! handle, never more than the cap read.
 //!
-//! A pass-through for now: it puts the read in the shell's port module, not
-//! yet behind a value a test can replace (#3619).
+//! A caller that takes the read as a value goes through [`RegularFileRead`]
+//! (#3750), with [`LocalRegularFiles`] reading the local disk; `read_capped`
+//! is the same read as a plain function.
 
 use std::path::Path;
 
