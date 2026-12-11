@@ -7,11 +7,15 @@
 //! would pan; the pointer listener runs only while panning is possible.
 
 mod prefs;
+mod sheet_limit;
+use sheet_limit::sheet_view;
 mod text_focus;
 mod window_input;
 
 #[cfg(test)]
 mod off_canvas_tests;
+#[cfg(test)]
+mod sheet_limit_tests;
 #[cfg(test)]
 mod tests;
 
@@ -60,7 +64,20 @@ impl Signex {
         let (dx, dy) = (-x, -y);
         let panned = match surface {
             EdgePanSurface::Sheet => {
+                let limit = self.sheet_pan_limit();
                 let canvas = self.interaction_state.active_canvas_mut();
+                // #3845: auto-pan stops a paper size beyond the border.
+                let (dx, dy) = match limit {
+                    Some(limit) => {
+                        let view = sheet_view(canvas, pointer.size);
+                        let (_, _, scale) = canvas.live_camera();
+                        sheet_limit::limit_sheet_pan(&view, &limit, scale, (dx, dy))
+                    }
+                    None => (dx, dy),
+                };
+                if (dx, dy) == (0.0, 0.0) {
+                    return probe;
+                }
                 canvas.pan_view(dx, dy);
                 canvas.edge_pan.mark_view_moved();
                 let world = canvas.screen_to_world(at);

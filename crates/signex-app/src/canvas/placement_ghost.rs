@@ -64,6 +64,9 @@ pub struct PlacementGhost {
     /// `Some` when the payload is too large to draw item by item: the box
     /// drawn in its place, in fragment coordinates.
     bounding_box: Option<signex_types::schematic::Aabb>,
+    /// The fragment's objects the sheet-border test checks (#3845), in
+    /// fragment coordinates.
+    border_objects: Vec<signex_output::erc_layout::BorderObject>,
     /// What the scene was built for and the scene; `None` scene = draws
     /// nothing. Filled during `draw` like `canvas::Cache`: a render cache,
     /// not model state.
@@ -81,8 +84,18 @@ impl PlacementGhost {
         Self {
             fragment: payload.fragment().clone(),
             bounding_box,
+            border_objects: signex_output::erc_layout::border_objects(payload.fragment()),
             built: RefCell::new(None),
         }
+    }
+
+    /// Whether any of the ghost, its origin at `anchor` (world mm), lies
+    /// outside `border`, by ERC's `object_outside_border` test (#3845).
+    #[must_use]
+    pub fn is_outside(&self, border: &signex_types::schematic::Aabb, anchor: (f64, f64)) -> bool {
+        self.border_objects
+            .iter()
+            .any(|object| object.shifted(anchor.0, anchor.1).is_outside(border))
     }
 
     /// The items the ghost draws (designators as shown on the cursor).

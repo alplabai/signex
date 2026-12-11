@@ -33,6 +33,7 @@ impl SchematicCanvas<'_> {
 
         let action = self.route_event(state, event, bounds, cursor);
         self.publish_move_behaviour(state);
+        self.publish_move_off_sheet(state);
         // `cycle_wiring_mode` changed the mode mid-drag: redo the ghost at the
         // next event (the redraw after the key) instead of the next move.
         if self.is_moving(state)

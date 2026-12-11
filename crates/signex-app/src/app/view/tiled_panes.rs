@@ -170,6 +170,7 @@ impl Signex {
             wire_class_revision: class_styles.revision_in(shown.as_ref()),
             wire_tool_active: false,
             placement: None,
+            off_sheet: self.off_sheet_view(Some(path)),
             unions: self.union_view(Some(path)),
             notebook_badges: self.notebook_badge_view(Some(path)),
             // This pane's sheet: a copy holds the same diagram ids (#3522).
