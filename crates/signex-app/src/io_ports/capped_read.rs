@@ -2,8 +2,8 @@
 //! one open of [`read_regular_file`], its kind and size decided on the opened
 //! handle, never more than the cap read.
 //!
-//! A pass-through for now, like the clock port's `sleep`: it puts the read
-//! in the shell's port module, not yet behind a value a test can replace.
+//! A pass-through for now: it puts the read in the shell's port module, not
+//! yet behind a value a test can replace (#3619).
 
 use std::path::Path;
 
