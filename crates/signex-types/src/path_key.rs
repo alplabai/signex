@@ -109,6 +109,28 @@ pub fn fold_key(path: &Path, fold: CaseFold) -> String {
     collapse_dot_segments(&key)
 }
 
+/// The key writes to `path` are ordered under (ADR-0006, "Effect ordering
+/// and completion"): the canonical caseless form, `\` read as `/`.
+///
+/// Independent of any volume or host rule, so one spelling's key never
+/// changes between two saves. It merges every pair any [`CaseFold`] makes one
+/// file (the order key of a path equals the order key of each of its
+/// [`fold_key`]s), and over-merges the rest, which is safe for ordering only.
+/// NFD, then [`fold_char`], then NFD again. `ι` is kept as U+0345, the
+/// combining mark that folds to it, so canonical ordering sees both alike.
+pub fn order_key(path: &Path) -> String {
+    use unicode_normalization::UnicodeNormalization;
+
+    let text = path.to_string_lossy();
+    let folded: String = text
+        .nfd()
+        .map(fold_char)
+        .map(|c| if c == '\u{3b9}' { '\u{345}' } else { c })
+        .collect();
+    let key: String = folded.nfd().collect();
+    collapse_dot_segments(&key.replace('\\', "/"))
+}
+
 /// Simple case fold in the shape of the NTFS / APFS upcase table: a letter
 /// and its other-case form share one result, but a character that only
 /// lowercases INTO an ASCII letter (the Kelvin sign `U+212A`) stays itself, so

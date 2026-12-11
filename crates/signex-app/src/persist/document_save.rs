@@ -1,9 +1,15 @@
 //! Off-thread, per-file-ordered document writes (#859).
 //!
-//! "Per file" means per *ledger key* ([`ledger_key`]), not per `PathBuf`, so
-//! two spellings of one file on a case-insensitive volume share one ordering
-//! slot (#1112). The ledger, the in-flight set and the follow-ups are keyed
-//! by it; the `PathBuf` stays the write target.
+//! "Per file" means per *ledger key* ([`order_key`]), not per `PathBuf`, so
+//! two spellings of one file share one ordering slot (#1112, #3651). The
+//! ledger, the in-flight set and the follow-ups are keyed by it; the
+//! `PathBuf` stays the write target.
+//!
+//! The key over-folds, which is the data-loss-safe direction (ADR-0003 D6
+//! exception) only for ordering: two distinct files can share one slot, and
+//! [`DocumentSaveJob::run`] then asks the sink on the worker thread whether a
+//! skipped older snapshot names the same file as the newer write. Only true
+//! (or unknowable) aliases are `Superseded`; distinct files are both written.
 //!
 //! The UI thread serialises the document (a consistent snapshot) and asks
 //! [`DocumentSaves::begin`] for a [`DocumentSaveJob`]; the job performs the
@@ -16,27 +22,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
-/// The key a write to `path` is ordered under.
-///
-/// Deliberately independent of every project and volume-probe state: the key
-/// of one spelling must never change between two saves, or the older write
-/// could land last under a different key (the project owner and its probed
-/// fold both change while a write is in flight). It therefore ALWAYS folds
-/// case (full Unicode lowercase) and, on Windows, normalises `\\` to `/`.
-/// Over-folding is the data-loss-safe direction (ADR-0003 D6 exception), but
-/// only for ordering: two distinct case-twin files on a case-sensitive volume
-/// share one slot, and [`DocumentSaveJob::run`] then asks the sink on the
-/// worker thread whether a skipped older snapshot names the same file as the
-/// newer write. Only true (or unknowable) aliases are `Superseded`; distinct
-/// files are both written.
-fn ledger_key(path: &Path) -> String {
-    let key = path.to_string_lossy().to_lowercase();
-    if cfg!(windows) {
-        key.replace('\\', "/")
-    } else {
-        key
-    }
-}
+use signex_types::path_key::order_key;
 
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -465,7 +451,7 @@ impl DocumentSaves {
     /// waits for a running job: when one holds the file's slot the request is
     /// queued and the next holder applies it (see [`Ledger::stale_hashes`]).
     pub fn forget_own_write_hashes(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         let slot = relock(&self.ledger.newest_written).get(&key).cloned();
         let Some(slot) = slot else {
             return;
@@ -499,7 +485,7 @@ impl DocumentSaves {
         if baseline == hash {
             return true;
         }
-        let key = ledger_key(path);
+        let key = order_key(path);
         let Some(slot) = relock(&self.ledger.newest_written).get(&key).cloned() else {
             return false;
         };
@@ -520,12 +506,12 @@ impl DocumentSaves {
             return Ok(None);
         };
         let slot = relock(&self.ledger.newest_written)
-            .get(&ledger_key(path))
+            .get(&order_key(path))
             .cloned();
         let known = match slot {
             Some(slot) => {
                 let mut files = relock(&slot);
-                apply_stale_hashes(&self.ledger, &ledger_key(path), &mut files);
+                apply_stale_hashes(&self.ledger, &order_key(path), &mut files);
                 known_hashes(baseline, files.iter().filter(|n| n.path == path))
             }
             None => vec![baseline],
@@ -595,11 +581,11 @@ impl DocumentSaves {
     pub fn begin(&mut self, path: PathBuf, bytes: Vec<u8>) -> DocumentSaveJob {
         self.next_sequence += 1;
         self.newest_begun
-            .insert(ledger_key(&path), self.next_sequence);
+            .insert(order_key(&path), self.next_sequence);
         let in_flight = self.begin_work(path.clone());
         DocumentSaveJob {
             sink: Arc::clone(&self.sink),
-            key: ledger_key(&path),
+            key: order_key(&path),
             path,
             bytes: Arc::new(bytes),
             sequence: self.next_sequence,
@@ -615,14 +601,14 @@ impl DocumentSaves {
     /// that write may declare the in-memory document saved: an older one
     /// finishing says nothing about edits made after the newer began.
     pub fn is_newest_begun(&self, path: &Path, sequence: u64) -> bool {
-        self.newest_begun.get(&ledger_key(path)) == Some(&sequence)
+        self.newest_begun.get(&order_key(path)) == Some(&sequence)
     }
 
     /// Register a write the caller performs itself (a library container
     /// save): the quit barrier waits for the returned guard to drop, and
     /// [`Self::is_saving`] holds until [`Self::finish`].
     pub fn begin_work(&mut self, path: PathBuf) -> InFlight {
-        *self.saving.entry(ledger_key(&path)).or_default() += 1;
+        *self.saving.entry(order_key(&path)).or_default() += 1;
         *relock(&self.ledger.in_flight) += 1;
         InFlight(Arc::clone(&self.ledger))
     }
@@ -654,7 +640,7 @@ impl DocumentSaves {
     /// Repeats by the same editor coalesce; `false` when one was already
     /// queued for that editor.
     pub fn queue_follow_up(&mut self, path: PathBuf, generation: u64) -> bool {
-        let asked = self.follow_ups.entry(ledger_key(&path)).or_default();
+        let asked = self.follow_ups.entry(order_key(&path)).or_default();
         match asked.iter_mut().find(|(asking, _)| *asking == path) {
             Some((_, queued)) if *queued == generation => false,
             Some((_, queued)) => {
@@ -671,15 +657,13 @@ impl DocumentSaves {
     /// Take every follow-up queued under `path`'s key: each asking spelling
     /// with the generation of the editor that asked, oldest ask first.
     pub fn take_follow_ups(&mut self, path: &Path) -> Vec<(PathBuf, u64)> {
-        self.follow_ups
-            .remove(&ledger_key(path))
-            .unwrap_or_default()
+        self.follow_ups.remove(&order_key(path)).unwrap_or_default()
     }
 
     /// Drop the follow-up queued by exactly `path` (a synchronous save
     /// covers it); a sibling spelling's follow-up stays queued.
     pub fn discard_follow_up(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if let Some(asked) = self.follow_ups.get_mut(&key) {
             asked.retain(|(asking, _)| asking != path);
             if asked.is_empty() {
@@ -700,7 +684,7 @@ impl DocumentSaves {
 
     /// The completion message for a write to `path` was handled.
     pub fn finish(&mut self, path: &Path) {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if let Some(count) = self.saving.get_mut(&key) {
             *count -= 1;
             if *count == 0 {
@@ -718,14 +702,14 @@ impl DocumentSaves {
     /// Whether a write to `path`, under any spelling of it, has not been
     /// reported back yet.
     pub fn is_saving(&self, path: &Path) -> bool {
-        self.saving.contains_key(&ledger_key(path))
+        self.saving.contains_key(&order_key(path))
     }
 
     /// Remember that `path`'s snapshot was skipped because a newer write to
     /// the same file landed first.
     pub fn defer_superseded(&mut self, path: PathBuf) {
         self.superseded
-            .entry(ledger_key(&path))
+            .entry(order_key(&path))
             .or_default()
             .push(path);
     }
@@ -733,7 +717,7 @@ impl DocumentSaves {
     /// The spellings recorded by [`Self::defer_superseded`] under `path`'s
     /// key, once no write under it is still owed; empty before that.
     pub fn take_superseded(&mut self, path: &Path) -> Vec<PathBuf> {
-        let key = ledger_key(path);
+        let key = order_key(path);
         if self.saving.contains_key(&key) {
             return Vec::new();
         }
@@ -1276,13 +1260,13 @@ mod tests {
         let folds: Vec<CaseFold> = folds.collect();
         for name in names.iter().filter(|name| *name != "." && *name != "..") {
             let path = format!("/w/{name}");
-            let key = ledger_key(Path::new(&path));
+            let key = order_key(Path::new(&path));
             for &fold in &folds {
                 // Two paths with one identity key under `fold` share the
                 // order key of that identity key.
                 let identity = fold_key(Path::new(&path), fold);
                 assert_eq!(
-                    ledger_key(Path::new(&identity)),
+                    order_key(Path::new(&identity)),
                     key,
                     "{path:?} and {identity:?} are one file under {fold:?}"
                 );
