@@ -682,6 +682,14 @@ impl Signex {
         Task::none()
     }
 
+    /// A discard of `job`'s edits: a draft parked with no tab goes, so the
+    /// next open reads the file.
+    pub(crate) fn discard_parked_output_job(&mut self, job: &Path) {
+        if !self.has_output_job_tab(job) {
+            self.document_state.output_jobs.remove(job);
+        }
+    }
+
     /// A job file was renamed or saved under a new name: its draft, view
     /// state and dirty mark follow it.
     pub(crate) fn rekey_output_job(&mut self, from: &Path, to: &Path) {
