@@ -186,6 +186,8 @@ mod removed_rings_tests;
 #[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
+mod sheet_grid_tests;
+#[cfg(test)]
 mod sheet_page_tests;
 #[cfg(test)]
 mod sheet_template_tests;
