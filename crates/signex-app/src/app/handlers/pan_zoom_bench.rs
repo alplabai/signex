@@ -12,9 +12,10 @@ use crate::pan_zoom_bench::{
 };
 
 impl Signex {
-    /// [`Signex::boot`] with the bench's board open and the bench armed.
-    pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Self, Task<Message>) {
-        let (mut app, task) = Self::boot(vec![config.board.clone()]);
+    /// [`Signex::boot`] with the bench's board open and the bench armed,
+    /// boxed like the window's own boot (#3797).
+    pub fn boot_pan_zoom_bench(config: BenchConfig) -> (Box<Self>, Task<Message>) {
+        let (mut app, task) = Self::boot_boxed(vec![config.board.clone()]);
         app.pan_zoom_bench = Some(PanZoomBench::new(config));
         (app, task)
     }

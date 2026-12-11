@@ -21,7 +21,7 @@ fn boot_finishes_the_journalled_moves_before_any_startup_open_can_run() {
     // so the test hands `boot_from` an app pointed at its own.
     let (mut app, boot_task) = Signex::new();
     app.document_state.autosave.set_dir(Some(recovery.clone()));
-    let (_app, _tasks) = Signex::boot_from(app, boot_task, vec![tmp.path().join("Bar/a.snxsch")]);
+    let _tasks = Signex::boot_from(&mut app, boot_task, vec![tmp.path().join("Bar/a.snxsch")]);
 
     // `boot_from` has returned and no task has run, so no startup open has
     // been handled yet: the move is already done.
