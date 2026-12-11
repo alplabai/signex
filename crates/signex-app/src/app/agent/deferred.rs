@@ -51,6 +51,9 @@ pub(crate) struct DeferredRequest {
 enum Waited {
     /// It ran, or was turned away at the gate.
     Ran(CommandOutcome),
+    /// Its files were written, and the gate closed meanwhile: the outcome,
+    /// with a note why the session ended (#3700).
+    RanAfterSessionEnded(CommandOutcome, String),
     /// The request path answered it: its `if_revision` no longer held
     /// (nothing ran), or a request the person allowed ran (#2274).
     Request(RequestOutcome),
@@ -72,6 +75,10 @@ pub(crate) enum OwedWork {
     /// The work had its effect off the UI thread, or only answers: what is
     /// left reports it.
     Done,
+    /// The worker wrote the request's files: what is left reports them even
+    /// when the gate closed meanwhile, with a note that the session ended,
+    /// never a refusal (#3700).
+    Written,
 }
 
 /// A command run with operands that waits on its own off-thread work (a file
@@ -149,6 +156,17 @@ impl Signex {
         run: impl FnOnce(&mut Self) -> CommandOutcome,
     ) -> Task<Message> {
         self.finish_owed_command(waiting, target, OwedWork::Done, run)
+    }
+
+    /// [`Self::finish_completed_command`] for an export whose worker wrote
+    /// its files: `run` reports them, also after the session ended.
+    pub(crate) fn finish_written_command(
+        &mut self,
+        waiting: WaitingCommand,
+        target: &Path,
+        run: impl FnOnce(&mut Self) -> CommandOutcome,
+    ) -> Task<Message> {
+        self.finish_owed_command(waiting, target, OwedWork::Written, run)
     }
 
     /// For owed work whose change is made before its finish step (#3703):
@@ -432,7 +450,7 @@ impl Signex {
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
     /// is written), else `run`. `owed` says whether its work has had an
-    /// effect yet.
+    /// effect yet: files already `Written` are reported, never turned away.
     fn run_waiting(
         &mut self,
         ticket: u64,
@@ -442,10 +460,14 @@ impl Signex {
         owed: OwedWork,
         run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
     ) -> (Waited, Task<Message>) {
-        if let Some(reason) = self.agent_gate_closed(ticket, command, args, owed) {
-            let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
-            return (Waited::Ran(outcome), task);
-        }
+        let ended = match self.agent_gate_closed(ticket, command, args, owed) {
+            Some(reason) if owed == OwedWork::Written => Some(reason),
+            Some(reason) => {
+                let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
+                return (Waited::Ran(outcome), task);
+            }
+            None => None,
+        };
         let expected = self
             .agent
             .waiting
@@ -457,7 +479,10 @@ impl Signex {
             return (Waited::Request(refusal), Task::none());
         }
         let (outcome, task) = run(self);
-        (Waited::Ran(outcome), task)
+        match ended {
+            Some(why) => (Waited::RanAfterSessionEnded(outcome, why), task),
+            None => (Waited::Ran(outcome), task),
+        }
     }
 
     /// Turned away at the gate, as at request time: an access event, no edit
@@ -501,6 +526,15 @@ impl Signex {
             Some(waiting) => {
                 let verdict = match outcome {
                     Waited::Ran(outcome) => outcome_verdict(id, outcome, None),
+                    Waited::RanAfterSessionEnded(outcome, why) => {
+                        let (status, reason, data) = outcome_verdict(id, outcome, None);
+                        let note = format!("the agent session ended while this ran: {why}");
+                        let reason = match reason {
+                            Some(reason) => format!("{reason}; {note}"),
+                            None => note,
+                        };
+                        (status, Some(reason), data)
+                    }
                     Waited::Request(refusal) => refusal.into_verdict(),
                 };
                 self.send_agent_reply(
@@ -516,7 +550,7 @@ impl Signex {
             // `if_revision` or waits for the person, so its outcome is never
             // one of the request path's.
             None => match outcome {
-                Waited::Ran(outcome) => {
+                Waited::Ran(outcome) | Waited::RanAfterSessionEnded(outcome, _) => {
                     self.document_state
                         .agent_edits
                         .finished
@@ -565,7 +599,7 @@ impl Signex {
             OwedWork::NotStarted | OwedWork::Answered(_) => {
                 self.owed_refusal(&subject, &peer, (command, args), owed)
             }
-            OwedWork::Done => None,
+            OwedWork::Done | OwedWork::Written => None,
         }
     }
 

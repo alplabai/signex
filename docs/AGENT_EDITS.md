@@ -296,7 +296,11 @@ nothing applied, the project is read, and the edit runs again on it.
   off"), turned off and on again (a new session token: "the session token is
   missing or wrong"), or its document left the agent's reach. Like that
   refusal at request time, it is a `refused` line of the access journal and
-  has no edit line.
+  has no edit line. An export whose worker already wrote its files
+  (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
+  PDF, an output-job PNG) is never refused this way (#3700): its reply is the
+  real result, and its `reason` adds "the agent session ended while this ran:"
+  and the gate's reason.
 - No read: a loose sheet, or a project whose sheets are all open, is checked
   from memory and the edit runs at once. A `place_component` that names an
   open library and one row of it reads that row, so it waits; one whose

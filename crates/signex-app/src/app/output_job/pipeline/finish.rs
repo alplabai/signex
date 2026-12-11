@@ -206,7 +206,7 @@ impl Signex {
             ),
             Err(reason) => super::super::operands::job_refusal(&job, reason),
         };
-        self.finish_completed_command(waiting, &job, move |_| outcome)
+        self.finish_written_command(waiting, &job, move |_| outcome)
     }
 
     /// Keep `record` in the history of `job`: in its open draft, and in the
