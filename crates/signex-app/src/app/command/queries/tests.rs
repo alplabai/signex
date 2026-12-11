@@ -123,9 +123,15 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
     }
 }
 
-/// A path in a real temp dir, so it is absolute on every host.
+/// A path in a real temp dir, so it is absolute on every host. The folder is
+/// this test process's own (#3836): a file another test or an earlier run
+/// left behind is never in it. nextest runs each test in its own process;
+/// under plain `cargo test` the tests of one process share the folder. It is
+/// not removed when the process ends.
 pub(in crate::app) fn path(name: &str) -> PathBuf {
-    std::env::temp_dir().join("snx-2172").join(name)
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())))
+        .join(name)
 }
 
 /// An app with one clean sheet open per `(file name, sheet id)`; the last one
