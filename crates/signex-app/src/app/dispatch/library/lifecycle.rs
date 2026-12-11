@@ -327,15 +327,15 @@ impl Signex {
         roots
     }
 
-    /// Copy the open libraries' `.snxlib` files into the document state,
-    /// where a footprint's owner reads them (#3803). Run at each update's
-    /// start and end and each headless command's start; the copy is replaced
-    /// only when the set changed.
+    /// Hand the open libraries' `.snxlib` files to the document state, where
+    /// a footprint's owner reads them (#3803). Run at the start of each
+    /// update and each headless command; handed over only when the set
+    /// changed.
     pub(crate) fn sync_open_library_files(&mut self) {
         let open = self.library.open_libraries.iter().map(|lib| &lib.root);
         let copy = &self.document_state.open_library_files;
         if !open.clone().eq(copy.iter()) {
-            self.document_state.open_library_files = open.cloned().collect();
+            (self.document_state).replace_open_library_files(open.cloned().collect());
         }
     }
 

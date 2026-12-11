@@ -197,8 +197,10 @@ field check_results erc
 field check_results machine_rules
 field check_results pcb_drc
 
-# what: the loaded projects, their ids and the setup profiles.
-# evidence: 33 on e72fe7d47.
+# what: the loaded projects, their ids and the setup profiles, and the open
+#   libraries' files a footprint's project is read from (#3803).
+# evidence: 33 on e72fe7d47. The open libraries' files are written only by
+#   `DocumentState::replace_open_library_files` (app/state/), so they add none.
 # principle: ADR-0006 slice 4a; the profiles moved in by #3103 (#2412 item 2).
 group projects 33
 field projects projects
@@ -207,6 +209,7 @@ field projects next_project_id
 field projects project_fs
 field projects setup_profiles
 field projects removed_profile_names
+field projects open_library_files
 
 # what: the once-per-open notice ledgers and due flags.
 # evidence: 11 on e72fe7d47.

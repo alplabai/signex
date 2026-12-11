@@ -27,7 +27,8 @@ use crate::task_driver::TaskDriver;
 pub(super) fn library_entry(dir: &Path, kind: LibraryEntryKind) -> LibraryEntry {
     let path = match kind {
         LibraryEntryKind::ProjectLocal => PathBuf::from("lib/lib.snxlib"),
-        LibraryEntryKind::Shared | LibraryEntryKind::Global => dir.join("lib/lib.snxlib"),
+        // One separator throughout, as the test builds the path it expects.
+        LibraryEntryKind::Shared | LibraryEntryKind::Global => dir.join("lib").join("lib.snxlib"),
     };
     LibraryEntry {
         path,

@@ -472,9 +472,9 @@ pub struct DocumentState {
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,
     /// The `.snxlib` files of the libraries open in the app, a footprint's
-    /// owner reads (#3803, `state/footprint_owner.rs`). Copied from the
-    /// library state at each update's start and end and each headless
-    /// command's start (`Signex::sync_open_library_files`).
+    /// owner reads (#3803, `state/footprint_owner.rs`). Handed over by the
+    /// shell at the start of each update and each headless command
+    /// (`Signex::sync_open_library_files`).
     pub(crate) open_library_files: Vec<PathBuf>,
     /// Projects already told (once per open) that an ERC run fell back to this
     /// machine's preferences because they store no rule set (#1085).

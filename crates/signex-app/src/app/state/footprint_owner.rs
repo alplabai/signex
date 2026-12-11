@@ -37,6 +37,12 @@ pub(crate) fn is_footprint_path(path: &Path) -> bool {
 }
 
 impl DocumentState {
+    /// The `.snxlib` files of the libraries now open in the app, which the
+    /// shell hands over (`Signex::sync_open_library_files`).
+    pub(crate) fn replace_open_library_files(&mut self, files: Vec<PathBuf>) {
+        self.open_library_files = files;
+    }
+
     /// The open project the footprint at `path` belongs to, `Ok(None)` when
     /// no library and no open project folder holds it. Its library is the
     /// deepest one whose folder holds it, among the libraries open projects

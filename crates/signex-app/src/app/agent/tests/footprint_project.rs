@@ -192,3 +192,29 @@ fn a_loose_footprint_in_a_nested_project_folder_is_the_inner_projects() {
     let owner = f.app.document_state.project_of(&path).map(|p| p.id);
     assert_eq!(owner, Some(inner));
 }
+
+/// Whether the footprint at `path` counts in the revisions of the project
+/// whose file is `project`.
+fn counts_in(app: &Signex, project: &Path, path: &Path) -> bool {
+    let revisions = app.document_state.footprint_revisions(Some(project));
+    revisions.iter().any(|(doc, _)| doc == path)
+}
+
+/// Review of #3831: a footprint that loses its project while that project
+/// stays open (Q opens in P's folder) leaves P's revisions on its next
+/// change, as if Q had been open first. Only a closed project keeps it.
+#[test]
+fn a_footprint_that_loses_its_open_project_leaves_that_projects_revisions() {
+    let mut f = fixture();
+    let path = pads_footprint(&mut f);
+    let p = f.app.document_state.projects[0].path.clone();
+    person_moves_pad_one(&mut f.app, &path);
+    assert!(counts_in(&f.app, &p, &path), "P's while P alone owns it");
+    let dir = f.dir.path().to_path_buf();
+    other_project(&mut f, &dir, Vec::new());
+
+    person_moves_pad_one(&mut f.app, &path);
+
+    assert!(f.app.document_state.project_of(&path).is_none());
+    assert!(!counts_in(&f.app, &p, &path), "still in P's revisions");
+}
