@@ -26,10 +26,12 @@ new_tree() {
   mkdir -p "$tree/scripts"
   put "$tree" scripts/legacy-english-baseline.txt 'command_outcome_disabled=1
 translatable_legacy_english=1
-notice_legacy_english=1'
+notice_legacy_english=1
+translatable_verbatim_literal=1'
   put "$tree" crates/a/src/lib.rs 'fn a() { let _ = CommandOutcome::disabled("no"); }
 fn b() { let _ = Translatable::legacy_english("no"); }
-fn n() { let _ = Notice::legacy_english(NoticeLevel::Warning, "no"); }'
+fn n() { let _ = Notice::legacy_english(NoticeLevel::Warning, "no"); }
+fn v() { let _ = Translatable::verbatim(UserText::new("no")); }'
   echo "$tree"
 }
 
@@ -63,6 +65,40 @@ t="$(new_tree a_paid_debt_not_locked_in)"
 put "$t" crates/a/src/lib.rs 'fn b() { let _ = Translatable::legacy_english("no"); }'
 expect a_paid_debt_not_locked_in fail "$t"
 
+# #2707: a literal made into a Translatable through UserText.
+t="$(new_tree a_new_verbatim_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = Translatable::verbatim(UserText::new("new")); }'
+expect a_new_verbatim_literal fail "$t"
+
+t="$(new_tree a_qualified_verbatim_raw_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = signex_i18n::Translatable::verbatim(signex_i18n::UserText::new(r#"new"#)); }'
+expect a_qualified_verbatim_raw_literal fail "$t"
+
+t="$(new_tree a_verbatim_const)"
+put "$t" crates/b/src/lib.rs 'const LABEL: &str = "new";
+fn c() { let _ = Translatable::verbatim(UserText::new(LABEL)); }
+fn d() { let _ = Translatable::verbatim(UserText::new(Self::TITLE)); }'
+expect a_verbatim_const fail "$t"
+
+t="$(new_tree a_verbatim_format)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = Translatable::verbatim(UserText::new(format!("{n} new"))); }'
+expect a_verbatim_format fail "$t"
+
+t="$(new_tree a_verbatim_converted_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = Translatable::verbatim(UserText::new("new".to_string())); }
+fn d() { let _ = Translatable::verbatim(UserText::new(String::from("new"))); }'
+expect a_verbatim_converted_literal fail "$t"
+
+t="$(new_tree a_translatable_from_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = Translatable::from(UserText::new("new")); }'
+expect a_translatable_from_literal fail "$t"
+
+t="$(new_tree a_paid_verbatim_debt_not_locked_in)"
+put "$t" crates/a/src/lib.rs 'fn a() { let _ = CommandOutcome::disabled("no"); }
+fn b() { let _ = Translatable::legacy_english("no"); }
+fn n() { let _ = Notice::legacy_english(NoticeLevel::Warning, "no"); }'
+expect a_paid_verbatim_debt_not_locked_in fail "$t"
+
 t="$(new_tree a_missing_baseline)"
 rm "$t/scripts/legacy-english-baseline.txt"
 expect a_missing_baseline fail "$t"
@@ -82,6 +118,16 @@ t="$(new_tree a_comment_and_the_definition)"
 put "$t" crates/b/src/lib.rs '// CommandOutcome::disabled("x")
 impl Translatable { pub fn legacy_english(t: String) -> Self { todo!() } }'
 expect a_comment_and_the_definition pass "$t"
+
+t="$(new_tree user_text_through_verbatim)"
+put "$t" crates/b/src/lib.rs 'fn c(name: String, e: &Error) {
+    let _ = Translatable::verbatim(UserText::new(name));
+    let _ = Translatable::verbatim(UserText::new(e.to_string()));
+    let _ = Translatable::from(UserText::new(*last));
+    let _ = UserText::new("a label, not a Translatable");
+}'
+put "$t" crates/b/src/x_tests.rs 'fn t() { let _ = Translatable::verbatim(UserText::new("t")); }'
+expect user_text_through_verbatim pass "$t"
 
 if (( failures )); then
   echo "Legacy-English ratchet controls: $failures failed."

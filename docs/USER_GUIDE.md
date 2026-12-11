@@ -231,7 +231,7 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
   view the middle button still slides the view.
 - **Fit the sheet:** **View ▸ Fit All**.
 - **Grid:** the status bar at the bottom shows the grid size with its unit
-  (**Grid 1.270 mm**) and whether snapping is on (**Snap on**) or off
+  (**Grid 1.27 mm**) and whether snapping is on (**Snap on**) or off
   (**Snap off**). Click the grid value to show or hide the grid, and click the
   Snap pill to switch snapping. **View ▸ Toggle Grid** does the same as the
   grid click. Placed objects snap to the grid while snapping is on. On a

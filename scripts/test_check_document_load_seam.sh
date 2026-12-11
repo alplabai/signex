@@ -96,6 +96,13 @@ run_case trait_impl_in_core fail "$CORE_OK
 impl From<u8> for SheetInstall { fn from(_: u8) -> Self { todo!() } }" "$LIST_OK" "$WRAPPER"
 run_case inherent_impl_in_core pass "$CORE_OK
 impl DocumentState { fn helper(&self) {} }" "$LIST_OK" "$WRAPPER"
+# No macro_rules!: its body can expand to a trait impl the rule above does not
+# see (#2708). Calling a macro stays allowed.
+run_case macro_rules_in_core fail "$CORE_OK"'
+macro_rules! reach { ($t:ty) => { impl Reach for $t { fn reach(&mut self) {} } }; }
+reach!(DocumentState);' "$LIST_OK" "$WRAPPER"
+run_case macro_call_in_core pass "$CORE_OK
+fn bytes() -> Vec<u8> { vec![1] }" "$LIST_OK" "$WRAPPER"
 # No GUI state, no diagnostics, no catch_unwind, no direct-logging helper.
 run_case core_logs fail "$CORE_OK
 fn log() { crate::diagnostics::log_warning(\"x\"); }" "$LIST_OK" "$WRAPPER"
