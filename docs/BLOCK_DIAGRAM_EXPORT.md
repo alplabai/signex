@@ -25,7 +25,8 @@ In this order, so a later mark draws over an earlier one:
    interface the line ink at 0.35 mm.
 3. **Labels of connections**: over the point the canvas puts its label
    on, the middle of the longest level segment no block covers (a
-   straight run is one segment): the protocol name, then the label
+   straight run is one segment), or under it when the canvas draws it
+   below (the lower lane of a pair, #3466): the protocol name, then the label
    (`I2C SDA, SCL`). A plain signal, power,
    analog or bus connection shows its label alone; another interface shows
    its own name.

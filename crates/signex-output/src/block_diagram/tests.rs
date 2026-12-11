@@ -380,3 +380,53 @@ fn a_straight_connection_is_labelled_at_its_middle_as_on_the_canvas() {
     assert_eq!(canvas, Point::new(50.0, 10.0), "midway between the blocks");
     assert_eq!(label, Point::new(canvas.x, canvas.y - LINK_TEXT_MM));
 }
+
+/// #3466: two connections between the same two blocks, one drawn the other
+/// way, each run in their own lane; the export puts the lower lane's label
+/// below its lane and the upper one's above, as the canvas does.
+#[test]
+fn the_lower_lane_of_a_pair_is_labelled_below_it_as_on_the_canvas() {
+    let edge = |n| Endpoint {
+        block: id(n),
+        port: None,
+    };
+    let link = |n, from, to, interface, label: &str| Connection {
+        id: id(n),
+        from: edge(from),
+        to: edge(to),
+        interface,
+        label: label.to_string(),
+        derived_from: None,
+    };
+    let mut diagram = BlockDiagram::new();
+    diagram.blocks = vec![block(1, 0.0, Vec::new()), block(2, 60.0, Vec::new())];
+    diagram.connections = vec![
+        link(3, 1, 2, Interface::Power, "+5V"),
+        link(4, 2, 1, Interface::Signal, "PG"),
+    ];
+    assert_eq!(diagram.fault(), None);
+    let drawing = block_diagram_drawing(&diagram, &BlockDiagramLook::default());
+    let text_at = |want: &str| {
+        drawing
+            .marks
+            .iter()
+            .find_map(|mark| match mark {
+                BlockMark::Text { at, text, .. } if text == want => Some(*at),
+                _ => None,
+            })
+            .expect("the label is drawn")
+    };
+    let lane_y = |n| {
+        let route = diagram.route(diagram.connection(id(n)).unwrap()).unwrap();
+        assert!(
+            route.iter().all(|p| (p.y - route[0].y).abs() < 1e-9),
+            "{route:?}"
+        );
+        route[0].y
+    };
+    let (five, pg) = (lane_y(3), lane_y(4));
+    assert!(five > pg, "+5V runs in the lower lane: {five} / {pg}");
+    let (five_text, pg_text) = (text_at("+5V"), text_at("PG"));
+    assert_eq!(five_text, Point::new(50.0, five + LINK_TEXT_MM), "below");
+    assert_eq!(pg_text, Point::new(50.0, pg - LINK_TEXT_MM), "above");
+}
