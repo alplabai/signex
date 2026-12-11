@@ -29,7 +29,7 @@ use super::TabEvent;
 use super::canvas_block::{block_text, draw_block_text, draw_parts_tip, shape_path};
 use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
 use super::canvas_review::PreviewTags;
-use super::canvas_routes::RouteMemo;
+use super::canvas_routes::{RouteMemo, label_anchor};
 use super::state::{Camera, DiagramItem, DiagramTool};
 use crate::double_click::DoubleClick;
 
@@ -661,11 +661,11 @@ impl Painter<'_, '_> {
             frame.fill(&arrow_head(*before, *last, self.look().slop * 0.8), color);
         }
         let at = self.fit.to_screen(routed.label);
-        let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
+        let beside = label_anchor(at, routed.label_side, self.look().text_size * 0.7);
         self.text(
             frame,
             &link.label,
-            above,
+            beside,
             color,
             self.look().text_size * 0.85,
         );

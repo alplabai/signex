@@ -13,13 +13,14 @@ use std::rc::Rc;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
 use iced::{Color, Point, Size, alignment};
 use signex_types::block_diagram::{
-    BlockDiagram, Connection, DiagramChange, Endpoint, Interface, RoutedConnection,
+    BlockDiagram, Connection, DiagramChange, Endpoint, Interface, LabelSide, RoutedConnection,
     distance_to_segment,
 };
 use signex_types::schematic::Point as MmPoint;
 use uuid::Uuid;
 
 use super::canvas::{CanvasLook, Fit, arrow_head};
+use super::canvas_routes::label_anchor;
 
 /// The worded line of each change that has a mark, by its place in the list.
 pub type PendingTips = BTreeMap<usize, String>;
@@ -97,17 +98,11 @@ impl PendingMarks {
             .connections
             .extend(added.map(|(_, _, link)| link.clone()));
         let marks = wanted.into_iter().filter_map(|(change, kind, link)| {
-            let points = scratch.route(&link)?;
-            let label = scratch.route_label_point(&points);
             Some(PendingMark {
                 change,
                 kind,
                 connection: link.id,
-                routed: RoutedConnection {
-                    id: link.id,
-                    points,
-                    label,
-                },
+                routed: scratch.routed(&link)?,
                 ground: kind == PendingKind::Remove && super::is_ground_link(&link),
                 label: link.label,
             })
@@ -206,12 +201,12 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
     let heavier = if hovered { 1.0 } else { 0.0 };
     let at = fit.to_screen(mark.routed.label);
     let word = |frame: &mut Frame, ink: Color| {
-        let above = Point::new(at.x, at.y - look.text_size * 0.7);
+        let beside = word_anchor(at, mark.routed.label_side, mark.kind, look);
         frame.fill_text(canvas::Text {
             content: mark.label.clone(),
-            position: above,
+            position: beside,
             color: ink,
-            size: iced::Pixels(look.text_size * 0.85),
+            size: iced::Pixels(word_size(look)),
             align_x: iced::advanced::text::Alignment::Center,
             align_y: alignment::Vertical::Center,
             ..canvas::Text::default()
@@ -246,11 +241,8 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
                     .with_color(faded)
                     .with_width(1.5 + heavier),
             );
-            let reach = look.slop * 1.2;
-            let slash = Path::line(
-                Point::new(at.x - reach, at.y + reach),
-                Point::new(at.x + reach, at.y - reach),
-            );
+            let (from, to) = strike(at, look);
+            let slash = Path::line(from, to);
             frame.stroke(
                 &slash,
                 Stroke::default()
@@ -260,6 +252,40 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
             word(frame, faded);
         }
     }
+}
+
+/// The text size of the word on a mark, px.
+fn word_size(look: CanvasLook) -> f32 {
+    look.text_size * 0.85
+}
+
+/// The height of one line of text, in text sizes (iced's default).
+const LINE_HEIGHT: f32 = 1.3;
+
+/// The slash through a removed connection's mark: across its label point
+/// `at`, from bottom left to top right, px.
+fn strike(at: Point, look: CanvasLook) -> (Point, Point) {
+    let reach = look.slop * 1.2;
+    (
+        Point::new(at.x - reach, at.y + reach),
+        Point::new(at.x + reach, at.y - reach),
+    )
+}
+
+/// Where the word on a mark is centred, px: off its label point `at` on
+/// the label's side, as a connection's label is; a removed one's further
+/// off, so the slash keeps clear of it (#3466).
+fn word_anchor(at: Point, side: LabelSide, kind: PendingKind, look: CanvasLook) -> Point {
+    let label_off = look.text_size * 0.7;
+    let off = match kind {
+        PendingKind::Add => label_off,
+        PendingKind::Remove => {
+            let (_, top) = strike(at, look);
+            let half_line = word_size(look) * LINE_HEIGHT / 2.0;
+            label_off.max(at.y - top.y + half_line + look.slop * 0.25)
+        }
+    };
+    label_anchor(at, side, off)
 }
 
 /// The hovered mark's line of the change list, in a pill under the mark.
@@ -289,4 +315,89 @@ fn draw_tip(frame: &mut Frame, at: Point, line: &str, look: CanvasLook) {
         align_y: alignment::Vertical::Center,
         ..canvas::Text::default()
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::Rectangle;
+
+    use super::*;
+
+    fn look(text_size: f32, slop: f32) -> CanvasLook {
+        CanvasLook {
+            background: Color::WHITE,
+            block_fill: Color::WHITE,
+            edge: Color::BLACK,
+            text: Color::BLACK,
+            text_secondary: Color::BLACK,
+            accent: Color::BLACK,
+            power: Color::BLACK,
+            unlinked: Color::BLACK,
+            added: Color::BLACK,
+            moved: Color::BLACK,
+            pending: Color::BLACK,
+            text_size,
+            slop,
+            show_ground: false,
+        }
+    }
+
+    /// The box the word `text` takes on a mark at `at`, px: a line tall and
+    /// a generous 0.6 em a character wide.
+    fn word_box(
+        at: Point,
+        side: LabelSide,
+        kind: PendingKind,
+        text: &str,
+        look: CanvasLook,
+    ) -> Rectangle {
+        let centre = word_anchor(at, side, kind, look);
+        let size = word_size(look);
+        let (width, height) = (size * 0.6 * text.chars().count() as f32, size * LINE_HEIGHT);
+        Rectangle {
+            x: centre.x - width / 2.0,
+            y: centre.y - height / 2.0,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn the_slash_through_a_removed_mark_keeps_off_its_word() {
+        // #3466: the removed Regulator to MCU "+3V3" was struck through its
+        // faded word. The slash still crosses the route at the label point.
+        let at = Point::new(200.0, 150.0);
+        for text_size in [11.0, 13.0, 16.0, 24.0] {
+            for slop in [4.0, text_size * 0.4, text_size] {
+                let look = look(text_size, slop);
+                let (from, to) = strike(at, look);
+                let middle = Point::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+                assert!(middle.distance(at) < 1e-3, "{middle:?}");
+                let slash = Rectangle {
+                    x: from.x.min(to.x),
+                    y: from.y.min(to.y),
+                    width: (to.x - from.x).abs(),
+                    height: (to.y - from.y).abs(),
+                };
+                for side in [LabelSide::Above, LabelSide::Below] {
+                    let word = word_box(at, side, PendingKind::Remove, "+3V3", look);
+                    let meet = slash.x < word.x + word.width
+                        && word.x < slash.x + slash.width
+                        && slash.y < word.y + word.height
+                        && word.y < slash.y + slash.height;
+                    assert!(
+                        !meet,
+                        "{text_size} px, slop {slop}, {side:?}: {slash:?} meets {word:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_added_mark_keeps_its_word_where_a_label_sits() {
+        let (at, look) = (Point::new(200.0, 150.0), look(13.0, 5.2));
+        let added = word_anchor(at, LabelSide::Above, PendingKind::Add, look);
+        assert_eq!(added, label_anchor(at, LabelSide::Above, 13.0 * 0.7));
+    }
 }

@@ -9,7 +9,7 @@ mod geometry;
 
 use signex_types::block_diagram::{
     Block, BlockDiagram, BlockGroup, BlockPort, Connection, DEFAULT_BLOCK_HEIGHT_MM,
-    DEFAULT_BLOCK_WIDTH_MM, Interface,
+    DEFAULT_BLOCK_WIDTH_MM, Interface, LabelSide,
 };
 use signex_types::schematic::Point;
 use signex_types::theme::Color;
@@ -228,14 +228,19 @@ fn connection_marks(
     link: &Connection,
     look: &BlockDiagramLook,
 ) {
-    // The canvas's route: around the blocks it does not end on (#3181).
-    let Some(route) = diagram.route(link) else {
+    // The canvas's route, around the blocks it does not end on (#3181),
+    // with its label on the canvas's side of it (#3466).
+    let Some(routed) = diagram.routed(link) else {
         return;
     };
-    let path = without_repeats(route);
+    let path = without_repeats(routed.points);
     let (rgb, width_mm) = link_style(&link.interface, look);
     let head = arrow_head(&path, width_mm);
-    let mid = diagram.route_label_point(&path);
+    let mid = routed.label;
+    let text_y = match routed.label_side {
+        LabelSide::Above => mid.y - LINK_TEXT_MM,
+        LabelSide::Below => mid.y + LINK_TEXT_MM,
+    };
     marks.push(BlockMark::Stroke {
         points: path,
         closed: false,
@@ -248,7 +253,7 @@ fn connection_marks(
     let text = connection_text(link);
     if !text.is_empty() {
         marks.push(BlockMark::Text {
-            at: Point::new(mid.x, mid.y - LINK_TEXT_MM),
+            at: Point::new(mid.x, text_y),
             size_mm: LINK_TEXT_MM,
             text,
             rgb,

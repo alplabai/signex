@@ -6,7 +6,17 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use signex_types::block_diagram::{BlockDiagram, DiagramRoutes};
+use iced::Point;
+use signex_types::block_diagram::{BlockDiagram, DiagramRoutes, LabelSide};
+
+/// Where a connection's label text is centred, px: `off` px from its label
+/// point `at`, on the side its route gives it (#3466).
+pub(super) fn label_anchor(at: Point, side: LabelSide, off: f32) -> Point {
+    match side {
+        LabelSide::Above => Point::new(at.x, at.y - off),
+        LabelSide::Below => Point::new(at.x, at.y + off),
+    }
+}
 
 /// The routes of the last diagram the canvas drew, kept in the canvas's
 /// widget state as a `canvas::Cache` keeps geometry: derived from the

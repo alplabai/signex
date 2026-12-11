@@ -66,6 +66,17 @@ impl Camera {
     pub fn hold(&mut self, diagram: &BlockDiagram) {
         self.home = Some(self.home_for(diagram));
     }
+
+    /// [`Self::hold`] before a Re-sync merges into `before`. A diagram with
+    /// nothing in it had nothing in view to keep, so the view fits what the
+    /// merge brings in: a new diagram opens fitted (#3466).
+    pub fn hold_for_merge(&mut self, before: &BlockDiagram) {
+        if before.extent().is_some() {
+            self.hold(before);
+        } else {
+            *self = Self::default();
+        }
+    }
 }
 
 /// A Properties field typed as text, committed on Enter.

@@ -203,7 +203,14 @@ on the route the first of them takes; the step shrinks so every lane ends
 on the side of each block. A lane is that shared route moved sideways:
 every segment keeps its direction, so each lane turns at its own place and
 two lanes neither share a stretch nor cross, and its label sits on its own
-longest level segment. A connection drawn the other way runs in its lane
+longest level segment. A label is drawn above its point, except that of a
+lane moved below the shared route, which is drawn below it (#3466): the
+lanes of a pair are closer than a label is tall at most zooms, so a label
+above the lower lane would sit across the upper one, and across a route
+that leaves the same side between them. The canvas and the SVG and PDF
+export read the side from `RoutedConnection::label_side`, so they agree.
+With three or more lanes the middle ones keep their label above, and the
+4 mm step stays. A connection drawn the other way runs in its lane
 reversed. A ground connection is counted whether Show GND draws it or not,
 so the other lanes stay where they are when it is toggled. A connection on
 a port is never in a group: the port gives it its own end.
