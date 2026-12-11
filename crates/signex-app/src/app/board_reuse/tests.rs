@@ -820,6 +820,39 @@ fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
     );
 }
 
+/// #2717: a menu run says so in its own arguments
+/// (`InvocationContext::from_view`), not in the Model, so a run of those
+/// arguments (a deferred re-run clones them) is still the menu's: it places
+/// a kept block at once while the project's blocks are owed a read.
+#[test]
+fn a_place_with_the_menus_context_places_a_kept_block_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    save_channel_a(&mut app);
+    let failed = super::BlocksOnDisk {
+        error: Some("the read did not finish".into()),
+        ..Default::default()
+    };
+    let blocks = &mut app.document_state.reuse_blocks;
+    blocks.land(dir.path(), &failed);
+    blocks.retry_failed_read(dir.path());
+    let command = AppCommandId::new("place_board_reuse_block").unwrap();
+    let document = format!("document={}", board.display());
+    let mut args =
+        CommandArgs::parse_operands(&command, &[&document, "name=R1-U1", "designator=U2"])
+            .expect("operands parse");
+    args.context.from_view = true;
+
+    let (outcome, _) = app.run_operands(&command, &args);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(at(&app, &board, R2), (54.0, 50.0));
+    assert!(app.document_state.agent_edits.finished.is_empty());
+}
+
 /// #3491: a reuse block that could not be written says why, and that it
 /// can still be placed, after its long path.
 #[test]
