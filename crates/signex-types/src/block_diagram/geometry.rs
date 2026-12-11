@@ -174,15 +174,7 @@ impl Block {
 
 /// The distance from `p` to the segment `a`-`b`.
 pub fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let length2 = dx * dx + dy * dy;
-    let t = if length2 > 0.0 {
-        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length2).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let (x, y) = (a.x + t * dx, a.y + t * dy);
-    (p.x - x).hypot(p.y - y)
+    crate::segment::point_to_segment_distance_sq((p.x, p.y), (a.x, a.y), (b.x, b.y)).sqrt()
 }
 
 impl BlockDiagram {

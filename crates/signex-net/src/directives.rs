@@ -135,10 +135,32 @@ fn segment_touches(r: &Aabb, a: Point, b: Point) -> bool {
     true
 }
 
-/// How `blanket` holds the net made of `wires` and `junctions` on `sheet`;
-/// `None` when it does not reach it at all.
+/// A sheet's wire ends and junction points by uuid, built once per sheet so
+/// judging each net against a blanket does not scan the sheet per wire. The
+/// first object of a uuid wins, as a scan in sheet order finds it.
+pub(crate) struct SheetItems {
+    wires: HashMap<Uuid, (Point, Point)>,
+    junctions: HashMap<Uuid, Point>,
+}
+
+impl SheetItems {
+    pub(crate) fn of(sheet: &SchematicSheet) -> Self {
+        let mut wires = HashMap::with_capacity(sheet.wires.len());
+        for w in &sheet.wires {
+            wires.entry(w.uuid).or_insert((w.start, w.end));
+        }
+        let mut junctions = HashMap::with_capacity(sheet.junctions.len());
+        for j in &sheet.junctions {
+            junctions.entry(j.uuid).or_insert(j.position);
+        }
+        Self { wires, junctions }
+    }
+}
+
+/// How `blanket` holds the net made of `wires` and `junctions` on the sheet
+/// `items` lists; `None` when it does not reach it at all.
 pub(crate) fn catch_of(
-    sheet: &SchematicSheet,
+    items: &SheetItems,
     blanket: &SchDirective,
     wires: &[Uuid],
     junctions: &[Uuid],
@@ -150,17 +172,16 @@ pub(crate) fn catch_of(
         return None;
     };
     let region = blanket.region()?;
-    let on_sheet = |id: &Uuid| sheet.wires.iter().find(|w| w.uuid == *id);
+    let on_sheet = |id: &Uuid| items.wires.get(id).copied();
     let inside = wires
         .iter()
         .filter_map(on_sheet)
-        .any(|w| blanket.region_contains(w.start) && blanket.region_contains(w.end))
+        .any(|(start, end)| blanket.region_contains(start) && blanket.region_contains(end))
         || junctions.iter().any(|id| {
-            sheet
+            items
                 .junctions
-                .iter()
-                .find(|j| j.uuid == *id)
-                .is_some_and(|j| blanket.region_contains(j.position))
+                .get(id)
+                .is_some_and(|at| blanket.region_contains(*at))
         });
     if inside {
         return Some(BlanketCatch::Inside);
@@ -168,7 +189,7 @@ pub(crate) fn catch_of(
     let crosses = wires
         .iter()
         .filter_map(on_sheet)
-        .any(|w| segment_touches(&region, w.start, w.end));
+        .any(|(start, end)| segment_touches(&region, start, end));
     match (crosses, include_edge_nets) {
         (false, _) => None,
         (true, true) => Some(BlanketCatch::EdgeIncluded),
@@ -185,12 +206,13 @@ pub fn blanket_nets(
     blanket: &SchDirective,
 ) -> Vec<BlanketNet> {
     let power = power_names(sheet);
+    let items = SheetItems::of(sheet);
     netlist
         .nets
         .iter()
         .filter(|net| !power.contains(net.name.as_str()))
         .filter_map(|net| {
-            let catch = catch_of(sheet, blanket, &net.wires, &net.junctions)?;
+            let catch = catch_of(&items, blanket, &net.wires, &net.junctions)?;
             Some(BlanketNet {
                 net: net.id,
                 name: net.name.clone(),
@@ -205,6 +227,7 @@ pub fn blanket_nets(
 /// class. Never a power net's.
 fn blanket_class<'s>(
     sheet: &'s SchematicSheet,
+    items: &SheetItems,
     power: &HashSet<&str>,
     name: &str,
     wires: &[Uuid],
@@ -215,7 +238,7 @@ fn blanket_class<'s>(
     }
     sheet.directives.iter().find_map(|d| {
         let class = d.net_class().filter(|_| d.region().is_some())?;
-        catch_of(sheet, d, wires, junctions)
+        catch_of(items, d, wires, junctions)
             .filter(|c| c.is_caught())
             .map(|_| class)
     })
@@ -226,11 +249,13 @@ fn blanket_class<'s>(
 /// Blanket in sheet order wins.
 pub fn blanket_net_classes(sheet: &SchematicSheet, netlist: &Netlist) -> Vec<(NetId, String)> {
     let power = power_names(sheet);
+    let items = SheetItems::of(sheet);
     netlist
         .nets
         .iter()
         .filter_map(|net| {
-            let class = blanket_class(sheet, &power, &net.name, &net.wires, &net.junctions)?;
+            let class =
+                blanket_class(sheet, &items, &power, &net.name, &net.wires, &net.junctions)?;
             Some((net.id, class.to_string()))
         })
         .collect()
@@ -319,12 +344,13 @@ pub fn class_assignments(
     netlist: &Netlist,
 ) -> Vec<(NetId, Vec<ClassAssignment>)> {
     let mut by_net: Vec<(NetId, Vec<ClassAssignment>)> = Vec::new();
-    let mut push = |net: NetId, assignment: ClassAssignment| match by_net
-        .iter_mut()
-        .find(|(id, _)| *id == net)
-    {
-        Some((_, list)) => list.push(assignment),
-        None => by_net.push((net, vec![assignment])),
+    let mut slot: HashMap<NetId, usize> = HashMap::new();
+    let mut push = |net: NetId, assignment: ClassAssignment| match slot.get(&net) {
+        Some(&i) => by_net[i].1.push(assignment),
+        None => {
+            slot.insert(net, by_net.len());
+            by_net.push((net, vec![assignment]));
+        }
     };
     for d in &sheet.directives {
         let SchDirective::NetParameters { position, .. } = d else {
@@ -335,6 +361,7 @@ pub fn class_assignments(
         }
     }
     let power = power_names(sheet);
+    let items = SheetItems::of(sheet);
     let blankets: Vec<(&SchDirective, &str)> = sheet
         .directives
         .iter()
@@ -347,7 +374,8 @@ pub fn class_assignments(
         .filter(|n| !power.contains(n.name.as_str()))
     {
         for &(d, class) in &blankets {
-            if catch_of(sheet, d, &net.wires, &net.junctions).is_some_and(BlanketCatch::is_caught) {
+            if catch_of(&items, d, &net.wires, &net.junctions).is_some_and(BlanketCatch::is_caught)
+            {
                 push(net.id, ClassAssignment::of(d, class));
             }
         }
@@ -436,10 +464,20 @@ pub fn diff_pairs(sheet: &SchematicSheet, netlist: &Netlist) -> Vec<DiffPair> {
 /// ([`directive_net_classes`]).
 pub(crate) fn apply_directive_classes(sheet: &SchematicSheet, netlist: &mut Netlist) {
     for (id, class) in directive_net_classes(sheet, netlist) {
-        if let Some(net) = netlist.nets.iter_mut().find(|n| n.id == id) {
+        if let Some(net) = net_by_id(&mut netlist.nets, id) {
             net.class = Some(NetClassId(class));
         }
     }
+}
+
+/// The net of `nets` with `id`: at `id - 1` where nets are numbered from 1
+/// in order, as a built netlist is, else found by a scan.
+fn net_by_id(nets: &mut [Net], id: NetId) -> Option<&mut Net> {
+    let at = (id.0 as usize).wrapping_sub(1);
+    if nets.get(at).is_some_and(|n| n.id == id) {
+        return nets.get_mut(at);
+    }
+    nets.iter_mut().find(|n| n.id == id)
 }
 
 /// The project's sheets with what their Compile Masks cover taken out, for

@@ -102,8 +102,6 @@ define_ids! {
         CMD_OPEN_PREFERENCES = "cmd-open-preferences";
         CMD_MENU_OPEN_PREFERENCES = "cmd-menu-open-preferences";
         CMD_OPEN_SCHEMATIC_PREFERENCES = "cmd-open-schematic-preferences";
-        CMD_KEYMAP_ASSIGN = "cmd-keymap-assign";
-        CMD_KEYMAP_CLEAR = "cmd-keymap-clear";
         CMD_PASTE = "cmd-paste";
         CMD_PASTE_ARRAY = "cmd-paste-array";
         CMD_PASTE_SPECIAL = "cmd-paste-special";
@@ -857,6 +855,7 @@ define_ids! {
         CMD_EDIT_SYMBOL_PINS = "cmd-edit-symbol-pins";
         CMD_FOOTPRINT_MOVE_PADS = "cmd-footprint-move-pads";
         CMD_FOOTPRINT_ALIGN_PADS = "cmd-footprint-align-pads";
+        CMD_FOOTPRINT_SKETCH_MOVE = "cmd-footprint-sketch-move";
         CMD_SET_LIBRARY_DOCUMENT_OPTIONS = "cmd-set-library-document-options";
         CMD_APPLY_LIBRARY_UPDATES = "cmd-apply-library-updates";
         CMD_COPY_STOCK_TO_LIBRARY = "cmd-copy-stock-to-library";

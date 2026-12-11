@@ -107,7 +107,7 @@ impl Signex {
         let grouping_name = grouping.map_or("grouped", str::trim);
         let grouping = requested_grouping(grouping)?;
         let variant = self.requested_variant(source, variant)?;
-        let Some((mut ctx, issues)) =
+        let Some((ctx, issues)) =
             super::super::build_bom_export_scope_for_source(&self.document_state, source)
         else {
             return Err(format!("{} is not an open schematic", source.display()));
@@ -121,8 +121,8 @@ impl Signex {
         // On the agent channel only the source project's own libraries name
         // and price it (#3571).
         let scope = self.project_library_ids(self.document_state.document_project(source));
-        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
         let opts = BomOptions {
+            library_names: self.names_in_scope(scope.as_ref()),
             columns,
             grouping,
             active_variant: variant.clone(),

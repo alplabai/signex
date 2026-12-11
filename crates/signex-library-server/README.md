@@ -50,8 +50,18 @@ signex-library-server add-user alice "Alice A." --tokens-file /etc/signex/tokens
 It prints the token **once** and stores only its SHA-256 hash; the file is
 created readable by its owner only. `--tokens-file` defaults to
 `SIGNEX_API_TOKENS_FILE`. Give the token to the user (the client keeps it in the
-OS keychain) and restart the server so it loads the entry. The file is plain
-TOML, so a user is removed or a token replaced by editing it and restarting:
+OS keychain) and restart the server so it loads the entry.
+
+While it reads and replaces the token file, `add-user` holds a lock on a
+`<tokens>.lock` file beside it (`tokens.toml.lock` for `tokens.toml`), so two
+runs at once both keep their users. The lock file is created on first use, holds
+nothing and may stay; do not delete it while an `add-user` runs. The folder must
+be writable by the account that runs `add-user`. The token file is replaced
+through a fresh temp file beside it, so a crashed run's leftover never passes its
+mode on.
+
+The file is plain TOML, so a user is removed or a token replaced by editing it
+and restarting:
 
 ```toml
 [[users]]
@@ -123,6 +133,29 @@ TLS, and either bind the server to loopback on the proxy host or allow the
 insecure bind only on an interface the proxy alone can reach. Set
 `SIGNEX_TRUSTED_PROXIES` / `SIGNEX_TRUSTED_PROXY_HEADER` to the proxy, or
 every client shares one rate-limit bucket.
+
+## Schema levels: older clients are refused
+
+A client build older than the server's schema would drop fields it does not
+know when it saves, erasing them for everyone. The server refuses such a write
+instead, and advertises the levels it needs in `GET /version`:
+
+```json
+{ "name": "signex-library-server", "version": "…", "row_schema": 5,
+  "primitive_revisions": true, "primitive_schema": 1 }
+```
+
+| Writes | Required header | Refusal |
+|---|---|---|
+| `POST /tables/:name/rows` and `PUT /tables/:name/rows/:row_id` | `x-signex-row-schema: <n>`, `n` at least `row_schema` | `400`, `code: "row_schema_too_old"` |
+| `POST /symbols`, `/footprints`, `/sims` and `PUT` of `/symbols/:uuid`, `/footprints/:uuid`, `/sims/:uuid` | `x-signex-primitive-schema: <n>`, `n` at least `primitive_schema` | `400`, `code: "primitive_schema_too_old"` |
+
+A missing, malformed or lower value is refused with the code above. The
+signex client sends both headers and turns either refusal into a message to
+upgrade signex and the library server together. **Breaking:** a signex build
+from before `primitive_schema` sends no primitive header, so it can no longer
+save symbols, footprints or sims on an upgraded server; upgrade the clients with
+the server.
 
 ## Part numbers are unique per library
 

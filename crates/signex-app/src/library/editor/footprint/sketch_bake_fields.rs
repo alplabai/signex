@@ -79,7 +79,26 @@ impl BakedFields {
             fp.pads.clear();
             sketch.record_baked(BakedKind::Pads, false);
         }
+        Self::settle_body_outline(fp, false, warnings);
         Self::default().apply(fp, warnings)
+    }
+
+    /// Settle the 3D body outline after the body bake. `baked`: a closed
+    /// BodyTop profile set it. An outline the sketch set before and bakes no
+    /// longer is cleared; one set elsewhere (the courtyard mint) is kept.
+    pub(super) fn settle_body_outline(
+        fp: &mut Footprint,
+        baked: bool,
+        warnings: &mut Vec<SketchWarning>,
+    ) {
+        let Some(sketch) = fp.sketch.as_mut() else {
+            return;
+        };
+        if !baked && sketch.was_baked(BakedKind::BodyOutline) && fp.body_3d.outline.take().is_some()
+        {
+            warnings.push(SketchWarning::Cleared(BakedKind::BodyOutline));
+        }
+        sketch.record_baked(BakedKind::BodyOutline, baked);
     }
 
     /// Write each kind into `fp`. A non-empty bake replaces the field and

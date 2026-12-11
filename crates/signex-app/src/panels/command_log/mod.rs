@@ -151,9 +151,15 @@ impl CommandLogState {
 
     /// The picked rows the filters list, oldest first.
     pub fn picked_rows(&self) -> Vec<&LogRow> {
-        self.log
-            .visible()
-            .into_iter()
+        self.picked_among(&self.log.visible())
+    }
+
+    /// The picked rows among `visible`, the rows the filters already list,
+    /// so a view that has them does not filter the log again.
+    pub fn picked_among<'r>(&self, visible: &[&'r LogRow]) -> Vec<&'r LogRow> {
+        visible
+            .iter()
+            .copied()
             .filter(|row| self.picked.contains(&row.seq))
             .collect()
     }
@@ -236,7 +242,7 @@ fn split_view<'a>(
 ) -> Element<'a, PanelMsg> {
     let shown = state.shown_row(visible);
     // Two or more picked rows show their script instead of one row (#2692).
-    let picked = state.picked_rows();
+    let picked = state.picked_among(visible);
     let scripting = picked.len() >= 2;
     let detail_width = layout::detail_width(width);
     let table_width = if shown.is_some() || scripting {

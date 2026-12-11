@@ -115,14 +115,7 @@ pub(crate) struct Rendered {
 /// `id` rendered in `bundle`, or `None` when the bundle has no such message.
 pub(crate) fn render(bundle: &Bundle, id: &str, args: &[(&str, Arg)]) -> Option<Rendered> {
     let pattern = bundle.get_message(id)?.value()?;
-    let mut fluent_args = FluentArgs::new();
-    for (key, arg) in args {
-        let value = match arg.value() {
-            ArgValue::Text(text) => FluentValue::from(text.to_owned()),
-            ArgValue::Number(number) => FluentValue::from(number),
-        };
-        fluent_args.set(*key, value);
-    }
+    let fluent_args = fluent_args(args);
     let mut errors = Vec::new();
     let text = bundle.format_pattern(pattern, Some(&fluent_args), &mut errors);
     let problems = (!errors.is_empty()).then(|| format!("{errors:?}"));
@@ -132,6 +125,35 @@ pub(crate) fn render(bundle: &Bundle, id: &str, args: &[(&str, Arg)]) -> Option<
         text.into_owned()
     };
     Some(Rendered { text, problems })
+}
+
+/// `args` as Fluent arguments; a text argument is borrowed, not copied.
+fn fluent_args<'a>(args: &'a [(&'a str, Arg)]) -> FluentArgs<'a> {
+    let mut fluent_args = FluentArgs::with_capacity(args.len());
+    for (key, arg) in args {
+        let value = match arg.value() {
+            ArgValue::Text(text) => FluentValue::from(text),
+            ArgValue::Number(number) => FluentValue::from(number),
+        };
+        fluent_args.set(*key, value);
+    }
+    fluent_args
+}
+
+#[cfg(test)]
+mod args_tests {
+    use super::*;
+
+    #[test]
+    fn a_text_argument_is_borrowed_not_copied() {
+        let args = [("name", Arg::from("R1")), ("count", Arg::from(2_u32))];
+        let fluent = fluent_args(&args);
+        let Some(FluentValue::String(Cow::Borrowed(text))) = fluent.get("name") else {
+            panic!("the text argument was copied: {:?}", fluent.get("name"));
+        };
+        assert_eq!(*text, "R1");
+        assert!(matches!(fluent.get("count"), Some(FluentValue::Number(_))));
+    }
 }
 
 #[cfg(test)]

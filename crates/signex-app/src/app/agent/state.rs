@@ -103,6 +103,9 @@ pub(crate) struct AgentState {
     pub(crate) deferred: Option<super::deferred::DeferredRequest>,
     /// The replies of requests waiting for their reads, by ticket.
     pub(super) waiting: std::collections::HashMap<u64, super::deferred::WaitingReply>,
+    /// The sketch moves whose solve is still owed, admitted again at every
+    /// update until it lands (ADR-0008 D9).
+    pub(super) owed_solves: Vec<super::owed_solve::OwedSolve>,
     /// The notebook read a waiting reference command runs again on: the
     /// project it read and the read, `None` when it failed. Set only for
     /// the length of that run (#3022, `notebook_references`).
@@ -161,6 +164,7 @@ impl AgentState {
             restarts: 0,
             deferred: None,
             waiting: std::collections::HashMap::new(),
+            owed_solves: Vec::new(),
             notebook_read: None,
             permission: super::permission::PermissionState::default(),
         }

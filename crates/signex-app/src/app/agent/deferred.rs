@@ -10,16 +10,18 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_commands::admission::Subject;
-use signex_i18n::Translatable;
+use signex_commands::admission::{RuleId, Subject};
+use signex_i18n::{Translatable, ids, t};
 
 use super::reply::outcome_verdict;
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
+use crate::app::command::request::admission_reason;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
     RequestSurface,
 };
+use crate::app::core::ports::admission::{ConsentProof, ConsentRequest};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -46,7 +48,7 @@ pub(crate) struct DeferredRequest {
 }
 
 /// What a waiting request came to once its work landed.
-enum Waited {
+pub(super) enum Waited {
     /// It ran, or was turned away at the gate.
     Ran(CommandOutcome),
     /// The request path answered it: its `if_revision` no longer held
@@ -63,6 +65,10 @@ pub(crate) enum OwedWork {
     /// The change is still to be made (in the finish step, or by a run in
     /// full): it meets the mode again first.
     NotStarted,
+    /// A request the person's recorded answer let in (ADR-0008 D7), about
+    /// to run in full: it meets admission again first, with the core's proof
+    /// that it used its consent ticket.
+    Answered(ConsentProof),
     /// The work had its effect off the UI thread, or only answers: what is
     /// left reports it.
     Done,
@@ -157,7 +163,9 @@ impl Signex {
         target: &Path,
     ) -> Option<Task<Message>> {
         let (ticket, command, args) = (waiting.ticket, &waiting.command, &waiting.args);
-        let reason = self.agent_gate_closed(ticket, command, args, OwedWork::NotStarted)?;
+        let not_started = OwedWork::NotStarted;
+        let reason =
+            self.agent_gate_closed(ticket, (command, args), not_started, &waiting.origin)?;
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
         let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
@@ -187,6 +195,7 @@ impl Signex {
         } = waiting;
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
+        let owed = (owed, &origin.clone());
         let (outcome, task) = self.run_waiting(ticket, &command, &args, target, owed, |app| {
             app.with_origin(origin, |app| {
                 app.stamped_by_origin(&command, &args, |app| {
@@ -213,7 +222,8 @@ impl Signex {
         let target = loaded.target.clone();
         // A socket or headless edit is journaled as one that did not wait.
         // Only its reads ran: the edit itself runs now.
-        let owed = OwedWork::NotStarted;
+        let origin = loaded.origin.clone();
+        let owed = (OwedWork::NotStarted, &origin);
         let (outcome, task) = self.run_waiting(ticket, &command, &args, &target, owed, |app| {
             app.with_origin(loaded.origin.clone(), |app| {
                 app.stamped_by_origin(&command, &args, |app| {
@@ -251,7 +261,8 @@ impl Signex {
             &request.command,
             &request.args,
             &request.document,
-            OwedWork::Done,
+            // Done: a check is not admitted again, so no origin is read.
+            (OwedWork::Done, &super::Origin::Person),
             |app| (app.check_answer(finished), Task::none()),
         );
         let id = request.command.as_str().to_string();
@@ -272,10 +283,51 @@ impl Signex {
         origin: super::Origin,
         serving: bool,
     ) -> Task<Message> {
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// [`Self::rerun_after_read`] for a command run again on the reuse
+    /// listing it waited for (#3756): a run that waits again (its reads,
+    /// its write) moves its answer to that ticket.
+    pub(crate) fn rerun_on_reuse_listing(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        origin: super::Origin,
+        serving: bool,
+    ) -> Task<Message> {
+        let document = Path::new("");
+        let (mark, before, outcome, task) =
+            self.rerun_in_full(ticket, command, args, document, origin, serving);
+        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+            && next != ticket
+        {
+            self.move_waiting(ticket, next);
+            return task;
+        }
+        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        task
+    }
+
+    /// The run of [`Self::rerun_after_read`], before its caller is answered:
+    /// the journal mark and the snapshot the answer needs, and the outcome.
+    fn rerun_in_full(
+        &mut self,
+        ticket: u64,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        document: &Path,
+        origin: super::Origin,
+        serving: bool,
+    ) -> (Option<u64>, ChangeSnapshot, Waited, Task<Message>) {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
         // Nothing of the command ran before its read: it runs in full now.
-        let owed = OwedWork::NotStarted;
+        let owed = (OwedWork::NotStarted, &origin.clone());
         let (outcome, task) = self.run_waiting(ticket, command, args, document, owed, |app| {
             app.with_origin(origin, |app| {
                 let serving = std::mem::replace(&mut app.agent.serving, serving);
@@ -286,8 +338,19 @@ impl Signex {
                 ran
             })
         });
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
-        task
+        (mark, before, outcome, task)
+    }
+
+    /// The request waiting on `ticket` now waits on `next`: a socket
+    /// request's reply moves there, and a headless run follows the move to
+    /// `next` (`settle_deferred`).
+    fn move_waiting(&mut self, ticket: u64, next: u64) {
+        match self.agent.waiting.remove(&ticket) {
+            Some(waiting) => {
+                self.agent.waiting.insert(next, waiting);
+            }
+            None => self.document_state.move_finished_edit(ticket, next),
+        }
     }
 
     /// Answer the request parked on `ticket` for the person's approval
@@ -322,9 +385,23 @@ impl Signex {
     ) -> Task<Message> {
         let mark = crate::diagnostics::newest_entry_id();
         let before = self.change_snapshot();
+        // The request uses its consent ticket, once, and only while it still
+        // hashes to what the person was asked (ADR-0008 D7).
+        let operands = super::consent::consent_operands(&request);
+        let asked = ConsentRequest {
+            command: request.command.as_str(),
+            operands: &operands,
+        };
+        let consent = (self.document_state).take_consent(ticket, &asked, project.as_deref());
         let CommandRequest { command, args, .. } = request;
         let id = command.as_str().to_string();
-        let gate = self.agent_gate_closed(ticket, &command, &args, OwedWork::NotStarted);
+        let gate = match consent {
+            Err(rule) => Some(admission_reason(&command, rule)),
+            Ok(proof) => {
+                let answered = OwedWork::Answered(proof);
+                self.agent_gate_closed(ticket, (&command, &args), answered, &origin)
+            }
+        };
         if let Some(reason) = gate {
             let (outcome, task) = self.turned_away_in(ticket, project, reason);
             self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
@@ -360,17 +437,17 @@ impl Signex {
     /// away when the gate closed meanwhile, refused when its `if_revision`
     /// no longer holds (as at request time: nothing runs and no journal line
     /// is written), else `run`. `owed` says whether its work has had an
-    /// effect yet.
+    /// effect yet, and the origin it runs as.
     fn run_waiting(
         &mut self,
         ticket: u64,
         command: &AppCommandId,
         args: &CommandArgs,
         target: &Path,
-        owed: OwedWork,
+        (owed, origin): (OwedWork, &super::Origin),
         run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
     ) -> (Waited, Task<Message>) {
-        if let Some(reason) = self.agent_gate_closed(ticket, command, args, owed) {
+        if let Some(reason) = self.agent_gate_closed(ticket, (command, args), owed, origin) {
             let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
             return (Waited::Ran(outcome), task);
         }
@@ -410,14 +487,18 @@ impl Signex {
         named: Option<PathBuf>,
         reason: String,
     ) -> (CommandOutcome, Task<Message>) {
-        let pid = self.agent.waiting.get(&ticket).and_then(|w| w.pid);
-        let refused = self.journal_turned_away(pid, Some(&reason), named);
+        // With no socket there is no access event: the refusal is the
+        // outcome its headless run takes.
+        let refused = match self.agent.waiting.get(&ticket).map(|w| w.pid) {
+            Some(pid) => self.journal_turned_away(pid, Some(&reason), named),
+            None => Task::none(),
+        };
         (CommandOutcome::disabled(reason), refused)
     }
 
     /// Answer the socket request waiting on `ticket` with `outcome`, or keep
     /// it for the headless run that waits on the ticket.
-    fn answer_waiting(
+    pub(super) fn answer_waiting(
         &mut self,
         ticket: u64,
         id: &str,
@@ -463,16 +544,24 @@ impl Signex {
     /// when its work lands or the person allowed it, and for `owed` work that
     /// has not started, admission again under the subject the request was
     /// stamped with (ADR-0008 D7, D9): a mode that now asks lets it run, one
-    /// that refuses does not (#3684). `None` for a headless run's edit, which
-    /// has no socket.
-    fn agent_gate_closed(
+    /// that refuses does not (#3684). Work with no socket (a headless run's,
+    /// the window's) meets admission again under the subject its `origin`
+    /// stamps, for every origin (D9). A denial is said in Messages with its
+    /// rule.
+    pub(super) fn agent_gate_closed(
         &mut self,
         ticket: u64,
-        command: &AppCommandId,
-        args: &CommandArgs,
+        (command, args): (&AppCommandId, &CommandArgs),
         owed: OwedWork,
+        origin: &super::Origin,
     ) -> Option<String> {
-        let waiting = self.agent.waiting.get(&ticket)?;
+        let Some(waiting) = self.agent.waiting.get(&ticket) else {
+            if owed == OwedWork::Done {
+                return None;
+            }
+            let rule = self.row_refusal(command, &self.subject_of(origin))?;
+            return Some(self.owed_work_denied(command, rule));
+        };
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
             return Some("agent connections are off".to_string());
         }
@@ -486,9 +575,29 @@ impl Signex {
             return Some(why);
         }
         match owed {
-            OwedWork::NotStarted => self.owed_refusal(&subject, &peer, command, args),
+            // A proof holds only for the ticket the core took it on (D7).
+            OwedWork::Answered(proof) if !proof.is_for(ticket) => {
+                Some(admission_reason(command, RuleId::DefaultDeny))
+            }
+            OwedWork::NotStarted | OwedWork::Answered(_) => {
+                let rule = self.owed_refusal(&subject, &peer, (command, args), owed)?;
+                Some(self.owed_work_denied(command, rule))
+            }
             OwedWork::Done => None,
         }
+    }
+
+    /// Owed work admission denied on re-admission (ADR-0008 D9): the holder
+    /// is told in Messages with the rule id, and the caller gets the reason.
+    fn owed_work_denied(&self, command: &AppCommandId, rule: RuleId) -> String {
+        let line = t!(
+            self.ui_state.i18n,
+            ids::COMMAND_NEEDS_ADMISSION,
+            "command" => command.as_str(),
+            "rule" => rule.name(),
+        );
+        crate::diagnostics::log_warning(line.into_string());
+        super::permission::denial_reason(command, rule)
     }
 
     /// The outcome of the edit waiting on `ticket`, once it ran.

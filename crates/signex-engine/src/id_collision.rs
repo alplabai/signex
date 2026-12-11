@@ -110,9 +110,8 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
             .collect(),
         Command::PlaceHarnessEntry { entry, .. } => vec![entry.uuid],
         Command::PlaceHarnessWire { wire } => vec![wire.uuid],
-        // These place an object under a caller-minted id but are not refused
-        // yet: whether they are is a decision of its own (#2429).
-        Command::PlaceDirective { .. } | Command::CreateUnion { .. } => Vec::new(),
+        Command::PlaceDirective { directive } => vec![directive.uuid()],
+        Command::CreateUnion { union } => vec![union.uuid],
         // No new object, or only objects the engine derives (their ids come
         // from `Engine::set_id_source`). Listed by name, so a new command
         // does not compile until it is sorted here.
@@ -199,6 +198,8 @@ fn id_index(sheet: &SchematicSheet) -> IdIndex {
     index.extend(sheet.labels.iter().map(|o| o.uuid));
     index.extend(sheet.text_notes.iter().map(|o| o.uuid));
     index.extend(sheet.drawings.iter().map(|o| o.uuid()));
+    index.extend(sheet.directives.iter().map(|o| o.uuid()));
+    index.extend(sheet.unions.iter().map(|o| o.uuid));
     for symbol in &sheet.child_sheets {
         index.insert(symbol.uuid);
         index.extend(symbol.pins.iter().map(|p| p.uuid));
@@ -219,6 +220,8 @@ pub(crate) fn holds_id(sheet: &SchematicSheet, id: Uuid) -> bool {
         || sheet.labels.iter().any(|o| o.uuid == id)
         || sheet.text_notes.iter().any(|o| o.uuid == id)
         || sheet.drawings.iter().any(|o| o.uuid() == id)
+        || sheet.directives.iter().any(|o| o.uuid() == id)
+        || sheet.unions.iter().any(|o| o.uuid == id)
         || sheet
             .child_sheets
             .iter()

@@ -169,8 +169,11 @@ mod tests {
     #[test]
     fn main_registers_the_scale_factor_hook_on_the_daemon() {
         // The daemon builder lives in `launch::run` (main calls it), which no
-        // test can call; this pins that the registration is still there.
-        assert!(include_str!("launch.rs").contains(".scale_factor(Signex::scale_factor)"));
+        // test can call; this pins that the registration is still there, and
+        // that the boxed state iced holds (#3797) hands it to the app's.
+        let launch = include_str!("launch.rs");
+        assert!(launch.contains(".scale_factor(WindowApp::scale_factor)"));
+        assert!(launch.contains("self.0.scale_factor(window)"));
     }
 
     #[test]

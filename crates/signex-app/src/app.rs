@@ -174,6 +174,7 @@ mod state;
 pub mod window_geometry;
 pub(crate) mod worker_join;
 pub(crate) use state::library_entry;
+pub(crate) use state::net_nav::ProjectNetData;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
 pub(crate) use state::untrusted_file;
@@ -341,6 +342,9 @@ impl Signex {
         let before = self.active_tab_path();
         let popover = self.watch_grid_snap_popover();
         self.ui_state.command_replay.enter_update();
+        // Owed work meets admission again before the message runs (ADR-0008
+        // D9).
+        self.readmit_owed_solves();
         let mut tasks = vec![self.dispatch_update(message)];
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
@@ -348,6 +352,8 @@ impl Signex {
         // A close or quit that waited behind a card asks now, before the
         // hooks below follow up on what it closed (#3579).
         tasks.push(self.resume_held_drafts_wait());
+        // A queued File Changed on Disk card reads its file before it shows.
+        tasks.push(self.start_disk_card_recheck());
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
         // A row whose tab closed gives up its library-server edit lock (#3425).
@@ -414,6 +420,11 @@ impl Signex {
         // The Rules tab in view re-reads its flags when its rules changed (#2398).
         self.sync_rules_analysis();
         self.sync_undo_depth();
+        // A sheet's or a library draft's step this message made moves its
+        // revision, whichever path made it (ADR-0008 D7).
+        self.document_state.track_document_revisions();
+        // A sketch move whose owed solve landed is answered (ADR-0008 D9).
+        self.answer_landed_solves();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.

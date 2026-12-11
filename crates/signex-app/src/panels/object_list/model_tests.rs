@@ -393,3 +393,25 @@ fn a_reset_moves_the_read_generation_on() {
     assert_eq!(source.stamp, None);
     assert!(!source.reading && source.rows.is_empty());
 }
+
+/// #3747: a debug log of the rows source prints how many nets and rows it
+/// holds, never the net index or the rows themselves.
+#[test]
+fn the_rows_source_debug_prints_counts_not_the_index() {
+    let nets = crate::app::ProjectNetData {
+        index: Default::default(),
+        paths: Default::default(),
+        base_dir: None,
+        fold: crate::app::CaseFold::default(),
+        classes: Vec::new(),
+        cross_refs: Default::default(),
+    };
+    let source = ObjectRowsSource {
+        nets: Some(std::sync::Arc::new(nets)),
+        ..ObjectRowsSource::default()
+    };
+    let text = format!("{source:?}");
+    assert!(!text.contains("ProjectNetData"), "{text}");
+    assert!(text.contains("net_count: Some(0)"), "{text}");
+    assert!(text.contains("row_count: 0"), "{text}");
+}

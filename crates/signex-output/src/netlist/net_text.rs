@@ -160,29 +160,47 @@ fn placed_symbols(ctx: &ExportContext) -> Vec<(&Symbol, String)> {
 }
 
 /// Components in placement order then symbol order, one per designator (a
-/// multi-unit part shares its designator across units). Power symbols are
-/// skipped with the same predicate as the BOM.
+/// multi-unit part shares its designator across units), taking footprint and
+/// value from the first unit that has them. Power symbols are skipped with the
+/// same predicate as the BOM.
 fn collect_components(ctx: &ExportContext) -> Vec<Component> {
-    let mut seen = HashSet::new();
-    let mut components = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut components: Vec<Component> = Vec::new();
     for (sheet, path) in ctx.sheet_placements() {
         // The comment is the value as shown: an `=` value evaluated (#1986).
         let metadata = ctx.metadata.for_schematic(sheet);
         let special = crate::field_value::sheet_context(&metadata);
         let scope = crate::ValueScope::of_sheet(&sheet.symbols, Some(&special));
         for sym in &sheet.symbols {
-            let designator = field(sym.designator_in(&path));
-            if is_skipped_symbol(sym) || !seen.insert(designator.clone()) {
+            if is_skipped_symbol(sym) {
                 continue;
             }
+            let designator = field(sym.designator_in(&path));
+            let footprint = field(&sym.footprint);
+            let comment = field(&crate::shown_value(&scope, sym).text);
+            // Another unit of a part already listed: it only fills what the
+            // earlier units left empty (first non-empty wins, as in the BOM).
+            if let Some(&index) = seen.get(&designator) {
+                let component: &mut Component = &mut components[index];
+                fill_if_empty(&mut component.footprint, footprint);
+                fill_if_empty(&mut component.comment, comment);
+                continue;
+            }
+            seen.insert(designator.clone(), components.len());
             components.push(Component {
                 designator,
-                footprint: field(&sym.footprint),
-                comment: field(&crate::shown_value(&scope, sym).text),
+                footprint,
+                comment,
             });
         }
     }
     components
+}
+
+fn fill_if_empty(slot: &mut String, candidate: String) {
+    if slot.is_empty() {
+        *slot = candidate;
+    }
 }
 
 /// True for a symbol that gets no component block and whose terminals stay
@@ -492,6 +510,31 @@ mod tests {
             vec![],
         );
         assert_eq!(net_text(&c, None).matches("[\r\n").count(), 1);
+    }
+
+    /// A footprint or value typed on a later unit only still reaches the
+    /// component block: the first non-empty one across units wins, as in the
+    /// BOM.
+    #[test]
+    fn a_footprint_only_on_unit_two_reaches_the_component_block() {
+        let c = ctx(
+            vec![
+                symbol("U1", "", "", false),
+                Symbol {
+                    unit: 2,
+                    ..symbol("U1", "OPAMP", "SOIC-8", false)
+                },
+                Symbol {
+                    unit: 3,
+                    ..symbol("U1", "OTHER", "DIP-8", false)
+                },
+            ],
+            vec![],
+        );
+        assert_eq!(
+            net_text(&c, None),
+            "[\r\nU1\r\nSOIC-8\r\nOPAMP\r\n\r\n\r\n\r\n]\r\n"
+        );
     }
 
     /// #824: part membership follows the shared rule, so a unit whose library

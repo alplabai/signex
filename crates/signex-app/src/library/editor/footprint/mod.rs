@@ -57,9 +57,13 @@ pub mod sketch_mode;
 pub mod sketch_redundancy_task;
 #[cfg(test)]
 mod sketch_redundancy_task_tests;
+#[cfg(test)]
+mod sketch_revision_tests;
 pub mod sketch_solve_task;
 #[cfg(test)]
 mod sketch_solve_task_tests;
+#[cfg(test)]
+mod sketch_unsolved_tests;
 pub mod sketch_warning;
 pub mod snap;
 pub mod snap_board;

@@ -27,6 +27,7 @@ use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
 use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
+use super::footprint_sketch_operands as fp_sketch;
 use super::footprint_text_operands as fp_text;
 use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
@@ -380,6 +381,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #3013: Move Selection By and Align Selection on named footprint pads.
     ("footprint_move_pads", fp_pads::footprint_move_pads),
     ("footprint_align_pads", fp_pads::footprint_align_pads),
+    // #3720: the sketch drag on a named Point or Line.
+    ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
     (
         "set_library_document_options",
@@ -405,9 +408,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "apply_selection_filter_preset",
         filter::apply_selection_filter_preset,
     ),
-    // #2495: a key binding in a custom keyboard profile.
-    ("keymap_assign", super::keymap_operands::keymap_assign),
-    ("keymap_clear", super::keymap_operands::keymap_clear),
     ("rules_add", crate::app::rules_tab::rules_add),
     ("rules_set", crate::app::rules_tab::rules_set),
     ("rules_remove", crate::app::rules_tab::rules_remove),
@@ -926,6 +926,11 @@ impl Signex {
                 reason: reason.into(),
             };
             return (outcome, Task::none());
+        }
+        // A snippet or template named by name is looked up in a listing
+        // read first; the command runs again on it (#3756).
+        if let Some(listing) = self.list_reuse_first(command, args) {
+            return listing;
         }
         // What its checks read from disk is read off the UI thread first, and
         // the command runs when that lands (#2199).

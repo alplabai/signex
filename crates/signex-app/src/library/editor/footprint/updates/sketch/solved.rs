@@ -18,7 +18,8 @@ use crate::library::editor::footprint::sketch_bake::{bake_solution, discard_fail
 use crate::library::editor::footprint::sketch_conflict::drop_dangling_selection;
 use crate::library::editor::footprint::sketch_dispatch::report_solve_failure;
 use crate::library::editor::footprint::sketch_solve_task::{
-    SolveOutcome, SolvePurpose, UnsolvedEdits, run_solve_inline, snapshot_request,
+    SketchSolveRequest, SolveOutcome, SolvePurpose, UnsolvedEdits, run_solve_inline,
+    snapshot_request,
 };
 use crate::library::editor::footprint::state::conflict::name_conflict;
 use crate::library::messages::FootprintEditorMsg;
@@ -91,7 +92,8 @@ fn apply_display_solve(
 /// something is about to read or replace the sketch and must not see it
 /// half-solved: a save, an edit that records its own undo step, a switch
 /// to another footprint. A rejection is handled exactly as when the result
-/// arrives from the task. Any task still running is made stale.
+/// arrives from the task. Any task still running is made stale. A settle
+/// that ends with a solve still owed is a rejection (ADR-0008 D11).
 pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
     /// A rejection owes one more solve, of the sketch it restored.
     const MAX_ROUNDS: usize = 3;
@@ -105,9 +107,48 @@ pub(crate) fn settle_pending_inline(editor: &mut FootprintDocument) {
         let Some(request) = snapshot_request(editor) else {
             break;
         };
-        apply(editor, run_solve_inline(request));
+        solve_inline(editor, request);
+    }
+    if editor.draft.content.sketch_solve.is_solve_owed() {
+        roll_back_unsolved(editor);
     }
     editor.draft.content.sketch_solve.supersede();
+}
+
+/// Solve `request` on this thread and apply the answer. The solve takes the
+/// one owed, as a started task does, so a settle it solved owes nothing.
+fn solve_inline(editor: &mut FootprintDocument, request: SketchSolveRequest) {
+    editor.draft.content.sketch_solve.claim(None);
+    apply(editor, run_solve_inline(request));
+}
+
+/// A settle that ends unsolved is a rejected solve, rolled back as owed
+/// work admission denies (ADR-0008 D11, D9): Messages names the rule, and
+/// the sketch it restores is solved again.
+fn roll_back_unsolved(editor: &mut FootprintDocument) {
+    crate::diagnostics::log_warning(format!(
+        "Sketch: {} ended its settle unsolved and was put back to its last \
+         solved state (rule `{}`)",
+        editor.path.display(),
+        signex_commands::admission::RuleId::SketchUnsolved.name(),
+    ));
+    if take_back_owed(editor)
+        && let Some(request) = snapshot_request(editor)
+    {
+        solve_inline(editor, request);
+    }
+}
+
+/// Take the batch a solve is owed for back to its last finished state, as a
+/// rejected solve is (ADR-0003 D3; ADR-0008 D9). The sketch it restores owes
+/// one more solve. `false` when no batch is owed.
+pub(crate) fn take_back_owed(editor: &mut FootprintDocument) -> bool {
+    let (unsolved, _) = editor.draft.content.sketch_solve.take_settled();
+    let Some(batch) = unsolved else {
+        return false;
+    };
+    take_back(editor, batch);
+    true
 }
 
 fn apply_solved(
@@ -128,6 +169,8 @@ fn apply_solved(
     }
     let outcome = Arc::try_unwrap(outcome).unwrap_or_else(|shared| (*shared).clone());
     let (mut unsolved, after_revert) = editor.draft.content.sketch_solve.take_settled();
+    // A current answer changes the content: baked, put back or reported.
+    editor.draft.note_change();
     if !after_revert {
         editor.gui.state.solve_warnings.clear();
     }
@@ -243,19 +286,28 @@ fn reject_conflicting_edit(
         &mut editor.draft.content,
         SolveError::OverConstrained(ids.clone()),
     );
-    let Some(mut unsolved) = unsolved else {
+    let Some(unsolved) = unsolved else {
         editor.with_parts(|state, _, _| report_solve_failure(state, &error));
         return;
     };
+    // Read the named constraints' entities now: a rejected edit's own
+    // constraint disappears with the take-back below.
+    let (rows, named_entities) = name_conflict(&ids, editor.primitive().sketch.as_ref());
+    take_back(editor, unsolved);
+    editor.with_parts(|state, _, _| {
+        state.conflict.record_rejection(ids, rows, named_entities);
+        report_solve_failure(state, &error);
+    });
+}
+
+/// The take-back of a rejected batch: the sketch goes back to `revert_to`,
+/// and the undo steps, redo stack and dirty flag its ticks left are given
+/// back. The restored sketch owes one more solve.
+fn take_back(editor: &mut FootprintDocument, mut unsolved: UnsolvedEdits) {
     editor.with_parts(|state, content, primitive| {
-        // Read the named constraints' entities now: a rejected edit's own
-        // constraint disappears with the revert below.
-        let (rows, named_entities) = name_conflict(&ids, primitive.sketch.as_ref());
         primitive.sketch = unsolved.revert_to.take();
         drop_dangling_selection(state, primitive);
-        state.conflict.record_rejection(ids, rows, named_entities);
         content.sketch_solve.resolve_after_revert();
-        report_solve_failure(state, &error);
     });
     if unsolved.first_step.is_some() {
         rewind_history_to_batch_start(editor, &mut unsolved);

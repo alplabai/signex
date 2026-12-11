@@ -39,15 +39,33 @@ library-browser-shown = { $shown } of { $total } shown
 # The same, with the column the grid is sorted by.
 library-browser-shown-sorted = { $shown } of { $total } shown · sorted by { $column }
 
-# Status bar on a Library Browser tab: the library file and its row count.
-library-status-summary = { $library } · { $components ->
-        [one] { $components } component
-       *[other] { $components } components
-    }
-# The same with a row selected: its Internal PN.
-library-status-selected = { $library } · 1 selected · { $pn }
+# Status bar on a Library Browser tab (#2262): the active table, then the
+# rows the search and filters leave of all its rows. Both are whole numbers.
+library-status-summary = { $table } · { $shown } of { $total } shown
+# The summary above with the selected rows counted; $selected is a whole number.
+library-status-selected = { $summary } · { $selected } selected
+# The summary above while a search or a filter is on.
+library-status-filtered = { $summary } · filtered
 # Status bar on a component editor tab: the Internal PN and its lifecycle.
 library-status-component = { $pn } · { $lifecycle }
+# The component summary above with the editor's check counts: errors (missing
+# required parameters, values that did not parse) and warnings (pins with no
+# pad). Each is a whole number; only the checks that ran are named.
+library-status-checks = { $summary } · { $errors ->
+        [one] 1 error
+       *[other] { $errors } errors
+    }, { $warnings ->
+        [one] 1 warning
+       *[other] { $warnings } warnings
+    }
+library-status-errors = { $summary } · { $errors ->
+        [one] 1 error
+       *[other] { $errors } errors
+    }
+library-status-warnings = { $summary } · { $warnings ->
+        [one] 1 warning
+       *[other] { $warnings } warnings
+    }
 
 # Lifecycle filter pill: Released, In Review and Draft rows.
 library-browser-filter-active = Active + Preferred
@@ -981,6 +999,8 @@ library-command-row-failed = `{ $command }` wrote nothing: { $reason }
 library-import-not-installed = No library converter was found. Install one as a program named signex-<format>-import on PATH, or list converter programs in { $env }.
 # $env is an environment variable, $path a file path.
 library-import-override-not-a-file = { $env } is set to { $path }, which is not a file. Point it at the converter, or unset it to search PATH.
+# $env is an environment variable, $path a file path.
+library-import-override-not-absolute = { $env } is set to { $path }, which is not an absolute path. Point it at the converter by its full path, or unset it to search PATH.
 # $converter is a program name, $error the reason.
 library-import-describe-failed = Could not ask { $converter } what it imports: { $error }
 # $contract is a version such as 2.0.

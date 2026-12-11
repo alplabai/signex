@@ -235,8 +235,9 @@ impl SnxTable for SchLabelRow {
 // Enum string codecs
 // ---------------------------------------------------------------------------
 
+// Strict: a global label read as local would split its net.
 crate::token_enum! {
-    fn label_kind_str / parse_label_kind for LabelType, fallback Net {
+    fn label_kind_str / parse_label_kind for LabelType, strict {
         Net => "local",
         Global => "global",
         Hierarchical => "hierarchical",
@@ -525,7 +526,21 @@ pub(in crate::format) fn label_to_row(l: &Label) -> Result<SchLabelRow, NonFinit
     })
 }
 
-pub(in crate::format) fn row_to_label(mut row: SchLabelRow) -> Label {
+/// The label of `row`, refusing a kind this build does not know.
+pub(in crate::format) fn row_to_label(
+    mut row: SchLabelRow,
+    block: &str,
+    index: usize,
+) -> Result<Label, FormatError> {
+    let label_type = parse_label_kind(&row.kind).ok_or_else(|| {
+        row_field_error(
+            block,
+            index,
+            "kind",
+            &row.kind,
+            "not a label kind (local, global, hierarchical, power)",
+        )
+    })?;
     // An empty cell is a label that sets no family (rows of a block where
     // only some labels do).
     let font_family = row
@@ -533,8 +548,7 @@ pub(in crate::format) fn row_to_label(mut row: SchLabelRow) -> Label {
         .take(LABEL_FONT_FAMILY_COLUMN)
         .filter(|family| !family.is_empty());
     let locked = take_locked_cell(&mut row.unknown_columns);
-    Label {
-        uuid: row.uuid,
+    Ok(Label {
         rotation: row.rotation,
         shape: row.shape,
         font_size: row.font_size,
@@ -543,13 +557,14 @@ pub(in crate::format) fn row_to_label(mut row: SchLabelRow) -> Label {
         justify_v: parse_valign(&row.justify_v),
         locked,
         unknown_columns: row.unknown_columns,
-        ..Label::new(
+        ..Label::with_id(
+            row.uuid,
             row.text,
             Point {
                 x: nm_to_mm(row.pos_x),
                 y: nm_to_mm(row.pos_y),
             },
-            parse_label_kind(&row.kind),
+            label_type,
         )
-    }
+    })
 }

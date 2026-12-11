@@ -511,13 +511,13 @@ impl Signex {
     /// alternates and the board's left-out parts are those of `source`'s project.
     pub(crate) fn bom_table_of(
         &self,
-        mut ctx: signex_output::ExportContext,
+        ctx: signex_output::ExportContext,
         opts: &BomOptions,
         scope: Option<&std::collections::HashSet<uuid::Uuid>>,
         source: Option<&std::path::Path>,
     ) -> (signex_output::BomTable, signex_output::BomValidationReport) {
-        signex_output::bom::apply_library_names(&mut ctx, &self.names_in_scope(scope));
         let opts = BomOptions {
+            library_names: self.names_in_scope(scope),
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope),
             lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, scope),
             board_left_out: source
@@ -567,7 +567,7 @@ impl Signex {
 
         // The BOM prints the date of this export (`read_clock`).
         self.read_clock();
-        let (mut ctx, issues) =
+        let (ctx, issues) =
             match super::build_bom_export_scope_for_source(&self.document_state, &source) {
                 Some(c) => c,
                 None => {
@@ -591,7 +591,6 @@ impl Signex {
         // once, from this user action, exactly like the PDF/netlist
         // deliverables (ADR-0002 D8: degradation is reported, never silent).
         self.report_stitch_issues(&source, &ctx, &issues);
-        signex_output::bom::apply_library_names(&mut ctx, &self.library.drift.names);
         // A project whose hierarchy could not be derived falls back to the
         // printed pages only, so child-sheet parts would be missing. Say so in
         // BOM terms; the netlist warning does not tell a BOM user that.
@@ -610,6 +609,7 @@ impl Signex {
         opts.lifecycle_book = crate::library::bom_prices::lifecycle_book_in(&self.library, None);
         opts.board_left_out = self.board_left_out_of_bom(&source);
         opts.alternates = self.bom_alternates_of(&source);
+        opts.library_names.clone_from(&self.library.drift.names);
 
         match BomExporter.export(&ctx, &opts) {
             Ok(output) => {

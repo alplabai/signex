@@ -680,6 +680,7 @@ signex_standard	hint	-	-	symbol_draw_pie
 signex_standard	hint	-	-	edit_symbol_pins
 signex_standard	hint	-	-	footprint_move_pads
 signex_standard	hint	-	-	footprint_align_pads
+signex_standard	hint	-	-	footprint_sketch_move
 signex_standard	hint	-	-	set_library_document_options
 signex_standard	hint	-	-	apply_library_updates
 signex_standard	hint	-	-	copy_stock_to_library
@@ -694,8 +695,6 @@ signex_standard	hint	-	⇧R	footprint_renumber_pads
 signex_standard	hint	-	⇧⌘P	open_command_palette
 signex_standard	hint	-	⌘,	open_preferences
 signex_standard	hint	-	T P	open_schematic_preferences
-signex_standard	hint	-	-	keymap_assign
-signex_standard	hint	-	-	keymap_clear
 signex_standard	hint	-	F1	show_current_command_hotkeys
 signex_standard	hint	-	⇧F1	show_current_command_shortcuts
 signex_standard	hint	-	⌃Tab	next_document_tab
@@ -1466,6 +1465,7 @@ classic	hint	-	-	symbol_draw_pie
 classic	hint	-	-	edit_symbol_pins
 classic	hint	-	-	footprint_move_pads
 classic	hint	-	-	footprint_align_pads
+classic	hint	-	-	footprint_sketch_move
 classic	hint	-	-	set_library_document_options
 classic	hint	-	-	apply_library_updates
 classic	hint	-	-	copy_stock_to_library
@@ -1480,8 +1480,6 @@ classic	hint	-	-	footprint_renumber_pads
 classic	hint	-	⇧⌘P	open_command_palette
 classic	hint	-	⌘,	open_preferences
 classic	hint	-	-	open_schematic_preferences
-classic	hint	-	-	keymap_assign
-classic	hint	-	-	keymap_clear
 classic	hint	-	-	show_current_command_hotkeys
 classic	hint	-	-	show_current_command_shortcuts
 classic	hint	-	-	next_document_tab

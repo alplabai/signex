@@ -12,6 +12,7 @@
 
 mod allow;
 pub mod client;
+mod consent;
 mod deferred;
 mod document_gate;
 mod files;
@@ -19,6 +20,7 @@ mod handler;
 pub mod journal;
 mod listener;
 mod origin;
+mod owed_solve;
 mod permission;
 mod registry;
 mod reply;

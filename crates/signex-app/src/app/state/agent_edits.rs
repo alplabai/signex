@@ -32,6 +32,9 @@ pub struct AgentEdits {
     /// Set by a check that needed the project's closed sheets, not read yet:
     /// the command is run again once they are (`run_operands`).
     pub(crate) project_wanted: std::cell::Cell<bool>,
+    /// The reuse listing a command that names a snippet or template by name
+    /// runs on, set while it runs again once the listing landed (#3756).
+    pub(crate) reuse_listing: Option<std::sync::Arc<signex_types::reuse::ReuseListing>>,
     /// The last ticket handed to an edit waiting for its reads.
     pub(crate) tickets: u64,
     /// Edits and checks waiting for their reads or their run: a branch
@@ -40,6 +43,9 @@ pub struct AgentEdits {
     /// The outcome of each waiting edit that ran, by ticket, until the caller
     /// that is not the agent socket (a headless run) takes it.
     pub(crate) finished: HashMap<u64, signex_commands::CommandOutcome>,
+    /// A headless by-name command run again on its reuse listing (#3756)
+    /// that waits once more: its first ticket, and the ticket it waits on.
+    pub(crate) moved: HashMap<u64, u64>,
     /// What the edits so far changed on the target sheet, refreshed once at
     /// the end.
     pub(crate) owed: DocumentPatch,
@@ -115,5 +121,25 @@ impl DocumentState {
     pub(crate) fn next_agent_ticket(&mut self) -> u64 {
         self.agent_edits.tickets += 1;
         self.agent_edits.tickets
+    }
+
+    /// The headless run waiting on `ticket` takes its outcome from `next`:
+    /// the command, run again, waits on that ticket now (#3756).
+    pub(crate) fn move_finished_edit(&mut self, ticket: u64, next: u64) {
+        self.agent_edits.moved.insert(ticket, next);
+    }
+
+    /// The ticket the run waiting on `ticket` moved to, taken.
+    pub(crate) fn take_moved_edit(&mut self, ticket: u64) -> Option<u64> {
+        self.agent_edits.moved.remove(&ticket)
+    }
+
+    /// Put `listing` as the reuse listing a by-name command runs on (#3756),
+    /// `None` to take it away; returns the one it replaced.
+    pub(crate) fn swap_reuse_listing(
+        &mut self,
+        listing: Option<std::sync::Arc<signex_types::reuse::ReuseListing>>,
+    ) -> Option<std::sync::Arc<signex_types::reuse::ReuseListing>> {
+        std::mem::replace(&mut self.agent_edits.reuse_listing, listing)
     }
 }

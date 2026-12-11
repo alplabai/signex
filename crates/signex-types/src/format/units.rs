@@ -53,6 +53,51 @@ pub(in crate::format) fn nm_survives_round_trip(nm: i64) -> bool {
     mm_to_nm(nm_to_mm(nm), "length").is_ok()
 }
 
+/// `nm` as read from `block`'s `row`, refused with
+/// [`super::FormatError::CoordinateOutOfRange`] when a save could not write
+/// it back ([`nm_survives_round_trip`]). Every on-disk nm length passes here,
+/// TSV cell or TOML key (#1830, #3755).
+pub(in crate::format) fn nm_in_range(
+    nm: i64,
+    block: &str,
+    row: usize,
+    field: &str,
+) -> Result<i64, super::FormatError> {
+    if nm_survives_round_trip(nm) {
+        return Ok(nm);
+    }
+    Err(super::FormatError::CoordinateOutOfRange {
+        block: block.to_string(),
+        row,
+        field: field.to_string(),
+        nm,
+    })
+}
+
+/// [`nm_in_range`], then as mm.
+pub(in crate::format) fn checked_nm_to_mm(
+    nm: i64,
+    block: &str,
+    row: usize,
+    field: &str,
+) -> Result<f64, super::FormatError> {
+    nm_in_range(nm, block, row, field).map(nm_to_mm)
+}
+
+/// The point at `x`, `y` nm of `block`'s `row`, each paired with its key
+/// name, through [`checked_nm_to_mm`].
+pub(in crate::format) fn checked_nm_point(
+    block: &str,
+    row: usize,
+    x: (i64, &str),
+    y: (i64, &str),
+) -> Result<crate::pcb::Point, super::FormatError> {
+    Ok(crate::pcb::Point::new(
+        checked_nm_to_mm(x.0, block, row, x.1)?,
+        checked_nm_to_mm(y.0, block, row, y.1)?,
+    ))
+}
+
 pub(crate) fn nm_to_mm(nm: i64) -> f64 {
     // Divided, not multiplied by 1e-6: the quotient is the double nearest
     // the decimal mm, so 100000 nm reads back as 0.1, not 0.09999999999999999.

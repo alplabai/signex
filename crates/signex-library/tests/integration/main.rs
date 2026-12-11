@@ -4,6 +4,7 @@ mod alternate_symbols_tsv;
 mod database_adapter;
 mod database_cascade_batch;
 mod database_pn_unique;
+mod database_primitive_schema;
 mod database_row_schema;
 mod diff_golden;
 mod distributor_cache;

@@ -21,6 +21,10 @@ mod lock;
 mod multi_edit;
 mod net_class_table;
 pub mod part_swap;
+#[cfg(test)]
+mod pass_count_tests;
+#[cfg(test)]
+mod pass_counts;
 mod paste_edit;
 mod pin_label;
 pub use pin_label::pin_label;
@@ -385,8 +389,10 @@ pub struct Engine {
 /// The next value of the revision source.
 static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-/// Process-wide revision source: values are never reused across engines.
-pub(crate) fn next_revision() -> u64 {
+/// Process-wide revision source: values are never reused across engines,
+/// nor across the app's other documents that take their revisions from it
+/// (a consent ticket hashes them, ADR-0008 D7).
+pub fn next_revision() -> u64 {
     NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -885,6 +891,11 @@ impl Engine {
             _ => None,
         };
         self.refuse_if_read_only(incoming)?;
+        // A sheet its save would refuse is never installed (#3755).
+        if let Some(document) = incoming {
+            signex_types::format::refuse_repeated_extras_keys(document)
+                .map_err(EngineError::RepeatedObjectUuid)?;
+        }
         // A refusal touches nothing, so it moves no revision.
         let refusal = self.locked_item_refusal(&cmd);
         if let Some(refusal) = refusal.or_else(|| self.id_in_use_refusal(&cmd)) {

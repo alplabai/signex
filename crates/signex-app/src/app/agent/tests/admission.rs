@@ -193,15 +193,66 @@ fn an_allowed_request_is_refused_with_no_ceiling_when_the_ceiling_went_meanwhile
         .next()
         .expect("it waits for the person");
     let before = revision(&app, "b.snxsch");
+    // The person's answer is recorded (ADR-0008 D7), then the ceiling goes.
+    let person = app.window_subject();
+    let answered = app.document_state.record_answer(ticket, &person, true);
+    assert_eq!(answered, Ok(()));
+    let request = app.agent.permission.pending[&ticket].request.clone();
 
     app.document_state.admission.forget_membership();
+    let project = Some(app.document_state.projects[0].path.clone());
+    let origin = crate::app::agent::Origin::agent(Some(4242));
+    let _task = app.run_after_approval(ticket, request, project, origin);
+
+    let reply = answer.try_recv().expect("sent").expect("answered");
+    let reply: Value = serde_json::from_str(&reply).expect("JSON");
+    refused_with_no_ceiling(&reply);
+    assert_eq!(revision(&app, "b.snxsch"), before);
+}
+
+/// D6, D7 (part 3): with no ceiling the person's answer is itself denied,
+/// like any call: nothing is recorded, nothing runs, and the request still
+/// waits for an answer that can be recorded.
+#[test]
+fn an_answer_given_with_no_ceiling_is_denied_and_the_request_still_waits() {
+    let mut app = app_at_work();
+    app.agent.permission.project_modes.clear();
+    let token = app.agent.token().expect("a token").as_str().to_string();
+    let text = json!({"token": token, "id": "color_net", "args": color_b()}).to_string();
+    let mut answer = send(&mut app, text);
+    let ticket = *app
+        .agent
+        .permission
+        .pending
+        .keys()
+        .next()
+        .expect("it waits for the person");
+    let before = revision(&app, "b.snxsch");
+
+    app.document_state.admission.forget_membership();
+    let mark = crate::diagnostics::newest_entry_id();
     let _task = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
         ticket,
         answer: ApprovalAnswer::Allow,
     }));
 
-    let reply = answer.try_recv().expect("sent").expect("answered");
-    let reply: Value = serde_json::from_str(&reply).expect("JSON");
-    refused_with_no_ceiling(&reply);
+    assert_eq!(answer.try_recv().expect("kept"), None, "no reply yet");
+    assert!(
+        app.agent.permission.pending.contains_key(&ticket),
+        "it waits"
+    );
+    let said = crate::diagnostics::entries_since(mark).entries;
+    // The Messages line is in the person's locale, with isolated arguments.
+    let refused = |text: &str| {
+        [
+            "Your answer to",
+            "color_net",
+            "was not recorded",
+            "no-ceiling",
+        ]
+        .iter()
+        .all(|part| text.contains(part))
+    };
+    assert!(said.iter().any(|entry| refused(&entry.message)), "{said:?}");
     assert_eq!(revision(&app, "b.snxsch"), before);
 }

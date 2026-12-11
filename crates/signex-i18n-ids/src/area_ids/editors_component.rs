@@ -86,4 +86,17 @@ define_ids! {
     EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES = "editors-component-pin-map-replace-overrides";
     EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES_TIP =
         "editors-component-pin-map-replace-overrides-tip";
+    EDITORS_COMPONENT_SCOPE_REQUIRED = "editors-component-scope-required";
+    EDITORS_COMPONENT_SCOPE_OPTIONAL = "editors-component-scope-optional";
+    EDITORS_COMPONENT_SCOPE_CUSTOM = "editors-component-scope-custom";
+    EDITORS_COMPONENT_PARAMETERS_NO_CLASS = "editors-component-parameters-no-class";
+    EDITORS_COMPONENT_PARAMETERS_CLASS = "editors-component-parameters-class";
+    EDITORS_COMPONENT_PARAMETERS_CLASS_NO_TEMPLATE =
+        "editors-component-parameters-class-no-template";
+    EDITORS_COMPONENT_PARAMETERS_MISSING_VALUE = "editors-component-parameters-missing-value";
+    EDITORS_COMPONENT_DATASHEETS_INTRO = "editors-component-datasheets-intro";
+    EDITORS_COMPONENT_DATASHEETS_PRIMARY = "editors-component-datasheets-primary";
+    EDITORS_COMPONENT_DATASHEETS_DOCUMENT = "editors-component-datasheets-document";
+    EDITORS_COMPONENT_DATASHEETS_UPLOAD_PDF = "editors-component-datasheets-upload-pdf";
+    EDITORS_COMPONENT_DATASHEETS_NO_PDF = "editors-component-datasheets-no-pdf";
 }

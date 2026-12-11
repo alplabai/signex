@@ -62,6 +62,8 @@ pub(super) enum Segment {
     LibraryMissing,
     /// "N missing assets": image files the sheet's project cannot show.
     AssetsMissing,
+    /// A Library Browser or component editor tab's state summary (#2262).
+    Library,
     Zoom,
     Panels,
 }
@@ -71,6 +73,9 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
     if r.surface.no_document {
         return no_document_segments(r);
+    }
+    if r.surface.library.is_some() {
+        return library_segments(r);
     }
     let mut out = vec![S::Cursor, S::Rule, S::GridSnap, S::Rule];
     if r.surface.active_layer.is_some() {
@@ -120,6 +125,29 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
 fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
     let mut out = vec![S::Cursor];
+    if r.pending_git_commits > 0 {
+        out.push(S::Saving);
+    }
+    if r.board_import.is_some() {
+        out.push(S::Import);
+    }
+    if r.step_export.is_some() {
+        out.push(S::StepExport);
+    }
+    out.push(S::Spacer);
+    if r.surface.missing_libraries > 0 {
+        out.push(S::LibraryMissing);
+    }
+    out.push(S::Panels);
+    out
+}
+
+/// The bar of a Library Browser or component editor tab (#2262): its state
+/// summary in place of the cursor, grid, tool and zoom, then Panels. Work
+/// still running keeps its segment, as on the no-document bar.
+fn library_segments(r: &Readout<'_>) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = vec![S::Library];
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -267,6 +295,10 @@ fn segment_view<'a>(
         ))
         .padding(bar_faces::pill_pad())
         .boxed(),
+        Segment::Library => mono_message(r.surface.library.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
     })
@@ -510,6 +542,22 @@ mod tests {
         );
     }
 
+    /// #2262: a Library Browser or component editor tab has no cursor, grid,
+    /// tool or zoom; its bar is the state summary, then Panels. A save in
+    /// progress keeps its segment.
+    #[test]
+    fn a_library_tab_bar_is_its_summary_and_panels() {
+        let i18n = I18n::en_us();
+        let surface = SurfaceReadout {
+            library: Some(t!(i18n, ids::PCB_STATUS_LAYER)),
+            ..SurfaceReadout::default()
+        };
+        let mut r = readout(None, surface);
+        assert_eq!(segments(&r), [S::Library, S::Spacer, S::Panels]);
+        r.pending_git_commits = 1;
+        assert_eq!(segments(&r), [S::Library, S::Saving, S::Spacer, S::Panels]);
+    }
+
     /// A board's surface: the layer pill, the angle and the counters.
     fn board_surface(i18n: &I18n) -> SurfaceReadout {
         SurfaceReadout {
@@ -530,6 +578,7 @@ mod tests {
             opens_grid_picker: false,
             board: Some(BoardReadout::default()),
             no_document: false,
+            library: None,
             missing_libraries: 0,
             missing_assets: 0,
             focused_pin: None,

@@ -679,6 +679,9 @@ footprint_recompute_courtyard_outline	headless_refusal	headless_refusal	core	non
 footprint_renumber_pads	bridge	Input(FootprintRenumberRequested)	gui	active document	handler
 footprint_renumber_pads	in_window_rewrite	document_window	gui	window	routing
 footprint_renumber_pads	headless_refusal	headless_refusal	gui	none	routing
+footprint_sketch_move	operand_handler	run_operands: named document	core	origin	handler
+footprint_sketch_move	refusal_needs_operands	needs_operands_reason	gui	none	routing
+footprint_sketch_move	headless_missing_operand	needs `document`	core	none	routing
 force_annotate_all_schematics	bridge	Annotate(Run(ResetAndRenumber))	core	active document,window,dialog answer	handler
 force_annotate_all_schematics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 force_annotate_all_schematics	in_window_rewrite	document_window	gui	window	routing
@@ -767,12 +770,6 @@ keepout_from_selection	operand_handler	run_operands: named document	core	origin,
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
 keepout_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 keepout_from_selection	headless_missing_operand	needs `document`	core	none	routing
-keymap_assign	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
-keymap_assign	refusal_needs_operands	needs_operands_reason	gui	none	routing
-keymap_assign	headless_missing_operand	needs `command`	gui	none	routing
-keymap_clear	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
-keymap_clear	refusal_needs_operands	needs_operands_reason	gui	none	routing
-keymap_clear	headless_missing_operand	needs `command`	gui	none	routing
 lasso_select	active_bar	LassoSelect	gui	none	handler
 lasso_select	in_window_rewrite	document_window	gui	window	routing
 lasso_select	headless_refusal	headless_refusal	gui	none	routing

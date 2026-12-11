@@ -40,12 +40,8 @@ impl Engine {
             _ => ids,
         };
         let touched: HashSet<Uuid> = ids.into_iter().collect();
-        let mut references: Vec<String> = self
-            .locked_objects()
-            .into_iter()
-            .filter(|(id, _)| touched.contains(id))
-            .map(|(_, name)| name)
-            .collect();
+        let mut references: Vec<String> =
+            self.locked_objects_among(&touched).into_values().collect();
         references.extend(self.symbols_held_by_locked_wires(cmd));
         if references.is_empty() {
             return None;
@@ -68,37 +64,64 @@ impl Engine {
     /// skip notice calls it: a symbol's reference, a label's text, a
     /// wire / note / drawing by kind and place.
     fn locked_objects(&self) -> HashMap<Uuid, String> {
+        self.locked_objects_where(&|_| true)
+    }
+
+    /// [`Self::locked_objects`] among `ids` only: a check names just the
+    /// objects it touches, not every locked object of the sheet.
+    fn locked_objects_among(&self, ids: &HashSet<Uuid>) -> HashMap<Uuid, String> {
+        self.locked_objects_where(&|id| ids.contains(&id))
+    }
+
+    /// The locked objects whose id `wanted` holds for; only those are named.
+    fn locked_objects_where(&self, wanted: &dyn Fn(Uuid) -> bool) -> HashMap<Uuid, String> {
         let doc = &self.document;
         let at = |p: &signex_types::schematic::Point| format!("({:.2}, {:.2})", p.x, p.y);
         let mut out = HashMap::new();
-        for s in doc.symbols.iter().filter(|s| s.locked) {
+        for s in doc.symbols.iter().filter(|s| s.locked && wanted(s.uuid)) {
             out.insert(s.uuid, s.reference.clone());
         }
-        for w in doc.wires.iter().filter(|w| w.locked) {
+        for w in doc.wires.iter().filter(|w| w.locked && wanted(w.uuid)) {
             out.insert(w.uuid, format!("wire {}", at(&w.start)));
         }
-        for l in doc.labels.iter().filter(|l| l.locked) {
+        for l in doc.labels.iter().filter(|l| l.locked && wanted(l.uuid)) {
             out.insert(l.uuid, format!("label {}", l.text));
         }
-        for n in doc.text_notes.iter().filter(|n| n.locked) {
+        for n in doc.text_notes.iter().filter(|n| n.locked && wanted(n.uuid)) {
             out.insert(n.uuid, format!("text {}", at(&n.position)));
         }
-        for d in doc.drawings.iter().filter(|d| d.is_locked()) {
+        for d in doc
+            .drawings
+            .iter()
+            .filter(|d| d.is_locked() && wanted(d.uuid()))
+        {
             out.insert(d.uuid(), drawing_name(d));
         }
         // A locked harness connector freezes its entries with it (#1280).
         for c in doc.harness.connectors.iter().filter(|c| c.locked) {
-            let name = format!("harness connector {}", c.harness_type);
-            for e in &c.entries {
-                out.insert(e.uuid, name.clone());
+            let ids = c.entries.iter().map(|e| e.uuid).chain([c.uuid]);
+            let named: Vec<Uuid> = ids.filter(|id| wanted(*id)).collect();
+            if named.is_empty() {
+                continue;
             }
-            out.insert(c.uuid, name);
+            let name = format!("harness connector {}", c.harness_type);
+            for id in named {
+                out.insert(id, name.clone());
+            }
         }
-        for w in doc.harness.wires.iter().filter(|w| w.locked) {
+        for w in doc
+            .harness
+            .wires
+            .iter()
+            .filter(|w| w.locked && wanted(w.uuid))
+        {
             out.insert(w.uuid, format!("harness wire {}", at(&w.start)));
         }
         // A locked union freezes its members the same way (mockup row 158).
-        crate::unions::insert_locked_members(doc, &mut out);
+        crate::unions::insert_locked_members(doc, &mut out, wanted);
+        #[cfg(test)]
+        out.keys()
+            .for_each(|_| crate::pass_counts::note(crate::pass_counts::Pass::LockName));
         out
     }
 }
@@ -514,14 +537,28 @@ impl Engine {
         } else {
             HashSet::new()
         };
-        let locked = self.locked_objects();
+        let touched: HashSet<Uuid> = locked_targets(&cmd)
+            .map(|(ids, _)| ids.into_iter().collect())
+            .unwrap_or_default();
+        let locked = self.locked_objects_among(&touched);
+        // One walk of the wires, not one per selected item. Reversed so a
+        // repeated id keeps its first wire, as a search in sheet order would.
+        #[cfg(test)]
+        crate::pass_counts::note(crate::pass_counts::Pass::LockWireLookup);
+        let wires: HashMap<Uuid, &signex_types::schematic::Wire> = self
+            .document
+            .wires
+            .iter()
+            .rev()
+            .map(|w| (w.uuid, w))
+            .collect();
         let mut keep = |item: &SelectedItem| {
             let own = locked.get(&item.uuid);
             if let Some(name) = own {
                 skipped.push(name.clone());
             }
             let on_pin = (item.kind == SelectedKind::Wire)
-                .then(|| self.document.wires.iter().find(|w| w.uuid == item.uuid))
+                .then(|| wires.get(&item.uuid))
                 .flatten()
                 .and_then(|w| {
                     let ends = [pt_key(&w.start), pt_key(&w.end)];

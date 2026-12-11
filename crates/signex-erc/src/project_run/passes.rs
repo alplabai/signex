@@ -205,18 +205,27 @@ fn file_project_findings(
     findings: Vec<(signex_net::SheetKey, Violation)>,
     overrides: &HashMap<RuleKind, Severity>,
 ) {
+    let filed = (findings.into_iter())
+        .filter_map(|(key, violation)| Some((graph.paths.get(&key)?.clone(), violation)));
+    file_findings(by_path, filed, overrides);
+}
+
+/// Append each finding to the list of its path, then re-sort every list
+/// that took one, once.
+fn file_findings(
+    by_path: &mut ViolationsByPath,
+    findings: impl IntoIterator<Item = (PathBuf, Violation)>,
+    overrides: &HashMap<RuleKind, Severity>,
+) {
     let mut touched: HashSet<PathBuf> = HashSet::new();
-    for (key, violation) in findings {
-        let Some(path) = graph.paths.get(&key) else {
-            continue;
-        };
+    for (path, violation) in findings {
         by_path.entry(path.clone()).or_default().push(violation);
-        touched.insert(path.clone());
+        touched.insert(path);
     }
     // Overrides are idempotent; re-applying sorts the appended findings in.
     for path in touched {
-        if let Some(list) = by_path.remove(&path) {
-            by_path.insert(path, crate::apply_overrides(list, overrides));
+        if let Some(list) = by_path.get_mut(&path) {
+            *list = crate::apply_overrides(std::mem::take(list), overrides);
         }
     }
 }
@@ -224,7 +233,8 @@ fn file_project_findings(
 /// The project-wide `UnitsNotPlaced` pass (#1286): units of one part are
 /// often split across sheets, so the per-sheet findings of the project's
 /// sheets are replaced by one pass over those sheets, in path order. A loose
-/// tab outside the project keeps its own per-sheet findings.
+/// tab outside the project keeps its own per-sheet findings. Each list that
+/// takes a finding is re-sorted once.
 pub(super) fn add_project_units_not_placed(
     by_path: &mut ViolationsByPath,
     snapshots: &HashMap<PathBuf, SchematicSheet>,
@@ -242,11 +252,9 @@ pub(super) fn add_project_units_not_placed(
         .filter(|(path, _)| project_paths.contains(*path))
         .collect();
     sheets.sort_by(|a, b| a.0.cmp(b.0));
-    for (path, violation) in crate::project_units_not_placed(&sheets) {
-        let mut list = by_path.remove(path).unwrap_or_default();
-        list.push(violation);
-        by_path.insert(path.clone(), crate::apply_overrides(list, overrides));
-    }
+    let found = crate::project_units_not_placed(&sheets);
+    let filed = (found.into_iter()).map(|(path, violation)| (path.clone(), violation));
+    file_findings(by_path, filed, overrides);
 }
 
 /// Move every child-space violation (e.g. `BadHierSheetPin` on a child's
@@ -254,10 +262,12 @@ pub(super) fn add_project_units_not_placed(
 /// coordinate, so its marker and panel entry land on the right canvas (#956).
 /// A child that was not part of the run stays under the parent as a
 /// non-locatable entry: it is reported, never drawn at a foreign coordinate.
-/// Returns each reference the resolution refused (a blank one aside), in the
-/// order met, for the caller to say.
+/// Every list a finding is filed back into is re-sorted. Returns each
+/// reference the resolution refused (a blank one aside), in the order met,
+/// for the caller to say.
 pub(super) fn refile_child_sheet_violations(
     by_path: &mut ViolationsByPath,
+    overrides: &HashMap<RuleKind, Severity>,
 ) -> Vec<ChildReferenceRefusal> {
     let ran: HashSet<PathBuf> = by_path.keys().cloned().collect();
     let mut moved: Vec<(PathBuf, Violation)> = Vec::new();
@@ -285,13 +295,11 @@ pub(super) fn refile_child_sheet_violations(
                 .filter(|p| p != parent && ran.contains(p));
             match owner {
                 Some(child) => moved.push((child, v.into_child_sheet_space())),
-                None => list.push(v),
+                None => moved.push((parent.clone(), v)),
             }
         }
     }
-    for (child, v) in moved {
-        by_path.entry(child).or_default().push(v);
-    }
+    file_findings(by_path, moved, overrides);
     refused
 }
 

@@ -102,11 +102,13 @@ pub(crate) fn small_sheet() -> SchematicSheet {
     body.id = "Test:Box".to_string();
     sheet.lib_symbols.insert("Test:Box".to_string(), body);
     sheet.symbols.push(Symbol {
+        uuid: uuid::Uuid::from_u128(1),
         lib_id: "Test:Box".to_string(),
         position: Point::new(20.0, 10.0),
         ..Symbol::default()
     });
     sheet.symbols.push(Symbol {
+        uuid: uuid::Uuid::from_u128(2),
         lib_id: "power:GND".to_string(),
         is_power: true,
         position: Point::new(40.0, 20.0),

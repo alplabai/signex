@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 
 use signex_sketch::attr::{CustomPadShape, PadAttr, PadShape};
-use signex_sketch::entity::{Entity, EntityKind};
+use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
@@ -17,7 +17,9 @@ use signex_types::pcb::Point;
 use signex_types::pcb_pad_shape::outline_fault;
 
 use crate::open_ends::warn_open_profiles;
-use crate::profile::{TraceError, trace_closed_profile, trace_closed_profile_entities};
+use crate::profile::{
+    TraceError, connected_edges, trace_closed_profile, trace_closed_profile_entities,
+};
 use crate::warning::{BakeWarning, ProfileAttr};
 
 /// How far, in mm, a solved position may be from an exact axis-aligned edge.
@@ -68,12 +70,14 @@ pub fn standard_profile(
             sketch,
         )?);
     }
-    let is_line = |id: SketchEntityId| {
-        sketch
-            .entities
-            .iter()
-            .any(|e| e.id == id && matches!(e.kind, EntityKind::Line { .. }))
-    };
+    // One pass over the sketch, not one per edge.
+    let lines: HashSet<SketchEntityId> = sketch
+        .entities
+        .iter()
+        .filter(|e| matches!(e.kind, EntityKind::Line { .. }))
+        .map(|e| e.id)
+        .collect();
+    let is_line = |id: SketchEntityId| lines.contains(&id);
     let (min_x, max_x) = extent(corners.iter().map(|c| c.0));
     let (min_y, max_y) = extent(corners.iter().map(|c| c.1));
     let (width, height) = (max_x - min_x, max_y - min_y);
@@ -136,7 +140,7 @@ pub fn pad_profile_edges(sketch: &SketchData) -> HashSet<SketchEntityId> {
         .iter()
         .filter_map(|e| e.pad.as_ref())
         .filter_map(profile_seed)
-        .flat_map(|seed| chain_edges(sketch, seed))
+        .flat_map(|seed| connected_edges(sketch, seed))
         .collect()
 }
 
@@ -178,7 +182,7 @@ pub(crate) fn refuses_profile(
         }
         Err(TraceError::OpenChain) => {
             say(warnings, BakeWarning::CustomProfileOpen { pad });
-            let chain = chain_edges(sketch, seed);
+            let chain = connected_edges(sketch, seed);
             warn_open_profiles(
                 sketch,
                 solve,
@@ -212,31 +216,6 @@ pub(crate) fn refuses_profile(
             true
         }
     }
-}
-
-/// The edges joined end to end with `seed`, open or closed.
-fn chain_edges(sketch: &SketchData, seed: SketchEntityId) -> HashSet<SketchEntityId> {
-    let ends = |e: &Entity| match e.kind {
-        EntityKind::Line { start, end } | EntityKind::Arc { start, end, .. } => Some((start, end)),
-        EntityKind::Point { .. } | EntityKind::Circle { .. } => None,
-    };
-    let mut chain = HashSet::from([seed]);
-    let mut frontier = vec![seed];
-    while let Some(id) = frontier.pop() {
-        let Some((a, b)) = sketch.entities.iter().find(|e| e.id == id).and_then(ends) else {
-            continue;
-        };
-        for other in sketch.entities.iter().filter(|e| !e.bake_skipped()) {
-            let Some((c, d)) = ends(other) else {
-                continue;
-            };
-            let joins = c == a || c == b || d == a || d == b;
-            if joins && chain.insert(other.id) {
-                frontier.push(other.id);
-            }
-        }
-    }
-    chain
 }
 
 fn extent(values: impl Iterator<Item = f64>) -> (f64, f64) {

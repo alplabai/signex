@@ -121,7 +121,7 @@ impl Signex {
             Some(NoticeAction::SaveProjectAs { .. })
         );
         if offered {
-            self.document_view.error_notice = None;
+            self.document_view.close_error_notice();
         }
         self.interaction_state.editing_text = None;
         self.interaction_state.context_menu = None;

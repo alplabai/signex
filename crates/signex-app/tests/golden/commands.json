@@ -955,6 +955,11 @@
     "category": "library"
   },
   {
+    "id": "footprint_sketch_move",
+    "group": "ThreeD",
+    "category": "modify"
+  },
+  {
     "id": "force_annotate_all_schematics",
     "group": "Schematic",
     "category": "design"
@@ -1063,16 +1068,6 @@
     "id": "keepout_from_selection",
     "group": "Pcb",
     "category": "design"
-  },
-  {
-    "id": "keymap_assign",
-    "group": "General",
-    "category": "preferences"
-  },
-  {
-    "id": "keymap_clear",
-    "group": "General",
-    "category": "preferences"
   },
   {
     "id": "lasso_select",

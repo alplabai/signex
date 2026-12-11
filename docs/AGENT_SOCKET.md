@@ -106,7 +106,11 @@ is refused at once and never waits for the person's answer. Each edit of an
 `apply_edits` list is admitted as a command of its own before any of them
 runs. Admission decides again before work a request left owed runs (its
 reads landed, or the person allowed it); there a mode that now asks lets it
-run, as before. A refusal is `refused` with a reason that names the rule:
+run, as before. So does a headless run's owed work, under the subject its
+run stamps (ADR-0008 D9). Owed work denied there is said in Messages with
+the rule id, and a change it already made is taken back to the document's
+last finished state. A refusal is `refused` with a reason that names the
+rule:
 
 | Rule id | Refused when |
 |---|---|
@@ -119,12 +123,19 @@ run, as before. A refusal is `refused` with a reason that names the rule:
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
 | `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
+| `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
+| `consent-used` | its consent ticket was used already |
 
 A request that passes is allowed by one of `ceiling-holds`, `mode-allows`,
-`session-allowance` or `owed-work`, or waits for the person by `mode-asks`.
-The mode is clamped to the ceiling's most trusting mode. Every id but
-`no-ceiling`, `multi-member-not-ready` and `effect-exceeds-capability` is
-one this slice chose for a rule ADR-0008 D7 names without one. The desktop
+`session-allowance`, `recorded-answer` or `owed-work`, or waits for the
+person by `mode-asks`. The person's answer itself is refused by
+`person-only` or `not-the-requester`.
+A footprint's inline settle that ends with its sketch solve still owed is a
+rejected solve, rolled back with `sketch-unsolved` and a Messages line
+(ADR-0008 D11). The mode is clamped to the ceiling's most trusting mode.
+Every id but `no-ceiling`, `multi-member-not-ready`,
+`effect-exceeds-capability` and `sketch-unsolved` is one this slice chose
+for a rule ADR-0008 D7 names without one. The desktop
 and the CLI start with the full ceiling for their one person, so only the
 mode refuses or asks there, as before.
 
@@ -194,13 +205,34 @@ by Caner on 2026-11-27). Four modes:
   no file of its own (a component row) is asked about too. Allow runs
   the request as it would have run at once (one undo step, journaled) after
   the gate is checked again (connections on, the same token, the document
-  still open, its `if_revision`); Allow for this session also lets the
-  client process's next requests of the same class (edit, or write) run
-  unasked until its last connection closes; Deny refuses it ("The person
-  denied ..."). A request nobody answers is refused after 60 s ("No answer
-  from the person within 60 s"), and one whose connection closes is refused
-  then; when a process's last connection closes, its session allowances and
-  its own mode go with it.
+  still open, admission, its `if_revision`); Allow for this session also
+  lets the client process's next requests of the same class (edit, or
+  write) run unasked until its last connection closes; Deny refuses it
+  ("The person denied ..."). A request nobody answers is refused after 60 s
+  ("No answer from the person within 60 s"), and one whose connection closes
+  is refused then; when a process's last connection closes, its session
+  allowances and its own mode go with it.
+- **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
+  hash of the request: its command, its arguments and the revision of every
+  document of its project, open or not: its sheets and board, its project
+  file, its Design Notebook, its export jobs and the block diagrams in its
+  folder. A revision moves on every change of the document's content (an
+  undo, a redo, an edit back to the saved state, a discard, a restore or
+  reload, a project-wide Replace into a closed sheet, a run kept in an
+  export job's history and a read of a file another program wrote included)
+  and never returns to an earlier value; opening, closing or saving a
+  document does not move it.
+  The core computes the hash and checks the ticket itself. The window's
+  answer is the person's `answer` call: admission records it only from the person,
+  of the request's own acting user, and with a ceiling (`person-only`,
+  `not-the-requester`, `no-ceiling`); otherwise Messages says the answer was
+  not recorded and the request still waits. The request then uses its
+  ticket once: if any document of the project changed while it waited, or
+  the request is not the one asked about, it is refused (`consent-stale`),
+  and a ticket used once is refused again (`consent-used`). So an edit the
+  person makes anywhere in the project while the line is up means the agent
+  must ask again. A session allowance is kept per acting user, connection
+  and class.
 - **Journal.** Each ask, answer, timeout and mode change is a line of the
   project's `agent-access.jsonl`: `event` is `approval_asked`, `approved`,
   `approved_for_session`, `denied`, `approval_timed_out` or `mode`, with the
@@ -378,10 +410,19 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   the footprint editor's `footprint_move_pads` and `footprint_align_pads`
   (#3013; one undo step of the named footprint, answered with its named
   pads as JSON; [CLI.md](CLI.md), "Footprint pads"), and
+  `footprint_sketch_move` (#3720; a sketch drag tick on the named
+  footprint, answered once its owed solve landed, and taken back when its
+  re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). The other library dialog commands take a file path or name no
-  document, so they stay off the channel, as do the library row writes
+  dialogs"). Today the socket refuses the footprint commands
+  (`footprint_move_pads`, `footprint_align_pads` and `footprint_sketch_move`)
+  although they are on the allowlist: the project-ownership gate
+  (`document_gate`) passes only a document an open project lists, no project
+  lists an open footprint, so the request is refused before the command runs
+  (#3803). A headless run reaches them. The other library dialog commands
+  take a file path or name no document, so they stay off the channel, as do
+  the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,
   `library_set_state` and `library_set_part`, [CLI.md](CLI.md), "Library
   rows"): they name a library, not a document. The Design Checklist's commands

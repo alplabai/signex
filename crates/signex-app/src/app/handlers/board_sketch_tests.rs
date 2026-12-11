@@ -1122,3 +1122,60 @@ fn the_depth_field_checks_against_the_thickness_the_outputs_use() {
         DepthEntry::Refused(DepthRefusal::TooDeep)
     );
 }
+
+/// #3076 after #3720 (review of #3805): a board sketch's canvas drag tick is
+/// the board sketch's own edit, as the editor message it was before, so it
+/// meets the lease hook and a held board does not move.
+#[test]
+fn a_canvas_drag_tick_on_a_held_board_sketch_moves_nothing() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    use crate::library::messages::{FootprintEditorMsg, LibraryMessage};
+    use signex_sketch::entity::EntityKind;
+    let (app, _tmp) = sketching();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let board = app.board_sketch_in_view().expect("on").board_path.clone();
+    let place = FootprintEditorMsg::SketchPlacePoint {
+        x_mm: 10.0,
+        y_mm: 10.0,
+    };
+    sketch_edit(&mut app, &board, place);
+    let (id, placed) = (board_sketch_data(&app).entities.iter())
+        .find_map(|e| match e.kind {
+            EntityKind::Point { x, y } => Some((e.id, (x, y))),
+            _ => None,
+        })
+        .expect("the placed point");
+    let tick = FootprintEditorMsg::SketchMovePoint {
+        id,
+        dx: 1.0,
+        dy: 0.0,
+    };
+    let drag_tick = |tick: &FootprintEditorMsg| {
+        let path = board.clone();
+        let tick = tick.clone();
+        Message::Library(LibraryMessage::SketchDragTicked { path, tick })
+    };
+    send(&mut app, drag_tick(&tick));
+    let moved = (placed.0 + 1.0, placed.1);
+    assert_eq!(
+        last_point(&board_sketch_data(&app)),
+        moved,
+        "control: a board that is not held takes the canvas tick"
+    );
+    hold(&book, &board);
+
+    sketch_edit(&mut app, &board, tick.clone());
+    assert_eq!(
+        last_point(&board_sketch_data(&app)),
+        moved,
+        "control: the editor message is refused"
+    );
+    send(&mut app, drag_tick(&tick));
+
+    assert_eq!(
+        last_point(&board_sketch_data(&app)),
+        moved,
+        "the canvas tick on the held board is refused too"
+    );
+}

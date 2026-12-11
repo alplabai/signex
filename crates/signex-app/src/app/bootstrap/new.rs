@@ -10,7 +10,16 @@ impl Signex {
     /// document (#317), so a file association opens its file through the
     /// same flow as File > Open — including its error notice.
     pub fn boot(startup_paths: Vec<std::path::PathBuf>) -> (Self, Task<Message>) {
-        let (mut app, boot_task) = Self::new();
+        let (app, task) = Self::boot_boxed(startup_paths);
+        (*app, task)
+    }
+
+    /// [`Self::boot`] built in its box and kept there. The window's boot
+    /// (`launch::boot_window`) hands iced the box, so no frame on the main
+    /// stack, 1 MB on Windows, holds the app (#3797).
+    #[inline(never)]
+    pub(crate) fn boot_boxed(startup_paths: Vec<std::path::PathBuf>) -> (Box<Self>, Task<Message>) {
+        let (mut app, boot_task) = Self::new_boxed();
         // The window the person works in lists its open projects for the agent
         // registry (#1924); an app made any other way (a test, a headless run)
         // does not.
@@ -22,16 +31,17 @@ impl Signex {
         if crate::config_root::is_test_redirect_active() {
             app.agent.use_test_runtime_dir();
         }
-        Self::boot_from(app, boot_task, startup_paths)
+        let task = Self::boot_from(&mut app, boot_task, startup_paths);
+        (app, task)
     }
 
-    /// Everything [`Signex::boot`] does after `new`, split out so a test can
-    /// give the app a recovery folder of its own.
+    /// Everything [`Signex::boot`] does after `new`, on the app in place,
+    /// split out so a test can give the app a recovery folder of its own.
     pub(super) fn boot_from(
-        app: Self,
+        app: &mut Self,
         boot_task: Task<Message>,
         startup_paths: Vec<std::path::PathBuf>,
-    ) -> (Self, Task<Message>) {
+    ) -> Task<Message> {
         Self::boot_from_on(
             app,
             boot_task,
@@ -43,11 +53,11 @@ impl Signex {
     /// [`Self::boot_from`] for an explicit OS, so a test can see what a Mac
     /// launch adds without a Mac.
     pub(in crate::app) fn boot_from_on(
-        mut app: Self,
+        app: &mut Self,
         boot_task: Task<Message>,
         startup_paths: Vec<std::path::PathBuf>,
         platform: crate::keymap::Platform,
-    ) -> (Self, Task<Message>) {
+    ) -> Task<Message> {
         let opens = Self::startup_open_messages(startup_paths)
             .into_iter()
             .map(Task::done);
@@ -91,20 +101,17 @@ impl Signex {
             crate::fonts::load_prefs_json().as_ref(),
             platform,
         );
-        (
-            app,
-            Task::batch(
-                [
-                    boot_task,
-                    font_scan,
-                    recovery_sweep,
-                    profile_migration,
-                    controls_probe,
-                    keymap_prompt,
-                ]
-                .into_iter()
-                .chain(opens),
-            ),
+        Task::batch(
+            [
+                boot_task,
+                font_scan,
+                recovery_sweep,
+                profile_migration,
+                controls_probe,
+                keymap_prompt,
+            ]
+            .into_iter()
+            .chain(opens),
         )
     }
 
@@ -509,7 +516,6 @@ impl Signex {
                 preferences_keymap_editor: keymap_editor,
                 preferences_keymap_status: crate::app::KeymapStatus::default(),
                 keymap_load_error,
-                keymap_command_file: None,
                 // #603 — probed independently of `keymap_load_error`,
                 // because the backup outlives the failure that produced
                 // it and must stay reachable after a successful save
@@ -649,6 +655,7 @@ impl Signex {
             },
             document_state: DocumentState {
                 admission,
+                consents: crate::app::core::ports::admission::ConsentTickets::new(),
                 document_saves: crate::persist::DocumentSaves::default(),
                 parked_save_all_settles: Default::default(),
                 document_ids: Default::default(),
@@ -901,6 +908,8 @@ impl Signex {
                 net_nav: Default::default(),
                 raster_queue: Default::default(),
                 error_notice: None,
+                queued_notices: Default::default(),
+                disk_card_recheck: None,
                 netlist_incomplete_prompt: None,
                 bom_preview: None,
                 gerber_viewer: Default::default(),
@@ -1060,8 +1069,9 @@ impl Signex {
         // config list and the stock path probe are cheap, but every manifest
         // and table read runs in a Task, so the first frame is not blocked.
         // Each lands as `LibraryMessage::MountFinished`; a missing library
-        // warns and stays empty.
-        app.library.global_libraries = crate::panels::components_panel::global_prefs::load();
+        // warns and stays empty; a list that cannot be read is said in Messages.
+        app.library.global_libraries =
+            crate::panels::components_panel::global_prefs::load_reported(&app.ui_state.i18n);
         let configured: Vec<std::path::PathBuf> = app
             .library
             .global_libraries

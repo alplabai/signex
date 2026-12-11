@@ -282,6 +282,8 @@ impl Signex {
         log_foreign_column_offenders(error);
         // The first failure of a save sequence is the one that explains it;
         // a follow-up write (e.g. the project file) must not replace it.
+        // With no card up but a File Changed card waiting for its re-check,
+        // the card queues instead (#3749).
         if self.document_view.error_notice.is_none() {
             // `context` is the caller's English log label (#2061); the error
             // chain (path line, OS error line) is the card's system block. A
@@ -292,7 +294,7 @@ impl Signex {
                 context,
                 error,
             );
-            self.document_view.error_notice = Some(notice);
+            self.document_view.raise_or_queue_notice(notice);
         }
     }
 

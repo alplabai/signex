@@ -76,7 +76,8 @@ pub fn loaded_libraries(
         .open_libraries
         .iter()
         .map(|lib| {
-            let scope = library.mount_source_for(&lib.root, &[]);
+            // Runs in `view`: no path is resolved on disk here.
+            let scope = library.open_mount_source(&lib.root);
             let vcs = (scope != ComponentsMountSource::Stock)
                 .then(|| library_folder(&lib.root))
                 .flatten()

@@ -424,6 +424,40 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
     );
 }
 
+/// A run whose worker panicked ends: the tab says so and the next run
+/// starts, without reopening the project (#3748).
+#[test]
+fn a_run_whose_worker_panicked_ends_and_cells_run_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, id) = app_with(dir.path(), CELL);
+    let tab = &mut app.ui_state.notebook_tabs.get_mut(&id).expect("tab").cells;
+    tab.generation = 3;
+    tab.running = Some(super::state::Running {
+        generation: 3,
+        trigger: Trigger::All,
+        stop: signex_cell_runtime::StopFlag::new(),
+    });
+    let older = super::run::cells_run_landed(id, 2, Err("an older run panicked".into()));
+    send(&mut app, older);
+    assert!(
+        cells(&app, id).is_running(),
+        "an older run's end is dropped"
+    );
+    let landed = super::run::cells_run_landed(id, 3, Err("the worker panicked".into()));
+    send(&mut app, landed);
+    let tab = cells(&app, id);
+    assert!(!tab.is_running(), "the run is over");
+    assert_eq!(
+        tab.notice.as_ref().and_then(|notice| notice.id()),
+        Some(ids::NOTEBOOK_CELLS_RUN_FAILED)
+    );
+    send(&mut app, NotebookCellsMsg::RunAllPressed { project_id: id });
+    assert!(
+        cells(&app, id).asking.is_some(),
+        "the next run starts: the first run in the folder asks"
+    );
+}
+
 fn report_of(cells: &[CellStatus]) -> RunReport {
     RunReport {
         trigger: Trigger::All,

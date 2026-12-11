@@ -292,8 +292,10 @@ pub struct PrimitiveCommon {
     /// Text typed into a field and not applied yet.
     pub drafts: BTreeMap<PrimitiveField, String>,
     pub show_more: bool,
-    /// The header's search text: only rows whose label contains it show.
+    /// The header's search text, as the search box shows it.
     pub search: String,
+    /// `search` folded once: only rows whose label contains it show.
+    pub needle: crate::panels::search_needle::SearchNeedle,
     /// The pick button is waiting for a click on the board.
     pub picking_net: bool,
     /// Placing is paused for these values to be edited (Tab, #2393).
@@ -326,11 +328,7 @@ impl PrimitiveCommon {
 
     /// Whether a row labelled `label` passes the search.
     pub fn shows(&self, i18n: &signex_i18n::I18n, label: &str) -> bool {
-        let query = self.search.trim();
-        query.is_empty()
-            || i18n
-                .fold_for_search(label)
-                .contains(&i18n.fold_for_search(query))
+        self.needle.finds(i18n, label)
     }
 }
 

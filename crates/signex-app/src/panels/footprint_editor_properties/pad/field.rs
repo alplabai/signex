@@ -47,9 +47,9 @@ impl Refusal {
 
     /// Why `text` was not taken by a field: a number at all, above zero
     /// when `positive`, and accepted by `fits`. `None` when it would be
-    /// taken (a stale entry shows as plain text).
+    /// taken (a stale entry shows as plain text). Silent: the view asks it.
     pub(super) fn of(text: &str, positive: bool, fits: impl Fn(f64) -> bool) -> Option<Self> {
-        let Some(value) = crate::numeric_field::parse_field_f64(text) else {
+        let Ok(value) = signex_types::numeric::parse_finite_f64(text) else {
             return Some(Refusal::NotANumber);
         };
         if positive && value <= 0.0 {
@@ -63,7 +63,7 @@ impl Refusal {
 
     /// Why `text` was not taken by a field that allows zero.
     fn of_non_negative(text: &str) -> Option<Self> {
-        match crate::numeric_field::parse_field_f64(text) {
+        match signex_types::numeric::parse_finite_f64(text).ok() {
             None => Some(Refusal::NotANumber),
             Some(value) if value < 0.0 => Some(Refusal::Negative),
             Some(_) => None,
@@ -196,7 +196,8 @@ pub(super) fn refusal_line<'a>(
 }
 
 /// `label` on the left and `content` in the value column, the pad form's
-/// row chrome; `fw` are the label and value widths.
+/// row chrome; `fw` are the label and value widths. The label is body text,
+/// as in the footprint form, so the dock has one label size (#2262).
 pub(super) fn labelled_row<'a>(
     label: impl Into<Label<'a>>,
     content: Element<'a, PanelMsg>,
@@ -205,7 +206,7 @@ pub(super) fn labelled_row<'a>(
 ) -> Element<'a, PanelMsg> {
     container(
         row![
-            text(label).size(TS.caption).color(muted).width(fw.0),
+            text(label).size(TS.body).color(muted).width(fw.0),
             container(content).width(fw.1),
         ]
         .spacing(SP.s)
@@ -308,6 +309,17 @@ mod tests {
             Some(Refusal::NoCopper)
         );
         assert_eq!(Refusal::of("2", true, |v| v > 1.0), None);
+    }
+
+    /// The view asks for refusals on every redraw, so a refused infinity
+    /// must not add a Messages line each time.
+    #[test]
+    fn a_refused_infinity_logs_nothing() {
+        let text = "+InFiNiTy";
+        let before = crate::diagnostics::logged_count(text);
+        assert_eq!(Refusal::of(text, true, |_| true), Some(Refusal::NotANumber));
+        assert_eq!(Refusal::of_non_negative(text), Some(Refusal::NotANumber));
+        assert_eq!(crate::diagnostics::logged_count(text), before);
     }
 
     #[test]

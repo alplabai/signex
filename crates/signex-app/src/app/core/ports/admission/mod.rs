@@ -3,8 +3,11 @@
 //! over a request's subject, its action and, for an agent on a channel that
 //! can ask, its mode. Deny overrides, and the default is deny. The driving
 //! adapter stamps the subject and passes it in; the core never stamps one.
-//! The vocabulary is `signex_commands::admission`. Consent tickets, owed-work
-//! rollback and journaling join in the later parts (#3720).
+//! The vocabulary is `signex_commands::admission`. Owed-work rollback and
+//! journaling join in the later parts (#3720).
+
+mod consent;
+mod tickets;
 
 use signex_commands::admission::{
     Ceiling, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, Subject, is_session_wide,
@@ -12,6 +15,9 @@ use signex_commands::admission::{
 use signex_commands::capability::{Capability, capability_of};
 use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
+
+pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+pub(crate) use tickets::ConsentTickets;
 
 /// What admission holds for one core instance.
 pub(crate) struct Admission {
@@ -46,12 +52,15 @@ impl Action {
 }
 
 /// An agent's mode on a channel that can ask the person (D8): the mode it
-/// meets, whether its connection holds a session allowance for the class,
-/// and whether the request is owed work let in before (#3684).
+/// meets, whether its acting user and connection hold a session allowance
+/// for the class, the core's proof that the request used a recorded answer
+/// (its consent ticket was taken, D7), and whether it is owed work the mode
+/// let in before (#3684).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ModeFacts {
     pub(crate) mode: AgentPermissionMode,
     pub(crate) allowance: bool,
+    pub(crate) answered: Option<ConsentProof>,
     pub(crate) owed: bool,
 }
 
@@ -66,6 +75,12 @@ impl Admission {
             service,
         };
         (admission, handle)
+    }
+
+    /// The subject step alone (D6, D7): `Err(rule)` denies. The `answer`
+    /// call is admitted by it like any call before its answer is recorded.
+    pub(crate) fn subject_step(&self, subject: &Subject) -> Result<(), RuleId> {
+        self.subject_ceiling(subject).map(|_| ())
     }
 
     /// Admission's decision. `mode` is `None` where no mode applies: the
@@ -145,6 +160,9 @@ fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -
     match verdict(mode, capability.permission_class()) {
         PermissionVerdict::Allow => Decision::allow(RuleId::ModeAllows),
         PermissionVerdict::Refuse => Decision::deny(RuleId::ModeRefuses),
+        PermissionVerdict::Ask if facts.answered.is_some() => {
+            Decision::allow(RuleId::RecordedAnswer)
+        }
         PermissionVerdict::Ask if facts.owed => Decision::allow(RuleId::OwedWork),
         PermissionVerdict::Ask if facts.allowance => Decision::allow(RuleId::SessionAllowance),
         PermissionVerdict::Ask => Decision::ask(RuleId::ModeAsks),
@@ -163,6 +181,8 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
     (needs != Capability::Read && needs != row).then_some(RuleId::EffectExceedsCapability)
 }
 
+#[cfg(test)]
+mod consent_tests;
 #[cfg(test)]
 mod decide_tests;
 #[cfg(test)]

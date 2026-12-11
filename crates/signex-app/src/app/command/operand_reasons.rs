@@ -97,11 +97,6 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`apply_selection_filter_preset` needs the operand `name` — \
              click the preset in the Filter panel",
         ),
-        // #2495: a person records the key in Preferences.
-        "keymap_assign" | "keymap_clear" => Some(
-            "this command needs the operands `command` and `profile` — \
-             use Preferences ▸ Keyboard shortcuts",
-        ),
         "set_object_position" => Some(
             "`set_object_position` needs the operands `id` and `at` — \
              use the Position row in Properties (a wire's or bus's Start row)",
@@ -221,6 +216,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "footprint_move_pads" | "footprint_align_pads" => Some(
             "this command needs the operands `document` and `pad_numbers` — \
              select the pads and use Move Selection By or Align Selection",
+        ),
+        // #3720: a person drags the point or line in the sketch.
+        "footprint_sketch_move" => Some(
+            "`footprint_sketch_move` needs the operands `document`, `entity` and `by` — \
+             drag the point or line in the footprint's sketch",
         ),
         // #3013: a person answers the library dialogs themselves.
         "set_library_document_options" => Some(

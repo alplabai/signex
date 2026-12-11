@@ -60,6 +60,8 @@ mod editor_reads_tests;
 mod external_edits;
 mod favorites;
 #[cfg(test)]
+mod global_list_tests;
+#[cfg(test)]
 mod grid_window_tests;
 mod import_dialog;
 #[cfg(test)]
@@ -109,6 +111,8 @@ mod row_summary;
 mod row_summary_tests;
 mod server_refusal;
 #[cfg(test)]
+mod thumbs_mount_tests;
+#[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;
 #[cfg(test)]
@@ -148,6 +152,7 @@ impl Signex {
     /// non-Save primitive edits) cannot queue a commit, so it only does the
     /// cheap diagnostics republish instead of the full `finish_update`.
     pub(crate) fn dispatch_library_message(&mut self, msg: LibraryMessage) -> Task<Message> {
+        let msg = self.board_sketch_tick_as_edit(msg);
         if let Some(refusal) = self.library_write_refusal(&msg) {
             crate::diagnostics::log_warning(refusal.render_en_us());
             self.document_view.error_notice =
@@ -168,6 +173,7 @@ impl Signex {
                     msg: PrimitiveEdit::Symbol(_) | PrimitiveEdit::Footprint(_),
                     ..
                 }
+                | LibraryMessage::SketchDragTicked { .. }
         );
         let shown_row = self.shown_browser_row();
         let bake_card_was_shown = self.footprint_bake_card_shown();
@@ -435,6 +441,9 @@ impl Signex {
             } => self.handle_component_preview_opened(path, table, row_id),
             LibraryMessage::PrimitiveEditorEvent { path, msg } => {
                 self.handle_primitive_editor_event(path, msg)
+            }
+            LibraryMessage::SketchDragTicked { path, tick } => {
+                self.handle_sketch_drag_ticked(path, tick)
             }
             // ── Library Browser tab ──────────────────────────────────
             LibraryMessage::OpenLibraryBrowser(path) => self.handle_open_library_browser(path),

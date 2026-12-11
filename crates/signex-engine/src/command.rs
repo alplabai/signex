@@ -713,6 +713,7 @@ pub enum Command {
         placement: signex_types::schematic::DrawingPlacement,
     },
     /// Place a Blanket, Compile Mask or Differential Pair directive (#2420).
+    /// Refused with `EngineError::IdInUse` when its id is already on the sheet.
     PlaceDirective {
         directive: signex_types::schematic::SchDirective,
     },
@@ -770,7 +771,8 @@ pub enum Command {
     },
     /// Group objects of this sheet under a name and tags (mockup row 158). Refused
     /// with a [`crate::UnionRefusal`] when the name is blank, a member is not
-    /// on the sheet or already in another union, or nothing is left. One
+    /// on the sheet or already in another union, or nothing is left, and
+    /// with `EngineError::IdInUse` when its id is already on the sheet. One
     /// undo step.
     CreateUnion {
         union: signex_types::schematic::SchUnion,

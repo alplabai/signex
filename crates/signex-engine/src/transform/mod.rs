@@ -3,6 +3,10 @@ use signex_types::{
     schematic::{SchDrawing, SelectedItem, SelectedKind},
 };
 
+use std::collections::{HashMap, HashSet};
+
+use uuid::Uuid;
+
 use crate::command::MirrorAxis;
 
 use super::Engine;
@@ -81,7 +85,7 @@ impl Engine {
     }
 
     /// `ChildSheet` / `SheetPin` share the same nested-ownership shape in
-    /// both `contains_selected_item` and `remove_selected_item`, which
+    /// both `contains_selected_item` and `remove_selected_items`, which
     /// pushed both matches past the house ~50-line cap. Split out so
     /// each caller stays a flat, single-purpose match. `None` means
     /// "not a sheet-owned kind — fall through to the caller's match".
@@ -103,35 +107,64 @@ impl Engine {
         }
     }
 
-    pub(super) fn remove_selected_item(&mut self, item: &SelectedItem) -> bool {
-        match item.kind {
-            SelectedKind::Wire => remove_by_uuid(&mut self.document.wires, item.uuid),
-            SelectedKind::Bus => remove_by_uuid(&mut self.document.buses, item.uuid),
-            SelectedKind::BusEntry => remove_by_uuid(&mut self.document.bus_entries, item.uuid),
-            SelectedKind::Label => remove_by_uuid(&mut self.document.labels, item.uuid),
-            SelectedKind::Junction => remove_by_uuid(&mut self.document.junctions, item.uuid),
-            SelectedKind::NoConnect => remove_by_uuid(&mut self.document.no_connects, item.uuid),
-            SelectedKind::NoErcDirective => {
-                remove_by_uuid(&mut self.document.no_erc_directives, item.uuid)
+    /// Remove `items` from the sheet; whether any of them was there. Each
+    /// collection is walked once for all its selected items, not once per
+    /// item; harness entries and sheet pins go one at a time.
+    pub(super) fn remove_selected_items(&mut self, items: &[SelectedItem]) -> bool {
+        let mut by_kind: HashMap<SelectedKind, HashSet<Uuid>> = HashMap::new();
+        let mut changed = false;
+        for item in items {
+            match item.kind {
+                SelectedKind::HarnessEntry | SelectedKind::SheetPin => {
+                    changed |= self.remove_owned_item(item);
+                }
+                kind => {
+                    by_kind.entry(kind).or_default().insert(item.uuid);
+                }
             }
-            SelectedKind::Symbol => remove_by_uuid(&mut self.document.symbols, item.uuid),
-            SelectedKind::TextNote => remove_by_uuid(&mut self.document.text_notes, item.uuid),
+        }
+        for (kind, ids) in &by_kind {
+            changed |= self.remove_of_kind(*kind, ids);
+        }
+        changed
+    }
+
+    /// Remove every object of `kind` whose id is in `ids`, in one pass.
+    fn remove_of_kind(&mut self, kind: SelectedKind, ids: &HashSet<Uuid>) -> bool {
+        let doc = &mut self.document;
+        match kind {
+            SelectedKind::Wire => remove_ids(&mut doc.wires, ids),
+            SelectedKind::Bus => remove_ids(&mut doc.buses, ids),
+            SelectedKind::BusEntry => remove_ids(&mut doc.bus_entries, ids),
+            SelectedKind::Label => remove_ids(&mut doc.labels, ids),
+            SelectedKind::Junction => remove_ids(&mut doc.junctions, ids),
+            SelectedKind::NoConnect => remove_ids(&mut doc.no_connects, ids),
+            SelectedKind::NoErcDirective => remove_ids(&mut doc.no_erc_directives, ids),
+            SelectedKind::Symbol => remove_ids(&mut doc.symbols, ids),
+            SelectedKind::TextNote => remove_ids(&mut doc.text_notes, ids),
             SelectedKind::Drawing => {
-                let before_len = self.document.drawings.len();
-                self.document.drawings.retain(|d| d.uuid() != item.uuid);
-                self.document.drawings.len() != before_len
+                let before_len = doc.drawings.len();
+                doc.drawings.retain(|d| !ids.contains(&d.uuid()));
+                doc.drawings.len() != before_len
             }
             SelectedKind::Directive => {
-                let before_len = self.document.directives.len();
-                self.document.directives.retain(|d| d.uuid() != item.uuid);
-                self.document.directives.len() != before_len
+                let before_len = doc.directives.len();
+                doc.directives.retain(|d| !ids.contains(&d.uuid()));
+                doc.directives.len() != before_len
             }
-            SelectedKind::HarnessConnector => {
-                remove_by_uuid(&mut self.document.harness.connectors, item.uuid)
-            }
-            SelectedKind::HarnessWire => {
-                remove_by_uuid(&mut self.document.harness.wires, item.uuid)
-            }
+            SelectedKind::HarnessConnector => remove_ids(&mut doc.harness.connectors, ids),
+            SelectedKind::HarnessWire => remove_ids(&mut doc.harness.wires, ids),
+            // A child sheet owns its pins (`ChildSheet::pins`); removing the
+            // sheet entry removes them with it in one shot — no separate
+            // reconcile step needed, the whole owning document goes away.
+            SelectedKind::ChildSheet => remove_ids(&mut doc.child_sheets, ids),
+            _ => false,
+        }
+    }
+
+    /// Remove a harness entry or a sheet pin, which live inside their owner.
+    fn remove_owned_item(&mut self, item: &SelectedItem) -> bool {
+        match item.kind {
             // An entry belongs to its connector: deleting it closes the gap,
             // so the entries below move up a slot.
             SelectedKind::HarnessEntry => self
@@ -140,10 +173,6 @@ impl Engine {
                 .entry_owner_mut(item.uuid)
                 .map(|(connector, index)| connector.entries.remove(index))
                 .is_some(),
-            // A child sheet owns its pins (`ChildSheet::pins`); removing the
-            // sheet entry removes them with it in one shot — no separate
-            // reconcile step needed, the whole owning document goes away.
-            SelectedKind::ChildSheet => remove_by_uuid(&mut self.document.child_sheets, item.uuid),
             // A pin is owned by whichever child sheet holds it; delete just
             // that pin from its `pins` vec, leaving the sheet in place.
             //
@@ -869,6 +898,18 @@ where
 {
     let original_len = items.len();
     items.retain(|item| item.uuid() != uuid);
+    original_len != items.len()
+}
+
+/// Remove every item whose id is in `ids`, in one pass; whether any went.
+fn remove_ids<T>(items: &mut Vec<T>, ids: &HashSet<Uuid>) -> bool
+where
+    T: HasUuid,
+{
+    let original_len = items.len();
+    #[cfg(test)]
+    crate::pass_counts::note(crate::pass_counts::Pass::DeleteRetain);
+    items.retain(|item| !ids.contains(&item.uuid()));
     original_len != items.len()
 }
 

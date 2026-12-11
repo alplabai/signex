@@ -141,7 +141,7 @@ impl Signex {
     /// Raise the File Changed on Disk card for the notebook at `path`,
     /// unless a card is up already: one card at a time.
     pub(super) fn raise_notebook_disk_conflict(&mut self, path: PathBuf) {
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice =
                 Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
         }

@@ -4,7 +4,7 @@
 //! The GUI fills these from the libraries it has open; this fills them from
 //! the project's `libraries` list, read through the [`LibrarySource`] port, and
 //! builds the books with the same code (`signex_library::bom_books`,
-//! `signex_output::bom::apply_library_names`). So for a project whose declared
+//! `signex_output::BomOptions::library_names`). So for a project whose declared
 //! libraries are the ones open in the app, the cells are the same.
 //!
 //! Prices are the ones the library files already cache: the run never asks a

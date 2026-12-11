@@ -133,6 +133,23 @@ impl Signex {
         task
     }
 
+    /// Save as Snippet run again on the reuse listing it waited for (#3756):
+    /// as the person, as `translator::run` runs it, so the name finds its
+    /// file in any extension case; a refusal is said in Messages.
+    pub(super) fn save_selection_on_listing(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+    ) -> Task<Message> {
+        let (outcome, task) = translator::rerun(self, command, args);
+        if let CommandOutcome::Disabled { reason } = outcome {
+            let what = t!(self.ui_state.i18n, command_ids::CMD_MENU_SAVE_SNIPPET).into_string();
+            let why = reason.render(&self.ui_state.i18n);
+            self.refuse_snippet(&what, &why);
+        }
+        task
+    }
+
     /// The designators of the parts among `ids` on `sheet`, sorted and
     /// joined by `-`: the name a snippet saved from the menu takes, `snippet`
     /// when it holds no part.

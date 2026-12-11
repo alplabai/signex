@@ -212,15 +212,26 @@ impl Signex {
     /// Keep `record` in the history of `job`: in its open draft, and in the
     /// file, read, added to and written back off the UI thread with its
     /// comments kept (#3275). A draft with unsaved edits holds the record
-    /// until Save writes both.
+    /// until Save writes both. While a save of the draft runs, the save
+    /// after it writes the record: the file is written by one save at a
+    /// time, so neither write reads as an outside change to the other.
     fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
+        // The job's run history is part of the document (ADR-0008 D7).
+        self.document_state.note_document_changed(job);
         let dirty = self.document_state.is_document_dirty(job);
         if let Some(draft) = self.document_state.output_jobs.get_mut(job) {
             draft.record_run(record.clone());
             if dirty {
                 return Task::none();
             }
+            if let Some(slot) = self.output_jobs_mut().saves.get_mut(job)
+                && slot.in_flight
+            {
+                slot.again = true;
+                return Task::none();
+            }
         }
+        self.output_jobs_mut().begin_recording(job);
         let path = job.to_path_buf();
         let reported = job.to_path_buf();
         let lock = self.output_jobs().file_lock.clone();
@@ -231,7 +242,9 @@ impl Signex {
             move |result| {
                 Message::from(RunMsg::Recorded {
                     job: reported,
-                    result: result.and_then(|written| written),
+                    result: result
+                        .and_then(|written| written)
+                        .map(|write| (write.before, write.after)),
                 })
             },
         )

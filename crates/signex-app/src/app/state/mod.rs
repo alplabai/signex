@@ -14,6 +14,9 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod consent;
+#[cfg(test)]
+mod consent_tests;
 pub(crate) mod cross_select;
 mod dirty;
 #[cfg(test)]
@@ -39,6 +42,8 @@ pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
 mod omitted_page;
+mod output_jobs;
+mod owed_sketch;
 pub(crate) mod ownership_index;
 mod pane_canvases;
 mod parameter_table;
@@ -63,6 +68,7 @@ pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
 mod reference_policy;
+mod revisions;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
@@ -428,6 +434,9 @@ pub struct PdfExportRequest {
 pub struct DocumentState {
     /// Who may act, and the subject step of admission (ADR-0008 D6, D7).
     pub(crate) admission: crate::app::core::ports::admission::Admission,
+    /// The open consent tickets (ADR-0008 D7): only this state's ticket
+    /// operations (`state/consent.rs`) call them.
+    pub(crate) consents: crate::app::core::ports::admission::ConsentTickets,
     /// Document ids a document cannot say itself: project files not loaded,
     /// and the order documents were first seen in (#2172).
     pub document_ids: crate::app::core::document_ids::DocumentIds,

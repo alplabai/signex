@@ -75,9 +75,9 @@ pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, pl
 pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
 pub use copper::{
-    CopperItem, collect_copper, copper_layers, layer_bit, layer_mask, net_at, no_net_copper,
-    pad_layers, pad_pieces, pad_pieces_full, pad_removed_layers, pieces_on, via_layers, via_pieces,
-    via_pieces_full, via_removed_layers,
+    CheckedCopper, CopperItem, checked_copper, collect_copper, copper_layers, layer_bit,
+    layer_mask, net_at, no_net_copper, pad_layers, pad_pieces, pad_pieces_full, pad_removed_layers,
+    pieces_on, via_layers, via_pieces, via_pieces_full, via_removed_layers,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
 pub use drill_slot::{pad_drill_slot, pad_hole_shape};
@@ -119,7 +119,7 @@ pub use pick_filter::{PickFilter, PickKind};
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::{off_board_footprints, total_routed_length_mm};
-pub use ratsnest::{RatLine, ratsnest, ratsnest_with_fills};
+pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
     OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, offset, twice_signed_area,

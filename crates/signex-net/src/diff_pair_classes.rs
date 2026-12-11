@@ -116,6 +116,7 @@ fn blanket_edge_pairs(
         return out;
     }
     let power = crate::directives::power_names(sheet);
+    let items = crate::directives::SheetItems::of(sheet);
     for pair in pairs {
         let at = pair.anchor();
         let class = pair.diff_pair_class();
@@ -124,7 +125,7 @@ fn blanket_edge_pairs(
             let caught: Vec<&str> = (netlist.nets.iter())
                 .filter(|net| !power.contains(net.name.as_str()))
                 .filter(|net| {
-                    crate::directives::catch_of(sheet, blanket, &net.wires, &net.junctions)
+                    crate::directives::catch_of(&items, blanket, &net.wires, &net.junctions)
                         .is_some_and(|c| c.is_caught())
                 })
                 .map(|net| net.name.as_str())

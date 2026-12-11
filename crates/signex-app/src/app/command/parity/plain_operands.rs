@@ -51,6 +51,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_footprint_text",
     "footprint_move_pads",
     "footprint_align_pads",
+    "footprint_sketch_move",
     // #2817: the symbol file `document` names; new pasted pins go
     // on part 1's normal body, not the editor's view.
     "edit_symbol_pins",

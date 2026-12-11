@@ -15,7 +15,7 @@ const WINDOW: Size = Size::new(240.0, 40.0);
 const LOOKS: [SelectedSegmentLook; 2] = [SelectedSegmentLook::Neutral, SelectedSegmentLook::Accent];
 
 fn hex(value: &str) -> Color {
-    ti(ThemeColor::from_hex(value))
+    ti(ThemeColor::parse_hex(value).expect("a hex colour"))
 }
 
 fn tokens(id: ThemeId, look: SelectedSegmentLook) -> ThemeTokens {

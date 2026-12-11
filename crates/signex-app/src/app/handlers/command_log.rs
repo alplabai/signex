@@ -115,6 +115,47 @@ impl Signex {
         self.logged_command_on(command, operands, None, window, run)
     }
 
+    /// [`Self::logged_command`] for a canvas sketch drag tick (#3720): the
+    /// drag's first tick logs its row, and each tick after adds its offset to
+    /// that row's `by`, so one drag reads as one row. A tick that fails gets
+    /// a row of its own.
+    pub(crate) fn logged_drag_tick(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        run: impl FnOnce(&mut Self) -> (CommandOutcome, Task<Message>),
+    ) -> (CommandOutcome, Task<Message>) {
+        let operands = operands_of(args);
+        let Some(seq) = self.sketch_drag_row(&operands) else {
+            let before = self
+                .ui_state
+                .command_log
+                .log
+                .rows()
+                .next_back()
+                .map(|r| r.seq);
+            let ran = self.logged_command(command, operands, None, run);
+            let newest = self
+                .ui_state
+                .command_log
+                .log
+                .rows()
+                .next_back()
+                .map(|r| r.seq);
+            self.start_sketch_drag_row(newest.filter(|seq| Some(*seq) != before));
+            return ran;
+        };
+        self.begin_replay_capture();
+        let (outcome, task) = run(self);
+        // The tick's edit is in the row's `by`, as the first tick's was.
+        let _edit = self.end_replay_capture();
+        if dispatch_outcome(command.as_str(), &outcome).is_failed() {
+            return self.logged_command(command, operands, None, |_| (outcome, task));
+        }
+        self.continue_sketch_drag_row(seq, &operands);
+        (outcome, task)
+    }
+
     /// [`Self::logged_command`] for a command that acts on `targets`, read
     /// before it ran: its row keeps them for Replay.
     pub(crate) fn logged_command_on(

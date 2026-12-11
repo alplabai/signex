@@ -347,6 +347,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     // #3013: a footprint's pads, on the footprint's own undo stack.
     ("footprint_move_pads", FOOTPRINT_EDIT),
     ("footprint_align_pads", FOOTPRINT_EDIT),
+    // #3720: a sketch drag owes its solve, which an edit list cannot wait on.
+    ("footprint_sketch_move", FOOTPRINT_EDIT),
     // #3013: the update lands when the library symbols are read, one step
     // per updated symbol.
     (

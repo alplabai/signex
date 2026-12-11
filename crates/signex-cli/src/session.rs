@@ -95,12 +95,6 @@ impl Session {
         })
     }
 
-    /// Let the keymap commands edit the user's own shortcuts file at `path`
-    /// (the carve-out in `docs/CLI.md`, #2495).
-    pub fn edit_user_shortcuts_at(&mut self, path: PathBuf) {
-        self.app.edit_user_shortcuts_at(path);
-    }
-
     /// Let the notebook export run Python cells by the person's kept
     /// `answers`: for a run that holds `run-cells` only.
     pub fn allow_cells(&mut self, answers: signex_app::headless::CellTrustAnswers) {

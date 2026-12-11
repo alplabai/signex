@@ -5,7 +5,7 @@
 //! `layer_sizes`; tracks and vias: `locked`; vias: `layer_sizes` (#2401,
 //! #2407). See `unknown_columns` for the contract.
 
-use super::pcb_rows::row_field_error;
+use super::row_field_error;
 use super::tsv::format_f64;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use super::{FormatError, UnknownColumns};

@@ -405,8 +405,10 @@ pub enum JumpTarget {
     Point((f64, f64)),
 }
 
-/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives.
+/// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives; `None`
+/// for a coordinate that is not a finite number.
 fn point_of(value: &Value) -> Option<(f64, f64)> {
+    use signex_types::numeric::parse_finite_f64;
     match value {
         Value::Array(items) => match items.as_slice() {
             [x, y] => Some((x.as_f64()?, y.as_f64()?)),
@@ -414,7 +416,7 @@ fn point_of(value: &Value) -> Option<(f64, f64)> {
         },
         Value::String(text) => {
             let (x, y) = text.split_once(',')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+            Some((parse_finite_f64(x).ok()?, parse_finite_f64(y).ok()?))
         }
         _ => None,
     }
@@ -562,6 +564,9 @@ pub struct CommandLog {
     placing: Option<u64>,
     /// What each row that acted on a selection acted on, by its number.
     targets: BTreeMap<u64, Arc<RecordedTargets>>,
+    /// Each row's lowercased search text by its number, built when the row
+    /// or its searched text changes, not on every filter pass.
+    haystacks: BTreeMap<u64, String>,
 }
 
 impl CommandLog {
@@ -597,10 +602,12 @@ impl CommandLog {
                 _ => {}
             }
         }
+        self.haystacks.insert(row.seq, row.haystack());
         self.rows.push_back(Arc::new(row));
         while self.rows.len() > MAX_ROWS {
             if let Some(gone) = self.rows.pop_front() {
                 self.targets.remove(&gone.seq);
+                self.haystacks.remove(&gone.seq);
             }
         }
         Some(self.next_seq)
@@ -650,7 +657,9 @@ impl CommandLog {
     /// Show `value` under the recorded argument `name` of row `seq`.
     pub fn set_recorded(&mut self, seq: u64, name: &str, value: Value) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).operands.insert(name.to_string(), value);
+            let row = Arc::make_mut(row);
+            row.operands.insert(name.to_string(), value);
+            self.haystacks.insert(seq, row.haystack());
         }
     }
 
@@ -671,7 +680,9 @@ impl CommandLog {
     /// Show `line` under the command of row `seq`.
     pub fn set_result_line(&mut self, seq: u64, line: String) {
         if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).result_line = Some(line);
+            let row = Arc::make_mut(row);
+            row.result_line = Some(line);
+            self.haystacks.insert(seq, row.haystack());
         }
     }
 
@@ -728,6 +739,7 @@ impl CommandLog {
         self.placing = None;
         self.awaiting.clear();
         self.targets.clear();
+        self.haystacks.clear();
     }
 
     /// Whether the view-command switch leaves `row` in.
@@ -754,7 +766,13 @@ impl CommandLog {
                     .as_ref()
                     .is_none_or(|document| row.document.as_ref() == Some(document))
             })
-            .filter(|row| query.is_empty() || row.haystack().contains(&query))
+            .filter(|row| {
+                query.is_empty()
+                    || self
+                        .haystacks
+                        .get(&row.seq)
+                        .is_some_and(|text| text.contains(&query))
+            })
             .collect()
     }
 
@@ -1127,6 +1145,15 @@ mod tests {
             Some(JumpTarget::Point((1.5, 2.0)))
         );
         assert_eq!(jump(json!({"path": "/x"})), None);
+    }
+
+    /// A NaN centre would break the camera until the next fit.
+    #[test]
+    fn jump_refuses_a_point_that_is_not_finite() {
+        let jump = |args: Value| with_args(gui("x"), args).jump_target();
+        for at in ["NaN, 2", "1, inf", "-infinity,0", "1e999, 1"] {
+            assert_eq!(jump(json!({ "at": at })), None, "{at}");
+        }
     }
 
     #[test]

@@ -268,7 +268,7 @@ impl Signex {
         self.document_state.sync_history_dirty(&path);
         // One card at a time: a second drifted sheet of a Save All is in
         // Messages and asks again on its next save.
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice = Some(ErrorNotice::disk_changed(path, drift));
         }
     }
@@ -284,7 +284,7 @@ impl Signex {
 
     fn take_disk_conflict(&mut self) -> Option<PathBuf> {
         let path = self.disk_conflict_path()?;
-        self.document_view.error_notice = None;
+        self.document_view.close_error_notice();
         Some(path)
     }
 
@@ -317,7 +317,7 @@ impl Signex {
         if task.units() == 0 {
             return task;
         }
-        self.document_view.error_notice = None;
+        self.document_view.close_error_notice();
         crate::diagnostics::log_info(format!(
             "[save] Saving {} under a new name as the user chose; the changed file is kept",
             file_label(&path)
@@ -361,7 +361,7 @@ impl Signex {
              written. Pick a new name, or choose Overwrite to replace their version",
             file_label(&conflicted)
         ));
-        if self.document_view.error_notice.is_none() {
+        if self.document_view.card_slot_free() {
             self.document_view.error_notice =
                 Some(ErrorNotice::disk_changed(conflicted, DiskDrift::Changed));
         }
@@ -375,6 +375,10 @@ impl Signex {
         };
         // A Design Notebook writes through its own save (#3082).
         if let Some(task) = self.overwrite_notebook_at(&path) {
+            return task;
+        }
+        // So does an Export Job draft (#3749).
+        if let Some(task) = self.overwrite_output_job_at(&path) {
             return task;
         }
         let name = file_label(&path);
@@ -431,6 +435,10 @@ impl Signex {
         };
         // A Design Notebook reads through its own reload (#3082).
         if let Some(task) = self.reload_notebook_at(&path) {
+            return task;
+        }
+        // So does an Export Job draft (#3749).
+        if let Some(task) = self.reload_output_job_at(&path) {
             return task;
         }
         if self.document_state.document_saves.is_saving(&path) {
@@ -536,7 +544,7 @@ impl Signex {
                 "[reload] {name} was edited while it reloaded; the edits were kept, nothing \
                  was reloaded"
             ));
-            if self.document_view.error_notice.is_none() {
+            if self.document_view.card_slot_free() {
                 self.document_view.error_notice =
                     Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
             }

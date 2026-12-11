@@ -266,7 +266,7 @@ fn on_still_copper(
     let on_pad = (board.footprints.iter())
         .filter(|fp| !moving.contains(&fp.uuid))
         .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)))
-        .filter(|(_, pad)| pad.net.as_ref().map_or(0, |n| n.number) == net)
+        .filter(|(_, pad)| pad.net_number() == net)
         .filter(|(fp, pad)| pad_layers(fp, pad) & layers != 0)
         .any(|(fp, pad)| pad_shape(fp, pad).is_ok_and(|shape| shape.contains(p, 0)));
     on_pad
@@ -362,7 +362,7 @@ fn moved_pads(board: &PcbBoard, footprints: &BTreeSet<Uuid>) -> Vec<MovedPad> {
             Some(MovedPad {
                 shape: pad_shape(fp, pad).ok()?,
                 layers: pad_layers(fp, pad),
-                net: pad.net.as_ref().map_or(0, |n| n.number),
+                net: pad.net_number(),
             })
         })
         .collect()

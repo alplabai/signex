@@ -46,7 +46,7 @@ pub(crate) use pad_moves::pads_needed;
 pub(crate) use pad_reset::reset_overrides;
 pub(crate) use sketch::pattern_kind::drop_stale_centre_pick;
 pub(crate) use sketch::pattern_kind::kind_picked as pattern_kind_picked;
-pub(crate) use sketch::solved::settle_pending_inline;
+pub(crate) use sketch::solved::{settle_pending_inline, take_back_owed};
 
 use crate::library::editor::footprint::sketch_solve_task;
 use crate::library::messages::FootprintEditorMsg;

@@ -1,6 +1,7 @@
 //! PCB scene emitters + snapshot geometry helpers.
 
 use super::*;
+use crate::marker_shape;
 
 /// A track as drawn: one trace, round-ended, or for a Square or Flat end
 /// (#2575) its square-ended piece (none for a Flat track of no length).
@@ -630,26 +631,16 @@ pub(super) fn drc_marker_vertices(marker: &DrcMarkerInput) -> Vec<[f32; 2]> {
     let severity = marker.severity;
     let center = marker.center;
     let radius_mm = marker.radius_mm;
-    let radius = radius_mm.max(0.05);
+    let radius = marker_shape::radius(radius_mm);
     let cx = center[0];
     let cy = center[1];
 
     match drc_marker_kind(marker) {
-        DrcMarkerKind::ShortCircuit => vec![
-            [cx, cy - radius],
-            [cx + radius, cy],
-            [cx, cy + radius],
-            [cx - radius, cy],
-        ],
+        DrcMarkerKind::ShortCircuit => marker_shape::warning_diamond(center, radius),
         DrcMarkerKind::Unrouted => {
             ellipse_vertices(center, [radius, radius], MARKER_POLYGON_SEGMENTS)
         }
-        DrcMarkerKind::Dimensional => vec![
-            [cx - radius, cy - radius],
-            [cx + radius, cy - radius],
-            [cx + radius, cy + radius],
-            [cx - radius, cy + radius],
-        ],
+        DrcMarkerKind::Dimensional => marker_shape::info_square(center, radius),
         DrcMarkerKind::Clearance => {
             let tri_half_width = radius * 0.92;
             vec![
@@ -659,27 +650,15 @@ pub(super) fn drc_marker_vertices(marker: &DrcMarkerInput) -> Vec<[f32; 2]> {
             ]
         }
         DrcMarkerKind::Generic => match severity {
-            Severity::Error => {
-                let tri_half_width = radius * 0.8660254;
-                vec![
-                    [cx, cy - radius],
-                    [cx + tri_half_width, cy + radius * 0.5],
-                    [cx - tri_half_width, cy + radius * 0.5],
-                ]
-            }
-            Severity::Warning => vec![
-                [cx, cy - radius],
-                [cx + radius, cy],
-                [cx, cy + radius],
-                [cx - radius, cy],
-            ],
+            Severity::Error => marker_shape::error_triangle(center, radius),
+            Severity::Warning => marker_shape::warning_diamond(center, radius),
             Severity::Info => ellipse_vertices(center, [radius, radius], MARKER_POLYGON_SEGMENTS),
         },
     }
 }
 
 pub(super) fn drc_marker_lines(marker: &DrcMarkerInput) -> Vec<([f32; 2], [f32; 2])> {
-    let radius = marker.radius_mm.max(0.05);
+    let radius = marker_shape::radius(marker.radius_mm);
     let half = radius * 0.5;
     let cx = marker.center[0];
     let cy = marker.center[1];
@@ -734,20 +713,22 @@ pub(super) fn emit_overlays(snapshot: &PcbSnapshot, theme: &ResolvedTheme, scene
 
     for marker in &snapshot.drc_markers {
         let stroke_color = theme.color(drc_slot(marker.severity));
-        let fill_color = with_alpha_mul(stroke_color, 0.28);
+        let fill_color = with_alpha_mul(stroke_color, marker_shape::FILL_ALPHA_MUL);
 
         scene.overlay_polygons.push(GpuPolygon {
             holes: Vec::new(),
             vertices: drc_marker_vertices(marker),
             fill_color,
             stroke_color: Some(stroke_color),
-            stroke_width: (marker.radius_mm * 0.12).max(0.03),
+            stroke_width: (marker.radius_mm * marker_shape::SHAPE_STROKE_RATIO)
+                .max(marker_shape::SHAPE_STROKE_MIN_MM),
         });
 
         scene.overlay_circles.push(Circle {
             center: marker.center,
-            radius: marker.radius_mm.max(0.05),
-            stroke_width: (marker.radius_mm * 0.18).max(0.04),
+            radius: marker_shape::radius(marker.radius_mm),
+            stroke_width: (marker.radius_mm * marker_shape::RING_STROKE_RATIO)
+                .max(marker_shape::RING_STROKE_MIN_MM),
             color: stroke_color,
         });
 

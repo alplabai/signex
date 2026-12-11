@@ -12,6 +12,7 @@ mod check_requirements;
 #[cfg(unix)]
 mod client;
 mod command_log_script;
+mod consent;
 mod deferred;
 #[cfg(unix)]
 mod hold;
@@ -32,6 +33,7 @@ mod opened;
 mod opened_deferred;
 mod origin;
 mod owed_repaint;
+mod owed_sketch;
 mod owed_work;
 mod permission;
 mod placed_move;
@@ -39,6 +41,7 @@ mod placed_move;
 mod presence;
 mod provenance;
 mod query_surfaces;
+mod readmission;
 mod refusals;
 mod request_path;
 mod round_trip;

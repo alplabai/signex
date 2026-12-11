@@ -18,8 +18,8 @@ pub struct Entity {
     /// v0.22 Phase A5 — Centerline linetype. When `true`, the entity
     /// behaves like a Construction entity for bake purposes (skipped
     /// silently — same exclusion rule everywhere) but renders as a
-    /// long-dash dotted gold line in the canvas (Altium / Fusion
-    /// centerline convention). Mutually exclusive with `construction`
+    /// long-dash dotted gold line in the canvas (the usual drafting
+    /// centerline). Mutually exclusive with `construction`
     /// at the UI level; both off = Normal solid. Both flags are
     /// preserved in the data model so tooling can distinguish a
     /// "centerline" from a "construction line" for downstream

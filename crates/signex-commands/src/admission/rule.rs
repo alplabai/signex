@@ -35,18 +35,36 @@ pub enum RuleId {
     ModeAsks,
     /// The agent's mode allows the request's permission class (D8).
     ModeAllows,
-    /// A session allowance of the same connection and class (D7).
+    /// A session allowance of the same acting user, connection and class
+    /// (D7).
     SessionAllowance,
-    /// Owed work let in before, whose mode now asks: the person's answer or
-    /// the mode then let it in, so it runs (#3684, D9).
+    /// Owed work the mode let in before, whose mode now asks: it runs
+    /// (#3684, D9).
     OwedWork,
     /// The ceiling holds the row's capability group, and no mode applies:
     /// the person, or a transport that narrowed the request itself (D7).
     CeilingHolds,
+    /// A recorded answer from a `Person` of the same acting user, for this
+    /// ticket and this request (D7).
+    RecordedAnswer,
+    /// An answer, or a person-only call, from a subject that is not a
+    /// `Person` (D7, D8).
+    PersonOnly,
+    /// An answer from an acting user other than the request's (D7).
+    NotTheRequester,
+    /// A consent ticket that is not open: never asked, already answered
+    /// against, or already used (D7).
+    ConsentUsed,
+    /// A consent ticket whose request changed since it was asked: its
+    /// command, its arguments or a revision in its footprint (D7).
+    ConsentStale,
+    /// An inline settle that ends with a sketch solve still owed: a
+    /// rejected solve, rolled back (D11, D9).
+    SketchUnsolved,
 }
 
 impl RuleId {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 22] = [
         Self::NoCeiling,
         Self::MultiMemberNotReady,
         Self::NotAMember,
@@ -63,6 +81,12 @@ impl RuleId {
         Self::SessionAllowance,
         Self::OwedWork,
         Self::CeilingHolds,
+        Self::RecordedAnswer,
+        Self::PersonOnly,
+        Self::NotTheRequester,
+        Self::ConsentUsed,
+        Self::ConsentStale,
+        Self::SketchUnsolved,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -83,6 +107,12 @@ impl RuleId {
             Self::SessionAllowance => "session-allowance",
             Self::OwedWork => "owed-work",
             Self::CeilingHolds => "ceiling-holds",
+            Self::RecordedAnswer => "recorded-answer",
+            Self::PersonOnly => "person-only",
+            Self::NotTheRequester => "not-the-requester",
+            Self::ConsentUsed => "consent-used",
+            Self::ConsentStale => "consent-stale",
+            Self::SketchUnsolved => "sketch-unsolved",
         }
     }
 }

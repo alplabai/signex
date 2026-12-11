@@ -122,15 +122,15 @@ pub fn net_param_members(netlist: &Netlist) -> Vec<NetParamMembers> {
 /// alone, so a rename or join must be followed on a net with no pin too.
 pub fn sheet_net_members(sheet: &SchematicSheet) -> Vec<NetParamMembers> {
     use crate::build::{
-        best_net_name, collect_membership, collect_net_labels, collect_terminals,
-        merged_sheet_parent, power_name_carriers,
+        MergedSheet, best_net_name, collect_membership, collect_net_labels, collect_terminals,
+        merged_sheet, port_carriers,
     };
     let compiled = crate::directives::compile_masked(sheet);
     let sheet: &SchematicSheet = &compiled;
-    let mut parent = merged_sheet_parent(sheet);
+    let MergedSheet { mut parent, ports } = merged_sheet(sheet);
     let net_labels = collect_net_labels(sheet, &mut parent);
     let mut power: std::collections::HashMap<_, Vec<String>> = std::collections::HashMap::new();
-    for (root, value, ..) in power_name_carriers(sheet, &mut parent) {
+    for (root, value, ..) in port_carriers(&ports, &mut parent) {
         power.entry(root).or_default().push(value);
     }
     let membership = collect_membership(sheet, &mut parent);

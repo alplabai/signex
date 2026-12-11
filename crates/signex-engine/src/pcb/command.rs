@@ -79,7 +79,8 @@ pub enum BoardCommand {
     /// Remove the named items.
     DeleteItems { items: Vec<BoardItemId> },
     /// Put removed items back at their recorded list indices; the inverse
-    /// of [`BoardCommand::DeleteItems`].
+    /// of [`BoardCommand::DeleteItems`]. Refused when a restored footprint's
+    /// pad uuid is already on the board or among the restored items.
     RestoreItems { items: Vec<RemovedItem> },
     /// Append new items to the end of their lists. Refused when one is
     /// already on the board or named twice, when a position or angle is
@@ -125,7 +126,8 @@ pub enum BoardCommand {
         with: Box<Footprint>,
     },
     /// Put a whole footprint back over the one with its uuid; the inverse of
-    /// [`BoardCommand::ReplaceFootprint`].
+    /// [`BoardCommand::ReplaceFootprint`]. Refused when one of its pad uuids
+    /// is used elsewhere on the board.
     RestoreFootprint { footprint: Box<Footprint> },
     /// Set the designator and value, and the Reference and Value property
     /// texts with them. The inverse is a [`BoardCommand::RestoreFootprintText`].

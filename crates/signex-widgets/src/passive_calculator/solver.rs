@@ -1,4 +1,3 @@
-use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use super::domain::{ComponentKind, ESeries, PreferredComponent, Tolerance};
@@ -512,24 +511,28 @@ fn retain_frontier(candidates: Vec<Network>, kind: ComponentKind, target: f64) -
 }
 
 fn sort_networks(networks: &mut [Network], kind: ComponentKind, target: f64) {
-    networks.sort_by(|left, right| compare_networks(left, right, kind, target));
+    networks.sort_by_cached_key(|network| sort_key(network, kind, target));
 }
 
-fn compare_networks(left: &Network, right: &Network, kind: ComponentKind, target: f64) -> Ordering {
-    let left_error = relative_error(left.nominal(kind), target);
-    let right_error = relative_error(right.nominal(kind), target);
-    let error_order = if (left_error - right_error).abs() <= ERROR_EQUIVALENCE {
-        Ordering::Equal
+/// Closest first, then fewest parts, then narrowest tolerance span. The
+/// error is quantised into `ERROR_EQUIVALENCE` steps so equal-enough errors
+/// tie on a total order (a tolerance band per pair would not be transitive).
+fn sort_key(network: &Network, kind: ComponentKind, target: f64) -> (u64, usize, i64) {
+    let error = relative_error(network.nominal(kind), target);
+    let error_step = if error.is_nan() {
+        u64::MAX
     } else {
-        left_error.total_cmp(&right_error)
+        // Saturating: an infinite error lands on u64::MAX.
+        (error / ERROR_EQUIVALENCE).floor() as u64
     };
-    error_order
-        .then_with(|| left.part_count().cmp(&right.part_count()))
-        .then_with(|| {
-            let left_span = left.maximum(kind) - left.minimum(kind);
-            let right_span = right.maximum(kind) - right.minimum(kind);
-            left_span.total_cmp(&right_span)
-        })
+    let span = network.maximum(kind) - network.minimum(kind);
+    (error_step, network.part_count(), total_order_key(span))
+}
+
+/// An integer that orders like `f64::total_cmp`.
+fn total_order_key(value: f64) -> i64 {
+    let bits = value.to_bits() as i64;
+    bits ^ ((((bits >> 63) as u64) >> 1) as i64)
 }
 
 fn is_effectively_exact(network: &Network, kind: ComponentKind, target: f64) -> bool {
@@ -543,5 +546,62 @@ fn relative_error(value: f64, target: f64) -> f64 {
         f64::INFINITY
     } else {
         ((value - target) / target).abs()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::passive_calculator::domain::PreferredNumber;
+
+    /// `1 Ω ∥ R` at `tolerance`: about `1/R` below a 1 Ω target.
+    fn one_ohm_beside(significand: u16, decade: i8, tolerance: Tolerance) -> Network {
+        let part = |significand, decade| {
+            Network::component(
+                PreferredComponent {
+                    number: PreferredNumber {
+                        significand,
+                        decimal_places: 1,
+                    },
+                    decade,
+                },
+                tolerance,
+            )
+        };
+        Network::connected(Connection::Parallel, part(10, 0), part(significand, decade))
+    }
+
+    // Errors ~0.1e-12, ~0.67e-12 and ~1.47e-12: each neighbour pair sits in
+    // one equivalence band but the outer pair does not, and the narrower
+    // spans run the other way. A band comparator orders them in a cycle.
+    #[test]
+    fn networks_sort_the_same_whatever_order_they_arrive_in() {
+        let networks = [
+            one_ohm_beside(10, 13, Tolerance::Percent20),
+            one_ohm_beside(15, 12, Tolerance::Percent10),
+            one_ohm_beside(68, 11, Tolerance::Percent1),
+        ];
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        let sorted: Vec<Vec<Network>> = orders
+            .iter()
+            .map(|order| {
+                let mut list: Vec<Network> = order.iter().map(|&i| networks[i].clone()).collect();
+                sort_networks(&mut list, ComponentKind::Resistor, 1.0);
+                list
+            })
+            .collect();
+        for (order, list) in orders.iter().zip(&sorted) {
+            assert_eq!(
+                list, &sorted[0],
+                "arrival order {order:?} sorted differently"
+            );
+        }
     }
 }

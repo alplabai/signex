@@ -10,7 +10,7 @@ use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind,
 use uuid::Uuid;
 
 use super::{ListAnswer, listing_answer};
-use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, translator};
 use crate::app::handlers::document_files::new_project::{
     NewProjectLayout, NewProjectPlan, RuleSeed, write_new_project_files_with,
 };
@@ -171,6 +171,374 @@ fn a_snippet_of_a_taken_name_is_replaced_only_with_overwrite() {
     ));
     assert_eq!(again["items"], 1);
     assert_ne!(std::fs::read(&file).expect("replaced"), first);
+}
+
+/// Snippet `ldo` saved in `app`'s project and renamed on disk to
+/// `snippets/ldo.SNXSCH`; that path.
+fn upper_case_ldo(app: &mut Signex, dir: &Path) -> PathBuf {
+    answered(run(app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+    real
+}
+
+/// The files of `dir`'s snippet folder, by name.
+fn snippet_files(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir.join("snippets"))
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// #3756: with `ldo.SNXSCH` there, saving snippet `ldo` works on that file
+/// (refused without `overwrite`, replaced with it) and never makes a second
+/// file `ldo.snxsch`.
+#[test]
+fn a_snippet_save_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+
+    let why = refusal(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), format!("ids={WIRE}")],
+    ));
+    assert!(why.contains("overwrite=true"), "{why}");
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+    assert_ne!(std::fs::read(&real).expect("replaced"), first);
+}
+
+/// #3756: an overwrite of `ldo.SNXSCH` names that file, the one written, in
+/// the answer and in Messages, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_overwrite_names_the_file_it_wrote() {
+    // Before the save: an Info line logged with no logger installed is lost.
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+
+    let saved = answered(run(
+        &mut app,
+        "save_snippet",
+        &[
+            "name=ldo".into(),
+            format!("ids={WIRE}"),
+            "overwrite=true".into(),
+        ],
+    ));
+    assert_eq!(saved["file"], json!(real));
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: `place_snippet name=ldo` places the snippet in
+/// `snippets/ldo.SNXSCH`, read through its real file.
+#[test]
+fn a_snippet_with_an_upper_case_extension_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    upper_case_ldo(&mut app, dir.path());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(parts_on_sheet(&app), 2);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3780: with `snippets/ldo.SNXSCH` open in a tab with edits not saved,
+/// `place_snippet name=ldo` places the tab's content, not the file on disk:
+/// the read plan and the placement look the open sheet up by the file the
+/// listing found, not by the entry path `ldo.snxsch`.
+#[test]
+fn a_snippet_open_in_a_tab_is_placed_from_the_tab_not_the_disk() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let on_disk = std::fs::read(&real).expect("on disk");
+    let mut edited = sheet();
+    edited.wires.push(Wire {
+        uuid: Uuid::from_u128(0x53),
+        start: Point::new(38.1, 25.4),
+        end: Point::new(38.1, 38.1),
+        ..Default::default()
+    });
+    add_sheet_with(&mut app, &real, edited);
+    add_sheet_with(&mut app, &dir.path().join("main.snxsch"), sheet());
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(
+        placed["placed"], 3,
+        "the tab's three objects, not the file's two"
+    );
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(std::fs::read(&real).expect("kept"), on_disk);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: a snippet file made outside the app after the last listing is
+/// still found by name: the command lists the folders again first, so the
+/// listing it looks the name up in is never stale.
+#[test]
+fn a_snippet_made_outside_since_the_last_listing_is_placed_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    answered(run(&mut app, "save_snippet", &["name=ldo".into(), ids()]));
+    let folder = dir.path().join("snippets");
+    let kept = dir.path().join("ldo.kept");
+    std::fs::rename(folder.join("ldo.snxsch"), &kept).expect("moved out");
+    let listed = answered(run(&mut app, "list_snippets", &[]));
+    let snippets = listed["snippets"].as_array().expect("a list");
+    assert!(
+        !snippets
+            .iter()
+            .any(|s| s["name"] == "ldo" && s["scope"] == "project"),
+        "{listed}"
+    );
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(&kept, &real).expect("made outside the app");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    assert_eq!(parts_on_sheet(&app), 2);
+}
+
+/// Snippet `R7` (the name Save as Snippet gives the part and the wire)
+/// saved in `app`'s project and renamed on disk to `snippets/R7.SNXSCH`;
+/// that path.
+fn upper_case_r7(app: &mut Signex, dir: &Path) -> PathBuf {
+    answered(run(app, "save_snippet", &["name=R7".into(), ids()]));
+    let folder = dir.join("snippets");
+    let real = folder.join("R7.SNXSCH");
+    std::fs::rename(folder.join("R7.snxsch"), &real).expect("renamed");
+    real
+}
+
+/// Save as Snippet on the part and the wire, as the menu runs it, settled.
+fn save_selection_from_menu(app: &mut Signex) {
+    app.interaction_state.active_canvas_mut().selected = vec![
+        SelectedItem::new(PART, SelectedKind::Symbol),
+        SelectedItem::new(WIRE, SelectedKind::Wire),
+    ];
+    let task = app.update(Message::Edit(EditMsg::Extras(
+        PlacementExtrasMsg::SnippetSaveRequested,
+    )));
+    settle(app, task);
+}
+
+/// #3756: with `R7.SNXSCH` there, Save as Snippet on R7 is refused as a
+/// taken name, as it is for `R7.snxsch`, and makes no second file. The
+/// Snippets panel was never shown, so the Model holds no listing: the save
+/// lists the folders first.
+#[test]
+fn save_as_snippet_finds_the_file_in_any_extension_case_with_no_listing_shown() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_r7(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+    assert!(app.ui_state.snippets.listing.is_none());
+
+    save_selection_from_menu(&mut app);
+    assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+}
+
+/// #3756: a Snippets panel listing read before `R7.SNXSCH` was made outside
+/// the app does not decide Save as Snippet's file: the save lists the
+/// folders again first, and makes no second file.
+#[test]
+fn save_as_snippet_lists_again_over_a_stale_panel_listing() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_r7(&mut app, dir.path());
+    let first = std::fs::read(&real).expect("first write");
+    let stale = crate::app::snippets_panel::SnippetListing::default();
+    app.ui_state.snippets.listing = Some(std::sync::Arc::new(stale));
+
+    save_selection_from_menu(&mut app);
+    assert_eq!(snippet_files(dir.path()), ["R7.SNXSCH"]);
+    assert_eq!(std::fs::read(&real).expect("kept"), first);
+    assert!(crate::diagnostics::said_whole(&real, "overwrite=true"));
+}
+
+/// #3778: the person's save over `ldo.SNXSCH` (Save as Snippet's operands
+/// with `overwrite`) lists the folders first, so it answers nothing before
+/// the name is looked up; run again on the listing it answers with the file
+/// it writes, and Messages names that file, never the `ldo.snxsch` asked for.
+#[test]
+fn a_snippet_save_from_the_view_names_the_file_it_wrote() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let real = upper_case_ldo(&mut app, dir.path());
+    let operands = vec![
+        ("name", OperandValue::Text("ldo".to_string())),
+        ("ids", OperandValue::Targets(vec![WIRE])),
+        ("overwrite", OperandValue::Bool(true)),
+    ];
+
+    let main = dir.path().join("main.snxsch");
+    let (outcome, task) = translator::run(&mut app, "save_snippet", &main, operands);
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "{outcome:?}"
+    );
+    settle(&mut app, task);
+    assert!(crate::diagnostics::said_whole(&real, ": 1 objects"));
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+
+    let listing = ReuseListing {
+        entries: vec![ReuseEntry {
+            name: "ldo".to_string(),
+            kind: ReuseKind::Snippet,
+            scope: ReuseScope::Project,
+            file: real.clone(),
+        }],
+        ..ReuseListing::default()
+    };
+    let previous = app
+        .document_state
+        .swap_reuse_listing(Some(std::sync::Arc::new(listing)));
+    let id = AppCommandId::new("save_snippet").expect("a catalog id");
+    let ids = format!("ids={WIRE}");
+    let args = CommandArgs::parse_operands(&id, &["name=ldo", ids.as_str(), "overwrite=true"])
+        .expect("operands");
+    let (outcome, task) = translator::rerun(&mut app, &id, &args);
+    app.document_state.swap_reuse_listing(previous);
+    assert_eq!(answered(outcome)["file"], json!(real));
+    settle(&mut app, task);
+    assert_eq!(snippet_files(dir.path()), ["ldo.SNXSCH"]);
+}
+
+const OTHER_PART: Uuid = Uuid::from_u128(0x61);
+const OTHER_WIRE: Uuid = Uuid::from_u128(0x62);
+
+/// `app` with a second project in `other`, listing `b.snxsch`, open but not
+/// in view (the sheet of `app_in` is back in view); that sheet's path.
+fn other_project_not_in_view(app: &mut Signex, dir: &Path, other: &Path) -> PathBuf {
+    let mut project = app_workspace(&other.to_string_lossy(), &["b.snxsch"])
+        .document_state
+        .projects
+        .remove(0);
+    project.id = app.document_state.mint_project_id();
+    project.path = other.join("ProjectB.snxprj");
+    project.data.name = "ProjectB".to_string();
+    app.document_state.projects.push(project);
+    let mut b = sheet();
+    b.symbols[0].uuid = OTHER_PART;
+    b.wires[0].uuid = OTHER_WIRE;
+    let sheet_b = other.join("b.snxsch");
+    add_sheet_with(app, &sheet_b, b);
+    add_sheet_with(app, &dir.join("main.snxsch"), sheet());
+    sheet_b
+}
+
+/// #3756: `save_snippet document=..` on a sheet of a project not in view
+/// finds that project's `ldo.SNXSCH`: the listing reads the folder the
+/// command names, not only the ones in view.
+#[test]
+fn a_snippet_save_on_a_project_not_in_view_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let other = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let sheet_b = other_project_not_in_view(&mut app, dir.path(), other.path());
+    let document = format!("document={}", sheet_b.display());
+    let ids = format!("ids={OTHER_PART},{OTHER_WIRE}");
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids.clone()],
+    ));
+    let folder = other.path().join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+
+    let why = refusal(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids.clone()],
+    ));
+    assert!(why.contains("overwrite=true"), "{why}");
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
+
+    let saved = answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document, ids, "overwrite=true".into()],
+    ));
+    assert_eq!(saved["file"], json!(real));
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
+}
+
+/// #3756: `place_snippet document=..` on a sheet of a project not in view
+/// places that project's `ldo.SNXSCH` on that sheet: the listing reads the
+/// folder the command names, not only the ones in view.
+#[test]
+fn a_snippet_place_on_a_project_not_in_view_finds_the_file_in_any_extension_case() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let other = tempfile::tempdir().expect("tempdir");
+    let mut app = app_in(dir.path());
+    let sheet_b = other_project_not_in_view(&mut app, dir.path(), other.path());
+    let document = format!("document={}", sheet_b.display());
+    let ids = format!("ids={OTHER_PART},{OTHER_WIRE}");
+    answered(run(
+        &mut app,
+        "save_snippet",
+        &["name=ldo".into(), document.clone(), ids],
+    ));
+    let folder = other.path().join("snippets");
+    let real = folder.join("ldo.SNXSCH");
+    std::fs::rename(folder.join("ldo.snxsch"), &real).expect("renamed");
+
+    let placed = answered(run(
+        &mut app,
+        "place_snippet",
+        &["name=ldo".into(), document, "at=50.8,50.8".into()],
+    ));
+    assert_eq!(placed["placed"], 2);
+    assert_eq!(placed["file"], json!(real));
+    let on_b = app.document_state.engines.get(&sheet_b).expect("sheet b");
+    assert_eq!(on_b.document().symbols.len(), 2);
+    assert_eq!(snippet_files(other.path()), ["ldo.SNXSCH"]);
 }
 
 #[test]

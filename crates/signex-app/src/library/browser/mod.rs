@@ -51,12 +51,15 @@ mod sidebar;
 mod sidebar_tests;
 mod size_sensor;
 mod sort;
+mod status;
 pub(crate) mod tiles;
 mod toolbar;
 mod tree;
 mod uncommitted;
 mod view_cache;
 mod window;
+
+pub(crate) use status::browser_status;
 
 use empty_state::view_empty_state;
 use grid::view_grid;
@@ -234,15 +237,11 @@ pub(crate) fn view_at<'a>(
     // cache `update` keeps current; a miss (a path that skipped the sync)
     // recomputes for this frame only.
     let rebuilt;
-    let cache = match browser.view_cache.as_ref().filter(|c| {
-        c.matches_in(
-            i18n,
-            library_state.data_version,
-            library_state.clock,
-            active_table,
-            browser,
-        )
-    }) {
+    let cache = match browser
+        .view_cache
+        .as_ref()
+        .filter(|c| c.matches_in(i18n, library_state.data_version, active_table, browser))
+    {
         Some(cache) => cache,
         None => {
             rebuilt = BrowserViewCache::build_in(

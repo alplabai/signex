@@ -228,9 +228,13 @@ impl Signex {
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let mut state = crate::app::SymbolDocument::new(path.clone(), file);
         state.draft.history_generation = self.document_state.next_symbol_history_base();
+        let opened = !self.document_state.holds_document(&path);
         self.document_state
             .symbol_editors
             .insert(path.clone(), state);
+        if opened {
+            self.document_state.note_document_opened(&path);
+        }
         self.push_primitive_tab(
             path.clone(),
             title,
@@ -256,9 +260,13 @@ impl Signex {
         // so opening a .snxfpt while snap is off doesn't reset the editor.
         let state = crate::app::FootprintDocument::new(path.clone(), file)
             .with_global_snap_disabled(!self.ui_state.snap_enabled);
+        let opened = !self.document_state.holds_document(&path);
         self.document_state
             .footprint_editors
             .insert(path.clone(), state);
+        if opened {
+            self.document_state.note_document_opened(&path);
+        }
         self.push_primitive_tab(
             path.clone(),
             title,

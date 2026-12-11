@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// User-defined parameter table — `name → source-string`. Source
-/// strings carry an optional `=` prefix (Altium-style) and are
+/// strings carry an optional `=` prefix (marks an expression) and are
 /// otherwise the same expression-language input that the parser
 /// accepts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

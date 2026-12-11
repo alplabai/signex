@@ -7,8 +7,9 @@
 //! the same paths.
 //!
 //! An [`I18n`] is plain data held in the app state, not a mutable global; the
-//! one shared instance, [`I18n::en_us`], is a process-wide immutable fallback
-//! bundle with no app state. [`t!`]
+//! shared instances are immutable: [`I18n::en_us`], the fallback bundle with
+//! no app state, and [`I18n::off_screen`], the en-US one the launch installs
+//! once with its product name and extension messages. [`t!`]
 //! renders a message to [`Localized`], which is for display only; state and
 //! files keep a [`MessageId`] and its arguments.
 
