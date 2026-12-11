@@ -193,9 +193,12 @@ fn an_out_that_climbs_past_a_drive_root_is_refused() {
         &command(r"erc C:\work\p\p.snxprj --out D:\..\x.snxsch"),
         &files,
     );
+    // Refused as any design file is (#3767), not as the sheet `C:\x.snxsch`.
     let said = outcome.stderr.join("\n");
-    assert!(!said.contains("refusing to replace"), "{said}");
-    assert_eq!(files.written().len(), 1, "{said}");
+    assert_eq!(outcome.status, ExitStatus::Usage, "{said}");
+    assert!(said.contains("is a design file"), "{said}");
+    assert!(!said.contains("a sheet of the project"), "{said}");
+    assert!(files.written().is_empty(), "{said}");
 }
 
 #[test]
