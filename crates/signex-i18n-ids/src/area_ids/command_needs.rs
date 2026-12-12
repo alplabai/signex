@@ -64,5 +64,7 @@ define_ids! {
     COMMAND_NEEDS_OWED_MOVE_DENIED = "command-needs-owed-move-denied";
     COMMAND_NEEDS_OWED_MOVE_CLOSED = "command-needs-owed-move-closed";
     COMMAND_NEEDS_OWED_MOVE_REJECTED = "command-needs-owed-move-rejected";
+    COMMAND_NEEDS_SKETCH_UNSOLVED = "command-needs-sketch-unsolved";
+    COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN = "command-needs-sketch-drag-not-run";
     COMMAND_NEEDS_NOTHING_TO_REORDER = "command-needs-nothing-to-reorder";
 }

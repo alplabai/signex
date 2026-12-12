@@ -1264,3 +1264,40 @@ fn a_pipe_named_as_a_sheet_is_refused_without_blocking() {
         .expect("the head read blocked on a pipe");
     assert!(answer.is_err(), "{answer:?}");
 }
+
+/// After an external query, a head already read is judged by the time the
+/// last project-tree probe saw, not by a stat on the update thread (#3828): a
+/// file changed since that probe waits for it, and a change the probe saw is
+/// read again.
+#[test]
+fn a_read_head_is_judged_by_the_time_the_probe_saw() {
+    use crate::app::state::project_fs::{ProjectFsRequest, probe};
+    let dir = temp_dir();
+    let mut app = app_with_project(dir.path());
+    let project = app.document_state.projects[0].id;
+    let files: Vec<_> = ["Top.snxsch", "Sub.snxsch", "Board.snxpcb"]
+        .into_iter()
+        .map(|name| dir.path().join(name))
+        .collect();
+    for file in &files {
+        std::fs::write(file, "x").unwrap();
+        // Read at a time the file on disk no longer has.
+        app.document_state.document_ids.set_header(
+            file.clone(),
+            DocumentId::from_uuid(uid(9)),
+            Some(std::time::SystemTime::UNIX_EPOCH),
+        );
+    }
+
+    assert_eq!(
+        app.read_missing_document_headers(project).units(),
+        0,
+        "no probe saw the change yet, so the disk is not asked"
+    );
+
+    app.document_state.project_fs.facts = probe(&ProjectFsRequest {
+        exists: files,
+        ..Default::default()
+    });
+    assert!(app.read_missing_document_headers(project).units() > 0);
+}

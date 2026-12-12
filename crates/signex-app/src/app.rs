@@ -159,6 +159,8 @@ pub(crate) mod document_setup;
 mod edit_tail_seam_tests;
 #[cfg(test)]
 mod edit_tail_tests;
+#[cfg(test)]
+pub(in crate::app) mod headless_run_tests;
 pub mod palette_index;
 #[cfg(test)]
 mod palette_index_tests;

@@ -132,6 +132,36 @@ fn show_project_in_folder_answers_the_paths_and_a_headless_run_launches_nothing(
     assert_eq!(said["shown"], false);
 }
 
+/// `id` on `project`, pinned, in an app at the window; its task is dropped
+/// unrun, since it would open the file manager or a dialog.
+fn run_at_the_window(id: &str, project: &Path) -> CommandOutcome {
+    let (mut app, _boot) = Signex::new();
+    app.ui_state.pinned_projects.pin(project);
+    let command = AppCommandId::new(id).expect("a catalog id");
+    let operand = format!("path={}", project.display());
+    let args = CommandArgs::parse_operands(&command, &[&operand]).expect("operands parse");
+    app.run_headless_command_in_test(&command, args).0
+}
+
+/// Show in Folder at the window answers that the file manager shows it.
+#[test]
+fn show_project_in_folder_at_the_window_answers_that_the_folder_is_shown() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let listed = project(dir.path(), "shown.snxprj");
+    let said = answer(run_at_the_window("show_project_in_folder", &listed));
+    assert_eq!(said["shown"], true);
+}
+
+/// Locate… at the window asks with its dialog: `located` is not needed.
+#[test]
+fn locate_project_at_the_window_starts_without_located() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let gone = dir.path().join("gone.snxprj");
+    let said = answer(run_at_the_window("locate_project", &gone));
+    assert_eq!(said["started"], true);
+    assert_eq!(said["located"], serde_json::Value::Null);
+}
+
 /// Remove from Recent from the command, as from the menu: the project
 /// leaves the recent list and keeps its pin. A project only pinned is not
 /// on the recent list, so the command refuses it.

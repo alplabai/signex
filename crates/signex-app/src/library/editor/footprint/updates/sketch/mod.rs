@@ -21,6 +21,8 @@ pub(super) mod pad_bridge;
 pub(super) mod placement;
 pub(super) mod redundancy;
 pub(super) mod solved;
+#[cfg(test)]
+mod solved_tests;
 pub(super) mod tools;
 pub(super) mod ui;
 // The parameters table (mockup row 189).

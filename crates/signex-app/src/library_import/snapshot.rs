@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use signex_library::import_snapshot::{
-    IMPORT_TRAILER, commit_snapshot, prepare_snapshot_repo, read_snapshot_state,
+    IMPORT_TRAILER, commit_snapshot, import_attributes_missing, prepare_snapshot_repo,
+    read_snapshot_state,
 };
 
 use super::error::ImportError;
@@ -331,13 +332,30 @@ fn keep_run(error: ImportError, run: &RunOutcome) -> RunFailure {
     }
 }
 
-/// `git init` when needed, the footprint diff setup, and one commit.
+/// `git init` when needed, the footprint diff setup, and one commit. A
+/// `.gitattributes` the setup had to leave as it is is said in Messages.
 pub fn record_snapshot(library_dir: &Path, message: &str) -> Result<Option<String>, ImportError> {
     let git = |e: signex_library::LibraryError| ImportError::Git {
         detail: e.to_string(),
     };
     prepare_snapshot_repo(library_dir).map_err(git)?;
+    if import_attributes_missing(library_dir) {
+        say_attributes_skipped(library_dir);
+    }
     commit_snapshot(library_dir, message).map_err(git)
+}
+
+/// The Messages warning for an import whose `.gitattributes` is not a
+/// regular file (#3830). It runs on the import's worker, which holds no UI
+/// language, so the line is the catalog's en-US text.
+fn say_attributes_skipped(library_dir: &Path) {
+    let name = library_dir.file_name().unwrap_or(library_dir.as_os_str());
+    let library = name.to_string_lossy().into_owned();
+    let line = signex_i18n::I18n::off_screen().message_plain(
+        signex_i18n::ids::LIBRARY_IMPORT_ATTRIBUTES_SKIPPED,
+        &[("library", library.into())],
+    );
+    crate::diagnostics::log_worded_warning(line);
 }
 
 /// The import commit's message: the subject names the library and its

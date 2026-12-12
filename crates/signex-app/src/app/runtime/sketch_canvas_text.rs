@@ -150,16 +150,19 @@ pub(crate) fn refresh_canvas_text(editor: &mut FootprintDocument, i18n: &I18n) -
 
 impl Signex {
     /// Bring the canvas words of every footprint editor and of the board
-    /// sketch session into the app's language. Runs on every update (from
+    /// sketch session into the app's language, and the language the editor
+    /// words its own Messages lines in (#3806). Runs on every update (from
     /// `sync_panel_ctx_mirrors`), so an editor opened or a language picked
     /// since the last update draws in the right words.
     pub(in crate::app) fn sync_sketch_canvas_text(&mut self) {
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
         for editor in self.document_state.footprint_editors.values_mut() {
             refresh_canvas_text(editor, &i18n);
+            editor.gui.language = std::sync::Arc::clone(&i18n);
         }
         if let Some(session) = self.interaction_state.board_sketch.as_mut() {
             refresh_canvas_text(&mut session.editor, &i18n);
+            session.editor.gui.language = std::sync::Arc::clone(&i18n);
         }
     }
 }
