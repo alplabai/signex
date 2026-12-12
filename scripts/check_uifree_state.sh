@@ -110,12 +110,20 @@ done < "$TMP/scanned"
 # state ratchet"): COUNT per counted field, VIOL per closure breach, MISSING
 # per rule-file type the facts lack.
 # shellcheck disable=SC2016 # jq program, not shell expansions.
+# The inputs go through files, not arguments: Linux caps one argument at
+# 128 KiB, and the module list of every signex-app file is larger.
+printf '%s\n' "$ALLOWED_CRATES" | jq -R . | jq -sc 'map(select(. != ""))' > "$TMP/crates.json"
+printf '%s' "$LISTED" | jq -Rc 'select(. != "") | split("\t") | {module: .[0], file: .[1]}' | jq -sc . > "$TMP/listed.json"
+printf '%s\n' "$FILE_MODULES" | jq -R . | jq -sc 'map(select(. != ""))' > "$TMP/filemods.json"
+jq -Rc 'split("\t") | {kind: .[0], file: .[1], name: .[2], globs: (.[3] // "")}' "$TMP/scanned" | jq -sc . > "$TMP/scanned.json"
 jq -rn \
-  --argjson crates "$(printf '%s\n' "$ALLOWED_CRATES" | jq -R . | jq -sc 'map(select(. != ""))')" \
-  --argjson listed "$(printf '%s' "$LISTED" | jq -Rc 'select(. != "") | split("\t") | {module: .[0], file: .[1]}' | jq -sc .)" \
-  --argjson filemods "$(printf '%s\n' "$FILE_MODULES" | jq -R . | jq -sc 'map(select(. != ""))')" \
-  --argjson scanned "$(jq -Rc 'split("\t") | {kind: .[0], file: .[1], name: .[2], globs: (.[3] // "")}' "$TMP/scanned" | jq -sc .)" '
-  def under($p): . == $p or startswith($p + "::");
+  --slurpfile crates "$TMP/crates.json" \
+  --slurpfile listed "$TMP/listed.json" \
+  --slurpfile filemods "$TMP/filemods.json" \
+  --slurpfile scanned "$TMP/scanned.json" '
+  $crates[0] as $crates | $listed[0] as $listed
+  | $filemods[0] as $filemods | $scanned[0] as $scanned
+  | def under($p): . == $p or startswith($p + "::");
   def glob_ok($globs): . as $n
     | ($globs | split(",") | map(select(. != ""))) as $g
     | (if ($g | length) == 0 then ["*"] else $g end) as $g
