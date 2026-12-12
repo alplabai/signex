@@ -234,6 +234,8 @@ pub enum ProjectMsg {
     DocumentHeadersRead {
         project_id: crate::app::ProjectId,
         reads: Vec<crate::app::document_ids::HeaderRead>,
+        /// Why each file a confined read refused was not read.
+        refused: Vec<String>,
     },
     /// The off-thread filesystem probe behind the project tree's
     /// `(missing)` marks and library listings finished (#111); `Err` is a
