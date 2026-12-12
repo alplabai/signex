@@ -3,11 +3,13 @@
 //! opens one as the Start screen's recent row does.
 
 use std::path::Path;
+use std::rc::Rc;
 
 use iced::widget::{Column, column, container, row};
 use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::cards::{self, ButtonFace, CardMetrics};
 use signex_widgets::tree_view::TreeIcon;
 use signex_widgets::{button, text};
 
@@ -119,8 +121,8 @@ fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// A button of the empty card: the theme's primary fill, or the field fill
-/// with a hairline border.
+/// A button of the empty card, the shared card button as tall as a field:
+/// the theme's primary fill, or the field fill with a hairline border.
 fn card_button<'a>(
     label: Localized,
     primary: bool,
@@ -133,18 +135,22 @@ fn card_button<'a>(
     } else {
         ti(tokens.text)
     };
-    let face = text(label)
+    let face: ButtonFace = if primary {
+        Rc::new(styles::primary_button(tokens))
+    } else {
+        Rc::new(button_faces::field_swap(tokens))
+    };
+    let metrics = CardMetrics {
+        button_height: ChromeMetrics::DEFAULT.field,
+        button_pad_h: BUTTON_PAD_X,
+        ..CardMetrics::from_text_size(TS.body)
+    };
+    let label = text(label)
         .size(TS.body)
         .color(ink)
-        .wrapping(iced::widget::text::Wrapping::None);
-    let btn = button(container(face).center_y(Length::Fill))
-        .height(ChromeMetrics::DEFAULT.field)
-        .padding(inset::horizontal(BUTTON_PAD_X))
-        .on_press(PanelMsg::Projects(msg));
-    if primary {
-        return btn.style(styles::primary_button(tokens)).boxed();
-    }
-    btn.style(button_faces::field_swap(tokens)).boxed()
+        .wrapping(iced::widget::text::Wrapping::None)
+        .boxed();
+    cards::card_button(label, &face, PanelMsg::Projects(msg), metrics)
 }
 
 /// The Recent projects header: a chevron and the uppercase label over a

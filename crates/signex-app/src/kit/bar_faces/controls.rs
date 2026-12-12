@@ -16,7 +16,8 @@ fn lit(status: button::Status) -> bool {
 }
 
 /// A card as a button: `fill`, a hairline of `line` (`strong` under the
-/// pointer).
+/// pointer). A face for a whole card that is pressable, not the small
+/// action button `signex_widgets::cards::card_button` lays out.
 pub fn card_button(
     fill: Color,
     ink: Color,
