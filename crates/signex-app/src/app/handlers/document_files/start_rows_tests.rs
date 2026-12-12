@@ -10,7 +10,7 @@ use crate::task_driver::TaskDriver;
 
 fn app_with(recent: &[PathBuf], pinned: &[PathBuf]) -> Signex {
     let (mut app, _task) = Signex::new();
-    app.configure_headless(Default::default(), Vec::new());
+    app.configure_headless(Default::default());
     app.ui_state.recent_projects = RecentProjects::from_paths(recent.iter().cloned());
     for path in pinned {
         app.ui_state.pinned_projects.pin(path);

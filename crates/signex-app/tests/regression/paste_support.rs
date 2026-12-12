@@ -60,7 +60,7 @@ pub(crate) fn paste(app: &mut Signex) {
 /// run makes it: placed at once beside the content (kept for runs without a
 /// window; in a window it opens the Smart Paste dialog, mockup row 155).
 pub(crate) fn smart_paste(app: &mut Signex) {
-    app.configure_headless(Default::default(), Vec::new());
+    app.configure_headless(Default::default());
     let task = app.update(Message::Edit(EditMsg::SmartPaste));
     let reads = reads_numbers(app);
     settle(app, task, reads);

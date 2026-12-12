@@ -88,7 +88,7 @@ fn two_sheets(
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let (power_path, logic_path) = (dir.join("power.snxsch"), dir.join("logic.snxsch"));
     add_sheet_with(&mut app, &power_path, power);
     add_sheet_with(&mut app, &logic_path, logic);

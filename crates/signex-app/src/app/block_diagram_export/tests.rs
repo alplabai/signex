@@ -77,7 +77,7 @@ fn a_picked_diagram_asks_for_the_file_and_writes_a_pdf() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, diagram) = app_with_diagram(dir.path());
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let path = dir.path().join("blocks.pdf");
     answers.set("path", path.display().to_string());
     send(&mut app, BlockDiagramExportMsg::DiagramPicked(diagram));

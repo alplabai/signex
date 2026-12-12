@@ -470,7 +470,7 @@ fn answer_save_as(app: &mut Signex, path: &std::path::Path) {
     let answers = crate::io_ports::HeadlessAnswers::default();
     answers.set("path", path.to_string_lossy().into_owned());
     answers.set("overwrite", "true");
-    app.configure_headless(answers, Vec::new());
+    app.configure_headless(answers);
 }
 
 /// Data loss: Save As from the card onto the changed file itself, in

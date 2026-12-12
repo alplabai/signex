@@ -220,14 +220,14 @@ impl Signex {
     /// confine rule together: dialogs answered from `answers`, launches
     /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
     /// confine rule narrowed so a person reaches only the project folder plus
-    /// `allow_roots`, as an agent does (ADR-0006 N12). Narrowing never adds a
-    /// root: `allow_roots` stay only where the app was built with them
-    /// ([`Self::boot_headless_hermetic`]).
-    pub fn configure_headless(&mut self, answers: HeadlessAnswers, allow_roots: Vec<PathBuf>) {
+    /// the allow roots the rule already has, as an agent does (ADR-0006 N12).
+    /// Allow roots come only from the boot ([`Self::boot_headless_hermetic`],
+    /// [`Self::boot_headless_with_rules`]); narrowing never adds one.
+    pub fn configure_headless(&mut self, answers: HeadlessAnswers) {
         self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
-        self.document_state
-            .admission
-            .narrow_confine(&ConfineRule::project_only(allow_roots));
+        let admission = &mut self.document_state.admission;
+        let kept = ConfineRule::project_only(admission.confine().allow_roots().to_vec());
+        admission.narrow_confine(&kept);
     }
 
     /// Whether the confine rule keeps every person and agent inside the
@@ -304,7 +304,7 @@ impl Signex {
         // The allow roots enter at construction: narrowing never adds one.
         let (mut app, boot) = Self::new_boxed_from(
             crate::fonts::load_prefs_json().as_ref(),
-            ConfineRule::project_only(allow_roots.iter().cloned()),
+            ConfineRule::project_only(allow_roots),
         );
         if let Some(text) = undo_depth {
             let read = crate::undo_depth::parse_undo_depth_text(text);
@@ -313,7 +313,7 @@ impl Signex {
             }
             app.set_undo_depth(read.depth);
         }
-        app.configure_headless(HeadlessAnswers::default(), allow_roots);
+        app.configure_headless(HeadlessAnswers::default());
         // A headless run never listens, whatever the config root says.
         app.ui_state.agent_connections_enabled = false;
         app.ui_state.preferences_draft_agent_connections_enabled = false;

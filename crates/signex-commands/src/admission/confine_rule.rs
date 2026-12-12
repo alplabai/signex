@@ -23,7 +23,10 @@ pub enum ConfineReach<'a, R> {
     ProjectRoots(&'a [R]),
     /// Only the places of the `Service` rows (D7): the policy snapshot,
     /// recovery and set-aside copies, and reads for the external-change
-    /// poll. Never a person's or an agent's reach.
+    /// poll. Never a person's or an agent's reach. None of the current
+    /// confine sites (design reads for checks: ERC, DRC, notebooks, ...) is
+    /// one of those places, so they refuse everything; the sites that serve
+    /// Service rows name their places when they move onto the confine.
     ServiceRows,
 }
 
@@ -67,6 +70,11 @@ impl<R: PartialEq> ConfineRule<R> {
             person: PersonArm::ProjectRoots,
             allow_roots: roots,
         }
+    }
+
+    /// The roots besides the project root, as the configurator bound them.
+    pub fn allow_roots(&self) -> &[R] {
+        &self.allow_roots
     }
 
     /// Narrow this rule to `other`: each arm keeps the narrower of the two,

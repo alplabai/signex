@@ -26,7 +26,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn headless_app(answers: &HeadlessAnswers) -> (Signex, std::sync::MutexGuard<'static, ()>) {
     let serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let (mut app, _boot) = Signex::new();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     (app, serial)
 }
 

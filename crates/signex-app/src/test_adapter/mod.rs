@@ -116,7 +116,7 @@ impl TestAdapter {
         let disk = TestDisk::new(root.path().to_path_buf());
         let mut app = Box::new(Signex::new().0);
         // Dialogs answer nothing, launches and git commits are refused.
-        app.configure_headless(Default::default(), Vec::new());
+        app.configure_headless(Default::default());
         app.ui_state.first_run_tour_open = false;
         app.document_state.document_saves = DocumentSaves::new(disk.clone());
         let limits = DriverLimits {

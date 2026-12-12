@@ -157,7 +157,7 @@ fn a_command_waiting_on_its_file_is_answered_when_its_project_closes() {
 fn a_failed_import_from_the_tab_is_said_in_messages() {
     let (mut app, id, dir) = app_as_jberg();
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let picked = dir.path().join("other.zz3250imp");
     std::fs::write(&picked, "{}").expect("the picked file");
     answers.replace_all([("path".to_string(), picked.display().to_string())]);

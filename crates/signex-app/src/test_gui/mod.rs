@@ -50,7 +50,7 @@ impl Scene {
         // dialogs answer nothing and launches and commits are refused, as in
         // the test adapter. Window ids, sizes and the main window's opening
         // are answered by `TaskDriver` as the runtime would.
-        app.configure_headless(Default::default(), Vec::new());
+        app.configure_headless(Default::default());
         let mut scene = Self {
             app,
             driver: TaskDriver::new(),

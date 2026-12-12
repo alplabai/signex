@@ -14,8 +14,9 @@ ignores:
   # The configurator itself: `Signex::configure_headless` is the one writer.
   - crates/signex-app/src/headless.rs
   # What: the headless gate's negative control assigns headless ports to an
-  # app booted the GUI way. Evidence: `no_override` in this file sets
-  # `IoPorts::headless` on a `Signex::new()` app and asserts that
+  # app booted the GUI way. Evidence: `no_override` (no config-root override)
+  # and `unconfined` (override set, confine rule never narrowed) in this file
+  # set `IoPorts::headless` on a `Signex::new()` app and assert that
   # `dispatch_command_headless` still answers `NotHeadless`. Principle: a
   # gate's negative control builds the state the gate must refuse, which the
   # configurator by design cannot build.

@@ -269,7 +269,7 @@ fn export_csv_writes_the_items_from_the_menu_and_the_command() {
     let (mut app, id, dir) = app_as_jberg();
     start(&mut app, id, ChecklistTemplate::PrototypeBuild);
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let menu_file = dir.path().join("from-menu.csv");
     answers.replace_all([("path".to_string(), menu_file.display().to_string())]);
     let _ = click(&mut app, id, "More");
@@ -314,7 +314,7 @@ fn import_from_another_project_starts_from_its_items() {
     // The menu: the dialog picks it, the items come in open.
     let (mut app, id, _dir) = app_as_jberg();
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), from.display().to_string())]);
     let task = click(&mut app, id, "Import from another project…");
     settle(&mut app, task);

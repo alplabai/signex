@@ -35,7 +35,7 @@ fn app_in(dir: &Path) -> (Signex, HeadlessAnswers, PathBuf) {
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let sheet = dir.join("power.snxsch");
     let doc = SchematicSheet {
         uuid: Uuid::now_v7(),

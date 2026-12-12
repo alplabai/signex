@@ -40,8 +40,8 @@ impl ConfineRoots {
         )
     }
 
-    /// No folder: the reach of the core's own service, which holds none of
-    /// a project's files (ADR-0008 D7).
+    /// No folder: the reach of the core's own service (ADR-0008 D7) at these
+    /// sites, none of which is a Service place (see `ConfineReach::ServiceRows`).
     fn nothing() -> Self {
         Self(Vec::new())
     }

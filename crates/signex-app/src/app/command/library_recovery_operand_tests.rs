@@ -135,7 +135,7 @@ fn locate_by_operands_is_the_dialogs_file_pick() {
 
     let (mut by_dialog, _) = app_missing(dir.path());
     let answers = HeadlessAnswers::default();
-    by_dialog.configure_headless(answers.clone(), Vec::new());
+    by_dialog.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), found.display().to_string())]);
     send(
         &mut by_dialog,

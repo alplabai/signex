@@ -19,7 +19,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn headless_app() -> (Signex, HeadlessAnswers) {
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     (app, answers)
 }
 

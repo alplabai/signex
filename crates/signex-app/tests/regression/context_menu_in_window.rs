@@ -243,7 +243,7 @@ fn create_sheet_symbol_from_an_undocked_sheets_menu_lands_on_that_sheet() {
     let app = app_with_sheet_at(&parent, SchematicSheet::default());
     let (mut app, window) = undock_beside_a_board(app, &parent);
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), power.display().to_string())]);
 
     let task = pick_row(&mut app, window, "create_sheet_symbol_from_sheet");

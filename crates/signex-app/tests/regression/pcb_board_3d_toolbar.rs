@@ -400,7 +400,7 @@ fn save_png_asks_for_a_path_and_writes_the_png() {
     let mut f = in_3d();
     let target = f.path.with_file_name("board-3d.png");
     let answers = HeadlessAnswers::default();
-    f.app.configure_headless(answers.clone(), Vec::new());
+    f.app.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), target.display().to_string())]);
 
     f.view_3d(Board3dMsg::ScreenshotSaveRequested);

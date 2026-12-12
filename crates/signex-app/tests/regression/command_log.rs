@@ -234,7 +234,7 @@ fn save_writes_the_log_only_through_the_file_port() {
     let file = dir.path().join("session.jsonl");
     let mut app = fresh_app();
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let _ = app.update(menu_row("place_wire"));
     let _ = app.update(menu_row("list_documents"));
 
@@ -261,7 +261,7 @@ fn a_cancelled_save_writes_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut app = fresh_app();
     // A headless dialog with no path answer is refused, as a cancel is.
-    app.configure_headless(HeadlessAnswers::default(), Vec::new());
+    app.configure_headless(HeadlessAnswers::default());
     let _ = app.update(menu_row("place_wire"));
     let task = app.update(log_message(CommandLogMsg::SaveRequested));
     TaskDriver::new()

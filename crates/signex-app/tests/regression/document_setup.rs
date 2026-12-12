@@ -235,7 +235,7 @@ fn new_schematic_create_applies_the_sheet_size_and_the_designator_standard() {
     );
     // The file dialog answers with the new sheet's path.
     let answers = HeadlessAnswers::default();
-    f.app.configure_headless(answers.clone(), Vec::new());
+    f.app.configure_headless(answers.clone());
     let target = f.dir.join("Power.snxsch");
     answers.replace_all([("path".to_string(), target.display().to_string())]);
     create(&mut f.app);
@@ -513,7 +513,7 @@ fn a_refused_sheet_write_changes_no_designator_standard() {
         NewProjectMsg::DesignatorsPicked(DesignatorStandard::Iec81346_2),
     );
     let answers = HeadlessAnswers::default();
-    f.app.configure_headless(answers.clone(), Vec::new());
+    f.app.configure_headless(answers.clone());
     answers.replace_all([
         ("path".to_string(), target.display().to_string()),
         ("overwrite".to_string(), "true".to_string()),
@@ -585,7 +585,7 @@ fn removing_the_projects_default_profile_clears_its_id() {
 /// Create the New Schematic dialog's sheet at `name` in the fixture folder.
 fn create_sheet_at(f: &mut Fixture, name: &str) -> SchematicSheet {
     let answers = HeadlessAnswers::default();
-    f.app.configure_headless(answers.clone(), Vec::new());
+    f.app.configure_headless(answers.clone());
     let target = f.dir.join(name);
     answers.replace_all([("path".to_string(), target.display().to_string())]);
     create(&mut f.app);

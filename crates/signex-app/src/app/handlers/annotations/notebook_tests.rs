@@ -48,7 +48,7 @@ fn app_in(dir: &Path) -> (Signex, ProjectId, HeadlessAnswers) {
     let _ = crate::diagnostics::init_logging();
     let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone(), Vec::new());
+    app.configure_headless(answers.clone());
     let id = app.document_state.projects[0].id;
     (app, id, answers)
 }

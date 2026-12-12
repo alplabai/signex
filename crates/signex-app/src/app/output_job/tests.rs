@@ -71,7 +71,7 @@ pub(super) fn refusal(outcome: &CommandOutcome) -> String {
 pub(super) fn answer_picker(app: &mut Signex, path: &Path) {
     let answers = HeadlessAnswers::default();
     answers.set("path", path.to_string_lossy().into_owned());
-    app.configure_headless(answers, Vec::new());
+    app.configure_headless(answers);
 }
 
 pub(super) fn files_in(folder: &Path) -> BTreeMap<String, Vec<u8>> {
