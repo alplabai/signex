@@ -598,3 +598,73 @@ fn the_net_being_routed_is_marked_routing() {
     let facts = app.length_matching_facts().expect("the board is in view");
     assert_eq!(facts.routing, ["DDR_DQ0"]);
 }
+
+/// The report's net list with a mark only a rebuild drops.
+fn mark_facts(app: &mut Signex) {
+    let facts = app.document_view.panel_ctx.length_matching.as_mut();
+    facts.expect("facts").nets.push("MARK".into());
+}
+
+fn facts_marked(app: &Signex) -> bool {
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    facts.is_some_and(|f| f.nets.iter().any(|n| n == "MARK"))
+}
+
+#[test]
+fn typing_picking_and_folding_do_not_rebuild_the_length_report() {
+    // #3735 app-handlers-2-5: the report is rebuilt for edits only.
+    let (mut app, _path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    mark_facts(&mut app);
+    type_in(&mut app, LengthField::Target, "29");
+    send(
+        &mut app,
+        LengthMatchingMsg::RuleTyped {
+            group,
+            field: LengthField::Tolerance,
+            text: "0.3".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::GroupPicked(group));
+    send(&mut app, LengthMatchingMsg::GroupToggled(group));
+    send(
+        &mut app,
+        LengthMatchingMsg::FilterPicked(crate::panels::length_matching::LengthFilter::OutOfBand),
+    );
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group,
+            net: "DDR_DQ0".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::DragEnded);
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::DeleteRuleToggled(true));
+    send(&mut app, LengthMatchingMsg::GroupDeleteCancelled);
+    assert!(facts_marked(&app), "no message above rebuilt the report");
+
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group,
+            net: "DDR_DQ0".into(),
+        },
+    );
+    assert!(!facts_marked(&app), "an edit rebuilds the report");
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    assert!(facts.is_some_and(|f| f.groups[0].members.len() == 1));
+}
+
+#[test]
+fn an_undo_of_a_group_edit_reaches_the_report() {
+    // The report follows a change made outside the Length Matching views.
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let _ = add_ddr(&mut app);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    assert!(facts.is_some_and(|f| f.groups.is_empty()), "{facts:?}");
+}
