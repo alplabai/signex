@@ -734,14 +734,14 @@ plans follow in table order.
 ### Plugin System (Community)
 
 WebAssembly components on wasmtime through WIT, pinned to a wasmtime LTS
-line; the five host function categories map onto the extension points
-(Document and Query → read commands, Mutation → commands, UI → surfaces,
-Sim → later); permission gateway (plugin manifest + user approval);
-undo-stack integration for plugin mutations; loading without
-restarting the app (the core instance is rebuilt when no document is
-open). The design is
-[ADR-0009](architecture/adr-0009-run-time-plugins.md) and the phase index
-is #3870.
+line; the five host-function categories of the earlier sketch map onto
+extension points (Document and Query → read commands, Mutation →
+commands, UI → surfaces, Sim → later); a guest makes no host calls;
+permission gateway (plugin manifest + user approval); undo-stack
+integration for plugin mutations; loading without restarting the app
+(the core instance is rebuilt when no document is open). The design is
+proposed in [ADR-0009](architecture/adr-0009-run-time-plugins.md),
+waiting for review; the phase index is #3870.
 
 **Not decomposed into sub-releases.** Unlike every other band on this
 page, Plugin System has no sub-release breakdown yet — it is a single body of work

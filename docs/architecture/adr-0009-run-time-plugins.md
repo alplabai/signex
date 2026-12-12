@@ -1,6 +1,6 @@
 # ADR-0009 — Run-time plugins: sandboxed components on the extension points
 
-- **Status:** Proposed, waiting for maintainer review. It records maintainer decisions of 2026-12-12 (Hakan) from the extension roadmap #3867 (decisions 7, 8, 10, 11, 12, 13, 15 and 17, and the principles of 14), marked *decided 2026-12-12*. Items marked *open* are not decided; "Open items" lists them.
+- **Status:** Proposed, waiting for maintainer review. It records maintainer decisions of 2026-12-12 (Hakan) from the extension roadmap #3867 (decisions 1, 2, 6, 7, 8, 10, 11, 12, 13, 15 and 17, and the principles of 14), marked *decided 2026-12-12*. Items marked *this record's choice* are not maintainer decisions; review settles them. Items marked *open* are not decided; "Open items" lists them.
 - **Scope:** slice S-P of ADR-0006 (l.963): untrusted code, sandboxed, loaded while the app runs, that registers through the same extension points as a compiled extension (`docs/EXTENSION_API.md` l.15–18). It covers:
   - what a plugin is and what the plugin host is;
   - the runtime and its sandbox;
@@ -13,7 +13,7 @@
   - [ADR-0007](adr-0007-cloud-boundary.md): D1 (no account or plan type), D5 (the read-only viewer).
   - `docs/EXTENSION_API.md`: the compile-time extension contract (#2495).
 - **Amends** (proposed with this record; see "Changes to other records"):
-  - ADR-0008 D3 (the continuation ticket) and D7 (Ask for an unapproved extension row).
+  - ADR-0008 D3 (the continuation ticket), D4 (a network reach in `EffectScope`) and D7 (Ask for an unapproved extension row).
   - ADR-0006 l.557, for plugin store kinds only.
   - `docs/ROADMAP.md`, the Plugin System band.
 - **Relates to:** #3867 (extension roadmap, E5), #3870 (run-time plugin roadmap), #3871 (this phase, P0), #3872–#3878 (phases P1–P6), #3874 (plugin UI design), #3678 (extension repository and manifest file), #3708 (extension name rule), #2495 (Extension API v1), #2326 (epic)
@@ -41,17 +41,23 @@ Three existing records constrain it:
 | Plugin | Untrusted code, sandboxed, loaded while the app runs, registered through the same points (`docs/EXTENSION_API.md` l.15–18). |
 | Plugin host | Built-in machinery, not an extension identity (D2). |
 | Guest | The plugin's WebAssembly component, run by the guest engine. |
-| Continuation ticket | The in-process handle that stamps a guest's request with its recorded subject (D5). |
+| Continuation ticket | The in-process handle that stamps a guest's request with its recorded subject (D5); not the consent ticket of ADR-0008 D7. |
+| E1–E5 | Phases of the extension roadmap #3867: E1 the extension is a subject, E2 the core half registers, E3 the extension port and no `Task`, E4 sessions and leases, E5 distribution and the plugin host. |
+| IO-1 | The ADR-0006 slice that ships `Reply<T>`, its drop ticket, `Lost`, `Unsupported` and the installed-ports shape (ADR-0006 l.510, l.530, l.940). |
+| S-A | The ADR-0006 slice for the agent wire protocol and `OperandKind` in `signex-commands` (ADR-0006 l.960). |
+| Settle | Finishing or cancelling a document's owed work at a boundary such as a save, undo or document switch (ADR-0003 D2, l.53). |
+| Owed work | Work that finishes after the call that started it, held as explicit state until it completes (ADR-0003 D1, l.33). |
 
 ## Decision
 
 ### D1. A plugin is an extension identity
 
-*Decided 2026-12-12 (Hakan), #3867 decision 6.*
+*Decided 2026-12-12 (Hakan), #3867 decision 6; decisions 1 and 3 apply as written.*
 
 - Each plugin is its own extension identity: its own `ext.<name>.` rows and `ext.<name>` store kinds, its own subject `Extension { id }` with its caller, and its own approval in `Grants`.
 - It shares one name space with compiled extensions. Install refuses a second extension with the same name, whatever its namespace (`@registry/<name>` or `@local/<name>`).
 - A plugin and a compiled extension with the same manifest give identical registry rows. A golden test pins this (#3867, E5 exit check).
+- #3867 decisions 1 (caller's confine ∩ declared reach, plus a private root bound outside every project root) and 3 (agent access per row, through the agent-access class, closed while unclassified) apply to a plugin as to any extension.
 
 ### D2. The plugin host is built-in machinery
 
@@ -60,8 +66,9 @@ Three existing records constrain it:
 The plugin host is not an extension identity: as one, it would have to pose as other extensions to register their `ext.<name>.` rows (`docs/EXTENSION_API.md` l.110–113), and it would change the documented Community install set (l.19–21). It is four built-in pieces:
 
 - **A generic registration.** `register(manifest, Delivery::Plugin)` in the core registry, which the configurator calls (H6). The builder mints each plugin's id and stamp token.
-- **A guest engine** as an IO-class building block: wasmtime plus the WIT bindings, with no storage IO. The desktop and a hosting service run one sandbox implementation (ADR-0006 l.411, l.413). Running a guest is a port, not a compute effect, because the core may not depend on a runtime (S1, ADR-0006 l.731).
-- **A package port and its adapter.** A new optional port (list, read the manifest bytes, put, remove) whose trait lives in `signex-io` and gets a row in the port table (ADR-0006 l.490–506); a `signex-io-*` adapter implements it. If the port is absent, the effect completes `Unsupported` (ADR-0006 l.488) and no plugins are installed. The package root is disjoint from every extension's read and write roots, which the configurator checks when it builds them; otherwise a plugin could rewrite its own module.
+- **A guest engine** as an IO-class building block: wasmtime plus the WIT bindings, with no storage IO. The desktop and a hosting service run one sandbox implementation (ADR-0006 l.411, l.413). Running a guest is a port call, not a compute effect, because the core may not depend on a runtime (S1, ADR-0006 l.731).
+  - *This record's choice:* a guest runs through the plugin's own `ExtensionPort` member (#3867 decision 7; D6), whose adapter uses the guest-engine building block. There is no separate guest port.
+- **A package port and its adapter.** A new optional port (list, read the manifest bytes, put, remove) whose trait lives in `signex-io` and gets a row in the port table (ADR-0006 l.490–506); it is the only new port-table row S-P adds (*this record's choice*); a `signex-io-*` adapter implements it. If the port is absent, the effect completes `Unsupported` (ADR-0006 l.488) and no plugins are installed. The package root is disjoint from every extension's read and write roots, which the configurator checks when it builds them; otherwise a plugin could rewrite its own module.
 - **Built-in rows.** Install, approve, revoke, remove and "Apply plugin changes" are built-in, person-only rows. They get no default key binding and no agent or CLI route.
 
 Why this is hexagonal: physical IO lives only in `signex-io-*`, and only configurators name the adapter crate (ADR-0006 l.413, l.435); the adapter returns raw manifest bytes and a core-side validator decodes them, so no adapter depends on `signex-commands`; the guest engine is a shared building block, not one adapter depending on another (l.413).
@@ -72,16 +79,16 @@ Why this is hexagonal: physical IO lives only in `signex-io-*`, and only configu
 
 - **Components, not modules.** A plugin is a WebAssembly component run on wasmtime, typed by WIT. Linking is type-checked, so a wrong ABI is refused at install, not at the first call.
 - **Pinned to an LTS line.** Wasmtime makes every release that is a multiple of 12 an LTS line, supported for 24 months. The live LTS lines are 36 and 48. The pin is an LTS line, today 48; moving to the next LTS line is its own PR.
-- **Authority starts at zero.** The world imports no `wasi:*`: no file system, sockets, clock or randomness. A component that imports any `wasi:*`, or anything else the host does not define, is refused: an unsatisfied import fails at `instantiate`. `define_unknown_imports_as_traps` is never used.
+- **Authority starts at zero.** The world imports nothing: no `wasi:*` and no host function. A component with any import is refused, because an unsatisfied import fails at `instantiate`; `define_unknown_imports_as_traps` is never used.
 - **Limits per call.** Each guest call runs under an epoch deadline, fuel and a `ResourceLimiter` memory cap. All three are per `Store` in wasmtime, with values the configurator supplies. After a trap the plugin is disabled for that core instance, with a Messages line that names it.
-- **No hidden cache.** wasmtime's compiled-module cache is set on the engine `Config` and is off by default; it stays off. Any cache goes through a cache port. A port member is built from its id and `StoreKey` only, and the module is loaded inside the first `perform`.
+- **No hidden cache.** wasmtime's compiled-module cache is set on the engine `Config` and is off by default; it stays off. *This record's choice:* any compiled-module cache goes through the existing `DerivedCache` port in `signex-io` (ADR-0006 l.145, l.496), not a new port. A port member is built from its id and `StoreKey` only, and the module is loaded inside the first `perform`.
 - **Its own ABI version.** The plugin ABI is the WIT package `signex:plugin`, versioned in `since_vN` folders, separate from the Rust extension `API_VERSION`.
 
 The facts above were checked on 2026-12-12 against wasmtime's primary documentation; #3867 decision 12 records the sources.
 
 ### D4. The guest is a pure function
 
-*Decided 2026-12-12 (Hakan), #3870 "Shape".*
+*This record's choice, from #3870 "Shape"; it follows from #3867 decisions 11 and 12. Review settles it.*
 
 `update(state, event, now) → (state', requests, diagnostics, surfaces)`:
 
@@ -89,10 +96,11 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 - **No host calls during a run.** A synchronous host call would deadlock a boundary settle, and it would break "`perform` touches no core state" (ADR-0006 l.525).
 - **Requests, not calls.** Every write or read the guest wants is a returned request by command id, and every request is admitted again.
 - **Context as arguments.** The active context (front tab, selection) reaches the guest as event arguments, never as core state (H7).
+- Whether `surfaces` comes from this guest or from a shell-half guest is open (#3874, open item 1).
 
 ### D5. Requests carry a continuation ticket
 
-*Decided 2026-12-12 (Hakan), #3870 "Shape". Amends ADR-0008 D3.*
+*This record's choice, from #3870 "Shape" (the D3 amendment is planned in #3867 E5 and #3871). Review settles it. Amends ADR-0008 D3.*
 
 - **The ticket.** An in-process handle with no public constructor and no serialised form, on the `ServiceHandle` pattern (`crates/signex-commands/src/admission/subject.rs:77`). It never crosses a wire. It resolves to the recorded subject: the plugin plus its caller.
 - **A third way to stamp a subject.** ADR-0008 D3 stamps a subject from the transport (l.131) or from the `Service` handle (l.137–140). The ticket is the third, for a guest's returned requests only.
@@ -103,14 +111,15 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 
 ### D6. The extension port and network reach
 
-*Decided 2026-12-12 (Hakan), #3867 decision 7.*
+*Decided 2026-12-12 (Hakan), #3867 decision 7. Amends ADR-0008 D4.*
 
 - **One generic port.** A completion-style `ExtensionPort` in `signex-io` takes opaque versioned requests and an `EffectScope`. The installed ports hold one member per extension, keyed by extension id (ADR-0006 l.510); an effect for an absent member completes `Unsupported`.
 - **Network is a capability group.** A generic port leaves network reach outside `Confine`, so it gets a capability group of its own. Admission checks each host against manifest ceiling ∩ configurator lowering ∩ the person's approval. The allowed host set travels in the stamped scope, as a network reach in `EffectScope`. The adapter enforces only the stamp; it never decides permissions (ADR-0008 D4).
+- **This amends ADR-0008 D4.** ADR-0008 D4 defines `EffectScope { origin, confine }` (ADR-0008 l.151; SS-0a, l.567; ADR-0006 l.539). `EffectScope` gains a third part, the network reach: the allowed host set admission stamped.
 
 ### D7. The manifest
 
-*Decided 2026-12-12 (Hakan), #3867 decision 2 and #3870 "Shape".*
+*Decided 2026-12-12 (Hakan), #3867 decision 2; the rest is this record's choice from #3870 "Shape".*
 
 - `ExtensionManifest` stays the one typed core value of #3867 decision 2, with no delivery field.
 - ABI range, wire range and module hash are package metadata, and only the package adapter checks them.
@@ -132,14 +141,15 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 
 ### D9. Lifecycle: changes apply at the next rebuild
 
-*Decided 2026-12-12 (Hakan), #3867 decision 8.*
+*Decided 2026-12-12 (Hakan), #3867 decision 8; boot and install detail is this record's choice from #3870 "Lifecycle".*
 
 - **No run-time registry changes.** Installing or removing a plugin rebuilds the core instance, after a settle, as a stop does. A registry that changes at run time would strand an owed effect whose completion handler was unloaded, and the catalog, the capabilities exchange and the admission golden table all assume a fixed set.
-- **When.** On the desktop when no document is open, through "Apply plugin changes" (which sends the existing Close All command) or a restart. On a hosting service at the next session start. "Hot-loading without restart" becomes "without restarting the app".
+- **When.** On the desktop when no document is open, through "Apply plugin changes" (which sends the existing Close All command) or a restart. The save-or-discard prompt is the existing GUI flow, not part of the row; the shell's runner swaps the instance after Close All completes; no core command rebuilds its own instance. On a hosting service at the next session start. "Hot-loading without restart" becomes "without restarting the app".
 - **Boot.** Instance 0 holds the built-in and compiled set. Its boot effects read `Grants` and the package listing through the package port, and it returns the validated plugin set as an output. The shell hands that set to a builder factory the configurator gave it at startup, so the GUI never names the adapter crate, and the runner swaps in instance 1 before any document opens. Earlier calls get `NotReady` (ADR-0006 l.565).
 - **Install.** The GUI's file dialog yields a path (shell-own IO), which is an operand of `inspect_extension_package`; the core reads it through the picked-file effect. An install refers to the picked key and never carries wasm bytes as a text operand. The approval is the person-only `Grants` row of D8. A wrong ABI is refused when the component is instantiated at install.
 - **Remove.** In the new instance a removed plugin has no port member, so any effect to it completes `Unsupported`; an owed effect of a removed plugin completes `Lost`, never silently. Remove keeps the `.snxprj` `extensions.<name>` entry byte for byte, the `ext.<name>` store data, keymap bindings (listed as unavailable) and saved layout keys.
-- **Headless.** The CLI installs plugins only from flags, into its hermetic store, with approvals only from flags (ADR-0006 l.559).
+- **Headless.** The CLI installs plugins only from flags, into its hermetic store, with approvals only from flags (ADR-0006 l.559); a run that would need an approval refuses, naming the flag (`docs/DECISIONS.md` l.1042).
+- **Hosted.** On a hosted shell, approvals come from each member's `Grants`, within the lowering of that shell's configurator, which also chooses which plugins it installs (ADR-0008 l.435).
 
 ### D10. Plugin store kinds are opaque versioned bytes
 
@@ -189,7 +199,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 
 | Phase | Issue | Owner | Rides on |
 |---|---|---|---|
-| P0: this record, the ADR-0008 D3 and D7 amendments, the ROADMAP band, open decisions | #3871 | Hakan | nothing in code |
+| P0: this record; ADR-0008 D3, D4 and D7 amendments, ADR-0006 l.557 pointer, ROADMAP band, open decisions | #3871 | Hakan | nothing in code |
 | P1: guest engine and package port | #3872 | Hakan | E3 (#3867), IO-1, P0 |
 | P2: plugins register and run (core half, no UI) | #3873 | Hakan | E1, E2 (#3867), P1 |
 | P3: generic surfaces (forms, palette, "Extensions" submenu, marks) | #3875 | Hakan | P2, #3867 decisions 13 and 17 |
@@ -202,22 +212,25 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 
 1. **The plugin UI design (#3867 decision 14, design part; #3874, Caner).** Which components enter the kit, the layout rules, and one guest or two: (a) a core-half guest only, whose surface tree is data and whose view state the renderer keeps per node id; (b) a core-half guest plus a shell-half guest with no imports, run in each front end under fuel and memory caps, holding the view state. It waits for #2326 and the architecture migration.
 2. **Surface fan-out in sessions with more than one member (#3867 decision 16).** Caller only, or every member. Decided at E4; ADR-0008 l.441 covers diagnostics, not surfaces.
-3. **Menu placement (#3867 decision 13; Caner and Hakan).** Where the "Extensions" submenu sits, and where the built-in install, approve, revoke, remove and "Apply plugin changes" rows sit.
-4. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
+3. **Menu placement (#3867 decision 13; Caner and Hakan).** Where the "Extensions" submenu sits, and where the built-in install, approve, revoke, remove and "Apply plugin changes" rows sit, including how it relates to the View ▸ Extensions panel group (`docs/DECISIONS.md` l.815).
+4. **Approval scope.** Whether a person's approval is kept per project or per machine (#3867 E1).
+5. **The manifest format.** The serialised manifest format inside the custom section (#3678).
+6. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
 
 ## Changes to other records
 
-Each place below carries a pointer to this record, marked as proposed. If this record is not accepted, the pointers are removed.
+Each place below carries a pointer to this record, marked as proposed. If this record is not accepted, the pointers are removed and the ROADMAP band is restored.
 
 **ADR-0008**
 1. **D3.** The continuation ticket is a third way to stamp a subject, next to the transport and `ServiceHandle` (D5).
-2. **D7.** An extension row outside the person's approved capabilities yields Ask on the desktop, with a new `RuleId`, golden rows and an allowance key that includes the extension id (D8).
+2. **D4.** `EffectScope` gains a network reach, the allowed host set admission stamped (D6).
+3. **D7.** An extension row outside the person's approved capabilities yields Ask on the desktop, with a new `RuleId`, golden rows and an allowance key that includes the extension id (D8).
 
 **ADR-0006**
 1. **l.557.** Plugin store kinds are opaque bytes with a version stamp; a write that carries an older version than the stored item is refused (D10).
 
 **`docs/ROADMAP.md`**
-1. **The Plugin System band (l.734–744).** Wasmtime components through WIT instead of Extism; "without restarting the app"; the five host-function categories mapped (Document and Query → read commands, Mutation → commands, UI → surfaces, Sim → later).
+1. **The Plugin System band (l.734–744).** Wasmtime components through WIT instead of Extism; "without restarting the app"; the five host-function categories mapped (Document and Query → read commands, Mutation → commands, UI → surfaces, Sim → later); the crate name `plugin-api` is dropped as undecided (ROADMAP l.202 still says `signex-plugin`, #3867 contradiction 4).
 
 ## Alternatives considered
 
@@ -246,9 +259,11 @@ Each place below carries a pointer to this record, marked as proposed. If this r
 
 ## References
 
-- ADR-0006: l.367–368 (registry open at construction), l.387 (the extension origin), l.399 (no dialog), l.411–413, l.432, l.435 (One IO path, adapters), l.488–510 (port table, installed ports), l.525 (`perform`), l.543–546 (confine, `Grants`), l.557–565 (`PersonalStore`), l.722 (H4), l.731 (S1), l.943 (slice 9 gate), l.963 (S-P)
+- ADR-0003: l.33 (D1, owed work), l.53 (D2, settle)
+- ADR-0006: l.145 (`DerivedCache` in `signex-io`), l.367–368 (registry open at construction), l.387 (the extension origin), l.399 (no dialog), l.411–413, l.432, l.435 (One IO path, adapters), l.488–510 (port table, installed ports), l.525 (`perform`), l.530 (IO-1), l.539 (`EffectScope`), l.543–546 (confine, `Grants`), l.557–565 (`PersonalStore`), l.722 (H4), l.731 (S1), l.940 (IO-1 scope), l.943 (slice 9 gate), l.960 (S-A), l.963 (S-P)
 - ADR-0007: l.39, l.54, l.63, l.81
-- ADR-0008: l.130–145 (D3), l.165 (D5), l.202–251 (D7), l.267 (Ask), l.383 (lease hook), l.421 (no dialog), l.433–435 (D14), l.441 (diagnostics), l.501 (locality), l.628 (desktop until v2)
+- ADR-0008: l.130–145 (D3), l.151 (D4, `EffectScope`), l.165 (D5), l.202–251 (D7), l.267 (Ask), l.383 (lease hook), l.421 (no dialog), l.433–435 (D14), l.441 (diagnostics), l.501 (locality), l.567 (SS-0a), l.628 (desktop until v2)
+- `docs/ROADMAP.md`: l.202 (`signex-plugin`), l.734–744 (the Plugin System band)
 - `docs/EXTENSION_API.md`: l.12–21, l.110–113, l.205–217, l.602–605
 - `docs/DECISIONS.md`: l.813, l.815, l.823, l.968, l.1042
 - Code: `crates/signex-commands/src/admission/subject.rs:77`, `crates/signex-commands/src/admission/rule.rs:11`, `crates/signex-commands/src/catalog/mod.rs:263`, `crates/signex-commands/src/catalog/operands.rs:27–29`

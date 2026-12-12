@@ -14,6 +14,7 @@
 - **Amended by [ADR-0008](adr-0008-shared-sessions.md)** (accepted 2026-12-09, #3694): one authoritative core per project session, a subject on every request. The places its "Changes to other records" lists under ADR-0006 carry an "Amended by ADR-0008" pointer (#3726).
 - **Corrected 2026-12-11** (#3631, #3653), facts only: the front doors under "Where the tiers live", the `CaseFold` and `NewLibraryDefaults` locations under "Safety net before the high-risk slices", and the `signex-io-fs` adapter crate under "Crates of the IO path". Each changed place carries a "corrected 2026-12-11" note.
 - **Amended 2026-12-12** (Hakan): the UI-free state ratchet under "Enforcement" reads type-resolved Dylint facts instead of ast-grep and awk; that place carries an "Amended 2026-12-12" note.
+- **Amended (proposed):** [ADR-0009](adr-0009-run-time-plugins.md), not yet accepted, would amend `PersonalStore` (l.557) for plugin store kinds. The place carries a "proposed" pointer; it is removed if ADR-0009 is not accepted.
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
@@ -555,7 +556,7 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 - `PersonalStore` is a core-owned port "for keeping a person's own settings and reusable data across projects". It holds the kinds `Settings` (the `CoreSettings` values) and `Grants` (agent permission modes per project, the notebook cells a person allowed, trusted library origins).
 - The trait lives in `signex-io`, beside `DocumentStore` and `RecoveryStore`, so the `signex-io-<env>` adapters implement it without depending on the core. "Core-owned" means the core defines the kinds and their rules, not that the trait sits in `signex-core`.
 - The core owns each kind's schema, defaults and migration. A write is accept-checked, so the core never writes over a stored item it could not read (#602, #1352).
-  - *Amended 2026-12-12, Hakan (#3871), proposed in [ADR-0009](adr-0009-run-time-plugins.md) D10:* a run-time plugin's `ext.<name>` kinds depart from this bullet: they are opaque bytes with a version stamp, and a write that carries an older version than the stored item is refused.
+  - *Amended by [ADR-0009](adr-0009-run-time-plugins.md) ("Changes to other records", ADR-0006 item 1) (proposed, waiting for review):* a run-time plugin's `ext.<name>` kinds depart from this bullet: they are opaque bytes with a version stamp, and a write that carries an older version than the stored item is refused.
 - Only the Person origin writes `Grants`.
 - The UI values of the preferences stay in the shell (`ProfileStore`). The CLI installs an in-memory store seeded only with the grants its flags give, so runs stay hermetic.
 
