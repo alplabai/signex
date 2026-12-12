@@ -100,7 +100,11 @@ impl Signex {
         // it around / drag it onto a second monitor. Same pattern as
         // Print Preview, BOM Preview, Annotate, ERC.
         let detach = self.handle_detach_modal(super::super::state::ModalId::Preferences);
-        Task::batch([detach, self.profiles_pane_task()])
+        Task::batch([
+            detach,
+            self.profiles_pane_task(),
+            self.probe_preferences_files(),
+        ])
     }
 
     /// App-level close request (Esc ladder, `PreferencesMsg::Close`). Same
@@ -205,17 +209,6 @@ impl Signex {
         // Same rule for the prefs-file recovery result — one action's
         // outcome, not a draft.
         self.ui_state.preferences_prefs_status.clear();
-        // Re-probe the prefs file itself (#602). `keymap_load_error` is
-        // deliberately NOT cleared here (see `UiState`): it can only be
-        // trusted again once this process has written that file. This one
-        // can, because the check is a single file read with no state
-        // behind it — so a user who repairs `prefs.json` in an editor and
-        // reopens Preferences sees the banner gone instead of being told
-        // to restart, and one who breaks it mid-session sees it appear.
-        self.refresh_prefs_load_error();
-        // #603 — and the shortcuts backup, for the same reason: the file
-        // can appear or be removed between two openings of this dialog.
-        self.refresh_keymap_backup();
         self.ui_state.preferences_dirty = false;
         self.ui_state.preferences_pages.dirty_pages.clear();
     }
@@ -226,8 +219,23 @@ impl Signex {
     /// outlives the failure that produced it, so the Restore and Discard
     /// controls have to stay reachable long after the banner is gone.
     fn refresh_keymap_backup(&mut self) {
-        self.ui_state.keymap_backup =
-            crate::keymap::existing_backup_profiles_path().map(|bak| bak.display().to_string());
+        self.ui_state.keymap_backup = keymap_backup_on_disk();
+    }
+
+    /// Re-probe the prefs file (#602) and the shortcuts backup (#603) for
+    /// a Preferences open, off the update thread (#3736). Each lands as its
+    /// own message. `keymap_load_error` is deliberately NOT re-probed (see
+    /// `UiState`): it can only be trusted again once this process has
+    /// written that file. The prefs check has no state behind it, so a user
+    /// who repairs `prefs.json` in an editor and reopens Preferences sees
+    /// the banner gone, and one who breaks it mid-session sees it appear;
+    /// the backup can appear or go between two openings.
+    fn probe_preferences_files(&self) -> Task<Message> {
+        use crate::preferences::PrefMsg;
+        Task::batch([
+            self.probe_prefs_file(),
+            probe_task(keymap_backup_on_disk, PrefMsg::KeymapBackupProbed),
+        ])
     }
 
     /// The backup the Preferences row currently shows: what Restore and
@@ -270,7 +278,8 @@ impl Signex {
         }
     }
 
-    /// Re-read `prefs.json`'s health into the banner flag (#602).
+    /// Re-read `prefs.json`'s health into the banner flag (#602), off the
+    /// update thread (#3736); it lands as `PrefMsg::PrefsFileProbed`.
     ///
     /// One cheap file read, so it can run on every Preferences open and
     /// after every burst of preference writes rather than being trusted
@@ -279,10 +288,11 @@ impl Signex {
     /// early-returns when the dialog is already up, so without a probe on
     /// the Save path a user who hand-edits the file beside the running app
     /// gets every write refused with the dialog still reporting success.
-    fn refresh_prefs_load_error(&mut self) {
-        self.ui_state.prefs_load_error = crate::fonts::check_prefs_file()
-            .err()
-            .map(|error| error.to_string());
+    fn probe_prefs_file(&self) -> Task<Message> {
+        probe_task(
+            prefs_load_error,
+            crate::preferences::PrefMsg::PrefsFileProbed,
+        )
     }
 
     pub(crate) fn handle_preferences_navigation_requested(
@@ -341,7 +351,9 @@ impl Signex {
 
         match msg {
             PrefMsg::Noop => {}
-            PrefMsg::SaveWritesFinished => self.refresh_prefs_load_error(),
+            PrefMsg::SaveWritesFinished => return self.probe_prefs_file(),
+            PrefMsg::PrefsFileProbed(error) => self.ui_state.prefs_load_error = error,
+            PrefMsg::KeymapBackupProbed(backup) => self.ui_state.keymap_backup = backup,
             PrefMsg::NavSearchChanged(query) => {
                 self.ui_state.preferences_nav_search = query;
             }
@@ -473,6 +485,43 @@ impl Signex {
 
         Task::none()
     }
+}
+
+/// `probe` on the blocking pool, its result landed as `landed`. A worker
+/// that failed lands nothing, so the row or banner keeps what it showed.
+fn probe_task<T: Send + 'static>(
+    probe: fn() -> T,
+    landed: fn(T) -> crate::preferences::PrefMsg,
+) -> Task<Message> {
+    use crate::preferences::PrefMsg;
+    Task::perform(crate::io_ports::worker::run_job(probe), move |result| {
+        let msg = match result {
+            Ok(found) => landed(found),
+            Err(error) => {
+                tracing::warn!(
+                    target: "signex::preferences",
+                    %error,
+                    "a Preferences file probe failed"
+                );
+                PrefMsg::Noop
+            }
+        };
+        Message::Preferences(PreferencesMsg::Inner(msg))
+    })
+}
+
+/// `prefs.json`'s health (#602): the banner's text, `None` when it loads.
+/// Blocking IO.
+fn prefs_load_error() -> Option<String> {
+    crate::fonts::check_prefs_file()
+        .err()
+        .map(|error| error.to_string())
+}
+
+/// The keyboard-shortcuts backup on disk (#603), as the row names it.
+/// Blocking IO.
+fn keymap_backup_on_disk() -> Option<String> {
+    crate::keymap::existing_backup_profiles_path().map(|bak| bak.display().to_string())
 }
 
 /// The text of a file a dialog picked to import. A read failure is logged
