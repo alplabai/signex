@@ -13,7 +13,9 @@
 //! - `shape_params` — the per-shape sidecar ledger. RoundRect records
 //!   its four corner Arcs (`corner_r_*_arc`), Oval its anchors /
 //!   arc-centres / Lines / Arcs (`oval_*`), Chamfered its per-corner
-//!   anchors (`chamfer_*_anchor*`).
+//!   anchors (`chamfer_*_anchor*`). [`record_ledger`] also copies it onto
+//!   `PadAttr::shape_params`, and the reopen seeds it back from there
+//!   (`seed_pads_from_sketch_attrs`, #3737).
 //!
 //! They are still consulted, because a pad written before the durable
 //! ledger existed has an empty `PadAttr::owned` and the volatile fields
@@ -135,5 +137,30 @@ pub(super) fn record_ledger(sketch: &mut SketchData, pad: &EditorPad, centre: Sk
         .and_then(|e| e.pad.as_mut())
     {
         attr.owned = owned;
+        attr.shape_params = durable_shape_params(pad);
     }
+}
+
+/// Write `pad.shape_params` onto its centre `PadAttr`, for an edit that
+/// changes the bindings without a re-mint (Unlink Corner Radius). The
+/// reopen seeds the editor pad back from it (#3737).
+pub fn record_shape_params(sketch: &mut SketchData, pad: &EditorPad) {
+    let Some(centre) = pad.sketch_entity_id else {
+        return;
+    };
+    if let Some(attr) = sketch
+        .entities
+        .iter_mut()
+        .find(|e| e.id == centre)
+        .and_then(|e| e.pad.as_mut())
+    {
+        attr.shape_params = durable_shape_params(pad);
+    }
+}
+
+fn durable_shape_params(pad: &EditorPad) -> std::collections::BTreeMap<String, String> {
+    pad.shape_params
+        .iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
 }
