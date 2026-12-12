@@ -274,6 +274,8 @@ pub struct TimingDiagrams {
     pub(crate) drawn: HashMap<TimingKey, Arc<TimingOutcome>>,
     /// Keys a running task draws.
     pub(crate) pending: HashSet<TimingKey>,
+    /// What the pass after every update worked out per diagram (#3748).
+    pub(crate) memo: super::pass_memo::PassMemo,
     /// The frames laid out for the open sheets' diagrams (#3623).
     pub(crate) frames: super::frames::FrameCache,
     /// What the canvas draws.

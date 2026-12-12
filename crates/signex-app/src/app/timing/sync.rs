@@ -21,6 +21,7 @@ use signex_types::schematic::SchTimingDiagram;
 
 use super::draw::{TimingJob, draw_task};
 use super::palette::live_palette;
+use super::pass_memo::KeyInputs;
 use super::state::{ShownTiming, TimingKey, TimingOutcome, TimingRenders, timing_key};
 use crate::app::{Message, Signex};
 
@@ -46,11 +47,22 @@ impl Signex {
         let mut jobs: Vec<TimingJob> = Vec::new();
         let mut in_use: HashSet<TimingKey> = HashSet::new();
         let mut live: HashMap<&Path, HashSet<uuid::Uuid>> = HashMap::new();
+        let locale = i18n.locale();
         for (path, engine) in &self.document_state.engines {
             let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
+            // The engine revision stands for every stored source on the sheet.
+            let revision = engine.revision();
             for (index, diagram) in engine.document().timing_diagrams().enumerate() {
-                let source = drawn_source(&drafts, path, diagram);
-                let key = timing_key(source, &palette, text_mm);
+                let draft = draft_source(&drafts, path, diagram);
+                let source = draft.unwrap_or(diagram.source.as_str());
+                let inputs = draft.is_none().then_some(KeyInputs {
+                    revision,
+                    palette,
+                    text_mm_bits: text_mm.to_bits(),
+                });
+                let key = timing.memo.key(path, diagram.uuid, inputs, || {
+                    timing_key(source, &palette, text_mm)
+                });
                 in_use.insert(key);
                 live.entry(path.as_path()).or_default().insert(diagram.uuid);
                 match timing.drawn.get(&key) {
@@ -64,15 +76,20 @@ impl Signex {
                     None => {}
                 }
                 let head = (timing.renders.get(path, diagram.uuid)).and_then(ShownTiming::head);
-                let caption = caption_text(i18n, diagram, index, head);
-                changed |= timing.renders.set_caption(path, diagram.uuid, caption);
+                let captioned = timing.renders.caption(path, diagram.uuid).is_some();
+                let at = (revision, index, locale);
+                if !captioned || timing.memo.caption_moved(path, diagram.uuid, at, head) {
+                    let caption = caption_text(i18n, diagram, index, head);
+                    timing.memo.caption_rendered(path, diagram.uuid, at, head);
+                    changed |= timing.renders.set_caption(path, diagram.uuid, caption);
+                }
             }
         }
         timing.drawn.retain(|key, _| in_use.contains(key));
         let before = timing.renders.revision();
-        timing
-            .renders
-            .retain(|sheet, id| live.get(sheet).is_some_and(|ids| ids.contains(&id)));
+        let is_live = |sheet: &Path, id| live.get(sheet).is_some_and(|ids| ids.contains(&id));
+        timing.renders.retain(is_live);
+        timing.memo.retain(is_live);
         changed |= timing.renders.revision() != before;
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
@@ -160,17 +177,17 @@ pub(super) fn show_outcome(
     renders.set(sheet, diagram, shown)
 }
 
-/// The source the canvas draws for `diagram` on `sheet`: the typed draft of
-/// its Source field, else the stored source.
-fn drawn_source<'a>(
+/// The typed draft of `diagram`'s Source field on `sheet`, which the canvas
+/// draws in place of the stored source.
+fn draft_source<'a>(
     drafts: &'a [(PathBuf, uuid::Uuid, String)],
     sheet: &Path,
-    diagram: &'a SchTimingDiagram,
-) -> &'a str {
+    diagram: &SchTimingDiagram,
+) -> Option<&'a str> {
     drafts
         .iter()
         .find(|(path, id, _)| *id == diagram.uuid && path == sheet)
-        .map_or(diagram.source.as_str(), |(_, _, text)| text.as_str())
+        .map(|(_, _, text)| text.as_str())
 }
 
 impl Signex {
