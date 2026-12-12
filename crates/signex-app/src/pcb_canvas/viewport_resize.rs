@@ -1,7 +1,7 @@
 //! The board camera follows a resized canvas (#2345), by the schematic rule
 //! in [`crate::canvas::resize_follow`].
 
-use iced::{Rectangle, Size};
+use iced::{Point, Rectangle, Size};
 
 use super::PcbCanvas;
 use crate::canvas::{FittedView, ResizeFollow, resize_follow};
@@ -15,6 +15,13 @@ impl PcbCanvas {
         };
         self.apply_fit(target, viewport);
         true
+    }
+
+    /// Where the camera looks: the board origin's screen offset and the
+    /// scale. Two equal views draw every point at the same pixel.
+    pub(crate) fn camera_view(&self) -> (Point, f32) {
+        let camera = self.camera.borrow();
+        (camera.offset(), camera.scale())
     }
 
     /// Fit board rectangle `target` into `viewport` and remember it, so a

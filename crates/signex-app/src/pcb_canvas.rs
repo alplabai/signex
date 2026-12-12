@@ -693,19 +693,22 @@ impl canvas::Program<Message> for PcbCanvas {
         if let Some(action) = self.middle_zoom_event(state, event, bounds, cursor) {
             return Some(action);
         }
+        let before = self.camera_view();
         if self.resolve_pending_fit(bounds) {
-            // The backdrop follows the new camera; a pointer move, press or
-            // release that found the fit due still reaches the tool (#3848).
+            // The backdrop follows the new camera. A pointer move or release
+            // that found the fit due still reaches the tool (#3848); a press
+            // that moved the view is dropped, as it was aimed at the frame
+            // drawn with the old camera.
             self.bg_cache.clear();
-            let pointer = matches!(
-                event,
+            let moved = self.camera_view() != before;
+            let passes = match event {
                 Event::Mouse(
-                    mouse::Event::CursorMoved { .. }
-                        | mouse::Event::ButtonPressed(_)
-                        | mouse::Event::ButtonReleased(_)
-                )
-            );
-            if !pointer {
+                    mouse::Event::CursorMoved { .. } | mouse::Event::ButtonReleased(_),
+                ) => true,
+                Event::Mouse(mouse::Event::ButtonPressed(_)) => !moved,
+                _ => false,
+            };
+            if !passes {
                 return Some(canvas::Action::publish(Message::CanvasEvent(
                     CanvasEvent::CursorMoved,
                 )));
