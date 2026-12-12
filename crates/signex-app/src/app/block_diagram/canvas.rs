@@ -29,7 +29,7 @@ use super::TabEvent;
 use super::canvas_block::{block_text, draw_block_text, draw_parts_tip, shape_path};
 use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
 use super::canvas_review::PreviewTags;
-use super::canvas_routes::{RouteMemo, label_anchor};
+use super::canvas_routes::{RouteMemo, drawn_routes, label_anchor};
 use super::state::{Camera, DiagramItem, DiagramTool};
 use crate::double_click::DoubleClick;
 
@@ -269,7 +269,7 @@ impl DiagramCanvas<'_> {
         if self.editor.tab.tool == DiagramTool::Connect {
             return self.end_at(fit, at).map(TabEvent::EndPicked);
         }
-        let routes = state.routes.of(self.diagram());
+        let routes = state.routes.of(self.diagram(), self.look);
         let item = self.hit(fit, at, &routes);
         if !matches!(item, Some(DiagramItem::Port(_) | DiagramItem::Block(_)))
             && let Some(change) = self.pending_at(state, fit, at)
@@ -521,8 +521,8 @@ impl Painter<'_, '_> {
         let look = self.look();
         // A dragged block moves every frame: its routes are not kept.
         let routes = match &moved {
-            Some(dragged) => Rc::new(dragged.routes()),
-            None => self.routes.of(diagram),
+            Some(dragged) => Rc::new(drawn_routes(dragged, look)),
+            None => self.routes.of(diagram, look),
         };
         // The marks of the check's change list: a remove draws in place of
         // its connection (#3227).

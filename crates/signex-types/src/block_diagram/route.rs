@@ -174,21 +174,38 @@ impl BlockDiagram {
     /// Every connection's route and label point, worked out once: what a
     /// view that draws and hit-tests the diagram each frame keeps until the
     /// diagram changes, so it does not search again.
+    /// Every connection is drawn.
     pub fn routes(&self) -> DiagramRoutes {
+        self.routes_drawn(&|_| true)
+    }
+
+    /// [`Self::routes`] for a view that draws only the connections `drawn`
+    /// keeps (Show GND): a label's side counts only the drawn lanes of its
+    /// group (#3466); the lanes keep their places.
+    pub fn routes_drawn(&self, drawn: &dyn Fn(&Connection) -> bool) -> DiagramRoutes {
         let routed: Vec<RoutedConnection> = (self.connections.iter())
-            .filter_map(|link| self.routed(link))
+            .filter_map(|link| self.routed_among(link, drawn))
             .collect();
         let index = routed.iter().enumerate().map(|(i, r)| (r.id, i)).collect();
         DiagramRoutes { routed, index }
     }
 
     /// Connection `link` as routed: its route, its label point and the side
-    /// of the route its label is drawn on. `None` when an end is not in the
-    /// diagram.
+    /// of the route its label is drawn on, every connection drawn. `None`
+    /// when an end is not in the diagram.
     pub fn routed(&self, link: &Connection) -> Option<RoutedConnection> {
+        self.routed_among(link, &|_| true)
+    }
+
+    /// [`Self::routed`] among the connections `drawn` keeps.
+    fn routed_among(
+        &self,
+        link: &Connection,
+        drawn: &dyn Fn(&Connection) -> bool,
+    ) -> Option<RoutedConnection> {
         let points = self.route(link)?;
         let label = self.route_label_point(&points);
-        let label_side = self.label_side(link, &points, label);
+        let label_side = self.label_side(link, &points, label, drawn);
         Some(RoutedConnection {
             id: link.id,
             points,

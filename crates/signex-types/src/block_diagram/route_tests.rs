@@ -532,3 +532,30 @@ fn a_connection_drawn_alone_keeps_its_label_above() {
         .unwrap();
     assert_eq!(d.routes().get(c).unwrap().label_side, LabelSide::Above);
 }
+
+#[test]
+fn a_lane_whose_partner_is_hidden_keeps_its_label_above() {
+    // #3466 (Caner, 2026-12-12): mockup row 171 with Show GND off. "+5V"
+    // and "GND" from Power In to Regulator; the hidden ground lane does not
+    // count, so "+5V" is drawn as if alone. Its lane keeps its place.
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+    let mut connect = |label| {
+        d.connect(
+            &mut ids,
+            edge(power_in),
+            edge(regulator),
+            Interface::Power,
+            label,
+        )
+        .unwrap()
+    };
+    let five = connect("+5V");
+    let gnd = connect("GND");
+    let all = d.routes();
+    assert_eq!(all.get(five).unwrap().label_side, LabelSide::Below);
+    let drawn = d.routes_drawn(&|c| c.id != gnd);
+    let five_drawn = drawn.get(five).unwrap();
+    assert_eq!(five_drawn.label_side, LabelSide::Above);
+    assert_eq!(five_drawn.points, all.get(five).unwrap().points);
+}

@@ -203,21 +203,25 @@ on the route the first of them takes; the step shrinks so every lane ends
 on the side of each block. A lane is that shared route moved sideways:
 every segment keeps its direction, so each lane turns at its own place and
 two lanes neither share a stretch nor cross, and its label sits on its own
-longest level segment. A label is drawn above its point, except that of a
-lane moved below the shared route, which is drawn below it (#3466): the
-lanes of a pair are closer than a label is tall at most zooms, so a label
-above the lower lane would sit across the upper one, and across a route
-that leaves the same side between them. The canvas and the SVG and PDF
-export read the side from `RoutedConnection::label_side`, so they agree.
-With three or more lanes the middle ones keep their label above, and the
-4 mm step stays. A connection drawn the other way runs in its lane
-reversed. A ground connection is counted whether Show GND draws it or not,
-so the other lanes stay where they are when it is toggled. A connection on
-a port is never in a group: the port gives it its own end.
+longest level segment. A label is drawn above its point, except that of
+the lowest lane on the screen when it lies below the shared route, which
+is drawn below it (#3466): the lanes of a pair are closer than a label is
+tall at most zooms, so a label above the lower lane would sit across the
+upper one, and across a route that leaves the same side between them. The
+canvas and the SVG and PDF export read the side from
+`RoutedConnection::label_side`, so they agree. With three or more lanes
+the middle ones keep their label above, and the 4 mm step stays. A
+connection drawn the other way runs in its lane reversed. A ground
+connection is counted whether Show GND draws it or not, so the other lanes
+stay where they are when it is toggled; the label side counts only the
+lanes drawn (`BlockDiagram::routes_drawn`, Caner 2026-12-12), so with Show
+GND off a lone "+5V" beside a hidden ground keeps its label above. The
+export draws every connection. A connection on a port is never in a group:
+the port gives it its own end.
 
 `BlockDiagram::routes` works out every connection's route and label point
-at once. The canvas keeps them for the diagram as it is and works them out
-again only when the diagram differs, so a pan, a zoom or a hit test does
+at once. The canvas keeps them for the diagram as it is and Show GND, and
+works them out again only when either differs, so a pan, a zoom or a hit test does
 not search again; the steps of the search grid that pass through a block
 are closed once, when the grid is made.
 
