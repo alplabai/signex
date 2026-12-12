@@ -14,7 +14,7 @@
   - `docs/EXTENSION_API.md`: the compile-time extension contract (#2495).
 - **Amends** (proposed with this record; see "Changes to other records"):
   - ADR-0008 D3 (the continuation ticket), D4 (a network reach in `EffectScope`) and D7 (Ask for an unapproved extension row).
-  - ADR-0006 l.557, for plugin store kinds only.
+  - ADR-0006 l.539 (a network reach in `EffectScope`) and l.557, for plugin store kinds only.
   - `docs/ROADMAP.md`, the Plugin System band.
 - **Relates to:** #3867 (extension roadmap, E5), #3870 (run-time plugin roadmap), #3871 (this phase, P0), #3872–#3878 (phases P1–P6), #3874 (plugin UI design), #3678 (extension repository and manifest file), #3708 (extension name rule), #2495 (Extension API v1), #2326 (epic)
 - **Tracking:** #3870.
@@ -81,10 +81,10 @@ Why this is hexagonal: physical IO lives only in `signex-io-*`, and only configu
 - **Pinned to an LTS line.** Wasmtime makes every release that is a multiple of 12 an LTS line, supported for 24 months. The live LTS lines are 36 and 48. The pin is an LTS line, today 48; moving to the next LTS line is its own PR.
 - **Authority starts at zero.** The world imports nothing: no `wasi:*` and no host function. A component with any import is refused, because an unsatisfied import fails at `instantiate`; `define_unknown_imports_as_traps` is never used.
 - **Limits per call.** Each guest call runs under an epoch deadline, fuel and a `ResourceLimiter` memory cap. All three are per `Store` in wasmtime, with values the configurator supplies. After a trap the plugin is disabled for that core instance, with a Messages line that names it.
-- **No hidden cache.** wasmtime's compiled-module cache is set on the engine `Config` and is off by default; it stays off. *This record's choice:* there is no compiled-module cache in S-P v1; the adapter compiles the component inside the first `perform` (ADR-0006 l.525). A cache needs its own decision: written only by the host, keyed by module hash and engine version, and checked before `deserialize`. Wasmtime's `deserialize` is `unsafe` and only lightly validates its bytes; its documentation warns that arbitrary input can be used to execute arbitrary code (checked against docs.rs for 48.0.11, 2026-12-12). A port member is built from its id and `StoreKey` only.
+- **No hidden cache.** wasmtime's compiled-module cache is set on the engine `Config` and is off by default; it stays off. *This record's choice:* there is no compiled-module cache in S-P v1; the adapter compiles the component inside the first `perform` (ADR-0006 l.525). A cache needs its own decision: written only by the host, keyed by module hash and engine version, and checked before `deserialize`. Wasmtime's `Component::deserialize` (and `Module::deserialize`) is `unsafe` and only lightly validates its bytes; its documentation warns that arbitrary input can be used to execute arbitrary code (checked against docs.rs for 48.0.11, 2026-12-12). A port member is built from its id and `StoreKey` only.
 - **Its own ABI version.** The plugin ABI is the WIT package `signex:plugin`, versioned in `since_vN` folders, separate from the Rust extension `API_VERSION`.
 
-The facts above were checked on 2026-12-12 against wasmtime's primary documentation; #3867 decision 12 records the sources.
+The facts above were checked on 2026-12-12 against wasmtime's primary documentation; #3867 decision 12 records the sources, and the `deserialize` warning cites docs.rs above.
 
 ### D4. The guest is a pure function
 
@@ -199,7 +199,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 
 | Phase | Issue | Owner | Rides on |
 |---|---|---|---|
-| P0: this record; ADR-0008 D3, D4 and D7 amendments, ADR-0006 l.557 pointer, ROADMAP band, open decisions | #3871 | Hakan | nothing in code |
+| P0: this record; ADR-0008 D3, D4 and D7 amendments, ADR-0006 l.539 and l.557 pointers, ROADMAP band, open decisions | #3871 | Hakan | nothing in code |
 | P1: guest engine and package port | #3872 | Hakan | E3 (#3867), IO-1, P0 |
 | P2: plugins register and run (core half, no UI) | #3873 | Hakan | E1, E2 (#3867), P1 |
 | P3: generic surfaces (forms, palette, "Extensions" submenu, marks) | #3875 | Hakan | P2, #3867 decisions 13 and 17 |
@@ -215,7 +215,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 3. **Menu placement (#3867 decision 13; Caner and Hakan).** Where the "Extensions" submenu sits, and where the built-in install, approve, revoke, remove and "Apply plugin changes" rows sit, including how it relates to the View ▸ Extensions panel group (`docs/DECISIONS.md` l.815).
 4. **Approval scope.** Whether a person's approval is kept per project or per machine (#3867 E1).
 5. **The manifest format.** The serialised manifest format inside the custom section (#3678).
-6. **Hosted approvals.** What a missing approval yields on a hosted shell (decision 10 covers the desktop).
+6. **Hosted approvals.** What a missing approval yields on a hosted shell (#3867 decision 10 covers the desktop).
 7. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
 
 ## Changes to other records
@@ -229,6 +229,7 @@ Each place below carries a pointer to this record, marked as proposed. If this r
 
 **ADR-0006**
 1. **l.557.** Plugin store kinds are opaque bytes with a version stamp; a write that carries an older version than the stored item is refused (D10).
+2. **l.539.** `EffectScope` gains a network reach, the allowed host set admission stamped (D6; with ADR-0008 item 2).
 
 **`docs/ROADMAP.md`**
 1. **The Plugin System band (l.734–744).** Wasmtime components through WIT instead of Extism; "without restarting the app"; the five host-function categories mapped (Document and Query → read commands, Mutation → commands, UI → surfaces, Sim → later); the crate name `plugin-api` is dropped as undecided (ROADMAP l.202 still says `signex-plugin`, #3867 contradiction 4).
