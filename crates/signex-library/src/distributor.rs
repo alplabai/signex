@@ -120,6 +120,9 @@ impl DistributorSource {
     }
 
     /// The text a [`crate::DistributorListing`] stores for a picked source.
+    /// Not the token: this text becomes the pricing-cache key and the BOM
+    /// offer's distributor, which a project's fixed BOM cells match byte
+    /// for byte, so it keeps the spelling existing listings hold.
     pub fn listing_name(self) -> &'static str {
         self.product_name().unwrap_or("Other")
     }
