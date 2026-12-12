@@ -19,24 +19,44 @@ impl SelectionMask {
     /// graphics. An index past the end is ignored; a field selection
     /// selects no pin and no graphic.
     pub fn build(sel: &Option<SymbolSelection>, pin_count: usize, graphic_count: usize) -> Self {
-        let mut pins = vec![false; pin_count];
-        let mut graphics = vec![false; graphic_count];
+        let none = std::iter::empty;
         match sel {
-            Some(SymbolSelection::All) => {
-                pins.fill(true);
-                graphics.fill(true);
+            Some(SymbolSelection::All) => Self {
+                pins: vec![true; pin_count],
+                graphics: vec![true; graphic_count],
+            },
+            Some(SymbolSelection::Pin(i)) => {
+                Self::from_indices(pin_count, graphic_count, std::iter::once(*i), none())
             }
-            Some(SymbolSelection::Pin(i)) => mark(&mut pins, std::iter::once(*i)),
-            Some(SymbolSelection::Graphic(i)) => mark(&mut graphics, std::iter::once(*i)),
+            Some(SymbolSelection::Graphic(i)) => {
+                Self::from_indices(pin_count, graphic_count, none(), std::iter::once(*i))
+            }
             Some(SymbolSelection::Multiple {
                 pin_indices,
                 graphic_indices,
-            }) => {
-                mark(&mut pins, pin_indices.iter().copied());
-                mark(&mut graphics, graphic_indices.iter().copied());
+            }) => Self::from_indices(
+                pin_count,
+                graphic_count,
+                pin_indices.iter().copied(),
+                graphic_indices.iter().copied(),
+            ),
+            Some(SymbolSelection::Field(_)) | None => {
+                Self::from_indices(pin_count, graphic_count, none(), none())
             }
-            Some(SymbolSelection::Field(_)) | None => {}
         }
+    }
+
+    /// Flags with the listed indices set, reading each listed index once.
+    fn from_indices(
+        pin_count: usize,
+        graphic_count: usize,
+        pin_indices: impl Iterator<Item = usize>,
+        graphic_indices: impl Iterator<Item = usize>,
+    ) -> Self {
+        let mut pins = vec![false; pin_count];
+        let mut graphics = vec![false; graphic_count];
+        mark(&mut pins, pin_indices);
+        mark(&mut graphics, graphic_indices);
         Self { pins, graphics }
     }
 
