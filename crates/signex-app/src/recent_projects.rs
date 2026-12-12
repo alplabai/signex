@@ -23,12 +23,20 @@ pub struct RecentProjects {
     opened: BTreeMap<PathBuf, i64>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many paths this thread canonicalised for the lists.
+    pub(crate) static CANONICALISED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Canonical spelling of `path`, used both to store and to compare.
 ///
 /// A path that cannot be canonicalised (the project vanished, or the
 /// volume is offline) keeps its given spelling so it can still be listed
 /// and later dropped by [`RecentProjects::remove`].
 fn canonical(path: &Path) -> PathBuf {
+    #[cfg(test)]
+    CANONICALISED.with(|count| count.set(count.get() + 1));
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     strip_verbatim_prefix(resolved)
 }

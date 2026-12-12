@@ -160,6 +160,27 @@ fn a_recent_project_gone_at_start_up_is_marked_until_it_is_located() {
     assert!(app.ui_state.start_screen.missing_recent.is_empty());
 }
 
+/// #3749 (app-rest-3): a project that moved is spelled once on the update
+/// thread, not once per list it is on.
+#[test]
+fn a_moved_project_is_spelled_once() {
+    use crate::recent_projects::CANONICALISED;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let old = dir.path().join("old.snxprj");
+    std::fs::write(&old, b"{}").expect("file");
+    let mut app = app_with(std::slice::from_ref(&old), &[]);
+    let old = app.ui_state.recent_projects.entries()[0].clone();
+    let new = dir.path().join("new.snxprj");
+    std::fs::write(&new, b"{}").expect("file");
+    let before = CANONICALISED.with(std::cell::Cell::get);
+
+    let _task = app.replace_recent_project(&old, &new);
+
+    assert_eq!(CANONICALISED.with(std::cell::Cell::get) - before, 1);
+    let listed = RecentProjects::spelling_of(&new);
+    assert_eq!(app.ui_state.recent_projects.entries(), [listed]);
+}
+
 /// A check answer naming a project no longer on the recent list marks
 /// nothing.
 #[test]
