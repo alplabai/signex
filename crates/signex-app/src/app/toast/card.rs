@@ -140,7 +140,19 @@ impl ToastCard {
             let action = self.action.as_ref().map(|action| plain(&action.label));
             let beside =
                 room_beside_done_text(link.as_deref(), action.as_deref(), self.dismiss.is_some());
-            (max - beside).max(0.0)
+            let room = (max - beside).max(0.0);
+            // A text that wraps takes all its room, so its lines break at
+            // the room's edge; a shorter one keeps its own width.
+            let one_line = crate::dock::measure::text_width_in(
+                &plain(&self.text),
+                text_size_of(tone),
+                signex_widgets::ui_font::regular(),
+            );
+            if one_line > room {
+                Length::Fixed(room)
+            } else {
+                Length::Shrink
+            }
         });
         let spacing = match tone {
             ToastTone::Done => SP.m,
@@ -154,8 +166,8 @@ impl ToastCard {
             line = line.push(glyph);
         }
         let said = text(self.text).size(text_size_of(tone)).color(ink);
-        let said = if let Some(room) = wrap {
-            said.width(Length::Shrink.max(room)).boxed()
+        let said = if let Some(width) = wrap {
+            said.width(width).boxed()
         } else if fills {
             said.width(Length::Fill).boxed()
         } else {
