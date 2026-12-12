@@ -1427,5 +1427,5 @@ library-server-no-git-repair = Repairing a git repository is not available for a
 # Messages warnings when a library's `.gitattributes` is not a regular file,
 # so its rules were not added (#3830); $library is the library's name. The
 # file name `.gitattributes` and Git LFS are not translated.
-library-vcs-lfs-rules-skipped = { $library }: the Git LFS rules were not added, because its .gitattributes is not a regular file (a link, or a read-only, hard-linked or non-UTF-8 file). Before adding 3D models, replace .gitattributes with a regular file that has the Git LFS lines for the 3D model extensions.
+library-vcs-lfs-rules-skipped = { $library }: the Git LFS rules were not added, because its .gitattributes is not a regular file (a link, or a read-only or hard-linked file). Before adding 3D models, replace .gitattributes with a regular file that has the Git LFS lines for the 3D model extensions.
 library-import-attributes-skipped = { $library }: the line-ending and footprint diff rules were not added, because its .gitattributes is not a regular file (a link, or a read-only, hard-linked or non-UTF-8 file). Replace it with a regular file, then update the import.
