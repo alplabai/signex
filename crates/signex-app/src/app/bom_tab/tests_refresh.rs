@@ -230,7 +230,7 @@ fn a_fixed_pick_stays_when_a_refresh_drops_its_stock() {
     assert!(shown.issues.contains(&StudioIssue::ShortStock));
 }
 
-fn open_library(id: Uuid, rows: Vec<signex_library::ComponentRow>) -> LibraryState {
+pub(super) fn open_library(id: Uuid, rows: Vec<signex_library::ComponentRow>) -> LibraryState {
     let mut state = LibraryState {
         clock: Utc::now(),
         ..Default::default()
