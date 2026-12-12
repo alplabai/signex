@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use signex_library::import_snapshot::{
-    IMPORT_TRAILER, commit_snapshot, prepare_snapshot_repo_reporting, read_snapshot_state,
+    IMPORT_TRAILER, commit_snapshot, import_attributes_missing, prepare_snapshot_repo,
+    read_snapshot_state,
 };
 
 use super::error::ImportError;
@@ -337,8 +338,8 @@ pub fn record_snapshot(library_dir: &Path, message: &str) -> Result<Option<Strin
     let git = |e: signex_library::LibraryError| ImportError::Git {
         detail: e.to_string(),
     };
-    let prepared = prepare_snapshot_repo_reporting(library_dir).map_err(git)?;
-    if prepared.attributes_skipped {
+    prepare_snapshot_repo(library_dir).map_err(git)?;
+    if import_attributes_missing(library_dir) {
         say_attributes_skipped(library_dir);
     }
     commit_snapshot(library_dir, message).map_err(git)

@@ -659,45 +659,19 @@ pub(super) fn write_lfs_attributes(root_dir: &Path) -> Result<(), LibraryError> 
     Ok(())
 }
 
-/// What making `.gitattributes` carry the LFS rules did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LfsRules {
-    /// The file was written with the rules it lacked.
-    Added,
-    /// The file already had every rule.
-    Present,
-    /// The file is not a regular file and was left as it is (#3830).
-    Skipped,
-}
-
 /// Make `.gitattributes` carry the LFS rules, adding only the missing ones
 /// to a file that exists. True when the file changed.
-#[cfg(test)]
 pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryError> {
-    Ok(add_lfs_rules(root_dir)? == LfsRules::Added)
+    ensure_lfs_attributes_with(&crate::io_ports::LocalAttributesFile, root_dir)
 }
 
-/// [`ensure_lfs_attributes`], saying whether the rules were skipped.
-pub(super) fn add_lfs_rules(root_dir: &Path) -> Result<LfsRules, LibraryError> {
-    add_lfs_rules_with(&crate::io_ports::LocalAttributesFile, root_dir)
-}
-
-/// [`ensure_lfs_attributes`] on the given disk.
-#[cfg(test)]
+/// [`ensure_lfs_attributes`] on the given disk. Anything but a regular file
+/// is left alone, a link above all: it is never followed, wherever it ends.
+/// Nothing is added then, and the answer is false.
 pub(super) fn ensure_lfs_attributes_with(
     disk: &impl crate::io_ports::AttributesFile,
     root_dir: &Path,
 ) -> Result<bool, LibraryError> {
-    Ok(add_lfs_rules_with(disk, root_dir)? == LfsRules::Added)
-}
-
-/// [`add_lfs_rules`] on the given disk. Anything but a regular file is left
-/// alone, a link above all: it is never followed, wherever it ends. Nothing
-/// is added then, and the answer is [`LfsRules::Skipped`].
-pub(super) fn add_lfs_rules_with(
-    disk: &impl crate::io_ports::AttributesFile,
-    root_dir: &Path,
-) -> Result<LfsRules, LibraryError> {
     use crate::io_ports::Place;
     let path = root_dir.join(GITATTRIBUTES_FILE);
     let place = disk.place(&path)?;
@@ -707,11 +681,11 @@ pub(super) fn add_lfs_rules_with(
             "LFS rules not added: {} is not a regular file (a link or special file)",
             path.display()
         );
-        return Ok(LfsRules::Skipped);
+        return Ok(false);
     }
     if place == Place::Absent {
         write_lfs_attributes(root_dir)?;
-        return Ok(LfsRules::Added);
+        return Ok(true);
     }
     let mut text = disk.read_to_string(&path)?;
     let mut changed = false;
@@ -726,15 +700,41 @@ pub(super) fn add_lfs_rules_with(
             changed = true;
         }
     }
-    if !changed {
-        return Ok(LfsRules::Present);
+    if changed {
+        // Looked at again at write time.
+        return Ok(disk.write_regular(&path, text.as_bytes())?);
     }
-    // Looked at again at write time.
-    if disk.write_regular(&path, text.as_bytes())? {
-        Ok(LfsRules::Added)
-    } else {
-        Ok(LfsRules::Skipped)
+    Ok(changed)
+}
+
+/// Whether the `.gitattributes` beside the library file `library_file`
+/// lacks a Git LFS rule: after a setup that asked for LFS, the rules were
+/// skipped because the file is not a regular one, a link above all (#3830).
+/// A link is not read through, and a file that cannot be read lacks them.
+pub fn lfs_rules_missing(library_file: &Path) -> bool {
+    let Some(root_dir) = library_file.parent() else {
+        return true;
+    };
+    lfs_rules_missing_with(&crate::io_ports::LocalAttributesFile, root_dir)
+}
+
+/// [`lfs_rules_missing`] on the given disk.
+pub(super) fn lfs_rules_missing_with(
+    disk: &impl crate::io_ports::AttributesFile,
+    root_dir: &Path,
+) -> bool {
+    use crate::io_ports::Place;
+    let path = root_dir.join(GITATTRIBUTES_FILE);
+    if !matches!(disk.place(&path), Ok(Place::Regular)) {
+        return true;
     }
+    let Ok(text) = disk.read_to_string(&path) else {
+        return true;
+    };
+    LFS_EXTENSIONS.iter().any(|ext| {
+        let rule = format!("*.{ext} filter=lfs diff=lfs merge=lfs -text");
+        !text.lines().any(|line| line.trim() == rule)
+    })
 }
 
 /// Record the library's own commit: `parent`'s tree (empty without one) plus

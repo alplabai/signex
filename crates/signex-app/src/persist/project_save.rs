@@ -36,8 +36,11 @@ pub struct ProjectWritePlan {
 pub struct LibraryCreated {
     pub library_id: Uuid,
     pub spec: PendingLibrarySpec,
-    /// On success, what the version-control setup left undone (#3830).
-    pub result: Result<signex_library::adapters::local_git::InitReport, String>,
+    pub result: Result<(), String>,
+    /// Git LFS was asked for and the library was set up, but its
+    /// `.gitattributes` lacks the LFS rules: the setup left a file that is
+    /// not a regular one as it is (#3830).
+    pub lfs_rules_skipped: bool,
 }
 
 /// Outcome of one `.snxprj` write, carried back to `update`.
@@ -76,10 +79,15 @@ pub fn run_project_write(plan: ProjectWritePlan, job: DocumentSaveJob) -> Projec
         if result.is_ok() {
             register_library_entry(&mut data, &spec.lib_path, library_id, fold);
         }
+        let lfs_rules_skipped = result.is_ok()
+            && spec.enable_git
+            && spec.use_lfs
+            && signex_library::adapters::local_git::lfs_rules_missing(&spec.lib_path);
         libraries.push(LibraryCreated {
             library_id,
             spec,
             result: result.map_err(|error| error.to_string()),
+            lfs_rules_skipped,
         });
     }
     let (bytes, result) = match signex_types::project::encode_project(&data) {

@@ -258,38 +258,17 @@ fn remove_untracked(repo: &git2::Repository, root: &Path) -> Result<(), LibraryE
 /// textconv setting. Without a driver git falls back to the plain text diff.
 /// Returns whether this call created the repository. Safe to repeat.
 pub fn prepare_snapshot_repo(root: &Path) -> Result<bool, LibraryError> {
-    prepare_snapshot_repo_reporting(root).map(|done| done.created)
+    prepare_snapshot_repo_with(root, find_signex_cli().as_deref())
 }
 
-/// What [`prepare_snapshot_repo_reporting`] did.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct SnapshotRepo {
-    /// This call created the repository.
-    pub created: bool,
-    /// `.gitattributes` is not a regular file, so the line-ending and
-    /// footprint diff rules were not added (#3830).
-    pub attributes_skipped: bool,
-}
-
-/// [`prepare_snapshot_repo`], saying also whether the attributes were
-/// skipped, so the app can tell the person.
-pub fn prepare_snapshot_repo_reporting(root: &Path) -> Result<SnapshotRepo, LibraryError> {
-    prepare_reporting_with(root, find_signex_cli().as_deref())
-}
-
-#[cfg(test)]
 fn prepare_snapshot_repo_with(root: &Path, cli: Option<&Path>) -> Result<bool, LibraryError> {
-    prepare_reporting_with(root, cli).map(|done| done.created)
-}
-
-fn prepare_reporting_with(root: &Path, cli: Option<&Path>) -> Result<SnapshotRepo, LibraryError> {
     let created = !root.join(".git").exists();
     if created {
         let mut files = crate::vcs_init_files::VcsFilePlan::new(root, false, false, None, true)?;
         files.write()?;
         git2::Repository::init(root).map_err(|e| backend("git init", e))?;
     }
-    let attributes_skipped = ensure_attributes(root)?;
+    ensure_attributes(root)?;
     let repo = git2::Repository::open(root).map_err(|e| backend("git open", e))?;
     keep_line_endings(&repo)?;
     let mut local = local_config(&repo)?;
@@ -302,10 +281,7 @@ fn prepare_reporting_with(root: &Path, cli: Option<&Path>) -> Result<SnapshotRep
             "signex-cli not found: footprint diffs in this library stay plain text"
         ),
     }
-    Ok(SnapshotRepo {
-        created,
-        attributes_skipped,
-    })
+    Ok(created)
 }
 
 pub(crate) fn local_config(repo: &git2::Repository) -> Result<git2::Config, LibraryError> {
@@ -328,8 +304,8 @@ fn keep_line_endings(repo: &git2::Repository) -> Result<(), LibraryError> {
 /// Add [`BYTES_AS_WRITTEN_ATTRIBUTE`] and [`FOOTPRINT_DIFF_ATTRIBUTE`] to
 /// `.gitattributes` unless a line already says each; the rest of the file
 /// is kept. A link (never read through), read-only, hard-linked or non-UTF-8
-/// file is left as it is, with a warning, and the answer is true.
-fn ensure_attributes(root: &Path) -> Result<bool, LibraryError> {
+/// file is left as it is, with a warning.
+fn ensure_attributes(root: &Path) -> Result<(), LibraryError> {
     let path = root.join(".gitattributes");
     let existing = match read_for_edit(&path) {
         Ok(text) => text.unwrap_or_default(),
@@ -341,7 +317,7 @@ fn ensure_attributes(root: &Path) -> Result<bool, LibraryError> {
                 target: "signex::library",
                 "line-ending and diff attributes not added: {e}"
             );
-            return Ok(true);
+            return Ok(());
         }
     };
     let merged = signex_types::managed_block::append_missing_lines(
@@ -349,11 +325,35 @@ fn ensure_attributes(root: &Path) -> Result<bool, LibraryError> {
         &format!("{BYTES_AS_WRITTEN_ATTRIBUTE}\n{FOOTPRINT_DIFF_ATTRIBUTE}"),
     );
     if merged == existing {
-        return Ok(false);
+        return Ok(());
     }
     signex_types::atomic_io::atomic_write(&path, merged.as_bytes())
-        .map_err(|e| backend(&format!("write {}", path.display()), e))?;
-    Ok(false)
+        .map_err(|e| backend(&format!("write {}", path.display()), e))
+}
+
+/// Whether `.gitattributes` under `root` lacks [`BYTES_AS_WRITTEN_ATTRIBUTE`]
+/// or [`FOOTPRINT_DIFF_ATTRIBUTE`]: after [`prepare_snapshot_repo`], the
+/// rules were skipped because the file is a link, read-only, hard-linked or
+/// not UTF-8 (#3830). A link is not read through, and a file that cannot be
+/// read lacks them.
+pub fn import_attributes_missing(root: &Path) -> bool {
+    attributes_missing_with(&crate::io_ports::LocalAttributesFile, root)
+}
+
+fn attributes_missing_with(disk: &impl crate::io_ports::AttributesFile, root: &Path) -> bool {
+    use crate::io_ports::Place;
+    let path = root.join(".gitattributes");
+    if !matches!(disk.place(&path), Ok(Place::Regular)) {
+        return true;
+    }
+    let Ok(existing) = disk.read_to_string(&path) else {
+        return true;
+    };
+    let merged = signex_types::managed_block::append_missing_lines(
+        &existing,
+        &format!("{BYTES_AS_WRITTEN_ATTRIBUTE}\n{FOOTPRINT_DIFF_ATTRIBUTE}"),
+    );
+    merged != existing
 }
 
 /// Stage every file under `root` (deletions included, write-lock files
@@ -512,8 +512,8 @@ mod tests {
         assert_eq!(blob.content(), b"notes.txt");
     }
 
-    /// #3830: a `.gitattributes` the import leaves as it is is reported, so
-    /// the app can say so in Messages; a regular one is not.
+    /// #3830: a `.gitattributes` the import leaves as it is reads as lacking
+    /// the rules, so the app can say so in Messages; a regular one does not.
     #[test]
     fn a_read_only_attributes_file_is_reported_as_skipped() {
         let dir = library_dir();
@@ -524,9 +524,9 @@ mod tests {
         permissions.set_readonly(true);
         std::fs::set_permissions(&path, permissions).unwrap();
 
-        let done = prepare_snapshot_repo_reporting(dir.path()).unwrap();
+        prepare_snapshot_repo(dir.path()).unwrap();
 
-        assert!(done.attributes_skipped);
+        assert!(import_attributes_missing(dir.path()));
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
             "*.step filter=lfs\n"
@@ -538,10 +538,9 @@ mod tests {
         let dir = library_dir();
         std::fs::write(dir.path().join(".gitattributes"), "*.step filter=lfs\n").unwrap();
 
-        let done = prepare_snapshot_repo_reporting(dir.path()).unwrap();
+        assert!(prepare_snapshot_repo(dir.path()).unwrap());
 
-        assert!(!done.attributes_skipped);
-        assert!(done.created);
+        assert!(!import_attributes_missing(dir.path()));
     }
 
     #[cfg(unix)]
@@ -549,12 +548,14 @@ mod tests {
     fn a_linked_attributes_file_is_reported_as_skipped() {
         let dir = library_dir();
         git2::Repository::init(dir.path()).unwrap();
-        std::fs::write(dir.path().join("notes.txt"), "kept\n").unwrap();
+        // The link's target holds both rules: a link is not read through.
+        let rules = format!("{BYTES_AS_WRITTEN_ATTRIBUTE}\n{FOOTPRINT_DIFF_ATTRIBUTE}\n");
+        std::fs::write(dir.path().join("notes.txt"), &rules).unwrap();
         std::os::unix::fs::symlink("notes.txt", dir.path().join(".gitattributes")).unwrap();
 
-        let done = prepare_snapshot_repo_reporting(dir.path()).unwrap();
+        prepare_snapshot_repo(dir.path()).unwrap();
 
-        assert!(done.attributes_skipped);
+        assert!(import_attributes_missing(dir.path()));
     }
 
     #[test]

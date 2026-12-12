@@ -5,11 +5,10 @@
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::library::commands::PendingLibrarySpec;
 use crate::persist::{LibraryCreated, ProjectSaveDone, SaveOutcome};
-use signex_library::adapters::local_git::InitReport;
 
-/// Deliver a project write whose one library reports `report`, and return
-/// the Messages lines that name the library.
-fn lines_after_created(stem: &str, report: InitReport) -> Vec<String> {
+/// Deliver a project write whose one library was created, its LFS rules
+/// skipped or not, and return the Messages lines that name the library.
+fn lines_after_created(stem: &str, lfs_rules_skipped: bool) -> Vec<String> {
     let _ = crate::diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let mut app = app_workspace(tmp.path().to_str().expect("utf8"), &[]);
@@ -34,7 +33,8 @@ fn lines_after_created(stem: &str, report: InitReport) -> Vec<String> {
         libraries: vec![LibraryCreated {
             library_id,
             spec,
-            result: Ok(report),
+            result: Ok(()),
+            lfs_rules_skipped,
         }],
         result: Ok(SaveOutcome::Written),
     }));
@@ -48,11 +48,8 @@ fn lines_after_created(stem: &str, report: InitReport) -> Vec<String> {
 #[test]
 fn skipped_lfs_rules_are_said_in_messages() {
     let stem = "lfs-skipped-3830";
-    let report = InitReport {
-        lfs_rules_skipped: true,
-    };
 
-    let lines = lines_after_created(stem, report);
+    let lines = lines_after_created(stem, true);
 
     assert!(
         lines.iter().any(|line| line.contains(".gitattributes")),
@@ -64,7 +61,7 @@ fn skipped_lfs_rules_are_said_in_messages() {
 fn rules_that_were_added_say_nothing() {
     let stem = "lfs-added-3830";
 
-    let lines = lines_after_created(stem, InitReport::default());
+    let lines = lines_after_created(stem, false);
 
     assert!(
         lines.iter().all(|line| !line.contains(".gitattributes")),

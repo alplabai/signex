@@ -186,23 +186,21 @@ impl Signex {
                 library_id,
                 spec,
                 result,
+                lfs_rules_skipped,
             } = created;
-            let report = match result {
-                Ok(report) => report,
-                Err(error) => {
-                    tracing::warn!(
-                        target: "signex::library",
-                        project = %path.display(),
-                        library = %spec.lib_path.display(),
-                        library_id = %library_id,
-                        error = %error,
-                        "pending library not created; keeping entry pending for retry"
-                    );
-                    failed.push(format!("{} ({error})", spec.display_name));
-                    continue;
-                }
-            };
-            if report.lfs_rules_skipped {
+            if let Err(error) = result {
+                tracing::warn!(
+                    target: "signex::library",
+                    project = %path.display(),
+                    library = %spec.lib_path.display(),
+                    library_id = %library_id,
+                    error = %error,
+                    "pending library not created; keeping entry pending for retry"
+                );
+                failed.push(format!("{} ({error})", spec.display_name));
+                continue;
+            }
+            if lfs_rules_skipped {
                 self.say_lfs_rules_skipped(&spec.display_name);
             }
             if !self.register_created_library(project_id, path, library_id, &spec) {
