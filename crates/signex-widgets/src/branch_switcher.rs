@@ -112,7 +112,7 @@ pub fn branch_chip<'a, M: Clone + 'a>(
         glyph(icons.branch.clone(), side),
         text(name)
             .size(s.caption_size)
-            .font(Font::MONOSPACE)
+            .font(crate::ui_font::mono())
             .color(s.ink)
             .wrapping(Wrapping::None)
             .ellipsis(Ellipsis::End),

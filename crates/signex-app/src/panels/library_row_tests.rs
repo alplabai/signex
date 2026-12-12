@@ -107,3 +107,9 @@ fn an_empty_field_shows_the_no_value_mark() {
     let shown = texts(&d);
     assert!(shown.iter().any(|t| t == "—"), "{shown:#?}");
 }
+
+/// Part numbers set in the shared chrome mono (#3864).
+#[test]
+fn part_numbers_use_the_shared_chrome_mono() {
+    assert_eq!(mono(), signex_widgets::ui_font::mono());
+}
