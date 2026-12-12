@@ -5,13 +5,14 @@ use iced::{Element, Task};
 use signex_i18n::I18n;
 use signex_types::theme::ThemeTokens;
 
-use super::ExtensionMsg;
 use super::context::{EMPTY, ExtensionContext};
 use super::points::NewProjectDraft;
+use super::{DocumentReader, ExtensionMsg};
 use crate::app::Message;
 
 /// What a view hook may read while it draws: the theme and the language
-/// the rest of the window draws in, and the active context. Sizes come from
+/// the rest of the window draws in, the active context and the open
+/// documents, read-only (`documents`). Sizes come from
 /// the theme and the font size, never fixed pixels; text goes through the
 /// `.ftl` catalogs.
 #[derive(Clone, Copy)]
@@ -27,17 +28,23 @@ pub struct ViewContext<'a> {
     /// The New Project dialog's draft while a New Project step is drawn
     /// (#3889); `None` for every other view.
     pub new_project: Option<&'a NewProjectDraft>,
+    /// The open documents, read-only, by id (#3891). Reads nothing where
+    /// the host hands no model in: see `docs/EXTENSION_API.md`, "Reading
+    /// open documents".
+    pub documents: DocumentReader<'a>,
 }
 
 impl<'a> ViewContext<'a> {
-    /// A view context with an empty active context; the host hands its own
-    /// in ([`Self::with_context`]) before it calls a view hook.
+    /// A view context with an empty active context and no documents; the
+    /// host hands its own in ([`Self::with_context`],
+    /// [`Self::with_documents`]) before it calls a view hook.
     pub(crate) fn new(tokens: &'a ThemeTokens, i18n: &'a I18n) -> Self {
         Self {
             tokens,
             i18n,
             context: &EMPTY,
             new_project: None,
+            documents: DocumentReader::default(),
         }
     }
 
@@ -52,6 +59,12 @@ impl<'a> ViewContext<'a> {
             new_project: Some(draft),
             ..self
         }
+    }
+
+    /// The same view context, reading the open documents through
+    /// `documents`.
+    pub(crate) fn with_documents(self, documents: DocumentReader<'a>) -> Self {
+        Self { documents, ..self }
     }
 }
 

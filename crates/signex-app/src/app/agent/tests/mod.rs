@@ -18,6 +18,7 @@ mod closed_connection;
 mod command_log_script;
 mod consent;
 mod deferred;
+mod extension_read;
 mod footprint_gate;
 mod footprint_project;
 #[cfg(unix)]

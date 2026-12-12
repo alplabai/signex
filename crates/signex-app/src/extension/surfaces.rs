@@ -89,6 +89,7 @@ impl ExtensionHost {
         kind: FullWindowSurfaceKind,
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
+        let cx = cx.with_context(self.context());
         self.points()
             .find_map(|points| points.full_window.view(kind.key()))
             .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
