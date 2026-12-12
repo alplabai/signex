@@ -1,13 +1,20 @@
 //! Sample extensions for the New Project step and Project Options section
 //! points (#3073): each adds steps and a section that show the value they
-//! are given and send a fixed new one when their button is pressed.
+//! are given and send a fixed new one when their button is pressed. One
+//! more adds a step shown only for one draft name, which reads the draft
+//! and records how the flow ended (#3889).
+
+use std::sync::{Arc, Mutex};
 
 use iced::widget::column;
-use iced::{Element, Widget as _};
+use iced::{Element, Task, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::{button, text};
 
-use super::{Extension, ExtensionHost, ExtensionPoints, ProjectDataView, ViewContext};
+use super::points::NewProjectClosed;
+use super::{
+    Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, Message, ProjectDataView, ViewContext,
+};
 
 /// The heading of every sample step and section.
 pub(crate) const STEP_TITLE: MessageId = ids::PANELS_KIND_TODO;
@@ -78,4 +85,88 @@ pub(crate) fn planners() -> ExtensionHost {
         Box::new(Planner { name: "second" }),
     ])
     .expect("the planners install")
+}
+
+/// What the gated extension's `update` was told of the New Project flow's
+/// end, in order.
+pub(crate) type Closings = Arc<Mutex<Vec<NewProjectClosed>>>;
+
+/// The draft name that shows the gated step (#3889).
+pub(crate) const SHOWN_NAME: &str = "Shown";
+
+/// The line the draft view shows for `name`.
+pub(crate) fn draft_name_line(name: &str) -> String {
+    format!("draft: {name}")
+}
+
+/// The line the draft view shows for `folder`.
+pub(crate) fn draft_folder_line(folder: Option<&std::path::Path>) -> String {
+    let shown = folder.map_or_else(String::new, |f| f.display().to_string());
+    format!("folder: {shown}")
+}
+
+/// A step view that shows the draft's name and folder from its view
+/// context.
+struct DraftView;
+
+impl ProjectDataView for DraftView {
+    fn view<'a>(
+        &'a self,
+        cx: ViewContext<'a>,
+        _value: Option<&serde_json::Value>,
+    ) -> Element<'a, serde_json::Value> {
+        let Some(draft) = cx.new_project else {
+            return column![text(signex_i18n::UserText::new("no draft".to_owned()))].boxed();
+        };
+        column![
+            text(signex_i18n::UserText::new(draft_name_line(&draft.name))),
+            text(signex_i18n::UserText::new(draft_folder_line(
+                draft.folder.as_deref()
+            ))),
+        ]
+        .boxed()
+    }
+}
+
+/// An extension whose one step is shown only while the draft is named
+/// [`SHOWN_NAME`], and which records how the New Project flow ended.
+struct Gated {
+    closings: Closings,
+}
+
+impl Extension for Gated {
+    fn name(&self) -> &str {
+        "gated"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        points
+            .new_project
+            .add_shown_when("ext.gated.step", STEP_TITLE, DraftView, |draft| {
+                draft.name == SHOWN_NAME
+            })
+            .expect("the gated step");
+    }
+
+    fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
+        if let Some(closed) = message.payload::<NewProjectClosed>() {
+            self.closings.lock().expect("closings").push(closed.clone());
+        }
+        Task::none()
+    }
+}
+
+/// `first`, then `gated` (shown only for [`SHOWN_NAME`]), then `second`,
+/// installed in that order, and what `gated` is told of the flow's end.
+pub(crate) fn gated_planners() -> (ExtensionHost, Closings) {
+    let closings = Closings::default();
+    let host = ExtensionHost::install(vec![
+        Box::new(Planner { name: "first" }),
+        Box::new(Gated {
+            closings: Arc::clone(&closings),
+        }),
+        Box::new(Planner { name: "second" }),
+    ])
+    .expect("the gated planners install");
+    (host, closings)
 }
