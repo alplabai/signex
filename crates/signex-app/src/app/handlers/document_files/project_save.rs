@@ -186,6 +186,7 @@ impl Signex {
                 library_id,
                 spec,
                 result,
+                lfs_rules_skipped,
             } = created;
             if let Err(error) = result {
                 tracing::warn!(
@@ -199,6 +200,9 @@ impl Signex {
                 failed.push(format!("{} ({error})", spec.display_name));
                 continue;
             }
+            if lfs_rules_skipped {
+                self.say_lfs_rules_skipped(&spec.display_name);
+            }
             if !self.register_created_library(project_id, path, library_id, &spec) {
                 continue;
             }
@@ -210,6 +214,16 @@ impl Signex {
             }
         }
         (spawn_pending_mounts(to_mount), failed)
+    }
+
+    /// Tell the person, in Messages, that the library `library` got no Git
+    /// LFS rules because its `.gitattributes` is not a regular file (#3830).
+    pub(crate) fn say_lfs_rules_skipped(&self, library: &str) {
+        let line = self.ui_state.i18n.message_plain(
+            signex_i18n::ids::LIBRARY_VCS_LFS_RULES_SKIPPED,
+            &[("library", library.into())],
+        );
+        crate::diagnostics::log_worded_warning(line);
     }
 
     /// List a created library on the project that still has it pending and

@@ -14,6 +14,7 @@ mod clock;
 mod native;
 mod picker;
 mod recycle_bin;
+mod saved_project;
 pub(crate) mod worker;
 
 pub(crate) use capped_read::{LocalRegularFiles, RegularFileRead, read_capped};
@@ -23,6 +24,7 @@ pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
+pub(crate) use saved_project::LocalSavedProject;
 
 use std::path::Path;
 

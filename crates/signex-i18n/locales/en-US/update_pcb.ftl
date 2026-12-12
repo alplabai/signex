@@ -141,8 +141,9 @@ update-pcb-pads-locked = Update PCB: { $count ->
 update-pcb-refused = Update PCB did not run: { $why }
 # The command run from operands (#2470): it needs one of the two forms.
 update-pcb-command-mode = `update_pcb_from_schematic` lists its changes in the Update PCB dialog; run it with `apply=true` to execute the default ticks, or with `dry_run=true` to list them and change nothing
-# The dialog is open, or another run from operands has not finished.
-update-pcb-busy = Update PCB is already open or running; close its dialog or wait for the run to finish
+# A run from operands has not finished: another run, or the dialog, waits
+# for it. The person's open dialog never refuses a run (#3688).
+update-pcb-busy = Update PCB is already open or running; wait for the run to finish
 # Run with no `document` when the active project has no board ($case
 # `active-has-none`; $boards: the other open projects' boards) or no project
 # is active among several ($case `no-active`; $boards: every open project's

@@ -6,6 +6,10 @@ use anyhow::Result;
 use log::{Level, LevelFilter, Log, Metadata, Record, debug, error, info, warn};
 use signex_i18n::RenderTranslatable;
 
+mod capture;
+
+pub use capture::Capture;
+
 pub(crate) const MAX_DIAGNOSTIC_ENTRIES: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -535,7 +539,7 @@ fn push_to_ring(
     if entries.len() == MAX_DIAGNOSTIC_ENTRIES {
         entries.pop_front();
     }
-    entries.push_back(DiagnosticEntry {
+    let entry = DiagnosticEntry {
         id: next_id.fetch_add(1, Ordering::Relaxed),
         level,
         code,
@@ -544,7 +548,10 @@ fn push_to_ring(
         link: target.link,
         document: target.document,
         object: target.object,
-    });
+    };
+    // The lines a request caused (#3687): only this thread's.
+    capture::record(&entry);
+    entries.push_back(entry);
 }
 
 fn resolve_configured_level() -> LevelFilter {

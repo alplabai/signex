@@ -602,7 +602,7 @@ fn a_client_that_never_reads_its_reply_is_dropped_after_the_write_timeout() {
         let (sender, mut messages) = mpsc::channel(4);
         let connection = tokio::spawn(serve_connection_within(
             server_end,
-            Some(7),
+            (Some(7), super::super::ConnectionId::new("live", 1)),
             sender,
             Duration::from_millis(200),
         ));

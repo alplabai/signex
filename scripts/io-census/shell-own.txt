@@ -149,16 +149,20 @@ crates/signex-batch/src/main.rs
 crates/signex-library-server
 
 # what: TEMPORARY adapter home of the library adapter's own file access (the
-#   regular-file check for a library's .gitattributes, and the
-#   modification stamp of a skipped primitive file), until ADR-0006 slice 5a
-#   moves it into signex-io-fs. Not a shell-own kind of IO.
+#   regular-file check for a library's .gitattributes, the
+#   modification stamp of a skipped primitive file, and the write locks a
+#   branch switch takes), until ADR-0006 slice 5a moves it into
+#   signex-io-fs. Not a shell-own kind of IO.
 # evidence: crates/signex-library/src/io_ports/attributes_file.rs
 #   (LocalAttributesFile::place: symlink_metadata of the file;
 #   ::read_to_string: the read of the file; ::write_regular: the same check,
 #   then the atomic write), and
 #   crates/signex-library/src/io_ports/skip_stamp.rs (LocalSkipStamp::modified:
-#   the mtime stat that lets a listing warn once per file version).
+#   the mtime stat that lets a listing warn once per file version), and
+#   crates/signex-library/src/io_ports/library_locks.rs
+#   (LocalLibraryLocks::library_of: the folder reads that find a file's
+#   library; ::lock_path and ::hold: the library write lock).
 # principle: an adapter is where IO lives. It is held here only until the
 #   configurators pass signex-io-fs as a port (a follow-up issue); callers
-#   reach it through the AttributesFile and SkipStamp traits.
+#   reach it through the AttributesFile, SkipStamp and LibraryLocks traits.
 crates/signex-library/src/io_ports

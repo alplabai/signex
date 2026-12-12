@@ -26,6 +26,8 @@ mod git_summary_tests;
 mod git_tests;
 mod history;
 mod instance_note;
+#[cfg(test)]
+mod lfs_skipped_tests;
 pub(crate) mod new_project;
 mod open;
 mod open_read;

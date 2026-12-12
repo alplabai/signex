@@ -6,13 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::project::{LibraryRetarget, retarget_library_entry};
+use signex_types::project::{LibraryRetarget, retarget_library_entry_with};
 
 use crate::app::parent_reference_disk::{ParentDiskOutcomes, Renamed, patch_parents};
 use crate::app::path_ops::ReferenceRewrite;
 use crate::app::path_ops::{DeleteIo, LibraryRenameIo, ParentSheets, RenameIoError};
 use crate::app::project_entry_disk::{EntryPatch, remove_entry, retarget_sheet_entry};
 use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::io_ports::LocalSavedProject;
 use crate::persist::SaveBarrier;
 
 /// Runs a blocking job on tokio's blocking pool. A worker that panicked or was
@@ -259,7 +260,9 @@ impl LibraryRenameJob {
             Ok(()) => {}
         }
         let new_name = self.new.file_name().unwrap_or_default();
-        match retarget_library_entry(&self.project_path, &self.old, new_name) {
+        // Through the port, so a linked project file stays a link (#3829).
+        let saved = &LocalSavedProject;
+        match retarget_library_entry_with(saved, &self.project_path, &self.old, new_name) {
             Ok(outcome) => LibraryRenameIo::Moved(outcome),
             Err(e) => LibraryRenameIo::ProjectNotPatched {
                 reason: format!("the project file could not be written ({e})"),
@@ -292,8 +295,9 @@ impl LibraryRollbackJob {
 
     fn undo_patch(&self) -> Result<(), String> {
         let old_name = self.old.file_name().unwrap_or_default();
+        let saved = &LocalSavedProject;
         let outcome: Result<LibraryRetarget, _> =
-            retarget_library_entry(&self.project_path, &self.new, old_name);
+            retarget_library_entry_with(saved, &self.project_path, &self.new, old_name);
         outcome.map(|_| ()).map_err(|back| {
             format!(
                 "; the project file {} still lists {}: {back}. Save the project to fix it",

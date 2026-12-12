@@ -93,6 +93,32 @@ t="$(new_tree a_translatable_from_literal)"
 put "$t" crates/b/src/lib.rs 'fn c() { let _ = Translatable::from(UserText::new("new")); }'
 expect a_translatable_from_literal fail "$t"
 
+# #3852: the `untranslated(..)` wrapper of `Translatable::verbatim(UserText::new(..))`.
+t="$(new_tree a_new_untranslated_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = crate::app::state::untranslated(format!("Library {} is no longer open.", p)); }'
+expect a_new_untranslated_literal fail "$t"
+
+t="$(new_tree a_bare_untranslated_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = untranslated("new"); }'
+expect a_bare_untranslated_literal fail "$t"
+
+# #3852: `impl From<UserText> for Translatable` reached through `.into()`
+# in a `let` typed `Translatable`.
+t="$(new_tree a_user_text_literal_into)"
+put "$t" crates/b/src/lib.rs 'fn c() { let t: Translatable = UserText::new(format!("New English {x}")).into(); }'
+expect a_user_text_literal_into fail "$t"
+
+t="$(new_tree a_qualified_user_text_converted_literal_into)"
+put "$t" crates/b/src/lib.rs 'fn c() { let t: signex_i18n_ids::Translatable = signex_i18n::UserText::new("new".to_owned()).into(); }'
+expect a_qualified_user_text_converted_literal_into fail "$t"
+
+# The test-module skip reaches only a `mod` right after `#[cfg(test)]`.
+t="$(new_tree a_mod_after_a_cfg_test_fn)"
+put "$t" crates/b/src/lib.rs '#[cfg(test)]
+fn helper() {}
+mod real { fn f() { let _ = untranslated("x"); } }'
+expect a_mod_after_a_cfg_test_fn fail "$t"
+
 t="$(new_tree a_paid_verbatim_debt_not_locked_in)"
 put "$t" crates/a/src/lib.rs 'fn a() { let _ = CommandOutcome::disabled("no"); }
 fn b() { let _ = Translatable::legacy_english("no"); }
@@ -128,6 +154,37 @@ put "$t" crates/b/src/lib.rs 'fn c(name: String, e: &Error) {
 }'
 put "$t" crates/b/src/x_tests.rs 'fn t() { let _ = Translatable::verbatim(UserText::new("t")); }'
 expect user_text_through_verbatim pass "$t"
+
+# #3852: the wrapper and `.into()` of a value (the user's own data, a line
+# built below) stay allowed, and so does the wrapper's own definition.
+t="$(new_tree user_text_of_a_value_through_untranslated_and_into)"
+put "$t" crates/b/src/lib.rs 'pub fn untranslated(text: impl Into<String>) -> Translatable {
+    Translatable::verbatim(UserText::new(text))
+}
+fn c(line: String, name: &str, e: &Error) {
+    let _ = crate::app::state::untranslated(line);
+    let _ = untranslated(e.to_string());
+    let _: Label = UserText::new(name.to_owned()).into();
+    let _: Label = UserText::new(String::new()).into();
+    let _: Label = "a str".into();
+}'
+put "$t" crates/b/src/x_tests.rs 'fn t() { let _ = untranslated("t"); let _ = UserText::new("t".to_owned()).into(); }'
+put "$t" crates/b/src/fixture.rs 'fn shown() {}
+
+#[cfg(test)]
+mod tests {
+    fn t() { let _ = UserText::new("Width").into(); let _ = untranslated(format!("{n} t")); }
+}'
+expect user_text_of_a_value_through_untranslated_and_into pass "$t"
+
+# #3852: `.into()` with no `Translatable` written as its target may be a
+# Label, the way verbatim text is shown; a number there is not counted.
+t="$(new_tree user_text_of_a_number_into_a_label)"
+put "$t" crates/b/src/lib.rs 'fn c(v: f64) -> Label<'"'"'static> {
+    let _: Text = UserText::new(format!("{:.2}", v)).into();
+    UserText::new(format!("{:.2}", v)).into()
+}'
+expect user_text_of_a_number_into_a_label pass "$t"
 
 if (( failures )); then
   echo "Legacy-English ratchet controls: $failures failed."

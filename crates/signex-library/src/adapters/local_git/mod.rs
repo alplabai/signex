@@ -578,10 +578,13 @@ mod repo_settings;
 mod repo_settings_tests;
 pub(crate) use adapter::check_table_name;
 pub use helpers::component_to_library_row;
+pub use helpers::lfs_rules_missing;
 pub(crate) use helpers::library_row_to_component;
 pub use helpers::slugify;
 pub(crate) use repo_settings::prepare_existing_repo as prepare_library_repo_settings;
 pub(crate) use write_lock::lock_library_file;
+#[cfg(test)]
+mod init_report_tests;
 #[cfg(test)]
 mod ledger_hygiene_tests;
 pub(crate) mod lfs;
@@ -592,6 +595,7 @@ mod primitives;
 mod provenance;
 mod read_cache;
 mod row_edit;
+mod switch_library_locks;
 mod tree_path;
 mod uncommitted;
 #[cfg(test)]

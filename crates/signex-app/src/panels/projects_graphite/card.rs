@@ -178,7 +178,7 @@ pub(super) fn project_card<'a>(
         let pill = container(
             text(t!(i18n, ids::PANELS_PROJECTS_GIT))
                 .size(TS.caption)
-                .font(iced::Font::MONOSPACE)
+                .font(signex_widgets::ui_font::mono())
                 .wrapping(iced::widget::text::Wrapping::None),
         )
         .padding(inset::horizontal(PILL_PAD_X))

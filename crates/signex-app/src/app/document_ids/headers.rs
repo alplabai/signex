@@ -106,6 +106,11 @@ impl Signex {
     /// Start reading the heads of the files project `id` references that are
     /// not loaded and whose head has not been read. Nothing when there is
     /// nothing to read.
+    ///
+    /// A head already read is judged by the file time the last project-tree
+    /// probe saw, not by a stat here: this runs on the update thread after
+    /// every external query, and a slow disk must not hold the window up
+    /// (#3828). A file the probe has no time for keeps its head.
     pub(crate) fn read_missing_document_headers(&self, id: ProjectId) -> Task<Message> {
         let docs = &self.document_state;
         let Some(project) = docs.project_by_id(id) else {
@@ -115,7 +120,12 @@ impl Signex {
             .into_iter()
             .map(|(path, _)| path)
             .filter(|path| !docs.engines.contains_key(path))
-            .filter(|path| docs.document_ids.header_wanted(path))
+            .filter(|path| {
+                let probed = docs.project_fs.facts.modified(path);
+                docs.document_ids.header_wanted_given(path, || {
+                    probed.ok_or_else(|| std::io::ErrorKind::NotFound.into())
+                })
+            })
             .filter(|path| self.may_read_referenced(project, path))
             .collect();
         spawn_reads(id, paths)

@@ -15,7 +15,9 @@ use super::commit_lock::lock_repo_for_commit;
 use super::index_lock::update_index_locked;
 use super::lfs::{self, LfsPointer};
 use super::project_repo::SwitchRefusal;
+use super::switch_library_locks::lock_changed_libraries;
 use super::tree_path::is_safe_to_write;
+use crate::io_ports::{LibraryLocks, LocalLibraryLocks};
 use crate::repo_branches::{BranchTarget, local_name, target_commit};
 
 pub(crate) fn failed(what: &str, e: git2::Error) -> SwitchRefusal {
@@ -597,6 +599,19 @@ pub(crate) fn switch(
     held: &[PathBuf],
 ) -> Result<String, SwitchRefusal> {
     let repo = git2::Repository::open(root).map_err(|e| failed("git open", e))?;
+    switch_in(repo, target, held, &LocalLibraryLocks)
+}
+
+/// [`switch`] in the opened `repo`, taking the library write locks through
+/// `locks`.
+pub(super) fn switch_in<L: LibraryLocks>(
+    repo: git2::Repository,
+    target: &BranchTarget,
+    held: &[PathBuf],
+    locks: &L,
+) -> Result<String, SwitchRefusal> {
+    // Lock order: library write locks, then the commit lock (see `write_lock`).
+    let libraries = lock_changed_libraries(&repo, target, locks)?;
     let _lock = lock_repo_for_commit(repo.path()).map_err(SwitchRefusal::Failed)?;
     let commit = target_commit(&repo, target)?;
     let to = commit.tree().map_err(|e| failed("git tree", e))?;
@@ -608,6 +623,13 @@ pub(crate) fn switch(
         .workdir()
         .ok_or_else(|| SwitchRefusal::Failed("the repository has no working tree".into()))?
         .to_path_buf();
+    if libraries.trees != (from.id(), to.id()) {
+        // A branch moved while this switch waited for a library, so the
+        // libraries locked may not be the ones this switch would change.
+        return Err(SwitchRefusal::Failed(
+            "a branch changed while the switch waited for a library".into(),
+        ));
+    }
     let plan = plan_switch(&repo, &workdir, &from, &to, held)?;
     let saved_index = read_saved_index(&repo)?;
     let mut stash = Stash::begin(&repo, &workdir, &plan.lfs)?;

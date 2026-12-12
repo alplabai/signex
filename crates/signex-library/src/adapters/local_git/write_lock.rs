@@ -37,6 +37,11 @@
 //! project adapter) start at 3, which is why nothing can wait on 2 while
 //! holding 3, 4 or 5. `tests/integration/local_git_lock_order.rs` pins this.
 //!
+//! A branch switch (`switch_library_locks`, #3826) is the one path that holds
+//! more than one library's write lock: it takes 1 and 2 for each library it
+//! changes, one library at a time in lock-path order, then 4 and 5. Any two
+//! switches therefore take shared libraries in the same order.
+//!
 //! # Fairness
 //!
 //! The lock is advisory and polled, so a thread that saves in a loop would

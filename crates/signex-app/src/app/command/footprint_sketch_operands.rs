@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_i18n::ids;
 use signex_sketch::entity::EntityKind;
 use signex_sketch::id::SketchEntityId;
 
@@ -119,11 +120,14 @@ impl Signex {
         match CommandArgs::parse_operands(&command, &operands) {
             Ok(args) => self.run_window_drag_tick(&command, &args),
             Err(error) => {
-                crate::diagnostics::log_warning(format!(
-                    "Sketch: the drag on {} did not run: {}",
-                    path.display(),
-                    error.render_en_us()
-                ));
+                let line = self.ui_state.i18n.message_plain(
+                    ids::COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN,
+                    &[
+                        ("document", path.display().to_string().into()),
+                        ("reason", error.reason().into()),
+                    ],
+                );
+                crate::diagnostics::log_warning(line);
                 Task::none()
             }
         }

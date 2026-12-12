@@ -69,7 +69,10 @@ object `expect_revisions` of document to revision, and for `revert` the list
 `documents` of strings). The reply is the headless
 runner's envelope without its `run` and `seq`: `status` is `answered`, `ran`,
 `refused` or `failed`, `reason` and `data` appear when there is one, `messages`
-are the lines the command wrote to the Messages panel, `changed` the documents
+are the lines the command wrote to the Messages panel, its own only: those its
+work and its owed solve logged. Lines the person, another request or a
+background worker logged meanwhile that the request did not cause are not
+included (#3687). `changed` the documents
 whose content or unsaved state differ. `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_app::headless::{Status, outcome_verdict}`,
@@ -79,7 +82,9 @@ Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
 `"grants"` (a list of what it may do: `read`, `edit`, `save`,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
-apply on top. The client name is also the `client` of the origin. One grant
+apply on top. The client name is also the `client` of the origin, a label
+only: a socket request's undo steps and Command Log row are the socket's
+whatever name it gives, `signex-cli` included (#3685). One grant
 is read as an opt-in (#3065): a command whose catalog row declares the network
 (`needs_network`) is refused unless `grants` names `network-read`, so a
 client that names nothing stays offline. No command on the allowlist reaches
@@ -183,8 +188,8 @@ by Caner on 2026-11-27). Four modes:
   git. A project with no entry is Manual. Under it, "Connected agents" lists
   each client process (its client name, or its pid) with a mode of its own
   for as long as one of its connections lasts; Project follows the
-  project's mode. The listener has no connection id, so a mode and the
-  session allowances ("Allow for this session") belong to the client
+  project's mode. A mode and the session allowances ("Allow for this
+  session") still belong to the client
   process: every connection of one process shares them, and they end when
   its last connection closes (a mode per connection is #3607). The name is the
   one the client process gave on its first request (none if it gave none),
@@ -226,6 +231,16 @@ by Caner on 2026-11-27). Four modes:
   ("No answer from the person within 60 s"), and one whose connection closes
   is refused then; when a process's last connection closes, its session
   allowances and its own mode go with it.
+- **Work left waiting by a closed connection** (#3701). The listener numbers
+  each connection it accepts, and a request's waiting work (an edit waiting
+  for its reads, a check, owed work) keeps its connection's id. When the
+  connection closes, the work is marked closed: when it lands it is turned
+  away ("the connection that sent it closed"), with nothing changed, and
+  files an export already wrote are reported with that note. It is never
+  read as a headless run's work, and no process that later takes the same
+  pid and client name decides it. The listener sees a connection close only
+  once its pending reply is written, so today this guards against a closed
+  connection's work outliving it rather than a path a client can reach.
 - **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
   hash of the request: its command, its arguments and the revision of every
   document of its project, open or not: its sheets and board, its project

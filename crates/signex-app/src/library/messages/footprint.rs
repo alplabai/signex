@@ -554,6 +554,9 @@ pub enum FootprintEditorMsg {
         footprint_idx: usize,
         purpose: crate::library::editor::footprint::sketch_solve_task::SolvePurpose,
         outcome: std::sync::Arc<crate::library::editor::footprint::sketch_solve_task::SolveOutcome>,
+        /// The Messages lines the solve logged on its worker: the replies of
+        /// the agent moves that owed it carry them (#3687).
+        logged: std::sync::Arc<Vec<crate::diagnostics::DiagnosticEntry>>,
     },
 
     /// #1685 — the redundancy pass of a solve, run off the UI thread.

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::journal::record::rights_within;
 use super::journal::{AccessEntry, Lane};
-use super::reply::{Status, changed_between, messages_since};
+use super::reply::{RequestMessages, Status, changed_between};
 use super::wire::{self, Request};
 use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
 use crate::app::command::{
@@ -117,7 +117,8 @@ impl Signex {
                     AccessEntry::new(ts, "accepted", "socket").with_peer(pid, None)
                 })
             }
-            AgentMsg::ConnectionClosed { pid } => {
+            AgentMsg::ConnectionClosed { pid, connection } => {
+                self.close_agent_connection(&connection);
                 // Only the projects that saw it open, and are still open (one
                 // closed meanwhile has nowhere to write it), get the line.
                 let opened_with = self
@@ -502,7 +503,7 @@ impl Signex {
     fn handle_agent_request(&mut self, call: AgentCall) -> Task<Message> {
         // One Command Log row per request, whatever it runs inside (#2458).
         let ticket = self.command_log_enter();
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
@@ -550,11 +551,19 @@ impl Signex {
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,
+                closed: false,
             };
             self.agent.waiting.insert(deferred.ticket, waiting);
             return Task::batch([task, turned_away]);
         }
-        self.answer_agent(id.as_deref(), call.pid, mark, &before, verdict, &call.reply);
+        self.answer_agent(
+            id.as_deref(),
+            call.pid,
+            caught,
+            &before,
+            verdict,
+            &call.reply,
+        );
         Task::batch([task, turned_away])
     }
 
@@ -585,7 +594,7 @@ impl Signex {
         &mut self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         verdict: Verdict,
         reply: &super::AgentReply,
@@ -593,7 +602,7 @@ impl Signex {
         if let Some(id) = id {
             self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
         }
-        self.answer_agent(id, pid, mark, before, verdict, reply);
+        self.answer_agent(id, pid, caught, before, verdict, reply);
     }
 
     /// Log one request and answer it on its connection with what it did.
@@ -601,14 +610,14 @@ impl Signex {
         &self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         (status, reason, data): Verdict,
         reply: &super::AgentReply,
     ) {
         let changed = changed_between(before, &self.change_snapshot());
         // What the command logged, before this request's own line.
-        let messages = messages_since(mark);
+        let messages = caught.finish();
         let named = id.map_or_else(
             || "(no command)".to_string(),
             |id| format!("`{}`", printable(id)),
@@ -838,13 +847,45 @@ mod command_log_tests {
         assert_eq!(row.outcome, LogOutcome::Ok(None));
     }
 
+    /// #3685: a socket client that calls itself `signex-cli` is still a
+    /// socket client; its name is only the row's label.
     #[test]
-    fn the_cli_client_is_logged_as_the_cli() {
+    fn a_socket_client_naming_itself_the_cli_is_logged_as_an_agent() {
         let mut app = app_at_work();
         let line = request(&app, "list_documents", json!({}), Some("signex-cli"));
         let _reply = ask_raw_as(&mut app, 4243, Input::Line(line));
         let row = rows(&app).pop().expect("a row");
-        assert_eq!(row.source, LogSource::Cli { pid: Some(4243) });
+        assert_eq!(
+            row.source,
+            LogSource::Agent {
+                client: Some("signex-cli".to_string()),
+                pid: Some(4243)
+            }
+        );
+    }
+
+    /// #3685: a headless run's agent rows are the CLI's, whatever name the
+    /// run goes under; a window's are agents, whatever name the client gives.
+    #[test]
+    fn an_agent_row_is_classed_by_its_transport() {
+        let mut app = app_at_work();
+        let named = |name: &str| Some(name.to_string());
+        assert_eq!(
+            app.agent_log_source(named("signex-cli"), Some(7)),
+            LogSource::Agent {
+                client: named("signex-cli"),
+                pid: Some(7)
+            }
+        );
+        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        assert_eq!(
+            app.agent_log_source(named("bot"), Some(8)),
+            LogSource::Cli { pid: Some(8) }
+        );
+        assert_eq!(
+            app.agent_log_source(None, Some(9)),
+            LogSource::Cli { pid: Some(9) }
+        );
     }
 
     #[test]

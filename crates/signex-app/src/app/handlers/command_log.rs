@@ -253,7 +253,7 @@ impl Signex {
             verdict_outcome(status, reason)
         };
         let document = self.named_document(&operands);
-        let source = LogSource::of_agent(client, pid);
+        let source = self.agent_log_source(client, pid);
         let seq = self.record_command(id, operands, outcome, took, source, document);
         let Some(seq) = seq else {
             return;
@@ -314,7 +314,7 @@ impl Signex {
     /// undocked one, or the agent of a headless run.
     fn dispatch_source(&self, window: Option<iced::window::Id>) -> LogSource {
         if let crate::app::agent::Origin::Agent { pid, client } = &self.agent.origin {
-            return LogSource::of_agent(client.clone(), *pid);
+            return self.agent_log_source(client.clone(), *pid);
         }
         let undocked = window
             .filter(|w| self.ui_state.main_window_id != Some(*w))
@@ -322,6 +322,16 @@ impl Signex {
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().into_owned());
         LogSource::Gui { window: undocked }
+    }
+
+    /// The source of an agent's row, by its transport (#3685): a headless
+    /// run is the CLI, a socket client an agent whatever it calls itself.
+    pub(crate) fn agent_log_source(&self, client: Option<String>, pid: Option<u32>) -> LogSource {
+        if self.agent_transport() == signex_engine::StepOrigin::Cli {
+            LogSource::Cli { pid }
+        } else {
+            LogSource::of_agent(client, pid)
+        }
     }
 
     /// The document a command acted on: the one its `document` operand
