@@ -37,6 +37,17 @@ pub fn at(weight: Weight) -> Font {
     in_family(family, weight)
 }
 
+/// The chrome's monospace face (tags, badges, shortcuts): the bundled
+/// [`MONO_FAMILY`](crate::active_bar::dropdown::MONO_FAMILY). Never
+/// `Font::MONOSPACE`, which names the platform's monospace, so a tag would
+/// change typeface, and its ink its place, from one system to the next.
+pub fn mono() -> Font {
+    in_family(
+        Family::Name(crate::active_bar::dropdown::MONO_FAMILY),
+        Weight::Normal,
+    )
+}
+
 fn in_family(family: Family, weight: Weight) -> Font {
     Font {
         family,
@@ -57,6 +68,12 @@ mod tests {
             assert_eq!(font.family, saved);
             assert_eq!(font.weight, weight);
         }
+    }
+
+    #[test]
+    fn the_chrome_mono_is_the_bundled_face_not_the_platform_monospace() {
+        assert_ne!(mono().family, Font::MONOSPACE.family);
+        assert_eq!(mono().family, Family::Name("JetBrains Mono"));
     }
 
     #[test]
