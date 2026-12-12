@@ -484,6 +484,9 @@ impl Signex {
             &msg,
             FootprintEditorMsg::Renumber(crate::library::editor::footprint::RenumberMsg::Started)
         );
+        // What a landing solve logs goes to the moves that owed it (#3687).
+        let landing = matches!(&msg, FootprintEditorMsg::SketchSolved { .. })
+            .then(crate::app::agent::RequestMessages::begin);
         if let Some(editor) = self.document_state.footprint_editors.get_mut(&path) {
             let move_by_was_open = editor.gui.state.move_by_modal.is_some();
             apply_footprint_primitive_edit(editor, msg);
@@ -505,6 +508,9 @@ impl Signex {
             let solve = dispatch_pending(editor, &path).map(Message::Library);
             // A solve run in `update` owes the redundancy pass (#1685).
             let redundancy = dispatch_redundancy(editor, &path).map(Message::Library);
+            if let Some(caught) = landing {
+                self.owed_solve_landed_said(&path, caught.finish());
+            }
             self.refresh_panel_ctx();
             self.finish_editor_edit(&path, replay_probe);
             return Task::batch([answered, solve, redundancy, focus, pins]);

@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::journal::record::rights_within;
 use super::journal::{AccessEntry, Lane};
-use super::reply::{Status, changed_between, messages_since};
+use super::reply::{RequestMessages, Status, changed_between};
 use super::wire::{self, Request};
 use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
 use crate::app::command::{
@@ -502,7 +502,7 @@ impl Signex {
     fn handle_agent_request(&mut self, call: AgentCall) -> Task<Message> {
         // One Command Log row per request, whatever it runs inside (#2458).
         let ticket = self.command_log_enter();
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
@@ -554,7 +554,14 @@ impl Signex {
             self.agent.waiting.insert(deferred.ticket, waiting);
             return Task::batch([task, turned_away]);
         }
-        self.answer_agent(id.as_deref(), call.pid, mark, &before, verdict, &call.reply);
+        self.answer_agent(
+            id.as_deref(),
+            call.pid,
+            caught,
+            &before,
+            verdict,
+            &call.reply,
+        );
         Task::batch([task, turned_away])
     }
 
@@ -585,7 +592,7 @@ impl Signex {
         &mut self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         verdict: Verdict,
         reply: &super::AgentReply,
@@ -593,7 +600,7 @@ impl Signex {
         if let Some(id) = id {
             self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
         }
-        self.answer_agent(id, pid, mark, before, verdict, reply);
+        self.answer_agent(id, pid, caught, before, verdict, reply);
     }
 
     /// Log one request and answer it on its connection with what it did.
@@ -601,14 +608,14 @@ impl Signex {
         &self,
         id: Option<&str>,
         pid: Option<u32>,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &super::ChangeSnapshot,
         (status, reason, data): Verdict,
         reply: &super::AgentReply,
     ) {
         let changed = changed_between(before, &self.change_snapshot());
         // What the command logged, before this request's own line.
-        let messages = messages_since(mark);
+        let messages = caught.finish();
         let named = id.map_or_else(
             || "(no command)".to_string(),
             |id| format!("`{}`", printable(id)),
