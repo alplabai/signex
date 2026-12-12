@@ -250,6 +250,75 @@ fn a_board_tool_asked_for_while_the_board_is_in_another_window_says_so() {
     );
 }
 
+/// A read-only board in main and another board undocked: a board tool from
+/// main's keyboard keeps the gate's words. Main shows a board, so the
+/// other window is not the reason (#3848).
+#[test]
+fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
+    let (mut app, _main, first, _dir) = app_with_added_board(SetupProfile::Hdi);
+    let _window = undock(&mut app, &first);
+    // A project holds one board: the second board is another project's.
+    let other = tempfile::tempdir().unwrap();
+    let mut workspace = crate::app::handlers::menu::export::tests::app_workspace(
+        &other.path().to_string_lossy(),
+        &[],
+    );
+    let mut project = workspace.document_state.projects.remove(0);
+    // The first project was minted by another app's counter: take an id
+    // no project of this app holds.
+    let id = loop {
+        let id = app.document_state.mint_project_id();
+        if app.document_state.project_by_id(id).is_none() {
+            break id;
+        }
+    };
+    project.id = id;
+    app.document_state.projects.push(project);
+    let second = other.path().join("ProjectB.snxpcb");
+    let profile = SetupProfile::Hdi;
+    let _ = app.update(Message::UpdatePcb(UpdatePcbMsg::NewPcbPathChecked {
+        project: id,
+        path: second.clone(),
+        exists: Ok(false),
+        rules: Some(profile.pcb(profile.default_layers())),
+        fab: profile.fab_template(),
+        setup_summary: None,
+    }));
+    assert_eq!(app.active_tab_path().as_deref(), Some(second.as_path()));
+    assert!(app.window_shows_board(None), "main shows the second board");
+    assert!(
+        app.board_shown_in_another_window(None),
+        "the first board is in the undocked window"
+    );
+    let mut board = app
+        .document_state
+        .pcb_board(&second)
+        .expect("a board")
+        .clone();
+    board.unknown.newer_minor_source = Some("snxpcb/1.99".into());
+    *app.document_state
+        .board_engine_mut(&second)
+        .expect("an engine") = signex_engine::pcb::BoardEngine::new(board, 1);
+
+    let id = crate::keymap::AppCommandId::new("place_board_via").expect("a command");
+    let lines = lines_said(&mut app, |app| {
+        let _ = app.dispatch_command(&id, crate::app::command::CommandArgs::none(), None);
+    });
+    let said: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("place_board_via"))
+        .collect();
+    assert!(
+        said.iter()
+            .any(|line| line.contains("or the board is read-only")),
+        "{lines:?}"
+    );
+    assert!(
+        !said.iter().any(|line| line.contains("another window")),
+        "{lines:?}"
+    );
+}
+
 /// No board open anywhere: the refusal keeps its old text.
 #[test]
 fn a_board_tool_asked_for_with_no_board_open_says_none_is_open() {
@@ -383,12 +452,13 @@ fn probe_add_pcb_in_a_project_opened_from_disk() {
     follows_and_places(&mut app, &path, &probe);
 }
 
-/// #3848: a click that arrives with a fit of the board pending fits the
-/// view and still reaches the tool when the view did not move; a press that
-/// moved the view is dropped, as the user aimed at the frame drawn before
-/// it, and the next click places. A pointer move always goes through.
+/// #3848 (Caner, 2026-12-12, "drop any click"): a click that arrives with
+/// a fit of the board pending fits the view and still reaches the tool when
+/// the view did not move; a click whose fit moved the view is dropped, as
+/// the user aimed at the frame drawn before it, and the next click places.
+/// A pointer move always goes through.
 #[test]
-fn an_event_that_finds_a_fit_due_still_reaches_the_tool() {
+fn a_click_a_fit_moved_the_view_under_is_dropped_and_one_it_kept_places() {
     let (mut app, main, path, _dir) = app_with_added_board(SetupProfile::Hdi);
     let mut ev = EventLoop::new();
     let canvas = app.canvas_bounds();
@@ -437,6 +507,36 @@ fn an_event_that_finds_a_fit_due_still_reaches_the_tool() {
             Message::PcbCanvas(crate::pcb_canvas::PcbCanvasMsg::PointerMoved { .. })
         )),
         "the move was used up by the fit: {:?}",
+        ev.messages
+    );
+}
+
+/// #3848 (Caner, 2026-12-12): a right press whose fit moved the view is
+/// dropped with its release, so it opens no menu and keeps the tool; the
+/// next right-click ends the tool as usual.
+#[test]
+fn a_right_click_a_fit_moved_the_view_under_keeps_the_tool_and_opens_no_menu() {
+    let (mut app, main, _path, _dir) = app_with_added_board(SetupProfile::Hdi);
+    let mut ev = EventLoop::new();
+    let canvas = app.canvas_bounds();
+    let a = Point::new(canvas.center_x(), canvas.center_y());
+    ev.move_to(&mut app, main, a);
+    ev.move_to(&mut app, main, a);
+    arm_in(&mut app, "place_board_via", None);
+    app.interaction_state.pcb_canvas.pan_by(240.0, 0.0);
+    app.interaction_state.pcb_canvas.fit_to_board();
+    ev.frame(&mut app, main, a, press(Button::Right));
+    ev.frame(&mut app, main, a, release(Button::Right));
+    assert!(
+        app.interaction_state.pcb_tool.is_some(),
+        "the dropped right-click kept the tool: {:?}",
+        ev.messages
+    );
+    assert!(app.interaction_state.context_menu.is_none(), "no menu");
+    ev.click(&mut app, main, a, Button::Right);
+    assert!(
+        app.interaction_state.pcb_tool.is_none(),
+        "the next right-click ends the tool: {:?}",
         ev.messages
     );
 }

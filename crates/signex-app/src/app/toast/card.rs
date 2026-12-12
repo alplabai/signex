@@ -13,8 +13,8 @@ use crate::app::Message;
 use crate::kit::view_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{
-    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_glyph,
-    floating_shadow, ti, tinted_glyph,
+    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_button_width,
+    dialog_glyph, floating_shadow, ti, tinted_glyph,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -61,8 +61,8 @@ pub(crate) struct ToastCard {
     action: Option<ToastAction>,
     dismiss: Option<ToastDismiss>,
     width: Option<Length>,
-    /// The text takes the room the card leaves it ([`Self::wrapped_at`]).
-    text_fills: bool,
+    /// The card's most width, when its text wraps to fit ([`Self::wrapped_at`]).
+    wrap_at: Option<f32>,
     link_below: bool,
 }
 
@@ -76,7 +76,7 @@ impl ToastCard {
             action: None,
             dismiss: None,
             width: None,
-            text_fills: false,
+            wrap_at: None,
             link_below: false,
         }
     }
@@ -109,13 +109,14 @@ impl ToastCard {
     }
 
     /// As wide as its content, at most `max`: past it the text wraps and the
-    /// link and buttons after it stay on the card (#3847). A shrinking card
-    /// resolves a filling text to the text's own width, so it only wraps
-    /// where the maximum leaves too little room.
+    /// link and buttons after it stay on the card at their own width (#3847).
+    /// The row lays the text out first, so the text is held to what `max`
+    /// leaves beside the rest ([`room_beside_done_text`]); else a long text
+    /// would take the whole row and crush the link and the buttons.
     #[must_use]
     pub fn wrapped_at(mut self, max: f32) -> Self {
         self.width = Some(Length::Shrink.max(max));
-        self.text_fills = true;
+        self.wrap_at = Some(max);
         self
     }
 
@@ -129,7 +130,30 @@ impl ToastCard {
     pub fn view<'a>(self, tokens: &ThemeTokens) -> Element<'a, Message> {
         let tone = self.tone;
         let ink = ink_of(tone, tokens);
-        let fills = self.text_fills || self.width == Some(Length::Fill);
+        let fills = self.width == Some(Length::Fill);
+        let wrap = self.wrap_at.map(|max| {
+            let link = self
+                .link
+                .as_ref()
+                .filter(|_| !self.link_below)
+                .map(|link| plain(&link.label));
+            let action = self.action.as_ref().map(|action| plain(&action.label));
+            let beside =
+                room_beside_done_text(link.as_deref(), action.as_deref(), self.dismiss.is_some());
+            let room = (max - beside).max(0.0);
+            // A text that wraps takes all its room, so its lines break at
+            // the room's edge; a shorter one keeps its own width.
+            let one_line = crate::dock::measure::text_width_in(
+                &plain(&self.text),
+                text_size_of(tone),
+                signex_widgets::ui_font::regular(),
+            );
+            if one_line > room {
+                Length::Fixed(room)
+            } else {
+                Length::Shrink
+            }
+        });
         let spacing = match tone {
             ToastTone::Done => SP.m,
             ToastTone::Inverse => SP.m + SP.xs,
@@ -142,7 +166,9 @@ impl ToastCard {
             line = line.push(glyph);
         }
         let said = text(self.text).size(text_size_of(tone)).color(ink);
-        let said = if fills {
+        let said = if let Some(width) = wrap {
+            said.width(width).boxed()
+        } else if fills {
             said.width(Length::Fill).boxed()
         } else {
             said.boxed()
@@ -183,18 +209,37 @@ fn ink_of(tone: ToastTone, tokens: &ThemeTokens) -> Color {
 
 /// How many em of caption text a done toast keeps beside its link before it
 /// is too narrow to read (#3847).
-const NARROWEST_TEXT_EM: f32 = 12.0;
+pub(super) const NARROWEST_TEXT_EM: f32 = 12.0;
 
 /// The narrowest a done toast with the link `link_label` is worth drawing:
-/// its padding, the check, [`NARROWEST_TEXT_EM`] of text, the link, and the
-/// row's gaps between them (#3847).
-pub fn narrowest_done_toast(link_label: &str) -> f32 {
+/// [`NARROWEST_TEXT_EM`] of text and the room beside it, the Undo button
+/// `undo_label` included when it shows one (#3847).
+pub fn narrowest_done_toast(link_label: &str, undo_label: Option<&str>) -> f32 {
+    room_beside_done_text(Some(link_label), undo_label, false) + NARROWEST_TEXT_EM * TS.caption
+}
+
+/// What a done toast's row takes beside its text: the padding, the check,
+/// the link `link_label`, the Undo button `undo_label`, the close glyph, and
+/// a gap before each of them but the first (#3847).
+fn room_beside_done_text(link_label: Option<&str>, undo_label: Option<&str>, dismiss: bool) -> f32 {
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let link = crate::dock::measure::text_width_in(link_label, TS.body, mono);
+    let mut parts = vec![TS.body];
+    if let Some(label) = link_label {
+        parts.push(crate::dock::measure::text_width_in(label, TS.body, mono));
+    }
+    if let Some(label) = undo_label {
+        parts.push(dialog_button_width(label));
+    }
+    if dismiss {
+        parts.push(TS.body);
+    }
     let padding = SP.m + SP.s;
-    let check = TS.body;
-    let gaps = 2.0 * SP.m;
-    padding + check + gaps + NARROWEST_TEXT_EM * TS.caption + link
+    padding + parts.iter().sum::<f32>() + SP.m * parts.len() as f32
+}
+
+/// A label as it is drawn, without its isolation marks.
+fn plain(label: &Localized) -> String {
+    label.to_string().replace(['\u{2068}', '\u{2069}'], "")
 }
 
 /// A done toast speaks in captions (mockup row 208), the others in body

@@ -265,6 +265,12 @@ impl Signex {
                 Task::none()
             }
             ToolMessage::CancelDrawing => {
+                // A drawing paused in another window is that window's: a
+                // cancel from here leaves it and its pause, as the canvas
+                // right-click does (#3849).
+                if self.is_pause_of_another(None) {
+                    return Task::none();
+                }
                 // A right-click while a wire is drawn drops the wire; the
                 // tool stays armed and a second right-click ends it (Caner,
                 // 2026-12-11, #3849).
