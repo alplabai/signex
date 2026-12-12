@@ -4,6 +4,7 @@
 //! outline, the strip shows exactly as it does beside the field.
 
 use iced::Size;
+use iced::Widget as _;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::graphite::SearchSlot;
@@ -43,7 +44,7 @@ fn focused_strip(id: ThemeId) -> (Vec<u8>, f32, f32) {
         window = window.push(layer);
     }
     (
-        draw_pixels(window.into(), Size::new(WINDOW_W, STRIP_H)),
+        draw_pixels(window.boxed(), Size::new(WINDOW_W, STRIP_H)),
         x,
         w,
     )
