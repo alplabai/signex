@@ -44,7 +44,18 @@ fn two_library_repo() -> (tempfile::TempDir, git2::Repository) {
     let outer = tempfile::tempdir().unwrap();
     write(outer.path(), "Outer.snxlib", "outer\n");
     let root = outer.path().join("repo");
+    // Byte expectations must not depend on the machine's `core.autocrlf`
+    // (a Windows runner checks `main\n` out as `main\r\n`). Reopened so no
+    // handle caches the earlier value.
     let repo = git2::Repository::init(&root).unwrap();
+    repo.config()
+        .unwrap()
+        .open_level(git2::ConfigLevel::Local)
+        .unwrap()
+        .set_bool("core.autocrlf", false)
+        .unwrap();
+    drop(repo);
+    let repo = git2::Repository::open(&root).unwrap();
     repo.set_head("refs/heads/main").unwrap();
     for rel in CHANGED {
         write(&root, rel, "main\n");
