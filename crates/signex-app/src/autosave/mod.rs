@@ -62,13 +62,17 @@ pub struct DocStamp {
     pub revision: u64,
 }
 
+/// The bit that marks a byte-hash stamp. Revision counters count up from 1
+/// and never reach it, so a hash never equals a revision of the same path.
+const BYTES_STAMP_BIT: u64 = 1 << 63;
+
 impl DocStamp {
     /// The stamp of a document with no revision counter (a symbol or
     /// footprint editor): a hash of the bytes the sidecar would hold, so an
     /// unchanged draft is not rewritten.
     pub fn of_bytes(bytes: &[u8]) -> Self {
         Self {
-            revision: sidecar::bytes_hash(bytes),
+            revision: sidecar::bytes_hash(bytes) | BYTES_STAMP_BIT,
         }
     }
 }

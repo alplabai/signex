@@ -192,6 +192,22 @@ fn a_second_tick_rewrites_nothing_and_a_save_clears_the_copy() {
     assert!(!after.contains(&"tab.snxsch"), "{after:?}");
 }
 
+/// A board's copy is stamped with its engine's revision (#3734), so the next
+/// tick sees an unchanged board before it encodes it again.
+#[test]
+fn a_boards_copy_is_stamped_with_its_revision() {
+    let mut f = setup();
+    copies_after_tick(&mut f);
+    let path = f.path_of("dirty.snxpcb");
+    let docs = &f.app.document_state;
+    let revision = docs.board_engine(&path).expect("board").revision();
+    let stamp = crate::autosave::DocStamp { revision };
+    assert!(
+        !docs.autosave.needs_write(&path, stamp),
+        "the copy written holds this revision"
+    );
+}
+
 #[test]
 fn a_path_holds_recoverable_edits_only_while_its_document_is_dirty() {
     let f = setup();
