@@ -18,7 +18,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::footprint_fixture_tests::{
     editor, on_disk, one_point_footprint, open_footprint, point_at, save,
 };
-use crate::app::{Message, Signex};
+use crate::app::{InputMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
 /// An app with a footprint open whose sketch holds one free Point at the
@@ -248,13 +248,20 @@ fn shown_position(app: &Signex) -> Option<[f64; 2]> {
 /// Readmission is called alone, so no later message's refresh can cover it.
 #[test]
 fn a_denied_owed_move_shows_the_rolled_back_point_in_the_panels() {
-    use crate::library::editor::footprint::EditorMode;
     let dir = tempfile::tempdir().expect("temp dir");
     let (mut app, path, point) = app_with_sketch(dir.path());
     let (_ticket, _solve_not_run) = start_move(&mut app, &path, (point, 4283));
+    // The panels show a sketch selection only in Sketch mode. The mode value
+    // is the one the Sketch mode row sends; setting it directly keeps the
+    // owed move untouched (dispatching the row would settle other work).
+    let command = AppCommandId::new("footprint_mode_sketch").expect("a catalog id");
+    let to_sketch = crate::app::command::bridge::core_to_message(&command, &CommandArgs::none());
+    let Some(Message::Input(InputMsg::FootprintModeShortcut(sketch))) = to_sketch else {
+        panic!("the Sketch mode row sends a mode shortcut, got {to_sketch:?}");
+    };
     let open = app.document_state.footprint_editors.get_mut(&path);
     let state = &mut open.expect("open").gui.state;
-    state.mode = EditorMode::Sketch;
+    state.mode = sketch;
     state.selected_sketch = Some(point);
     app.refresh_panel_ctx();
     assert_eq!(shown_position(&app), Some([1.0, 0.0]), "the move is shown");
