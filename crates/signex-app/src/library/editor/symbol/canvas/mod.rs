@@ -372,16 +372,6 @@ fn item_in_selection(group: &SymbolSelection, item: &SymbolSelection) -> bool {
     }
 }
 
-/// Returns `true` when the graphic at `idx` should be drawn in the
-/// selection colour. Handles single-graphic, Multiple, and All
-/// selections. Thin wrapper over `state::graphic_is_selected` — kept
-/// here too since `hit_test_graphic_handle` (state-side) needs the
-/// exact same check to scope `PolygonVertex` handle hit-testing to
-/// the selected polygon only.
-fn is_graphic_selected(sel: &Option<SymbolSelection>, idx: usize) -> bool {
-    state::graphic_is_selected(sel, idx)
-}
-
 impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
     type State = CanvasState;
 
@@ -612,13 +602,18 @@ impl<'a> SymbolCanvas<'a> {
         let mut polygons = Vec::new();
         let mut labels = Vec::new();
         let mut pin_texts = Vec::new();
+        let mask = state::SelectionMask::build(
+            selected,
+            self.symbol.pins.len(),
+            self.symbol.graphics.len(),
+        );
 
         let mut body_drawn = false;
         for (i, g) in self.symbol.graphics.iter().enumerate() {
             if !state::graphic_on_part(g, self.view) {
                 continue;
             }
-            let is_selected = is_graphic_selected(selected, i);
+            let is_selected = mask.graphic(i);
             let stroke_color = if is_selected {
                 self.selected_color
             } else {
@@ -774,12 +769,7 @@ impl<'a> SymbolCanvas<'a> {
             }
 
             let geom = PinRenderGeometry::compute(pin);
-            let selected = match selected {
-                Some(SymbolSelection::Pin(j)) => *j == i,
-                Some(SymbolSelection::Multiple { pin_indices, .. }) => pin_indices.contains(&i),
-                Some(SymbolSelection::All) => true,
-                _ => false,
-            };
+            let selected = mask.pin(i);
             let stroke_color = if selected {
                 self.selected_color
             } else {

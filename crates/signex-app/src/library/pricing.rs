@@ -13,7 +13,7 @@ use signex_library::distributors::digikey::DigiKeyAuth;
 use signex_library::distributors::{DigiKeyAdapter, JlcpcbAdapter, LcscAdapter, MouserAdapter};
 use signex_library::{
     ClientResult, ClientUnavailable, DistributorAdapter, DistributorSource, PricingRefreshReport,
-    distributor_key, refresh_library_pricing,
+    refresh_library_pricing,
 };
 
 use crate::library::http_transport::ReqwestTransport;
@@ -76,12 +76,13 @@ pub fn resolve_client(
     listing_name: &str,
     enabled: &[DistributorSource],
 ) -> Result<Arc<dyn DistributorAdapter>, ClientUnavailable> {
-    let (source, label) = match distributor_key(listing_name).as_str() {
-        "digikey" => (DistributorSource::DigiKey, "DigiKey"),
-        "mouser" => (DistributorSource::Mouser, "Mouser"),
-        "lcsc" => (DistributorSource::Lcsc, "LCSC"),
-        "jlcpcb" => (DistributorSource::Jlcpcb, "JLCPCB"),
-        _ => {
+    let source = DistributorSource::from_listing_name(listing_name);
+    let label = match source {
+        DistributorSource::DigiKey
+        | DistributorSource::Mouser
+        | DistributorSource::Lcsc
+        | DistributorSource::Jlcpcb => source.listing_name(),
+        DistributorSource::Octopart | DistributorSource::Oemsecrets | DistributorSource::Other => {
             return Err(ClientUnavailable::NotConfigured(format!(
                 "no pricing client for distributor {listing_name:?}"
             )));
