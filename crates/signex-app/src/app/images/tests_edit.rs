@@ -183,3 +183,17 @@ fn show_image_in_folder_answers_the_paths_and_a_headless_run_launches_nothing() 
     );
     assert_eq!(answer["shown"], false);
 }
+
+/// At the window the answer says the file manager shows the folder. Only
+/// the answer is read: the command's launch is never started.
+#[test]
+fn show_image_in_folder_at_the_window_answers_that_the_folder_is_shown() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, id) = app_with_image(dir.path());
+
+    let answer = app
+        .image_folder_answer(id.parse().expect("a uuid"))
+        .expect("an answer");
+
+    assert_eq!(answer["shown"], true);
+}
