@@ -173,7 +173,7 @@ fn a_switch_refuses_while_a_changed_library_is_write_locked() {
         matches!(result, Err(SwitchRefusal::Failed(_))),
         "{result:?}"
     );
-    assert_eq!(repo.head().unwrap().shorthand(), Some("main"));
+    assert_eq!(repo.head().unwrap().shorthand().ok(), Some("main"));
     assert_eq!(fs::read_to_string(&library).unwrap(), "main\n");
     assert_eq!(
         fs::read_to_string(workdir.join("top.txt")).unwrap(),
