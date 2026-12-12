@@ -37,6 +37,9 @@ pub(crate) struct WaitingReply {
     pub(super) reply: AgentReply,
     pub(super) token: Option<String>,
     pub(super) if_revision: Option<u64>,
+    /// Its connection (`reply`'s) closed while it waited (#3701): the gate
+    /// turns it away. It stays in the queue, never read as a headless run's.
+    pub(super) closed: bool,
 }
 
 /// The request just run waits on `ticket` for its own work; `if_revision`
@@ -598,8 +601,9 @@ impl Signex {
         }
     }
 
-    /// Why a socket request waiting on `ticket` may no longer run: the gate
-    /// a new request meets (agent connections on and listening, the session
+    /// Why a socket request waiting on `ticket` may no longer run: its
+    /// connection closed (#3701), or the gate a new request meets fails
+    /// (agent connections on and listening, the session
     /// token unchanged, the document one of an open project's), checked again
     /// when its work lands or the person allowed it, and for `owed` work that
     /// has not started or still owes more, admission again under the subject
@@ -624,6 +628,11 @@ impl Signex {
             let rule = self.row_refusal((command, args), &subject, &super::peer_of(origin))?;
             return Some(self.owed_work_denied(command, rule));
         };
+        // Its connection closed (#3701): no mode of a process that took its
+        // pid and name decides it.
+        if waiting.closed {
+            return Some("the connection that sent it closed".to_string());
+        }
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
             return Some("agent connections are off".to_string());
         }

@@ -15,8 +15,10 @@ pub(crate) enum Origin {
     Agent {
         /// The process that asked; `None` when the system did not say.
         pid: Option<u32>,
-        /// The client's own name, when its request carries one. The wire has
-        /// no such field yet, so it is never filled in.
+        /// The name the client's process gave on its first request
+        /// (`"client"`, #3301), if any. A label for the journals and the
+        /// person, never trusted: the class of the request comes from its
+        /// transport, never from this (#3685).
         client: Option<String>,
     },
 }

@@ -360,7 +360,11 @@ fn a_closed_connection_drops_its_session_allowances() {
     assert_eq!(first.reply().expect("answered")["status"], "ran");
     let mut left = send(&mut app, PID + 1, "color_net", color("a.snxsch"));
 
-    let _ = app.update(Message::Agent(AgentMsg::ConnectionClosed { pid }));
+    let connection = super::connection(1);
+    let _ = app.update(Message::Agent(AgentMsg::ConnectionClosed {
+        pid,
+        connection,
+    }));
     assert!(
         app.agent
             .permission
@@ -378,7 +382,11 @@ fn a_closed_connection_drops_its_session_allowances() {
 
     let other = Some(PID + 1);
     let _ = app.update(Message::Agent(AgentMsg::ConnectionOpened { pid: other }));
-    let _ = app.update(Message::Agent(AgentMsg::ConnectionClosed { pid: other }));
+    let connection = super::connection(2);
+    let _ = app.update(Message::Agent(AgentMsg::ConnectionClosed {
+        pid: other,
+        connection,
+    }));
     let reply = left.reply().expect("refused when its connection closed");
     assert_eq!(reply["status"], "refused", "{reply}");
     assert_eq!(net_colors(&app, "a.snxsch"), 0);
