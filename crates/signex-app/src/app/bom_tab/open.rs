@@ -126,7 +126,9 @@ impl Signex {
     }
 
     /// The project whose BOM Studio tab the main window shows. Like the other
-    /// page tabs, it is not undocked.
+    /// page tabs, it is not undocked. The view draws it through
+    /// `view_tab_body`; this names it for tests.
+    #[cfg(test)]
     pub(crate) fn bom_studio_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
         if !is_main {
             return None;

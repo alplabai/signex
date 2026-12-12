@@ -216,16 +216,6 @@ impl Signex {
         docs.active_tab = docs.active_tab.min(docs.tabs.len().saturating_sub(1));
     }
 
-    /// Whether the main window shows a Layer Stack tab.
-    pub(crate) fn layer_stack_tab_in_window(&self, is_main: bool) -> bool {
-        let docs = &self.document_state;
-        is_main
-            && docs
-                .tabs
-                .get(docs.active_tab)
-                .is_some_and(|tab| tab.kind.is_layer_stack())
-    }
-
     pub(crate) fn view_layer_stack_tab(&self) -> Element<'_, Message> {
         crate::panels::layer_stack::view(&self.document_view.panel_ctx)
             .map(|msg| Message::Dock(DockMessage::Panel(msg)))

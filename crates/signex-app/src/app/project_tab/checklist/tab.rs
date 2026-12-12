@@ -82,17 +82,6 @@ impl Signex {
         Task::batch([self.ask_user_identity(), self.read_checklist_templates(id)])
     }
 
-    /// The project whose Design Checklist tab the main window shows.
-    pub(crate) fn design_checklist_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_design_checklist())
-    }
-
     /// The Design Checklist tab of `project_id`. A tab whose project is gone
     /// renders a short note instead.
     pub(crate) fn view_design_checklist_tab(&self, project_id: ProjectId) -> Element<'_, Message> {

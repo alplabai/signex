@@ -461,47 +461,15 @@ impl Signex {
 
     fn view_center(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         let is_main = self.ui_state.main_window_id == Some(window_id);
-        if self.gerber_viewer_tab_in_window(is_main) {
-            return self.view_gerber_viewer_tab();
-        }
-        if let Some(job) = self.output_job_tab_in_window(is_main) {
-            return self.view_output_job_tab(job);
-        }
-        if let Some(path) = self.block_diagram_tab_in_window(is_main) {
-            return self.view_block_diagram_tab(path);
-        }
-        if let Some(project_id) = self.project_tab_in_window(is_main) {
-            return self.view_project_tab(project_id);
-        }
-        if let Some(project_id) = self.rules_tab_in_window(is_main) {
-            return self.view_rules_tab(project_id);
-        }
-        if let Some(project_id) = self.notebook_tab_in_window(is_main) {
-            return self.view_notebook_tab(project_id);
-        }
-        if let Some(project_id) = self.design_report_tab_in_window(is_main) {
-            return self.view_design_report_tab(project_id);
-        }
-        if let Some(project_id) = self.variant_manager_tab_in_window(is_main) {
-            return self.view_variant_manager_tab(project_id);
-        }
-        if let Some(project_id) = self.bom_studio_tab_in_window(is_main) {
-            return self.view_bom_studio_tab(project_id);
-        }
-        if let Some(project_id) = self.design_checklist_tab_in_window(is_main) {
-            return self.view_design_checklist_tab(project_id);
-        }
-        if self.layer_stack_tab_in_window(is_main) {
-            return self.view_layer_stack_tab();
-        }
-        if self.polygon_manager_tab_in_window(is_main) {
-            return self.view_polygon_manager_tab();
-        }
-        if self.length_matching_tab_in_window(is_main) {
-            return self.view_length_matching_tab();
-        }
-        if let Some(symbol) = self.pin_table_tab_in_window(is_main) {
-            return self.view_pin_table_tab(symbol);
+        // The page tabs (Gerber Viewer, Export Job, the project pages, ...)
+        // show in the main window only, through the one dispatch the tiled
+        // panes share (#3739).
+        let docs = &self.document_state;
+        if is_main
+            && let Some(tab) = docs.tabs.get(docs.active_tab)
+            && let Some(body) = self.view_tab_body(tab)
+        {
+            return body;
         }
 
         // Component Preview, symbol / footprint editor and Library Browser
