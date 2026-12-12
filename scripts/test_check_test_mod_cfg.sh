@@ -55,6 +55,15 @@ run_case cfg_all_unix_test_multi_line pass "$SRC/run.rs" '#[cfg(all(
     test,
 ))]
 mod toolbar_tests;'
+# The repro of #3854: `test` is a top-level operand of `all`, the others may
+# nest.
+run_case cfg_all_test_not_feature pass "$SRC/run.rs" '#[cfg(all(test, not(feature = "x")))]
+mod run_tests;'
+# The form the FAIL hint names.
+run_case cfg_all_test_not_windows_hint_form pass "$SRC/run.rs" '#[cfg(all(test, not(windows)))]
+mod x_tests;'
+run_case cfg_all_nested_then_test pass "$SRC/run.rs" '#[cfg(all(not(windows), any(unix, wasm), test))]
+mod run_tests;'
 run_case cfg_any_internal_tests pass "$SRC/run.rs" '#[cfg(any(test, feature = "__internal_tests"))]
 mod tests_support;'
 run_case inside_a_test_mod pass "$SRC/run.rs" '#[cfg(test)]
@@ -103,6 +112,27 @@ mod run_tests;'
 run_case cfg_any_test_other_feature fail "$SRC/run.rs" '#[cfg(any(test, feature = "probe"))]
 mod run_tests;'
 run_case cfg_all_not_test fail "$SRC/run.rs" '#[cfg(all(unix, not(test)))]
+mod run_tests;'
+# `test` only inside a nested operand, or not as a bare operand (#3854).
+run_case cfg_any_test_unix fail "$SRC/run.rs" '#[cfg(any(test, unix))]
+mod run_tests;'
+run_case cfg_all_any_test fail "$SRC/run.rs" '#[cfg(all(any(test, unix), windows))]
+mod run_tests;'
+run_case cfg_all_not_list_with_test fail "$SRC/run.rs" '#[cfg(all(unix, not(windows, test, wasm)))]
+mod run_tests;'
+run_case cfg_all_test_key_value fail "$SRC/run.rs" '#[cfg(all(unix, test = "1"))]
+mod run_tests;'
+run_case cfg_all_test_call fail "$SRC/run.rs" '#[cfg(all(unix, test(x)))]
+mod run_tests;'
+run_case cfg_all_path_test fail "$SRC/run.rs" '#[cfg(all(unix, x::test))]
+mod run_tests;'
+run_case cfg_all_feature_test fail "$SRC/run.rs" '#[cfg(all(unix, feature = "test"))]
+mod run_tests;'
+run_case cfg_attr_all_test fail "$SRC/run.rs" '#[cfg_attr(all(test, unix), path = "run_tests.rs")]
+mod run_tests;'
+run_case cfg_lookalike_attribute fail "$SRC/run.rs" '#[gate_cfg(all(test, unix))]
+mod run_tests;'
+run_case cfg_all_with_a_second_predicate fail "$SRC/run.rs" '#[cfg(all(test, unix), windows)]
 mod run_tests;'
 run_case cfg_all_testing fail "$SRC/run.rs" '#[cfg(all(unix, testing))]
 mod run_tests;'

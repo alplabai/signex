@@ -13,7 +13,8 @@
 #         test cfg in the attributes above it, or sits in a mod, fn or impl
 #         that has one. Inline mods count too: their `mod x;` lines load
 #         files under their folder. A test cfg is `cfg(test)`,
-#         `cfg(all(.., test, ..))` over plain operands, or
+#         `cfg(all(.., test, ..))` with `test` a bare operand of that outer
+#         `all` (the others may nest, e.g. `all(test, not(windows))`), or
 #         `cfg(any(test, feature = "__internal_tests"))` (DECISIONS,
 #         2026-12-01). The `mod` lines inside a `tests`-named file (TEST_FILE)
 #         are not read: that file is reached only through a `mod` checked
@@ -65,7 +66,7 @@ fail=0
 if [[ -n "$mods" ]]; then
   echo "Test-module guard: FAIL — a mod loads a test-named file without a test cfg:"
   printf '%s\n' "$mods" | awk '{ print "  " $0 }'
-  echo "  Put #[cfg(test)] (or #[cfg(all(test, ..))]) above it, or rename the file: the path guards skip test-named files (#2708)."
+  echo "  Put #[cfg(test)] above it, or #[cfg(all(test, ..))] with test a bare operand of that all (e.g. #[cfg(all(test, not(windows)))]), or rename the file: the path guards skip test-named files (#2708)."
   fail=1
 fi
 if [[ -n "$bins" ]]; then
