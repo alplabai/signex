@@ -67,13 +67,25 @@ impl Action {
 /// meets, whether its acting user and connection hold a session allowance
 /// for the class, the core's proof that the request used a recorded answer
 /// (its consent ticket was taken, D7), and whether it is owed work the mode
-/// let in before (#3684).
+/// let in before (#3684), and if so whether its change is made (#3731).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ModeFacts {
     pub(crate) mode: AgentPermissionMode,
     pub(crate) allowance: bool,
     pub(crate) answered: Option<ConsentProof>,
-    pub(crate) owed: bool,
+    pub(crate) owed: Option<OwedMark>,
+}
+
+/// Owed work met again (D9), told apart by whether its change is made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OwedMark {
+    /// Its change is still to be made: a mode that now asks lets it run, as
+    /// the mode let it in before (#3684).
+    NotStarted,
+    /// Its change is made and what it owes is not (a sketch move's solve): a
+    /// mode that now asks denies it, and the caller takes it back, until
+    /// park-and-ask lands (#3731).
+    Applied,
 }
 
 impl Admission {
@@ -195,7 +207,8 @@ pub(crate) fn is_journaled(subject: &Subject, decision: &Decision) -> bool {
 }
 
 /// D8: the mode, clamped to the ceiling's most trusting mode, decides for
-/// the capability's permission class.
+/// the capability's permission class. Owed work whose change is made, with
+/// no grant rule of D7 to let it in, is denied where the mode asks (#3731).
 fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -> Decision {
     let mode = facts.mode.stricter(ceiling.most_trusting_mode);
     match verdict(mode, capability.permission_class()) {
@@ -204,8 +217,13 @@ fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -
         PermissionVerdict::Ask if facts.answered.is_some() => {
             Decision::allow(RuleId::RecordedAnswer)
         }
-        PermissionVerdict::Ask if facts.owed => Decision::allow(RuleId::OwedWork),
+        PermissionVerdict::Ask if facts.owed == Some(OwedMark::NotStarted) => {
+            Decision::allow(RuleId::OwedWork)
+        }
         PermissionVerdict::Ask if facts.allowance => Decision::allow(RuleId::SessionAllowance),
+        PermissionVerdict::Ask if facts.owed == Some(OwedMark::Applied) => {
+            Decision::deny(RuleId::OwedWork)
+        }
         PermissionVerdict::Ask => Decision::ask(RuleId::ModeAsks),
     }
 }

@@ -8,13 +8,15 @@
 
 use std::path::{Path, PathBuf};
 
+use iced::futures::channel::oneshot;
 use serde_json::{Value, json};
 use signex_library::FootprintFile;
+use signex_sketch::id::SketchEntityId;
 use signex_types::document_id::DocumentId;
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 
-use super::admission_journal::{Fixture, fixture};
-use super::owed_sketch::{messages_hold, point_on_disk, restore_ceiling};
+use super::admission_journal::{Fixture, decision, fixture};
+use super::owed_sketch::{ceiling_trusts_at_most, messages_hold, point_on_disk, restore_ceiling};
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
 use crate::app::footprint_fixture_tests::{editor, one_point_footprint, open_in, point_at, save};
 use crate::app::state::ProjectId;
@@ -349,13 +351,11 @@ fn an_unlisted_sheet_in_the_projects_folder_is_still_refused() {
     assert_eq!(reply["status"], "refused", "{reply}");
 }
 
-/// SS-0b exit check (1) over the socket: an agent's sketch move on a loose
-/// footprint in the project's folder applies at once and owes its solve;
-/// the ceiling goes before the solve lands, so the move is taken back, the
-/// holder is told with the rule id, and a save writes nothing of it.
-#[test]
-fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
-    let mut f = fixture();
+/// An agent's sketch move over the socket, as process `pid` in Full auto, on
+/// a loose footprint in the project's folder: it applies at once and owes
+/// its solve. The footprint, its point, the task the request left and where
+/// the reply arrives.
+fn socket_sketch_move(f: &mut Fixture, pid: u32) -> SocketMove {
     let (footprint, point) = one_point_footprint("F");
     let path = f.dir.path().join("f.snxfpt");
     let text = FootprintFile::from_footprint(footprint).to_toml_string();
@@ -364,15 +364,33 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
     full_auto(&mut f.app, f.dir.path());
     let args = json!({"document": path.display().to_string(),
         "entity": point.0.to_string(), "by": "1,0"});
-    let (reply, mut answer) = AgentReply::channel();
+    let (reply, answer) = AgentReply::channel();
     let call = AgentCall {
-        pid: Some(4331),
+        pid: Some(pid),
         input: Input::Line(line(&f.app, "footprint_sketch_move", args)),
         reply,
     };
     let task = f.app.update(Message::Agent(AgentMsg::Request(call)));
     let applied = point_at(editor(&f.app, &path), point);
     assert_eq!(applied, (1.0, 0.0), "applied");
+    (path, point, task, answer)
+}
+
+type SocketMove = (
+    PathBuf,
+    SketchEntityId,
+    iced::Task<Message>,
+    oneshot::Receiver<String>,
+);
+
+/// SS-0b exit check (1) over the socket: an agent's sketch move on a loose
+/// footprint in the project's folder applies at once and owes its solve;
+/// the ceiling goes before the solve lands, so the move is taken back, the
+/// holder is told with the rule id, and a save writes nothing of it.
+#[test]
+fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
+    let mut f = fixture();
+    let (path, point, task, mut answer) = socket_sketch_move(&mut f, 4331);
     f.app.document_state.admission.forget_membership();
     let mark = crate::diagnostics::newest_entry_id();
 
@@ -393,6 +411,39 @@ fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops() {
         "{:?}",
         crate::diagnostics::entries_since(mark).entries
     );
+    restore_ceiling(&mut f.app);
+    save(&mut f.app);
+    assert_eq!(point_on_disk(&path, point), (0.0, 0.0), "never saved");
+}
+
+/// #3731, until park-and-ask lands: the ceiling drops to Manual before the
+/// move's solve lands, so its re-admission asks. Owed work whose change is
+/// made is not let in by an Ask: it is denied with `owed-work` and taken
+/// back, the holder is told, and a save writes nothing of it.
+#[test]
+fn a_socket_agents_footprint_edit_is_taken_back_when_the_ceiling_drops_to_manual() {
+    let mut f = fixture();
+    restore_ceiling(&mut f.app);
+    let (path, point, task, mut answer) = socket_sketch_move(&mut f, 4332);
+    ceiling_trusts_at_most(&mut f.app, AgentPermissionMode::Manual);
+    let mark = crate::diagnostics::newest_entry_id();
+
+    TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the solve lands");
+
+    let reply: Value =
+        serde_json::from_str(&answer.try_recv().unwrap().expect("answered")).expect("JSON");
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let back = point_at(editor(&f.app, &path), point);
+    assert_eq!(back, (0.0, 0.0), "taken back");
+    assert!(
+        messages_hold(mark, &["footprint_sketch_move", "owed-work"]),
+        "{:?}",
+        crate::diagnostics::entries_since(mark).entries
+    );
+    let denied = decision("footprint_sketch_move", "deny", "owed-work");
+    assert!(f.decisions().contains(&denied), "{:?}", f.decisions());
     restore_ceiling(&mut f.app);
     save(&mut f.app);
     assert_eq!(point_on_disk(&path, point), (0.0, 0.0), "never saved");
