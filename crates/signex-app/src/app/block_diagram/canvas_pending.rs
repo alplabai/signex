@@ -259,7 +259,9 @@ fn word_size(look: CanvasLook) -> f32 {
     look.text_size * 0.85
 }
 
-/// The height of one line of text, in text sizes (iced's default).
+/// The height of the word's line, in text sizes. Not iced's: its
+/// `canvas::Text` default is 1.2 and `LineHeight::default()` 1.375, and
+/// neither is a const; 1.3 is kept so the marks do not move.
 const LINE_HEIGHT: f32 = 1.3;
 
 /// The slash through a removed connection's mark: across its label point

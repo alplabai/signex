@@ -35,6 +35,10 @@ const CARD_EMS: f32 = 14.0;
 const MIN_CARD_EMS: f32 = 6.0;
 /// The arrow's slot between two columns, in body-text ems.
 const ARROW_EMS: f32 = 1.25;
+/// Room kept off the chains, px: the cards' widths are fractional and the
+/// layout rounds them, so a row that fills the room exactly could pass it
+/// by a pixel and scroll sideways.
+const ROUNDING_SLACK_PX: f32 = 1.0;
 /// A budget bar's height, in body-text ems (mockup: 6 px).
 const BAR_EMS: f32 = 0.45;
 /// Bar shares are drawn in thousandths of the bar.
@@ -390,8 +394,8 @@ fn chains<'a>(
 ) -> Element<'a, TabEvent> {
     let all = power_chains(&read.tree);
     let columns = all.iter().map(|c| chain_columns(&read.tree, c)).max();
-    // The rows' padding and a pixel for rounding come off the room.
-    let width = card_width(room - 2.0 * SP.s - 1.0, columns.unwrap_or(1));
+    // The rows' padding and the rounding slack come off the room.
+    let width = card_width(room - 2.0 * SP.s - ROUNDING_SLACK_PX, columns.unwrap_or(1));
     let mut rows: Items<'a> = Column::new().spacing(SP.l);
     for chain in &all {
         rows = rows.push(chain_row(look, read, chain, picked, width));
