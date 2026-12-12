@@ -31,6 +31,8 @@ valid:
   - 'fn v() { let label = "X"; { let label = text(raw(label)); container(label); } }'
   - 'fn v() { let label = "X"; let (a, label) = pair(); button(label); }'
   - 'fn v() { let label = "X"; fn w(label: E) -> E { container(label) } }'
+  - 'fn v() { let label = "X"; let label = f(); container(label); }'
+  - 'fn v() { let label = "X"; items.map(|label: &K| container(label)); items.map(|(a, label)| button(label)); }'
 invalid:
   - 'fn v() { let label = "X"; container(label); }'
   - 'fn v() -> E { let label = "X"; container(label) }'
@@ -42,6 +44,14 @@ invalid:
   - 'fn v() { let label = "X"; let label = f(); let label = "Y"; container(label); }'
   - 'fn v() { let label = f(); { let label = "X"; container(label); } }'
   - 'fn v() { items.map(|label| { let label = "X"; container(label) }); }'
+  # A rebinding whose value is the literal binding itself keeps the literal.
+  - 'fn v() { let label = "X"; let label = label; container(label); }'
+  - 'fn v() { let label = "X"; let label = label.trim(); container(label); }'
+  - 'fn v() { let label = "X"; let label: &str = &label; button(label); }'
+  - 'fn v() { let label = "X"; let label = if c { label } else { "Y" }; container(label); }'
+  - 'fn v() { let label = "X"; let label = match k { A => label, _ => "Y" }; container(label); }'
+  # A closure parameter's type path does not bind the name.
+  - 'fn v() { let label = "X"; items.map(|x: label::K| container(label)); }'
   - 'fn v() { let label: &str = r"X"; iced::widget::button(label); }'
   - 'fn v() { let tip = "X"; if c { Text::from(tip); } }'
   - 'fn v() { right_center("X"); }'

@@ -12,10 +12,13 @@ note: |
   rule cannot see; scripts/check_raw_labels.sh checks those. A SCREAMING_CASE
   const passed as the content, bare or path-qualified (Self::LABEL), is
   refused the same way, and so is a local bound to a literal by a `let` in
-  scope (`let l = "X"; container(l)`). A later non-literal `let l`, a closure
-  parameter `l` or an inner fn item hides that `let` (#3855). Known limits (no
-  type information): a literal reaching the helper through a parameter, a
-  field, a destructuring `let` or a computed value, and `.push("X")` on a
+  scope (`let l = "X"; container(l)`). A closure parameter `l`, an inner fn
+  item or a later non-literal `let l` hides that `let` (#3855); a `let l`
+  whose value is the binding itself (`l`, `&l`, `l.trim()`, an `if`/`match`
+  yielding `l`) does not. Known limits (no type information): a literal
+  reaching the helper through a parameter, a field, a destructuring `let`, a
+  longer method chain or a call (`l.trim().into()`, `f(l)`) or another
+  computed value, and `.push("X")` on a
   Column or Row, or on a Stack or Grid not built in the same chain (#2193).
   Still refused although `l` is rebound: an `if let`, `match` or `for`
   binding of `l`, and a non-literal `let l` that a literal `let l` follows
@@ -196,16 +199,65 @@ rule:
                                       any:
                                         - kind: string_literal
                                         - kind: raw_string_literal
+                                # `let l = l`, `&l`, `l.trim()` or an
+                                # if/match yielding `l` keeps the literal.
+                                - not:
+                                    has:
+                                      field: value
+                                      any:
+                                        - pattern: $LOCAL
+                                        - kind: reference_expression
+                                          has:
+                                            pattern: $LOCAL
+                                        - kind: call_expression
+                                          has:
+                                            field: function
+                                            kind: field_expression
+                                            has:
+                                              field: value
+                                              pattern: $LOCAL
+                                        - kind: if_expression
+                                          has:
+                                            stopBy: end
+                                            kind: block
+                                            has:
+                                              pattern: $LOCAL
+                                        - kind: match_expression
+                                          has:
+                                            stopBy: end
+                                            kind: match_arm
+                                            has:
+                                              field: value
+                                              pattern: $LOCAL
                                 - not:
                                     precedes: *literal-let
+                          # A closure parameter's pattern, not its type
+                          # path (`|x: l::K|` does not bind `l`).
                           - all:
                               - kind: closure_expression
                               - has:
                                   field: parameters
                                   has:
-                                    stopBy: end
-                                    kind: identifier
-                                    pattern: $LOCAL
+                                    any:
+                                      - all:
+                                          - kind: parameter
+                                          - has:
+                                              field: pattern
+                                              any:
+                                                - pattern: $LOCAL
+                                                - has:
+                                                    stopBy: end
+                                                    kind: identifier
+                                                    pattern: $LOCAL
+                                      - all:
+                                          - not:
+                                              kind: parameter
+                                          - any:
+                                              - pattern: $LOCAL
+                                              - has:
+                                                  stopBy: end
+                                                  kind: identifier
+                                                  pattern: $LOCAL
                           - kind: function_item
                       - not:
                           has: *literal-let
