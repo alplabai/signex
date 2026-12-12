@@ -439,3 +439,17 @@ fn a_finished_refresh_frees_the_quit_slot_and_a_running_one_refuses_a_second() {
     }));
     assert!(app.library.bom_refresh.is_none());
 }
+
+#[test]
+fn a_press_refused_as_busy_builds_no_refresh_plan() {
+    let (mut app, id) = shown();
+    let _ = register_run(&mut app, "/libs/Parts/Parts.snxlib");
+    super::refresh::PLANS_BUILT.with(|built| built.set(0));
+    let _ = app.update(Message::from(RefreshMsg::Pressed(id)));
+    assert!(!tab(&app, id).refreshing, "refused while one runs");
+    assert_eq!(super::refresh::PLANS_BUILT.with(std::cell::Cell::get), 0);
+    // A free press still builds its plan.
+    app.library.bom_refresh = None;
+    let _ = app.update(Message::from(RefreshMsg::Pressed(id)));
+    assert_eq!(super::refresh::PLANS_BUILT.with(std::cell::Cell::get), 1);
+}
