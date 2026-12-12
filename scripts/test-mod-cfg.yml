@@ -1,0 +1,47 @@
+# ast-grep rule for scripts/check_test_mod_cfg.sh (#2708). Code nodes only, so
+# a comment never matches. Kept out of ast-grep/rules on purpose, like
+# scripts/sheet-change-seam.yml.
+#
+# A `mod` that can load a test-named file (named `tests`, `tests_<x>` or
+# `<x>_tests`, or with a `#[path]` to a test file or folder) with no test cfg
+# above it or above an item around it. A test cfg is `cfg(test)`,
+# `cfg(all(.., test, ..))` over plain operands, or `cfg(any(test, feature =
+# "__internal_tests"))` (DECISIONS, 2026-12-01).
+id: test-mod-without-test-cfg
+language: rust
+utils:
+  test-cfg-above:
+    follows:
+      stopBy:
+        not:
+          any:
+            - kind: attribute_item
+            - kind: line_comment
+            - kind: block_comment
+      kind: attribute_item
+      regex: '^#\[\s*cfg\s*\(\s*(test|all\s*\(([^()]*,)?\s*test\s*(,[^()]*)?\)|any\s*\(\s*(test\s*,\s*feature\s*=\s*"__internal_tests"|feature\s*=\s*"__internal_tests"\s*,\s*test)\s*,?\s*\))\s*\)\s*\]$'
+rule:
+  kind: mod_item
+  any:
+    - has:
+        field: name
+        regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests)$'
+    - follows:
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+        kind: attribute_item
+        regex: '^#\[\s*path\s*=\s*"([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests)\.rs"|^#\[\s*path\s*=\s*"([^"]*[/_])?tests/'
+  not:
+    any:
+      - matches: test-cfg-above
+      - inside:
+          stopBy: end
+          any:
+            - kind: mod_item
+            - kind: function_item
+            - kind: impl_item
+          matches: test-cfg-above

@@ -4,6 +4,8 @@
 //! approval line, and a read always runs. The fixture is the channel's own
 //! with the project's mode set per test.
 
+use futures::{FutureExt, StreamExt, stream};
+use iced::advanced::subscription::{Recipe, into_recipes};
 use iced::futures::channel::oneshot;
 use serde_json::{Value, json};
 
@@ -11,6 +13,7 @@ use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work, app_in, call_as
 use crate::app::agent::ApprovalAnswer;
 use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
 use crate::app::{Message, Signex};
+use crate::io_ports::Clock;
 use crate::keymap::permission::AgentPermissionMode as Mode;
 use crate::task_driver::TaskDriver;
 
@@ -480,5 +483,69 @@ fn the_mode_draft_belongs_to_the_general_page() {
         app.agent.permission.project_mode(&project),
         Mode::AutoEdit,
         "a draft is not the mode until Save"
+    );
+}
+
+/// The messages of the approval timers whose wait is already over, each
+/// polled once inside a runtime.
+fn timers_ended_at_once(app: &Signex) -> Vec<Message> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let _inside = runtime.enter();
+    let timers: Vec<Box<dyn Recipe<Output = Message>>> = into_recipes(app.approval_timers());
+    timers
+        .into_iter()
+        .filter_map(|timer| {
+            let mut ended = timer.stream(stream::empty().boxed());
+            ended.next().now_or_never().flatten()
+        })
+        .collect()
+}
+
+/// An app on `clock` with one request waiting and the answer guard on:
+/// both approval timers run. Returns the guard and the waiting ticket.
+fn app_with_both_timers(clock: Clock) -> (Signex, u64, u64) {
+    let mut app = app_in_mode(Mode::Manual);
+    app.ui_state.io.clock = clock;
+    let _first = send(&mut app, PID, "color_net", color("b.snxsch"));
+    let _second = send(&mut app, PID, "color_net", color("a.snxsch"));
+    let _ = answer(&mut app, ApprovalAnswer::Allow);
+    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+    let ticket = waiting_ticket(&app);
+    (app, guard, ticket)
+}
+
+/// #3619: the answer guard and the 60 s approval timeout wait on the clock
+/// port, so a test's fixed clock ends both at once, without real waiting.
+#[test]
+fn a_fixed_clock_ends_the_answer_guard_and_the_approval_timeout_at_once() {
+    let (app, guard, ticket) = app_with_both_timers(Clock::Fixed(chrono::Local::now()));
+    let ended = timers_ended_at_once(&app);
+    assert!(
+        ended.iter().any(|message| matches!(
+            message,
+            Message::Agent(AgentMsg::AnswerGuardEnded { guard: g }) if *g == guard
+        )),
+        "the answer guard ended at once"
+    );
+    assert!(
+        ended.iter().any(|message| matches!(
+            message,
+            Message::Agent(AgentMsg::ApprovalTimedOut { ticket: t }) if *t == ticket
+        )),
+        "the approval timeout ended at once"
+    );
+}
+
+/// #3619: on the system clock both timers still wait their real time.
+#[test]
+fn the_system_clock_keeps_both_approval_timers_waiting() {
+    let (app, _guard, _ticket) = app_with_both_timers(Clock::System);
+    assert_eq!(into_recipes(app.approval_timers()).len(), 2, "two timers");
+    assert!(
+        timers_ended_at_once(&app).is_empty(),
+        "no timer ended at once"
     );
 }

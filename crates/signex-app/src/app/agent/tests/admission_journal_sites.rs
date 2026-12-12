@@ -9,10 +9,11 @@ use iced::futures::channel::oneshot;
 use serde_json::json;
 
 use super::admission_journal::{Fixture, decision, fixture};
+use super::owed_sketch::ceiling_trusts_at_most;
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
-use crate::app::Message;
 use crate::app::agent::{ApprovalAnswer, Origin};
 use crate::app::command::{CommandArgs, CommandRequest};
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::keymap::permission::AgentPermissionMode as Mode;
 
@@ -166,8 +167,16 @@ fn a_stale_ticket_when_the_request_runs_is_a_deny_line() {
 /// mode turns to `then` before the reads land. The reply.
 fn owed_edit_then(f: &mut Fixture, then: Mode) -> serde_json::Value {
     let project = f.app.document_state.projects[0].path.clone();
+    owed_edit_after(f, |app| {
+        app.agent.permission.project_modes.insert(project, then);
+    })
+}
+
+/// [`owed_edit_then`], with `meanwhile` run on the app before the reads land.
+fn owed_edit_after(f: &mut Fixture, meanwhile: impl FnOnce(&mut Signex)) -> serde_json::Value {
+    let project = f.app.document_state.projects[0].path.clone();
     let modes = &mut f.app.agent.permission.project_modes;
-    modes.insert(project.clone(), Mode::AutoEdit);
+    modes.insert(project, Mode::AutoEdit);
     let sheet = f.dir.path().join("b.snxsch");
     let revision = f.app.document_state.engines[&sheet].revision();
     let edits = json!([{"id": "place_sheet_symbol", "args": {
@@ -182,7 +191,7 @@ fn owed_edit_then(f: &mut Fixture, then: Mode) -> serde_json::Value {
         reply,
     };
     let task = f.app.update(Message::Agent(AgentMsg::Request(call)));
-    f.app.agent.permission.project_modes.insert(project, then);
+    meanwhile(&mut f.app);
     f.driver.settle(&mut f.app, task).unwrap();
     let reply = answer.try_recv().unwrap().expect("answered");
     serde_json::from_str(&reply).expect("JSON")
@@ -197,6 +206,28 @@ fn owed_work_met_again_is_an_allow_line() {
     let reply = owed_edit_then(&mut f, Mode::Manual);
 
     assert_ne!(reply["status"], "refused", "{reply}");
+    assert!(
+        holds(&f, "apply_edits", "allow", "owed-work"),
+        "{:?}",
+        f.decisions()
+    );
+}
+
+/// #3731: an edit waiting for its reads has applied nothing, so a ceiling
+/// that drops to Manual meanwhile, and asks, lets it run as #3684 decided:
+/// it applies, journaled as owed work the mode let in.
+#[test]
+fn an_edit_waiting_for_its_reads_still_runs_when_the_ceiling_drops_to_manual() {
+    let mut f = fixture();
+    ceiling_trusts_at_most(&mut f.app, Mode::FullAuto);
+    let sheet = f.dir.path().join("b.snxsch");
+    let started = f.app.document_state.engines[&sheet].revision();
+
+    let reply = owed_edit_after(&mut f, |app| ceiling_trusts_at_most(app, Mode::Manual));
+
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let now = f.app.document_state.engines[&sheet].revision();
+    assert!(now > started, "the edit applied");
     assert!(
         holds(&f, "apply_edits", "allow", "owed-work"),
         "{:?}",

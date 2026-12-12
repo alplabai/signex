@@ -9,6 +9,10 @@
 #   notice_legacy_english        calls of `Notice::legacy_english(..)`, the
 #                                edit tails' core notices (#2326 slice 2),
 #                                which wrap the one above
+#   translatable_verbatim_literal  `Translatable::verbatim(UserText::new(..))`
+#                                or `Translatable::from(UserText::new(..))`
+#                                of text built from a string literal (#2707);
+#                                UserText of a value stays allowed
 #
 # Each count, over production code under crates/ (files named `tests.rs`,
 # `tests_*.rs`, `*_tests.rs` or under a `tests/` folder are left out), is
@@ -20,7 +24,9 @@
 #
 # Blind spots: an inline `#[cfg(test)] mod tests` in a production file is
 # counted; a call through an area's own wrapper (`refused(reason)`) counts
-# once, at the wrapper.
+# once, at the wrapper; a literal reaches UserText through a `let` or a
+# wrapper's parameter (`untranslated("…")` in app/state/error_notice.rs)
+# uncounted.
 #
 # Usage:
 #   scripts/check_legacy_english.sh              # check (CI); exit 1 on drift
@@ -33,7 +39,7 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 ROOT="${LEGACY_ENGLISH_ROOT:-$(cd "$SCRIPTS/.." && pwd)}"
 RULE="$SCRIPTS/legacy-english-call.yml"
 BASELINE="$ROOT/scripts/legacy-english-baseline.txt"
-KEYS=(command_outcome_disabled translatable_legacy_english notice_legacy_english)
+KEYS=(command_outcome_disabled translatable_legacy_english notice_legacy_english translatable_verbatim_literal)
 
 cd "$ROOT"
 for tool in ast-grep jq; do
@@ -60,6 +66,7 @@ rule_of() {
     command_outcome_disabled) echo command-outcome-disabled ;;
     translatable_legacy_english) echo translatable-legacy-english ;;
     notice_legacy_english) echo notice-legacy-english ;;
+    translatable_verbatim_literal) echo translatable-verbatim-literal ;;
   esac
 }
 

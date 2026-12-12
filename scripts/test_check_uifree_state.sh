@@ -46,6 +46,7 @@ pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 
 # make_tree <dir> <Doc fields> <extra production code of app/clean.rs>
 #           [extra code after `Doc` in app/state.rs] [app/kept.rs]
+#           [extra code at the end of lib.rs]
 # `Doc` is scanned except its `skip_*` fields.
 make_tree() {
   local t="$1" src="$1/crates/signex-app/src"
@@ -57,7 +58,7 @@ make_tree() {
     'struct crates/signex-app/src/app/kept.rs Inner' 'enum crates/signex-app/src/app/kept.rs Kind' \
     'module crates/signex-app/src/app/clean.rs  # listed UI-free' 'crate uuid' \
     > "$t/scripts/uifree-state.txt"
-  printf '%s\n' 'pub mod app;' 'pub mod canvas;' > "$src/lib.rs"
+  printf '%s\n' 'pub mod app;' 'pub mod canvas;' "${6:-}" > "$src/lib.rs"
   printf '%s\n' 'pub mod clean;' 'pub mod core;' 'pub mod kept;' 'pub mod state;' > "$src/app.rs"
   printf '%s\n' "${5:-$BASE_KEPT}" > "$src/app/kept.rs"
   printf '%s\n' 'pub struct CoreId;' > "$src/app/core/id.rs"
@@ -75,11 +76,11 @@ make_tree "$TMP/base" "$BASE_FIELDS" ''
 UIFREE_ROOT="$TMP/base" bash "$GATE" --generate >/dev/null
 
 # run_case <name> <pass|fail> <Doc fields> <clean.rs extra> [message] [state.rs extra]
-#          [kept.rs]
+#          [kept.rs] [lib.rs extra]
 # A fail case must print `message`; a pass case the OK line or `message`.
 run_case() {
   local name="$1" expect="$2" want="${5:-}" tree="$TMP/$1" status=0 out
-  make_tree "$tree" "$3" "$4" "${6:-}" "${7:-}"
+  make_tree "$tree" "$3" "$4" "${6:-}" "${7:-}" "${8:-}"
   cp "$TMP/base/scripts/uifree-state-baseline.txt" "$tree/scripts/"
   out="$(UIFREE_ROOT="$tree" bash "$GATE" 2>&1)" || status=$?
   [[ "$expect" == pass && -z "$want" ]] && want="UI-free state: OK"
@@ -130,6 +131,24 @@ pub struct Inner { pub n: u64, pub r: Result<u8, u8> }
 pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 run_case listed_module_uses_core_and_std pass "$BASE_FIELDS" '
 pub fn f() -> std::path::PathBuf { let _ = crate::app::core::id::CoreId; PathBuf::new() }'
+run_case listed_module_tool_attributes_pass pass "$BASE_FIELDS" '
+#[allow(clippy::too_many_arguments)]
+#[expect(clippy::needless_return)]
+#[rustfmt::skip]
+#[allow(
+    clippy::type_complexity,
+    clippy::large_enum_variant
+)]
+pub fn f() {}'
+run_case listed_module_fn_scope_use_binds pass "$BASE_FIELDS" '
+pub fn g() -> std::io::Result<()> { use std::io; Err(io::Error::other("x")) }
+pub fn h() -> std::io::Result<()> {
+    use std::io as stdio;
+    if true {
+        let _ = stdio::stdin();
+    }
+    Err(stdio::Error::other("x"))
+}'
 
 # --- positive controls: the gate must flag these ---------------------------
 
@@ -205,6 +224,22 @@ const iced: () = ();
 pub fn f() -> iced::Color { todo!() }' 'names iced::Color (iced)'
 run_case listed_module_imports_crate_root fail "$BASE_FIELDS" 'use crate as root;' \
   'imports crate (crate)'
+run_case listed_module_fn_scope_use_ends_with_block fail "$BASE_FIELDS" 'pub fn g() { use std::io; let _ = io::stdin(); }
+pub fn h() {
+    io::run();
+}' 'clean.rs:14 names io::run (crate::app::clean::io)'
+run_case listed_module_tool_head_outside_attribute fail "$BASE_FIELDS" 'mod clippy;
+#[allow(clippy::too_many_arguments)]
+pub fn f() { clippy::run(); }' 'clean.rs:14 names clippy::run (crate::app::clean::clippy)'
+run_case extern_crate_alias_rebinds fail "$BASE_FIELDS
+    pub last: std::Color," '' 'Doc.last: std::Color (iced)' 'extern crate iced as std;'
+run_case prelude_named_macro_counts fail "$BASE_FIELDS
+    pub last: Option!()," '' 'Doc.last: Option!() (unresolved)' 'macro_rules! Option {
+    () => { iced::Color };
+}'
+run_case crate_root_extern_crate_alias fail "$BASE_FIELDS
+    pub id: uuid::Color," '' 'lib.rs:3 aliases an extern crate at the crate root' '' '' \
+  'extern crate iced as uuid;'
 
 # --- and the real tree passes ----------------------------------------------
 

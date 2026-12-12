@@ -4,7 +4,8 @@
 # row is session-wide; `holds`: the ceiling holds the row's capability group;
 # `flag`: the ceiling's session-wide flag; `trusting`: the ceiling's most
 # trusting mode; `mode` and the three after it: an agent's mode facts, `-`
-# where no mode applies.
+# where no mode applies; `owed`: `no`, or owed work the mode let in before
+# whose change is still to be made (`not-started`) or made (`applied`).
 #
 # The subject step (D3, D6). No ceiling denies every subject, the core's own
 # Service included, except its row "apply a policy snapshot", so a restarted
@@ -41,23 +42,29 @@ agent	member	yes	read|network-read	*	yes	*	*	*	*	*	*	allow	mode-allows
 agent	member	yes	*	*	yes	*	plan	*	*	*	*	deny	mode-refuses
 agent	member	yes	*	*	yes	*	*	plan	*	*	*	deny	mode-refuses
 # Manual asks for an edit and a disk write. A recorded answer, owed work the
-# mode let in before, then a session allowance turn the Ask into Allow (D7).
+# mode let in before whose change is still to be made, then a session
+# allowance turn the Ask into Allow (D7); owed work whose change is made is
+# then denied, until park-and-ask lands (#3731).
 agent	member	yes	*	*	yes	*	manual	*	*	yes	*	allow	recorded-answer
 agent	member	yes	*	*	yes	*	*	manual	*	yes	*	allow	recorded-answer
-agent	member	yes	*	*	yes	*	manual	*	*	*	yes	allow	owed-work
-agent	member	yes	*	*	yes	*	*	manual	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	manual	*	*	*	not-started	allow	owed-work
+agent	member	yes	*	*	yes	*	*	manual	*	*	not-started	allow	owed-work
 agent	member	yes	*	*	yes	*	manual	*	yes	*	*	allow	session-allowance
 agent	member	yes	*	*	yes	*	*	manual	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	manual	*	*	*	applied	deny	owed-work
+agent	member	yes	*	*	yes	*	*	manual	*	*	applied	deny	owed-work
 agent	member	yes	*	*	yes	*	manual	*	*	*	*	ask	mode-asks
 agent	member	yes	*	*	yes	*	*	manual	*	*	*	ask	mode-asks
 # Auto-edit allows an edit and asks for a disk write.
 agent	member	yes	edit	*	yes	*	*	*	*	*	*	allow	mode-allows
 agent	member	yes	*	*	yes	*	auto-edit	*	*	yes	*	allow	recorded-answer
 agent	member	yes	*	*	yes	*	*	auto-edit	*	yes	*	allow	recorded-answer
-agent	member	yes	*	*	yes	*	auto-edit	*	*	*	yes	allow	owed-work
-agent	member	yes	*	*	yes	*	*	auto-edit	*	*	yes	allow	owed-work
+agent	member	yes	*	*	yes	*	auto-edit	*	*	*	not-started	allow	owed-work
+agent	member	yes	*	*	yes	*	*	auto-edit	*	*	not-started	allow	owed-work
 agent	member	yes	*	*	yes	*	auto-edit	*	yes	*	*	allow	session-allowance
 agent	member	yes	*	*	yes	*	*	auto-edit	yes	*	*	allow	session-allowance
+agent	member	yes	*	*	yes	*	auto-edit	*	*	*	applied	deny	owed-work
+agent	member	yes	*	*	yes	*	*	auto-edit	*	*	applied	deny	owed-work
 agent	member	yes	*	*	yes	*	auto-edit	*	*	*	*	ask	mode-asks
 agent	member	yes	*	*	yes	*	*	auto-edit	*	*	*	ask	mode-asks
 # Full auto allows every class.

@@ -25,12 +25,17 @@
 #                  listed modules, in its `use` declarations and in the paths
 #                  of its code. `super::` / `self::` / `crate::` paths are
 #                  resolved first; `#[path]`, `include!` and an `extern crate`
-#                  of anything else fail too.
+#                  of anything else fail too. A `use` in a block binds its
+#                  name for that block; the paths of built-in tool attributes
+#                  (`clippy::`, `rustfmt::`) name no module.
+#   crate root     An `extern crate X as Y;` in signex-app's lib.rs or main.rs
+#                  fails: it renames X for every module.
 #
 # Resolution (scripts/check_uifree_state.awk). A type's paths are resolved
 # through the file's module-scope `use` declarations (aliases and `{self}`
 # included; a `use` inside a fn or inline `mod` body binds nothing there, and a
-# name bound to two different paths is unresolved), explicit `crate::` /
+# name bound to two different paths is unresolved), module-scope
+# `extern crate X as Y` (bound like a `use`), explicit `crate::` /
 # `self::` / `super::` paths, the module-scope items and `mod`s defined in the
 # same file (an item there belongs to that file's module; a `const` / `static`
 # never shadows a path's first segment), the std
@@ -38,7 +43,8 @@
 # and primitives, and signex-app's dependencies. A path whose module is
 # listed is allowed; a re-export is judged where it is named, not where it is
 # defined. An ident nothing binds (a glob import, a generic parameter of the
-# struct, a macro-made name) is UNRESOLVED and counts: the check fails safe.
+# struct, a macro-made name, a type token followed by `!`) is UNRESOLVED and
+# counts: the check fails safe.
 # Fields come from ast-grep (scripts/uifree-field.yml); `#[cfg(test)]`
 # items, fields and variants are skipped (scripts/uifree-test-item.yml); comments and
 # strings are dropped and `use` trees flattened by scripts/check_core_guard.awk.
@@ -48,7 +54,10 @@
 # macro body; a macro pulled in by `#[macro_use]`; `cfg(all(test, ..))` code
 # counts as production (fail-safe); a type-erased std field (`Box<dyn Any>`,
 # `Box<dyn Fn(..)>` capturing GUI state) passes, since only the names in the
-# type are judged. The rule file and the baseline are owned by
+# type are judged; a field after a `#[cfg(test)]` field on the same line
+# (`#[cfg(test)] probe: u8, last: iced::Color,`) is skipped, a shape rustfmt
+# splits, so it needs `#[rustfmt::skip]`; a Cargo `package = ".."` rename
+# that gives another crate an allowed dependency key. The rule file and the baseline are owned by
 # the maintainers (CODEOWNERS): adding a module needs Caner's or Hakan's OK.
 #
 # Usage:
@@ -135,6 +144,18 @@ while read -r _ path; do
   fi
   LISTED="$LISTED $(modpath "$path")"
 done < <(entries module)
+
+# `extern crate X as Y;` at the crate root renames X for every module, which no
+# per-file resolution sees, so it is refused (#2496).
+for root in "$APP_SRC/lib.rs" "$APP_SRC/main.rs"; do
+  [[ -f "$root" ]] || continue
+  while IFS= read -r hit; do
+    rest="${hit#"$root":}"
+    echo "UI-free state: FAIL — $root:${rest%%:*} aliases an extern crate at the crate root: ${rest#*:}"
+    status=1
+  done < <("$AWK" -v f="$root" -v depth=0 -v mode=lines -f "$LEXER" "$root" \
+    | grep -E '(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]' || true)
+done
 
 # feed <file>: the resolver's input records for one file.
 feed() {
