@@ -1,100 +1,257 @@
 warning: {"crate":"main","def":"main::gui::Color","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":9,"module":"main::gui"}
-  --> $DIR/main.rs:9:5
+  --> $DIR/main.rs:8:1
    |
-LL |     pub struct Color(pub u8);
-   |     ^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
    |
    = note: `#[warn(type_uses)]` on by default
 
 warning: {"crate":"main","fact":"field","field":"0","file":"$DIR/main.rs","line":9,"owner":"main::gui::Color","uses":[],"variant":null}
-  --> $DIR/main.rs:9:22
+  --> $DIR/main.rs:8:1
    |
-LL |     pub struct Color(pub u8);
-   |                      ^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","def":"main::held::Thing","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":23,"module":"main::held"}
-  --> $DIR/main.rs:23:5
+  --> $DIR/main.rs:8:1
    |
-LL |     pub struct Thing {
-   |     ^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"direct","file":"$DIR/main.rs","line":24,"owner":"main::held::Thing","uses":["main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:24:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub direct: crate::gui::Color,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"aliased","file":"$DIR/main.rs","line":25,"owner":"main::held::Thing","uses":["main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:25:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub aliased: crate::gui::Alias,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"through_hub","file":"$DIR/main.rs","line":26,"owner":"main::held::Thing","uses":["main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:26:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub through_hub: crate::hub::Color,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"nested","file":"$DIR/main.rs","line":27,"owner":"main::held::Thing","uses":["alloc::alloc::Global","alloc::vec::Vec","core::option::Option","main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:27:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub nested: Vec<Option<crate::gui::Color>>,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"erased","file":"$DIR/main.rs","line":28,"owner":"main::held::Thing","uses":["alloc::alloc::Global","alloc::boxed::Box","core::fmt::Debug","core::marker::Send"],"variant":null}
-  --> $DIR/main.rs:28:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub erased: Box<dyn std::fmt::Debug + Send>,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"callback","file":"$DIR/main.rs","line":29,"owner":"main::held::Thing","uses":["main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:29:9
+  --> $DIR/main.rs:8:1
    |
-LL |         pub callback: fn(crate::gui::Color) -> u8,
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","def":"main::held::Kind","fact":"adt","file":"$DIR/main.rs","kind":"enum","line":32,"module":"main::held"}
-  --> $DIR/main.rs:32:5
+  --> $DIR/main.rs:8:1
    |
-LL |     pub enum Kind<T> {
-   |     ^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"0","file":"$DIR/main.rs","line":33,"owner":"main::held::Kind","uses":["param:T"],"variant":"Plain"}
-  --> $DIR/main.rs:33:15
+  --> $DIR/main.rs:8:1
    |
-LL |         Plain(T),
-   |               ^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"x","file":"$DIR/main.rs","line":34,"owner":"main::held::Kind","uses":["main::gui::Color"],"variant":"Named"}
-  --> $DIR/main.rs:34:17
+  --> $DIR/main.rs:8:1
    |
-LL |         Named { x: crate::gui::Color },
-   |                 ^^^^^^^^^^^^^^^^^^^^
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","def":"main::held::Made","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":44,"module":"main::held"}
-  --> $DIR/main.rs:39:13
+  --> $DIR/main.rs:8:1
    |
-LL | /             pub struct $name {
-LL | |                 pub c: crate::gui::Color,
-LL | |             }
-   | |_____________^
-...
-LL |       make!(Made);
-   |       ----------- in this macro invocation
-   |
-   = note: this warning originates in the macro `make` (in Nightly builds, run with -Z macro-backtrace for more info)
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"field","field":"c","file":"$DIR/main.rs","line":44,"owner":"main::held::Made","uses":["main::gui::Color"],"variant":null}
-  --> $DIR/main.rs:40:17
+  --> $DIR/main.rs:8:1
    |
-LL |                 pub c: crate::gui::Color,
-   |                 ^^^^^^^^^^^^^^^^^^^^^^^^
-...
-LL |     make!(Made);
-   |     ----------- in this macro invocation
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","def":"main::held::Wrap","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":56,"module":"main::held"}
+  --> $DIR/main.rs:8:1
    |
-   = note: this warning originates in the macro `make` (in Nightly builds, run with -Z macro-backtrace for more info)
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"field","field":"0","file":"$DIR/main.rs","line":56,"owner":"main::held::Wrap","uses":[],"variant":null}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","def":"main::held::Projected","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":60,"module":"main::held"}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"field","field":"p","file":"$DIR/main.rs","line":61,"owner":"main::held::Projected","uses":["core::ops::deref::Deref::Target","main::gui::Color","main::held::Wrap"],"variant":null}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"field","field":"shapes","file":"$DIR/main.rs","line":62,"owner":"main::held::Projected","uses":["alloc::alloc::Global","alloc::boxed::Box","core::ops::function::Fn","core::ops::function::FnOnce::Output","main::gui::Color"],"variant":null}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","def":"main::held::Hushed","fact":"adt","file":"$DIR/main.rs","kind":"struct","line":67,"module":"main::held"}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"field","field":"c","file":"$DIR/main.rs","line":68,"owner":"main::held::Hushed","uses":["main::gui::Color"],"variant":null}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"module","file":"$DIR/main.rs","module":"main","uses":[{"def":"core::macros::unimplemented","via":[]},{"def":"core::ops::deref::Deref","via":["std","core::ops"]},{"def":"core::panicking::panic","via":[]},{"def":"main::gui::Color","via":[]},{"def":"main::held::Wrap","via":[]}]}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
+
+warning: {"crate":"main","fact":"module","file":"$DIR/main.rs","module":"main::globbed","uses":[{"def":"main::gui","via":[]},{"def":"main::gui::Color","via":[]},{"def":"main::gui::Color","via":["main::hub"]},{"def":"main::hub","via":[]}]}
+  --> $DIR/main.rs:8:1
+   |
+LL | / pub mod gui {
+LL | |     pub struct Color(pub u8);
+LL | |     pub type Alias = Color;
+LL | |     impl Color {
+...  |
+LL | | fn main() {}
+   | |____________^
 
 warning: {"crate":"main","fact":"module","file":"$DIR/main.rs","module":"main::gui","uses":[{"def":"main::gui::Color","via":[]}]}
   --> $DIR/main.rs:8:1
@@ -107,7 +264,7 @@ LL | |     impl Color {
 LL | | fn main() {}
    | |____________^
 
-warning: {"crate":"main","fact":"module","file":"$DIR/main.rs","module":"main::held","uses":[{"def":"alloc::boxed::Box","via":[]},{"def":"alloc::vec::Vec","via":[]},{"def":"core::fmt::Debug","via":["std","alloc::fmt"]},{"def":"core::marker::Send","via":[]},{"def":"core::option::Option","via":[]},{"def":"main::gui::Alias","via":[]},{"def":"main::gui::Color","via":[]},{"def":"main::gui::Color","via":["main::hub"]},{"def":"main::gui::Color::value","via":[]},{"def":"main::held::make","via":[]}]}
+warning: {"crate":"main","fact":"module","file":"$DIR/main.rs","module":"main::held","uses":[{"def":"alloc::boxed::Box","via":[]},{"def":"alloc::vec::Vec","via":[]},{"def":"core::fmt::Debug","via":["std","alloc::fmt"]},{"def":"core::marker::Send","via":[]},{"def":"core::ops::deref::Deref::Target","via":["std","core::ops"]},{"def":"core::ops::function::Fn","via":[]},{"def":"core::option::Option","via":[]},{"def":"main::gui::Alias","via":[]},{"def":"main::gui::Color","via":[]},{"def":"main::gui::Color","via":["main::hub"]},{"def":"main::gui::Color::value","via":[]},{"def":"main::held::Wrap","via":[]},{"def":"main::held::make","via":[]}]}
   --> $DIR/main.rs:8:1
    |
 LL | / pub mod gui {
@@ -140,5 +297,5 @@ LL | |     impl Color {
 LL | | fn main() {}
    | |____________^
 
-warning: 18 warnings emitted
+warning: 27 warnings emitted
 

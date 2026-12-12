@@ -36,6 +36,10 @@ pub struct TypeUses {
     config: Config,
     /// Module path -> (its file, the names its code resolves).
     modules: BTreeMap<String, (String, BTreeSet<Use>)>,
+    /// The `adt` and `field` facts, emitted at the crate span in
+    /// `check_crate_post` so an `#[allow]` on an item or an external macro
+    /// cannot drop them.
+    facts: Vec<Value>,
     enabled: Option<bool>,
 }
 
@@ -44,6 +48,7 @@ impl TypeUses {
         Self {
             config,
             modules: BTreeMap::new(),
+            facts: Vec::new(),
             enabled: None,
         }
     }
@@ -141,10 +146,14 @@ impl TypeUses {
 
     /// Records that the module around `at` names `def`, reached through `via`.
     fn record(&mut self, cx: &LateContext<'_>, at: HirId, def: DefId, via: Vec<String>) {
-        let module = cx.tcx.parent_module(at).to_def_id();
+        let local = cx.tcx.parent_module(at);
+        let module = local.to_def_id();
         let path = path_of(cx, module);
         let def = path_of(cx, def);
-        let file = self.place(cx, cx.tcx.def_span(module)).0;
+        // The module's contents, not its `mod x;` line: an out-of-line
+        // module's file is its own.
+        let contents = cx.tcx.hir_get_module(local).0.spans.inner_span;
+        let file = self.place(cx, contents).0;
         self.modules
             .entry(path)
             .or_insert_with(|| (file, BTreeSet::new()))
@@ -162,7 +171,7 @@ impl TypeUses {
         }
     }
 
-    fn adt_facts(&self, cx: &LateContext<'_>, id: DefId) {
+    fn adt_facts(&mut self, cx: &LateContext<'_>, id: DefId) {
         let tcx = cx.tcx;
         let kind = match tcx.def_kind(id) {
             DefKind::Struct => "struct",
@@ -177,13 +186,13 @@ impl TypeUses {
             tcx.parent_module_from_def_id(id.expect_local()).to_def_id(),
         );
         let crate_name = tcx.crate_name(LOCAL_CRATE).to_string();
-        self.emit(
-            cx,
-            tcx.def_span(id),
-            json!({"fact": "adt", "crate": crate_name, "kind": kind, "def": owner,
-                   "module": module, "file": file, "line": line}),
-        );
+        self.facts
+            .push(json!({"fact": "adt", "crate": crate_name, "kind": kind,
+                               "def": owner, "module": module, "file": file, "line": line}));
         let adt = tcx.adt_def(id);
+        // Projections (`<A as Tr>::Out`) are walked as written and as
+        // normalized, so the type they stand for is judged too.
+        let env = ty::TypingEnv::post_analysis(tcx, id);
         for variant in adt.variants() {
             let variant_name = adt.is_enum().then(|| variant.name.to_string());
             for field in &variant.fields {
@@ -191,18 +200,17 @@ impl TypeUses {
                     cx,
                     defs: BTreeSet::new(),
                 };
-                tcx.type_of(field.did)
-                    .instantiate_identity()
-                    .visit_with(&mut reached);
+                let written = tcx.type_of(field.did).instantiate_identity();
+                written.visit_with(&mut reached);
+                if let Ok(normalized) = tcx.try_normalize_erasing_regions(env, written) {
+                    normalized.visit_with(&mut reached);
+                }
                 let (file, line) = self.place(cx, tcx.def_span(field.did));
-                self.emit(
-                    cx,
-                    tcx.def_span(field.did),
-                    json!({"fact": "field", "crate": crate_name, "owner": owner,
-                           "variant": variant_name, "field": field.name.as_str(),
-                           "file": file, "line": line,
-                           "uses": reached.defs.into_iter().collect::<Vec<_>>()}),
-                );
+                self.facts
+                    .push(json!({"fact": "field", "crate": crate_name, "owner": owner,
+                                       "variant": variant_name, "field": field.name.as_str(),
+                                       "file": file, "line": line,
+                                       "uses": reached.defs.into_iter().collect::<Vec<_>>()}));
             }
         }
     }
@@ -253,6 +261,9 @@ impl<'tcx> LateLintPass<'tcx> for TypeUses {
         }
         let crate_name = cx.tcx.crate_name(LOCAL_CRATE).to_string();
         let span = cx.tcx.def_span(LOCAL_CRATE.as_def_id());
+        for fact in std::mem::take(&mut self.facts) {
+            self.emit(cx, span, fact);
+        }
         for (module, (file, uses)) in std::mem::take(&mut self.modules) {
             let uses: Vec<Value> = uses
                 .into_iter()

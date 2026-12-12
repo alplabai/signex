@@ -77,6 +77,7 @@ ALLOWED_CRATES="$(printf '%s\n' std core alloc signex_commands signex_i18n_ids "
 status=0
 LISTED=""
 LISTED_FILES=""
+GUARD_FILES=""
 while read -r _ path; do
   [[ -z "$path" ]] && continue
   if [[ ! -f "$path" || "$path" != "$APP_SRC"/* ]]; then
@@ -84,13 +85,18 @@ while read -r _ path; do
     status=1
     continue
   fi
-  LISTED="$LISTED$(modpath "$path")"$'\n'
-  # The module's own file and the files of the modules under it.
+  # A module under a listed module is held to its closure and syntax guard,
+  # but is no allowed origin unless it is listed itself.
+  LISTED="$LISTED$(modpath "$path")"$'\t'"$path"$'\n'
+  LISTED_FILES="$LISTED_FILES$path"$'\n'
   dir="${path%.rs}"
   [[ "$path" == */mod.rs ]] && dir="${path%/mod.rs}"
-  LISTED_FILES="$LISTED_FILES$path"$'\n'
-  if [[ -d "$dir" ]]; then LISTED_FILES="$LISTED_FILES$(find "$dir" -type f -name '*.rs')"$'\n'; fi
+  GUARD_FILES="$GUARD_FILES$path"$'\n'
+  if [[ -d "$dir" ]]; then GUARD_FILES="$GUARD_FILES$(find "$dir" -type f -name '*.rs')"$'\n'; fi
 done < <(entries module)
+# The module path of every signex-app source file: a def in a module under a
+# listed module is not the listed module's, even when that module has no facts.
+FILE_MODULES="$(find "$APP_SRC" -type f -name '*.rs' | while IFS= read -r f; do modpath "$f"; done)"
 
 { entries struct | awk '{ print "struct\t" $2 "\t" $3 "\t" $4 }'
   entries enum | awk '{ print "enum\t" $2 "\t" $3 "\t" $4 }'; } > "$TMP/scanned"
@@ -106,14 +112,10 @@ done < "$TMP/scanned"
 # shellcheck disable=SC2016 # jq program, not shell expansions.
 jq -rn \
   --argjson crates "$(printf '%s\n' "$ALLOWED_CRATES" | jq -R . | jq -sc 'map(select(. != ""))')" \
-  --argjson listed "$(printf '%s' "$LISTED" | jq -R . | jq -sc 'map(select(. != ""))')" \
+  --argjson listed "$(printf '%s' "$LISTED" | jq -Rc 'select(. != "") | split("\t") | {module: .[0], file: .[1]}' | jq -sc .)" \
+  --argjson filemods "$(printf '%s\n' "$FILE_MODULES" | jq -R . | jq -sc 'map(select(. != ""))')" \
   --argjson scanned "$(jq -Rc 'split("\t") | {kind: .[0], file: .[1], name: .[2], globs: (.[3] // "")}' "$TMP/scanned" | jq -sc .)" '
   def under($p): . == $p or startswith($p + "::");
-  def allowed: . as $d
-    | if startswith("param:") then false
-      elif any($crates[]; . == ($d | split("::")[0])) then true
-      elif under("signex_app::app::core") then true
-      else any($listed[]; . as $m | $d | under($m)) end;
   def glob_ok($globs): . as $n
     | ($globs | split(",") | map(select(. != ""))) as $g
     | (if ($g | length) == 0 then ["*"] else $g end) as $g
@@ -121,9 +123,22 @@ jq -rn \
     (any($g[]; startswith("!") and hit) | not) and any($g[]; (startswith("!") | not) and hit);
   [inputs | select(.fact != "meta")] as $f
   | ($f | map(select(.fact == "field")) | group_by(.owner) | map({key: .[0].owner, value: .}) | from_entries) as $fields
+  # Every known signex_app module: from the facts (and their parents) and from the files.
+  | ([$f[] | select(.fact == "adt" or .fact == "module") | .module] + $filemods
+      | map(split("::") as $s | range(1; $s | length + 1) as $i | $s[:$i] | join("::"))
+      | map({key: ., value: true}) | from_entries) as $modset
+  # A def that is the module $m or defined in it, not in a module under it.
+  | def in_module($m): . == $m
+      or (startswith($m + "::") and (ltrimstr($m + "::") | split("::") as $r
+          | all(range(1; $r | length); ($modset[$m + "::" + ($r[:.] | join("::"))] // false) | not)));
+  def allowed: . as $d
+    | if startswith("param:") then false
+      elif any($crates[]; . == ($d | split("::")[0])) then true
+      elif under("signex_app::app::core") then true
+      else any($listed[]; .module as $m | $d | in_module($m)) end;
   # The disallowed defs a field reaches, through the fields of allowed
   # signex_app types too (cycle-guarded by seen).
-  | def bad: reduce .uses[] as $u ({bad: [], seen: .seen};
+  def bad: reduce .uses[] as $u ({bad: [], seen: .seen};
         if ($u | allowed | not) then .bad += [$u]
         elif ($u | startswith("signex_app::")) and (any(.seen[]; . == $u) | not) then
           .seen += [$u]
@@ -143,7 +158,12 @@ jq -rn \
             | "COUNT\t\($a.def | sub("^signex_app"; "crate"))\(if $fl.variant then "::" + $fl.variant else "" end).\($fl.field)\t\($fl.file):\($fl.line) \($name) uses \($b | join(", "))"
           end
       end ),
-  ( $f[] | select(.fact == "module") as $m | select(any($listed[]; . as $l | $m.module | under($l)))
+  # A listed module needs its own facts from its own file: a cfg-gated or
+  # `#[path]`-mounted module has none here, or facts of another file.
+  ( $listed[] as $l
+    | select(any($f[]; (.fact == "module" or .fact == "adt") and .module == $l.module and .file == $l.file) | not)
+    | "MISSING\tmodule\t\($l.file)\t\($l.module)" ),
+  ( $f[] | select(.fact == "module") as $m | select(any($listed[]; .module as $l | $m.module | under($l)))
     | .uses[] as $u
     | ( select($u.def | allowed | not) | "VIOL\t\($m.file) (\($m.module)) names \($u.def)" ),
       # `via` lists only re-export modules; each must be allowed.
@@ -152,7 +172,11 @@ jq -rn \
 ' "$TMP/facts" | tr -d '\r' | awk '!seen[$0]++' > "$TMP/verdicts" || stop "jq could not judge the facts."
 
 while IFS=$'\t' read -r _ kind file name; do
-  echo "UI-free state: FAIL — $RULES names $kind $name in $file; the facts hold no such $kind (or no matching field) there."
+  if [[ "$kind" == module ]]; then
+    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file (a cfg-gated or #[path]-mounted module goes unjudged)."
+  else
+    echo "UI-free state: FAIL — $RULES names $kind $name in $file; the facts hold no such $kind (or no matching field) there."
+  fi
   status=1
 done < <(grep '^MISSING' "$TMP/verdicts" || true)
 { grep '^COUNT' "$TMP/verdicts" || true; } | awk -F'\t' '!seen[$2]++' > "$TMP/counted"
@@ -190,23 +214,35 @@ guard() {
     || stop "ast-grep could not run $TEST_RULE on $1."
   { jq -r '.[] | "T\t\(.range.start.line + 1)\t\(.range.end.line + 1)"' <<<"$scan"
     "$AWK" -v f=L -v depth=0 -v mode=lines -f "$LEXER" "$1"; } \
-  | "$AWK" -v file="$1" -v root="$2" -v crates="$(tr '\n' ' ' <<<"$ALLOWED_CRATES")" '
+  | "$AWK" -v file="$1" -v root="$2" -v decl="${3:-}" -v crates="$(tr '\n' ' ' <<<"$ALLOWED_CRATES")" '
     BEGIN { n = split(crates, c, " "); for (i = 1; i <= n; i++) ok[c[i]] = 1 }
+    # A cfg or cfg_attr whose predicate is not bare `test`, and `#[path]`.
+    function judge(t, ln, what,   rest, after) {
+      rest = t
+      while (match(rest, /#!?[[:space:]]*\[[[:space:]]*cfg(_attr)?[[:space:]]*\(/)) {
+        after = substr(rest, RSTART + RLENGTH)
+        if (after !~ /^[[:space:]]*test[[:space:]]*[),]/) print file ":" ln what " uses a non-test cfg: " t
+        rest = after
+      }
+      if (t ~ /#!?[[:space:]]*\[[[:space:]]*path[[:space:]]*=/) print file ":" ln what " mounts a file with #[path]: " t
+    }
     /^T\t/ { split($0, t, "\t"); ts[++nt] = t[2]; te[nt] = t[3]; next }
     {
       line = $0; sub(/^L:/, "", line); ln = line; sub(/:.*/, "", ln); code = substr(line, length(ln) + 2)
       for (i = 1; i <= nt; i++) if (ln + 0 >= ts[i] + 0 && ln + 0 <= te[i] + 0) next
+      # The parent of a listed module: only its `mod <decl>` line and the
+      # attribute lines right above it.
+      if (decl != "") {
+        if (code ~ /^[[:space:]]*#!?[[:space:]]*\[.*\][[:space:]]*$/) { attrs = attrs " " code; next }
+        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) judge(attrs " " code, ln, " mod " decl)
+        attrs = ""
+        next
+      }
       if (root) {
         if (code ~ /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]/) print file ":" ln " aliases an extern crate at the crate root: " code
         next
       }
-      rest = code
-      while (match(rest, /#!?[[:space:]]*\[[[:space:]]*cfg(_attr)?[[:space:]]*\(/)) {
-        after = substr(rest, RSTART + RLENGTH)
-        if (after !~ /^[[:space:]]*test[[:space:]]*[),]/) print file ":" ln " uses a non-test cfg: " code
-        rest = after
-      }
-      if (code ~ /#!?[[:space:]]*\[[[:space:]]*path[[:space:]]*=/) print file ":" ln " mounts a file with #[path]: " code
+      judge(code, ln, "")
       if (code ~ /(^|[^A-Za-z0-9_])include[[:space:]]*!/) print file ":" ln " pastes source with include!: " code
       if (match(code, /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
         x = substr(code, RSTART, RLENGTH); sub(/.*crate[[:space:]]+/, "", x)
@@ -220,7 +256,20 @@ for root in "$APP_SRC/lib.rs" "$APP_SRC/main.rs"; do
 done
 while IFS= read -r file; do
   if [[ -f "$file" ]]; then guard "$file" "" >> "$TMP/guard"; fi
-done < <({ cut -f2 "$TMP/scanned"; printf '%s' "$LISTED_FILES"; } | grep -v '^$' | sort -u)
+done < <({ cut -f2 "$TMP/scanned"; printf '%s' "$GUARD_FILES"; } | grep -v '^$' | sort -u)
+# Each listed module's `mod` declaration in its parent file.
+while IFS= read -r path; do
+  [[ -z "$path" ]] && continue
+  rel="${path#"$APP_SRC"/}"
+  rel="${rel%.rs}"
+  rel="${rel%/mod}"
+  name="${rel##*/}"
+  parents=("$APP_SRC/lib.rs" "$APP_SRC/main.rs")
+  [[ "$rel" == */* ]] && parents=("$APP_SRC/${rel%/*}.rs" "$APP_SRC/${rel%/*}/mod.rs")
+  for parent in "${parents[@]}"; do
+    if [[ -f "$parent" ]]; then guard "$parent" "" "$name" >> "$TMP/guard"; fi
+  done
+done <<<"$LISTED_FILES"
 if [[ -s "$TMP/guard" ]]; then
   echo "UI-free state: FAIL — code the type facts cannot judge:"
   awk '{ print "    " $0 }' "$TMP/guard"

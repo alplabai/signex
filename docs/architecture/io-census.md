@@ -543,8 +543,10 @@ UI-free state ratchet reads them (see "The UI-free state ratchet").
   a tuple field); `uses` holds every def its type reaches, generic
   arguments, references and `dyn` traits included, type aliases expanded.
 - `{"fact":"module", crate, module, file, uses}`: each module that names
-  anything; `uses` holds `{def, via}` pairs, `via` the modules a path
-  passes through before its last segment (crate roots left out).
+  anything; `uses` holds `{def, via}` pairs, `via` only the re-export
+  modules a path passes through: a module `M` of a pair `M::D` goes in when
+  `D` is not defined in `M` (crate roots included, so `std::fmt::Debug`
+  gives `via ["std","alloc::fmt"]`; `crate::app::core::x::T` gives `[]`).
 
 **Which names, and where they come from.** The census decides which calls
 are IO by place: a fact counts when its callee's (or impl's) file and line
@@ -643,7 +645,10 @@ a `cfg` choice could leave a path unresolved. The rule file is
 **Allowlist.** A def is allowed when its crate is `std`, `core`, `alloc`, a
 domain-role crate (`scripts/crate_roles.sh`), `signex_commands`,
 `signex_i18n_ids` or a `crate` line, or when it lies in
-`signex_app::app::core` or a listed module (or under one). Anything else
+`signex_app::app::core` (or under it), or is defined in a listed module
+itself. A module under a listed module is not listed with it: it needs its
+own `module` line (a known module, from the facts or a source file, ends the
+listed module's reach). Anything else
 counts: iced, a GUI module of `signex-app`, an unlisted `signex-app` module,
 a third-party crate without a `crate` line, and a generic parameter
 (`param:`, fail-safe).
@@ -660,22 +665,33 @@ the baseline, or a counted field the baseline does not name, fails; fewer
 passes and asks for `--generate`. A renamed or moved counted field needs
 `--generate` and a maintainer's approval of the baseline (CODEOWNERS).
 
-**Closure.** Every `module` fact of a listed module, or of a module under
-it, may name only allowed defs. Each `via` module must be allowed too, so a
+**Closure.** A listed module and every module under it may name only
+allowed defs (the `module` facts of each). A module under a listed module is
+held to that closure but is still no allowed origin, so the listed module,
+and the child itself, name the child's items only when the child is listed
+too. Each `via` module must be allowed too, so a
 core type named through the GUI hub `crate::app` (a re-export there) fails.
 The lint lists only re-export modules in `via`: a module goes in only when
 the next segment's parent is not that module, so plain navigation
 (`crate::app::core::x::T`) has an empty `via`. std, core and alloc modules
 are allowed, as for defs.
 
+**Listed modules need facts.** Like a rule-file type, a listed module fails
+unless the facts hold a `module` or `adt` fact of that module path from the
+listed file itself. A module cfg-gated off Linux, or mounted from another
+file with `#[path]`, has none and would otherwise pass unjudged.
+
 **Syntax guard.** Over the scanned files, the listed modules' files and the
-files under them, outside `#[cfg(test)]` items
+files of the modules under them, outside `#[cfg(test)]` items
 (`scripts/uifree-test-item.yml`), with comments and strings dropped by
 `scripts/check_core_guard.awk`, the gate fails on: a `cfg` or `cfg_attr`
 whose predicate is not `test` (the Linux facts see one arm only), `#[path]`
 and `include!` (they paste in another file), and an `extern crate` of a
-crate outside the allowlist. In `lib.rs` and `main.rs` it fails on any
-`extern crate X as Y` (it renames a crate for every module, #2496).
+crate outside the allowlist. In the parent file of each listed module it
+reads the `mod <name>` line and the attribute lines right above it, and
+fails on a non-test `cfg` or a `#[path]` there. In `lib.rs` and `main.rs` it
+fails on any `extern crate X as Y` (it renames a crate for every module,
+#2496).
 
 **Fail-closed.** The facts come from `UIFREE_FACTS`, else
 `IO_CENSUS_FACTS`. The gate stops (exit 2) without a `meta` line of a

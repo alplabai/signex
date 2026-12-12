@@ -109,7 +109,8 @@ pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 # make_tree <dir>: the synthetic tree, from the case variables
 #   DOC_SRC (Doc's fields), CLEAN (extra production code of app/clean.rs),
 #   STATE (extra code after `Doc` in app/state.rs), KEPT (app/kept.rs),
-#   LIB (extra code at the end of lib.rs), CHILD (app/clean/child.rs).
+#   LIB (extra code at the end of lib.rs), CHILD (app/clean/child.rs),
+#   CLEAN_DECL (the `mod clean` declaration in app.rs), RULES_EXTRA (rule lines).
 make_tree() {
   local t="$1" src="$1/$SRC"
   mkdir -p "$t/scripts" "$src/app/core"
@@ -118,10 +119,10 @@ make_tree() {
     > "$t/crates/signex-app/Cargo.toml"
   printf '%s\n' 'struct crates/signex-app/src/app/state.rs Doc *,!skip_*' \
     'struct crates/signex-app/src/app/kept.rs Inner' 'enum crates/signex-app/src/app/kept.rs Kind' \
-    'module crates/signex-app/src/app/clean.rs  # listed UI-free' 'crate uuid' \
+    'module crates/signex-app/src/app/clean.rs  # listed UI-free' 'crate uuid' "$RULES_EXTRA" \
     > "$t/scripts/uifree-state.txt"
   printf '%s\n' 'pub mod app;' 'pub mod canvas;' "$LIB" > "$src/lib.rs"
-  printf '%s\n' 'pub mod clean;' 'pub mod core;' 'pub mod kept;' 'pub mod state;' > "$src/app.rs"
+  printf '%s\n' "$CLEAN_DECL" 'pub mod core;' 'pub mod kept;' 'pub mod state;' > "$src/app.rs"
   printf '%s\n' "$KEPT" > "$src/app/kept.rs"
   printf '%s\n' 'pub struct CoreId;' > "$src/app/core/id.rs"
   printf '%s\n' 'pub struct Camera;' 'pub fn fit() {}' > "$src/canvas.rs"
@@ -139,13 +140,18 @@ make_tree() {
 }
 
 # write_facts <tree> <file>: the meta line keyed to <tree> (KEY overrides the
-# key, OS the OS), the base facts, DOC_FACTS and FACTS.
+# key, OS the OS), the base facts (DROP_CLEAN drops the module and type facts
+# of app/clean.rs), DOC_FACTS and FACTS.
 write_facts() {
   local key="${KEY:-$(IO_CENSUS_ROOT="$1" bash "$CENSUS" --tree-key 2>/dev/null)}"
   {
     jq -nc --arg os "${OS:-linux}" --arg tree "$key" '{fact: "meta", os: $os, tree: $tree, runs: ["workspace"]}'
     if [[ -z "$META_ONLY" ]]; then
-      cat "$TMP/base-facts"
+      if [[ -n "$DROP_CLEAN" ]]; then
+        jq -c 'select(.module != "signex_app::app::clean")' "$TMP/base-facts"
+      else
+        cat "$TMP/base-facts"
+      fi
       printf '%s\n' "$DOC_FACTS" "$FACTS" | grep -v '^$' || true
     fi
   } > "$2"
@@ -153,7 +159,8 @@ write_facts() {
 
 reset_case() {
   DOC_SRC="$BASE_FIELDS" DOC_FACTS="$BASE_DOC" FACTS="" CLEAN="" STATE="" KEPT="$BASE_KEPT"
-  LIB="" CHILD="" KEY="" OS="" META_ONLY="" NO_FACTS=""
+  LIB="" CHILD="" KEY="" OS="" META_ONLY="" NO_FACTS="" DROP_CLEAN="" RULES_EXTRA=""
+  CLEAN_DECL='pub mod clean;'
 }
 
 reset_case
@@ -247,10 +254,9 @@ FACTS="$(cleanf std::path::PathBuf::new "$CORE_ID")"
 run_case listed_module_uses_core_and_std pass
 
 # A core type re-exported by a listed module: the via is allowed.
-CLEAN='pub use crate::app::core::id::CoreId;
-mod child;'
-CHILD='pub fn f() { let _ = super::CoreId; }'
-FACTS="$(modf signex_app::app::clean::child app/clean/child.rs "$CORE_ID@signex_app::app::clean")"
+CLEAN='pub use crate::app::core::id::CoreId as Id;
+pub fn f() { let _ = self::Id; }'
+FACTS="$(cleanf "$CORE_ID@signex_app::app::clean")"
 run_case listed_module_via_listed_module pass
 
 CLEAN='
@@ -362,15 +368,39 @@ run_case listed_module_extern_crate fail 'clean.rs:12 links extern crate iced'
 CLEAN='#[path = "../canvas.rs"]
 mod view;'
 run_case listed_module_path_attr fail 'mounts a file with #[path]'
-# A module under a listed module is held to the same closure.
+# A module under a listed module is not listed with it: naming it fails,
+# and so does its type as a field origin.
 CLEAN='mod child;
 pub fn f() { child::run(); }'
+CHILD='pub fn run() {}'
+FACTS="$(cleanf signex_app::app::clean::child::run)"
+run_case listed_module_unlisted_child fail '(signex_app::app::clean) names signex_app::app::clean::child::run'
+CHILD='pub struct Thing;'
+FACTS="$(adt signex_app::app::clean::child::Thing struct app/clean/child.rs; docf thing 10 signex_app::app::clean::child::Thing)"
+run_case unlisted_child_type_as_field fail 'Doc.thing uses signex_app::app::clean::child::Thing'
+# Yet the code of a module under a listed module is held to its closure and guard.
+CLEAN='mod child;'
 CHILD='pub fn run() -> iced::Color { todo!() }'
 FACTS="$(modf signex_app::app::clean::child app/clean/child.rs "$COLOR")"
 run_case listed_module_child_names_iced fail '(signex_app::app::clean::child) names iced_core::color::Color'
+CLEAN='mod child;'
 CHILD='#[cfg(target_os = "macos")]
 pub fn run() {}'
 run_case listed_module_child_cfg fail 'child.rs:1 uses a non-test cfg'
+# A listed module the facts do not cover from its own file: cfg-gated off
+# Linux, mounted from another file, or missing.
+DROP_CLEAN=1
+run_case listed_module_without_facts fail 'lists module crates/signex-app/src/app/clean.rs; the facts hold no module or type fact'
+CLEAN_DECL='#[cfg(target_os = "macos")]
+pub mod clean;'
+run_case listed_module_cfg_gated_decl fail 'app.rs:2 mod clean uses a non-test cfg'
+CLEAN_DECL='#[path = "gui_clean.rs"]
+pub mod clean;'
+DROP_CLEAN=1
+FACTS="$(adt signex_app::app::clean::Clean struct app/gui_clean.rs)"
+run_case listed_module_path_mounted_decl fail 'app.rs:2 mod clean mounts a file with #[path]'
+RULES_EXTRA='struct crates/signex-app/src/app/state.rs Ghost'
+run_case rule_struct_without_facts fail 'names struct Ghost in crates/signex-app/src/app/state.rs; the facts hold no such struct'
 CLEAN='#[allow(non_upper_case_globals)]
 const iced: () = ();
 pub fn f() -> iced::Color { todo!() }'

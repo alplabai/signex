@@ -13,9 +13,12 @@
 #                                           when omitted)
 #   module <path>                           a signex-app module accepted as
 #                                           UI-free; its types become allowed
-#                                           field origins and it, with every
-#                                           module under it, must pass the
-#                                           closure check
+#                                           field origins, it must have facts
+#                                           from its own file, and it and every
+#                                           module under it must pass the
+#                                           closure check; a module under it
+#                                           is no allowed origin without its
+#                                           own line
 #   crate <ident>                           a third-party data crate allowed as
 #                                           a field origin
 #

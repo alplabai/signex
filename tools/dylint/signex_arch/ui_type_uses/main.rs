@@ -52,6 +52,38 @@ pub mod held {
             super::super::gui::Color(1)
         }
     }
+
+    pub struct Wrap(pub u8);
+
+    // A projection whose impl lives elsewhere: the field is judged by the
+    // type it normalizes to, `gui::Color`.
+    pub struct Projected {
+        pub p: <Wrap as std::ops::Deref>::Target,
+        pub shapes: ([crate::gui::Color; 2], Box<dyn Fn(crate::gui::Color) -> u8>),
+    }
+
+    // Facts are emitted at the crate span, so `allow` cannot drop them.
+    #[allow(warnings)]
+    pub struct Hushed {
+        pub c: crate::gui::Color,
+    }
+}
+
+pub mod globbed {
+    use crate::gui::*;
+    use crate::hub::{self, Color as Hub};
+
+    pub fn g(c: Hub) -> Color {
+        let _ = hub::Color(0);
+        c
+    }
+}
+
+impl std::ops::Deref for held::Wrap {
+    type Target = gui::Color;
+    fn deref(&self) -> &gui::Color {
+        unimplemented!()
+    }
 }
 
 fn main() {}
