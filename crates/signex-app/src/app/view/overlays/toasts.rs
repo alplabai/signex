@@ -53,8 +53,8 @@ impl Signex {
                     .spacing(SP.s)
                     .align_x(iced::alignment::Horizontal::Center),
                 |stack, toast| {
-                    let card = container(self.shell_toast(toast, width))
-                        .id(toast_card_id(toast.id));
+                    let card =
+                        container(self.shell_toast(toast, width)).id(toast_card_id(toast.id));
                     stack.push(scroll_guard(card.boxed()))
                 },
             );
