@@ -17,7 +17,7 @@ fn a_drag_that_did_not_run_is_said_in_the_ui_language() {
     app.ui_state.i18n = std::sync::Arc::new(I18n::new(&xa));
     let path = std::path::PathBuf::from("drag-not-run-3806.snxfpt");
     let tick = FootprintEditorMsg::SketchMovePoint {
-        id: SketchEntityId(uuid::Uuid::new_v4()),
+        id: SketchEntityId(uuid::Uuid::now_v7()),
         dx: f64::NAN,
         dy: 0.0,
     };
