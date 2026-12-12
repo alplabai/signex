@@ -384,3 +384,34 @@ fn a_loose_board_headless_run_writes_into_its_own_folder_and_nowhere_else() {
     assert!(reason.contains("outside"), "{reason}");
     assert!(!barred.exists(), "nothing written outside");
 }
+
+/// `signex-cli run a/a.snxprj` opening `a/b/b.snxprj`: an export target the
+/// caller names for B's board may land in the run's folder `a` outside B's
+/// folder, as the CLI's own path check allows, so its result is unchanged.
+#[test]
+fn a_headless_export_of_a_second_project_may_land_in_the_run_folder() {
+    let run_folder = tempfile::tempdir().unwrap();
+    let second = run_folder.path().join("b");
+    std::fs::create_dir_all(&second).unwrap();
+    let (mut app, board) = app_with_board(&second, true);
+    // The rule the headless boot builds for a run in `run_folder`.
+    let rule = signex_commands::admission::ConfineRule::project_only([])
+        .with_run_folder(run_folder.path().to_path_buf());
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        signex_commands::admission::unrestricted().0,
+        rule,
+    )
+    .0;
+    app.configure_headless(Default::default());
+    let out = run_folder.path().join("fab");
+
+    answered(run_command(
+        &mut app,
+        &[
+            &operand("document", board.display()),
+            &operand("path", out.display()),
+            "kinds=gerber",
+        ],
+    ));
+    assert!(out.is_dir(), "written in the run folder outside B's folder");
+}

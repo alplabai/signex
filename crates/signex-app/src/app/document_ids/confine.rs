@@ -176,24 +176,42 @@ pub(crate) fn open_sheets_inside<'a>(
     std::borrow::Cow::Owned(inside)
 }
 
+/// What a confinement is for: a project's read, a write its caller named
+/// for a project document, or a document no open project holds.
+#[derive(Clone, Copy)]
+enum Call<'a> {
+    Read(&'a Path),
+    NamedWrite(&'a Path),
+    Loose,
+}
+
 impl Signex {
-    /// The folders a read or write for project folder `dir` must stay
+    /// The folders a read (or a write the caller did not name) for project
+    /// folder `dir` must stay
     /// inside, by the confine rule's reach for this call's subject: `dir`
     /// plus the rule's allow roots (`--allow-path`) for a headless run or an
     /// agent on the app's agent channel, never the run's own folder (#2172);
     /// `None` (no check) for a person whose reach is the whole store (#3080).
     pub(crate) fn read_confinement(&self, dir: &Path) -> Option<ConfineRoots> {
-        self.confinement(Some(dir))
+        self.confinement(Call::Read(dir))
+    }
+
+    /// The folders a write the caller named (an export target) for project
+    /// folder `dir` must stay inside: `dir`, the run's own folder and the
+    /// allow roots, the set `signex-cli` checks a path operand against. Only
+    /// a read taken from file content stays out of the run folder (#2172).
+    pub(crate) fn named_write_confinement(&self, dir: &Path) -> Option<ConfineRoots> {
+        self.confinement(Call::NamedWrite(dir))
     }
 
     /// [`Self::read_confinement`] for a document no open project holds (a
     /// loose board): the rule's run folder plus its allow roots. A desktop
     /// agent's rule has neither, so it reaches nothing there.
     pub(crate) fn loose_confinement(&self) -> Option<ConfineRoots> {
-        self.confinement(None)
+        self.confinement(Call::Loose)
     }
 
-    fn confinement(&self, project_dir: Option<&Path>) -> Option<ConfineRoots> {
+    fn confinement(&self, call: Call<'_>) -> Option<ConfineRoots> {
         // The one ambient read left here; SS-1 passes the subject in.
         let subject = if self.agent.serving {
             self.agent_subject()
@@ -203,9 +221,12 @@ impl Signex {
         let rule = self.document_state.admission.confine();
         match rule.reach(&subject) {
             ConfineReach::WholeStore => None,
-            ConfineReach::ProjectRoots(roots) => Some(match project_dir {
-                Some(dir) => ConfineRoots::project(dir, roots),
-                None => ConfineRoots::only(rule.run_folder(), roots),
+            ConfineReach::ProjectRoots(roots) => Some(match call {
+                Call::Read(dir) => ConfineRoots::project(dir, roots),
+                Call::NamedWrite(dir) => {
+                    ConfineRoots::project(dir, ConfineRoots::only(rule.run_folder(), roots).roots())
+                }
+                Call::Loose => ConfineRoots::only(rule.run_folder(), roots),
             }),
             ConfineReach::ServiceRows => Some(ConfineRoots::nothing()),
         }

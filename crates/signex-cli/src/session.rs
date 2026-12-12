@@ -51,10 +51,10 @@ impl Session {
     ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
         let paths = vec![project.clone()];
-        // The app confines its own reads and writes as this runner confines
-        // path operands: a project's to its folder and the `--allow-path`
-        // folders, a document in no project to the run's folder and those
-        // (ADR-0006 N12). The run folder never widens a project's reads.
+        // The app confines a named export target as this runner confines a
+        // path operand (project folder, run folder, `--allow-path`); a
+        // project's own reads reach its folder and `--allow-path` only, and
+        // a document in no project the run folder and those (ADR-0006 N12).
         let allow_roots = policy.allow_paths.clone();
         let run_folder = Some(project_dir.clone());
         let (mut app, boot) = match rules {

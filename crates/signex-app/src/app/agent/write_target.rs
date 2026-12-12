@@ -35,11 +35,12 @@ pub(super) fn path_refusal(args: &CommandArgs) -> Option<String> {
 }
 
 impl Signex {
-    /// The folders a command's write is confined to when it runs, by the
-    /// confine rule's reach ([`Signex::read_confinement`], ADR-0006 N12):
-    /// the folder of the open project that holds `document` (the board an
-    /// export names) plus the rule's roots for an agent or a headless run, or
-    /// the rule's roots alone when no open project holds it
+    /// The folders a command's named write (an export target) is confined to
+    /// when it runs, by the confine rule's reach (ADR-0006 N12): the folder
+    /// of the open project that holds `document` (the board an export names)
+    /// plus the run's own folder and the allow roots for an agent or a
+    /// headless run ([`Signex::named_write_confinement`]), or the run folder
+    /// and allow roots alone when no open project holds it
     /// ([`Signex::loose_confinement`]); `None` for a person whose reach is
     /// the whole store.
     pub(crate) fn write_confinement(&self, document: &Path) -> Option<ConfineRoots> {
@@ -53,7 +54,7 @@ impl Signex {
             .and_then(|tab| tab.project_id)
             .and_then(|id| state.project_by_id(id));
         match by_tab.or_else(|| state.project_for_path(document)) {
-            Some(project) => self.read_confinement(project.dir()),
+            Some(project) => self.named_write_confinement(project.dir()),
             None => self.loose_confinement(),
         }
     }

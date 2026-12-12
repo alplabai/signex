@@ -3790,11 +3790,12 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
   "Allowlist"). In a headless run the app holds the same line itself
   (ADR-0006 N12, 2026-12-12): the `path` lies inside the board's project
-  folder or an `--allow-path` folder, or, for a board no open project
-  holds, inside the run's own folder or an `--allow-path` folder. For a
-  board of the run's own project this is the reach `signex-cli` already
-  checks. A board of a second project opened in the run is not written
-  into the run's folder outside that project's folder.
+  folder, the run's own folder or an `--allow-path` folder (for a board no
+  open project holds, the run's folder or an `--allow-path` folder). That
+  is the set `signex-cli` already checks a path operand against, so its
+  results do not change. A read the app takes from a project's files
+  (a page or library it references) reaches only the project folder and
+  the `--allow-path` folders, never the run's folder.
 
 ## Fabrication outputs
 
@@ -3806,8 +3807,8 @@ board and makes no undo step. On the agent channel of a running Signex
 (#2470), as for `export_board_pdf` and `export_board_report`, its `path`
 must lie inside the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
 "Allowlist"); in a headless run the app confines it the same way, to the
-project folder and the `--allow-path` folders, or for a board in no project
-the run's folder and those (see above).
+project folder, the run's folder and the `--allow-path` folders (for a board
+in no project, the run's folder and those; see above).
 
 ```text
 fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] [whole_panel=<bool>]
