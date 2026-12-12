@@ -187,11 +187,12 @@ impl Signex {
                 .get(sheet)
                 .map(|engine| (sheet.to_path_buf(), engine.document().clone())),
         };
+        let pending = pending_in(&self.document_state, &root);
         AssetScan {
             root,
             project,
             loose,
-            pending: pending_in(&self.document_state, &self.image_root(sheet)),
+            pending,
         }
     }
 
@@ -200,22 +201,18 @@ impl Signex {
     pub(crate) fn erc_images(&self) -> ErcImages {
         let docs = &self.document_state;
         ErcImages {
-            roots: docs
-                .engines
-                .keys()
-                .map(|path| (path.clone(), self.image_root(path)))
-                .collect(),
+            roots: self.image_roots(),
             pending: pending_image_keys(docs),
         }
     }
 
     /// What a scan of `root` depends on in memory: the images of the open
-    /// sheets that resolve to it, the picks waiting for a save, and the
-    /// copies landed since.
-    fn asset_key(&self, root: &Path) -> u64 {
+    /// sheets that resolve to it (`roots`: each open sheet's root), the
+    /// picks waiting for a save, and the copies landed since.
+    fn asset_key(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> u64 {
         let mut uses: Vec<(PathBuf, String, String)> = Vec::new();
         for (path, engine) in &self.document_state.engines {
-            if self.image_root(path) != root {
+            if roots.get(path).map(PathBuf::as_path) != Some(root) {
                 continue;
             }
             for used in image_uses([(path, engine.document())]) {
@@ -258,10 +255,11 @@ impl Signex {
             .assets
             .requested
             .contains_key(&root);
-        if !force && !known && !self.root_has_images(&root) {
+        let roots = self.image_roots();
+        if !force && !known && !self.root_has_images(&root, &roots) {
             return Task::none();
         }
-        let key = self.asset_key(&root);
+        let key = self.asset_key(&root, &roots);
         if !force && self.ui_state.image_cache.assets.requested.get(&root) == Some(&key) {
             return Task::none();
         }
@@ -274,8 +272,9 @@ impl Signex {
         Self::scan_task(scan, root, key, None)
     }
 
-    /// Whether an open sheet of `root` names an image or a pick waits.
-    fn root_has_images(&self, root: &Path) -> bool {
+    /// Whether an open sheet of `root` (by `roots`) names an image or a
+    /// pick waits.
+    fn root_has_images(&self, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> bool {
         !self.document_state.image_copies.is_empty()
             || self.document_state.engines.iter().any(|(path, engine)| {
                 engine
@@ -283,7 +282,7 @@ impl Signex {
                     .drawings
                     .iter()
                     .any(|d| matches!(d, SchDrawing::Image(_)))
-                    && self.image_root(path) == root
+                    && roots.get(path).map(PathBuf::as_path) == Some(root)
             })
     }
 
@@ -321,7 +320,7 @@ impl Signex {
     ) -> (CommandOutcome, Task<Message>) {
         let root = self.image_root(&sheet);
         let scan = self.asset_scan_of(&sheet);
-        let key = self.asset_key(&root);
+        let key = self.asset_key(&root, &self.image_roots());
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let task = Self::scan_task(scan, root, key, Some((waiting, sheet)));
