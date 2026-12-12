@@ -94,11 +94,15 @@ impl Signex {
             self.log_update_pcb_fix(ids::UPDATE_PCB_FIX_NOT_SET);
             return Task::none();
         }
-        let previous = self
-            .ui_state
-            .update_pcb
-            .as_ref()
-            .and_then(|s| s.list.clone());
+        self.refresh_update_pcb()
+    }
+
+    /// Refresh, and a fix's re-read: the dialog's list read again, keeping
+    /// its ticks.
+    pub(super) fn refresh_update_pcb(&mut self) -> Task<Message> {
+        let list = (self.ui_state.update_pcb.as_ref()).and_then(|s| s.list.clone());
+        let slot = super::headless::UpdatePcbSlot::Dialog;
+        let previous = super::headless::UpdatePcbRead { slot, list };
         self.start_update_pcb_read(previous)
     }
 

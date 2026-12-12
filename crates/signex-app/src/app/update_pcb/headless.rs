@@ -22,28 +22,49 @@ fn refusal(reason: Translatable) -> CommandOutcome {
     CommandOutcome::Disabled { reason }
 }
 
-/// The core of the state in progress, to change: the run's, else the
-/// dialog's. It borrows the two slots only, so the caller still reads the
-/// rest of `ui_state` (the language) while it holds the core.
-pub(super) fn active_core_mut<'a>(
+/// Which state a step acts on: the run from operands (`agent`) or the
+/// person's dialog (`ui_state`). Both can be open at once (#3688): the
+/// dialog never refuses a run (ADR-0006: no UI state decides a core
+/// command), so every step names the one it serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UpdatePcbSlot {
+    Run,
+    Dialog,
+}
+
+/// A design read to start: the slot it serves, and the list it replaces
+/// (a Refresh keeps that list's ticks).
+pub(super) struct UpdatePcbRead {
+    pub(super) slot: UpdatePcbSlot,
+    pub(super) list: Option<EcoChangeList>,
+}
+
+/// The core of `slot`, to change. It borrows the two slots only, so the
+/// caller still reads the rest of `ui_state` (the language) while it holds
+/// the core.
+pub(super) fn slot_core_mut<'a>(
+    slot: UpdatePcbSlot,
     run: &'a mut Option<Box<UpdatePcbRun>>,
     dialog: &'a mut Option<Box<super::UpdatePcbState>>,
 ) -> Option<&'a mut UpdatePcbCore> {
-    match run.as_deref_mut() {
-        Some(run) => Some(&mut run.core),
-        None => dialog.as_deref_mut().map(|dialog| &mut dialog.core),
+    match slot {
+        UpdatePcbSlot::Run => run.as_deref_mut().map(|run| &mut run.core),
+        UpdatePcbSlot::Dialog => dialog.as_deref_mut().map(|dialog| &mut dialog.core),
     }
 }
 
 impl Signex {
-    /// The list is ready and no dialog shows it: a run from operands is
-    /// answered; a state no caller waits on executes as before.
-    pub(super) fn finish_update_pcb_list(&mut self) -> Task<Message> {
+    /// The list of `slot` is ready: a run from operands is answered; a
+    /// dialog state that executes on its own (a headless apply) executes.
+    pub(super) fn finish_update_pcb_list(&mut self, slot: UpdatePcbSlot) -> Task<Message> {
+        if slot == UpdatePcbSlot::Dialog {
+            return self.execute_update_pcb(UpdatePcbSlot::Dialog);
+        }
         let Some(UpdatePcbJob {
             waiting, dry_run, ..
         }) = self.update_pcb_run()
         else {
-            return self.execute_update_pcb();
+            return Task::none();
         };
         let target = self.update_pcb_run_target();
         let mut follow = Task::none();
@@ -99,42 +120,49 @@ impl Signex {
         self.agent.update_pcb_run = None;
     }
 
-    /// The state in progress, whose list the next steps act on: the run's
-    /// core, else the dialog's. Never both: a run is refused while the
-    /// dialog is open and the dialog does not open over a run.
-    pub(super) fn update_pcb_core(&self) -> Option<&UpdatePcbCore> {
-        match self.agent.update_pcb_run.as_deref() {
-            Some(run) => Some(&run.core),
-            None => self
-                .ui_state
-                .update_pcb
-                .as_deref()
-                .map(|dialog| &dialog.core),
+    /// The state of `slot`, whose list the next steps of that slot act on.
+    pub(super) fn update_pcb_core(&self, slot: UpdatePcbSlot) -> Option<&UpdatePcbCore> {
+        match slot {
+            UpdatePcbSlot::Run => self.agent.update_pcb_run.as_deref().map(|run| &run.core),
+            UpdatePcbSlot::Dialog => (self.ui_state.update_pcb.as_deref()).map(|d| &d.core),
         }
     }
 
     /// [`Self::update_pcb_core`], to change.
-    pub(super) fn update_pcb_core_mut(&mut self) -> Option<&mut UpdatePcbCore> {
-        active_core_mut(
+    pub(super) fn update_pcb_core_mut(
+        &mut self,
+        slot: UpdatePcbSlot,
+    ) -> Option<&mut UpdatePcbCore> {
+        slot_core_mut(
+            slot,
             &mut self.agent.update_pcb_run,
             &mut self.ui_state.update_pcb,
         )
     }
 
-    /// Execute ends what it served: the run's state for a run from operands,
-    /// else the dialog's.
-    pub(super) fn end_update_pcb_for(&mut self, from_operands: bool) {
-        if from_operands {
-            self.drop_update_pcb_run();
-        } else {
-            self.ui_state.update_pcb = None;
+    /// The slot whose read is job `job`; `None` for a read no state waits
+    /// on any more. Job numbers are unique across both slots.
+    pub(super) fn update_pcb_slot_of(&self, job: u64) -> Option<UpdatePcbSlot> {
+        [UpdatePcbSlot::Run, UpdatePcbSlot::Dialog]
+            .into_iter()
+            .find(|slot| {
+                self.update_pcb_core(*slot)
+                    .is_some_and(|core| core.job == job)
+            })
+    }
+
+    /// Execute ends what it served: the run's state or the dialog's.
+    pub(super) fn end_update_pcb_for(&mut self, slot: UpdatePcbSlot) {
+        match slot {
+            UpdatePcbSlot::Run => self.drop_update_pcb_run(),
+            UpdatePcbSlot::Dialog => self.ui_state.update_pcb = None,
         }
     }
 
     /// What the run acts on, for a turned-away journal line: the board, else
     /// the project file.
     fn update_pcb_run_target(&self) -> PathBuf {
-        let Some(state) = self.update_pcb_core() else {
+        let Some(state) = self.update_pcb_core(UpdatePcbSlot::Run) else {
             return PathBuf::new();
         };
         let project = self.document_state.project_by_id(state.project);
@@ -149,7 +177,7 @@ impl Signex {
     /// Execute runs it (one labelled undo step) and the list says what it
     /// did. The state goes either way.
     fn answer_update_pcb_list(&mut self, dry_run: bool) -> (CommandOutcome, Task<Message>) {
-        let Some(state) = self.update_pcb_core() else {
+        let Some(state) = self.update_pcb_core(UpdatePcbSlot::Run) else {
             return (refusal(ids::UPDATE_PCB_NOT_IN_PROJECT.into()), Task::none());
         };
         let project = self
@@ -165,13 +193,14 @@ impl Signex {
         let mut net_classes = self.update_pcb_class_names(state);
         let snapshot = state.snapshot.clone();
         if dry_run {
-            let blocked = self.update_pcb_execute_block_in(&signex_i18n::I18n::en_us());
+            let en_us = signex_i18n::I18n::en_us();
+            let blocked = self.update_pcb_execute_block_in(UpdatePcbSlot::Run, &en_us);
             self.drop_update_pcb_run();
             let outcome =
                 self.update_pcb_answer(&list, (&project, &board), true, blocked, net_classes);
             return (outcome, Task::none());
         }
-        let task = self.execute_update_pcb();
+        let task = self.execute_update_pcb(UpdatePcbSlot::Run);
         // A class step that failed after the board step is a Messages
         // warning, as for the rules; the answer leaves out what it did not
         // put.
