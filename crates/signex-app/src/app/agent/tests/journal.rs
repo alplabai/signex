@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{AgentMsg, Input, app_in, ask_with_task, line};
+use super::{AgentMsg, Input, app_in, ask_with_task, connection, line};
 use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report, read_journal};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
@@ -429,7 +429,10 @@ fn the_session_token_never_appears_in_either_journal() {
         .to_string(),
     );
     f.send(AgentMsg::ConnectionOpened { pid: Some(4242) });
-    f.send(AgentMsg::ConnectionClosed { pid: Some(4242) });
+    f.send(AgentMsg::ConnectionClosed {
+        pid: Some(4242),
+        connection: connection(1),
+    });
 
     let text = f.journal_text();
     assert!(!text.is_empty());
@@ -457,7 +460,10 @@ fn connections_are_recorded_accepted_refused_and_closed_with_their_rights() {
     f.ask_line(ok(json!({"document": doc})));
     f.ask_line(ok(json!({"document": doc})));
     f.ask_line(json!({"token": "nope", "id": "list_documents", "args": {}}).to_string());
-    f.send(AgentMsg::ConnectionClosed { pid: Some(4242) });
+    f.send(AgentMsg::ConnectionClosed {
+        pid: Some(4242),
+        connection: connection(1),
+    });
 
     let report = f.access();
     let events: Vec<_> = report.entries.iter().map(|e| e.event.as_str()).collect();
@@ -592,7 +598,10 @@ fn a_token_straddling_the_length_cut_leaves_no_prefix_in_either_journal() {
         let client = format!("{}{token}", "z".repeat(pad));
         // A process keeps the name it gave first until it closes (#3301), so
         // each name comes on a connection of its own.
-        f.send(AgentMsg::ConnectionClosed { pid: Some(4242) });
+        f.send(AgentMsg::ConnectionClosed {
+            pid: Some(4242),
+            connection: connection(1),
+        });
         f.send(AgentMsg::ConnectionOpened { pid: Some(4242) });
         // An access line (the rights of this client) and an edit line.
         for (id, args) in [
@@ -680,7 +689,10 @@ fn one_projects_journal_never_names_another_projects_place() {
             "grants": ["read", "edit", inside, "allow-path:/somewhere/else"]})
         .to_string(),
     );
-    f.send(AgentMsg::ConnectionClosed { pid: Some(4242) });
+    f.send(AgentMsg::ConnectionClosed {
+        pid: Some(4242),
+        connection: connection(1),
+    });
 
     // B saw the connection and nothing that is A's.
     let b_text = journals_text(b.path());
@@ -758,7 +770,10 @@ fn a_project_opened_or_closed_during_a_connection_gets_no_orphan_line() {
     let mut f = fixture();
     f.send(AgentMsg::ConnectionOpened { pid: Some(7) });
     let b = open_second_project(&mut f);
-    f.send(AgentMsg::ConnectionClosed { pid: Some(7) });
+    f.send(AgentMsg::ConnectionClosed {
+        pid: Some(7),
+        connection: connection(1),
+    });
 
     let b_text = journals_text(b.path());
     assert!(
@@ -771,7 +786,10 @@ fn a_project_opened_or_closed_during_a_connection_gets_no_orphan_line() {
     // Closed during the connection: the other still gets both, nothing breaks.
     f.send(AgentMsg::ConnectionOpened { pid: Some(8) });
     f.app.document_state.projects.pop();
-    f.send(AgentMsg::ConnectionClosed { pid: Some(8) });
+    f.send(AgentMsg::ConnectionClosed {
+        pid: Some(8),
+        connection: connection(1),
+    });
     let events: Vec<_> = f.access().entries.iter().map(|e| e.event.clone()).collect();
     assert_eq!(events, ["accepted", "closed", "accepted", "closed"]);
     assert!(

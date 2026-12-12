@@ -185,8 +185,8 @@ by Caner on 2026-11-27). Four modes:
   git. A project with no entry is Manual. Under it, "Connected agents" lists
   each client process (its client name, or its pid) with a mode of its own
   for as long as one of its connections lasts; Project follows the
-  project's mode. The listener has no connection id, so a mode and the
-  session allowances ("Allow for this session") belong to the client
+  project's mode. A mode and the session allowances ("Allow for this
+  session") still belong to the client
   process: every connection of one process shares them, and they end when
   its last connection closes (a mode per connection is #3607). The name is the
   one the client process gave on its first request (none if it gave none),
@@ -228,6 +228,16 @@ by Caner on 2026-11-27). Four modes:
   ("No answer from the person within 60 s"), and one whose connection closes
   is refused then; when a process's last connection closes, its session
   allowances and its own mode go with it.
+- **Work left waiting by a closed connection** (#3701). The listener numbers
+  each connection it accepts, and a request's waiting work (an edit waiting
+  for its reads, a check, owed work) keeps its connection's id. When the
+  connection closes, the work is marked closed: when it lands it is turned
+  away ("the connection that sent it closed"), with nothing changed, and
+  files an export already wrote are reported with that note. It is never
+  read as a headless run's work, and no process that later takes the same
+  pid and client name decides it. The listener sees a connection close only
+  once its pending reply is written, so today this guards against a closed
+  connection's work outliving it rather than a path a client can reach.
 - **Consent tickets** (ADR-0008 D7, #3720). An Ask opens a ticket bound to a
   hash of the request: its command, its arguments and the revision of every
   document of its project, open or not: its sheets and board, its project

@@ -117,7 +117,8 @@ impl Signex {
                     AccessEntry::new(ts, "accepted", "socket").with_peer(pid, None)
                 })
             }
-            AgentMsg::ConnectionClosed { pid } => {
+            AgentMsg::ConnectionClosed { pid, connection } => {
+                self.close_agent_connection(&connection);
                 // Only the projects that saw it open, and are still open (one
                 // closed meanwhile has nowhere to write it), get the line.
                 let opened_with = self
@@ -550,6 +551,7 @@ impl Signex {
                 reply: call.reply,
                 token: self.agent.token().map(|t| t.as_str().to_string()),
                 if_revision: deferred.if_revision,
+                closed: false,
             };
             self.agent.waiting.insert(deferred.ticket, waiting);
             return Task::batch([task, turned_away]);
