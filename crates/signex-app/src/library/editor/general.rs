@@ -4,7 +4,7 @@
 //! pin-map override editor under its row; the Pin Map tab keeps the full
 //! table with its own actions.
 
-use iced::widget::{Column, Space, Widget, column, container, row, scrollable};
+use iced::widget::{Column, Widget, column, container, row, scrollable};
 use iced::{Element, Length};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{CanvasColors, ThemeTokens};
@@ -15,7 +15,7 @@ use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 use super::super::messages::{EditorMsg, LibraryMessage};
 use super::super::state::{EditorAddress, LibraryState, RowEditor};
 use super::kit::{self, SP, TS};
-use super::preview::{PinLine, editor_event, pin_lines, pin_map_counts};
+use super::preview::{PinLine, editor_event, mapped_count, row_pin_lines};
 use crate::styles::PillTone;
 
 /// Height of the Symbol and Footprint tiles.
@@ -342,7 +342,12 @@ fn pin_to_pad_column<'a>(
     address: &EditorAddress,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
-    let summary = pin_map_counts(state).map(|(mapped, total)| {
+    let lines = row_pin_lines(state);
+    let counts = lines
+        .as_deref()
+        .map(mapped_count)
+        .filter(|&(_, total)| total > 0);
+    let summary = counts.map(|(mapped, total)| {
         kit::toned_pill(
             t!(
                 i18n,
@@ -364,7 +369,7 @@ fn pin_to_pad_column<'a>(
         summary.into_iter().collect(),
         tokens,
     );
-    let Some(sym) = state.gui.symbol.as_ref() else {
+    let Some(lines) = lines else {
         return column![
             head,
             kit::empty_state(
@@ -376,7 +381,7 @@ fn pin_to_pad_column<'a>(
         .spacing(SP.s)
         .boxed();
     };
-    if sym.pins.is_empty() {
+    if lines.is_empty() {
         return column![
             head,
             kit::empty_state(
@@ -388,12 +393,6 @@ fn pin_to_pad_column<'a>(
         .spacing(SP.s)
         .boxed();
     }
-    let lines = pin_lines(
-        sym.pins
-            .iter()
-            .map(|p| (p.number.as_str(), p.name.as_str())),
-        &state.draft.row.pin_map_overrides,
-    );
     let hint_pin = state
         .gui
         .pin_map_state
@@ -415,13 +414,8 @@ fn pin_to_pad_column<'a>(
     )]
     .width(Length::Fill);
     for (index, line) in lines.iter().enumerate() {
-        let direction = sym
-            .pins
-            .iter()
-            .find(|p| p.number == line.number)
-            .map(|p| super::pin_labels::direction_message(p.electrical));
         table = table.push(pin_row(
-            state, line, direction, index, tokens, i18n, address, read_only,
+            state, line, index, tokens, i18n, address, read_only,
         ));
         if state.gui.pin_map_state.expanded_row.as_deref() == Some(line.number.as_str()) {
             table = table.push(super::preview::override_editor_row(
@@ -479,14 +473,9 @@ fn pin_widths() -> [Length; 5] {
     ]
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one table row over the editor, the pin line and the theme"
-)]
 fn pin_row<'a>(
     state: RowEditor<'a>,
     line: &PinLine,
-    direction: Option<signex_i18n::MessageId>,
     index: usize,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
@@ -505,14 +494,14 @@ fn pin_row<'a>(
             .wrapping(iced::widget::text::Wrapping::None)
             .boxed()
     };
-    let kind: Element<'a, LibraryMessage> = match direction {
-        Some(id) => text(t!(i18n, id))
-            .size(TS.body)
-            .color(muted)
-            .wrapping(iced::widget::text::Wrapping::None)
-            .boxed(),
-        None => Space::new().boxed(),
-    };
+    let kind: Element<'a, LibraryMessage> = text(t!(
+        i18n,
+        super::pin_labels::direction_message(line.electrical)
+    ))
+    .size(TS.body)
+    .color(muted)
+    .wrapping(iced::widget::text::Wrapping::None)
+    .boxed();
     // A pad cell opens the override editor under its row (read-only: inert).
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
     // A pad the last Match by name set is tinted (mockup row 227).
@@ -533,7 +522,7 @@ fn pin_row<'a>(
         (cell(&line.name), widths[1]),
         (kind, widths[2]),
         (pad, widths[3]),
-        (match_pill(state, line, tokens, i18n), widths[4]),
+        (match_pill(line, tokens, i18n), widths[4]),
     ];
     kit::table_row(cells, index, None, tokens)
 }
@@ -564,17 +553,11 @@ fn general_pad_match(is_override: bool, footprint_has_pad: Option<bool>) -> PadM
 
 /// How the pin found its pad: ok (a pad of its number), override, or no pad.
 fn match_pill<'a>(
-    state: RowEditor<'_>,
     line: &PinLine,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let has_pad = state
-        .gui
-        .footprint
-        .as_ref()
-        .map(|f| f.pads.iter().any(|p| p.number == line.pad));
-    let (id, tone) = match general_pad_match(line.is_override, has_pad) {
+    let (id, tone) = match general_pad_match(line.is_override, line.has_pad) {
         PadMatch::Override => (ids::EDITORS_COMPONENT_MATCH_OVERRIDE, PillTone::Info),
         PadMatch::ByNumber => (ids::EDITORS_COMPONENT_MATCH_OK, PillTone::Ok),
         PadMatch::NoPad | PadMatch::NoFootprint => {
