@@ -567,27 +567,64 @@ thread_local! {
     pub(crate) static TEXT_FOLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Count one fold of a row's text (tests only).
-fn count_text_fold() {
-    #[cfg(test)]
-    TEXT_FOLDS.with(|folds| folds.set(folds.get() + 1));
+/// `text` under the search fold.
+fn fold_str(i18n: &I18n, text: &str) -> String {
+    text.chars().map(|c| i18n.fold_char_for_search(c)).collect()
+}
+
+/// A row's text, folded once per keystroke (#3749). The per-char fold keeps
+/// the length (`İ`/`ı` follow the message language), so `chars` and
+/// `folded` share indices.
+struct FoldedText {
+    chars: Vec<char>,
+    folded: Vec<char>,
+    folded_str: String,
+}
+
+impl FoldedText {
+    fn new(i18n: &I18n, text: &str) -> Self {
+        #[cfg(test)]
+        TEXT_FOLDS.with(|folds| folds.set(folds.get() + 1));
+        let chars: Vec<char> = text.chars().collect();
+        let folded: Vec<char> = chars
+            .iter()
+            .map(|&c| i18n.fold_char_for_search(c))
+            .collect();
+        let folded_str = folded.iter().collect();
+        Self {
+            chars,
+            folded,
+            folded_str,
+        }
+    }
+}
+
+/// A query, folded once per keystroke: whole and word by word.
+struct FoldedQuery {
+    whole: String,
+    words: Vec<String>,
+}
+
+impl FoldedQuery {
+    fn new(i18n: &I18n, query: &str) -> Self {
+        Self {
+            whole: fold_str(i18n, query.trim()),
+            words: (query.split_whitespace())
+                .map(|word| fold_str(i18n, word))
+                .collect(),
+        }
+    }
 }
 
 /// Whether `label` is the query, under the search fold.
-fn is_exact_label(i18n: &I18n, query: &str, label: &str) -> bool {
-    let fold = |c: char| i18n.fold_char_for_search(c);
-    query.trim().chars().map(fold).eq(label.chars().map(fold))
+fn is_exact_label(i18n: &I18n, query: &FoldedQuery, label: &str) -> bool {
+    (query.whole.chars()).eq(label.chars().map(|c| i18n.fold_char_for_search(c)))
 }
 
 /// Whether `text` holds every word of `query`, under the search fold: every
 /// result the palette draws contains what was typed (mockup row 9).
-fn contains_query(i18n: &I18n, query: &str, text: &str) -> bool {
-    let fold = |c: char| i18n.fold_char_for_search(c);
-    count_text_fold();
-    let text: String = text.chars().map(fold).collect();
-    query
-        .split_whitespace()
-        .all(|word| text.contains(&word.chars().map(fold).collect::<String>()))
+fn contains_query(query: &FoldedQuery, text: &FoldedText) -> bool {
+    (query.words.iter()).all(|word| text.folded_str.contains(word.as_str()))
 }
 
 /// Filter the catalog by query and rank the survivors. Returns indices
@@ -619,6 +656,7 @@ pub fn rank_results_in(i18n: &I18n, catalog: &[CommandEntry], query: &str) -> Ve
     }
 
     let query = query.split_whitespace().collect::<Vec<_>>().join(" ");
+    let query = FoldedQuery::new(i18n, &query);
     let mut ranked: Vec<(usize, i32)> = catalog
         .iter()
         .enumerate()
@@ -629,9 +667,9 @@ pub fn rank_results_in(i18n: &I18n, catalog: &[CommandEntry], query: &str) -> Ve
 }
 
 /// The rank of `entry` for `query`; `None` when it is not a result.
-fn entry_score(i18n: &I18n, query: &str, entry: &CommandEntry) -> Option<i32> {
-    let text = search_text(entry);
-    if !contains_query(i18n, query, &text) {
+fn entry_score(i18n: &I18n, query: &FoldedQuery, entry: &CommandEntry) -> Option<i32> {
+    let text = FoldedText::new(i18n, &search_text(entry));
+    if !contains_query(query, &text) {
         return None;
     }
     let source_bonus = match entry.source {
@@ -646,22 +684,16 @@ fn entry_score(i18n: &I18n, query: &str, entry: &CommandEntry) -> Option<i32> {
     } else {
         0
     };
-    Some(query_score(i18n, query, &text)? + source_bonus + exact)
+    Some(query_score(query, &text)? + source_bonus + exact)
 }
 
 /// Each word scored on its own, so any word order is a match; a row holding
 /// the words as typed ranks above one holding them reordered.
-fn query_score(i18n: &I18n, query: &str, text: &str) -> Option<i32> {
-    let words = query
-        .split_whitespace()
-        .map(|word| fuzzy_score_in(i18n, word, text))
+fn query_score(query: &FoldedQuery, text: &FoldedText) -> Option<i32> {
+    let words = (query.words.iter())
+        .map(|word| fuzzy_score_folded(word, text))
         .sum::<Option<i32>>()?;
-    let fold = |c: char| i18n.fold_char_for_search(c);
-    let folded = |s: &str| s.chars().map(fold).collect::<String>();
-    let in_order = query.contains(' ') && {
-        count_text_fold();
-        folded(text).contains(&folded(query))
-    };
+    let in_order = query.words.len() > 1 && text.folded_str.contains(query.whole.as_str());
     Some(words + if in_order { WORDS_IN_ORDER_BONUS } else { 0 })
 }
 
@@ -674,16 +706,16 @@ fn query_score(i18n: &I18n, query: &str, text: &str) -> Option<i32> {
 /// outranks "save" → "Set Animation Variant Edit" (acronym matches
 /// rank below literal word matches, which matches VS Code's feel).
 pub fn fuzzy_score_in(i18n: &I18n, query: &str, target: &str) -> Option<i32> {
+    fuzzy_score_folded(&fold_str(i18n, query), &FoldedText::new(i18n, target))
+}
+
+/// [`fuzzy_score_in`] of a folded query word against a folded row text.
+fn fuzzy_score_folded(query: &str, target: &FoldedText) -> Option<i32> {
     if query.is_empty() {
         return Some(0);
     }
-    // The per-char fold keeps the length (`İ`/`ı` follow the message
-    // language), so both vectors share indices.
-    let fold = |c: char| i18n.fold_char_for_search(c);
-    let q: Vec<char> = query.chars().map(fold).collect();
-    let t_orig: Vec<char> = target.chars().collect();
-    count_text_fold();
-    let t: Vec<char> = t_orig.iter().copied().map(fold).collect();
+    let q: Vec<char> = query.chars().collect();
+    let (t_orig, t) = (&target.chars, &target.folded);
     if q.len() > t.len() {
         return None;
     }
@@ -734,9 +766,7 @@ pub fn fuzzy_score_in(i18n: &I18n, query: &str, target: &str) -> Option<i32> {
     }
     // Bonus for the entire query appearing as a contiguous lowercase
     // substring — strong signal for "the user typed a real word".
-    let q_str: String = q.iter().collect();
-    let t_str: String = t.iter().collect();
-    if t_str.contains(&q_str) {
+    if target.folded_str.contains(query) {
         score += 25;
     }
     score -= (t.len() as i32) / 4;
