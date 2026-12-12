@@ -76,6 +76,23 @@ mod tests {
         assert_eq!(mono().family, Family::Name("JetBrains Mono"));
     }
 
+    /// Chrome text set in mono uses [`mono`], never the platform monospace
+    /// (#3864). Read from the source: the face is private to each view.
+    #[test]
+    fn chrome_mono_text_never_names_the_platform_monospace() {
+        let sources = [
+            ("branch_switcher.rs", include_str!("branch_switcher.rs")),
+            ("chips.rs", include_str!("chips.rs")),
+            ("dimension_label.rs", include_str!("dimension_label.rs")),
+        ];
+        for (file, source) in sources {
+            assert!(
+                !source.contains("Font::MONOSPACE"),
+                "{file} names the platform monospace"
+            );
+        }
+    }
+
     #[test]
     fn the_ui_font_is_never_the_platform_sans() {
         assert_ne!(at(Weight::Medium).family, Font::DEFAULT.family);

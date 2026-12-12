@@ -264,7 +264,7 @@ fn label_text<'a, M: 'a>(label: Label<'a>, size: f32, ink: Color, is_on: bool) -
 fn mono_text<'a, M: 'a>(value: String, size: f32, ink: Color) -> Element<'a, M> {
     text(UserText::new(value))
         .size(size)
-        .font(Font::MONOSPACE)
+        .font(crate::ui_font::mono())
         .color(ink)
         .wrapping(iced::widget::text::Wrapping::None)
         .boxed()
@@ -521,7 +521,7 @@ fn tag_mark<'a, M: 'a>(
     container(
         text(tag)
             .size(metrics.badge_text)
-            .font(Font::MONOSPACE)
+            .font(crate::ui_font::mono())
             .color(faded(tone.ink, alpha))
             .wrapping(iced::widget::text::Wrapping::None),
     )
