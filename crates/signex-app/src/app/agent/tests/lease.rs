@@ -9,7 +9,8 @@ use signex_i18n::RenderTranslatable;
 use super::{app_at_work, app_in, ask_with_task, call, line, path, revision};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, subjects};
+use crate::extension::EditSubject;
 use crate::keymap::AppCommandId;
 
 fn doc(file: &str) -> String {
@@ -63,6 +64,41 @@ fn an_agent_edit_and_edit_list_on_a_held_sheet_are_refused_with_the_reason() {
     // A sheet the extension does not hold still takes the edit.
     let other = call(&mut app, "color_net", color_args("a.snxsch"));
     assert_eq!(other["status"], "ran", "{other}");
+}
+
+/// #3688: the hook is told an agent on the socket makes the edit, with the
+/// process that asked.
+#[test]
+fn the_hook_is_told_an_agent_makes_a_socket_edit() {
+    let (host, book) = holder_host();
+    let mut app = app_at_work().with_extensions(host);
+    let coloured = call(&mut app, "color_net", color_args("a.snxsch"));
+    assert_eq!(coloured["status"], "ran", "{coloured}");
+    let told = subjects(&book, &path("a.snxsch"));
+    assert!(!told.is_empty(), "the hook was asked");
+    let agent = EditSubject::Agent { pid: Some(4242) };
+    assert!(told.iter().all(|subject| *subject == agent), "{told:?}");
+}
+
+/// #3688: the hook is told the command line makes a `signex-cli` run's edit.
+#[test]
+fn the_hook_is_told_the_command_line_makes_a_headless_edit() {
+    let (host, book) = holder_host();
+    let mut app = app_at_work().with_extensions(host);
+    let _journal = app.start_agent_journals(crate::panels::command_log::CLI_CLIENT, Vec::new());
+    let document = format!("document={}", doc("a.snxsch"));
+    let coloured = headless(
+        &mut app,
+        "color_net",
+        &[document.as_str(), "at=5,0", "color=#336699"],
+    );
+    assert!(matches!(coloured, CommandOutcome::Ran), "{coloured:?}");
+    let told = subjects(&book, &path("a.snxsch"));
+    assert!(!told.is_empty(), "the hook was asked");
+    let cli = EditSubject::CommandLine {
+        pid: Some(std::process::id()),
+    };
+    assert!(told.iter().all(|subject| *subject == cli), "{told:?}");
 }
 
 #[test]

@@ -657,7 +657,11 @@ sheet, a board, a symbol or footprint file in a library, a library (its
 tables and rows, asked by the `.snxlib` path), a project file (its
 settings and the files it lists, asked by the `.snxprj` path) and a block
 diagram (`.snxblk`, #3174). `EditRequest` carries the document's
-path and an `EditKind` (`Edit`, `Undo`, `Redo`). The path is one fixed
+path, an `EditKind` (`Edit`, `Undo`, `Redo`) and who makes the edit, an
+`EditSubject` (#3688): `Person` (the window), `CommandLine { pid }`
+(`signex-cli`, headless or through the app) or `Agent { pid }` (another
+client of the agent socket), the class the step provenance records for the
+command. `pid` is the process that asked, when known. The path is one fixed
 spelling of the file: the spelling the application holds the document
 under, so on a case-insensitive volume (or one whose rule is not probed
 yet) two spellings of one file are one request, and one refusal line in
@@ -1018,7 +1022,8 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ProjectData::set_extension_data`, #3074).
 - The document lease hook: `Extension::document_lease`, `EditRequest`,
   `EditKind` and `LeaseRefused` (#3076), with a default that grants every
-  edit.
+  edit. `EditRequest::subject` and `EditSubject` (#3688): who makes the
+  edit; `EditRequest::new` takes it as its third argument.
 - Added within version 1 (an addition, so the version stays 1): the active
   context (`ExtensionContext`, `ActiveProject`, `FocusedDocument`,
   `DocumentKind`, `SelectedObject`, `ContextChanged`, `ViewContext::context`,

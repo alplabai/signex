@@ -24,6 +24,22 @@ pub enum EditKind {
     Redo,
 }
 
+/// Who makes the edit (#3688): the class the request's provenance records
+/// for it, so a hook can treat the person, the command line and an agent
+/// differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum EditSubject {
+    /// The person at the window: a click, a key, a menu or the palette.
+    Person,
+    /// `signex-cli`: a headless run, or the command line working through
+    /// the app. `pid` is the process that asked, when known.
+    CommandLine { pid: Option<u32> },
+    /// Another client of the agent socket. `pid` is the process that asked,
+    /// when known.
+    Agent { pid: Option<u32> },
+}
+
 /// The edit an extension's lease hook is asked about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -33,12 +49,18 @@ pub struct EditRequest<'a> {
     pub document: &'a Path,
     /// What is about to happen to it.
     pub kind: EditKind,
+    /// Who is making the edit.
+    pub subject: EditSubject,
 }
 
 impl<'a> EditRequest<'a> {
-    /// `kind` of `document`.
-    pub fn new(document: &'a Path, kind: EditKind) -> Self {
-        Self { document, kind }
+    /// `kind` of `document` by `subject`.
+    pub fn new(document: &'a Path, kind: EditKind, subject: EditSubject) -> Self {
+        Self {
+            document,
+            kind,
+            subject,
+        }
     }
 }
 
