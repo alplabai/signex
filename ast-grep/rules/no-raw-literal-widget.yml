@@ -11,11 +11,15 @@ note: |
   user wrote. `row!`, `column!`, `stack!`, `grid!` and `rich_text!` hold unparsed token trees that this
   rule cannot see; scripts/check_raw_labels.sh checks those. A SCREAMING_CASE
   const passed as the content, bare or path-qualified (Self::LABEL), is
-  refused the same way, and so is a local bound to a literal by a `let` in an
-  enclosing block (`let l = "X"; container(l)`). Known limits (no type
-  information): a literal reaching the helper through a parameter, a field or
-  a shadowing `let`, and `.push("X")` on a Column or Row, or on a Stack or
-  Grid not built in the same chain (#2193).
+  refused the same way, and so is a local bound to a literal by a `let` in
+  scope (`let l = "X"; container(l)`). A later non-literal `let l`, a closure
+  parameter `l` or an inner fn item hides that `let` (#3855). Known limits (no
+  type information): a literal reaching the helper through a parameter, a
+  field, a destructuring `let` or a computed value, and `.push("X")` on a
+  Column or Row, or on a Stack or Grid not built in the same chain (#2193).
+  Still refused although `l` is rebound: an `if let`, `match` or `for`
+  binding of `l`, and a non-literal `let l` that a literal `let l` follows
+  later in the block, even after the call; take the ignore line below.
   A `"X".into()` that is not a widget (a String, a PathBuf) takes
   `// ast-grep-ignore: no-raw-literal-widget` on the line above.
 files:
@@ -146,21 +150,69 @@ rule:
                   nthChild: 1
                   kind: identifier
                   pattern: $LOCAL
-            - inside:
-                stopBy: end
-                kind: block
-                has:
-                  stopBy: end
-                  kind: let_declaration
-                  all:
-                    - has:
-                        field: pattern
-                        pattern: $LOCAL
-                    - has:
-                        field: value
-                        any:
-                          - kind: string_literal
-                          - kind: raw_string_literal
+            # The literal `let` must be in scope: before the call or one of
+            # its enclosing statements, in the same block (#3855).
+            - any:
+                - follows: &literal-let
+                    stopBy: end
+                    all:
+                      - kind: let_declaration
+                      - has:
+                          field: pattern
+                          pattern: $LOCAL
+                      - has:
+                          field: value
+                          any:
+                            - kind: string_literal
+                            - kind: raw_string_literal
+                - inside:
+                    stopBy: end
+                    follows: *literal-let
+            # ...and not rebound on the way: by a later non-literal `let`,
+            # a closure parameter or an inner fn item, unless a literal
+            # `let` sits inside that scope again. ast-grep cannot use a
+            # metavariable in stopBy, so "nearest binding" is built from
+            # these relations; the note lists what they miss.
+            - not:
+                any:
+                  - &rebinding-scope
+                    all:
+                      - any:
+                          - follows:
+                              stopBy: end
+                              all:
+                                - kind: let_declaration
+                                - has:
+                                    field: pattern
+                                    any:
+                                      - pattern: $LOCAL
+                                      - has:
+                                          stopBy: end
+                                          kind: identifier
+                                          pattern: $LOCAL
+                                - not:
+                                    has:
+                                      field: value
+                                      any:
+                                        - kind: string_literal
+                                        - kind: raw_string_literal
+                                - not:
+                                    precedes: *literal-let
+                          - all:
+                              - kind: closure_expression
+                              - has:
+                                  field: parameters
+                                  has:
+                                    stopBy: end
+                                    kind: identifier
+                                    pattern: $LOCAL
+                          - kind: function_item
+                      - not:
+                          has: *literal-let
+                  - inside:
+                      stopBy: end
+                      any:
+                        - *rebinding-scope
         # hover(base, top) takes a widget in both arguments.
         - all:
             - kind: call_expression
