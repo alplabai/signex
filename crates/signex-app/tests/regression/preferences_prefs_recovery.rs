@@ -299,6 +299,36 @@ fn opening_preferences_probes_the_prefs_file_in_its_task() {
     );
 }
 
+/// #3736 review: Discard & Close re-probes prefs.json as it did before the
+/// probe moved off the update thread, so a file repaired while the dialog
+/// was open does not keep its banner into the next opening's first frame.
+#[test]
+fn discard_and_close_reprobes_the_prefs_file() {
+    // Arrange
+    let _serial = serial();
+    let guard = PrefsPathGuard::capture();
+    guard.seed_broken();
+    let (mut app, _t) = Signex::new();
+    let task = app.update(Message::Preferences(PreferencesMsg::Open));
+    crate::drive::drive(&mut app, task);
+    assert!(
+        app.ui_state.prefs_load_error.is_some(),
+        "fixture precondition: the open probe raised the flag"
+    );
+    std::fs::remove_file(&guard.path).expect("remove the seeded malformed prefs file");
+
+    // Act
+    let task = app.update(inner(PrefMsg::DiscardAndClose));
+    crate::drive::drive(&mut app, task);
+
+    // Assert
+    assert!(
+        app.ui_state.prefs_load_error.is_none(),
+        "Discard & Close left a repaired file's banner up: {:?}",
+        app.ui_state.prefs_load_error
+    );
+}
+
 /// A file that breaks *while* Preferences is open has no other route to
 /// the banner: `handle_preferences_open_requested` early-returns when the
 /// dialog is already up, so without the probe at the end of the Save arm

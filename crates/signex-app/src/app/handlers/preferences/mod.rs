@@ -223,14 +223,15 @@ impl Signex {
     }
 
     /// Re-probe the prefs file (#602) and the shortcuts backup (#603) for
-    /// a Preferences open, off the update thread (#3736). Each lands as its
+    /// a Preferences open or a draft revert (Discard & Close, the closed
+    /// window backstop), off the update thread (#3736). Each lands as its
     /// own message. `keymap_load_error` is deliberately NOT re-probed (see
     /// `UiState`): it can only be trusted again once this process has
     /// written that file. The prefs check has no state behind it, so a user
     /// who repairs `prefs.json` in an editor and reopens Preferences sees
     /// the banner gone, and one who breaks it mid-session sees it appear;
     /// the backup can appear or go between two openings.
-    fn probe_preferences_files(&self) -> Task<Message> {
+    pub(crate) fn probe_preferences_files(&self) -> Task<Message> {
         use crate::preferences::PrefMsg;
         Task::batch([
             self.probe_prefs_file(),
@@ -370,7 +371,10 @@ impl Signex {
             PrefMsg::DiscardAndClose => {
                 self.revert_preferences_drafts();
                 self.ui_state.preferences_open = false;
-                return self.close_detached_modal(super::super::state::ModalId::Preferences);
+                return Task::batch([
+                    self.probe_preferences_files(),
+                    self.close_detached_modal(super::super::state::ModalId::Preferences),
+                ]);
             }
             PrefMsg::SaveAndClose => {
                 // Save as the Save button does; a refused save leaves the
