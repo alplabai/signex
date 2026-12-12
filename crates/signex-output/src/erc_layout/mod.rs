@@ -35,13 +35,8 @@ pub type FrameTemplateOf<'t> = &'t dyn Fn(&SchematicSheet) -> Option<Cow<'t, Tem
 
 /// The layout of `sheet`, its frame read on `template`.
 pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> SheetLayout {
-    let mut layout = SheetLayout::default();
+    let mut layout = border_layout(sheet);
     for sym in &sheet.symbols {
-        if let Some(lib) = sheet.resolve_lib_symbol(sym)
-            && let Some(body) = body_bounds(&lib, sym)
-        {
-            layout.symbol_bodies.insert(sym.uuid, body);
-        }
         let fields = [
             (LayoutText::Reference, crate::svg::reference_box(sheet, sym)),
             (LayoutText::Value, crate::svg::value_box(sheet, sym)),
@@ -52,15 +47,30 @@ pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> Shee
             }
         }
     }
+    let frame = template.map_or_else(FrameAreas::default, |t| frame_of(sheet, t));
+    layout.inner_border = frame.inner_border;
+    layout.title_block = frame.title_block;
+    layout
+}
+
+/// The part of [`sheet_layout`] the border test reads (#3859): the symbol
+/// bodies and the labels' text boxes, without the parts' reference and
+/// value boxes or the frame. The off-sheet cue measures this on every edit.
+fn border_layout(sheet: &SchematicSheet) -> SheetLayout {
+    let mut layout = SheetLayout::default();
+    for sym in &sheet.symbols {
+        if let Some(lib) = sheet.resolve_lib_symbol(sym)
+            && let Some(body) = body_bounds(&lib, sym)
+        {
+            layout.symbol_bodies.insert(sym.uuid, body);
+        }
+    }
     for label in &sheet.labels {
         let text = crate::svg::label_box(sheet, label);
         layout
             .text_boxes
             .insert((label.uuid, LayoutText::Label), text);
     }
-    let frame = template.map_or_else(FrameAreas::default, |t| frame_of(sheet, t));
-    layout.inner_border = frame.inner_border;
-    layout.title_block = frame.title_block;
     layout
 }
 

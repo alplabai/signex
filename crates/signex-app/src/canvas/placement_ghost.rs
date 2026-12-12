@@ -23,6 +23,10 @@ use crate::schematic_runtime::{ScreenTransform, build_schematic_scene, draw_buil
 /// that is only there to be aimed.
 pub const MAX_GHOST_SCENE_ITEMS: usize = 60;
 
+/// Width of a ghost's outline in screen px: the box ghost's stroke, and the
+/// off-sheet outline of a ghost or a dragged object (#3845).
+pub(in crate::canvas) const GHOST_OUTLINE_PX: f32 = 2.0;
+
 /// Half-extent (px) of the cull rectangle the ghost scene is built in. A
 /// fragment is a part or a pasted selection: far inside this at any zoom.
 const GHOST_BUILD_HALF_EXTENT_PX: f32 = 1.0e6;
@@ -164,7 +168,7 @@ impl PlacementGhost {
                 &outline,
                 canvas::Stroke::default()
                     .with_color(crate::render_config::to_iced(&colors.cursor))
-                    .with_width(2.0),
+                    .with_width(GHOST_OUTLINE_PX),
             );
             return;
         }

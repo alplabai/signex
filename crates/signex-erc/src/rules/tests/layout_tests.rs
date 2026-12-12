@@ -211,6 +211,44 @@ fn a_part_across_the_border_is_one_finding_naming_it() {
     assert_eq!(v.location, ctx.symbols[0].position);
 }
 
+/// A guard (#3859), not a rule change: among several wires, parts and
+/// labels, each finding names its own object, a wire's at its own end
+/// outside, bodies first, then wires in sheet order, then labels.
+#[test]
+fn each_wire_finding_names_its_own_wire_among_parts_and_labels() {
+    let mut ctx = framed();
+    let u1 = part(
+        &mut ctx,
+        "U1",
+        pt(12.0, 100.0),
+        Aabb::new(5.0, 95.0, 15.0, 105.0),
+    );
+    ctx.wires.push(wire(pt(40.0, 60.0), pt(60.0, 60.0)));
+    ctx.wires.push(wire(pt(250.0, 80.0), pt(295.0, 80.0)));
+    ctx.wires.push(wire(pt(40.0, 90.0), pt(60.0, 90.0)));
+    ctx.wires.push(wire(pt(100.0, 5.0), pt(100.0, 30.0)));
+    let scl = boxed_label(
+        &mut ctx,
+        "SCL",
+        pt(12.0, 42.0),
+        Aabb::new(8.0, 40.0, 14.0, 42.0),
+    );
+    let (right, top) = (ctx.wires[1].uuid, ctx.wires[3].uuid);
+
+    let findings = found(&ctx, RuleKind::ObjectOutsideBorder);
+
+    let named: Vec<_> = (findings.iter()).map(|v| (v.primary, v.location)).collect();
+    assert_eq!(
+        named,
+        [
+            (Some(sel(u1, SelectedKind::Symbol)), pt(12.0, 100.0)),
+            (Some(sel(right, SelectedKind::Wire)), pt(295.0, 80.0)),
+            (Some(sel(top, SelectedKind::Wire)), pt(100.0, 5.0)),
+            (Some(sel(scl, SelectedKind::Label)), pt(12.0, 42.0)),
+        ]
+    );
+}
+
 #[test]
 fn a_wire_end_or_a_label_outside_the_border_is_a_finding() {
     let mut ctx = framed();

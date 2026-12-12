@@ -92,4 +92,24 @@ impl Signex {
         let border = border.unwrap_or(Aabb::new(0.0, 0.0, paper.0, paper.1));
         Some(pan_limit(&border, paper))
     }
+
+    /// The edge pan step `step` (toward the edge the pointer is at, as
+    /// `edge_step` gives it) on the active sheet, a canvas `size` px big,
+    /// cut at its pan limit; `None` when nothing of it is left to pan.
+    pub(super) fn sheet_limited_step(
+        &self,
+        size: iced::Size,
+        (x, y): (f32, f32),
+    ) -> Option<(f32, f32)> {
+        let Some(limit) = self.sheet_pan_limit() else {
+            return Some((x, y));
+        };
+        let canvas = self.interaction_state.active_canvas();
+        let view = sheet_view(canvas, size);
+        let (_, _, scale) = canvas.live_camera();
+        // The view moves the other way: at the right edge the sheet moves
+        // left on screen.
+        let (dx, dy) = limit_sheet_pan(&view, &limit, scale, (-x, -y));
+        ((dx, dy) != (0.0, 0.0)).then_some((-dx, -dy))
+    }
 }
