@@ -453,15 +453,8 @@ impl Signex {
             if let Some(history) = self.document_state.general_history.get_mut(&project_id) {
                 history.close_run();
             }
-            tab.default_drafts.clear();
-            tab.setup_draft = None;
-            tab.journal_lines_draft = None;
-            tab.variant_rename = None;
-            tab.variant_problem = None;
-            tab.parameter_rename = None;
-            tab.parameter_rename_refused = false;
+            tab.clear_drafts();
             tab.requirements.clear_drafts();
-            tab.fonts.clear_drafts();
         }
     }
 
@@ -549,13 +542,7 @@ impl Signex {
         let rules_moved = project.data.rules != rules_before;
         // The boxes show the stored values again.
         if let Some(tab) = tab {
-            tab.default_drafts.clear();
-            tab.setup_draft = None;
-            tab.journal_lines_draft = None;
-            tab.variant_rename = None;
-            tab.variant_problem = None;
-            tab.parameter_rename = None;
-            tab.parameter_rename_refused = false;
+            tab.clear_drafts();
             // Requirement drafts are by id: only a stepped entry's go (#2547).
             tab.requirements
                 .follow_step(&requirements_before, &project.data.requirements);
