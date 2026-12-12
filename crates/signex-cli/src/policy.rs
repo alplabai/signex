@@ -227,7 +227,10 @@ impl Policy {
             .map(|_| ())
     }
 
-    fn allowed(&self, roots: &[PathBuf]) -> Vec<PathBuf> {
+    /// The folders a run may name paths in: its `roots` and the
+    /// `--allow-path` folders. The headless app is booted with the same set
+    /// (`session.rs`).
+    pub(crate) fn allowed(&self, roots: &[PathBuf]) -> Vec<PathBuf> {
         roots.iter().chain(&self.allow_paths).cloned().collect()
     }
 

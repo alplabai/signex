@@ -244,27 +244,29 @@ impl Signex {
     /// `--rules` ([`Self::boot_headless_with_rules`]). A check report names
     /// the source (`rule_set.rule_source`).
     ///
-    /// `allow_roots` are the run's `--allow-path` folders, resolved: a read
-    /// or write may land in them as in the project folder (ADR-0006 N12).
+    /// `run_roots` are the run's own folder (the input file's, as the host
+    /// fixes it) and its `--allow-path` folders: a read or write may land in
+    /// them as in an open project's folder, and a document no open project
+    /// holds (a loose board) reaches only them (ADR-0006 N12).
     pub fn boot_headless_hermetic(
         paths: Vec<PathBuf>,
-        allow_roots: Vec<PathBuf>,
+        run_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, None, None, allow_roots)
+        Self::boot_headless_inner(paths, None, None, run_roots)
     }
 
     /// [`Self::boot_headless`] checking a project that stores no rules with
     /// the profile the run named ([`read_run_rule_profile`], #3625). A check
     /// report names it (`rule_source` `user_default` or `named_profile`,
-    /// `rule_profile`). `allow_roots` as for
+    /// `rule_profile`). `run_roots` as for
     /// [`Self::boot_headless_hermetic`].
     pub fn boot_headless_with_rules(
         paths: Vec<PathBuf>,
         rules: &RunRuleProfile,
-        allow_roots: Vec<PathBuf>,
+        run_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         let (mut app, task) =
-            Self::boot_headless_inner(paths, Some(&rules.profile), None, allow_roots)?;
+            Self::boot_headless_inner(paths, Some(&rules.profile), None, run_roots)?;
         app.document_state
             .set_machine_rules_origin(MachineRulesOrigin::Named {
                 name: rules.profile.name.clone(),
@@ -291,7 +293,7 @@ impl Signex {
         paths: Vec<PathBuf>,
         rules: Option<&RuleProfile>,
         undo_depth: Option<&str>,
-        allow_roots: Vec<PathBuf>,
+        run_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         if !crate::config_root::is_override_active() {
             return Err(HeadlessBootError::NoConfigRootOverride);
@@ -299,10 +301,10 @@ impl Signex {
         if let Some(path) = paths.iter().find(|path| !path.is_absolute()) {
             return Err(HeadlessBootError::NotAbsolute(path.clone()));
         }
-        // The allow roots enter at construction: narrowing never adds one.
+        // The run's roots enter at construction: narrowing never adds one.
         let (mut app, boot) = Self::new_boxed_from(
             crate::fonts::load_prefs_json().as_ref(),
-            ConfineRule::project_only(allow_roots),
+            ConfineRule::project_only(run_roots),
         );
         if let Some(text) = undo_depth {
             let read = crate::undo_depth::parse_undo_depth_text(text);

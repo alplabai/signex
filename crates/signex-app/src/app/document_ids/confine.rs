@@ -40,6 +40,12 @@ impl ConfineRoots {
         )
     }
 
+    /// No project: these roots only (a headless run's own folder and its
+    /// `--allow-path` folders, for a document no open project holds).
+    pub(crate) fn only(roots: &[PathBuf]) -> Self {
+        Self(roots.to_vec())
+    }
+
     /// No folder: the reach of the core's own service (ADR-0008 D7) at these
     /// sites, none of which is a Service place (see `ConfineReach::ServiceRows`).
     fn nothing() -> Self {
@@ -173,10 +179,22 @@ pub(crate) fn open_sheets_inside<'a>(
 impl Signex {
     /// The folders a read or write for project folder `dir` must stay
     /// inside, by the confine rule's reach for this call's subject: `dir`
-    /// plus the run's `--allow-path` folders for a headless run or an agent
-    /// on the app's agent channel, `None` (no check) for a person whose
-    /// reach is the whole store (#2172, #3080).
+    /// plus the rule's roots (a headless run's own folder and `--allow-path`
+    /// folders) for a headless run or an agent on the app's agent channel,
+    /// `None` (no check) for a person whose reach is the whole store (#2172,
+    /// #3080).
     pub(crate) fn read_confinement(&self, dir: &Path) -> Option<ConfineRoots> {
+        self.confinement(Some(dir))
+    }
+
+    /// [`Self::read_confinement`] for a document no open project holds (a
+    /// loose board): the rule's roots only. A desktop agent's rule has none,
+    /// so it reaches nothing there.
+    pub(crate) fn loose_confinement(&self) -> Option<ConfineRoots> {
+        self.confinement(None)
+    }
+
+    fn confinement(&self, project_dir: Option<&Path>) -> Option<ConfineRoots> {
         // The one ambient read left here; SS-1 passes the subject in.
         let subject = if self.agent.serving {
             self.agent_subject()
@@ -185,7 +203,10 @@ impl Signex {
         };
         match self.document_state.admission.confine().reach(&subject) {
             ConfineReach::WholeStore => None,
-            ConfineReach::ProjectRoots(allowed) => Some(ConfineRoots::project(dir, allowed)),
+            ConfineReach::ProjectRoots(roots) => Some(match project_dir {
+                Some(dir) => ConfineRoots::project(dir, roots),
+                None => ConfineRoots::only(roots),
+            }),
             ConfineReach::ServiceRows => Some(ConfineRoots::nothing()),
         }
     }

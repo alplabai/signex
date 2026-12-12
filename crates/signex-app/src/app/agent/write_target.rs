@@ -38,9 +38,10 @@ impl Signex {
     /// The folders a command's write is confined to when it runs, by the
     /// confine rule's reach ([`Signex::read_confinement`], ADR-0006 N12):
     /// the folder of the open project that holds `document` (the board an
-    /// export names), or an empty path when none does, plus the run's
-    /// `--allow-path` folders for an agent or a headless run; `None` for a
-    /// person whose reach is the whole store.
+    /// export names) plus the rule's roots for an agent or a headless run, or
+    /// the rule's roots alone when no open project holds it
+    /// ([`Signex::loose_confinement`]); `None` for a person whose reach is
+    /// the whole store.
     pub(crate) fn write_confinement(&self, document: &Path) -> Option<ConfineRoots> {
         // The project the document's tab belongs to, else the one whose
         // folder holds it.
@@ -51,10 +52,10 @@ impl Signex {
             .find(|tab| tab.path == document)
             .and_then(|tab| tab.project_id)
             .and_then(|id| state.project_by_id(id));
-        let folder = by_tab
-            .or_else(|| state.project_for_path(document))
-            .map(|project| project.dir().to_path_buf());
-        self.read_confinement(&folder.unwrap_or_default())
+        match by_tab.or_else(|| state.project_for_path(document)) {
+            Some(project) => self.read_confinement(project.dir()),
+            None => self.loose_confinement(),
+        }
     }
 }
 

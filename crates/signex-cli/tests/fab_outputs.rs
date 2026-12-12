@@ -149,3 +149,26 @@ fn fabrication_outputs_refuses_a_link_inside_its_folder() {
         "nothing written through the link: {landed:?}"
     );
 }
+
+/// A run on a loose sheet (no project file) that opens a board beside it: no
+/// open project holds the board, so its outputs reach the run's own root,
+/// the sheet's folder, which the app's confine holds as the CLI does
+/// (ADR-0006 N12, 2026-12-12).
+#[test]
+fn fabrication_outputs_of_a_board_in_no_project_lands_in_the_run_folder() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    std::fs::remove_file(&fx.project).expect("no project file");
+    write_board(&fx.dir.join("board.snxpcb"));
+    let sheet = fx.dir.join("main.snxsch");
+
+    let out = run_cli(
+        &["run", sheet.to_str().unwrap(), "--allow", "export"],
+        commands(),
+    );
+    let line = out.lines.get(1).unwrap_or_else(|| {
+        panic!("no answer:\n{}\n{}", out.stdout, out.stderr);
+    });
+    assert_eq!(line["status"], "answered", "{}\n{}", out.stdout, out.stderr);
+    assert!(fx.dir.join("fab").is_dir(), "written in the run's folder");
+}

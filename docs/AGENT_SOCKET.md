@@ -516,7 +516,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   window-layout commands through though they only work in a window.
   The board writers `export_board_report`, `export_board_pdf` and
   `fabrication_outputs` (#2470) take a `path`, which on this channel must
-  lie inside the folder of the named board's project. The gate refuses a
+  lie inside the folder of the named board's project (a headless run is
+  confined the same way by the app, to that folder plus the run's own and
+  `--allow-path` folders; ADR-0006 N12, 2026-12-12). The gate refuses a
   path that is not absolute or holds `..` by its text (`write_target.rs`);
   whether it lies in the project is decided when the file is written, with
   the folder and the target both resolved and links followed

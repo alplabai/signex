@@ -174,10 +174,13 @@ impl Checked {
     }
 }
 
-/// The refusal of a place outside the project folder.
+/// The refusal of a place outside every root: the project folder, a
+/// headless run's own folder and its `--allow-path` folders (a document no
+/// open project holds has only the last two).
 fn outside(path: &Path) -> io::Error {
     io::Error::other(format!(
-        "{} is outside the project folder (or a link out of it); a confined run does not use it",
+        "{} is outside the project folder and the run's allowed folders (or a link out of \
+         them); a confined run does not use it",
         path.display()
     ))
 }

@@ -300,3 +300,82 @@ fn a_tick_on_a_held_project_file_is_not_stored() {
     let asked = book.lock().expect("the book").asked.clone();
     assert!(asked.contains(&(project, crate::extension::EditKind::Edit)));
 }
+
+/// ADR-0006 N12 (2026-12-12): the app confines a headless run's output
+/// folder itself, through `confined_write`: a folder outside the project
+/// (and outside every root of the run) is refused and nothing is written.
+#[test]
+fn a_headless_run_refuses_an_output_folder_outside_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path(), true);
+    app.configure_headless(Default::default());
+    let elsewhere = tempfile::tempdir().unwrap();
+    let out = elsewhere.path().join("fab");
+
+    let reason = refusal(headless(
+        &mut app,
+        &[
+            &operand("document", board.display()),
+            &operand("path", out.display()),
+            "kinds=gerber",
+        ],
+    ));
+    assert!(reason.contains("outside"), "{reason}");
+    assert!(!out.exists(), "nothing written");
+}
+
+/// A person on the desktop writes where they point, as before: the app does
+/// not confine the window's own exports (their reach is the whole store).
+#[test]
+fn a_person_on_the_desktop_writes_outside_the_project_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path(), true);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let out = elsewhere.path().join("fab");
+
+    answered(headless(
+        &mut app,
+        &[
+            &operand("document", board.display()),
+            &operand("path", out.display()),
+            "kinds=gerber",
+        ],
+    ));
+    assert!(out.is_dir(), "written outside the project folder");
+}
+
+/// A headless run on a loose board (`signex-cli run board.snxpcb`): no open
+/// project holds it, so its writes reach the run's own roots, the board's
+/// folder as the host fixed it, and nothing else.
+#[test]
+fn a_loose_board_headless_run_writes_into_its_own_folder_and_nowhere_else() {
+    let loose = tempfile::tempdir().unwrap();
+    let rule = signex_commands::admission::ConfineRule::project_only([loose.path().to_path_buf()]);
+    let (mut app, _boot) = Signex::new_boxed_from(None, rule);
+    app.ui_state.first_run_tour_open = false;
+    let board = loose.path().join("board.snxpcb");
+    app.open_pcb_tab(board.clone(), "board".into(), self::board(true));
+    app.configure_headless(Default::default());
+    assert!(app.document_state.projects.is_empty(), "a loose board");
+    let document = operand("document", board.display());
+
+    let kept = loose.path().join("fab");
+    answered(headless(
+        &mut app,
+        &[&document, &operand("path", kept.display()), "kinds=gerber"],
+    ));
+    assert!(kept.is_dir(), "written in the board's folder");
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let barred = elsewhere.path().join("fab");
+    let reason = refusal(headless(
+        &mut app,
+        &[
+            &document,
+            &operand("path", barred.display()),
+            "kinds=gerber",
+        ],
+    ));
+    assert!(reason.contains("outside"), "{reason}");
+    assert!(!barred.exists(), "nothing written outside");
+}

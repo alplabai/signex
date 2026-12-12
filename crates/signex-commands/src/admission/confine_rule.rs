@@ -19,7 +19,9 @@ use super::subject::{Subject, Who};
 pub enum ConfineReach<'a, R> {
     /// The whole store the configurator bound.
     WholeStore,
-    /// The project root of the call, plus these roots (`--allow-path`).
+    /// The project root of the call, plus these roots (a headless run's own
+    /// folder and its `--allow-path` folders); these alone when the call has
+    /// no project.
     ProjectRoots(&'a [R]),
     /// Only the places of the `Service` rows (D7): the policy snapshot,
     /// recovery and set-aside copies, and reads for the external-change
@@ -42,8 +44,9 @@ enum PersonArm {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfineRule<R> {
     person: PersonArm,
-    /// The roots an agent or headless run reaches besides the project root.
-    allow_roots: Vec<R>,
+    /// The roots an agent or headless run reaches besides the project root:
+    /// a headless run's own folder and its `--allow-path` folders.
+    roots: Vec<R>,
 }
 
 impl<R: PartialEq> ConfineRule<R> {
@@ -53,28 +56,28 @@ impl<R: PartialEq> ConfineRule<R> {
     pub fn desktop() -> Self {
         Self {
             person: PersonArm::WholeStore,
-            allow_roots: Vec::new(),
+            roots: Vec::new(),
         }
     }
 
     /// A headless run: every subject but the service reaches the project
-    /// root plus `allow_roots`.
-    pub fn project_only(allow_roots: impl IntoIterator<Item = R>) -> Self {
+    /// root plus `run_roots` (the run's own folder and `--allow-path`).
+    pub fn project_only(run_roots: impl IntoIterator<Item = R>) -> Self {
         let mut roots: Vec<R> = Vec::new();
-        for root in allow_roots {
+        for root in run_roots {
             if !roots.contains(&root) {
                 roots.push(root);
             }
         }
         Self {
             person: PersonArm::ProjectRoots,
-            allow_roots: roots,
+            roots,
         }
     }
 
     /// The roots besides the project root, as the configurator bound them.
-    pub fn allow_roots(&self) -> &[R] {
-        &self.allow_roots
+    pub fn roots(&self) -> &[R] {
+        &self.roots
     }
 
     /// Narrow this rule to `other`: each arm keeps the narrower of the two,
@@ -83,8 +86,7 @@ impl<R: PartialEq> ConfineRule<R> {
         if other.person == PersonArm::ProjectRoots {
             self.person = PersonArm::ProjectRoots;
         }
-        self.allow_roots
-            .retain(|root| other.allow_roots.contains(root));
+        self.roots.retain(|root| other.roots.contains(root));
     }
 
     /// The reach of `subject`. Exhaustive over who a subject can be, with no
@@ -93,9 +95,9 @@ impl<R: PartialEq> ConfineRule<R> {
         match subject.who {
             Who::Person(_) => match self.person {
                 PersonArm::WholeStore => ConfineReach::WholeStore,
-                PersonArm::ProjectRoots => ConfineReach::ProjectRoots(&self.allow_roots),
+                PersonArm::ProjectRoots => ConfineReach::ProjectRoots(&self.roots),
             },
-            Who::Agent(_) => ConfineReach::ProjectRoots(&self.allow_roots),
+            Who::Agent(_) => ConfineReach::ProjectRoots(&self.roots),
             Who::Service(_) => ConfineReach::ServiceRows,
         }
     }

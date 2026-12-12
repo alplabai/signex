@@ -3788,7 +3788,12 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
   and the rows or pages, or `refused` with the write's reason.
 - On the agent channel of a running Signex the `path` must also lie inside
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
-  "Allowlist").
+  "Allowlist"). In a headless run the app holds the same line itself
+  (ADR-0006 N12, 2026-12-12): the `path` lies inside the board's project
+  folder, the run's own folder or an `--allow-path` folder, or for a board
+  no open project holds only the run's folder and the `--allow-path`
+  folders. This is the
+  reach `signex-cli` already checks, so its results do not change.
 
 ## Fabrication outputs
 
@@ -3799,7 +3804,8 @@ and an open board (`open_document` it first). It changes nothing on the
 board and makes no undo step. On the agent channel of a running Signex
 (#2470), as for `export_board_pdf` and `export_board_report`, its `path`
 must lie inside the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
-"Allowlist").
+"Allowlist"); in a headless run the app confines it the same way, to the
+project folder, the run's folder and the `--allow-path` folders (see above).
 
 ```text
 fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] [whole_panel=<bool>]
