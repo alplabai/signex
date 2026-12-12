@@ -926,3 +926,29 @@ fn a_failed_read_of_the_closed_sheets_names_each_sheet_in_messages() {
     );
     assert!(app.listed_closed_sheets().is_empty());
 }
+
+/// #3736 (app-handlers-3-6): each reader lists the project's closed pages
+/// once, and the scope notes take the pages the view build listed.
+#[test]
+fn the_parameter_readers_list_the_closed_pages_once_each() {
+    use crate::app::handlers::parameter_closed_sheets::CLOSED_PAGE_SCANS;
+    let scans = || CLOSED_PAGE_SCANS.with(|scans| scans.get());
+    let app = with_closed_b_read();
+
+    let before = scans();
+    let sheets = app.parameter_documents();
+    assert_eq!(sheets.len(), 2, "a open, b's copy listed");
+    assert_eq!(scans() - before, 1, "parameter_documents");
+
+    let before = scans();
+    assert_eq!(app.closed_parameter_sheets(), 0, "b is listed");
+    assert_eq!(scans() - before, 1, "closed_parameter_sheets");
+
+    let pages = app.shown_closed_pages();
+    assert_eq!(pages, paths(&[B]));
+    let before = scans();
+    assert_eq!(app.parameter_scope_notes_in(&pages).len(), 1, "b listed");
+    let sheets = app.parameter_documents_in(&pages);
+    assert_eq!(sheets.len(), 2);
+    assert_eq!(scans() - before, 0, "a view build lists them once");
+}
