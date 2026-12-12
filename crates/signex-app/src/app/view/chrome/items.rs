@@ -1,5 +1,6 @@
-//! The title bar's trailing items (#3072): one fixed square per installed
-//! extension that added one, after the theme toggle and before the window
+//! The title bar's trailing items (#3072): one fixed square per item an
+//! installed extension added, in install order and then each extension's
+//! own order (#3892), after the theme toggle and before the window
 //! controls, and the popover the open one shows below it. With no item the
 //! title bar is the built-in one: no square, no width, no layer.
 
@@ -33,8 +34,8 @@ pub(super) fn item_right_inset(index: usize, count: usize, trailing_w: f32) -> f
 }
 
 impl Signex {
-    /// The items' squares, each after a gap, in install order; `None` with
-    /// no item.
+    /// The items' squares, each after a gap, in their order; `None` with no
+    /// item.
     pub(super) fn title_bar_items_row(&self, ink: Color) -> Option<Element<'_, Message>> {
         let items = self.extensions.title_bar_items();
         if items.is_empty() {

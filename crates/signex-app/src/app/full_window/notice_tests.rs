@@ -52,7 +52,9 @@ fn the_notice_is_drawn_over_the_surface() {
     app.ui_state.main_window_id = Some(main);
     app.ui_state.window_size = (1280.0, 900.0);
     let _ = app.update(surface(&app, FOCUS).notice_message(NOTICE));
-    let said = signex_i18n::I18n::en_us().message(NOTICE, &[]).into_string();
+    let said = signex_i18n::I18n::en_us()
+        .message(NOTICE, &[])
+        .into_string();
     let texts = lay_out_texts(app.view(main), Size::new(1280.0, 900.0));
     assert!(
         texts.iter().any(|laid| laid.text.contains(&said)),

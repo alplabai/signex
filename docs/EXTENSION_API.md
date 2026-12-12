@@ -212,7 +212,7 @@ other extension's. Each point is a field with a file of its own under
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
 | Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
 | Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
-| Title bar item | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
+| Title bar items | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
 | New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 | Project Options sections | `project_options: ProjectOptionsSections` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 
@@ -328,10 +328,10 @@ the page.
 points.title_bar.add("ext.sample.status", label_id, StatusItem::default())?;
 ```
 
-An extension adds at most one title bar item (a second is refused with
-`RegisterError::SlotTaken`). The items sit on the right of the title bar,
-after the theme toggle and before the window controls, in install order. The
-item is a `TitleBarView`: `control` draws the inside of a fixed square the
+`add` adds an extension's first title bar item (a second `add` is refused
+with `RegisterError::SlotTaken`). The items sit on the right of the title
+bar, after the theme toggle and before the window controls, in install order.
+Each item is a `TitleBarView`: `control` draws the inside of a fixed square the
 title bar owns (an icon, a short text, a badge), clipped to it so it never
 draws over the built-in chrome; a press on the square opens the item's
 `popover` below it, and a press outside the popover, Esc or a second press
@@ -343,6 +343,24 @@ title bar holds at narrow widths. With no item added the title bar is the
 built-in one (`docs/DECISIONS.md`, 2026-11-26).
 
 The key shares the key space of panels and Start-screen sections.
+
+#### More than one item {#title-bar-items}
+
+```rust
+points.title_bar.add("ext.sample.mode", mode_label, ModeItem::default())?;
+points.title_bar.add_next("ext.sample.action", action_label, ActionItem::default())?;
+```
+
+An extension that needs more than one item, for example a mode indicator and
+an action, adds the first with `add` and each further one with
+`TitleBarItems::add_next` (#3892). Its items are drawn left to right in the
+order it added them, after the items of the extensions installed before it.
+Every item follows the rules above: its own fixed square, its own popover and
+`update`, a key under the owner's prefix that no other item, panel, section,
+mark layer or full-window surface of the extension uses. `add` after any
+item is refused with `RegisterError::SlotTaken`, as before. An extension with
+one item, added with `add`, behaves as it did. `TitleBarItems::keys` lists
+the keys in order; `TitleBarItems::key` is the first.
 
 ### New Project steps and Project Options sections
 
@@ -537,6 +555,24 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
+
+#### Notices {#full-window-notices}
+
+```rust
+// in the surface's update:
+return Task::done(review.notice_message(entering_id));
+```
+
+A surface shows a short notice ("entering the view", "expanded") through the
+application's own toasts (#3892, `docs/TOASTS.md`).
+`FullWindowSurfaceKind::notice_message(text)` takes a catalog message, the
+extension's own included (`text: impl Into<Translatable>`, so a message with
+arguments too), and posts it as a shell toast: the same card in the same place
+as every shell toast, the same six-second timeout, the same stack of at most
+three. It has no Undo and no link. It is posted whether or not the surface
+is on screen, so a notice sent with `leave_message` still shows; a kind no
+installed extension adds posts nothing and logs a warning, as entering it
+does.
 
 ### Document viewer {#document-viewer}
 
@@ -1025,6 +1061,11 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): a
+  full-window surface's notice (`FullWindowSurfaceKind::notice_message`,
+  #3892) and further title bar items per extension
+  (`TitleBarItems::add_next` and `TitleBarItems::keys`, #3892). `add` and
+  `key` behave as before.
 
 ## Implementation notes (version 1 defaults)
 

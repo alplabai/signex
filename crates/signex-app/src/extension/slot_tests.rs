@@ -254,7 +254,10 @@ fn further_title_bar_items_follow_in_the_order_added() {
         ExtensionMsg::for_view(owner.clone(), NEXT, Picked(1)),
         &document_key,
     );
-    let _ = host.route(ExtensionMsg::for_view(owner, ITEM, Picked(2)), &document_key);
+    let _ = host.route(
+        ExtensionMsg::for_view(owner, ITEM, Picked(2)),
+        &document_key,
+    );
     assert_eq!(*first.lock().expect("first"), [2]);
     assert_eq!(*next.lock().expect("next"), [1]);
 
