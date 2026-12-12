@@ -238,6 +238,10 @@ pub struct BuildRequest {
     /// folders (the project's and the run's allowed ones), through no link
     /// (#2172, #3020).
     pub(crate) confine: Option<crate::app::document_ids::ConfineRoots>,
+    /// Where a `path` the caller named may be written in a headless or
+    /// agent run: the project folder, the run's folder and the allowed
+    /// ones, the set `signex-cli` checks (`Signex::named_write_confinement`).
+    pub(crate) named_write: Option<crate::app::document_ids::ConfineRoots>,
     /// Who may run the Python cells and under what limits (#2977, Q66).
     pub(crate) cells: crate::app::notebook_cells::ExportCellsPlan,
     pub options: ExportOptions,

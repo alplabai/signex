@@ -64,3 +64,27 @@ fn narrowing_never_widens() {
     kept.narrow_to(&ConfineRule::project_only(["/s", "/t"]));
     assert_eq!(kept, ConfineRule::project_only(["/s"]));
 }
+
+#[test]
+fn narrowing_keeps_a_run_folder_only_when_both_rules_name_it() {
+    let narrowed = |mine: Option<&'static str>, other: Option<&'static str>| {
+        let with = |folder: Option<&'static str>| {
+            let rule = ConfineRule::project_only(["/r"]);
+            match folder {
+                Some(folder) => rule.with_run_folder(folder),
+                None => rule,
+            }
+        };
+        let mut rule = with(mine);
+        rule.narrow_to(&with(other));
+        rule.run_folder().copied()
+    };
+    assert_eq!(narrowed(Some("/a"), None), None, "narrowed by none");
+    assert_eq!(narrowed(None, Some("/a")), None, "none gains nothing");
+    assert_eq!(narrowed(Some("/a"), Some("/b")), None, "two folders: none");
+    assert_eq!(
+        narrowed(Some("/a"), Some("/a")),
+        Some("/a"),
+        "the same: kept"
+    );
+}

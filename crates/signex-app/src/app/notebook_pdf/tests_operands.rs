@@ -312,3 +312,38 @@ fn an_agents_default_export_is_not_written_through_a_link_out() {
     let value = answer(app.run_operands_settled(&id, &args(&[], &sheet)).0);
     assert!(value["path"].as_str().is_some(), "{value}");
 }
+
+/// ADR-0006 N12 (2026-12-12): `signex-cli run a/a.snxprj` opening a project
+/// `b` inside `a`. A `path` the caller names may land in the run's folder
+/// `a` outside `b`, the set `signex-cli` checks, and nowhere else.
+#[test]
+fn a_headless_named_pdf_path_reaches_the_run_folder_and_nothing_else() {
+    let run_folder = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(run_folder.path()).unwrap();
+    let mut app = project_with_u1(&dir, R7_AND_U1);
+    // The rule the headless boot builds for a run in `run_folder`.
+    let rule = signex_commands::admission::ConfineRule::project_only([])
+        .with_run_folder(run_folder.path().to_path_buf());
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        signex_commands::admission::unrestricted().0,
+        rule,
+    )
+    .0;
+    app.configure_headless(Default::default());
+
+    let kept = run_folder.path().join("out.pdf");
+    let path = format!("path={}", kept.display());
+    let value = answer(run(&mut app, &[path.as_str()]));
+    assert_eq!(value["path"], kept.display().to_string());
+    assert!(
+        kept.is_file(),
+        "written in the run folder outside the project"
+    );
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let barred = elsewhere.path().join("out.pdf");
+    let path = format!("path={}", barred.display());
+    let reason = refusal(run(&mut app, &[path.as_str()]));
+    assert!(reason.contains("so it is not written"), "{reason}");
+    assert!(!barred.exists(), "nothing written outside");
+}

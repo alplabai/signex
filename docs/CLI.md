@@ -2609,6 +2609,10 @@ SHA-256 of the file. A notebook named without an extension is a `.snxnbk`
 file. A stale reference under `--stale fail` refuses the export (exit code 1).
 The file is a `.pdf`, never a Signex document, and a file that is there (the
 default one included) is replaced only with `--overwrite`.
+A `--out` file, like the board writers' `path`, lies inside the project
+folder, the run's own folder or an `--allow-path` folder, through no link;
+the app holds that line itself in a headless run (ADR-0006 N12,
+2026-12-12), the same set `signex-cli` checks.
 The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
 
 ```

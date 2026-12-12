@@ -139,6 +139,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         project.data.name.clone(),
     );
     let confine = app.read_confinement(&project_dir);
+    let named_write = app.named_write_confinement(&project_dir);
     // A headless or agent export reads the design's sheets only inside the
     // project, as it reads the notebook (#3080).
     let design = app
@@ -168,6 +169,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         path,
         overwrite: Some(overwrite(args)),
         confine,
+        named_write,
         cells,
         options,
         generation: None,

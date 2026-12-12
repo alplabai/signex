@@ -267,11 +267,13 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         ));
     }
     // A headless or agent run writes its default file only inside the
-    // project, through no link (#3020); a named `path` is the caller's
-    // allowed-path policy's to check.
-    if request.path.is_none() {
-        crate::app::notebook_project::confined_write(confine, &path)?;
-    }
+    // project, through no link (#3020), and a named `path` only where the
+    // caller's own path check allows it (ADR-0006 N12).
+    let write_confine = match request.path {
+        None => confine,
+        Some(_) => request.named_write.as_ref(),
+    };
+    crate::app::notebook_project::confined_write(write_confine, &path)?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .map_err(|e| format!("{e}: could not make the folder {}", folder.display()))?;
