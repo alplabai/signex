@@ -375,6 +375,17 @@ fn an_exclude_save_in_an_undecided_folder_names_the_kept_spelling() {
         "lib.snxsch — folder case rule unknown, save it separately",
         "only lib.snxsch was kept"
     );
+    // The listing names the file; the kept spelling is the full path `lower`.
+    assert!(
+        app.document_state.is_document_dirty(&lower),
+        "{} is kept unsaved",
+        lower.display()
+    );
+    assert!(
+        !app.document_state.is_document_dirty(&upper),
+        "{} was written",
+        upper.display()
+    );
     assert!(
         app.ui_state.remove_dialog.is_some(),
         "the prompt stays open"

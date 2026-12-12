@@ -64,6 +64,7 @@ impl Signex {
     ) -> Option<Task<Message>> {
         // Every change of the board moves its engine's revision, and a new
         // engine for the path never repeats one (`state/pcb_revision.rs`).
+        // A new document id moves none; its repair marks the copy due.
         let stamp = DocStamp {
             revision: self.document_state.board_engine(path)?.revision(),
         };
