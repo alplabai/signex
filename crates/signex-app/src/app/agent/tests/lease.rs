@@ -80,12 +80,14 @@ fn the_hook_is_told_an_agent_makes_a_socket_edit() {
     assert!(told.iter().all(|subject| *subject == agent), "{told:?}");
 }
 
-/// #3688: the hook is told the command line makes a `signex-cli` run's edit.
+/// #3688: the hook is told the command line makes a headless `signex-cli`
+/// run's edit.
 #[test]
 fn the_hook_is_told_the_command_line_makes_a_headless_edit() {
     let (host, book) = holder_host();
     let mut app = app_at_work().with_extensions(host);
-    let _journal = app.start_agent_journals(crate::panels::command_log::CLI_CLIENT, Vec::new());
+    // Booted headless, as `signex-cli` runs it.
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
     let document = format!("document={}", doc("a.snxsch"));
     let coloured = headless(
         &mut app,

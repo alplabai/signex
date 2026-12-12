@@ -21,6 +21,7 @@ const ENUMS: &[(&str, &str)] = &[
         include_str!("../src/extension/points/error.rs"),
     ),
     ("EditKind", include_str!("../src/extension/lease.rs")),
+    ("EditSubject", include_str!("../src/extension/lease.rs")),
     (
         "SelectedObject",
         include_str!("../src/extension/context.rs"),

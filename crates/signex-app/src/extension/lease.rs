@@ -32,11 +32,10 @@ pub enum EditKind {
 pub enum EditSubject {
     /// The person at the window: a click, a key, a menu or the palette.
     Person,
-    /// `signex-cli`: a headless run, or the command line working through
-    /// the app. `pid` is the process that asked, when known.
+    /// A headless `signex-cli` run. `pid` is its process, when known.
     CommandLine { pid: Option<u32> },
-    /// Another client of the agent socket. `pid` is the process that asked,
-    /// when known.
+    /// Any client of the agent socket, `signex-cli --attach` included.
+    /// `pid` is the process that asked, when known.
     Agent { pid: Option<u32> },
 }
 
@@ -54,8 +53,15 @@ pub struct EditRequest<'a> {
 }
 
 impl<'a> EditRequest<'a> {
+    /// `kind` of `document`, recorded as made by [`EditSubject::Person`]:
+    /// the constructor of API version 1 before the subject existed. Use
+    /// [`Self::by`] to name who makes the edit.
+    pub fn new(document: &'a Path, kind: EditKind) -> Self {
+        Self::by(document, kind, EditSubject::Person)
+    }
+
     /// `kind` of `document` by `subject`.
-    pub fn new(document: &'a Path, kind: EditKind, subject: EditSubject) -> Self {
+    pub fn by(document: &'a Path, kind: EditKind, subject: EditSubject) -> Self {
         Self {
             document,
             kind,

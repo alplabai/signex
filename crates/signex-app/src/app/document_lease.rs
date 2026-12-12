@@ -112,7 +112,7 @@ impl Signex {
         }
         let spelling = self.lease_spelling(path);
         let path = spelling.as_path();
-        let request = EditRequest::new(path, kind, self.lease_subject());
+        let request = EditRequest::by(path, kind, self.lease_subject());
         let (owner, refused) = self.extensions.lease_refusal(&request)?;
         let file = path.file_name().map_or_else(
             || path.display().to_string(),

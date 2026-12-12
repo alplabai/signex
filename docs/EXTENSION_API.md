@@ -658,10 +658,12 @@ tables and rows, asked by the `.snxlib` path), a project file (its
 settings and the files it lists, asked by the `.snxprj` path) and a block
 diagram (`.snxblk`, #3174). `EditRequest` carries the document's
 path, an `EditKind` (`Edit`, `Undo`, `Redo`) and who makes the edit, an
-`EditSubject` (#3688): `Person` (the window), `CommandLine { pid }`
-(`signex-cli`, headless or through the app) or `Agent { pid }` (another
-client of the agent socket), the class the step provenance records for the
-command. `pid` is the process that asked, when known. The path is one fixed
+`EditSubject` (#3688): `Person` (the window), `CommandLine { pid }` (a
+headless `signex-cli` run) or `Agent { pid }` (any client of the agent
+socket, `signex-cli --attach` included), the class the step provenance
+records for the command. `pid` is the process that asked, when known. The
+app builds the request with `EditRequest::by(document, kind, subject)`;
+`EditRequest::new(document, kind)` stays and records `Person`. The path is one fixed
 spelling of the file: the spelling the application holds the document
 under, so on a case-insensitive volume (or one whose rule is not probed
 yet) two spellings of one file are one request, and one refusal line in
@@ -922,7 +924,8 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums), so a
+`RegisterError`, `EditKind`, `EditSubject`, `SelectedObject`, the canvas
+mark enums), so a
 new variant is an addition: a `match` on one of them from another crate
 needs a `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1022,14 +1025,18 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ProjectData::set_extension_data`, #3074).
 - The document lease hook: `Extension::document_lease`, `EditRequest`,
   `EditKind` and `LeaseRefused` (#3076), with a default that grants every
-  edit. `EditRequest::subject` and `EditSubject` (#3688): who makes the
-  edit; `EditRequest::new` takes it as its third argument.
+  edit.
 - Added within version 1 (an addition, so the version stays 1): the active
   context (`ExtensionContext`, `ActiveProject`, `FocusedDocument`,
   `DocumentKind`, `SelectedObject`, `ContextChanged`, `ViewContext::context`,
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): who makes
+  a leased edit (#3688), the field `EditRequest::subject`, the enum
+  `EditSubject` and the constructor `EditRequest::by(document, kind,
+  subject)`. `EditRequest::new(document, kind)` is unchanged and records
+  `EditSubject::Person`.
 
 ## Implementation notes (version 1 defaults)
 
