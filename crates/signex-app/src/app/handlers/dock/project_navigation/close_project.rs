@@ -3,7 +3,7 @@
 use super::*;
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::state::scope::{CaseFold, ReachSets, path_key_with};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
 use signex_i18n::RenderTranslatable;
@@ -193,8 +193,13 @@ impl Signex {
         };
         // Engines are re-read here (no IO), so an edit made while the Task ran
         // is seen. Evidence that no longer describes the workspace is read
-        // again instead of acted on.
-        if !self.document_state.refs_are_current(&sheet_refs) {
+        // again instead of acted on. One walk serves the check and the scan.
+        let reach = self.document_state.reach_sets(&sheet_refs);
+        if !self
+            .document_state
+            .stale_causes_with(&sheet_refs, &reach)
+            .is_empty()
+        {
             return self.spawn_close_refs_resolve(project_id);
         }
         let Some(project) = self.document_state.projects.get(project_idx) else {
@@ -209,7 +214,7 @@ impl Signex {
         // up too. Component Preview rows are keyed by row, not file, so they
         // are not among the dirty paths; the scan places them too (#666): a
         // row is the project's only when its library is the project's own.
-        let scan = self.current_close_scan(project_idx, &sheet_refs);
+        let scan = self.current_close_scan_with(project_idx, &sheet_refs, &reach);
         if let Some(line) = scan.warning(&project_name) {
             crate::diagnostics::log_warning(line);
             self.refresh_panel_ctx();
@@ -245,8 +250,21 @@ impl Signex {
         project_idx: usize,
         sheet_refs: &SheetRefs,
     ) -> crate::app::state::sheet_refs::CloseScan {
-        self.document_state.close_scan(
+        let reach = self.document_state.reach_sets(sheet_refs);
+        self.current_close_scan_with(project_idx, sheet_refs, &reach)
+    }
+
+    /// [`Self::current_close_scan`] over `reach`, the reach walk of
+    /// `sheet_refs` the caller already made for its staleness check.
+    pub(crate) fn current_close_scan_with(
+        &self,
+        project_idx: usize,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+    ) -> crate::app::state::sheet_refs::CloseScan {
+        self.document_state.close_scan_with(
             sheet_refs,
+            reach,
             project_idx,
             &self.library.dirty_editors(&self.document_state.row_drafts),
             &self.draft_library_roots(),
@@ -700,8 +718,11 @@ impl Signex {
         }
         // A project opened since the references were read has disk-only
         // children nobody resolved; read again and re-prompt rather than act
-        // on stale ownership.
-        let stale = self.document_state.stale_causes(&state.sheet_refs);
+        // on stale ownership. One walk serves this check and the scan below.
+        let reach = self.document_state.reach_sets(&state.sheet_refs);
+        let stale = self
+            .document_state
+            .stale_causes_with(&state.sheet_refs, &reach);
         if !stale.is_empty() {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': {}, so the sheet references were re-read; confirm again",
@@ -720,7 +741,7 @@ impl Signex {
             .iter()
             .position(|p| p.id == state.project_id)
         {
-            let scan = self.current_close_scan(idx, &state.sheet_refs);
+            let scan = self.current_close_scan_with(idx, &state.sheet_refs, &reach);
             if scan.mine != state.dirty_paths
                 || scan.kept != state.kept_paths
                 || scan.mine_rows != state.dirty_rows
