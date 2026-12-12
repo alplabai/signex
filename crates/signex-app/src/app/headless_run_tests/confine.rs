@@ -169,11 +169,19 @@ fn run(site: Site, app: &Signex, dir: &Path) -> Ran {
         Site::ReadConfinement => {
             let inputs = app.capture_annotation_inputs(project.id, dir);
             let scan = scan_notebooks(&inputs).expect("scan");
+            // A refused page leaves the design incomplete, so the scan has no
+            // parts at all; parts without the outside page's part read some
+            // other design and fail both sides.
+            let read = scan.parts.is_some_and(|parts| {
+                assert!(
+                    format!("{parts:?}").contains(PAGE_PART),
+                    "the scan read a design without {PAGE}: {parts:?}"
+                );
+                true
+            });
             Ran {
                 said: Vec::new(),
-                read: scan
-                    .parts
-                    .is_some_and(|parts| format!("{parts:?}").contains(PAGE_PART)),
+                read,
             }
         }
         Site::MayReadReferenced => Ran {
