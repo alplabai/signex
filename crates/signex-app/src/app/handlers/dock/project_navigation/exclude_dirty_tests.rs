@@ -54,7 +54,11 @@ fn exclude_then(app: &mut Signex, choice: ExcludeDirtyChoice) {
             .is_some_and(|d| d.unsaved_prompt),
         "a dirty sheet held under a case variant must still prompt"
     );
-    let _ = app.update(Message::Remove(RemoveMsg::ExcludeDirty(choice)));
+    let task = app.update(Message::Remove(RemoveMsg::ExcludeDirty(choice)));
+    // Save writes off the UI thread and excludes when the writes land (#3734).
+    if choice == ExcludeDirtyChoice::Save {
+        crate::app::path_ops::settle_task(app, task);
+    }
 }
 
 fn project_lists_sheet(app: &Signex) -> bool {
@@ -63,6 +67,32 @@ fn project_lists_sheet(app: &Signex) -> bool {
         .sheets
         .iter()
         .any(|s| s.filename == "X.snxsch")
+}
+
+/// #3734 — the prompt's Save neither waits for other writes nor writes on the
+/// UI thread: `update` returns the writes as a task, and the sheet is
+/// excluded only when they land.
+#[test]
+fn the_exclude_save_writes_off_the_ui_thread_and_excludes_when_it_lands() {
+    let (mut app, _tmp, held) = folding_project_with_dirty_lowercase_sheet();
+    let _ = app.update(Message::Remove(RemoveMsg::Confirm(
+        RemoveChoice::ExcludeFromProject,
+    )));
+
+    let task = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+        ExcludeDirtyChoice::Save,
+    )));
+
+    assert_eq!(
+        std::fs::read(&held).unwrap(),
+        ORIGINAL,
+        "nothing is written inside update"
+    );
+    assert!(project_lists_sheet(&app), "not excluded before the write");
+    crate::app::path_ops::settle_task(&mut app, task);
+    assert_ne!(std::fs::read(&held).unwrap(), ORIGINAL, "the task writes");
+    assert!(!app.document_state.is_document_dirty(&held));
+    assert!(!project_lists_sheet(&app), "excluded once it landed");
 }
 
 #[test]
@@ -334,14 +364,15 @@ fn an_exclude_save_in_an_undecided_folder_names_the_kept_spelling() {
 
     let notice = app.document_view.error_notice.take().expect("card");
     let detail = notice.detail.render_en_us();
+    // The Save runs as a Save All (#3734): its card lists the kept spelling.
     assert!(
-        detail.starts_with("\"Lib.snxsch\" was not excluded: Save each spelling"),
+        detail.starts_with("Could not save 1 item(s), so \"Lib.snxsch\" was not excluded:"),
         "{detail}"
     );
-    let (_, kept) = detail.split_once("kept unsaved: ").expect("names it");
+    let (_, kept) = detail.split_once("excluded:").expect("lists them");
     assert_eq!(
-        kept,
-        lower.display().to_string(),
+        kept.trim(),
+        "lib.snxsch — folder case rule unknown, save it separately",
         "only lib.snxsch was kept"
     );
     assert!(
@@ -357,9 +388,10 @@ fn an_exclude_save_in_an_undecided_folder_names_the_kept_spelling() {
     };
     assert!(lists_lib(&app), "nothing was excluded yet");
 
-    let _ = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+    let task = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
         ExcludeDirtyChoice::Save,
     )));
+    crate::app::path_ops::settle_task(&mut app, task);
     assert!(
         app.ui_state.remove_dialog.is_none(),
         "the second Save finishes"
