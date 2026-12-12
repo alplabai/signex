@@ -42,8 +42,16 @@ impl Fit {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many times this thread took the bounds of a drawing.
+    pub(super) static EXTENT_WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The bounds of `pieces`; `None` for nothing.
 pub(super) fn extent(pieces: &[ImportPiece]) -> Option<Extent> {
+    #[cfg(test)]
+    EXTENT_WALKS.with(|n| n.set(n.get() + 1));
     let mut points: Vec<(f64, f64)> = Vec::new();
     for piece in pieces {
         match piece.shape {
@@ -116,6 +124,17 @@ pub(super) fn preview<'a>(
     card_room: f32,
     i18n: &I18n,
 ) -> Element<'a, Message> {
+    let canvas: canvas::Canvas<DxfPreview<'a>, Message> =
+        canvas::Canvas::new(drawing(dialog, card_room, i18n));
+    canvas.width(Length::Fill).height(Length::Fill).boxed()
+}
+
+/// What the canvas behind the card draws for `dialog`.
+pub(super) fn drawing<'a>(
+    dialog: &'a SketchDxfDialog,
+    card_room: f32,
+    i18n: &I18n,
+) -> DxfPreview<'a> {
     let ink = SketchInk::board();
     let imported = matches!(dialog.step, SketchDxfStep::Imported(_));
     let marks = if dialog.step == SketchDxfStep::Checking {
@@ -123,21 +142,22 @@ pub(super) fn preview<'a>(
     } else {
         Vec::new()
     };
-    let drawing = DxfPreview {
+    DxfPreview {
         pieces: &dialog.pieces,
+        pieces_stamp: dialog.pieces_stamp(),
         marks,
         captions: [dialog.file.clone(), layer_caption(dialog, i18n)],
         card_room,
         line: if imported { ink.full } else { ink.under },
         problem: ink.over,
         caption: ink.label,
-    };
-    let canvas: canvas::Canvas<DxfPreview<'a>, Message> = canvas::Canvas::new(drawing);
-    canvas.width(Length::Fill).height(Length::Fill).boxed()
+    }
 }
 
-struct DxfPreview<'a> {
+pub(super) struct DxfPreview<'a> {
     pieces: &'a [ImportPiece],
+    /// Changes whenever `pieces` does.
+    pieces_stamp: u64,
     marks: Vec<Mark>,
     /// The file name, then the layer mapping.
     captions: [String; 2],
@@ -149,9 +169,9 @@ struct DxfPreview<'a> {
 }
 
 impl DxfPreview<'_> {
-    /// The fit of the drawing left of the card, above the captions.
-    fn fit(&self, bounds: Size) -> Option<Fit> {
-        let extent = extent(self.pieces)?;
+    /// The fit of the drawing of `extent` left of the card, above the
+    /// captions.
+    fn fit(&self, bounds: Size, extent: Extent) -> Fit {
         let captions = self.captions.len() as f32 * TS.caption * 1.5;
         let ring = TS.body * 2.0;
         let width = (bounds.width - self.card_room).max(bounds.width / 2.0);
@@ -160,7 +180,31 @@ impl DxfPreview<'_> {
             (bounds.height - 2.0 * SP.xl - captions - SP.l - ring).max(0.0),
         );
         let top_left = Point::new(SP.xl + ring / 2.0, SP.xl + ring / 2.0);
-        Some(fit(extent, top_left, area))
+        fit(extent, top_left, area)
+    }
+
+    /// The pieces, the rings and the captions, in a frame of `size`.
+    fn paint(&self, frame: &mut canvas::Frame, size: Size) {
+        let Some(extent) = extent(self.pieces) else {
+            return;
+        };
+        let fit = self.fit(size, extent);
+        for piece in self.pieces {
+            self.draw_piece(frame, &fit, piece);
+        }
+        let ring = TS.body;
+        for mark in &self.marks {
+            let at = fit.at(mark.at);
+            frame.stroke(&canvas::Path::circle(at, ring), self.stroke(self.problem));
+            let text_at = Point::new(at.x + ring, at.y - ring - TS.caption);
+            self.label(frame, mark.label.clone(), text_at, self.problem);
+        }
+        let bottom = fit.at((extent.0, extent.3)).y;
+        for (i, caption) in self.captions.iter().enumerate() {
+            let y = bottom + SP.l + i as f32 * TS.caption * 1.5;
+            let at = Point::new(fit.origin.x, y);
+            self.label(frame, caption.clone(), at, self.caption);
+        }
     }
 
     fn stroke(&self, color: Color) -> canvas::Stroke<'static> {
@@ -211,38 +255,74 @@ impl DxfPreview<'_> {
     }
 }
 
+/// What a kept drawing was drawn from; the frame size is the cache's own
+/// check.
+#[derive(Debug, Clone, PartialEq)]
+struct Drawn {
+    pieces_stamp: u64,
+    marks: Vec<Mark>,
+    captions: [String; 2],
+    card_room: f32,
+    inks: [Color; 3],
+}
+
+impl Drawn {
+    fn of(preview: &DxfPreview<'_>) -> Self {
+        Self {
+            pieces_stamp: preview.pieces_stamp,
+            marks: preview.marks.clone(),
+            captions: preview.captions.clone(),
+            card_room: preview.card_room,
+            inks: [preview.line, preview.problem, preview.caption],
+        }
+    }
+
+    fn is_of(&self, preview: &DxfPreview<'_>) -> bool {
+        self.pieces_stamp == preview.pieces_stamp
+            && self.marks == preview.marks
+            && self.captions == preview.captions
+            && self.card_room == preview.card_room
+            && self.inks == [preview.line, preview.problem, preview.caption]
+    }
+}
+
+/// The drawing kept between frames, so a frame that changes nothing in it
+/// (a pointer move over the card) does not draw every piece again.
+#[derive(Default)]
+pub(super) struct PreviewCache {
+    cache: canvas::Cache,
+    drawn: std::cell::RefCell<Option<Drawn>>,
+}
+
+impl PreviewCache {
+    /// Drop the drawing when it was drawn from anything but `preview`.
+    fn follow(&self, preview: &DxfPreview<'_>) {
+        let mut drawn = self.drawn.borrow_mut();
+        if !drawn.as_ref().is_some_and(|drawn| drawn.is_of(preview)) {
+            self.cache.clear();
+            *drawn = Some(Drawn::of(preview));
+        }
+    }
+}
+
 impl<M> canvas::Program<M> for DxfPreview<'_> {
-    type State = ();
+    type State = PreviewCache;
 
     fn draw(
         &self,
-        _state: &(),
+        state: &PreviewCache,
         renderer: &iced::Renderer,
         _theme: &Theme,
         bounds: Rectangle,
         _cursor: iced::mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let Some(fit) = self.fit(bounds.size()) else {
-            return vec![frame.into_geometry()];
-        };
-        for piece in self.pieces {
-            self.draw_piece(&mut frame, &fit, piece);
-        }
-        let ring = TS.body;
-        for mark in &self.marks {
-            let at = fit.at(mark.at);
-            frame.stroke(&canvas::Path::circle(at, ring), self.stroke(self.problem));
-            let text_at = Point::new(at.x + ring, at.y - ring - TS.caption);
-            self.label(&mut frame, mark.label.clone(), text_at, self.problem);
-        }
-        let bottom = extent(self.pieces).map_or(fit.origin.y, |e| fit.at((e.0, e.3)).y);
-        for (i, caption) in self.captions.iter().enumerate() {
-            let y = bottom + SP.l + i as f32 * TS.caption * 1.5;
-            let at = Point::new(fit.origin.x, y);
-            self.label(&mut frame, caption.clone(), at, self.caption);
-        }
-        vec![frame.into_geometry()]
+        state.follow(self);
+        let size = bounds.size();
+        vec![
+            state
+                .cache
+                .draw(renderer, size, |frame| self.paint(frame, size)),
+        ]
     }
 }
 
