@@ -72,9 +72,10 @@ fn command() -> AppCommandId {
     AppCommandId::new("fabrication_outputs").unwrap()
 }
 
-/// The command run headless, as `signex-cli run` runs it: its outcome once
-/// the files are written.
-fn headless(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
+/// The command run by id through the command runner, as `signex-cli run`
+/// runs it: its outcome once the files are written. Its reach is `app`'s
+/// confine rule: a desktop app's person, or a run `configure_headless` set.
+fn run_command(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
     let args = CommandArgs::parse_operands(&command(), operands).expect("operands parse");
     let (outcome, task) = app.run_headless_command_in_test(&command(), args);
     settle(app, task);
@@ -120,7 +121,7 @@ fn the_cli_writes_the_named_kinds_and_lists_each_file_with_its_hash() {
     let (mut app, board) = app_with_board(dir.path(), true);
     let out = dir.path().join("fab");
     let depth = undo_depth(&app, &board);
-    let answer = answered(headless(
+    let answer = answered(run_command(
         &mut app,
         &[
             &operand("document", board.display()),
@@ -195,7 +196,7 @@ fn the_cli_writes_the_same_files_as_the_dialogs_generate() {
     let _ = app.update(Message::from(FabOutputsMsg::CancelRequested));
 
     let by_command = dir.path().join("by-command");
-    let answer = answered(headless(
+    let answer = answered(run_command(
         &mut app,
         &[
             &operand("document", board.display()),
@@ -263,18 +264,21 @@ fn a_bad_kind_or_a_board_without_an_outline_writes_nothing() {
     let document = operand("document", board.display());
     let path = operand("path", out.display());
 
-    let reason = refusal(headless(&mut app, &[&document, &path, "kinds=gerber,dxf"]));
+    let reason = refusal(run_command(
+        &mut app,
+        &[&document, &path, "kinds=gerber,dxf"],
+    ));
     assert!(
         reason.contains("`dxf`") && reason.contains("gerber"),
         "{reason}"
     );
-    let reason = refusal(headless(&mut app, &[&document, &path, "kinds=,"]));
+    let reason = refusal(run_command(&mut app, &[&document, &path, "kinds=,"]));
     assert!(reason.contains("no kind"), "{reason}");
     assert!(!out.exists(), "nothing written");
 
     let (mut bare, board) = app_with_board(dir.path(), false);
     let document = operand("document", board.display());
-    let reason = refusal(headless(&mut bare, &[&document, &path]));
+    let reason = refusal(run_command(&mut bare, &[&document, &path]));
     assert!(reason.contains("no outline"), "{reason}");
     assert!(!out.exists(), "nothing written");
 }
@@ -312,7 +316,7 @@ fn a_headless_run_refuses_an_output_folder_outside_the_project() {
     let elsewhere = tempfile::tempdir().unwrap();
     let out = elsewhere.path().join("fab");
 
-    let reason = refusal(headless(
+    let reason = refusal(run_command(
         &mut app,
         &[
             &operand("document", board.display()),
@@ -333,7 +337,7 @@ fn a_person_on_the_desktop_writes_outside_the_project_folder() {
     let elsewhere = tempfile::tempdir().unwrap();
     let out = elsewhere.path().join("fab");
 
-    answered(headless(
+    answered(run_command(
         &mut app,
         &[
             &operand("document", board.display()),
@@ -344,13 +348,14 @@ fn a_person_on_the_desktop_writes_outside_the_project_folder() {
     assert!(out.is_dir(), "written outside the project folder");
 }
 
-/// A headless run on a loose board (`signex-cli run board.snxpcb`): no open
-/// project holds it, so its writes reach the run's own roots, the board's
-/// folder as the host fixed it, and nothing else.
+/// A headless run on a loose board: no open project holds it, so its
+/// writes reach the run's own folder (the board's, as the host fixed it)
+/// and nothing else.
 #[test]
 fn a_loose_board_headless_run_writes_into_its_own_folder_and_nowhere_else() {
     let loose = tempfile::tempdir().unwrap();
-    let rule = signex_commands::admission::ConfineRule::project_only([loose.path().to_path_buf()]);
+    let rule = signex_commands::admission::ConfineRule::project_only([])
+        .with_run_folder(loose.path().to_path_buf());
     let (mut app, _boot) = Signex::new_boxed_from(None, rule);
     app.ui_state.first_run_tour_open = false;
     let board = loose.path().join("board.snxpcb");
@@ -360,7 +365,7 @@ fn a_loose_board_headless_run_writes_into_its_own_folder_and_nowhere_else() {
     let document = operand("document", board.display());
 
     let kept = loose.path().join("fab");
-    answered(headless(
+    answered(run_command(
         &mut app,
         &[&document, &operand("path", kept.display()), "kinds=gerber"],
     ));
@@ -368,7 +373,7 @@ fn a_loose_board_headless_run_writes_into_its_own_folder_and_nowhere_else() {
 
     let elsewhere = tempfile::tempdir().unwrap();
     let barred = elsewhere.path().join("fab");
-    let reason = refusal(headless(
+    let reason = refusal(run_command(
         &mut app,
         &[
             &document,

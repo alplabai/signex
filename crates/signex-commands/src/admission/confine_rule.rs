@@ -19,9 +19,8 @@ use super::subject::{Subject, Who};
 pub enum ConfineReach<'a, R> {
     /// The whole store the configurator bound.
     WholeStore,
-    /// The project root of the call, plus these roots (a headless run's own
-    /// folder and its `--allow-path` folders); these alone when the call has
-    /// no project.
+    /// The project root of the call, plus these roots (`--allow-path`). A
+    /// call with no project reaches the rule's run folder plus these.
     ProjectRoots(&'a [R]),
     /// Only the places of the `Service` rows (D7): the policy snapshot,
     /// recovery and set-aside copies, and reads for the external-change
@@ -44,9 +43,11 @@ enum PersonArm {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfineRule<R> {
     person: PersonArm,
-    /// The roots an agent or headless run reaches besides the project root:
-    /// a headless run's own folder and its `--allow-path` folders.
-    roots: Vec<R>,
+    /// The roots an agent or headless run reaches besides the project root.
+    allow_roots: Vec<R>,
+    /// A headless run's own folder: reached only by a call no open project
+    /// holds (a loose board), never added to a project's reads.
+    run_folder: Option<R>,
 }
 
 impl<R: PartialEq> ConfineRule<R> {
@@ -56,28 +57,44 @@ impl<R: PartialEq> ConfineRule<R> {
     pub fn desktop() -> Self {
         Self {
             person: PersonArm::WholeStore,
-            roots: Vec::new(),
+            allow_roots: Vec::new(),
+            run_folder: None,
         }
     }
 
     /// A headless run: every subject but the service reaches the project
-    /// root plus `run_roots` (the run's own folder and `--allow-path`).
-    pub fn project_only(run_roots: impl IntoIterator<Item = R>) -> Self {
+    /// root plus `allow_roots`.
+    pub fn project_only(allow_roots: impl IntoIterator<Item = R>) -> Self {
         let mut roots: Vec<R> = Vec::new();
-        for root in run_roots {
+        for root in allow_roots {
             if !roots.contains(&root) {
                 roots.push(root);
             }
         }
         Self {
             person: PersonArm::ProjectRoots,
-            roots,
+            allow_roots: roots,
+            run_folder: None,
+        }
+    }
+
+    /// This rule with the run's own folder, the root of a call no open
+    /// project holds.
+    pub fn with_run_folder(self, folder: R) -> Self {
+        Self {
+            run_folder: Some(folder),
+            ..self
         }
     }
 
     /// The roots besides the project root, as the configurator bound them.
-    pub fn roots(&self) -> &[R] {
-        &self.roots
+    pub fn allow_roots(&self) -> &[R] {
+        &self.allow_roots
+    }
+
+    /// The run's own folder, as the configurator bound it.
+    pub fn run_folder(&self) -> Option<&R> {
+        self.run_folder.as_ref()
     }
 
     /// Narrow this rule to `other`: each arm keeps the narrower of the two,
@@ -86,7 +103,11 @@ impl<R: PartialEq> ConfineRule<R> {
         if other.person == PersonArm::ProjectRoots {
             self.person = PersonArm::ProjectRoots;
         }
-        self.roots.retain(|root| other.roots.contains(root));
+        self.allow_roots
+            .retain(|root| other.allow_roots.contains(root));
+        if self.run_folder != other.run_folder {
+            self.run_folder = None;
+        }
     }
 
     /// The reach of `subject`. Exhaustive over who a subject can be, with no
@@ -95,9 +116,9 @@ impl<R: PartialEq> ConfineRule<R> {
         match subject.who {
             Who::Person(_) => match self.person {
                 PersonArm::WholeStore => ConfineReach::WholeStore,
-                PersonArm::ProjectRoots => ConfineReach::ProjectRoots(&self.roots),
+                PersonArm::ProjectRoots => ConfineReach::ProjectRoots(&self.allow_roots),
             },
-            Who::Agent(_) => ConfineReach::ProjectRoots(&self.roots),
+            Who::Agent(_) => ConfineReach::ProjectRoots(&self.allow_roots),
             Who::Service(_) => ConfineReach::ServiceRows,
         }
     }

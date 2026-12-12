@@ -40,10 +40,10 @@ impl ConfineRoots {
         )
     }
 
-    /// No project: these roots only (a headless run's own folder and its
-    /// `--allow-path` folders, for a document no open project holds).
-    pub(crate) fn only(roots: &[PathBuf]) -> Self {
-        Self(roots.to_vec())
+    /// No project: the run's own folder, if any, plus `allowed` (a document
+    /// no open project holds).
+    pub(crate) fn only(run_folder: Option<&PathBuf>, allowed: &[PathBuf]) -> Self {
+        Self(run_folder.into_iter().chain(allowed).cloned().collect())
     }
 
     /// No folder: the reach of the core's own service (ADR-0008 D7) at these
@@ -179,17 +179,16 @@ pub(crate) fn open_sheets_inside<'a>(
 impl Signex {
     /// The folders a read or write for project folder `dir` must stay
     /// inside, by the confine rule's reach for this call's subject: `dir`
-    /// plus the rule's roots (a headless run's own folder and `--allow-path`
-    /// folders) for a headless run or an agent on the app's agent channel,
-    /// `None` (no check) for a person whose reach is the whole store (#2172,
-    /// #3080).
+    /// plus the rule's allow roots (`--allow-path`) for a headless run or an
+    /// agent on the app's agent channel, never the run's own folder (#2172);
+    /// `None` (no check) for a person whose reach is the whole store (#3080).
     pub(crate) fn read_confinement(&self, dir: &Path) -> Option<ConfineRoots> {
         self.confinement(Some(dir))
     }
 
     /// [`Self::read_confinement`] for a document no open project holds (a
-    /// loose board): the rule's roots only. A desktop agent's rule has none,
-    /// so it reaches nothing there.
+    /// loose board): the rule's run folder plus its allow roots. A desktop
+    /// agent's rule has neither, so it reaches nothing there.
     pub(crate) fn loose_confinement(&self) -> Option<ConfineRoots> {
         self.confinement(None)
     }
@@ -201,11 +200,12 @@ impl Signex {
         } else {
             self.window_subject()
         };
-        match self.document_state.admission.confine().reach(&subject) {
+        let rule = self.document_state.admission.confine();
+        match rule.reach(&subject) {
             ConfineReach::WholeStore => None,
             ConfineReach::ProjectRoots(roots) => Some(match project_dir {
                 Some(dir) => ConfineRoots::project(dir, roots),
-                None => ConfineRoots::only(roots),
+                None => ConfineRoots::only(rule.run_folder(), roots),
             }),
             ConfineReach::ServiceRows => Some(ConfineRoots::nothing()),
         }

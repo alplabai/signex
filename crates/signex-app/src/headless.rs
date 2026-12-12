@@ -213,7 +213,7 @@ impl Signex {
         paths: Vec<PathBuf>,
         rules: &RuleProfile,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, Some(rules), None, Vec::new())
+        Self::boot_headless_inner(paths, Some(rules), None, Vec::new(), None)
     }
 
     /// The headless configurator's one step for the IO ports and the
@@ -244,29 +244,32 @@ impl Signex {
     /// `--rules` ([`Self::boot_headless_with_rules`]). A check report names
     /// the source (`rule_set.rule_source`).
     ///
-    /// `run_roots` are the run's own folder (the input file's, as the host
-    /// fixes it) and its `--allow-path` folders: a read or write may land in
-    /// them as in an open project's folder, and a document no open project
-    /// holds (a loose board) reaches only them (ADR-0006 N12).
+    /// `allow_roots` are the run's `--allow-path` folders: a read or write
+    /// may land in them as in an open project's folder. `run_folder` is the
+    /// run's own folder (the input file's, as the host fixes it): only a
+    /// document no open project holds (a loose board) reaches it, with the
+    /// allow roots; a project's reads never do (ADR-0006 N12, #2172).
     pub fn boot_headless_hermetic(
         paths: Vec<PathBuf>,
-        run_roots: Vec<PathBuf>,
+        allow_roots: Vec<PathBuf>,
+        run_folder: Option<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, None, None, run_roots)
+        Self::boot_headless_inner(paths, None, None, allow_roots, run_folder)
     }
 
     /// [`Self::boot_headless`] checking a project that stores no rules with
     /// the profile the run named ([`read_run_rule_profile`], #3625). A check
     /// report names it (`rule_source` `user_default` or `named_profile`,
-    /// `rule_profile`). `run_roots` as for
+    /// `rule_profile`). `allow_roots` and `run_folder` as for
     /// [`Self::boot_headless_hermetic`].
     pub fn boot_headless_with_rules(
         paths: Vec<PathBuf>,
         rules: &RunRuleProfile,
-        run_roots: Vec<PathBuf>,
+        allow_roots: Vec<PathBuf>,
+        run_folder: Option<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         let (mut app, task) =
-            Self::boot_headless_inner(paths, Some(&rules.profile), None, run_roots)?;
+            Self::boot_headless_inner(paths, Some(&rules.profile), None, allow_roots, run_folder)?;
         app.document_state
             .set_machine_rules_origin(MachineRulesOrigin::Named {
                 name: rules.profile.name.clone(),
@@ -286,14 +289,15 @@ impl Signex {
         rules: &RuleProfile,
         undo_depth: &str,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth), Vec::new())
+        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth), Vec::new(), None)
     }
 
     fn boot_headless_inner(
         paths: Vec<PathBuf>,
         rules: Option<&RuleProfile>,
         undo_depth: Option<&str>,
-        run_roots: Vec<PathBuf>,
+        allow_roots: Vec<PathBuf>,
+        run_folder: Option<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         if !crate::config_root::is_override_active() {
             return Err(HeadlessBootError::NoConfigRootOverride);
@@ -302,10 +306,12 @@ impl Signex {
             return Err(HeadlessBootError::NotAbsolute(path.clone()));
         }
         // The run's roots enter at construction: narrowing never adds one.
-        let (mut app, boot) = Self::new_boxed_from(
-            crate::fonts::load_prefs_json().as_ref(),
-            ConfineRule::project_only(run_roots),
-        );
+        let mut confine = ConfineRule::project_only(allow_roots);
+        if let Some(folder) = run_folder {
+            confine = confine.with_run_folder(folder);
+        }
+        let (mut app, boot) =
+            Self::new_boxed_from(crate::fonts::load_prefs_json().as_ref(), confine);
         if let Some(text) = undo_depth {
             let read = crate::undo_depth::parse_undo_depth_text(text);
             if let Some(problem) = &read.problem {

@@ -60,9 +60,18 @@ fn layout() -> Layout {
 }
 
 /// A headless run booted with `allow_roots`, holding `desktop`'s project.
-fn headless_with(mut desktop: Signex, allow_roots: Vec<PathBuf>) -> Box<Signex> {
-    let (mut app, boot) =
-        Signex::boot_headless_hermetic(Vec::new(), allow_roots).expect("a headless boot");
+fn headless_with(desktop: Signex, allow_roots: Vec<PathBuf>) -> Box<Signex> {
+    headless_in(desktop, allow_roots, None)
+}
+
+/// [`headless_with`] for a run whose own folder is `run_folder`.
+fn headless_in(
+    mut desktop: Signex,
+    allow_roots: Vec<PathBuf>,
+    run_folder: Option<PathBuf>,
+) -> Box<Signex> {
+    let (mut app, boot) = Signex::boot_headless_hermetic(Vec::new(), allow_roots, run_folder)
+        .expect("a headless boot");
     TaskDriver::new()
         .settle(&mut app, boot)
         .expect("boot settled");
@@ -128,15 +137,42 @@ fn other_folder_stays_refused() {
     assert!(!refusals.is_empty(), "the check did not refuse it");
 }
 
+/// The run's own folder holds the project folder and a sibling page
+/// ([`BARRED`]) outside it (`signex-cli run /w/a/a.snxprj` opening
+/// `/w/a/b/b.snxprj`): a project's read still stays in its folder, as on
+/// trunk (#2172). Only a document no project holds reaches the run folder.
+fn run_folder_stays_out_of_project_reads() {
+    let Layout {
+        _base: base,
+        dir,
+        desktop,
+        ..
+    } = layout();
+    let run_folder = std::fs::canonicalize(base.path()).expect("run folder");
+    let app = headless_in(desktop, Vec::new(), Some(run_folder));
+    let (query, refusals) = reads(&app, dir.path(), BARRED);
+    assert!(
+        !query,
+        "the query read a sibling of the project in the run folder"
+    );
+    assert!(!refusals.is_empty(), "the check did not refuse it");
+}
+
 /// The headless scenario `name`, run; `false` when it is not one of these.
 pub(super) fn run_scenario(name: &str) -> bool {
     match name {
         "allow_path_read" => allowed_folder_is_read(),
         "allow_path_absent" => not_allowed_is_refused(),
         "allow_path_other" => other_folder_stays_refused(),
+        "run_folder_project_read" => run_folder_stays_out_of_project_reads(),
         _ => return false,
     }
     true
+}
+
+#[test]
+fn a_headless_run_folder_does_not_widen_a_projects_reads() {
+    run_here("run_folder_project_read");
 }
 
 #[test]
