@@ -633,6 +633,9 @@ pub struct FootprintEditorView {
     pub trackpad_pan: bool,
     /// Preferences "Mouse wheel", synced with `trackpad_pan`.
     pub wheel_mode: crate::canvas::WheelMode,
+    /// The UI language, synced with the canvas words: the Messages lines the
+    /// editor says itself follow it (#3806). en-US until the first sync.
+    pub language: std::sync::Arc<signex_i18n::I18n>,
 }
 
 pub use super::footprint_history::{FieldEditKey, FootprintHistorySnapshot};
@@ -726,6 +729,7 @@ impl FootprintDocument {
                 zoom_step: default_zoom_step(),
                 trackpad_pan: false,
                 wheel_mode: Default::default(),
+                language: signex_i18n::I18n::off_screen(),
             },
         }
     }

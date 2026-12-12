@@ -128,9 +128,8 @@ fn solve_inline(editor: &mut FootprintDocument, request: SketchSolveRequest) {
 /// work admission denies (ADR-0008 D11, D9): Messages names the rule, and
 /// the sketch it restores is solved again.
 fn roll_back_unsolved(editor: &mut FootprintDocument) {
-    // The editor holds no UI language: Messages words the line in en-US, as
-    // it does the sketch warnings (DECISIONS 2026-11-27, #2571).
-    crate::diagnostics::log_warning(unsolved_line(&I18n::off_screen(), &editor.path));
+    // In the UI language, as the drag line is (#3806).
+    crate::diagnostics::log_warning(unsolved_line(&editor.gui.language, &editor.path));
     if take_back_owed(editor)
         && let Some(request) = snapshot_request(editor)
     {
