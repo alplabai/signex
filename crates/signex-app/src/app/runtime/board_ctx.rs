@@ -31,6 +31,11 @@ impl Signex {
         let layer_stack_reason = layer_stack
             .ok()
             .and_then(|id| crate::app::command::disabled_reason(&id, &context));
+        // Without a path the view is the default one, which has Used On off.
+        let used = path
+            .as_deref()
+            .and_then(|path| self.used_layers_for(path, board, &view));
+        let i18n = self.ui_state.i18n.clone();
         crate::panels::PcbLayersPanel {
             layer_stack_live,
             layer_stack_reason,
@@ -44,7 +49,7 @@ impl Signex {
             grid_visible: self.ui_state.grid_visible,
             board_3d: self.board_3d_in_view().is_some(),
             board: path,
-            ..crate::panels::PcbLayersPanel::new(board, &view, self.ui_state.i18n.clone())
+            ..crate::panels::PcbLayersPanel::with_used_layers(board, &view, i18n, used)
         }
     }
 
