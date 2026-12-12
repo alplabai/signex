@@ -114,7 +114,7 @@ impl Signex {
         let i18n = &self.ui_state.i18n;
         let mut marks = Vec::new();
         for symbol in &engine.document().child_sheets {
-            let Some(facts) = self.device_sheet_facts(path, symbol.uuid) else {
+            let Some(facts) = self.device_sheet_mark(path, symbol) else {
                 continue;
             };
             let anchor = MarkAnchor::Object(symbol.uuid);
@@ -129,7 +129,7 @@ impl Signex {
                 kind: MarkKind::Link(link.into_string()),
                 tone: MarkTone::Accent,
             });
-            if let Some(changes) = &facts.changes {
+            if let Some(changes) = facts.changes {
                 marks.push(MarkInput {
                     anchor,
                     kind: MarkKind::Pill(crate::app::device_sheet::stale_pill(i18n, changes)),
