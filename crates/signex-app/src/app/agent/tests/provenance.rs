@@ -79,8 +79,8 @@ fn kinds(list: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// The person deletes the selected wire, the CLI and another client each
-/// place a junction: one step from each origin.
+/// The person deletes the selected wire, then a socket client that calls
+/// itself the CLI and another client each place a junction: one step each.
 fn three_origins() -> Signex {
     let mut app = app_at_work();
     app.interaction_state.current_tool = crate::app::Tool::Select;
@@ -110,7 +110,8 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     );
 
     assert_eq!(steps[1]["command"], "apply_edits");
-    assert_eq!(steps[1]["origin"], "cli");
+    // #3685: the socket is the transport, whatever name the client gives.
+    assert_eq!(steps[1]["origin"], "socket");
     assert!(
         kinds(&steps[1]["added"]).contains(&"junction"),
         "{}",
@@ -274,9 +275,10 @@ fn each_surface_has_its_origin() {
         pid: Some(1),
         client: client.map(str::to_string),
     };
+    // #3685: a socket client's own name never makes it the CLI.
     assert_eq!(
         app.step_origin_of(&agent(Some("signex-cli"))),
-        StepOrigin::Cli
+        StepOrigin::Socket
     );
     assert_eq!(app.step_origin_of(&agent(Some("bot"))), StepOrigin::Socket);
     assert_eq!(app.step_origin_of(&agent(None)), StepOrigin::Socket);
@@ -284,6 +286,60 @@ fn each_surface_has_its_origin() {
         app.step_origin_of(&crate::app::core::origin::Origin::Person),
         StepOrigin::Window
     );
+}
+
+/// #3685: a headless run's agent is the CLI by its transport, whatever name
+/// the run or a request goes under; the person is still the window.
+#[test]
+fn a_headless_runs_agent_is_the_cli_whatever_its_name() {
+    use crate::app::core::origin::Origin;
+    use signex_engine::StepOrigin;
+    let mut app = app_at_work();
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.agent.run_client = Some("bringup-script".to_string());
+    let agent = |client: Option<&str>| Origin::Agent {
+        pid: Some(std::process::id()),
+        client: client.map(str::to_string),
+    };
+    assert_eq!(app.step_origin_of(&agent(None)), StepOrigin::Cli);
+    assert_eq!(app.step_origin_of(&agent(Some("bot"))), StepOrigin::Cli);
+    assert_eq!(app.step_origin_of(&Origin::Person), StepOrigin::Window);
+}
+
+/// #3685: a headless run's step is listed with the origin `cli` through
+/// `query_provenance`, by its transport (the socket steps above are not).
+#[test]
+fn a_headless_runs_step_is_listed_as_the_cli() {
+    use crate::app::command::CommandOutcome;
+    use crate::app::core::origin::Origin;
+    let mut app = app_at_work();
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    let id = AppCommandId::new("apply_edits").expect("a valid id");
+    let revision = app.document_state.engines[&path("b.snxsch")].revision();
+    let operands = [
+        format!("document={}", doc("b.snxsch")),
+        format!("expect_revision={revision}"),
+        r#"edits=[{"id":"place_junction","args":{"at":[20,20]}}]"#.to_string(),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&id, &refs).expect("operands");
+    let run = Origin::agent(Some(std::process::id()));
+    let (outcome, _task) = app.with_origin(run, |app| {
+        app.stamped_by_origin(&id, &args, |app| {
+            app.run_headless_command_in_test(&id, args.clone())
+        })
+    });
+    assert!(
+        !matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+
+    let answer = project_steps(&mut app, &doc("b.snxsch"));
+    let steps = steps(&answer);
+    let last = steps.last().expect("the run's step");
+    assert_eq!(last["command"], "apply_edits", "{answer}");
+    assert_eq!(last["origin"], "cli", "{answer}");
+    assert!(kinds(&last["added"]).contains(&"junction"), "{last}");
 }
 
 /// The socket reads a project's provenance by naming the project file; it

@@ -9,6 +9,7 @@ use signex_i18n::{ids, t};
 use signex_net::cross_probe::PartOccurrence;
 
 use super::UpdatePcbMsg;
+use super::headless::UpdatePcbSlot;
 use super::state::{BoardStatus, Phase, file_name};
 use crate::app::state::cross_select::{CrossSelection, PendingProbe};
 use crate::app::{AnnotateMsg, CheckedStep, Message, Signex};
@@ -23,7 +24,10 @@ fn board_missing_text(i18n: &signex_i18n::I18n, board: &str) -> String {
 impl Signex {
     /// What the dialog's board lets Execute do; `None` with no board loaded.
     pub(crate) fn update_pcb_board_status(&self) -> Option<BoardStatus> {
-        let board = self.update_pcb_core()?.board.as_deref()?;
+        let board = self
+            .update_pcb_core(UpdatePcbSlot::Dialog)?
+            .board
+            .as_deref()?;
         self.board_status(board)
     }
 
@@ -43,8 +47,14 @@ impl Signex {
     /// The list no longer describes the board or the design: the board moved
     /// past its revision, or a sheet it read was edited, closed or opened
     /// since (revisions are unique, so a reopened sheet reads as changed).
+    /// The dialog's list; [`Self::update_pcb_stale_in`] for a run's.
     pub fn update_pcb_stale(&self) -> bool {
-        let Some(state) = self.update_pcb_core() else {
+        self.update_pcb_stale_in(UpdatePcbSlot::Dialog)
+    }
+
+    /// [`Self::update_pcb_stale`] for the list of `slot`.
+    pub(super) fn update_pcb_stale_in(&self, slot: UpdatePcbSlot) -> bool {
+        let Some(state) = self.update_pcb_core(slot) else {
             return false;
         };
         let (Some(list), Some(snapshot), Some(board)) = (
@@ -74,19 +84,24 @@ impl Signex {
             + self.update_pcb_class_count(state)
     }
 
-    /// Why Execute is off, when the list is ready but cannot run.
+    /// Why the dialog's Execute is off, when the list is ready but cannot
+    /// run.
     pub fn update_pcb_execute_block(&self) -> Option<String> {
-        self.update_pcb_execute_block_in(&self.ui_state.i18n)
+        self.update_pcb_execute_block_in(UpdatePcbSlot::Dialog, &self.ui_state.i18n)
     }
 
-    /// [`Self::update_pcb_execute_block`] in a given language (Messages
-    /// takes en-US).
-    pub(super) fn update_pcb_execute_block_in(&self, i18n: &signex_i18n::I18n) -> Option<String> {
-        let state = self.update_pcb_core()?;
+    /// Why Execute of `slot` is off, in a given language (Messages takes
+    /// en-US).
+    pub(super) fn update_pcb_execute_block_in(
+        &self,
+        slot: UpdatePcbSlot,
+        i18n: &signex_i18n::I18n,
+    ) -> Option<String> {
+        let state = self.update_pcb_core(slot)?;
         if let Some(why) = self.board_block_in(state.board.as_deref()?, i18n) {
             return Some(why);
         }
-        self.update_pcb_stale()
+        self.update_pcb_stale_in(slot)
             .then(|| t!(i18n, ids::UPDATE_PCB_STALE).into_string())
     }
 
@@ -138,9 +153,10 @@ impl Signex {
     }
 
     /// Execute: the ticked rows as one labelled undo step at the list's
-    /// revision. On success the dialog closes and the board comes forward.
-    pub(super) fn execute_update_pcb(&mut self) -> Task<Message> {
-        let Some(state) = self.update_pcb_core() else {
+    /// revision, for the list of `slot`. On success the state ends; a
+    /// dialog's board comes forward.
+    pub(super) fn execute_update_pcb(&mut self, slot: UpdatePcbSlot) -> Task<Message> {
+        let Some(state) = self.update_pcb_core(slot) else {
             return Task::none();
         };
         let (Some(list), Some(board)) = (state.ready_list().cloned(), state.board.clone()) else {
@@ -149,7 +165,7 @@ impl Signex {
         // #1489: the rules the schematic asks for go with the board's rows.
         let project = state.project;
         // A run from operands never moves the person's tab.
-        let from_operands = self.is_update_pcb_run();
+        let from_operands = slot == UpdatePcbSlot::Run;
         let rule_rows = self.update_pcb_rule_rows(state);
         let rules_pending = super::rules_from_schematic::pending(&rule_rows);
         // Exit criterion 3: the directive classes go with them.
@@ -164,15 +180,18 @@ impl Signex {
         }
         // A stale list or a board that cannot take the step refuses the
         // rules and classes too, from the button, Enter or operands alike.
-        if changes_something && let Some(why) = self.update_pcb_execute_block() {
+        if changes_something
+            && let Some(why) = self.update_pcb_execute_block_in(slot, &self.ui_state.i18n)
+        {
             let logged = self
-                .update_pcb_execute_block_in(&signex_i18n::I18n::en_us())
+                .update_pcb_execute_block_in(slot, &signex_i18n::I18n::en_us())
                 .unwrap_or_else(|| why.clone());
-            self.refuse_execute_as(&logged, why);
+            self.refuse_execute_as(slot, &logged, why);
             return Task::none();
         }
         if ticked == 0 {
             return self.execute_rules_and_classes(
+                slot,
                 project,
                 &rule_rows,
                 &board,
@@ -186,7 +205,7 @@ impl Signex {
         let prepared = match self.prepare_update_pcb_rules(project, &rule_rows) {
             Ok(prepared) => prepared,
             Err(why) => {
-                self.refuse_execute(why);
+                self.refuse_execute(slot, why);
                 return Task::none();
             }
         };
@@ -204,7 +223,7 @@ impl Signex {
                 {
                     crate::diagnostics::log_warning(why);
                 }
-                self.end_update_pcb_for(from_operands);
+                self.end_update_pcb_for(slot);
                 crate::diagnostics::log_info(
                     t!(
                         self.ui_state.i18n,
@@ -224,7 +243,7 @@ impl Signex {
                     self.activate_tab_for_path(&board);
                 }
             }
-            Err(why) => self.refuse_execute(why),
+            Err(why) => self.refuse_execute(slot, why),
         }
         Task::none()
     }
@@ -270,6 +289,7 @@ impl Signex {
     /// Execute ends as not run.
     fn execute_rules_and_classes(
         &mut self,
+        slot: UpdatePcbSlot,
         project: crate::app::state::ProjectId,
         rule_rows: &[super::rules_from_schematic::SchematicRuleRow],
         board: &std::path::Path,
@@ -286,13 +306,13 @@ impl Signex {
         let prepared = match checked {
             Ok(prepared) => prepared,
             Err(why) => {
-                self.refuse_execute(why);
+                self.refuse_execute(slot, why);
                 return Task::none();
             }
         };
         let rules_before = self.rule_state_of(project);
         if let Err(why) = self.commit_update_pcb_rules(project, prepared) {
-            self.refuse_execute(why);
+            self.refuse_execute(slot, why);
             return Task::none();
         }
         if let Some(snapshot) = snapshot
@@ -301,27 +321,29 @@ impl Signex {
             if let Some(before) = rules_before {
                 self.roll_back_update_pcb_rules(project, before);
             }
-            self.refuse_execute(why);
+            self.refuse_execute(slot, why);
             return Task::none();
         }
-        let from_operands = self.is_update_pcb_run();
-        self.end_update_pcb_for(from_operands);
+        self.end_update_pcb_for(slot);
         Task::none()
     }
 
-    /// Execute did not run: Validate's line says why (a headless run ends).
-    fn refuse_execute(&mut self, why: String) {
+    /// Execute of `slot` did not run: Validate's line says why (a headless
+    /// run ends).
+    fn refuse_execute(&mut self, slot: UpdatePcbSlot, why: String) {
         let logged = why.clone();
-        self.refuse_execute_as(&logged, why);
+        self.refuse_execute_as(slot, &logged, why);
     }
 
     /// [`Self::refuse_execute`] when Messages (en-US) and the dialog (UI
     /// language) word the reason differently.
-    fn refuse_execute_as(&mut self, logged: &str, why: String) {
+    fn refuse_execute_as(&mut self, slot: UpdatePcbSlot, logged: &str, why: String) {
         self.log_update_pcb_refused(logged);
         // A run from operands answers why, in en-US (`headless.rs`).
-        if let Some(run) = self.agent.update_pcb_run.as_mut() {
-            run.core.phase = Phase::Failed(logged.to_string());
+        if slot == UpdatePcbSlot::Run {
+            if let Some(run) = self.agent.update_pcb_run.as_mut() {
+                run.core.phase = Phase::Failed(logged.to_string());
+            }
             return;
         }
         let Some(state) = self.ui_state.update_pcb.as_mut() else {

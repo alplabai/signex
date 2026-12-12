@@ -652,3 +652,11 @@ fn a_block_diagram_row_routes_by_its_real_key() {
     assert_eq!(to_view_key(&real, &roots), shown.to_vec());
     assert!(is_group_key(&shown[..2]));
 }
+
+/// The card's git pill sets its mono text in the shared chrome mono, never
+/// the platform monospace (#3864).
+#[test]
+fn the_card_never_names_the_platform_monospace() {
+    let source = include_str!("card.rs");
+    assert!(!source.contains("Font::MONOSPACE"));
+}

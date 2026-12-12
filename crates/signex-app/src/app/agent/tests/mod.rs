@@ -14,6 +14,7 @@ mod check_erc;
 mod check_requirements;
 #[cfg(unix)]
 mod client;
+mod closed_connection;
 mod command_log_script;
 mod consent;
 mod deferred;
@@ -48,6 +49,7 @@ mod provenance;
 mod query_surfaces;
 mod readmission;
 mod refusals;
+mod reply_messages;
 mod request_path;
 mod round_trip;
 mod sheet_entry_sync;
@@ -194,6 +196,12 @@ pub(super) fn line(app: &Signex, id: &str, args: Value) -> String {
 /// Run `input` as a request from process 4242 and read the reply.
 pub(super) fn ask_raw(app: &mut Signex, input: Input) -> Value {
     ask_with_task(app, input).0
+}
+
+/// Connection `number` of a test listener; [`AgentReply::channel`]'s is
+/// none of them (#3701).
+pub(super) fn connection(number: u64) -> super::ConnectionId {
+    super::ConnectionId::new("test", number)
 }
 
 /// Run `input` as a request from process `pid`. A test that counts log lines

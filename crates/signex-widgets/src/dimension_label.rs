@@ -22,8 +22,8 @@ use iced::alignment::{Horizontal, Vertical};
 use iced::keyboard::{Key, Modifiers, key::Named};
 use iced::widget::{Id, Row, Space, Stack, container, mouse_area, operation};
 use iced::{
-    Background, Border, Color, Element, Font, Length, Point, Rectangle, Task, Theme, Vector,
-    Widget, mouse,
+    Background, Border, Color, Element, Length, Point, Rectangle, Task, Theme, Vector, Widget,
+    mouse,
 };
 use signex_i18n::UserText;
 
@@ -643,7 +643,7 @@ impl DimensionLabels {
             .on_input(DimensionLabelMessage::DraftEdited)
             .on_submit(DimensionLabelMessage::DraftSubmitted)
             .on_blur(DimensionLabelMessage::DraftBlurred(index))
-            .font(Font::MONOSPACE)
+            .font(crate::ui_font::mono())
             .size(size)
             .padding([PAD_V_EM * size, PAD_H_EM * size])
             .width(width)
@@ -683,7 +683,7 @@ fn tag_view<'a>(
         content = content.push(
             text(caption.clone())
                 .size(size)
-                .font(Font::MONOSPACE)
+                .font(crate::ui_font::mono())
                 .color(style.ink)
                 .boxed(),
         );
@@ -691,7 +691,7 @@ fn tag_view<'a>(
     content = content.push(
         text(UserText::new(label.value_text()))
             .size(size)
-            .font(Font::MONOSPACE)
+            .font(crate::ui_font::mono())
             .color(style.ink)
             .boxed(),
     );

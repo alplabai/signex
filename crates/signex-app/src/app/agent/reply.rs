@@ -65,16 +65,66 @@ pub fn changed_between(before: &ChangeSnapshot, after: &ChangeSnapshot) -> Vec<S
         .collect()
 }
 
-/// What the Messages log gained after the entry `mark`.
+/// What the Messages log gained after the entry `mark`, from every thread:
+/// the headless runner's report of one command. A socket request's reply
+/// carries [`RequestMessages`] instead.
 pub fn messages_since(mark: Option<u64>) -> Vec<MessageLine> {
-    crate::diagnostics::entries_since(mark)
-        .entries
+    message_lines(crate::diagnostics::entries_since(mark).entries)
+}
+
+pub(super) fn message_lines(entries: Vec<crate::diagnostics::DiagnosticEntry>) -> Vec<MessageLine> {
+    entries
         .into_iter()
         .map(|entry| MessageLine {
             level: entry.level.label(),
             message: entry.message,
         })
         .collect()
+}
+
+/// Keep the newest lines a reply may carry, as many as the Messages log
+/// keeps, dropping the oldest.
+pub(super) fn keep_newest_lines(lines: &mut Vec<MessageLine>) {
+    let over = lines
+        .len()
+        .saturating_sub(crate::diagnostics::MAX_DIAGNOSTIC_ENTRIES);
+    lines.drain(..over);
+}
+
+/// The Messages lines one agent request caused (#3687): those logged while
+/// its own work ran, gathered across the updates it spans (an owed solve's
+/// worker lines are added to it). What the person, another request or a
+/// background job logs meanwhile is not in it.
+pub struct RequestMessages {
+    earlier: Vec<MessageLine>,
+    capture: crate::diagnostics::Capture,
+}
+
+impl RequestMessages {
+    /// Start gathering a request's lines.
+    pub fn begin() -> Self {
+        Self::after(Vec::new())
+    }
+
+    /// Go on gathering after `earlier`, what an earlier update of the same
+    /// request gathered.
+    pub fn after(earlier: Vec<MessageLine>) -> Self {
+        Self {
+            earlier,
+            capture: crate::diagnostics::Capture::begin(),
+        }
+    }
+
+    /// Stop gathering: every line, oldest first.
+    pub fn finish(self) -> Vec<MessageLine> {
+        let Self {
+            mut earlier,
+            capture,
+        } = self;
+        earlier.extend(message_lines(capture.finish()));
+        keep_newest_lines(&mut earlier);
+        earlier
+    }
 }
 
 impl Signex {

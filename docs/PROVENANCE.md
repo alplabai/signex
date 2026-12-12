@@ -44,9 +44,11 @@ of each history, `app::command::request::provenance` (stamping) and
   no run, so its edit can merge into the step their typing opened before the
   request. That step keeps no command: it answers `"command": null` with the
   origin `window`, so the edit is never credited to a CLI or socket client.
-- **Origin.** A window request is `window`. A headless run is `cli`. An
-  agent socket request is `cli` when its client names itself `signex-cli`
-  (the Command Log's rule, `LogSource::of_agent`) and `socket` otherwise.
+- **Origin.** It comes from the transport, never from what the request says
+  (#3685, ADR-0008 D3). A window request is `window`. A headless run is
+  `cli`. An agent socket request is `socket`, whatever `client` name it
+  gives, `signex-cli` included: the name is a label in the journals. The
+  Command Log classes its rows the same way (`Signex::agent_transport`).
 - **A step no request made** (a canvas drag, a typed field, a panel edit)
   has no command; the answer gives `"command": null` and the origin
   `window`.

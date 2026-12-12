@@ -21,7 +21,7 @@ use super::deferred::DeferredRequest;
 use super::handler::Verdict;
 use super::journal::AccessEntry;
 use super::reply::Status;
-use super::{AgentMsg, Origin};
+use super::{AgentMsg, ConnectionId, Origin};
 use crate::app::command::request::admission_reason;
 use crate::app::command::{CommandArgs, CommandRequest, OperandValue};
 use crate::app::core::ports::admission::{Action, ConsentRequest, ModeFacts};
@@ -515,11 +515,37 @@ impl Signex {
     /// go, and what it left waiting is refused.
     pub(super) fn forget_agent_pid(&mut self, pid: Option<u32>) {
         for (ticket, pending) in self.agent.permission.forget_pid(pid) {
-            self.document_state.withdraw_consent(ticket);
-            let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
-                .arg("command", pending.request.command.as_str());
-            self.answer_parked(ticket, pending.request.command.as_str(), reason);
+            self.refuse_parked_of_closed(ticket, &pending);
         }
+    }
+
+    /// The connection `connection` closed (#3701): every request of it still
+    /// waiting is marked closed, so the gate turns it away when its work
+    /// lands, never as a headless run's; one waiting for the person's answer
+    /// is refused now. Keyed on the connection, never on its process and
+    /// name, which a new process can take.
+    pub(super) fn close_agent_connection(&mut self, connection: &ConnectionId) {
+        let mut parked = Vec::new();
+        for (ticket, waiting) in &mut self.agent.waiting {
+            if waiting.reply.connection() == connection {
+                waiting.closed = true;
+                parked.push(*ticket);
+            }
+        }
+        parked.sort_unstable();
+        for ticket in parked {
+            if let Some(pending) = self.agent.permission.pending.remove(&ticket) {
+                self.refuse_parked_of_closed(ticket, &pending);
+            }
+        }
+    }
+
+    /// Refuse `pending`, parked on `ticket`: its connection closed.
+    fn refuse_parked_of_closed(&mut self, ticket: u64, pending: &PendingApproval) {
+        self.document_state.withdraw_consent(ticket);
+        let reason = Translatable::new(ids::COMMAND_NEEDS_AGENT_APPROVAL_CLOSED)
+            .arg("command", pending.request.command.as_str());
+        self.answer_parked(ticket, pending.request.command.as_str(), reason);
     }
 
     /// A connection the person can give a mode of its own.

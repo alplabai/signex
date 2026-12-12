@@ -2703,9 +2703,10 @@ update_pcb_from_schematic [document=<project, one of its sheets or its board>] a
   the list was read. The rules the schematic's Net Parameters directives ask
   for are applied with it, as Execute does. The person's tab does not move.
 - Without either the command is refused, a bare headless run included (it
-  opens no dialog). It is refused too while the Update
-  PCB dialog is open, or while another run waits for its list; the dialog
-  does not open over a run that waits.
+  opens no dialog). It is refused too while another run waits for its
+  list; the dialog does not open over a run that waits. An open Update PCB
+  dialog does not refuse it (#3688): the run reads its own list, and an
+  apply leaves the dialog's list stale until Refresh.
 - The project's board is opened when it is not; a project with no board is
   refused (make one with `new_pcb_document`).
 - It needs `edit` (`apply=true` changes the board). The answer comes once

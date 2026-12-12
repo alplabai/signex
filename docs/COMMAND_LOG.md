@@ -57,12 +57,14 @@ out of the CLI line.
 | Source | When |
 |---|---|
 | GUI | the person: main window, or an undocked window (the detail pane names its document) |
-| CLI | an agent request whose `client` is `signex-cli` |
-| Agent socket | any other agent request; the detail pane shows its client name, or its pid when it gave none |
+| CLI | a command of a headless `signex-cli` run; such a row appears only in that run's own log |
+| Agent socket | every request on the agent socket, whatever `client` name it gives (#3685), `signex-cli --attach` included; the detail pane shows that name, or its pid when it gave none |
 | Extension | an installed extension's own command (`ext.<name>.<command>`), from any surface; the detail pane names the extension (#2692) |
 
 A headless `signex-cli` run has no window and no panel; its own app logs its
-commands as agent rows that nobody sees.
+commands as CLI rows that nobody sees. So in the window the CLI filter, the
+CLI count and a saved log's `"source": "cli"` match no row: a CLI attached to
+the window is an Agent socket row (#3685).
 
 ## Results
 

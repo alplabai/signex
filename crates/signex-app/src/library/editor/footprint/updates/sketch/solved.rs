@@ -36,6 +36,7 @@ pub(in crate::library::editor::footprint::updates) fn apply(
         footprint_idx,
         purpose,
         outcome,
+        ..
     } = msg
     else {
         unreachable!("non-SketchSolved variant routed to sketch/solved.rs");
