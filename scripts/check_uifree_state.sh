@@ -1,71 +1,19 @@
 #!/usr/bin/env bash
 #
-# Core-bound state stays UI-free (ADR-0006, "Enforcement", #2494). The structs
-# and enums whose data the slice table moves into the application core
-# (documents, drafts, dirty state, histories, owed work, ledgers, check
-# results, the agent journal) are named in scripts/uifree-state.txt. Two checks:
-#
-#   field ratchet  Each field type of a named struct, and of each variant of a
-#                  named enum, is resolved to an origin.
-#                  Allowed: std/core/alloc and primitives, the DOMAIN crates
-#                  (role "domain", read by scripts/crate_roles.sh from this
-#                  repository's workspace, also when UIFREE_ROOT is set),
-#                  signex-commands, signex-i18n-ids, `crate::app::core`, the
-#                  data crates and the UI-free modules the rule file lists.
-#                  Every other origin counts: iced, a GUI module of signex-app
-#                  (canvas, panels, schematic_runtime, library::editor, ...) and
-#                  any unlisted signex-app module. A field counts once, however
-#                  many of its type's paths (generic arguments included) are
-#                  disallowed. More counted fields than the baseline
-#                  (scripts/uifree-state-baseline.txt), or a counted field the
-#                  baseline does not name, fails; fewer passes and asks for the
-#                  baseline to be lowered.
-#   closure        Outside `#[cfg(test)]` items, a listed UI-free module names
-#                  only std, the allowed crates, `crate::app::core` and other
-#                  listed modules, in its `use` declarations and in the paths
-#                  of its code. `super::` / `self::` / `crate::` paths are
-#                  resolved first; `#[path]`, `include!` and an `extern crate`
-#                  of anything else fail too. A `use` in a block binds its
-#                  name for that block; the paths of built-in tool attributes
-#                  (`clippy::`, `rustfmt::`) name no module.
-#   crate root     An `extern crate X as Y;` in signex-app's lib.rs or main.rs
-#                  fails: it renames X for every module.
-#
-# Resolution (scripts/check_uifree_state.awk). A type's paths are resolved
-# through the file's module-scope `use` declarations (aliases and `{self}`
-# included; a `use` inside a fn or inline `mod` body binds nothing there, and a
-# name bound to two different paths is unresolved), module-scope
-# `extern crate X as Y` (bound like a `use`), explicit `crate::` /
-# `self::` / `super::` paths, the module-scope items and `mod`s defined in the
-# same file (an item there belongs to that file's module; a `const` / `static`
-# never shadows a path's first segment), the std
-# prelude (unless a module-scope glob `use` of a non-std path could shadow it)
-# and primitives, and signex-app's dependencies. A path whose module is
-# listed is allowed; a re-export is judged where it is named, not where it is
-# defined. An ident nothing binds (a glob import, a generic parameter of the
-# struct, a macro-made name, a type token followed by `!`) is UNRESOLVED and
-# counts: the check fails safe.
-# Fields come from ast-grep (scripts/uifree-field.yml); `#[cfg(test)]`
-# items, fields and variants are skipped (scripts/uifree-test-item.yml); comments and
-# strings are dropped and `use` trees flattened by scripts/check_core_guard.awk.
-#
-# Known blind spots: an inline `mod x { .. }` that is not test code resolves
-# `self::` / `super::` against the file's module; a path split over lines in a
-# macro body; a macro pulled in by `#[macro_use]`; `cfg(all(test, ..))` code
-# counts as production (fail-safe); a type-erased std field (`Box<dyn Any>`,
-# `Box<dyn Fn(..)>` capturing GUI state) passes, since only the names in the
-# type are judged; a field after a `#[cfg(test)]` field on the same line
-# (`#[cfg(test)] probe: u8, last: iced::Color,`) is skipped, a shape rustfmt
-# splits, so it needs `#[rustfmt::skip]`; a Cargo `package = ".."` rename
-# that gives another crate an allowed dependency key. The rule file and the baseline are owned by
-# the maintainers (CODEOWNERS): adding a module needs Caner's or Hakan's OK.
+# Core-bound state stays UI-free (ADR-0006, "Enforcement", #2494): a ratchet on
+# the type-resolved facts of the `type_uses` lint (tools/dylint/signex_arch).
+# Rules, allowlist, closure, syntax guard and blind spots:
+# docs/architecture/io-census.md, "The UI-free state ratchet".
+# The rule file and the baseline are owned by the maintainers (CODEOWNERS):
+# adding a module needs Caner's or Hakan's OK.
 #
 # Usage:
-#   scripts/check_uifree_state.sh              # check (CI)
-#   scripts/check_uifree_state.sh --generate   # rewrite the baseline
+#   UIFREE_FACTS=<facts> scripts/check_uifree_state.sh              # check (CI)
+#   UIFREE_FACTS=<facts> scripts/check_uifree_state.sh --generate   # rewrite the baseline
 #
-# UIFREE_ROOT=<dir> checks another tree and UIFREE_AWK=<awk> picks the awk
-# (both used by the controls script).
+# The facts come from scripts/io-census/collect_facts.sh (UIFREE_FACTS, else
+# IO_CENSUS_FACTS). UIFREE_ROOT=<dir> checks another tree and UIFREE_AWK=<awk>
+# picks the awk (both used by the controls script).
 #
 set -euo pipefail
 
@@ -75,66 +23,61 @@ RULES="scripts/uifree-state.txt"
 BASELINE="scripts/uifree-state-baseline.txt"
 APP_SRC="crates/signex-app/src"
 LEXER="$SCRIPTS/check_core_guard.awk"
-RESOLVER="$SCRIPTS/check_uifree_state.awk"
-FIELD_RULE="$SCRIPTS/uifree-field.yml"
 TEST_RULE="$SCRIPTS/uifree-test-item.yml"
 AWK="${UIFREE_AWK:-awk}"
 
+stop() { echo "UI-free state: FAIL — $*" >&2; exit 2; }
+
+FACTS="${UIFREE_FACTS:-${IO_CENSUS_FACTS:-}}"
+[[ -z "$FACTS" || "$FACTS" == /* ]] || FACTS="$PWD/$FACTS"
+
 cd "$ROOT"
-for tool in ast-grep jq; do
-  if ! command -v "$tool" >/dev/null; then
-    echo "UI-free state: FAIL — $tool is not installed."
-    exit 2
-  fi
+for tool in ast-grep jq git; do
+  command -v "$tool" >/dev/null || stop "$tool is not installed."
 done
 for f in "$RULES" crates/signex-app/Cargo.toml; do
-  if [[ ! -f "$f" ]]; then
-    echo "UI-free state: FAIL — no $f under $ROOT."
-    exit 2
-  fi
+  [[ -f "$f" ]] || stop "no $f under $ROOT."
 done
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+
+# ---- the facts: fail closed. Only a Linux workspace run of this very tree
+# with signex_app's type facts in it is read; no facts never pass.
+[[ -n "$FACTS" ]] || stop "no type facts. Collect them with \`bash scripts/io-census/collect_facts.sh -o <file>\` and pass UIFREE_FACTS=<file>."
+[[ -f "$FACTS" ]] || stop "the facts file $FACTS is not a file."
+key="$(IO_CENSUS_ROOT="$ROOT" bash "$SCRIPTS/check_io_census.sh" --tree-key 2>"$TMP/key.err")" \
+  || stop "check_io_census.sh --tree-key failed: $(cat "$TMP/key.err")"
+jq -c 'select(.fact == "meta" or ((.fact == "adt" or .fact == "field" or .fact == "module") and .crate == "signex_app"))' \
+  "$FACTS" > "$TMP/facts" 2>"$TMP/jq.err" || stop "jq could not read $FACTS: $(cat "$TMP/jq.err")"
+jq -en --arg key "$key" 'any(inputs; .fact == "meta" and .os == "linux" and .tree == $key and ((.runs // []) | index("workspace")))' \
+  "$TMP/facts" >/dev/null || stop "$FACTS holds no linux/workspace run of this tree (tree key $key); collect the facts again."
+jq -en 'any(inputs; .fact == "adt")' "$TMP/facts" >/dev/null \
+  || stop "$FACTS holds no signex_app type facts (lint type_uses); collect them with this tree's dylint.toml."
 
 # Rule-file entries of one kind, `#` comments and blanks dropped.
 entries() {
   { grep -E "^$1[[:space:]]" "$RULES" || true; } | sed 's/#.*$//; s/[[:space:]]*$//' | tr -d '\r'
 }
 
-# The DOMAIN crates (role "domain"), as Rust idents.
-DOMAIN_CRATES="$(bash "$SCRIPTS/crate_roles.sh" domain)" \
-  || { echo "UI-free state: FAIL — scripts/crate_roles.sh could not read the crate roles."; exit 2; }
-domain() {
-  tr '-' '_' <<<"$DOMAIN_CRATES" | grep -v '^$'
-}
-
-# Every dependency key of signex-app's Cargo.toml, as Rust idents.
-deps() {
-  awk '/^\[/ { on = ($0 ~ /dependencies\]$/); next }
-       on && /^[A-Za-z0-9_-]+[[:space:]]*(=|\.)/ { sub(/[[:space:]]*[=.].*$/, ""); print }' \
-    crates/signex-app/Cargo.toml | tr -d '\r' | tr '-' '_'
-}
-
-# The module path of a signex-app source file.
+# The module path of a signex-app source file, as the lint names it.
 modpath() {
   local rel="${1#"$APP_SRC"/}"
   rel="${rel%.rs}"
   rel="${rel%/mod}"
-  [[ "$rel" == lib ]] && { echo crate; return; }
-  echo "crate::${rel//\//::}"
+  [[ "$rel" == lib || "$rel" == main ]] && { echo signex_app; return; }
+  echo "signex_app::${rel//\//::}"
 }
 
-ALLOWED="$(domain | tr '\n' ' ') signex_commands signex_i18n_ids $(entries crate | awk '{ print $2 }' | tr '\n' ' ')"
-if ! domain | grep -q .; then
-  echo "UI-free state: FAIL — no crate has role \"domain\" (scripts/crate_roles.sh)."
-  exit 2
-fi
-DEPS="$(deps | tr '\n' ' ')"
-find "$APP_SRC" -type f -name '*.rs' | sort | while IFS= read -r f; do modpath "$f"; done > "$TMP/modules"
+DOMAIN_CRATES="$(bash "$SCRIPTS/crate_roles.sh" domain | tr '-' '_' | grep -v '^$')" \
+  || stop "scripts/crate_roles.sh could not read the crate roles, or no crate has role \"domain\"."
+ALLOWED_CRATES="$(printf '%s\n' std core alloc signex_commands signex_i18n_ids "$DOMAIN_CRATES" \
+  "$(entries crate | awk '{ print $2 }')" | grep -v '^$')"
 
 status=0
 LISTED=""
+LISTED_FILES=""
+GUARD_FILES=""
 while read -r _ path; do
   [[ -z "$path" ]] && continue
   if [[ ! -f "$path" || "$path" != "$APP_SRC"/* ]]; then
@@ -142,78 +85,109 @@ while read -r _ path; do
     status=1
     continue
   fi
-  LISTED="$LISTED $(modpath "$path")"
+  # A module under a listed module is held to its closure and syntax guard,
+  # but is no allowed origin unless it is listed itself.
+  LISTED="$LISTED$(modpath "$path")"$'\t'"$path"$'\n'
+  LISTED_FILES="$LISTED_FILES$path"$'\n'
+  dir="${path%.rs}"
+  [[ "$path" == */mod.rs ]] && dir="${path%/mod.rs}"
+  GUARD_FILES="$GUARD_FILES$path"$'\n'
+  if [[ -d "$dir" ]]; then GUARD_FILES="$GUARD_FILES$(find "$dir" -type f -name '*.rs')"$'\n'; fi
 done < <(entries module)
+# The module path of every signex-app source file: a def in a module under a
+# listed module is not the listed module's, even when that module has no facts.
+FILE_MODULES="$(find "$APP_SRC" -type f -name '*.rs' | while IFS= read -r f; do modpath "$f"; done)"
 
-# `extern crate X as Y;` at the crate root renames X for every module, which no
-# per-file resolution sees, so it is refused (#2496).
-for root in "$APP_SRC/lib.rs" "$APP_SRC/main.rs"; do
-  [[ -f "$root" ]] || continue
-  while IFS= read -r hit; do
-    rest="${hit#"$root":}"
-    echo "UI-free state: FAIL — $root:${rest%%:*} aliases an extern crate at the crate root: ${rest#*:}"
-    status=1
-  done < <("$AWK" -v f="$root" -v depth=0 -v mode=lines -f "$LEXER" "$root" \
-    | grep -E '(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]' || true)
-done
+{ entries struct | awk '{ print "struct\t" $2 "\t" $3 "\t" $4 }'
+  entries enum | awk '{ print "enum\t" $2 "\t" $3 "\t" $4 }'; } > "$TMP/scanned"
+while IFS=$'\t' read -r _ file _ _; do
+  [[ -f "$file" ]] && continue
+  echo "UI-free state: FAIL — $RULES names $file, which does not exist."
+  status=1
+done < "$TMP/scanned"
 
-# feed <file>: the resolver's input records for one file.
-feed() {
-  local scan
-  if ! scan="$(ast-grep scan --rule "$TEST_RULE" --json=compact "$1")"; then
-    echo "UI-free state: FAIL — ast-grep could not run $TEST_RULE on $1." >&2
-    return 2
+# ---- the verdicts on the facts (docs/architecture/io-census.md, "The UI-free
+# state ratchet"): COUNT per counted field, VIOL per closure breach, MISSING
+# per rule-file type the facts lack.
+# shellcheck disable=SC2016 # jq program, not shell expansions.
+# The inputs go through files, not arguments: Linux caps one argument at
+# 128 KiB, and the module list of every signex-app file is larger.
+printf '%s\n' "$ALLOWED_CRATES" | jq -R . | jq -sc 'map(select(. != ""))' > "$TMP/crates.json"
+printf '%s' "$LISTED" | jq -Rc 'select(. != "") | split("\t") | {module: .[0], file: .[1]}' | jq -sc . > "$TMP/listed.json"
+printf '%s\n' "$FILE_MODULES" | jq -R . | jq -sc 'map(select(. != ""))' > "$TMP/filemods.json"
+jq -Rc 'split("\t") | {kind: .[0], file: .[1], name: .[2], globs: (.[3] // "")}' "$TMP/scanned" | jq -sc . > "$TMP/scanned.json"
+jq -rn \
+  --slurpfile crates "$TMP/crates.json" \
+  --slurpfile listed "$TMP/listed.json" \
+  --slurpfile filemods "$TMP/filemods.json" \
+  --slurpfile scanned "$TMP/scanned.json" '
+  $crates[0] as $crates | $listed[0] as $listed
+  | $filemods[0] as $filemods | $scanned[0] as $scanned
+  | def under($p): . == $p or startswith($p + "::");
+  def glob_ok($globs): . as $n
+    | ($globs | split(",") | map(select(. != ""))) as $g
+    | (if ($g | length) == 0 then ["*"] else $g end) as $g
+    | def hit: ("^" + ltrimstr("!") | gsub("\\*"; ".*")) + "$" | . as $re | $n | test($re);
+    (any($g[]; startswith("!") and hit) | not) and any($g[]; (startswith("!") | not) and hit);
+  [inputs | select(.fact != "meta")] as $f
+  | ($f | map(select(.fact == "field")) | group_by(.owner) | map({key: .[0].owner, value: .}) | from_entries) as $fields
+  # Every known signex_app module: from the facts (and their parents) and from the files.
+  | ([$f[] | select(.fact == "adt" or .fact == "module") | .module] + $filemods
+      | map(split("::") as $s | range(1; $s | length + 1) as $i | $s[:$i] | join("::"))
+      | map({key: ., value: true}) | from_entries) as $modset
+  # A def that is the module $m or defined in it, not in a module under it.
+  | def in_module($m): . == $m
+      or (startswith($m + "::") and (ltrimstr($m + "::") | split("::") as $r
+          | all(range(1; $r | length); ($modset[$m + "::" + ($r[:.] | join("::"))] // false) | not)));
+  def allowed: . as $d
+    | if startswith("param:") then false
+      elif any($crates[]; . == ($d | split("::")[0])) then true
+      elif under("signex_app::app::core") then true
+      else any($listed[]; .module as $m | $d | in_module($m)) end;
+  # The disallowed defs a field reaches, through the fields of allowed
+  # signex_app types too (cycle-guarded by seen).
+  def bad: reduce .uses[] as $u ({bad: [], seen: .seen};
+        if ($u | allowed | not) then .bad += [$u]
+        elif ($u | startswith("signex_app::")) and (any(.seen[]; . == $u) | not) then
+          .seen += [$u]
+          | ({uses: ([$fields[$u][]?.uses[]] | unique), seen: .seen} | bad) as $r
+          | .bad += ($r.bad | map($u + " > " + .)) | .seen = $r.seen
+        else . end);
+  ( $scanned[] as $e
+    | [$f[] | select(.fact == "adt" and .file == $e.file and .kind == $e.kind and (.def | split("::") | last) == $e.name)] as $adts
+    | if ($adts | length) == 0 then "MISSING\t\($e.kind)\t\($e.file)\t\($e.name)"
+      else $adts[] as $a
+        | [$fields[$a.def][]? | select((if $e.kind == "enum" then .variant else .field end) | glob_ok($e.globs))] as $sel
+        | if ($e.kind == "struct" and ($sel | length) == 0) then "MISSING\t\($e.kind)\t\($e.file)\t\($e.name)"
+          else $sel[] as $fl
+            | ({uses: $fl.uses, seen: [$a.def]} | bad | .bad | unique) as $b
+            | select($b | length > 0)
+            | (($a.def | split("::") | last) + (if $fl.variant then "::" + $fl.variant else "" end) + "." + $fl.field) as $name
+            | "COUNT\t\($a.def | sub("^signex_app"; "crate"))\(if $fl.variant then "::" + $fl.variant else "" end).\($fl.field)\t\($fl.file):\($fl.line) \($name) uses \($b | join(", "))"
+          end
+      end ),
+  # A listed module needs its own facts from its own file: a cfg-gated or
+  # `#[path]`-mounted module has none here, or facts of another file.
+  ( $listed[] as $l
+    | select(any($f[]; (.fact == "module" or .fact == "adt") and .module == $l.module and .file == $l.file) | not)
+    | "MISSING\tmodule\t\($l.file)\t\($l.module)" ),
+  ( $f[] | select(.fact == "module") as $m | select(any($listed[]; .module as $l | $m.module | under($l)))
+    | .uses[] as $u
+    | ( select($u.def | allowed | not) | "VIOL\t\($m.file) (\($m.module)) names \($u.def)" ),
+      # `via` lists only re-export modules; each must be allowed.
+      ( $u.via[] as $v | select($v | allowed | not)
+        | "VIOL\t\($m.file) (\($m.module)) reaches \($u.def) through \($v)" ) )
+' "$TMP/facts" | tr -d '\r' | awk '!seen[$0]++' > "$TMP/verdicts" || stop "jq could not judge the facts."
+
+while IFS=$'\t' read -r _ kind file name; do
+  if [[ "$kind" == module ]]; then
+    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file (cfg-gated, #[path]-mounted, or its code names nothing)."
+  else
+    echo "UI-free state: FAIL — $RULES names $kind $name in $file; the facts hold no such $kind (or no matching field) there."
   fi
-  jq -r '.[] | "T\t\(.range.start.line + 1)\t\(.range.end.line + 1)"' <<<"$scan"
-  "$AWK" -v f=L -v depth=0 -v mode=lines -f "$LEXER" "$1"
-  [[ "${2:-}" == fields ]] || return 0
-  if ! scan="$(ast-grep scan --rule "$FIELD_RULE" --json=compact "$1")"; then
-    echo "UI-free state: FAIL — ast-grep could not run $FIELD_RULE on $1." >&2
-    return 2
-  fi
-  jq -r '.[] | .metaVariables.single as $m
-         | "F\t\(.range.start.line + 1)\t\($m.STRUCT.text // "\($m.ENUM.text)::\($m.VARIANT.text)")\t\($m.NAME.text // "")\t\($m.TYPE.text | gsub("\\s+"; " "))"' <<<"$scan"
-}
-
-# resolve <file> <mode> [wanted]
-resolve() {
-  local input
-  input="$(feed "$1" "$2")" || return 2
-  "$AWK" -v mode="$2" -v file="$1" -v modpath="$(modpath "$1")" -v allowed="$ALLOWED" \
-    -v deps="$DEPS" -v listed="$LISTED" -v modules="$TMP/modules" -v wanted="${3:-}" \
-    -f "$RESOLVER" <<<"$input"
-}
-
-# Field ratchet: one resolver run per file, for the structs and enums listed in it.
-scanned() { entries struct; entries enum; }
-scanned | awk '{ print $2 }' | sort -u > "$TMP/files"
-: > "$TMP/counted"
-while IFS= read -r file; do
-  [[ -z "$file" ]] && continue
-  if [[ ! -f "$file" ]]; then
-    echo "UI-free state: FAIL — $RULES names $file, which does not exist."
-    status=1
-    continue
-  fi
-  wanted="$(scanned | awk -v f="$file" '$2 == f {
-    printf "%s%s=%s;", ($1 == "enum" ? "enum:" : ""), $3, ($4 == "" ? "*" : $4) }')"
-  out="$(resolve "$file" fields "$wanted")" || exit 2
-  { grep '^COUNT' <<<"$out" || true; } >> "$TMP/counted"
-  for s in $(entries struct | awk -v f="$file" '$2 == f { print $3 }'); do
-    if ! grep -qx "SEEN	$s" <<<"$out"; then
-      echo "UI-free state: FAIL — $RULES names struct $s in $file; no such struct (or no matching field) there."
-      status=1
-    fi
-  done
-  # An enum of unit variants has no field to see, so its declaration is looked up.
-  for s in $(entries enum | awk -v f="$file" '$2 == f { print $3 }'); do
-    if ! grep -qE "(^|[^A-Za-z0-9_])enum[[:space:]]+$s([^A-Za-z0-9_]|$)" "$file"; then
-      echo "UI-free state: FAIL — $RULES names enum $s in $file; no such enum there."
-      status=1
-    fi
-  done
-done < "$TMP/files"
-
+  status=1
+done < <(grep '^MISSING' "$TMP/verdicts" || true)
+{ grep '^COUNT' "$TMP/verdicts" || true; } | awk -F'\t' '!seen[$2]++' > "$TMP/counted"
 count="$(grep -c . "$TMP/counted" || true)"
 keys="$(cut -f2 "$TMP/counted" | LC_ALL=C sort)"
 
@@ -229,27 +203,97 @@ if [[ "${1:-}" == "--generate" ]]; then
   exit 0
 fi
 
-# Closure: every listed module, outside its test items.
-while read -r _ path; do
-  [[ -z "$path" || ! -f "$path" ]] && continue
-  out="$(resolve "$path" closure)" || exit 2
-  viols="$({ grep '^VIOL' <<<"$out" || true; } | cut -f2-)"
-  if [[ -n "$viols" ]]; then
-    echo "UI-free state: FAIL — listed module $path is not UI-free:"
-    awk '{ print "    " $0 }' <<<"$viols"
-    status=1
-  fi
-done < <(entries module)
+viols="$({ grep '^VIOL' "$TMP/verdicts" || true; } | cut -f2-)"
+if [[ -n "$viols" ]]; then
+  echo "UI-free state: FAIL — a listed module is not UI-free:"
+  awk '{ print "    " $0 }' <<<"$viols"
+  status=1
+fi
 
-if [[ ! -f "$BASELINE" ]]; then
-  echo "UI-free state: FAIL — $BASELINE is missing; run with --generate."
-  exit 1
+# ---- syntax guard: what the Linux facts cannot see. A non-test cfg hides
+# code from the lint, `#[path]` and `include!` paste other files in, and an
+# `extern crate` of a crate outside the allowlist (or any alias at the crate
+# root, #2496) renames a crate. Test items (scripts/uifree-test-item.yml) are
+# skipped; comments and strings are dropped by scripts/check_core_guard.awk.
+# shellcheck disable=SC2016 # awk program, not shell expansions.
+guard() {
+  local scan
+  scan="$(ast-grep scan --rule "$TEST_RULE" --json=compact "$1")" \
+    || stop "ast-grep could not run $TEST_RULE on $1."
+  { jq -r '.[] | "T\t\(.range.start.line + 1)\t\(.range.end.line + 1)"' <<<"$scan"
+    "$AWK" -v f=L -v depth=0 -v mode=lines -f "$LEXER" "$1"; } \
+  | "$AWK" -v file="$1" -v root="$2" -v decl="${3:-}" -v crates="$(tr '\n' ' ' <<<"$ALLOWED_CRATES")" '
+    BEGIN { n = split(crates, c, " "); for (i = 1; i <= n; i++) ok[c[i]] = 1 }
+    # A cfg or cfg_attr whose predicate is not bare `test`.
+    function cfgs(t, ln, what,   rest, after) {
+      rest = t
+      while (match(rest, /#!?[[:space:]]*\[[[:space:]]*cfg(_attr)?[[:space:]]*\(/)) {
+        after = substr(rest, RSTART + RLENGTH)
+        if (after !~ /^[[:space:]]*test[[:space:]]*[),]/) print file ":" ln what " uses a non-test cfg: " t
+        rest = after
+      }
+    }
+    # `#[path]` and `include!`: they paste in another file.
+    function pastes(t, ln) {
+      if (t ~ /#!?[[:space:]]*\[[[:space:]]*path[[:space:]]*=/) print file ":" ln " mounts a file with #[path]: " t
+      if (t ~ /(^|[^A-Za-z0-9_])include[[:space:]]*!/) print file ":" ln " pastes source with include!: " t
+    }
+    /^T\t/ { split($0, t, "\t"); ts[++nt] = t[2]; te[nt] = t[3]; next }
+    {
+      line = $0; sub(/^L:/, "", line); ln = line; sub(/:.*/, "", ln); code = substr(line, length(ln) + 2)
+      for (i = 1; i <= nt; i++) if (ln + 0 >= ts[i] + 0 && ln + 0 <= te[i] + 0) next
+      # The parent of a listed module: `#[path]` and `include!` anywhere in it,
+      # a non-test cfg only on the `mod <decl>` line and the attribute lines
+      # right above it.
+      if (decl != "") {
+        pastes(code, ln)
+        if (code ~ /^[[:space:]]*#!?[[:space:]]*\[.*\][[:space:]]*$/) { attrs = attrs " " code; next }
+        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) cfgs(attrs " " code, ln, " mod " decl)
+        attrs = ""
+        next
+      }
+      if (root) {
+        if (code ~ /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]/) print file ":" ln " aliases an extern crate at the crate root: " code
+        next
+      }
+      cfgs(code, ln, "")
+      pastes(code, ln)
+      if (match(code, /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        x = substr(code, RSTART, RLENGTH); sub(/.*crate[[:space:]]+/, "", x)
+        if (!(x in ok)) print file ":" ln " links extern crate " x ": " code
+      }
+    }'
+}
+: > "$TMP/guard"
+for root in "$APP_SRC/lib.rs" "$APP_SRC/main.rs"; do
+  if [[ -f "$root" ]]; then guard "$root" 1 >> "$TMP/guard"; fi
+done
+while IFS= read -r file; do
+  if [[ -f "$file" ]]; then guard "$file" "" >> "$TMP/guard"; fi
+done < <({ cut -f2 "$TMP/scanned"; printf '%s' "$GUARD_FILES"; } | grep -v '^$' | sort -u)
+# Each listed module's `mod` declaration in its parent file.
+while IFS= read -r path; do
+  [[ -z "$path" ]] && continue
+  rel="${path#"$APP_SRC"/}"
+  rel="${rel%.rs}"
+  rel="${rel%/mod}"
+  name="${rel##*/}"
+  parents=("$APP_SRC/lib.rs" "$APP_SRC/main.rs")
+  [[ "$rel" == */* ]] && parents=("$APP_SRC/${rel%/*}.rs" "$APP_SRC/${rel%/*}/mod.rs")
+  for parent in "${parents[@]}"; do
+    if [[ -f "$parent" ]]; then guard "$parent" "" "$name" >> "$TMP/guard"; fi
+  done
+done <<<"$LISTED_FILES"
+if [[ -s "$TMP/guard" ]]; then
+  echo "UI-free state: FAIL — code the type facts cannot judge:"
+  awk '!seen[$0]++ { print "    " $0 }' "$TMP/guard"
+  status=1
 fi
+
+# ---- the shrink-only baseline.
+[[ -f "$BASELINE" ]] || { echo "UI-free state: FAIL — $BASELINE is missing; run with --generate."; exit 1; }
 base="$({ grep -E '^count=' "$BASELINE" || true; } | tail -n 1 | cut -d= -f2 | tr -d '\r ')"
-if ! [[ "$base" =~ ^[0-9]+$ ]]; then
-  echo "UI-free state: FAIL — no numeric count= line in $BASELINE."
-  exit 1
-fi
+[[ "$base" =~ ^[0-9]+$ ]] || { echo "UI-free state: FAIL — no numeric count= line in $BASELINE."; exit 1; }
 known="$({ grep -E '^field=' "$BASELINE" || true; } | cut -d= -f2- | tr -d '\r' | LC_ALL=C sort)"
 new_keys="$(LC_ALL=C comm -23 <(grep -v '^$' <<<"$keys" || true) <(grep -v '^$' <<<"$known" || true))"
 
@@ -269,7 +313,5 @@ elif (( count < base )); then
   echo "  bash scripts/check_uifree_state.sh --generate, then commit $BASELINE."
 fi
 
-if (( status )); then
-  exit 1
-fi
+(( status )) && exit 1
 echo "UI-free state: OK — $count counted fields (baseline $base), $(entries module | grep -c . || true) UI-free modules."
