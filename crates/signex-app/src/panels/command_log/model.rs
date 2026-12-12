@@ -327,7 +327,7 @@ impl LogRow {
     }
 
     /// The text of the source filter's query: label, id and arguments.
-    fn haystack(&self) -> String {
+    fn haystack(&self) -> Arc<str> {
         // A search key, never shown, so no language case rules apply.
         // ast-grep-ignore: no-case-in-view
         format!(
@@ -338,6 +338,7 @@ impl LogRow {
             self.result_line.as_deref().unwrap_or_default()
         )
         .to_lowercase()
+        .into()
     }
 
     /// One JSON Lines record of the saved log.
@@ -563,8 +564,9 @@ pub struct CommandLog {
     /// What each row that acted on a selection acted on, by its number.
     targets: BTreeMap<u64, Arc<RecordedTargets>>,
     /// Each row's lowercased search text by its number, built when the row
-    /// or its searched text changes, not on every filter pass.
-    haystacks: BTreeMap<u64, String>,
+    /// or its searched text changes, not on every filter pass. Shared like
+    /// the rows, so the panel's copy of the log copies no text.
+    haystacks: BTreeMap<u64, Arc<str>>,
 }
 
 impl CommandLog {
@@ -890,6 +892,26 @@ mod tests {
         assert_eq!(log.rows().len(), MAX_ROWS);
         assert_eq!(log.rows().next().map(|r| r.seq), Some(4));
         assert_eq!(log.rows().last().map(|r| r.seq), Some(MAX_ROWS as u64 + 3));
+    }
+
+    /// The panel gets a copy of the log after every change (#3734): the copy
+    /// shares each row and its search text instead of copying them.
+    #[test]
+    fn a_copy_of_the_log_shares_every_row_and_its_search_text() {
+        let mut log = CommandLog::default();
+        let seq = log.record(gui("place_wire")).expect("recorded");
+        log.set_result_line(seq, "1 wire".into());
+        let copy = log.clone();
+        let shared_row = log
+            .rows
+            .iter()
+            .zip(&copy.rows)
+            .all(|(a, b)| Arc::ptr_eq(a, b));
+        assert!(shared_row, "the rows are shared");
+        assert!(
+            Arc::ptr_eq(&log.haystacks[&seq], &copy.haystacks[&seq]),
+            "the search text is shared, not copied"
+        );
     }
 
     #[test]
