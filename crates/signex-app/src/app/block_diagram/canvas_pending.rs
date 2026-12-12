@@ -54,8 +54,14 @@ impl PendingMarks {
     /// The marks `changes` make on `diagram`. An add is routed in a copy of
     /// the diagram that holds it, so it takes the lane Re-sync would give it
     /// (#3181); one whose blocks are not in the diagram, or whose connection
-    /// already is, has no mark. A remove marks the connection it names.
-    pub fn of(diagram: &BlockDiagram, changes: &[DiagramChange]) -> Self {
+    /// already is, has no mark. A remove marks the connection it names. A
+    /// mark's label side counts only the lanes `drawn` keeps, as the
+    /// canvas's own routes do (#3466).
+    pub fn of(
+        diagram: &BlockDiagram,
+        changes: &[DiagramChange],
+        drawn: &dyn Fn(&Connection) -> bool,
+    ) -> Self {
         let mut wanted: Vec<(usize, PendingKind, Connection)> = Vec::new();
         for (change, entry) in changes.iter().enumerate() {
             match entry {
@@ -102,7 +108,7 @@ impl PendingMarks {
                 change,
                 kind,
                 connection: link.id,
-                routed: scratch.routed(&link)?,
+                routed: scratch.routed_drawn(&link, drawn)?,
                 ground: kind == PendingKind::Remove && super::is_ground_link(&link),
                 label: link.label,
             })
@@ -139,28 +145,47 @@ impl PendingMarks {
 
 /// The marks of the last diagram and change list the canvas drew, kept in
 /// its widget state as `RouteMemo` keeps routes: a pan or a zoom redraws
-/// without changing either.
+/// without changing either, nor Show GND.
 #[derive(Debug, Default)]
 pub(super) struct PendingMemo(RefCell<Option<MemoEntry>>);
 
-type MemoEntry = (BlockDiagram, Vec<DiagramChange>, Rc<PendingMarks>);
+type MemoEntry = (BlockDiagram, Vec<DiagramChange>, bool, Rc<PendingMarks>);
 
 impl PendingMemo {
-    pub(super) fn of(&self, diagram: &BlockDiagram, changes: &[DiagramChange]) -> Rc<PendingMarks> {
+    /// The marks of `changes` on `diagram` as `look` draws it, labels
+    /// sided by the lanes `look` shows.
+    pub(super) fn of(
+        &self,
+        diagram: &BlockDiagram,
+        changes: &[DiagramChange],
+        look: CanvasLook,
+    ) -> Rc<PendingMarks> {
         if changes.is_empty() {
             return Rc::default();
         }
         let mut kept = self.0.borrow_mut();
-        if let Some((seen, listed, marks)) = kept.as_ref()
+        if let Some((seen, listed, ground, marks)) = kept.as_ref()
             && seen == diagram
             && listed == changes
+            && *ground == look.show_ground
         {
             return Rc::clone(marks);
         }
-        let marks = Rc::new(PendingMarks::of(diagram, changes));
-        *kept = Some((diagram.clone(), changes.to_vec(), Rc::clone(&marks)));
+        let marks = Rc::new(drawn_marks(diagram, changes, look));
+        let ground = look.show_ground;
+        *kept = Some((diagram.clone(), changes.to_vec(), ground, Rc::clone(&marks)));
         marks
     }
+}
+
+/// The marks of `changes` on `diagram`, labels sided by the lanes `look`
+/// shows.
+pub(super) fn drawn_marks(
+    diagram: &BlockDiagram,
+    changes: &[DiagramChange],
+    look: CanvasLook,
+) -> PendingMarks {
+    PendingMarks::of(diagram, changes, &|link| look.shows(link))
 }
 
 /// Draw `marks`; the one of change `hover` heavier, with its line of `tips`.
@@ -401,5 +426,42 @@ mod tests {
         let (at, look) = (Point::new(200.0, 150.0), look(13.0, 5.2));
         let added = word_anchor(at, LabelSide::Above, PendingKind::Add, look);
         assert_eq!(added, label_anchor(at, LabelSide::Above, 13.0 * 0.7));
+    }
+
+    /// #3466: with Show GND off, the removed "+5V" whose only partner lane
+    /// is a hidden ground keeps its faded word above, as the canvas's own
+    /// label would sit; with Show GND on it is the lower lane, word below.
+    #[test]
+    fn a_removed_mark_beside_a_hidden_ground_keeps_its_word_above() {
+        use signex_types::block_diagram::BlockFields;
+        use signex_types::object_id::SequentialIds;
+        let mut ids = SequentialIds::default();
+        let mut d = BlockDiagram::new();
+        let a = d.add_block(&mut ids, BlockFields::named("A", MmPoint::new(0.0, 0.0)));
+        let b = d.add_block(&mut ids, BlockFields::named("B", MmPoint::new(60.0, 0.0)));
+        let (a, b) = (a.expect("A"), b.expect("B"));
+        let edge = |block| Endpoint { block, port: None };
+        let mut connect = |label| {
+            d.connect(&mut ids, edge(a), edge(b), Interface::Power, label)
+                .expect("connects")
+        };
+        let five = connect("+5V");
+        connect("GND");
+        let changes = vec![DiagramChange::ConnectionRemoved {
+            connection: five,
+            derived_from: "+5V".into(),
+        }];
+        let memo = PendingMemo::default();
+        let side = |show_ground| {
+            let drawn = CanvasLook {
+                show_ground,
+                ..look(13.0, 5.2)
+            };
+            let marks = memo.of(&d, &changes, drawn);
+            let mark = marks.0.iter().find(|m| m.connection == five);
+            mark.expect("a mark on +5V").routed.label_side
+        };
+        assert_eq!(side(false), LabelSide::Above);
+        assert_eq!(side(true), LabelSide::Below);
     }
 }

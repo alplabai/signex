@@ -27,7 +27,7 @@ use uuid::Uuid;
 use super::OpenDiagram;
 use super::TabEvent;
 use super::canvas_block::{block_text, draw_block_text, draw_parts_tip, shape_path};
-use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
+use super::canvas_pending::{PendingMemo, PendingTips, draw_pending, drawn_marks};
 use super::canvas_review::PreviewTags;
 use super::canvas_routes::{RouteMemo, drawn_routes, label_anchor};
 use super::state::{Camera, DiagramItem, DiagramTool};
@@ -233,9 +233,8 @@ impl DiagramCanvas<'_> {
 
     /// The change of the pending mark under `at` (#3227).
     fn pending_at(&self, state: &CanvasState, fit: Fit, at: Point) -> Option<usize> {
-        let marks = state
-            .pending
-            .of(self.diagram(), &self.editor.tab.sync.changes);
+        let changes = &self.editor.tab.sync.changes;
+        let marks = state.pending.of(self.diagram(), changes, self.look);
         marks.at(fit.to_mm(at), fit.mm(self.look.slop), self.look.show_ground)
     }
 
@@ -528,8 +527,8 @@ impl Painter<'_, '_> {
         // its connection (#3227).
         let changes = &self.canvas.editor.tab.sync.changes;
         let marks = match &moved {
-            Some(dragged) => Rc::new(PendingMarks::of(dragged, changes)),
-            None => self.pending.of(diagram, changes),
+            Some(dragged) => Rc::new(drawn_marks(dragged, changes, look)),
+            None => self.pending.of(diagram, changes, look),
         };
         for link in diagram.connections.iter().filter(|l| look.shows(l)) {
             if marks.removes(link.id) {

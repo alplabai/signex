@@ -184,7 +184,7 @@ impl BlockDiagram {
     /// group (#3466); the lanes keep their places.
     pub fn routes_drawn(&self, drawn: &dyn Fn(&Connection) -> bool) -> DiagramRoutes {
         let routed: Vec<RoutedConnection> = (self.connections.iter())
-            .filter_map(|link| self.routed_among(link, drawn))
+            .filter_map(|link| self.routed_drawn(link, drawn))
             .collect();
         let index = routed.iter().enumerate().map(|(i, r)| (r.id, i)).collect();
         DiagramRoutes { routed, index }
@@ -194,11 +194,13 @@ impl BlockDiagram {
     /// of the route its label is drawn on, every connection drawn. `None`
     /// when an end is not in the diagram.
     pub fn routed(&self, link: &Connection) -> Option<RoutedConnection> {
-        self.routed_among(link, &|_| true)
+        self.routed_drawn(link, &|_| true)
     }
 
-    /// [`Self::routed`] among the connections `drawn` keeps.
-    fn routed_among(
+    /// [`Self::routed`] for a view that draws only the connections `drawn`
+    /// keeps: its label's side counts only the drawn lanes of its group,
+    /// as in [`Self::routes_drawn`].
+    pub fn routed_drawn(
         &self,
         link: &Connection,
         drawn: &dyn Fn(&Connection) -> bool,
