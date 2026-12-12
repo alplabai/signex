@@ -290,18 +290,6 @@ impl Signex {
         self.ui_state.notebook_generate.reports.remove(&id);
     }
 
-    /// The project whose notebook tab the main window shows, if it shows
-    /// one.
-    pub(crate) fn notebook_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_notebook())
-    }
-
     /// The project whose notebook file is `path`, if its notebook is held:
     /// the path it was opened at, or where its project puts it now.
     pub(crate) fn notebook_at_path(&self, path: &Path) -> Option<ProjectId> {

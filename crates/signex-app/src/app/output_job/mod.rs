@@ -168,13 +168,4 @@ impl Signex {
             OutputJobMsg::Auto(msg) => self.dispatch_auto_message(msg),
         }
     }
-
-    /// The job the main window's active tab shows, when it is an Export Job.
-    pub(crate) fn output_job_tab_in_window(&self, is_main: bool) -> Option<PathBuf> {
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .filter(|tab| is_main && tab.kind.is_output_job())
-            .map(|tab| tab.path.clone())
-    }
 }
