@@ -116,9 +116,9 @@ impl Signex {
                 is_focused,
             } => {
                 let cell = ParameterCell {
-                    sheet: Some(sheet),
+                    sheet: Some(sheet.to_path_buf()),
                     symbol: symbol_uuid,
-                    key,
+                    key: key.to_string(),
                 };
                 let editing = &mut self.ui_state.parameter_table.editing;
                 if is_focused {
@@ -782,9 +782,9 @@ mod tests {
         let mut app = app();
         let focus = |n: u128, is_focused: bool| {
             Message::ParameterManager(Pm::CellFocused {
-                sheet: SHEET.into(),
+                sheet: Path::new(SHEET).into(),
                 symbol_uuid: Uuid::from_u128(n),
-                key: "Tolerance".to_string(),
+                key: "Tolerance".into(),
                 is_focused,
             })
         };

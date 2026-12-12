@@ -15,6 +15,7 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::handlers::editing_commands::net_color_palette::{PaletteRow, sheet_palette_rows};
+use crate::app::view::parameter_manager::listing::{ListingKey, ParameterListing};
 
 #[cfg(test)]
 thread_local! {
@@ -25,6 +26,10 @@ thread_local! {
     /// Test probe: how many times this thread derived a sheet's net colour
     /// palette rows.
     pub(crate) static PALETTE_DERIVATIONS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+    /// Test probe: how many times this thread derived the Parameter
+    /// Manager's listing.
+    pub(crate) static PARAMETER_LISTINGS: std::cell::Cell<usize> =
         const { std::cell::Cell::new(0) };
 }
 
@@ -37,9 +42,32 @@ pub(crate) struct DocumentMemos {
     /// The net colour palette's rows of the sheet it last listed, with that
     /// sheet's revision. Sheet revisions are unique across sheets.
     palette: RefCell<Option<(u64, Arc<[PaletteRow]>)>>,
+    /// The Parameter Manager's last listing, with the key it was derived
+    /// under (its sheets, their revisions, the filter).
+    parameter_listing: RefCell<Option<(ListingKey, Arc<ParameterListing>)>>,
 }
 
 impl DocumentMemos {
+    /// The Parameter Manager's listing under `key`: `derive` runs once per
+    /// key, then every read of a view pass shares its result.
+    pub(crate) fn parameter_listing(
+        &self,
+        key: ListingKey,
+        derive: impl FnOnce() -> ParameterListing,
+    ) -> Arc<ParameterListing> {
+        let mut memo = self.parameter_listing.borrow_mut();
+        if let Some((at, listing)) = memo.as_ref()
+            && *at == key
+        {
+            return Arc::clone(listing);
+        }
+        #[cfg(test)]
+        PARAMETER_LISTINGS.with(|n| n.set(n.get() + 1));
+        let listing = Arc::new(derive());
+        *memo = Some((key, Arc::clone(&listing)));
+        listing
+    }
+
     /// The palette rows of `sheet`, every net, `sheet` being at `revision`:
     /// derived once per revision, then shared by every read of a view pass.
     pub(crate) fn palette_rows(&self, revision: u64, sheet: &SchematicSheet) -> Arc<[PaletteRow]> {
