@@ -69,15 +69,7 @@ fn settings_msg(msg: SettingsMsg) -> LibraryMessage {
 
 /// The distributor's product name; `None` for "Other", which is a word.
 fn distributor_label(src: DistributorSource) -> Option<&'static str> {
-    match src {
-        DistributorSource::DigiKey => Some("DigiKey"),
-        DistributorSource::Mouser => Some("Mouser"),
-        DistributorSource::Lcsc => Some("LCSC"),
-        DistributorSource::Jlcpcb => Some("JLCPCB"),
-        DistributorSource::Octopart => Some("Octopart"),
-        DistributorSource::Oemsecrets => Some("OEMsecrets"),
-        DistributorSource::Other => None,
-    }
+    src.product_name()
 }
 
 /// The semibold face of a card's name.

@@ -41,15 +41,7 @@ const STATUS_OPTS: [AlternateStatus; 4] = [
     AlternateStatus::Disqualified,
 ];
 
-const DISTRIBUTOR_OPTS: [DistributorSource; 7] = [
-    DistributorSource::DigiKey,
-    DistributorSource::Mouser,
-    DistributorSource::Lcsc,
-    DistributorSource::Jlcpcb,
-    DistributorSource::Octopart,
-    DistributorSource::Oemsecrets,
-    DistributorSource::Other,
-];
+const DISTRIBUTOR_OPTS: [DistributorSource; 7] = DistributorSource::ALL;
 
 fn status_label(s: &AlternateStatus) -> String {
     match s {
@@ -63,42 +55,27 @@ fn status_label(s: &AlternateStatus) -> String {
     }
 }
 
-fn distributor_pick_label(s: &DistributorSource) -> String {
-    distributor_label(*s).to_string()
-}
-
-fn distributor_label(s: DistributorSource) -> &'static str {
-    match s {
-        DistributorSource::DigiKey => "DigiKey",
-        DistributorSource::Mouser => "Mouser",
-        DistributorSource::Lcsc => "LCSC",
-        DistributorSource::Jlcpcb => "JLCPCB",
-        DistributorSource::Octopart => "Octopart",
-        DistributorSource::Oemsecrets => "OEMsecrets",
-        DistributorSource::Other => "Other",
+/// The picker's words for a source: its product name, or the catalogue's
+/// "Other". Shown only; the listing stores
+/// [`DistributorSource::listing_name`].
+fn distributor_pick_label(i18n: &I18n) -> impl Fn(&DistributorSource) -> String + 'static {
+    let other = t!(i18n, ids::LIBRARY_DISTRIBUTOR_OTHER).to_string();
+    move |s| {
+        s.product_name()
+            .map_or_else(|| other.clone(), str::to_string)
     }
 }
 
-/// Best-effort reverse of `distributor_label` — turn the canonical string
-/// stored on `DistributorListing.distributor` back into a
-/// `DistributorSource` for the pick_list selection. Unknown / legacy
-/// strings select `Other` so the picker can still drive the row.
+/// The source a listing's stored distributor text names, for the picker's
+/// selection; text naming no known distributor selects `Other`.
 fn distributor_from_label(s: &str) -> DistributorSource {
-    match s {
-        "DigiKey" => DistributorSource::DigiKey,
-        "Mouser" => DistributorSource::Mouser,
-        "LCSC" => DistributorSource::Lcsc,
-        "JLCPCB" => DistributorSource::Jlcpcb,
-        "Octopart" => DistributorSource::Octopart,
-        "OEMsecrets" => DistributorSource::Oemsecrets,
-        _ => DistributorSource::Other,
-    }
+    DistributorSource::from_listing_name(s)
 }
 
-/// Convert a picked `DistributorSource` to the canonical string written
-/// onto `DistributorListing.distributor`. Used by the dispatcher.
+/// The text written onto `DistributorListing.distributor` for a picked
+/// source. Used by the dispatcher.
 pub(crate) fn distributor_source_to_string(s: DistributorSource) -> String {
-    distributor_label(s).to_string()
+    s.listing_name().to_string()
 }
 
 const PART_COLS: [kit::TableColumn; 8] = [
@@ -519,6 +496,7 @@ fn listings_section<'a>(
             listing.sku.as_str(),
             listing.url.as_deref().unwrap_or(""),
             tokens,
+            i18n,
             address,
         ));
     }
@@ -543,6 +521,7 @@ fn listing_row<'a>(
     sku: &'a str,
     url: &'a str,
     tokens: &'a ThemeTokens,
+    i18n: &I18n,
     address: &EditorAddress,
 ) -> Element<'a, LibraryMessage> {
     let [dist_w, sku_w, url_w, action_w] = LISTING_COLS.map(|(_, w)| w);
@@ -550,7 +529,7 @@ fn listing_row<'a>(
     let distributor_picker = pick_list(
         Some(distributor_from_label(distributor_str)),
         DISTRIBUTOR_OPTS,
-        distributor_pick_label,
+        distributor_pick_label(i18n),
     )
     .graphite()
     .on_select(move |value| {
@@ -647,7 +626,25 @@ mod tests {
     #[test]
     fn distributor_labels_round_trip() {
         for d in DISTRIBUTOR_OPTS {
-            assert_eq!(distributor_from_label(distributor_label(d)), d);
+            assert_eq!(distributor_from_label(&distributor_source_to_string(d)), d);
         }
+    }
+
+    /// The picker shows words, the listing stores its own text: "Other" is
+    /// the catalogue's word, and a hand-typed spelling still selects its
+    /// distributor.
+    #[test]
+    fn the_picker_words_are_not_the_stored_text() {
+        let label = distributor_pick_label(&I18n::en_us());
+        assert_eq!(label(&DistributorSource::Lcsc), "LCSC");
+        assert_eq!(
+            label(&DistributorSource::Other).replace(['\u{2068}', '\u{2069}'], ""),
+            "Other"
+        );
+        assert_eq!(
+            distributor_from_label("Digi-Key"),
+            DistributorSource::DigiKey
+        );
+        assert_eq!(distributor_from_label("lcsc"), DistributorSource::Lcsc);
     }
 }

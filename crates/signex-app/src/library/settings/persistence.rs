@@ -67,31 +67,15 @@ fn default_order() -> Vec<DistributorSource> {
     ]
 }
 
-/// Wire-name for a distributor source — kept in this module so the
-/// schema is local to the file that owns it.
+/// Wire-name for a distributor source: the one token table on
+/// [`DistributorSource::as_token`].
 fn source_to_str(s: DistributorSource) -> &'static str {
-    match s {
-        DistributorSource::DigiKey => "digikey",
-        DistributorSource::Mouser => "mouser",
-        DistributorSource::Lcsc => "lcsc",
-        DistributorSource::Jlcpcb => "jlcpcb",
-        DistributorSource::Octopart => "octopart",
-        DistributorSource::Oemsecrets => "oemsecrets",
-        DistributorSource::Other => "other",
-    }
+    s.as_token()
 }
 
+/// The source a stored token names, in any letter case.
 fn str_to_source(s: &str) -> Option<DistributorSource> {
-    match s.to_ascii_lowercase().as_str() {
-        "digikey" => Some(DistributorSource::DigiKey),
-        "mouser" => Some(DistributorSource::Mouser),
-        "lcsc" => Some(DistributorSource::Lcsc),
-        "jlcpcb" => Some(DistributorSource::Jlcpcb),
-        "octopart" => Some(DistributorSource::Octopart),
-        "oemsecrets" => Some(DistributorSource::Oemsecrets),
-        "other" => Some(DistributorSource::Other),
-        _ => None,
-    }
+    DistributorSource::from_token(&s.to_ascii_lowercase())
 }
 
 /// Resolve `<config_dir>/signex/distributors.toml`. Returns `None`
