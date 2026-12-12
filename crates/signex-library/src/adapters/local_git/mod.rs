@@ -623,6 +623,7 @@ mod primitives;
 mod provenance;
 mod read_cache;
 mod row_edit;
+mod switch_library_locks;
 mod tree_path;
 mod uncommitted;
 #[cfg(test)]

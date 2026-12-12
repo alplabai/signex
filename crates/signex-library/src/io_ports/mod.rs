@@ -5,7 +5,9 @@
 //! are handed the real implementation at the edge, so a test can stand in.
 
 mod attributes_file;
+mod library_locks;
 mod skip_stamp;
 
 pub(crate) use attributes_file::{AttributesFile, LocalAttributesFile, Place};
+pub(crate) use library_locks::{LibraryLocks, LocalLibraryLocks};
 pub(crate) use skip_stamp::{LocalSkipStamp, SkipStamp};
