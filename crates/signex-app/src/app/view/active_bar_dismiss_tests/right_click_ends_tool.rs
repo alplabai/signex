@@ -136,6 +136,43 @@ fn a_right_click_ends_the_wire_being_drawn_then_the_tool() {
     assert!(app.interaction_state.context_menu.is_none());
 }
 
+/// A wire paused with Tab mid-draw, then a right-click: whatever the click
+/// does, the pause, the canvas's paused mark and the wire agree. A wire
+/// dropped leaves no pause behind for a later Esc to restore (#3849).
+#[test]
+fn a_right_click_on_a_paused_wire_leaves_the_pause_and_the_wire_in_step() {
+    let (mut app, main) = app();
+    let _ = app.update(Message::Tool(crate::app::ToolMessage::SelectTool(
+        Tool::Wire,
+    )));
+    let mut ev = EventLoop::new();
+    let target = outside(&app);
+    ev.move_to(&mut app, main, target);
+    ev.click(&mut app, main, target, Button::Left);
+    assert!(app.interaction_state.wire_drawing, "the wire started");
+    let _ = app.update(Message::Tool(crate::app::ToolMessage::PrePlacementTab));
+    assert!(
+        app.interaction_state.canvas.placement_paused,
+        "Tab paused the wire"
+    );
+
+    ev.click(&mut app, main, target, Button::Right);
+
+    let state = &app.interaction_state;
+    let paused = state.pause_owner().is_some();
+    assert_eq!(
+        paused, state.canvas.placement_paused,
+        "the pause and the canvas's mark agree: {:?}",
+        ev.messages
+    );
+    assert_eq!(
+        paused, state.wire_drawing,
+        "a pause stays only with its wire: {:?}",
+        ev.messages
+    );
+    assert_eq!(state.current_tool, Tool::Wire, "the tool stays");
+}
+
 /// `tool` armed and its first corner clicked: the first right-click drops
 /// the corner and keeps the tool, the second ends it (Caner, 2026-12-11).
 fn first_corner_then_two_right_clicks(tool: Tool) {

@@ -532,6 +532,12 @@ impl Signex {
             || !state.annotation_tool.points.is_empty();
         if drawing {
             self.clear_drawing_buffers();
+            // A Tab pause of the dropped drawing ends with it, so its form
+            // and a later Esc never restore points that are gone.
+            if !self.interaction_state.is_sheet_pause_elsewhere() {
+                self.interaction_state.end_sheet_placement_pause();
+                self.interaction_state.active_canvas_mut().placement_paused = false;
+            }
         }
         drawing
     }
