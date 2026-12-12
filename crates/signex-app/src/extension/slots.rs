@@ -3,9 +3,10 @@
 //! list is in install order, then in the order each extension added its
 //! entries.
 
-use iced::Element;
+use iced::{Element, Task};
 use signex_i18n::MessageId;
 
+use super::points::{NewProjectClosed, NewProjectDraft};
 use super::{ExtensionHost, ExtensionId, ExtensionMsg, ProjectDataView, TitleBarView, ViewContext};
 use crate::app::Message;
 
@@ -66,9 +67,17 @@ pub(crate) struct ProjectDataSurface<'a> {
     pub key: &'static str,
     pub title: MessageId,
     view: &'a dyn ProjectDataView,
+    /// A New Project step's visibility hook (#3889); `None` for a step
+    /// without one and for every section.
+    visible: Option<&'a (dyn Fn(&NewProjectDraft) -> bool + Send + 'static)>,
 }
 
 impl<'a> ProjectDataSurface<'a> {
+    /// Is it shown for `draft`? Always, without a visibility hook.
+    pub fn is_shown(self, draft: &NewProjectDraft) -> bool {
+        self.visible.is_none_or(|visible| visible(draft))
+    }
+
     /// Draw it for `value`; it sends the whole new value.
     pub fn view(
         self,
@@ -128,7 +137,7 @@ impl ExtensionHost {
         false
     }
 
-    /// Every New Project step, in order.
+    /// Every New Project step, hidden or not, in order.
     pub(crate) fn new_project_steps(&self) -> Vec<ProjectDataSurface<'_>> {
         self.installed
             .iter()
@@ -137,14 +146,30 @@ impl ExtensionHost {
                     .points
                     .new_project
                     .iter()
-                    .map(|(key, title, view)| ProjectDataSurface {
+                    .map(|step| ProjectDataSurface {
                         extension: entry.id.name(),
-                        key,
-                        title,
-                        view,
+                        key: step.key,
+                        title: step.title,
+                        view: step.view,
+                        visible: step.visible,
                     })
             })
             .collect()
+    }
+
+    /// Tell each extension that added a New Project step how the flow ended
+    /// (#3889), through its own `update`.
+    pub(crate) fn new_project_closed(&mut self, closed: &NewProjectClosed) -> Task<Message> {
+        let tasks: Vec<_> = self
+            .installed
+            .iter_mut()
+            .filter(|entry| !entry.points.new_project.is_empty())
+            .map(|entry| {
+                let message = ExtensionMsg::new(entry.id.clone(), closed.clone());
+                entry.extension.update(message)
+            })
+            .collect();
+        Task::batch(tasks)
     }
 
     /// Every Project Options section, in order.
@@ -161,6 +186,7 @@ impl ExtensionHost {
                         key,
                         title,
                         view,
+                        visible: None,
                     })
             })
             .collect()

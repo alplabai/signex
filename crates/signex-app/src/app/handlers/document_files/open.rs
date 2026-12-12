@@ -168,9 +168,9 @@ impl Signex {
             .pending_opens
             .remove_untracked(&project_path);
         self.document_state.new_project_writes.remove(&project_path);
-        if self.finish_dialog_create(&project_path, &result) {
+        let Some(closed) = self.finish_dialog_create(&project_path, &result) else {
             return iced::Task::none();
-        }
+        };
         let written = match result {
             Ok(written) => written,
             Err(error) => {
@@ -179,10 +179,10 @@ impl Signex {
             }
         };
         match self.open_new_project(&written) {
-            Ok(task) => task,
+            Ok(task) => iced::Task::batch([closed, task]),
             Err(error) => {
                 self.report_new_project_failure(&format!("{error:#}"));
-                iced::Task::none()
+                closed
             }
         }
     }

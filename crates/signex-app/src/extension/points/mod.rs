@@ -29,7 +29,7 @@ pub use error::RegisterError;
 pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
-pub use new_project::NewProjectSteps;
+pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};
 pub use panels::{ExtensionPanelKind, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;

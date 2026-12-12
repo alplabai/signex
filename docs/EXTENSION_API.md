@@ -371,6 +371,50 @@ value lives in the application model, not in the view.
 With no step or section added both dialogs are the built-in ones
 (`docs/DECISIONS.md`, 2026-11-26).
 
+#### When a step shows, the draft, and how the flow ended {#new-project-step-hooks}
+
+```rust
+points.new_project.add_shown_when("ext.sample.service", title_id, ServiceStep, {
+    let signed_in = Arc::clone(&signed_in);
+    move |_draft: &NewProjectDraft| signed_in.load(Ordering::Relaxed)
+})?;
+```
+
+- **Visibility hook.** `NewProjectSteps::add_shown_when` adds a step that is
+  shown only while its hook answers `true` for the `NewProjectDraft`. The
+  application asks every hook when the dialog opens, after each message of
+  the dialog (a typed name, a picked folder, a step's new value, Next, Back)
+  and after each `Message::Extension` while the dialog is open, so a hook
+  that reads the extension's own state (shared with the extension, as above)
+  is asked again once the extension's `update` has run. A hidden step is
+  skipped by Next and Back and is not counted in the footer's "page of how
+  many". A step hidden while it is shown gives way to the shown page before
+  it. Its extension's value stays in the draft, and Create writes it as it
+  writes every value. The hook is called inside the update loop: it answers
+  from what it holds, with no IO, and never blocks. A step added with `add`
+  has no hook and is always shown, as before.
+- **The draft.** While a step is drawn, `ViewContext::new_project` is
+  `Some(&NewProjectDraft)`: `name` is the project name as typed, without
+  surrounding spaces, and `folder` is the folder the `.snxprj` goes in
+  (`None` while the name or the location cannot make a project). It is
+  `None` for every other view. The hook receives the same draft.
+- **How the flow ended.** Each extension that added a New Project step
+  receives a `Message::Extension` in its own `update` with a
+  `NewProjectClosed` payload when the dialog closes:
+  `NewProjectClosed::Cancelled` for Cancel, Esc or the dialog's window
+  closed, and `NewProjectClosed::Created { project }` once Create has
+  written the project, with the path of its `.snxprj`. A Create whose
+  writes fail keeps the dialog open and sends nothing. Only the
+  application makes a `NewProjectClosed`; an extension with no step
+  receives none.
+
+```rust
+// in Extension::update:
+if let Some(NewProjectClosed::Created { project }) = message.payload::<NewProjectClosed>() {
+    self.made = Some(project.clone());
+}
+```
+
 ### Project data
 
 An extension keeps its project data in the `.snxprj`, in the `extensions`
@@ -918,7 +962,8 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums), so a
+`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`, the
+canvas mark enums), so a
 new variant is an addition: a `match` on one of them from another crate
 needs a `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1025,6 +1070,11 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): the New
+  Project step visibility hook (`NewProjectSteps::add_shown_when`), the
+  draft in a step's view context (`NewProjectDraft`,
+  `ViewContext::new_project`) and the `NewProjectClosed` message to the
+  steps' extensions (#3889). A step added with `add` behaves as before.
 
 ## Implementation notes (version 1 defaults)
 

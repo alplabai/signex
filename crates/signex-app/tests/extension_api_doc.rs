@@ -25,6 +25,10 @@ const ENUMS: &[(&str, &str)] = &[
         "SelectedObject",
         include_str!("../src/extension/context.rs"),
     ),
+    (
+        "NewProjectClosed",
+        include_str!("../src/extension/points/new_project.rs"),
+    ),
     ("Message", include_str!("../src/app/contracts/mod.rs")),
     ("PanelPosition", include_str!("../src/dock/types.rs")),
     (
