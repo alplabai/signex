@@ -21,6 +21,9 @@ use signex_types::schematic::{SchematicSheet, body_bounds};
 
 use crate::template::{FrameAreas, Template, frame_areas};
 
+mod border_objects;
+pub use border_objects::{BorderObject, border_objects};
+
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

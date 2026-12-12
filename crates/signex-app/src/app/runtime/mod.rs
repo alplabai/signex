@@ -129,6 +129,7 @@ impl Signex {
         #[cfg(test)]
         FINISH_UPDATES.with(|n| n.set(n.get() + 1));
         self.refresh_placement_reference();
+        self.refresh_off_sheet_cues();
         self.drop_start_row_menu_off_screen();
         self.sync_panel_ctx_mirrors();
         let shown_browser = match self.document_state.tabs.get(self.document_state.active_tab) {
@@ -729,6 +730,11 @@ impl Signex {
                 .and_then(|path| self.document_state.designator_standard_for(path)),
             selection_filters: &self.interaction_state.selection_filters,
             placement: None,
+            off_sheet: self.off_sheet_view(
+                self.document_state
+                    .sheet_path_for_window(window, &self.ui_state)
+                    .map(std::path::PathBuf::as_path),
+            ),
             power_port_pending: self.interaction_state.pending_power.is_some(),
             unions: self.union_view(
                 self.document_state

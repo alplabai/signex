@@ -19,7 +19,6 @@ sha2 = { workspace = true }
 flate2 = { workspace = true }
 base64 = { workspace = true }
 thiserror = { workspace = true }
-anyhow = { workspace = true }
 url = { version = "2", features = ["serde"] }
 csv = "1.3"
 
