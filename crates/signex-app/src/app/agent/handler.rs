@@ -257,6 +257,7 @@ impl Signex {
                 }
                 // The locks that could not be made are tried again with it.
                 self.agent.lock_failed.clear();
+                self.agent.unresolved.clear();
                 self.agent.registered = None;
                 self.sync_agent_registry().unwrap_or_else(Task::none)
             }
@@ -326,10 +327,16 @@ impl Signex {
         projects.sort();
         // A project that got open some way that did not claim it (the open
         // handler does) is claimed now; a claim that failed is not tried again
-        // here before the retry tick.
+        // here before the retry tick, nor a path that did not resolve before
+        // the retry time has passed.
         for project in &projects {
             if self.agent.project_locks.contains_key(project)
                 || self.agent.lock_failed.contains(project)
+                || self
+                    .agent
+                    .unresolved
+                    .get(project)
+                    .is_some_and(|tried| tried.elapsed() < REGISTRY_RETRY)
             {
                 continue;
             }
@@ -367,6 +374,9 @@ impl Signex {
         self.agent
             .lock_warned
             .retain(|path| projects.contains(path));
+        self.agent
+            .unresolved
+            .retain(|path, _| projects.contains(path));
         if self.agent.registered.as_ref() == Some(&projects) {
             return None;
         }
@@ -460,12 +470,20 @@ impl Signex {
         if !self.agent.lists_projects || self.agent.project_locks.contains_key(project) {
             return Ok(());
         }
-        let (Ok(dir), Ok(canonical)) = (
+        let (Ok(dir), canonical) = (
             self.agent.runtime_dir().cloned(),
             std::fs::canonicalize(project),
         ) else {
             return Ok(());
         };
+        // Not asked again at every update: see `sync_agent_registry`.
+        let Ok(canonical) = canonical else {
+            self.agent
+                .unresolved
+                .insert(project.to_path_buf(), std::time::Instant::now());
+            return Ok(());
+        };
+        self.agent.unresolved.remove(project);
         // The lock here first, then a look at the user's other runtime folders
         // for a headless run holding the project (another environment): a run
         // that locks its own folder meanwhile is then seen by one of the two.
