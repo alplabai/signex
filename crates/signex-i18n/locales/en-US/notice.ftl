@@ -147,12 +147,6 @@ notice-edit-lease-refused = Not changed: { $file } cannot be edited now. { $reas
 
 ## Project tree: exclude, delete, quit
 
-# $name is the document's name in the project tree; $error is the system's
-# reason, in English.
-notice-not-excluded = "{ $name }" was not excluded: { $error }
-# $file is the file that could not be saved; $name is the document's name in
-# the project tree; $error is the system's reason, in English.
-notice-not-excluded-unsaved = Could not save "{ $file }", so "{ $name }" was not excluded: { $error }
 # $name is the document's name in the project tree.
 notice-exclude-not-a-page = "{ $name }" is placed by a sheet symbol and is not a page of this project, so there is nothing to exclude. Remove or change the sheet symbol instead.
 # $name is the document's name; $parents lists the sheets that also place it.
@@ -236,6 +230,12 @@ notice-save-all-failed =
 # $listing names each one with its reason, one per line.
 notice-save-all-quit-held =
     Could not save { $count } item(s) — { -brand-name } stayed open so nothing is lost. Save them manually, or choose Discard All to exit anyway:
+    {"  "}{ $listing }
+# Excluding a document from its project: $count is how many documents were
+# not saved (a whole number); $name is the document's name in the project
+# tree; $listing names each one with its reason, one per line.
+notice-save-all-exclude-kept =
+    Could not save { $count } item(s), so "{ $name }" was not excluded:
     {"  "}{ $listing }
 # $path is the project folder; $reason is why, in English.
 notice-vcs-auto-commit-off = The repository at { $path } was created, but auto-commit is not enabled: { $reason }

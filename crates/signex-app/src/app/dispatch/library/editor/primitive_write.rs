@@ -110,7 +110,8 @@ impl PrimitiveWrite {
     }
 
     /// [`Self::run`] on the UI thread: gives up when the turn does not come
-    /// within `limit`, writing nothing.
+    /// within `limit`, writing nothing. For the blocking save (tests only).
+    #[cfg(test)]
     pub(super) fn run_within(
         self,
         limit: std::time::Duration,

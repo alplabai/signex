@@ -327,7 +327,7 @@ impl LogRow {
     }
 
     /// The text of the source filter's query: label, id and arguments.
-    fn haystack(&self) -> String {
+    fn haystack(&self) -> Arc<str> {
         // A search key, never shown, so no language case rules apply.
         // ast-grep-ignore: no-case-in-view
         format!(
@@ -338,6 +338,7 @@ impl LogRow {
             self.result_line.as_deref().unwrap_or_default()
         )
         .to_lowercase()
+        .into()
     }
 
     /// One JSON Lines record of the saved log.
@@ -546,9 +547,15 @@ impl LogCounts {
 }
 
 /// The session's log.
+///
+/// The panel gets a copy after every change (#3734). The row list and the
+/// maps by row number sit behind an `Arc` each, so a copy shares them, and a
+/// change that touches no row (a filter keystroke, a pick, a flash) copies
+/// none of them. A row change copies the pointer list once, because the
+/// panel still holds the previous one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommandLog {
-    rows: VecDeque<Arc<LogRow>>,
+    rows: Arc<VecDeque<Arc<LogRow>>>,
     next_seq: u64,
     /// While paused nothing is recorded.
     pub paused: bool,
@@ -561,10 +568,11 @@ pub struct CommandLog {
     /// or cancelled (#3290): its result line is written when the part lands.
     placing: Option<u64>,
     /// What each row that acted on a selection acted on, by its number.
-    targets: BTreeMap<u64, Arc<RecordedTargets>>,
+    targets: Arc<BTreeMap<u64, Arc<RecordedTargets>>>,
     /// Each row's lowercased search text by its number, built when the row
-    /// or its searched text changes, not on every filter pass.
-    haystacks: BTreeMap<u64, String>,
+    /// or its searched text changes, not on every filter pass. Shared like
+    /// the rows, so the panel's copy of the log copies no text.
+    haystacks: Arc<BTreeMap<u64, Arc<str>>>,
 }
 
 impl CommandLog {
@@ -600,21 +608,37 @@ impl CommandLog {
                 _ => {}
             }
         }
-        self.haystacks.insert(row.seq, row.haystack());
-        self.rows.push_back(Arc::new(row));
-        while self.rows.len() > MAX_ROWS {
-            if let Some(gone) = self.rows.pop_front() {
-                self.targets.remove(&gone.seq);
-                self.haystacks.remove(&gone.seq);
+        let haystacks = Arc::make_mut(&mut self.haystacks);
+        haystacks.insert(row.seq, row.haystack());
+        let rows = Arc::make_mut(&mut self.rows);
+        rows.push_back(Arc::new(row));
+        while rows.len() > MAX_ROWS {
+            if let Some(gone) = rows.pop_front() {
+                if self.targets.contains_key(&gone.seq) {
+                    Arc::make_mut(&mut self.targets).remove(&gone.seq);
+                }
+                haystacks.remove(&gone.seq);
             }
         }
         Some(self.next_seq)
     }
 
+    /// The row at `at` in the list, to change: the list and that row are
+    /// copied only if the panel's copy still shares them.
+    fn row_at_mut(&mut self, at: usize) -> Option<&mut LogRow> {
+        Arc::make_mut(&mut self.rows).get_mut(at).map(Arc::make_mut)
+    }
+
+    /// Row `seq`, to change. A number not in the log copies nothing.
+    fn row_mut(&mut self, seq: u64) -> Option<&mut LogRow> {
+        let at = self.rows.iter().position(|row| row.seq == seq)?;
+        self.row_at_mut(at)
+    }
+
     /// Keep what row `seq` acted on, for Replay.
     pub fn keep_targets(&mut self, seq: u64, targets: RecordedTargets) {
         if self.row(seq).is_some() {
-            self.targets.insert(seq, Arc::new(targets));
+            Arc::make_mut(&mut self.targets).insert(seq, Arc::new(targets));
         }
     }
 
@@ -628,12 +652,13 @@ impl CommandLog {
         let Some(document) = document else {
             return;
         };
-        if let Some(row) = self.rows.iter_mut().rev().find(|row| {
+        let newest = self.rows.iter().rposition(|row| {
             row.can_be_undone()
                 && row.undone_at.is_none()
                 && row.document.as_ref() == Some(document)
-        }) {
-            Arc::make_mut(row).undone_at = Some(at);
+        });
+        if let Some(row) = newest.and_then(|index| self.row_at_mut(index)) {
+            row.undone_at = Some(at);
         }
     }
 
@@ -644,43 +669,45 @@ impl CommandLog {
         };
         let latest = self
             .rows
-            .iter_mut()
-            .filter(|row| row.undone_at.is_some() && row.document.as_ref() == Some(document))
-            .max_by_key(|row| (row.undone_at, row.seq));
-        if let Some(row) = latest {
-            Arc::make_mut(row).undone_at = None;
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.undone_at.is_some() && row.document.as_ref() == Some(document))
+            .max_by_key(|(_, row)| (row.undone_at, row.seq))
+            .map(|(index, _)| index);
+        if let Some(row) = latest.and_then(|index| self.row_at_mut(index)) {
+            row.undone_at = None;
         }
     }
 
     /// Show `value` under the recorded argument `name` of row `seq`.
     pub fn set_recorded(&mut self, seq: u64, name: &str, value: Value) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            let row = Arc::make_mut(row);
+        if let Some(row) = self.row_mut(seq) {
             row.operands.insert(name.to_string(), value);
-            self.haystacks.insert(seq, row.haystack());
+            let text = row.haystack();
+            Arc::make_mut(&mut self.haystacks).insert(seq, text);
         }
     }
 
     /// Row `seq` acted on `document`.
     pub fn set_document(&mut self, seq: u64, document: Option<PathBuf>) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).document = document;
+        if let Some(row) = self.row_mut(seq) {
+            row.document = document;
         }
     }
 
     /// Change the outcome of row `seq` (an agent request answered late).
     pub fn settle(&mut self, seq: u64, outcome: LogOutcome) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            Arc::make_mut(row).outcome = outcome;
+        if let Some(row) = self.row_mut(seq) {
+            row.outcome = outcome;
         }
     }
 
     /// Show `line` under the command of row `seq`.
     pub fn set_result_line(&mut self, seq: u64, line: String) {
-        if let Some(row) = self.rows.iter_mut().find(|row| row.seq == seq) {
-            let row = Arc::make_mut(row);
+        if let Some(row) = self.row_mut(seq) {
             row.result_line = Some(line);
-            self.haystacks.insert(seq, row.haystack());
+            let text = row.haystack();
+            Arc::make_mut(&mut self.haystacks).insert(seq, text);
         }
     }
 
@@ -733,11 +760,11 @@ impl CommandLog {
 
     /// Empty the log. Numbering goes on.
     pub fn clear(&mut self) {
-        self.rows.clear();
+        self.rows = Arc::default();
         self.placing = None;
         self.awaiting.clear();
-        self.targets.clear();
-        self.haystacks.clear();
+        self.targets = Arc::default();
+        self.haystacks = Arc::default();
     }
 
     /// Whether the view-command switch leaves `row` in.
@@ -890,6 +917,61 @@ mod tests {
         assert_eq!(log.rows().len(), MAX_ROWS);
         assert_eq!(log.rows().next().map(|r| r.seq), Some(4));
         assert_eq!(log.rows().last().map(|r| r.seq), Some(MAX_ROWS as u64 + 3));
+    }
+
+    /// The panel gets a copy of the log after every change (#3734): the copy
+    /// shares each row and its search text instead of copying them.
+    #[test]
+    fn a_copy_of_the_log_shares_every_row_and_its_search_text() {
+        let mut log = CommandLog::default();
+        let seq = log.record(gui("place_wire")).expect("recorded");
+        log.set_result_line(seq, "1 wire".into());
+        let copy = log.clone();
+        let shared_row = log
+            .rows
+            .iter()
+            .zip(copy.rows.iter())
+            .all(|(a, b)| Arc::ptr_eq(a, b));
+        assert!(shared_row, "the rows are shared");
+        assert!(
+            Arc::ptr_eq(&log.haystacks[&seq], &copy.haystacks[&seq]),
+            "the search text is shared, not copied"
+        );
+    }
+
+    /// #3734 — a copy of the log copies neither the row list nor the maps by
+    /// row number, and a change that touches no row (a filter keystroke)
+    /// keeps them shared. A row change copies only the list it changes.
+    #[test]
+    fn a_change_that_touches_no_row_keeps_the_copys_lists_shared() {
+        let mut log = CommandLog::default();
+        for command in ["place_wire", "rotate", "move"] {
+            let seq = log.record(gui(command)).expect("recorded");
+            log.keep_targets(seq, RecordedTargets::Sheet(Vec::new()));
+        }
+        let copy = log.clone();
+        log.filters.query = "wire".into();
+        log.toggle_source(SourceKind::Cli);
+        log.set_result_line(999, "no such row".into());
+        assert!(Arc::ptr_eq(&log.rows, &copy.rows), "row list shared");
+        assert!(Arc::ptr_eq(&log.targets, &copy.targets), "targets shared");
+        assert!(
+            Arc::ptr_eq(&log.haystacks, &copy.haystacks),
+            "search texts shared"
+        );
+
+        let first = log.rows().next().map(|row| row.seq).expect("a row");
+        log.set_result_line(first, "1 wire".into());
+        assert!(!Arc::ptr_eq(&log.rows, &copy.rows), "the list is copied");
+        assert!(
+            Arc::ptr_eq(&log.targets, &copy.targets),
+            "targets untouched"
+        );
+        assert_eq!(copy.row(first).and_then(|r| r.result_line.clone()), None);
+        assert_eq!(
+            log.row(first).and_then(|r| r.result_line.as_deref()),
+            Some("1 wire")
+        );
     }
 
     #[test]
