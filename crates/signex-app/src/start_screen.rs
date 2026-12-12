@@ -402,9 +402,7 @@ fn recent_label(path: &Path) -> String {
 /// A project row's name: the file name without `.snxprj`; the path line
 /// under it keeps the full path (#3308).
 fn project_name(path: &Path) -> String {
-    let is_project = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case(PROJECT_EXTENSION));
+    let is_project = crate::app::file_extension::has_extension(path, PROJECT_EXTENSION);
     match path.file_stem() {
         Some(stem) if is_project => stem.to_string_lossy().into_owned(),
         _ => recent_label(path),

@@ -11,6 +11,7 @@ use signex_i18n::{ids, t};
 use signex_types::project::ProjectLibSymbols;
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::file_extension::has_extension;
 use crate::app::{ProjectId, Signex};
 
 /// Largest `.snxprj` a sheet's `body_table` makes the reader parse; a real
@@ -35,10 +36,7 @@ pub(crate) fn body_table_path(sheet_path: &Path, pointer: &str) -> Option<PathBu
         }
     }
     let name = name?;
-    let is_project = Path::new(name)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"));
-    is_project.then(|| dir.join(name))
+    has_extension(Path::new(name), "snxprj").then(|| dir.join(name))
 }
 
 /// What a sheet at `sheet_path` writes as `body_table` for the project file
@@ -112,12 +110,7 @@ fn other_project_files(named: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| {
-            path.as_path() != named
-                && path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("snxprj"))
-        })
+        .filter(|path| path.as_path() != named && has_extension(path, "snxprj"))
         .collect();
     found.sort();
     found.truncate(MAX_OTHER_PROJECT_FILES);
