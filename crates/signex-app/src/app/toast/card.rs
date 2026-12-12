@@ -13,7 +13,8 @@ use crate::app::Message;
 use crate::kit::view_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{
-    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_glyph,
+    DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_button_width,
+    dialog_glyph,
     floating_shadow, ti, tinted_glyph,
 };
 
@@ -183,18 +184,20 @@ fn ink_of(tone: ToastTone, tokens: &ThemeTokens) -> Color {
 
 /// How many em of caption text a done toast keeps beside its link before it
 /// is too narrow to read (#3847).
-const NARROWEST_TEXT_EM: f32 = 12.0;
+pub(super) const NARROWEST_TEXT_EM: f32 = 12.0;
 
 /// The narrowest a done toast with the link `link_label` is worth drawing:
-/// its padding, the check, [`NARROWEST_TEXT_EM`] of text, the link, and the
-/// row's gaps between them (#3847).
-pub fn narrowest_done_toast(link_label: &str) -> f32 {
+/// its padding, the check, [`NARROWEST_TEXT_EM`] of text, the link, the
+/// Undo button `undo_label` when it shows one, and the row's gaps between
+/// them (#3847).
+pub fn narrowest_done_toast(link_label: &str, undo_label: Option<&str>) -> f32 {
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let link = crate::dock::measure::text_width_in(link_label, TS.body, mono);
     let padding = SP.m + SP.s;
     let check = TS.body;
     let gaps = 2.0 * SP.m;
-    padding + check + gaps + NARROWEST_TEXT_EM * TS.caption + link
+    let undo = undo_label.map_or(0.0, |label| SP.m + dialog_button_width(label));
+    padding + check + gaps + NARROWEST_TEXT_EM * TS.caption + link + undo
 }
 
 /// A done toast speaks in captions (mockup row 208), the others in body

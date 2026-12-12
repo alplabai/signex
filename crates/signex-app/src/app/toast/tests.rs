@@ -117,6 +117,44 @@ fn the_card_reads_its_text_and_a_greyed_action_sends_nothing() {
     assert!(messages_on_click(card(None), size, "Undo").is_empty());
 }
 
+/// At the narrowest a done toast is drawn with its link and its Undo, the
+/// text keeps its least width: the Undo and its gap are counted (#3847).
+#[test]
+fn the_narrowest_done_toast_leaves_its_text_room_beside_the_undo() {
+    let (app, _boot) = Signex::new();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = I18n::en_us_ref();
+    let link = t!(i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
+    let undo = t!(i18n, ids::OVERLAY_TOAST_UNDO).into_string();
+    let narrowest = super::narrowest_done_toast(&link, Some(&undo));
+    let setup = "HDI · 8 layers · 0.075 mm clearance · 0.075 mm tracks ".repeat(3);
+    let said = t!(i18n, ids::NEW_PCB_CREATED_FROM_SETUP,
+        "board" => "Signex Test.snxpcb", "setup" => setup.as_str());
+    let card = ToastCard::new(ToastTone::Done, said)
+        .link(super::ToastLink {
+            label: t!(i18n, ids::OVERLAY_TOAST_CHANGE),
+            tip: t!(i18n, ids::OVERLAY_TOAST_CHANGE_TIP),
+            on_press: Message::Ui(UiMsg::Toast(ToastMsg::LinkPressed(1))),
+        })
+        .action(ToastAction {
+            label: t!(i18n, ids::OVERLAY_TOAST_UNDO),
+            on_press: None,
+        })
+        .wrapped_at(narrowest)
+        .view(tokens);
+    let texts = lay_out_texts(card, Size::new(1200.0, 400.0));
+    let said = texts
+        .iter()
+        .find(|laid| laid.text.contains("Signex Test.snxpcb"))
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    let least = super::card::NARROWEST_TEXT_EM * crate::styles::TypeScale::DEFAULT.caption;
+    assert!(
+        said.bounds.width + 1.0 >= least,
+        "text {} wide, at least {least}: {texts:?}",
+        said.bounds.width
+    );
+}
+
 /// Every tone draws the same parts: its text and its action.
 #[test]
 fn every_tone_draws_its_text_and_action() {
