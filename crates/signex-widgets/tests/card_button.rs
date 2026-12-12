@@ -38,7 +38,7 @@ fn renderer() -> iced::Renderer {
 /// click at its centre sends.
 fn laid_out_and_clicked(face: &ButtonFace, body: f32) -> (Size, Vec<u8>) {
     let metrics = CardMetrics::from_text_size(body);
-    let content = Space::new().width(CONTENT_WIDTH).height(8.0).into();
+    let content = Space::new().width(CONTENT_WIDTH).height(8.0).boxed();
     let mut element: Element<'static, u8> = card_button(content, face, PRESSED, metrics);
     let renderer = renderer();
     let window = Size::new(300.0, 100.0);
