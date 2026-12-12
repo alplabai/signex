@@ -11,6 +11,8 @@ mod view;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
+mod notice_tests;
+#[cfg(test)]
 mod route_tests;
 #[cfg(test)]
 mod tests;

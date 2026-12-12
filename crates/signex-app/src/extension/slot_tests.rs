@@ -200,3 +200,116 @@ fn a_popover_message_reaches_the_item_and_a_press_toggles_it() {
         "the press reached no update"
     );
 }
+
+const NEXT: &str = "ext.probe.next";
+
+/// An extension with one item has that item alone, under its key.
+#[test]
+fn one_title_bar_item_is_listed_alone() {
+    let host = install(|points| {
+        points
+            .title_bar
+            .add(ITEM, STEP_TITLE, item())
+            .expect("the item");
+    })
+    .expect("installs");
+    let keys: Vec<_> = host.title_bar_items().iter().map(|item| item.key).collect();
+    assert_eq!(keys, [ITEM]);
+}
+
+/// #3892: a further item goes after the first, in the order the extension
+/// added them; each item's messages reach its own `update` and each press
+/// opens its own popover.
+#[test]
+fn further_title_bar_items_follow_in_the_order_added() {
+    let first: Arc<Mutex<Vec<u32>>> = Arc::default();
+    let next: Arc<Mutex<Vec<u32>>> = Arc::default();
+    let mut slot = Some((
+        Item {
+            seen: Arc::clone(&first),
+        },
+        Item {
+            seen: Arc::clone(&next),
+        },
+    ));
+    let mut host = install(move |points| {
+        if let Some((one, two)) = slot.take() {
+            points
+                .title_bar
+                .add(ITEM, STEP_TITLE, one)
+                .expect("the first");
+            points
+                .title_bar
+                .add_next(NEXT, STEP_TITLE, two)
+                .expect("the next");
+        }
+    })
+    .expect("installs");
+    let keys: Vec<_> = host.title_bar_items().iter().map(|item| item.key).collect();
+    assert_eq!(keys, [ITEM, NEXT]);
+
+    let owner = host.ids().next().expect("one").clone();
+    let document_key = |path: &std::path::Path| path.display().to_string();
+    let _ = host.route(
+        ExtensionMsg::for_view(owner.clone(), NEXT, Picked(1)),
+        &document_key,
+    );
+    let _ = host.route(ExtensionMsg::for_view(owner, ITEM, Picked(2)), &document_key);
+    assert_eq!(*first.lock().expect("first"), [2]);
+    assert_eq!(*next.lock().expect("next"), [1]);
+
+    let Message::Extension(pressed) = host.title_bar_items()[1].pressed() else {
+        panic!("an extension message");
+    };
+    let _ = host.route(pressed, &document_key);
+    assert_eq!(host.open_title_bar_item(), Some(NEXT));
+}
+
+/// A further item keeps the item rules: its key is under the owner's
+/// prefix, used once, and shares the key space of panels and sections;
+/// `add` after it is refused as a second first item.
+#[test]
+fn a_further_title_bar_item_keeps_the_item_rules() {
+    let error = refusal(install(|points| {
+        points
+            .title_bar
+            .add(ITEM, STEP_TITLE, item())
+            .expect("the first");
+        let again = points.title_bar.add_next(ITEM, STEP_TITLE, item());
+        assert_eq!(again, Err(RegisterError::Duplicate(ITEM.to_owned())));
+    }));
+    assert_eq!(error, RegisterError::Duplicate(ITEM.to_owned()));
+
+    let error = refusal(install(|points| {
+        let _ = points
+            .title_bar
+            .add_next("ext.other.item", STEP_TITLE, item());
+    }));
+    assert_eq!(error, RegisterError::NotOwned("ext.other.item".to_owned()));
+
+    let error = refusal(install(|points| {
+        points
+            .panels
+            .add(NEXT, STEP_TITLE, PanelPosition::Right, Blank)
+            .expect("the panel");
+        points
+            .title_bar
+            .add(ITEM, STEP_TITLE, item())
+            .expect("the first");
+        points
+            .title_bar
+            .add_next(NEXT, STEP_TITLE, item())
+            .expect("its own point takes it");
+    }));
+    assert_eq!(error, RegisterError::Duplicate(NEXT.to_owned()));
+
+    let error = refusal(install(|points| {
+        points
+            .title_bar
+            .add_next(NEXT, STEP_TITLE, item())
+            .expect("a further item alone");
+        let first = points.title_bar.add(ITEM, STEP_TITLE, item());
+        assert_eq!(first, Err(RegisterError::SlotTaken(NEXT.to_owned())));
+    }));
+    assert_eq!(error, RegisterError::SlotTaken(NEXT.to_owned()));
+}
