@@ -361,9 +361,9 @@ fn ticked_bar<'a>(
     };
     // `.btn.ghost.sm`: accent text, 22 px tall.
     let small = crate::kit::button::size(true);
-    let clear = signex_widgets::button(
+    let clear = signex_widgets::button(crate::kit::button::centred(
         text(t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CLEAR_TICKS)).size(TS.caption),
-    )
+    ))
     .height(small.height)
     .padding(small.padding)
     .on_press(af(AssignFootprintsMsg::AllToggled(false)))

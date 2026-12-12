@@ -115,3 +115,149 @@ fn the_last_commit_caption_shows_once_the_history_has_loaded() {
         assert!(super::super::graphite::last_commit_line(&ctx).is_none());
     }
 }
+
+/// One project whose schematic `a.snxsch`, under SCHEMATICS, is selected
+/// and open, in theme `id`.
+fn selected_row_context(id: ThemeId) -> PanelContext {
+    let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.tokens = theme_tokens(id);
+    ctx.project_tree = vec![
+        TreeNode::branch(
+            "proj",
+            TreeIcon::Folder,
+            vec![TreeNode::branch(
+                SOURCE,
+                TreeIcon::Folder,
+                vec![
+                    TreeNode::leaf("a.snxsch", TreeIcon::SnxSchematic)
+                        .with_key("a.snxsch")
+                        .with_active(true),
+                ],
+            )],
+        )
+        .with_key("proj"),
+    ];
+    ctx.project_tree_selected = Some(vec![
+        "proj".to_owned(),
+        SOURCE.to_owned(),
+        "a.snxsch".to_owned(),
+    ]);
+    ctx
+}
+
+/// #3844: in the selected (and open) schematic row under SCHEMATICS, the
+/// file name and its SCH tag sit centred in the row's highlight, in both
+/// themes.
+#[test]
+fn the_selected_rows_name_and_tag_are_centred_in_it() {
+    use crate::layout_probe::{find, frame_around, lay_out_frames};
+    let window = iced::Size::new(360.0, 900.0);
+    for id in THEMES {
+        let ctx = selected_row_context(id);
+        let texts = lay_out_texts(view(&ctx), window);
+        let frames = lay_out_frames(view(&ctx), window);
+        let name = find(&texts, "a.snxsch").bounds;
+        let row = frame_around(&frames, name);
+        assert!(
+            (row.height - super::super::graphite::tree_style(&ctx.tokens).row_height).abs() < 0.5,
+            "{id:?}: {row:?} is not the row"
+        );
+        for (what, b) in [("name", name), ("tag", find(&texts, "SCH").bounds)] {
+            let off = b.center_y() - row.center_y();
+            assert!(
+                off.abs() <= 1.0,
+                "{id:?} {what} {off} px off: {b:?} in {row:?}"
+            );
+        }
+    }
+}
+
+/// #3844: as the panel draws it, with nothing to scroll, the filter field
+/// and the selected row's highlight end as far from the panel's right edge
+/// as they start from its left (the active row's edge stays outside the
+/// highlight, on the left).
+#[test]
+fn the_filter_and_the_selected_row_have_equal_side_insets() {
+    use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_inputs};
+    let window = iced::Size::new(320.0, 900.0);
+    let field_h = crate::styles::ChromeMetrics::DEFAULT.field;
+    for id in THEMES {
+        let ctx = selected_row_context(id);
+        let panel = || crate::panels::view_panel(crate::panels::PanelKind::Projects, &ctx);
+        let frames = lay_out_frames(panel(), window);
+        let input = lay_out_inputs(panel(), window)
+            .into_iter()
+            .next()
+            .expect("the filter field")
+            .bounds;
+        // The field's own frame, as tall as a field, not the text input in it.
+        let field = frames
+            .iter()
+            .copied()
+            .filter(|f| (f.height - field_h).abs() < 0.5 && f.contains(input.center()))
+            .min_by(|a, b| a.width.total_cmp(&b.width))
+            .unwrap_or_else(|| panic!("no {field_h} px field around {input:?}"));
+        let name = find(&lay_out_texts(panel(), window), "a.snxsch").bounds;
+        let row = frame_around(&frames, name);
+        for (what, b) in [("filter", field), ("row", row)] {
+            let (left, right) = (b.x, window.width - (b.x + b.width));
+            assert!(
+                (left - right).abs() <= 1.0,
+                "{id:?} {what}: left {left} right {right} ({b:?})"
+            );
+        }
+    }
+}
+
+/// #3844: a Projects panel too long for its window still keeps the bar's
+/// room at the right: no row's highlight runs under the scrollbar.
+#[test]
+fn an_overflowing_projects_panel_keeps_its_rows_clear_of_the_bar() {
+    use crate::kit::metrics::{PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+    use crate::layout_probe::{find, frame_around, lay_out_frames};
+    let window = iced::Size::new(320.0, 160.0);
+    for id in THEMES {
+        let mut ctx = selected_row_context(id);
+        let sheets: Vec<TreeNode> = (0..40)
+            .map(|i| {
+                let name = format!("s{i:02}.snxsch");
+                TreeNode::leaf(name.clone(), TreeIcon::SnxSchematic).with_key(name)
+            })
+            .collect();
+        ctx.project_tree[0].children[0].children.extend(sheets);
+        let panel = || crate::panels::view_panel(crate::panels::PanelKind::Projects, &ctx);
+        let frames = lay_out_frames(panel(), window);
+        let name = find(&lay_out_texts(panel(), window), "a.snxsch").bounds;
+        let row = frame_around(&frames, name);
+        let limit = window.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
+        assert!(
+            row.x + row.width <= limit + 0.5,
+            "{id:?}: the row ends at {}, under the bar (from {limit})",
+            row.x + row.width
+        );
+    }
+}
+
+/// #3844: the selected row's name and its SCH tag are drawn centred in the
+/// row: their ink is as far from the row's top as from its bottom, within
+/// 1 px, in both themes. Neither has a descender.
+#[test]
+fn the_selected_rows_name_ink_is_centred_in_it() {
+    use crate::layout_probe::{find, frame_around, ink_offset, lay_out_frames};
+    let window = iced::Size::new(360.0, 300.0);
+    for id in THEMES {
+        let ctx = selected_row_context(id);
+        let texts = lay_out_texts(view(&ctx), window);
+        let name = find(&texts, "a.snxsch").bounds;
+        let row = frame_around(&lay_out_frames(view(&ctx), window), name);
+        let pixels = draw_pixels(view(&ctx), window);
+        let w = window.width as usize;
+        let span = |b: iced::Rectangle| b.x.ceil() as usize..(b.x + b.width) as usize;
+        let off = ink_offset(&pixels, w, row, span(name));
+        assert!(off.abs() <= 1.0, "{id:?}: name {off} px off in {row:?}");
+        let tag = find(&texts, "SCH").bounds;
+        let off = ink_offset(&pixels, w, row, span(tag));
+        assert!(off.abs() <= 1.0, "{id:?}: tag {off} px off in {row:?}");
+    }
+}

@@ -419,3 +419,175 @@ fn a_connection_on_a_port_keeps_its_own_route() {
     .unwrap();
     assert_eq!(d.route(d.connection(c).unwrap()).unwrap(), alone);
 }
+
+/// The box a label `width` x `height` mm takes when drawn `gap` mm off its
+/// label point, on its side.
+fn label_box(routed: &RoutedConnection, width: f64, height: f64, gap: f64) -> DiagramBox {
+    let p = routed.label;
+    let y = match routed.label_side {
+        LabelSide::Above => p.y - gap - height,
+        LabelSide::Below => p.y + gap,
+    };
+    DiagramBox {
+        x: p.x - width / 2.0,
+        y,
+        width,
+        height,
+    }
+}
+
+/// Whether the segment `a`-`b` passes through the inside of `f`.
+fn crosses_box(a: Point, b: Point, f: DiagramBox) -> bool {
+    let (x0, x1) = (a.x.min(b.x), a.x.max(b.x));
+    let (y0, y1) = (a.y.min(b.y), a.y.max(b.y));
+    x1 > f.x && x0 < f.x + f.width && y1 > f.y && y0 < f.y + f.height
+}
+
+fn boxes_meet(f: DiagramBox, g: DiagramBox) -> bool {
+    f.x < g.x + g.width && g.x < f.x + f.width && f.y < g.y + g.height && g.y < f.y + f.height
+}
+
+/// #3466: no label of the lanes `lanes` is crossed by another connection's
+/// route or meets another lane's label, whatever the label's height: the
+/// lane below the others carries its label below.
+fn assert_lane_labels_clear(d: &BlockDiagram, lanes: &[Uuid]) {
+    let routes = d.routes();
+    let all: Vec<&RoutedConnection> = (d.connections.iter())
+        .filter_map(|c| routes.get(c.id))
+        .collect();
+    for height in [1.0, 2.0, 4.0, 6.0] {
+        let boxes: Vec<(Uuid, DiagramBox)> = (lanes.iter())
+            .map(|id| (*id, label_box(routes.get(*id).unwrap(), 8.0, height, 0.5)))
+            .collect();
+        for (i, (id, label)) in boxes.iter().enumerate() {
+            for other in all.iter().filter(|r| r.id != *id) {
+                let crossed = (other.points.windows(2)).any(|w| crosses_box(w[0], w[1], *label));
+                assert!(!crossed, "{height} mm: {label:?} crossed by {other:?}");
+            }
+            for (_, next) in &boxes[i + 1..] {
+                assert!(!boxes_meet(*label, *next), "{label:?} meets {next:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_middle_lanes_of_three_keep_their_label_above() {
+    // #3466 (Caner, 2026-12-11): in a group of three or more lanes only the
+    // lowest lane on the screen carries its label below.
+    for count in [3, 4, 5] {
+        let mut ids = SequentialIds::default();
+        let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+        let lanes: Vec<Uuid> = (0..count)
+            .map(|i| {
+                let label = format!("R{i}");
+                d.connect(
+                    &mut ids,
+                    edge(power_in),
+                    edge(regulator),
+                    Interface::Power,
+                    &label,
+                )
+                .unwrap()
+            })
+            .collect();
+        let routes = d.routes();
+        let mut by_height: Vec<&RoutedConnection> =
+            lanes.iter().map(|id| routes.get(*id).unwrap()).collect();
+        by_height.sort_by(|a, b| a.label.y.total_cmp(&b.label.y));
+        let (lowest, rest) = by_height.split_last().unwrap();
+        assert_eq!(lowest.label_side, LabelSide::Below, "{count} lanes");
+        for lane in rest {
+            assert_eq!(lane.label_side, LabelSide::Above, "{count} lanes: {lane:?}");
+        }
+    }
+}
+
+#[test]
+fn each_lane_label_sits_beside_its_own_lane_clear_of_the_others() {
+    // Mockup row 171 with Show GND on: "+5V" and "GND" from Power In to
+    // Regulator, and Power In's ground to MCU leaving between them.
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, mcu, _]) = row_of_four(&mut ids);
+    let mut connect = |a, b, label| {
+        d.connect(&mut ids, edge(a), edge(b), Interface::Power, label)
+            .unwrap()
+    };
+    let five = connect(power_in, regulator, "+5V");
+    let gnd = connect(power_in, regulator, "GND");
+    connect(power_in, mcu, "GND");
+    let routes = d.routes();
+    assert_eq!(routes.get(five).unwrap().label_side, LabelSide::Below);
+    assert_eq!(routes.get(gnd).unwrap().label_side, LabelSide::Above);
+    for lane in [five, gnd] {
+        let label = routes.get(lane).unwrap().label;
+        assert_eq!(d.connection_at(label, 0.5), Some(lane), "on its own lane");
+    }
+    assert_lane_labels_clear(&d, &[five, gnd]);
+
+    // A connection drawn the other way takes its side from its own lane.
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+    let five = d
+        .connect(
+            &mut ids,
+            edge(power_in),
+            edge(regulator),
+            Interface::Power,
+            "+5V",
+        )
+        .unwrap();
+    let pg = d
+        .connect(
+            &mut ids,
+            edge(regulator),
+            edge(power_in),
+            Interface::Signal,
+            "PG",
+        )
+        .unwrap();
+    assert_lane_labels_clear(&d, &[five, pg]);
+}
+
+#[test]
+fn a_connection_drawn_alone_keeps_its_label_above() {
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+    let c = d
+        .connect(
+            &mut ids,
+            edge(power_in),
+            edge(regulator),
+            Interface::Power,
+            "+5V",
+        )
+        .unwrap();
+    assert_eq!(d.routes().get(c).unwrap().label_side, LabelSide::Above);
+}
+
+#[test]
+fn a_lane_whose_partner_is_hidden_keeps_its_label_above() {
+    // #3466 (Caner, 2026-12-12): mockup row 171 with Show GND off. "+5V"
+    // and "GND" from Power In to Regulator; the hidden ground lane does not
+    // count, so "+5V" is drawn as if alone. Its lane keeps its place.
+    let mut ids = SequentialIds::default();
+    let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+    let mut connect = |label| {
+        d.connect(
+            &mut ids,
+            edge(power_in),
+            edge(regulator),
+            Interface::Power,
+            label,
+        )
+        .unwrap()
+    };
+    let five = connect("+5V");
+    let gnd = connect("GND");
+    let all = d.routes();
+    assert_eq!(all.get(five).unwrap().label_side, LabelSide::Below);
+    let drawn = d.routes_drawn(&|c| c.id != gnd);
+    let five_drawn = drawn.get(five).unwrap();
+    assert_eq!(five_drawn.label_side, LabelSide::Above);
+    assert_eq!(five_drawn.points, all.get(five).unwrap().points);
+}

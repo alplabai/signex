@@ -100,14 +100,14 @@ fn placement_paused_banner<'a>(
         ),
         // `btn primary sm` at the banner's 26 px: the small padding, the
         // regular height.
-        signex_widgets::button(
+        signex_widgets::button(crate::kit::button::centred(
             signex_widgets::text(signex_i18n::t!(
                 i18n,
                 signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME
             ))
             .size(TS.body)
             .wrapping(iced::widget::text::Wrapping::None),
-        )
+        ))
         .height(Length::Fixed(crate::kit::metrics::BUTTON_HEIGHT))
         .padding(crate::kit::button::size(true).padding)
         .style(crate::kit::primary(tokens))

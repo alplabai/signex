@@ -38,6 +38,8 @@ mod command_tests;
 #[cfg(test)]
 mod doc_id_tests;
 #[cfg(test)]
+mod fit_tests;
+#[cfg(test)]
 mod key_tests;
 #[cfg(test)]
 mod lease_flow_tests;

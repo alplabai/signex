@@ -203,6 +203,69 @@ fn a_command_for_another_project_answers_from_its_own_read() {
     }
 }
 
+/// #3792: a command run again on its notebook read that waits once more
+/// answers its caller with the outcome of that second wait, not `Deferred`.
+/// A reference command answers from the read, so the waiting command is
+/// made one that waits again: `block_add` on a diagram that is not open,
+/// which reads it and waits for it.
+#[test]
+fn a_command_that_waits_again_after_its_notebook_read_answers_with_the_final_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["power.snxsch"]);
+    app.document_state.active_project = Some(app.document_state.projects[0].id);
+    let diagram = dir.path().join("dcdc-buck.snxblk");
+    let text = include_str!("../../../../signex-types/tests/corpus/block_diagram/dcdc-buck.snxblk");
+    std::fs::write(&diagram, text).expect("write the diagram");
+    let block_add = AppCommandId::new("block_add").expect("a catalog id");
+    let document = format!("document={}", diagram.display());
+    let block_args = CommandArgs::parse_operands(&block_add, &[document.as_str(), "name=Sensor"])
+        .expect("operands parse");
+
+    let (command, args) = args(&app, "notebook_references", &[]);
+    let (outcome, task) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(task)
+        .expect("the read lands");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::Dock(crate::dock::DockMessage::Panel(
+                crate::panels::PanelMsg::NotebookReferences(NotebookReferenceMsg::CommandRead(
+                    mut read,
+                )),
+            )) => {
+                read.rerun.command = block_add.clone();
+                read.rerun.args = block_args.clone();
+                Message::Dock(crate::dock::DockMessage::Panel(
+                    crate::panels::PanelMsg::NotebookReferences(NotebookReferenceMsg::CommandRead(
+                        read,
+                    )),
+                ))
+            }
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    let (outcome, _) = app.settle_deferred(ticket, iced::Task::batch(next));
+
+    let CommandOutcome::Answered(added) = outcome else {
+        panic!("not the final outcome: {outcome:?}");
+    };
+    let id = added["id"].as_str().expect("the new block's id");
+    let editor = app.open_diagram(&diagram).expect("the diagram is held");
+    assert!(
+        editor
+            .doc
+            .diagram
+            .blocks
+            .iter()
+            .any(|b| b.id.to_string() == id)
+    );
+}
+
 #[test]
 fn notebook_references_answers_each_reference_its_state_and_fixes() {
     let mut app = app();

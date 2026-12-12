@@ -19,8 +19,10 @@ use crate::choice::{Choice, chosen};
 use crate::styles::tokens::resolve;
 use crate::styles::{DialogButtonKind, dialog_button, ti};
 
-/// The card's width, in body-text ems (mockup: 300 px).
-const CARD_EMS: f32 = 24.0;
+/// The card's width, in body-text ems (mockup: 300 px). 28 ems is the
+/// room the Paper row needs to keep the size and Landscape / Portrait on
+/// one line, as the mockup's single "A4 landscape" line (#3466).
+const CARD_EMS: f32 = 28.0;
 /// The label column's width, in body-text ems (mockup: 76 px).
 const LABEL_EMS: f32 = 6.0;
 

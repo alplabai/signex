@@ -48,6 +48,7 @@ pub(super) fn classes_mode<'a>(
     page(
         ctx,
         head,
+        None,
         board_net_classes::class_list(ctx, view),
         detail,
         foot(ctx, count.into()),
@@ -141,7 +142,7 @@ pub(super) fn pairs_mode<'a>(
         .selected_pair(summary)
         .map(|pair| super::detail::pair(ctx, pair));
     let count = t!(&*ctx.i18n, ids::PANELS_PCB_PAIRS_SUMMARY, "count" => summary.pairs.len());
-    page(ctx, Vec::new(), list, detail, foot(ctx, count.into()))
+    page(ctx, Vec::new(), None, list, detail, foot(ctx, count.into()))
 }
 
 /// xSignals: the board stores none yet, so the list says so.
@@ -150,7 +151,7 @@ pub(super) fn xsignals_mode<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> 
         .width(Length::Fill)
         .push(note(ctx, ids::PANELS_PCB_XSIGNALS_EMPTY));
     let count = t!(&*ctx.i18n, ids::PANELS_PCB_XSIGNALS_SUMMARY, "count" => 0_usize);
-    page(ctx, Vec::new(), list, None, foot(ctx, count.into()))
+    page(ctx, Vec::new(), None, list, None, foot(ctx, count.into()))
 }
 
 fn pour_msg(event: PourMsg) -> PanelMsg {
@@ -384,5 +385,5 @@ pub(super) fn polygons_mode<'a>(
         separator(ctx),
     ];
     let count = t!(&*ctx.i18n, ids::PANELS_PCB_POURS_SUMMARY, "count" => summary.pours.len());
-    page(ctx, head, list, None, foot(ctx, count.into()))
+    page(ctx, head, None, list, None, foot(ctx, count.into()))
 }
