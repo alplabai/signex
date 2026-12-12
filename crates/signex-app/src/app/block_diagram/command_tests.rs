@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use signex_i18n::RenderTranslatable as _;
 use signex_types::block_diagram::{Interface, read_block_diagram};
 use uuid::Uuid;
 
