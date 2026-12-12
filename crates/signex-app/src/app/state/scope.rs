@@ -132,7 +132,9 @@ pub(crate) fn project_owning_sheet_with<'a>(
 /// is deepest, so a library nested in another's folder owns its own drafts.
 /// Several libraries in one folder all own what sits there; one library listed
 /// under two spellings counts once (by [`path_key_with`]). The Close Library
-/// prompts list the draft for every owner.
+/// prompts list the draft for every owner. A library path whose folder is
+/// empty (a Windows path read on macOS or Linux, a bare file name) names no
+/// folder and owns nothing (#3834).
 pub(crate) fn owning_libraries<'a>(
     path: &Path,
     libraries: &'a [PathBuf],
@@ -140,9 +142,10 @@ pub(crate) fn owning_libraries<'a>(
 ) -> Vec<&'a PathBuf> {
     let mut owners = deepest_owners(
         path,
-        libraries
-            .iter()
-            .filter_map(|lib| Some((lib, lib.parent()?))),
+        libraries.iter().filter_map(|lib| {
+            let folder = lib.parent()?;
+            (!folder.as_os_str().is_empty()).then_some((lib, folder))
+        }),
         fold,
     );
     let mut seen = std::collections::HashSet::new();
@@ -455,6 +458,33 @@ mod tests {
         let fold = CaseFold::PRESERVE;
         assert_eq!(owning_libraries(draft, &libs, fold).len(), 1);
         assert!(owning_library(draft, &libs, fold).is_some());
+    }
+
+    #[test]
+    fn a_library_path_with_no_folder_owns_no_draft() {
+        // A bare file name names no folder; its parent is "" (#3834).
+        let libs = vec![PathBuf::from("common.snxlib")];
+        let draft = Path::new("/tmp/loose/f.snxfpt");
+        assert!(owning_libraries(draft, &libs, CaseFold::PRESERVE).is_empty());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_windows_library_path_owns_no_draft_on_this_host() {
+        // A .snxprj saved on Windows, opened on macOS or Linux (#3834).
+        let libs = vec![PathBuf::from("C:\\Libs\\common.snxlib")];
+        let draft = Path::new("/tmp/loose/f.snxfpt");
+        assert!(owning_libraries(draft, &libs, CaseFold::PRESERVE).is_empty());
+    }
+
+    #[test]
+    fn a_library_in_a_folder_still_owns_its_drafts_beside_one_with_none() {
+        let libs = vec![PathBuf::from("common.snxlib"), PathBuf::from("/d/a.snxlib")];
+        let draft = Path::new("/d/symbols/s.snxsym");
+        assert_eq!(
+            owning_libraries(draft, &libs, CaseFold::PRESERVE),
+            vec![&libs[1]]
+        );
     }
 
     #[test]

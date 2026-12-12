@@ -304,9 +304,11 @@ impl Signex {
     }
 
     /// A command that waited for a read of its own (the project's reuse
-    /// blocks, #2410) runs now that it landed, as the caller and channel that
-    /// sent it, journaled like an edit that did not wait, and its caller is
-    /// answered (the socket, or a headless run by `ticket`).
+    /// blocks, #2410; the reuse listing, #3756) runs now that it landed, as
+    /// the caller and channel that sent it, journaled like an edit that did
+    /// not wait, and its caller is answered (the socket, or a headless run by
+    /// `ticket`). A run that waits again (another read, its write) moves its
+    /// caller to that ticket, answered when that work lands (#3792).
     pub(crate) fn rerun_after_read(
         &mut self,
         ticket: u64,
@@ -318,13 +320,18 @@ impl Signex {
     ) -> Task<Message> {
         let (mark, before, outcome, task) =
             self.rerun_in_full(ticket, command, args, document, origin, serving);
+        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
+            && next != ticket
+        {
+            self.move_waiting(ticket, next);
+            return task;
+        }
         self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
         task
     }
 
     /// [`Self::rerun_after_read`] for a command run again on the reuse
-    /// listing it waited for (#3756): a run that waits again (its reads,
-    /// its write) moves its answer to that ticket.
+    /// listing it waited for (#3756), which names no document.
     pub(crate) fn rerun_on_reuse_listing(
         &mut self,
         ticket: u64,
@@ -334,16 +341,7 @@ impl Signex {
         serving: bool,
     ) -> Task<Message> {
         let document = Path::new("");
-        let (mark, before, outcome, task) =
-            self.rerun_in_full(ticket, command, args, document, origin, serving);
-        if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
-            && next != ticket
-        {
-            self.move_waiting(ticket, next);
-            return task;
-        }
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
-        task
+        self.rerun_after_read(ticket, command, args, document, origin, serving)
     }
 
     /// The run of [`Self::rerun_after_read`], before its caller is answered:

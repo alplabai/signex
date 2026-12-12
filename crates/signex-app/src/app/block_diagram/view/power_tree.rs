@@ -5,11 +5,12 @@
 //! under 50 %, amber to 90 %, red above; a load's bar is its share of the
 //! rail. A rail whose loads do not all state their current says "at least"
 //! and lists its problems, and its bar never reads as a pass (#3183). The
-//! side panel lists the rails and shows the picked one. A pure view over the
+//! side panel lists the rails and shows the picked one. The cards narrow so
+//! the widest chain fits beside that panel (#3466). A pure view over the
 //! last run.
 
-use iced::widget::{Column, Row, Space, column, container, row, scrollable};
-use iced::{Color, Element, Length, Padding, Widget as _};
+use iced::widget::{Column, Row, Space, column, container, responsive, row, scrollable};
+use iced::{Alignment, Color, Element, Length, Padding, Size, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
 use signex_net::power_tree::{
     BudgetLevel, PowerRail, PowerTopology, power_chains, scenario_summary, sources_beside,
@@ -17,7 +18,7 @@ use signex_net::power_tree::{
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
-use super::power_chain::{chain_row, problem_line};
+use super::power_chain::{chain_columns, chain_row, problem_line};
 use super::{Look, SP, TS, caption};
 use crate::app::block_diagram::OpenDiagram;
 use crate::app::block_diagram::TabEvent;
@@ -26,8 +27,18 @@ use crate::kit::surface;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
-/// A card's width, in body-text ems (mockup: 170 px loads, 210 px sources).
+/// A card's width when there is room, in body-text ems (mockup: 170 px
+/// loads, 210 px sources).
 const CARD_EMS: f32 = 14.0;
+/// The narrowest a card gets before the chains scroll sideways, in
+/// body-text ems.
+const MIN_CARD_EMS: f32 = 6.0;
+/// The arrow's slot between two columns, in body-text ems.
+const ARROW_EMS: f32 = 1.25;
+/// Room kept off the chains, px: the cards' widths are fractional and the
+/// layout rounds them, so a row that fills the room exactly could pass it
+/// by a pixel and scroll sideways.
+const ROUNDING_SLACK_PX: f32 = 1.0;
 /// A budget bar's height, in body-text ems (mockup: 6 px).
 const BAR_EMS: f32 = 0.45;
 /// Bar shares are drawn in thousandths of the bar.
@@ -132,10 +143,25 @@ pub(super) fn with_limit_use<'a>(
         .push(note(look, line))
 }
 
-/// A source, converter or load card that opens its part's sheet when
-/// clicked (#1313).
-pub(super) fn part_card<'a>(look: Look<'a>, body: Items<'a>, part: usize) -> Element<'a, TabEvent> {
-    button(card(look, body, false))
+/// The card width that lays `columns` columns out across `room` px: the
+/// mockup's width when there is room, else narrower, so the whole chain
+/// shows beside the Rails pane at the default window (#3466); below
+/// `MIN_CARD_EMS` the chains scroll sideways.
+fn card_width(room: f32, columns: usize) -> f32 {
+    let columns = columns.max(1) as f32;
+    let arrows = (columns - 1.0) * (TS.body * ARROW_EMS + 2.0 * SP.m);
+    ((room - arrows) / columns).clamp(TS.body * MIN_CARD_EMS, TS.body * CARD_EMS)
+}
+
+/// A source, converter or load card `width` px wide that opens its part's
+/// sheet when clicked (#1313).
+pub(super) fn part_card<'a>(
+    look: Look<'a>,
+    body: Items<'a>,
+    part: usize,
+    width: f32,
+) -> Element<'a, TabEvent> {
+    button(card(look, body, false, width))
         .padding(Padding::ZERO)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(TabEvent::PartOpened(part))
@@ -167,7 +193,12 @@ fn scenario_line(look: Look<'_>, read: &PowerTreeRead) -> Localized {
     }
 }
 
-pub(super) fn card<'a>(look: Look<'a>, body: Items<'a>, picked: bool) -> Element<'a, TabEvent> {
+pub(super) fn card<'a>(
+    look: Look<'a>,
+    body: Items<'a>,
+    picked: bool,
+    width: f32,
+) -> Element<'a, TabEvent> {
     let r = resolve(look.tokens);
     let edge = if picked {
         ti(look.tokens.accent)
@@ -177,7 +208,7 @@ pub(super) fn card<'a>(look: Look<'a>, body: Items<'a>, picked: bool) -> Element
     let fill = r.raised;
     container(body.spacing(SP.xs))
         .padding(SP.s)
-        .width(Length::Fixed(TS.body * CARD_EMS))
+        .width(Length::Fixed(width))
         .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.button))
         .boxed()
 }
@@ -221,15 +252,17 @@ pub(super) fn total_line(look: Look<'_>, rail: &PowerRail) -> Localized {
 /// The sources drawn beside a rail in the chain (`sources_beside`): kind,
 /// part, and the rail's draw against the source's limit. A converter drawn
 /// under its own input is left out, so it is drawn once. `None` when there
-/// is nothing to draw; a rail no part supplies says so.
+/// is nothing to draw; a rail no part supplies says so. Every card, and the
+/// line, is `width` px wide.
 pub(super) fn sources<'a>(
     look: Look<'a>,
     read: &'a PowerTreeRead,
     rail: &'a PowerRail,
+    width: f32,
 ) -> Option<Items<'a>> {
     if rail.sources.is_empty() {
         let none = note(look, look.t(ids::BLOCK_DIAGRAM_POWER_NO_SOURCE));
-        return Some(Column::new().push(none));
+        return Some(Column::new().push(none).width(Length::Fixed(width)));
     }
     let mut list: Items<'a> = Column::new().spacing(SP.s);
     let mut any = false;
@@ -247,7 +280,7 @@ pub(super) fn sources<'a>(
         if let Some(limit) = source.limit_a.filter(|l| *l > 0.0) {
             body = with_limit_use(look, body, rail, limit);
         }
-        list = list.push(part_card(look, body, source.part));
+        list = list.push(part_card(look, body, source.part, width));
     }
     any.then_some(list)
 }
@@ -256,6 +289,7 @@ pub(super) fn rail_card<'a>(
     look: Look<'a>,
     rail: &'a PowerRail,
     picked: bool,
+    width: f32,
 ) -> Element<'a, TabEvent> {
     let net = text(UserText::new(rail.net.clone()))
         .size(TS.body)
@@ -277,7 +311,7 @@ pub(super) fn rail_card<'a>(
             t!(look.i18n, ids::BLOCK_DIAGRAM_POWER_PASSIVE, "count" => rail.passive.len()),
         ));
     }
-    let face = card(look, with_problems(look, body, rail), picked);
+    let face = card(look, with_problems(look, body, rail), picked, width);
     button(face)
         .padding(Padding::ZERO)
         .style(crate::styles::ghost_button(look.tokens))
@@ -299,13 +333,15 @@ fn with_problems<'a>(look: Look<'a>, mut body: Items<'a>, rail: &PowerRail) -> I
     body
 }
 
-/// The load cards of `rail` at `places` (places in its `loads`). A load's
-/// share of the rail is shown only when the rail's whole draw is known.
+/// The load cards of `rail` at `places` (places in its `loads`), `width`
+/// px wide. A load's share of the rail is shown only when the rail's whole
+/// draw is known.
 pub(super) fn loads<'a>(
     look: Look<'a>,
     read: &'a PowerTreeRead,
     rail: &'a PowerRail,
     places: &[usize],
+    width: f32,
 ) -> Items<'a> {
     let mut list: Items<'a> = Column::new().spacing(SP.s);
     for load in places.iter().filter_map(|&at| rail.loads.get(at)) {
@@ -331,15 +367,43 @@ pub(super) fn loads<'a>(
             }
             None => body = body.push(note(look, look.t(ids::BLOCK_DIAGRAM_POWER_UNKNOWN_DRAW))),
         }
-        list = list.push(part_card(look, body, load.part));
+        list = list.push(part_card(look, body, load.part, width));
     }
     list
 }
 
+/// The arrow between two columns, in a slot of its own width (`card_width`
+/// counts it).
 pub(super) fn arrow<'a>(look: Look<'a>) -> Element<'a, TabEvent> {
-    text(look.t(ids::BLOCK_DIAGRAM_POWER_ARROW))
+    let glyph = text(look.t(ids::BLOCK_DIAGRAM_POWER_ARROW))
         .size(TS.body)
-        .color(ti(look.tokens.error))
+        .color(ti(look.tokens.error));
+    container(glyph)
+        .width(Length::Fixed(TS.body * ARROW_EMS))
+        .align_x(Alignment::Center)
+        .boxed()
+}
+
+/// The chains in `room` px across, one row per chain, their cards as wide
+/// as lets the widest chain fit (`card_width`); they scroll both ways.
+fn chains<'a>(
+    look: Look<'a>,
+    read: &'a PowerTreeRead,
+    picked: Option<&'a str>,
+    room: f32,
+) -> Element<'a, TabEvent> {
+    let all = power_chains(&read.tree);
+    let columns = all.iter().map(|c| chain_columns(&read.tree, c)).max();
+    // The rows' padding and the rounding slack come off the room.
+    let width = card_width(room - 2.0 * SP.s - ROUNDING_SLACK_PX, columns.unwrap_or(1));
+    let mut rows: Items<'a> = Column::new().spacing(SP.l);
+    for chain in &all {
+        rows = rows.push(chain_row(look, read, chain, picked, width));
+    }
+    scrollable(rows.padding(SP.s))
+        .direction(crate::styles::thin_both())
+        .width(Length::Fill)
+        .height(Length::Fill)
         .boxed()
 }
 
@@ -358,17 +422,11 @@ pub(super) fn main<'a>(look: Look<'a>, editor: OpenDiagram<'a>) -> Element<'a, T
         Some(Ok(read)) => {
             // The chains scroll both ways; the totals line and the legend
             // stay outside, so they wrap at the pane's width.
-            let mut rows: Items<'a> = Column::new().spacing(SP.l);
-            for chain in power_chains(&read.tree) {
-                rows = rows.push(chain_row(look, read, &chain, power.rail.as_deref()));
-            }
-            let chains = scrollable(rows.padding(SP.s))
-                .direction(crate::styles::thin_both())
-                .width(Length::Fill)
-                .height(Length::Fill);
+            let picked = power.rail.as_deref();
+            let across = responsive(move |size: Size| chains(look, read, picked, size.width));
             column![
                 strong(look, scenario_line(look, read)),
-                chains,
+                across.boxed(),
                 note(look, look.t(ids::BLOCK_DIAGRAM_POWER_LEGEND)),
             ]
             .spacing(SP.m)

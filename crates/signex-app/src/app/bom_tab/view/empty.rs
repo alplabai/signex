@@ -23,21 +23,25 @@ use crate::styles::tokens::resolve;
 /// open-project action.
 pub(super) fn no_project<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, Message> {
     let size = kit_button::size(false);
-    let open = button(text(t!(i18n, ids::BOM_STUDIO_OPEN_PROJECT)).size(TS.body))
-        .height(size.height)
-        .padding(size.padding)
-        .style(kit_button::primary(tokens))
-        .on_press(Message::Menu(MenuMessage::OpenProject))
-        .boxed();
+    let open = button(kit_button::centred(
+        text(t!(i18n, ids::BOM_STUDIO_OPEN_PROJECT)).size(TS.body),
+    ))
+    .height(size.height)
+    .padding(size.padding)
+    .style(kit_button::primary(tokens))
+    .on_press(Message::Menu(MenuMessage::OpenProject))
+    .boxed();
     // Open .snxbom…: a saved snapshot, read-only (mockup row 113).
-    let open_snapshot = button(text(t!(i18n, ids::BOM_STUDIO_SNAPSHOT_OPEN)).size(TS.body))
-        .height(size.height)
-        .padding(size.padding)
-        .style(kit_button::secondary(tokens))
-        .on_press(Message::from(BomStudioMsg::Export(
-            ExportEvent::SnapshotOpenRequested,
-        )))
-        .boxed();
+    let open_snapshot = button(kit_button::centred(
+        text(t!(i18n, ids::BOM_STUDIO_SNAPSHOT_OPEN)).size(TS.body),
+    ))
+    .height(size.height)
+    .padding(size.padding)
+    .style(kit_button::secondary(tokens))
+    .on_press(Message::from(BomStudioMsg::Export(
+        ExportEvent::SnapshotOpenRequested,
+    )))
+    .boxed();
     let state = empty_state(
         tokens,
         EmptyState {

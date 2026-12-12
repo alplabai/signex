@@ -237,7 +237,6 @@ fn tile_labels(i18n: &signex_i18n::I18n) -> [String; 2] {
 }
 
 /// The outer size of the tile `orientation` shows.
-#[cfg(test)]
 pub(in crate::app::view) fn tile_size_of(
     orientation: ViewOrientation,
     i18n: &signex_i18n::I18n,

@@ -321,6 +321,11 @@ impl Signex {
         if self.is_pause_of_another(window) {
             return Task::none();
         }
+        // A sheet drawing in progress goes first; the tool goes with the
+        // next right-click, as on a board (Caner, 2026-12-11, #3849).
+        if self.drop_schematic_gesture() {
+            return Task::none();
+        }
         let canvas = self.interaction_state.active_canvas();
         let placement_active = self.interaction_state.current_tool != Tool::Select
             || canvas.ghost_label.is_some()

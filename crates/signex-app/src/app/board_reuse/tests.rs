@@ -252,6 +252,59 @@ fn an_agent_saves_a_block_by_designators_and_a_bad_name_is_refused() {
     );
 }
 
+/// #3792: a command run again after the blocks were read that waits once
+/// more answers its caller with the outcome of that second wait, not
+/// `Deferred`. Here the read that lands is of another folder, so the
+/// project's blocks are still not read when the save runs again: it reads
+/// them and waits for them.
+#[test]
+fn an_agent_save_that_waits_again_after_the_read_answers_with_the_final_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let command = AppCommandId::new("save_board_reuse_block").expect("a catalog id");
+    let args = CommandArgs::parse_operands(&command, &[&document, "name=amp", "ids=U1,R1"])
+        .expect("operands parse");
+
+    let (outcome, task) = app.run_operands(&command, &args);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let landed = crate::task_driver::TaskDriver::new()
+        .outputs(task)
+        .expect("the read lands");
+    let elsewhere = dir.path().join("elsewhere");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::Pcb(crate::app::PcbMsg::ReuseBlock(ReuseBlockMsg::Read {
+                read,
+                rerun,
+                ..
+            })) => Message::Pcb(crate::app::PcbMsg::ReuseBlock(ReuseBlockMsg::Read {
+                folder: elsewhere.clone(),
+                read,
+                rerun,
+            })),
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    let (outcome, _) = app.settle_deferred(ticket, iced::Task::batch(next));
+
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not the final outcome: {outcome:?}");
+    };
+    assert_eq!(answer["name"], "amp");
+    assert_eq!(answer["footprints"], 2);
+    let file = dir.path().join("reuse-blocks").join("amp.snxpcb");
+    assert!(
+        file.is_file(),
+        "the block file is written: {}",
+        file.display()
+    );
+}
+
 #[test]
 fn place_without_operands_says_what_it_needs() {
     let dir = tempfile::tempdir().unwrap();

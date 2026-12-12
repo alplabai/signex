@@ -328,6 +328,26 @@ fn a_paused_wire_ignores_a_click_on_another_canvas() {
     assert_eq!(app.interaction_state.pause_owner(), Some(None));
 }
 
+/// #3849: a wire begun and paused in main, then a CancelDrawing from the
+/// undocked window (its canvas right-click): the wire and its pause belong
+/// to main, so both stay, in step.
+#[test]
+fn a_cancel_from_another_window_leaves_a_paused_wire_and_its_pause() {
+    let (mut app, paths) = app_on_sheet_a(&["b.snxsch"]);
+    let window = undocked_over(&mut app, &paths[1]);
+    let _ = app.update(Message::Tool(ToolMessage::SelectTool(Tool::Wire)));
+    click(&mut app, ELSEWHERE);
+    assert!(app.interaction_state.wire_drawing, "a wire was begun");
+    tab_key(&mut app);
+    assert_eq!(app.interaction_state.pause_owner(), Some(None));
+    let cancel = Message::Tool(ToolMessage::CancelDrawing);
+    let _ = app.run_in_window_document(window, move |app| app.update(cancel));
+    let state = &app.interaction_state;
+    assert!(state.wire_drawing, "main's wire stays");
+    assert_eq!(state.pause_owner(), Some(None), "main's pause stays");
+    assert!(state.canvas.placement_paused);
+}
+
 #[test]
 fn another_windows_form_is_read_only_and_the_owners_is_not() {
     Paused::each(|mut p| {
