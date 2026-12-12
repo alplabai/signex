@@ -222,6 +222,116 @@ fn ticking_auto_pan_to_the_right_stops_one_paper_width_beyond_the_border() {
     );
 }
 
+/// #3859: at the limit no tick would pan, so the step is gone and the
+/// 16 ms timer stops (the subscription reads the same step).
+#[test]
+fn at_the_limit_the_edge_pan_timer_stops() {
+    let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));
+    assert!(app.edge_pan_motion().is_some(), "precondition: it pans");
+
+    ticks_until_still(&mut app, view_right);
+
+    assert!(
+        app.edge_pan_motion().is_none(),
+        "the timer still ticks at the limit"
+    );
+}
+
+/// Tick until the view stops moving, as `view_edge` reads it; at most
+/// 1000 ticks.
+fn ticks_until_still(app: &mut Signex, view_edge: fn(&Signex) -> f32) {
+    for _ in 0..1000 {
+        let before = view_edge(app);
+        tick(app);
+        if view_edge(app) == before {
+            return;
+        }
+    }
+    panic!("auto-pan never stopped: {}", view_edge(app));
+}
+
+/// The left edge of the sheet view, in sheet mm.
+fn view_left(app: &Signex) -> f32 {
+    sheet_point(app, Point::new(0.0, RIGHT_BAND.y)).x
+}
+
+/// The bottom edge of the sheet view, in sheet mm.
+fn view_bottom(app: &Signex) -> f32 {
+    sheet_point(app, Point::new(RIGHT_BAND.x, SIZE.height)).y
+}
+
+/// #3859: the pointer 120 px past the canvas's left edge (over a dock
+/// panel) pans left until one paper width beyond the border.
+#[test]
+fn the_pointer_past_the_left_edge_auto_pans_to_the_left_limit() {
+    let past_left = Point::new(-120.0, RIGHT_BAND.y);
+    let mut app = sheet_with_pointer(Tool::Wire, Some(past_left));
+    let limit = expected_limit(&app);
+    let start = view_left(&app);
+
+    ticks_until_still(&mut app, view_left);
+
+    let left = f64::from(view_left(&app));
+    assert!(left < f64::from(start), "it never panned left: {left}");
+    assert!(
+        (left - limit.min_x).abs() < 0.01,
+        "stopped at {left}, not at the limit {}",
+        limit.min_x
+    );
+}
+
+/// #3859: the pointer 120 px past the canvas's bottom edge (over the
+/// status bar) pans down until one paper height beyond the border.
+#[test]
+fn the_pointer_past_the_bottom_edge_auto_pans_to_the_bottom_limit() {
+    let past_bottom = Point::new(SIZE.width / 2.0, SIZE.height + 120.0);
+    let mut app = sheet_with_pointer(Tool::Wire, Some(past_bottom));
+    let limit = expected_limit(&app);
+    let start = view_bottom(&app);
+
+    ticks_until_still(&mut app, view_bottom);
+
+    let bottom = f64::from(view_bottom(&app));
+    assert!(bottom > f64::from(start), "it never panned down: {bottom}");
+    assert!(
+        (bottom - limit.max_y).abs() < 0.01,
+        "stopped at {bottom}, not at the limit {}",
+        limit.max_y
+    );
+}
+
+/// #3859: a view zoomed out wider than the limit does not auto-pan left
+/// or right, and no timer runs for it.
+#[test]
+fn a_view_zoomed_out_wider_than_the_limit_does_not_auto_pan_sideways() {
+    let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));
+    app.ui_state.wheel_mode = WheelMode::Zoom;
+    let limit = expected_limit(&app);
+    let mut state = CanvasState::default();
+    let middle = Point::new(SIZE.width / 2.0, SIZE.height / 2.0);
+    let out = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+    });
+    for _ in 0..60 {
+        canvas_event(&mut app, &mut state, out.clone(), middle);
+    }
+    let (left, right) = (view_left(&app), view_right(&app));
+    assert!(
+        f64::from(left) < limit.min_x && f64::from(right) > limit.max_x,
+        "precondition: the view {left}..{right} is wider than the limit"
+    );
+    // The wheel moved the pointer to the middle; put it back in the band.
+    app.interaction_state
+        .active_canvas()
+        .edge_pan
+        .observe(Some(RIGHT_BAND), SIZE);
+
+    assert!(app.edge_pan_motion().is_none(), "the timer runs");
+    tick(&mut app);
+
+    assert_eq!((view_left(&app), view_right(&app)), (left, right));
+}
+
 #[test]
 fn a_hand_pan_is_not_limited_and_auto_pan_from_there_only_pans_back() {
     let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));

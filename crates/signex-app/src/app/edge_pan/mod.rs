@@ -8,7 +8,6 @@
 
 mod prefs;
 mod sheet_limit;
-use sheet_limit::sheet_view;
 mod text_focus;
 mod window_input;
 
@@ -64,20 +63,8 @@ impl Signex {
         let (dx, dy) = (-x, -y);
         let panned = match surface {
             EdgePanSurface::Sheet => {
-                let limit = self.sheet_pan_limit();
+                // The step is already cut at the sheet's pan limit (#3845).
                 let canvas = self.interaction_state.active_canvas_mut();
-                // #3845: auto-pan stops a paper size beyond the border.
-                let (dx, dy) = match limit {
-                    Some(limit) => {
-                        let view = sheet_view(canvas, pointer.size);
-                        let (_, _, scale) = canvas.live_camera();
-                        sheet_limit::limit_sheet_pan(&view, &limit, scale, (dx, dy))
-                    }
-                    None => (dx, dy),
-                };
-                if (dx, dy) == (0.0, 0.0) {
-                    return probe;
-                }
                 canvas.pan_view(dx, dy);
                 canvas.edge_pan.mark_view_moved();
                 let world = canvas.screen_to_world(at);
@@ -129,12 +116,17 @@ impl Signex {
         self.edge_pan_step()
     }
 
-    /// [`Self::edge_pan_motion`] before the text-input pause.
+    /// [`Self::edge_pan_motion`] before the text-input pause. On a sheet the
+    /// step is cut at its pan limit, so at the limit there is none.
     fn edge_pan_step(&self) -> Option<(EdgePanSurface, EdgePointer, (f32, f32))> {
         let surface = self.edge_pan_armed_surface()?;
         let pointer = self.edge_pan_link(surface)?.pointer()?;
         let band = band_px();
         let step = edge_step(pointer, band, self.ui_state.edge_pan.speed.step_px(band))?;
+        let step = match surface {
+            EdgePanSurface::Sheet => self.sheet_limited_step(pointer.size, step)?,
+            EdgePanSurface::Board | EdgePanSurface::Footprint | EdgePanSurface::Symbol => step,
+        };
         Some((surface, pointer, step))
     }
 
