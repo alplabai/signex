@@ -351,3 +351,51 @@ fn an_open_library_outside_the_project_is_read_in_the_window_and_refused_to_an_a
     let why = roots_for(&app, &path, &file).expect_err("refused to an agent");
     assert!(why.contains("outside the project folder"), "{why}");
 }
+
+/// #3736 (app-handlers-3-2): the check job behind requirements checks,
+/// notebook generation and output-job Validate keeps a confined run's open
+/// libraries to their own folders, as `check_drc` does.
+#[cfg(unix)]
+#[test]
+fn a_confined_check_job_does_not_read_a_model_an_open_library_links_out_of_its_folder() {
+    use std::collections::HashMap;
+
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+
+    let outside = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let inside = dir.path().join("libs");
+    std::fs::create_dir_all(&inside).unwrap();
+    let (file, source) = library_with_a_linked_out_model(&inside, outside.path());
+    let (mut app, path) = app_with_board(&dir, source.clone());
+    app.library.open_libraries.push(OpenLibrary {
+        root: file,
+        display_name: "L".into(),
+        library_id: source.library,
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: HashMap::new(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+    let unread = |warnings: &[String]| warnings.iter().any(|w| w.contains("it is not read"));
+
+    // A person's run reads the linked model.
+    let gui = app.drc_check_job(&path, app.document_state.projects.first())()
+        .expect("the board is checked");
+    assert!(!unread(&gui.warnings), "{:?}", gui.warnings);
+
+    // A headless run does not: the model is skipped with a reason.
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    let headless = app.drc_check_job(&path, app.document_state.projects.first())()
+        .expect("the board is checked");
+    assert!(unread(&headless.warnings), "{:?}", headless.warnings);
+}

@@ -212,3 +212,49 @@ fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
     assert!(summary.ends_with(&tail), "{summary}");
     assert_eq!(summary.matches(&tail).count(), 1, "{summary}");
 }
+
+/// #3736 (app-handlers-3-9): a finished run's report is moved into the
+/// state, not copied. Its violation list keeps the buffer it landed with; a
+/// copy of an empty list would hold none.
+#[test]
+fn a_landed_report_is_kept_without_a_copy() {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use crate::app::state::DrcInput;
+    use crate::app::{Message, PcbMsg};
+
+    let (mut app, _boot) = Signex::new();
+    let path = std::env::temp_dir().join("signex-drc-landed.snxpcb");
+    let generation = app.document_state.begin_pcb_drc(DrcInput {
+        path: path.clone(),
+        revision: 0,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::with_capacity(8),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+    };
+    let landed = report.violations.as_ptr();
+
+    let _ = app.update(Message::Pcb(PcbMsg::DrcFinished {
+        generation,
+        loose: false,
+        result: Arc::new(Ok((report, BTreeMap::new()))),
+    }));
+
+    let done = app
+        .document_state
+        .pcb_drc
+        .done_for(&path)
+        .expect("the run landed");
+    assert_eq!(
+        done.report.violations.as_ptr(),
+        landed,
+        "the report was copied on its way into the state"
+    );
+}

@@ -222,6 +222,12 @@ pub enum PrefMsg {
     /// returns them as background tasks, so the file-health probe that
     /// reports a refused write has to wait for this.
     SaveWritesFinished,
+    /// The `prefs.json` health probe ran off the update thread (#602,
+    /// #3736): the banner's text, `None` when the file loads.
+    PrefsFileProbed(Option<String>),
+    /// The keyboard-shortcuts backup scan ran off the update thread (#603,
+    /// #3736): the newest backup on disk, if any.
+    KeymapBackupProbed(Option<String>),
     /// Set the page's draft to the defaults (#2627). Like any draft edit,
     /// nothing is written until Apply or OK, and Cancel discards it.
     RestoreDefaults(PrefNav),
