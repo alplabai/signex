@@ -60,11 +60,13 @@ pub(crate) fn confined_write(
         return Ok(());
     };
     use signex_i18n::RenderTranslatable;
-    let refused = || {
-        Translatable::new(ids::NOTEBOOK_TAB_CMD_WRITE_OUTSIDE)
+    let refusal = |id| {
+        Translatable::new(id)
             .arg("path", target.display().to_string())
             .render_en_us()
     };
+    let refused = || refusal(ids::NOTEBOOK_TAB_CMD_WRITE_OUTSIDE);
+    let behind_link = || refusal(ids::NOTEBOOK_TAB_CMD_WRITE_BEHIND_LINK);
     let folders: Vec<std::path::PathBuf> = roots
         .roots()
         .iter()
@@ -90,14 +92,27 @@ pub(crate) fn confined_write(
     if !made_plainly {
         return Err(refused());
     }
+    // A link that leads nowhere, or one at the target itself.
     let Ok(resolved) = std::fs::canonicalize(&existing) else {
-        return Err(refused());
+        return Err(behind_link());
     };
-    let is_link = std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink());
-    if !folders.iter().any(|folder| resolved.starts_with(folder)) || is_link {
-        return Err(refused());
+    if std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(behind_link());
     }
-    Ok(())
+    if folders.iter().any(|folder| resolved.starts_with(folder)) {
+        return Ok(());
+    }
+    // Spelled inside a root but resolved outside: a link on the way out.
+    let spelled_inside = roots
+        .roots()
+        .iter()
+        .chain(&folders)
+        .any(|root| existing.starts_with(root));
+    Err(if spelled_inside {
+        behind_link()
+    } else {
+        refused()
+    })
 }
 
 /// The `overwrite=true` operand of an export.

@@ -189,7 +189,8 @@ notebook-tab-cmd-file-appeared = { $path } was written since this notebook was s
 # Something else wrote the notebook file after it was read or saved.
 notebook-tab-cmd-changed-on-disk = { $path } changed on disk since it was read: it is not replaced; choose Overwrite or Reload from disk on the File Changed on Disk card
 # A headless or agent run writes only inside the project, through no link.
-notebook-tab-cmd-write-outside = { $path } is outside the project folder and the run's allowed folders (or a link out of them), so it is not written
+notebook-tab-cmd-write-outside = { $path } is outside the project folder and the run's allowed folders, so it is not written
+notebook-tab-cmd-write-behind-link = { $path } is behind a link outside the project folder and the run's allowed folders, so it is not written
 # An export or output folder inside a `.git` folder (#2470).
 notebook-tab-cmd-git-target = `path` is inside a .git folder ({ $value }): pick another place
 # Windows: a name ending in a dot or a space, or holding `:` (#2470).

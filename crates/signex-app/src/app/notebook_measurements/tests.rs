@@ -278,8 +278,8 @@ fn an_agents_attachment_is_not_copied_through_a_link_out_of_the_project() {
     // The confined write refused it, with its own reason.
     assert!(
         reason.contains(
-            "is outside the project folder and the run's allowed folders (or a link out of \
-             them), so it is not written"
+            "is behind a link outside the project folder and the run's allowed folders, so it \
+             is not written"
         ),
         "{reason}"
     );
