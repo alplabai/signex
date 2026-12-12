@@ -262,6 +262,10 @@ fn a_denied_owed_move_shows_the_rolled_back_point_in_the_panels() {
 
     app.readmit_owed_solves();
 
-    assert_eq!(point_at(editor(&app, &path), point), (0.0, 0.0), "taken back");
+    assert_eq!(
+        point_at(editor(&app, &path), point),
+        (0.0, 0.0),
+        "taken back"
+    );
     assert_eq!(shown_position(&app), Some([0.0, 0.0]), "the panels follow");
 }

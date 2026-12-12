@@ -223,8 +223,15 @@ mod tests {
         assert_ne!("ΟΔΟΣ".to_lowercase(), "οδοσ", "the fold this replaces");
 
         let (nfc, nfd) = ("Caf\u{e9}", "Cafe\u{301}");
-        assert_eq!(fold_name(nfc, CaseFold::apfs()), fold_name(nfd, CaseFold::apfs()));
-        assert_ne!(fold_name(nfc, fold), fold_name(nfd, fold), "NTFS keeps them apart");
+        assert_eq!(
+            fold_name(nfc, CaseFold::apfs()),
+            fold_name(nfd, CaseFold::apfs())
+        );
+        assert_ne!(
+            fold_name(nfc, fold),
+            fold_name(nfd, fold),
+            "NTFS keeps them apart"
+        );
 
         let path = Path::new("/w/ΟΔΟΣ.snxsch");
         assert_eq!(
