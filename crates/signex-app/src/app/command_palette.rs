@@ -561,6 +561,18 @@ fn search_text(entry: &CommandEntry) -> String {
     .join(" ")
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many row texts this thread folded for a search.
+    pub(crate) static TEXT_FOLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Count one fold of a row's text (tests only).
+fn count_text_fold() {
+    #[cfg(test)]
+    TEXT_FOLDS.with(|folds| folds.set(folds.get() + 1));
+}
+
 /// Whether `label` is the query, under the search fold.
 fn is_exact_label(i18n: &I18n, query: &str, label: &str) -> bool {
     let fold = |c: char| i18n.fold_char_for_search(c);
@@ -571,6 +583,7 @@ fn is_exact_label(i18n: &I18n, query: &str, label: &str) -> bool {
 /// result the palette draws contains what was typed (mockup row 9).
 fn contains_query(i18n: &I18n, query: &str, text: &str) -> bool {
     let fold = |c: char| i18n.fold_char_for_search(c);
+    count_text_fold();
     let text: String = text.chars().map(fold).collect();
     query
         .split_whitespace()
@@ -645,7 +658,10 @@ fn query_score(i18n: &I18n, query: &str, text: &str) -> Option<i32> {
         .sum::<Option<i32>>()?;
     let fold = |c: char| i18n.fold_char_for_search(c);
     let folded = |s: &str| s.chars().map(fold).collect::<String>();
-    let in_order = query.contains(' ') && folded(text).contains(&folded(query));
+    let in_order = query.contains(' ') && {
+        count_text_fold();
+        folded(text).contains(&folded(query))
+    };
     Some(words + if in_order { WORDS_IN_ORDER_BONUS } else { 0 })
 }
 
@@ -666,6 +682,7 @@ pub fn fuzzy_score_in(i18n: &I18n, query: &str, target: &str) -> Option<i32> {
     let fold = |c: char| i18n.fold_char_for_search(c);
     let q: Vec<char> = query.chars().map(fold).collect();
     let t_orig: Vec<char> = target.chars().collect();
+    count_text_fold();
     let t: Vec<char> = t_orig.iter().copied().map(fold).collect();
     if q.len() > t.len() {
         return None;
@@ -1105,5 +1122,26 @@ mod tests {
     #[test]
     fn en_us_palette_still_finds_dotted_capital_i() {
         assert!(fuzzy_score("istanbul", "İSTANBUL").is_some());
+    }
+
+    /// #3749 (app-rest-8): a keystroke folds each row's text once, not once
+    /// per query word and once more per check.
+    #[test]
+    fn ranking_folds_each_rows_text_once() {
+        let catalog = [
+            entry(CommandSource::Command, "Save File", "File"),
+            entry(CommandSource::Command, "Save All", "File"),
+            entry(CommandSource::Command, "Close", "Window"),
+        ];
+        let before = TEXT_FOLDS.with(std::cell::Cell::get);
+
+        let ranked = rank_results(&catalog, "save file");
+
+        assert_eq!(
+            TEXT_FOLDS.with(std::cell::Cell::get) - before,
+            catalog.len()
+        );
+        let order: Vec<usize> = ranked.iter().map(|(idx, _)| *idx).collect();
+        assert_eq!(order, [0, 1]);
     }
 }
