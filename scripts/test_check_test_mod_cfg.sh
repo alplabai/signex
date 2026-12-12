@@ -73,6 +73,12 @@ run_case names_that_only_end_in_tests pass "$SRC/run.rs" 'mod contests;
 mod latests {}' "$SRC/other.rs" 'pub mod attests;'
 # Integration tests are not under src/.
 run_case integration_tests_folder pass "crates/demo/tests/main.rs" 'mod flow_tests;'
+# The other names a path guard skips (#3853): check_engine_ids.sh skips
+# `test_support.rs`, check_command_entry.sh skips `test_adapter/`.
+run_case test_support_and_test_adapter_under_cfg pass "$SRC/run.rs" '#[cfg(test)]
+pub(crate) mod test_support;
+#[cfg(any(test, feature = "__internal_tests"))]
+pub mod test_adapter;'
 run_case binary_with_a_plain_name pass "$SRC/bin/probe.rs" 'fn main() {}' "$SRC/bin/tool/main.rs" 'fn main() {}'
 
 # --- must fail --------------------------------------------------------------
@@ -110,6 +116,15 @@ run_case inside_a_production_mod fail "$SRC/run.rs" 'mod dock {
 }'
 run_case binary_named_like_a_test fail "$SRC/bin/probe_tests.rs" 'fn main() {}'
 run_case binary_in_a_tests_folder fail "$SRC/bin/tests/main.rs" 'fn main() {}'
+# The repro of #3853: the names other path guards skip.
+run_case test_support_without_cfg fail "$SRC/run.rs" 'pub(crate) mod test_support;'
+run_case test_adapter_without_cfg fail "$SRC/run.rs" 'pub mod test_adapter;'
+run_case path_to_a_test_support_file fail "$SRC/run.rs" '#[path = "helpers/test_support.rs"]
+mod helpers;'
+run_case path_into_a_test_adapter_folder fail "$SRC/run.rs" '#[path = "test_adapter/board.rs"]
+mod board;'
+run_case binary_named_test_support fail "$SRC/bin/test_support.rs" 'fn main() {}'
+run_case binary_in_a_test_adapter_folder fail "$SRC/bin/test_adapter/main.rs" 'fn main() {}'
 
 if (( failures )); then
   echo "test_check_test_mod_cfg: $failures control(s) failed"

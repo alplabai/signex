@@ -2,8 +2,9 @@
 # a comment never matches. Kept out of ast-grep/rules on purpose, like
 # scripts/sheet-change-seam.yml.
 #
-# A `mod` that can load a test-named file (named `tests`, `tests_<x>` or
-# `<x>_tests`, or with a `#[path]` to a test file or folder) with no test cfg
+# A `mod` that can load a test-named file (named `tests`, `tests_<x>`,
+# `<x>_tests`, `test_support` or `test_adapter`, or with a `#[path]` to a test
+# file or folder) with no test cfg
 # above it or above an item around it. A test cfg is `cfg(test)`,
 # `cfg(all(.., test, ..))` over plain operands, or `cfg(any(test, feature =
 # "__internal_tests"))` (DECISIONS, 2026-12-01).
@@ -25,7 +26,7 @@ rule:
   any:
     - has:
         field: name
-        regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests)$'
+        regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support|test_adapter)$'
     - follows:
         stopBy:
           not:
@@ -34,7 +35,7 @@ rule:
               - kind: line_comment
               - kind: block_comment
         kind: attribute_item
-        regex: '^#\[\s*path\s*=\s*"([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests)\.rs"|^#\[\s*path\s*=\s*"([^"]*[/_])?tests/'
+        regex: '^#\[\s*path\s*=\s*"([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support)\.rs"|^#\[\s*path\s*=\s*"([^"]*[/_])?tests/|^#\[\s*path\s*=\s*"([^"]*/)?test_adapter/'
   not:
     any:
       - matches: test-cfg-above

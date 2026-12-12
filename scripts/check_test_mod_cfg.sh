@@ -3,19 +3,23 @@
 # Test-module guard (#2708). The path guards (check_sheet_change_seam.sh,
 # check_document_load_seam.sh, check_core_outside_writes.sh and the others)
 # leave test files out by name: `tests.rs`, `tests_*.rs`, `*_tests.rs`, and
-# anything under a `tests/` or `*_tests/` folder. This guard makes that safe:
-# under crates/*/src/, such a file is compiled only under test.
+# anything under a `tests/` or `*_tests/` folder; check_engine_ids.sh also
+# skips `test_support.rs` and check_command_entry.sh `test_adapter/` (#3853).
+# This guard makes that safe: under crates/*/src/, such a file is compiled
+# only under test. A new name a path guard skips is added here too.
 #
-#   mods  A `mod` named `tests`, `tests_<x>` or `<x>_tests`, or with a
-#         `#[path]` to a test-named file or folder, has a test cfg in the
-#         attributes above it, or sits in a mod, fn or impl that has one.
-#         Inline mods count too: their `mod x;` lines load files under their
-#         folder. A test cfg is `cfg(test)`, `cfg(all(.., test, ..))` over
-#         plain operands, or `cfg(any(test, feature = "__internal_tests"))`
-#         (DECISIONS, 2026-12-01). The `mod` lines inside a test-named file
-#         are not read: that file is reached only through a `mod` checked here.
+#   mods  A `mod` named `tests`, `tests_<x>`, `<x>_tests`, `test_support` or
+#         `test_adapter`, or with a `#[path]` to such a file or folder, has a
+#         test cfg in the attributes above it, or sits in a mod, fn or impl
+#         that has one. Inline mods count too: their `mod x;` lines load
+#         files under their folder. A test cfg is `cfg(test)`,
+#         `cfg(all(.., test, ..))` over plain operands, or
+#         `cfg(any(test, feature = "__internal_tests"))` (DECISIONS,
+#         2026-12-01). The `mod` lines inside a `tests`-named file (TEST_FILE)
+#         are not read: that file is reached only through a `mod` checked
+#         here. Those in `test_support.rs` and under `test_adapter/` are read.
 #   bins  No binary target cargo finds by itself (`src/bin/<x>.rs`,
-#         `src/bin/<x>/main.rs`) has a test name.
+#         `src/bin/<x>/main.rs`) has a name a path guard skips (SKIPPED_FILE).
 #
 # The rule is scripts/test-mod-cfg.yml; ast-grep reads code nodes, so comments
 # do not count.
@@ -33,6 +37,7 @@ set -euo pipefail
 RULE="$(cd "$(dirname "$0")" && pwd)/test-mod-cfg.yml"
 ROOT="${TEST_MOD_CFG_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 TEST_FILE='(^|/)tests(_[A-Za-z0-9_]+)?\.rs$|_tests\.rs$|(^|/|_)tests/'
+SKIPPED_FILE="$TEST_FILE"'|(^|/)test_support\.rs$|(^|/)test_adapter/'
 
 cd "$ROOT"
 for tool in ast-grep jq; do
@@ -54,7 +59,7 @@ if ! found="$(ast-grep scan --rule "$RULE" --json=compact "${srcs[@]}")"; then
 fi
 mods="$(jq -r --arg tf "$TEST_FILE" '.[] | select(.file | test($tf) | not)
   | "\(.file):\(.range.start.line + 1): \(.text | split("\n")[0])"' <<<"$found" | sort)"
-bins="$(printf '%s\n' crates/*/src/bin/*.rs crates/*/src/bin/*/main.rs | grep -E "$TEST_FILE" || true)"
+bins="$(printf '%s\n' crates/*/src/bin/*.rs crates/*/src/bin/*/main.rs | grep -E "$SKIPPED_FILE" || true)"
 
 fail=0
 if [[ -n "$mods" ]]; then
