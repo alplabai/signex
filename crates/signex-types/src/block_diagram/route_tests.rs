@@ -472,6 +472,38 @@ fn assert_lane_labels_clear(d: &BlockDiagram, lanes: &[Uuid]) {
 }
 
 #[test]
+fn the_middle_lanes_of_three_keep_their_label_above() {
+    // #3466 (Caner, 2026-12-11): in a group of three or more lanes only the
+    // lowest lane on the screen carries its label below.
+    for count in [3, 4, 5] {
+        let mut ids = SequentialIds::default();
+        let (mut d, [power_in, regulator, ..]) = row_of_four(&mut ids);
+        let lanes: Vec<Uuid> = (0..count)
+            .map(|i| {
+                let label = format!("R{i}");
+                d.connect(
+                    &mut ids,
+                    edge(power_in),
+                    edge(regulator),
+                    Interface::Power,
+                    &label,
+                )
+                .unwrap()
+            })
+            .collect();
+        let routes = d.routes();
+        let mut by_height: Vec<&RoutedConnection> =
+            lanes.iter().map(|id| routes.get(*id).unwrap()).collect();
+        by_height.sort_by(|a, b| a.label.y.total_cmp(&b.label.y));
+        let (lowest, rest) = by_height.split_last().unwrap();
+        assert_eq!(lowest.label_side, LabelSide::Below, "{count} lanes");
+        for lane in rest {
+            assert_eq!(lane.label_side, LabelSide::Above, "{count} lanes: {lane:?}");
+        }
+    }
+}
+
+#[test]
 fn each_lane_label_sits_beside_its_own_lane_clear_of_the_others() {
     // Mockup row 171 with Show GND on: "+5V" and "GND" from Power In to
     // Regulator, and Power In's ground to MCU leaving between them.
