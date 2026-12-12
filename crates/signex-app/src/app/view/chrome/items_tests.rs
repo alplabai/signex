@@ -1,7 +1,8 @@
 //! #3072: the title bar's trailing item slot. Empty by default, an item's
 //! square sits after the theme toggle and before the window controls at
 //! every width, the search never runs under it, and its popover opens below
-//! it and closes on a press outside.
+//! it and closes on a press outside. One extension's items sit in the order
+//! it added them (#3892).
 
 use iced::{Element, Size, Widget as _};
 use signex_i18n::{MessageId, ids, t};
@@ -234,4 +235,58 @@ fn a_popover_reads_the_open_documents() {
             .any(|laid| laid.text == format!("{wires} wires")),
         "{texts:?}"
     );
+}
+
+/// What the second item's square shows: no other text of the title bar.
+const NEXT_FACE: MessageId = ids::PANELS_TODO_EMPTY_TITLE;
+
+/// An item whose square shows its message.
+struct Face(MessageId);
+
+impl TitleBarView for Face {
+    fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        text(t!(cx.i18n, self.0)).boxed()
+    }
+
+    fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        text(t!(cx.i18n, POPOVER)).boxed()
+    }
+}
+
+struct TwoItems;
+
+impl Extension for TwoItems {
+    fn name(&self) -> &str {
+        "pair"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        points
+            .title_bar
+            .add("ext.pair.mode", TIP, Face(FACE))
+            .expect("the first");
+        points
+            .title_bar
+            .add_next("ext.pair.action", TIP, Face(NEXT_FACE))
+            .expect("the next");
+    }
+}
+
+/// #3892: two items of one extension each sit in their own square, in the
+/// order the extension added them, before the window controls.
+#[test]
+fn two_items_of_one_extension_sit_in_the_order_added() {
+    let width = 1280.0;
+    let host = ExtensionHost::install(vec![Box::new(TwoItems)]).expect("installs");
+    let (app, _) = app(host, width);
+    let texts = lay_out_texts(chrome(&app), Size::new(width, 900.0));
+    let controls = controls_w(&app);
+    for (index, face) in [FACE, NEXT_FACE].into_iter().enumerate() {
+        let centre = find(&texts, &says(face)).bounds.center();
+        let right = width - item_right_inset(index, 2, controls);
+        assert!(
+            centre.x > right - ITEM_W && centre.x < right,
+            "item {index} left its square: {centre:?}, square ends at {right}"
+        );
+    }
 }

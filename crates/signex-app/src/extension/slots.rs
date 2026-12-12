@@ -89,19 +89,23 @@ impl<'a> ProjectDataSurface<'a> {
 }
 
 impl ExtensionHost {
-    /// Every title bar item, in install order. Empty with no extension, so
-    /// the title bar is the built-in one.
+    /// Every title bar item, in install order, then in the order each
+    /// extension added its items (#3892). Empty with no extension, so the
+    /// title bar is the built-in one.
     pub(crate) fn title_bar_items(&self) -> Vec<TitleBarItem<'_>> {
         self.installed
             .iter()
-            .filter_map(|entry| {
-                let (key, label, view) = entry.points.title_bar.item()?;
-                Some(TitleBarItem {
-                    owner: &entry.id,
-                    key,
-                    label,
-                    view,
-                })
+            .flat_map(|entry| {
+                entry
+                    .points
+                    .title_bar
+                    .items()
+                    .map(|(key, label, view)| TitleBarItem {
+                        owner: &entry.id,
+                        key,
+                        label,
+                        view,
+                    })
             })
             .collect()
     }

@@ -5,11 +5,12 @@
 //! document tabs and every dock) for a focused mode, under the menu bar and
 //! above the status bar. One surface is on screen at a time. Leaving it, by
 //! Esc or the `leave_full_window_surface` command, puts the workspace back
-//! exactly as it was through the workspace snapshot (#3069).
+//! exactly as it was through the workspace snapshot (#3069). A surface
+//! shows a short notice as a shell toast (#3892).
 
 use std::fmt;
 
-use signex_i18n::MessageId;
+use signex_i18n::{MessageId, Translatable};
 
 use super::{RegisterError, claim};
 use crate::app::{FullWindowMsg, Message, WindowMsg};
@@ -46,6 +47,19 @@ impl FullWindowSurfaceKind {
     /// The message that leaves the surface on screen, as Esc does.
     pub fn leave_message() -> Message {
         Message::Window(WindowMsg::FullWindow(FullWindowMsg::LeaveRequested))
+    }
+
+    /// The message that shows `text` (a catalog message, the extension's
+    /// own included) as a short notice of this surface (#3892): a shell
+    /// toast with the look, the timeout and the dismissal of every other.
+    /// It is posted whether or not the surface is on screen, so a notice
+    /// sent with [`Self::leave_message`] still shows. An extension returns
+    /// it from its `update` as a `Task::done`.
+    pub fn notice_message(self, text: impl Into<Translatable>) -> Message {
+        Message::Window(WindowMsg::FullWindow(FullWindowMsg::NoticeRequested {
+            surface: self,
+            text: text.into(),
+        }))
     }
 }
 
