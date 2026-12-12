@@ -1,11 +1,11 @@
 //! A branch switch takes the write lock of each library it changes (#3826).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 
 use super::*;
 use crate::adapter::LibraryError;
-use crate::adapters::local_git::branch_switch::switch;
+use crate::adapters::local_git::branch_switch::{switch, switch_in};
 use crate::adapters::local_git::{enclosing_library_file, hold_library_write_lock};
 
 fn write(root: &Path, rel: &str, text: &str) {
@@ -179,4 +179,73 @@ fn a_switch_refuses_while_a_changed_library_is_write_locked() {
         fs::read_to_string(workdir.join("top.txt")).unwrap(),
         "main\n"
     );
+}
+
+/// A commit on `side` that adds `moved.txt`. HEAD and the work tree stay.
+fn commit_on_side(root: &Path) {
+    let repo = git2::Repository::open(root).unwrap();
+    let branch = repo.find_branch("side", git2::BranchType::Local).unwrap();
+    let tip = branch.get().peel_to_commit().unwrap();
+    let blob = repo.blob(b"moved\n").unwrap();
+    let mut builder = repo.treebuilder(Some(&tip.tree().unwrap())).unwrap();
+    builder.insert("moved.txt", blob, 0o100644).unwrap();
+    let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+    let sig = git2::Signature::now("T", "t@example.com").unwrap();
+    repo.commit(Some("refs/heads/side"), &sig, &sig, "moved", &tree, &[&tip])
+        .unwrap();
+}
+
+/// Finds libraries on disk and locks them; the first lock it takes moves
+/// `side` on by one commit, as another writer committing there while the
+/// switch waited for a library would.
+struct MovingLocks {
+    root: PathBuf,
+    moved: Cell<bool>,
+}
+
+impl LibraryLocks for MovingLocks {
+    type Held = ();
+
+    fn library_of(&self, path: &Path) -> Option<PathBuf> {
+        enclosing_library_file(path)
+    }
+
+    fn lock_path(&self, library: &Path) -> PathBuf {
+        library.to_path_buf()
+    }
+
+    fn hold(&self, _library: &Path) -> Result<(), LibraryError> {
+        if !self.moved.replace(true) {
+            commit_on_side(&self.root);
+        }
+        Ok(())
+    }
+}
+
+/// The target moved while the switch waited for a library, so the libraries
+/// it locked were chosen from trees that are no longer the switch's: it
+/// refuses, and HEAD and the work tree stay as they were.
+#[test]
+fn a_switch_refuses_when_its_target_moves_while_it_waits_for_a_library() {
+    let (_outer, repo) = two_library_repo();
+    let workdir = repo.workdir().unwrap().to_path_buf();
+    let locks = MovingLocks {
+        root: workdir.clone(),
+        moved: Cell::new(false),
+    };
+    let opened = git2::Repository::open(&workdir).unwrap();
+
+    let result = switch_in(opened, &side(), &[], &locks);
+
+    assert!(locks.moved.get(), "side moved while the locks were taken");
+    assert!(
+        matches!(result, Err(SwitchRefusal::Failed(_))),
+        "{result:?}"
+    );
+    assert_eq!(repo.head().unwrap().shorthand().ok(), Some("main"));
+    for rel in CHANGED {
+        let text = fs::read_to_string(workdir.join(rel)).unwrap();
+        assert_eq!(text, "main\n", "{rel}");
+    }
+    assert!(!workdir.join("moved.txt").exists());
 }
