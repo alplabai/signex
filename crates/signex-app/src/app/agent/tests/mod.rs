@@ -17,6 +17,8 @@ mod client;
 mod command_log_script;
 mod consent;
 mod deferred;
+mod footprint_gate;
+mod footprint_project;
 #[cfg(unix)]
 mod hold;
 mod journal;

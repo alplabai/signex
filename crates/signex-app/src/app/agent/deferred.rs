@@ -21,7 +21,7 @@ use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
     RequestSurface,
 };
-use crate::app::core::ports::admission::{ConsentProof, ConsentRequest};
+use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, OwedMark};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -60,14 +60,18 @@ pub(super) enum Waited {
 }
 
 /// Whether the owed work behind a waiting request has had its effect yet.
-/// Only work that has not meets the permission mode again (#3684): an
-/// export's worker may already have written its files, and its reply must
-/// say what happened.
+/// Only work that has not, or whose change is made but still owes more,
+/// meets the permission mode again (#3684): an export's worker may already
+/// have written its files, and its reply must say what happened.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OwedWork {
     /// The change is still to be made (in the finish step, or by a run in
     /// full): it meets the mode again first.
     NotStarted,
+    /// The change is made and what it owes is not (a sketch move's solve,
+    /// ADR-0008 D9): it meets the mode again before that lands, and is taken
+    /// back when denied.
+    Applied,
     /// A request the person's recorded answer let in (ADR-0008 D7), about
     /// to run in full: it meets admission again first, with the core's proof
     /// that it used its consent ticket.
@@ -79,6 +83,17 @@ pub(crate) enum OwedWork {
     /// when the gate closed meanwhile, with a note that the session ended,
     /// never a refusal (#3700).
     Written,
+}
+
+impl OwedWork {
+    /// What admission reads of it as owed work (#3684, #3731).
+    pub(super) fn owed_mark(self) -> Option<OwedMark> {
+        match self {
+            Self::NotStarted => Some(OwedMark::NotStarted),
+            Self::Applied => Some(OwedMark::Applied),
+            Self::Answered(_) | Self::Done | Self::Written => None,
+        }
+    }
 }
 
 /// A command run with operands that waits on its own off-thread work (a file
@@ -586,12 +601,13 @@ impl Signex {
     /// a new request meets (agent connections on and listening, the session
     /// token unchanged, the document one of an open project's), checked again
     /// when its work lands or the person allowed it, and for `owed` work that
-    /// has not started, admission again under the subject the request was
-    /// stamped with (ADR-0008 D7, D9): a mode that now asks lets it run, one
-    /// that refuses does not (#3684). Work with no socket (a headless run's,
-    /// the window's) meets admission again under the subject its `origin`
-    /// stamps, for every origin (D9). A denial is said in Messages with its
-    /// rule.
+    /// has not started or still owes more, admission again under the subject
+    /// the request was stamped with (ADR-0008 D7, D9): a mode that now asks
+    /// lets work not started run, one that refuses does not (#3684), and
+    /// one that asks denies work whose change is made (#3731). Work with no
+    /// socket (a headless run's, the window's) meets admission again under
+    /// the subject its `origin` stamps, for every origin (D9). A denial is
+    /// said in Messages with its rule.
     pub(super) fn agent_gate_closed(
         &mut self,
         ticket: u64,
@@ -624,7 +640,7 @@ impl Signex {
             OwedWork::Answered(proof) if !proof.is_for(ticket) => {
                 Some(admission_reason(command, RuleId::DefaultDeny))
             }
-            OwedWork::NotStarted | OwedWork::Answered(_) => {
+            OwedWork::NotStarted | OwedWork::Applied | OwedWork::Answered(_) => {
                 let rule = self.owed_refusal(&subject, &peer, (command, args), owed)?;
                 Some(self.owed_work_denied(command, rule))
             }

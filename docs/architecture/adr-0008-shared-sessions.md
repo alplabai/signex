@@ -297,7 +297,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 *Decided 2026-12-08 (Hakan).*
 
 - **Owed work is fully re-admitted** under its issuing subject and that subject's current ceiling, for every origin.
-- **Owed work denied on re-admission is rolled back** (*decided 2026-12-09*). The document returns to its last finished state, exactly as a rejected solve is taken back (ADR-0003 D3, l.90: `revert_to`, `redo_before`, `dirty_before`; D2, l.54). The holder is told with a Messages line and the rule id, as a lost result is reported (ADR-0003 D5, l.110). An unsolved state is never left for a later save to write; a save settles before it writes (ADR-0003 D2, l.54 and the persist boundary at l.58). This lands in SS-0b, which first makes owed work deniable (a drop to `plan`); the revocation case is tested in SS-6.
+- **Owed work denied on re-admission is rolled back** (*decided 2026-12-09*). The document returns to its last finished state, exactly as a rejected solve is taken back (ADR-0003 D3, l.90: `revert_to`, `redo_before`, `dirty_before`; D2, l.54). The holder is told with a Messages line and the rule id, as a lost result is reported (ADR-0003 D5, l.110). An unsolved state is never left for a later save to write; a save settles before it writes (ADR-0003 D2, l.54 and the persist boundary at l.58). This lands in SS-0b, which first makes owed work deniable (a drop to `plan`); the revocation case is tested in SS-6. *Interim, until park-and-ask lands (#3731; decided 2026-12-11):* owed work that has already made its change, such as a sketch move whose solve is owed, and whose re-admission comes to Ask is denied with the rule id `owed-work` and rolled back the same way; the acting user is not asked, and an agent that retries gets the ordinary Ask. Owed work whose change is still to be made, such as an edit waiting for its reads, still runs when its re-admission comes to Ask (#3684).
 - **Revocation takes effect at the next admission point.**
 - **Writes in flight complete** through temp and rename (ADR-0006 l.571).
 - **Effects already returned.**
@@ -331,7 +331,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 
 - **Project lease.** On a shell that serves several people, `ProjectLease` (ADR-0006 l.484) holds the project for one instance.
   - It returns a *lease fence*, a number that only grows. A `Service` wake-up renews the lease (ADR-0006 l.397).
-  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes.
+  - **What the fence covers:** every write a stale instance could still land. That means `DocumentStore` writes, `VersionRecorder` commits, `VersionRemote` pushes, `JournalSink` appends and `ArtifactSink` writes. Writes and commits of the project's own (project-local) libraries are covered like `DocumentStore` writes, and the store verifies them (SS-7) (*decided 2026-12-11, Hakan, #3803*).
   - **The store checks the fence, not the writer** (*this record's choice, the fail-closed option*). A stale instance's own adapter cannot know it is stale. The library row lock works because the server checks the `x-signex-lock` header and refuses everyone else (`crates/signex-library/src/adapters/database/edit_lock.rs:3-5`). So each write names its fence, and what verifies it is:
 
     | Write | Verified by | Cannot be fenced |

@@ -106,7 +106,11 @@ is refused at once and never waits for the person's answer. Each edit of an
 `apply_edits` list is admitted as a command of its own before any of them
 runs. Admission decides again before work a request left owed runs (its
 reads landed, or the person allowed it); there a mode that now asks lets it
-run, as before. So does a headless run's owed work, under the subject its
+run, as before. Work that already made its change and still owes more (a
+`footprint_sketch_move`, whose solve is owed) is not let in by an Ask: until
+the person can be asked about it (#3731), it is refused with `owed-work`
+and its change is taken back. A headless run's owed work meets admission
+again too, under the subject its
 run stamps (ADR-0008 D9). Owed work denied there is said in Messages with
 the rule id, and a change it already made is taken back to the document's
 last finished state. A refusal is `refused` with a reason that names the
@@ -123,6 +127,7 @@ rule:
 | `outside-ceiling` | the acting user's ceiling does not hold the row's capability group |
 | `session-wide` | a session-wide command without the ceiling's session-wide flag (ADR-0008 D13): Save All, a change to what `project_settings` answers with (sheets, variants, libraries, annotation, version control, requirements, fonts), or to a rule (design rules, net classes, power rails, schematic layout rules, board teardrop and length rules, check waivers, and the No ERC, net parameter, net tie, Net Blanket, Compile Mask and Differential Pair directives); `signex_commands::admission::SESSION_WIDE` lists them |
 | `mode-refuses` | the permission mode refuses it; the reason is Plan's, as before |
+| `owed-work` | owed work that already made its change (a sketch move whose solve is owed) meets a mode that now asks; its change is taken back (ADR-0008 D9, until park-and-ask, #3731) |
 | `consent-stale` | the request the person allowed changed since it was asked, or a document of its project did ("Consent tickets" below) |
 | `consent-used` | its consent ticket was used already |
 
@@ -424,12 +429,28 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   re-admission denies it; [CLI.md](CLI.md), "Footprint pads"), and
   `apply_library_updates` (#3013; the Library Updates dialog's Update
   Selected Components for the named sheet; [CLI.md](CLI.md), "Library
-  dialogs"). Today the socket refuses the footprint commands
-  (`footprint_move_pads`, `footprint_align_pads` and `footprint_sketch_move`)
-  although they are on the allowlist: the project-ownership gate
-  (`document_gate`) passes only a document an open project lists, no project
-  lists an open footprint, so the request is refused before the command runs
-  (#3803). A headless run reaches them. The other library dialog commands
+  dialogs"). The project-ownership gate (`document_gate`) passes a footprint
+  open in a tab when one open project alone owns it (#3803). Its library is
+  the deepest library, listed by an open project or open in the app, whose
+  folder holds it. In a library exactly one open project lists as
+  project-local, it is that project's. In no library, it is the project's
+  whose folder is the deepest one holding it. Otherwise it belongs to no
+  project and is refused with the reason, in this order: a library an open
+  project lists as shared or global; an open library no open project lists;
+  a library more than one open project lists; a folder that is the folder
+  of more than one open project. The refusal puts the reason before the
+  footprint and the library, so the Messages line keeps it. The owner is
+  the one `DocumentState::project_of` gives, so a footprint of no project
+  is not in the socket's listing and its journal lines go where a request
+  naming no project's go. The gate reads no disk:
+  libraries and folders are matched by how their paths are spelled, so a
+  library reached through a symbolic link is matched by the spelling the
+  tab's path uses, and a library path that is not absolute on this machine
+  (`C:\…` read on macOS) holds no footprint. A library on disk that is
+  neither open nor listed is not seen, and a footprint in it counts as
+  loose (#3835). A footprint that is not open in a tab is not
+  opened for the request. Its project's lease and fence cover its writes and commits
+  (ADR-0008 D11). A headless run reaches them all. The other library dialog commands
   take a file path or name no document, so they stay off the channel, as do
   the library row writes
   (#2944; `library_add_row`, `library_set_row`, `library_remove_row`,

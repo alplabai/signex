@@ -29,6 +29,9 @@ impl Signex {
                 ));
             }
         };
+        if let Some(why) = self.footprint_refusal(target) {
+            return Err(why);
+        }
         let entry = self.resolve_document_target(target)?;
         // `query_provenance` may name an open project file itself (#3067):
         // a project's General, rule and net-class steps have no sheet.

@@ -39,6 +39,7 @@ mod input;
 pub(crate) mod middle_zoom;
 mod move_pick;
 mod net_highlight;
+pub mod off_sheet;
 pub(crate) mod pan_reuse;
 mod pane_camera;
 pub(crate) mod paper;
@@ -363,6 +364,8 @@ pub struct CanvasSlot {
     /// Whether the move drag in flight keeps wires, written by the canvas
     /// after each event for the status bar; `None` outside a drag.
     pub move_behaviour: std::cell::Cell<Option<bool>>,
+    /// The drag in flight takes its selection past the border (#3845).
+    pub move_off_sheet: std::cell::Cell<bool>,
     /// The pointer as the edge pan reads it, written on every event (#2872).
     pub edge_pan: EdgePanLink,
     /// Test-only: draw the content as trunk did, in a frame of the canvas
@@ -459,6 +462,7 @@ impl CanvasSlot {
             measure: None,
             keep_connections_next: false,
             move_behaviour: std::cell::Cell::new(None),
+            move_off_sheet: std::cell::Cell::new(false),
             edge_pan: EdgePanLink::default(),
             #[cfg(test)]
             trunk_content: std::cell::Cell::new(false),
@@ -729,6 +733,8 @@ pub struct CanvasViewPrefs<'a> {
     /// Content attached to the cursor, for the window whose document is the
     /// session's target sheet only (`None` everywhere else).
     pub placement: Option<&'a PlacementGhost>,
+    /// The sheet's border, objects and inks for the off-sheet cue (#3845).
+    pub off_sheet: off_sheet::OffSheetView<'a>,
     /// A power port is armed (app-wide `pending_power`). Every window must
     /// treat the Component tool as a placing tool then, not only the one
     /// whose canvas holds the cursor ghost (#1776).
@@ -1254,6 +1260,7 @@ mod tests {
             designator_standard: None,
             selection_filters: filters,
             placement: None,
+            off_sheet: Default::default(),
             power_port_pending: false,
             unions: crate::schematic_runtime::unions::UnionView {
                 hidden: &[],

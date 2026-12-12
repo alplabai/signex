@@ -15,6 +15,8 @@ struct Raw {
     roles: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     io_call_sites: RawIoCallSites,
+    #[serde(default)]
+    type_uses: RawTypeUses,
     /// Set by scripts/io-census/collect_facts.sh for each run, not in the
     /// checked-in file.
     #[serde(default)]
@@ -40,12 +42,23 @@ struct RawIoCallSites {
     paths: Vec<String>,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawTypeUses {
+    /// The crates (crate names, `signex_app`) whose types, fields and module
+    /// references are reported; none when absent.
+    #[serde(default)]
+    crates: Vec<String>,
+}
+
 #[derive(Clone)]
 pub struct Config(Arc<Inner>);
 
 pub struct Inner {
     pub names: HashSet<String>,
     pub paths: Vec<String>,
+    /// The crates `type_uses` reports on.
+    pub type_use_crates: HashSet<String>,
     /// `(path, role)`, longest path first.
     roles: Vec<(String, String)>,
     /// The repository root (`run.root`), when the run names one.
@@ -92,6 +105,7 @@ impl Config {
         Config(Arc::new(Inner {
             names,
             paths: raw.io_call_sites.paths,
+            type_use_crates: raw.type_uses.crates.into_iter().collect(),
             roles,
             root: raw.run.root,
         }))

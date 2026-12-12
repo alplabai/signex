@@ -718,4 +718,5 @@ define_ids! {
     PANELS_ERC_EDIT_SHEET_RULES = "panels-erc-edit-sheet-rules";
     PANELS_STATUS_BAR_KEEPOUT_FIRST = "panels-status-bar-keepout-first";
     PANELS_STATUS_BAR_KEEPOUT_SECOND = "panels-status-bar-keepout-second";
+    PANELS_STATUS_BAR_OUTSIDE_SHEET = "panels-status-bar-outside-sheet";
 }

@@ -34,7 +34,7 @@ dylint_linting::impl_lint_pass!(IoCallSites => [IO_CALL_SITES]);
 
 /// Crate-qualified, by definition site, not re-export:
 /// `krate::module::Type::new`.
-fn path_of(cx: &LateContext<'_>, id: DefId) -> String {
+pub(crate) fn path_of(cx: &LateContext<'_>, id: DefId) -> String {
     use rustc_middle::ty::print::{
         with_no_trimmed_paths, with_no_visible_paths, with_resolve_crate_name,
     };
@@ -44,7 +44,7 @@ fn path_of(cx: &LateContext<'_>, id: DefId) -> String {
 }
 
 /// The module a definition lives in.
-fn module_of(cx: &LateContext<'_>, id: DefId) -> String {
+pub(crate) fn module_of(cx: &LateContext<'_>, id: DefId) -> String {
     let mut at = id;
     while let Some(parent) = cx.tcx.opt_parent(at) {
         at = parent;
@@ -57,7 +57,11 @@ fn module_of(cx: &LateContext<'_>, id: DefId) -> String {
 
 /// `(file, line, column)` of a span, the file as `relative` names it. A span
 /// made by a macro is placed at the macro call.
-fn place(cx: &LateContext<'_>, root: Option<&str>, span: Span) -> (String, usize, usize) {
+pub(crate) fn place(
+    cx: &LateContext<'_>,
+    root: Option<&str>,
+    span: Span,
+) -> (String, usize, usize) {
     let span = if span.from_expansion() {
         span.source_callsite()
     } else {

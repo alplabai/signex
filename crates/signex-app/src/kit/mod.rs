@@ -64,6 +64,7 @@ pub mod menu;
 pub mod metrics;
 pub mod modal;
 pub mod note_face;
+pub mod off_sheet_ink;
 pub mod outline_chip;
 pub mod pane_head;
 pub mod pane_scroll;

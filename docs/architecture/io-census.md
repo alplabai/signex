@@ -529,6 +529,25 @@ A fact is one JSON line:
   method of a catalogue name, so an `unresolved` call can be joined to its
   impls. A `dyn` or generic call is a port call and is not joined.
 
+The lint `type_uses` (*added 2026-12-12*) writes three more kinds, for the
+crates in `dylint.toml` `[signex_arch.type_uses] crates` (today
+`signex_app`), production code only. Every def path names the defining
+crate first (`iced_core::color::Color`, not the `iced::Color` re-export); a
+generic parameter is `param:<Name>`. The census ignores these kinds; the
+UI-free state ratchet reads them (see "The UI-free state ratchet").
+
+- `{"fact":"adt", crate, kind, def, module, file, line}`: each struct, enum
+  and union.
+- `{"fact":"field", crate, owner, variant, field, file, line, uses}`: each
+  field of each variant (`variant` null for a struct, `field` "0", "1", … for
+  a tuple field); `uses` holds every def its type reaches, generic
+  arguments, references and `dyn` traits included, type aliases expanded.
+- `{"fact":"module", crate, module, file, uses}`: each module that names
+  anything; `uses` holds `{def, via}` pairs, `via` only the re-export
+  modules a path passes through: a module `M` of a pair `M::D` goes in when
+  `D` is not defined in `M` (crate roots included, so `std::fmt::Debug`
+  gives `via ["std","alloc::fmt"]`; `crate::app::core::x::T` gives `[]`).
+
 **Which names, and where they come from.** The census decides which calls
 are IO by place: a fact counts when its callee's (or impl's) file and line
 fall inside an IO function of the same name. The lint only needs a filter,
@@ -612,6 +631,82 @@ runs it lacks, and `--generate` refuses (see "Shrinking the baseline").
 them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
 tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
 non-configurator module) states it by type (#3531).
+
+## The UI-free state ratchet
+
+`scripts/check_uifree_state.sh` keeps core-bound state UI-free before its
+slice (ADR-0006, "Enforcement", #2494). Since 2026-12-12 (Hakan) it judges
+the `type_uses` facts above, not the source text; until then it resolved
+paths itself with ast-grep and awk, and a glob import, a macro-made name or
+a `cfg` choice could leave a path unresolved. The rule file is
+`scripts/uifree-state.txt` (`struct`, `enum`, `module` and `crate` lines,
+`*` globs and `!` excludes), the baseline `scripts/uifree-state-baseline.txt`.
+
+**Allowlist.** A def is allowed when its crate is `std`, `core`, `alloc`, a
+domain-role crate (`scripts/crate_roles.sh`), `signex_commands`,
+`signex_i18n_ids` or a `crate` line, or when it lies in
+`signex_app::app::core` (or under it), or is defined in a listed module
+itself. A module under a listed module is not listed with it: it needs its
+own `module` line (a known module, from the facts or a source file, ends the
+listed module's reach). Anything else
+counts: iced, a GUI module of `signex-app`, an unlisted `signex-app` module,
+a third-party crate without a `crate` line, and a generic parameter
+(`param:`, fail-safe).
+
+**Fields.** A selected field of a named type counts when any def in its
+`uses` is not allowed. The walk is transitive: for an allowed `signex-app`
+type in `uses` (in `app::core` or a listed module) the `field` facts of that
+type are walked the same way, so an allowed core type that holds an iced
+field counts for the outer field (shown as `<core type> > <def>`). std,
+domain and third-party types are not walked; a type already seen is not
+walked again. A field counts once; its baseline key is
+`crate::<module path>::<Type>[::<Variant>].<field>`. More counted fields than
+the baseline, or a counted field the baseline does not name, fails; fewer
+passes and asks for `--generate`. A renamed or moved counted field needs
+`--generate` and a maintainer's approval of the baseline (CODEOWNERS).
+
+**Closure.** A listed module and every module under it may name only
+allowed defs (the `module` facts of each). A module under a listed module is
+held to that closure but is still no allowed origin, so the listed module,
+and the child itself, name the child's items only when the child is listed
+too. Each `via` module must be allowed too, so a
+core type named through the GUI hub `crate::app` (a re-export there) fails.
+The lint lists only re-export modules in `via`: a module goes in only when
+the next segment's parent is not that module, so plain navigation
+(`crate::app::core::x::T`) has an empty `via`. std, core and alloc modules
+are allowed, as for defs.
+
+**Listed modules need facts.** Like a rule-file type, a listed module fails
+unless the facts hold a `module` or `adt` fact of that module path from the
+listed file itself. A module cfg-gated off Linux, or mounted from another
+file with `#[path]`, has none and would otherwise pass unjudged.
+
+**Syntax guard.** Over the scanned files, the listed modules' files and the
+files of the modules under them, outside `#[cfg(test)]` items
+(`scripts/uifree-test-item.yml`), with comments and strings dropped by
+`scripts/check_core_guard.awk`, the gate fails on: a `cfg` or `cfg_attr`
+whose predicate is not `test` (the Linux facts see one arm only), `#[path]`
+and `include!` (they paste in another file), and an `extern crate` of a
+crate outside the allowlist. In the parent file of each listed module it
+fails on `#[path]` and `include!` anywhere, and on a non-test `cfg` on the
+`mod <name>` line or the attribute lines right above it. In `lib.rs` and `main.rs` it
+fails on any `extern crate X as Y` (it renames a crate for every module,
+#2496).
+
+**Fail-closed.** The facts come from `UIFREE_FACTS`, else
+`IO_CENSUS_FACTS`. The gate stops (exit 2) without a `meta` line of a
+`linux` `workspace` run whose tree key equals
+`check_io_census.sh --tree-key`, and without any `signex_app` `adt` fact.
+In CI it runs in `check` on Linux after "IO census facts"; its controls
+(`scripts/test_check_uifree_state.sh`, canned facts) run in `lint`.
+
+**Known blind spots.** The facts are Linux-only, so code behind another OS's
+`cfg` is refused rather than judged. A type-erased std field (`Box<dyn Any>`,
+a `Box<dyn Fn(..)>` capturing GUI state) passes: only the defs in the type
+are judged. A trait defined in `app::core` is allowed, whatever its impls
+hold. A Cargo `package = ".."` rename that gives another crate an allowed
+name is not seen. The guard refuses `cfg(all(test, ..))` too, as it
+matches only a bare `test` predicate (fail-safe).
 
 ## Extension repositories
 

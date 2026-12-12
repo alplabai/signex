@@ -110,9 +110,9 @@ impl Signex {
                 continue;
             }
             let w = &solve.waiting;
-            let not_started = OwedWork::NotStarted;
+            let applied = OwedWork::Applied;
             let what = (&w.command, &w.args);
-            if let Some(reason) = self.agent_gate_closed(w.ticket, what, not_started, &w.origin) {
+            if let Some(reason) = self.agent_gate_closed(w.ticket, what, applied, &w.origin) {
                 denied.push((solve.footprint.clone(), reason));
             }
         }

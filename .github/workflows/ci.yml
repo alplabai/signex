@@ -488,6 +488,18 @@ jobs:
           IO_CENSUS_REQUIRED_RUNS: linux/workspace linux/cell-worker
         run: bash scripts/check_io_census.sh --no-growth "$BASE"
 
+      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the types in
+      # scripts/uifree-state.txt that reach a UI or unlisted signex-app type may
+      # only get fewer, and a listed UI-free module names nothing outside the
+      # allowlist. Judged on the type_uses facts of "IO census facts"
+      # (docs/architecture/io-census.md, "The UI-free state ratchet"). Hard gate.
+      - name: UI-free state ratchet
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        env:
+          UIFREE_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+        run: bash scripts/check_uifree_state.sh
+
       # The type-resolved half of the IO census (#2431, #3478): clippy with
       # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
       # code fails on any banned call the census does not count (a renamed or
@@ -1023,6 +1035,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/check_io_contract_deps.sh
 
+      - name: IO contract dependencies controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_io_contract_deps.sh
+
       # ADR-0006 (#2326): app/core/ names no crate:: path outside the core,
       # no iced, tokio, blocking helpers or std::fs/thread/process. Rules
       # and blind spots live in the script.
@@ -1194,14 +1210,8 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_catalog_ids.sh
 
-      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the structs in
-      # scripts/uifree-state.txt with a UI or unlisted signex-app type may only
-      # get fewer, and a listed UI-free module imports nothing outside the
-      # allowlist. Rules and blind spots live in the script. Hard gate.
-      - name: UI-free state ratchet
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
-        run: bash scripts/check_uifree_state.sh
-
+      # The UI-free state ratchet itself runs in `check` on the Linux lint
+      # facts; its controls run on canned facts here.
       - name: UI-free state ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_uifree_state.sh
@@ -1244,8 +1254,9 @@ jobs:
         run: bash scripts/test_check_domain_io.sh
 
       # App-authored English with no catalog id (#2326 M2, #2644): calls of
-      # `CommandOutcome::disabled` and `Translatable::legacy_english` may only
-      # get fewer. Rules and blind spots live in the script. Hard gate.
+      # `CommandOutcome::disabled`, `Translatable::legacy_english` and a
+      # literal through `Translatable::verbatim(UserText::new(..))` (#2707)
+      # may only get fewer. Rules and blind spots live in the script. Hard gate.
       - name: Legacy-English ratchet
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/check_legacy_english.sh
@@ -1276,6 +1287,17 @@ jobs:
       - name: Load seam guard controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_document_load_seam.sh
+
+      # The path guards leave test-named files out (`*_tests.rs`, `tests/`);
+      # this checks that every mod loading one is under a test cfg (#2708).
+      # Rules and blind spots live in the script. Hard gate.
+      - name: Test-module guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_test_mod_cfg.sh
+
+      - name: Test-module guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_test_mod_cfg.sh
 
       # Command operands run only through the entries in app/command and the
       # agent route (#2731): zero production calls elsewhere in signex-app.

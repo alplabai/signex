@@ -61,6 +61,7 @@ impl Signex {
     ) {
         // Before the slots are borrowed: the frame reads the whole app.
         let (paper, frame) = self.sheet_page_of(path);
+        self.refresh_off_sheet_cue(path);
         let Some(engine) = self.document_state.engines.get(path) else {
             return;
         };
@@ -153,6 +154,7 @@ impl Signex {
     /// undocked slots were already refreshed by that edit's own sync.
     pub(crate) fn refresh_main_canvas_from_engine(&mut self, path: &std::path::Path) {
         let (paper, frame) = self.sheet_page_of(path);
+        self.refresh_off_sheet_cue(path);
         let Some(engine) = self.document_state.engines.get(path) else {
             return;
         };

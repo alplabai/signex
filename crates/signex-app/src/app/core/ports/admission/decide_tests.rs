@@ -11,7 +11,7 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::{AgentPermissionMode as Mode, verdict};
 use signex_io::ActorId;
 
-use super::{Action, Admission, ModeFacts, effect_refusal};
+use super::{Action, Admission, ModeFacts, OwedMark, effect_refusal};
 
 fn member(name: &str) -> ActorId {
     ActorId::opaque(name).expect("an opaque id")
@@ -29,7 +29,7 @@ fn mode(mode: Mode) -> ModeFacts {
         mode,
         allowance: false,
         answered: None,
-        owed: false,
+        owed: None,
     }
 }
 
@@ -140,8 +140,9 @@ fn a_session_wide_command_needs_the_flag() {
 
 /// D8: an agent's mode decides Allow, Ask or Deny for the row's permission
 /// class, as the table of #2274 says; a session allowance turns Ask into
-/// Allow, and so do a recorded answer (D7) and owed work let in before
-/// (#3684); none of them turns Deny.
+/// Allow, and so do a recorded answer (D7) and owed work let in before whose
+/// change is still to be made (#3684); none of them turns Deny. Owed work
+/// whose change is made turns Ask into Deny (#3731) and leaves the rest.
 #[test]
 fn the_agents_mode_decides_by_the_rows_permission_class() {
     let (admission, person) = desktop();
@@ -169,7 +170,7 @@ fn the_agents_mode_decides_by_the_rows_permission_class() {
                 ..facts
             };
             let owed = ModeFacts {
-                owed: true,
+                owed: Some(OwedMark::NotStarted),
                 ..facts
             };
             let answered = ModeFacts {
@@ -189,6 +190,18 @@ fn the_agents_mode_decides_by_the_rows_permission_class() {
                 };
                 assert_eq!(got, want, "{case} {rule}");
             }
+
+            let applied = ModeFacts {
+                owed: Some(OwedMark::Applied),
+                ..facts
+            };
+            let got = admission.decide(&agent, &row(capability), Some(&applied));
+            let want = if want == Decision::ask(RuleId::ModeAsks) {
+                Decision::deny(RuleId::OwedWork)
+            } else {
+                want
+            };
+            assert_eq!(got, want, "{case} applied");
         }
     }
 }

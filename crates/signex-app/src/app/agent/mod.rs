@@ -16,6 +16,7 @@ mod consent;
 mod deferred;
 mod document_gate;
 mod files;
+mod footprint_gate;
 mod handler;
 pub mod journal;
 mod listener;
