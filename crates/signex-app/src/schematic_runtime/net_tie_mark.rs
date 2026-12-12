@@ -50,15 +50,22 @@ fn designator_em(symbol: &Symbol) -> f32 {
         .unwrap_or(signex_types::schematic::SCHEMATIC_TEXT_MM) as f32
 }
 
-/// Where each tie's bridge goes. Right of the drawn designator, level with
-/// its middle; above the body without one.
+/// `net_tie_anchors_in` with boxes of its own, for the tests.
+#[cfg(test)]
 pub(crate) fn net_tie_anchors(
     snapshot: &SchematicRenderSnapshot,
     designators: &Designators,
     widths: WireWidths<'_>,
 ) -> Vec<TieMark> {
+    net_tie_anchors_in(&ItemBoxes::new(snapshot, designators, widths))
+}
+
+/// Where each tie's bridge goes. Right of the drawn designator, level with
+/// its middle; above the body without one.
+fn net_tie_anchors_in(items: &ItemBoxes<'_>) -> Vec<TieMark> {
+    let snapshot = items.snapshot();
     let ties: Vec<&Symbol> = snapshot.symbols.iter().filter(|s| is_tie(s)).collect();
-    let items: Vec<SelectedItem> = ties
+    let tie_items: Vec<SelectedItem> = ties
         .iter()
         .flat_map(|s| {
             [
@@ -67,7 +74,7 @@ pub(crate) fn net_tie_anchors(
             ]
         })
         .collect();
-    let boxes = selected_aabbs(snapshot, &items, designators, widths);
+    let boxes = items.boxes(&tie_items);
     boxes
         .chunks(2)
         .zip(ties)
@@ -141,19 +148,17 @@ pub(crate) fn bridge(mark: TieMark, color: [f32; 4]) -> OverlayInputs {
 /// Draw the bridge of every net-tie part of `snapshot` in `accent`.
 pub fn draw_net_tie_marks(
     frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
+    items: &ItemBoxes<'_>,
     transform: &ScreenTransform,
     colors: &CanvasColors,
     accent: iced::Color,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) {
-    if !has_net_tie(snapshot) {
+    if !has_net_tie(items.snapshot()) {
         return;
     }
     let color = to_rgba(accent);
     let mut overlays = OverlayInputs::default();
-    for mark in net_tie_anchors(snapshot, designators, widths) {
+    for mark in net_tie_anchors_in(items) {
         let one = bridge(mark, color);
         overlays.preview_lines.extend(one.preview_lines);
         overlays.ghost_polygons.extend(one.ghost_polygons);

@@ -36,7 +36,9 @@ mod harness;
 pub mod hit_index;
 pub mod hit_test;
 mod invalidation;
+pub(crate) mod item_boxes;
 pub(crate) use cache_copy::copy_invalidated;
+pub use item_boxes::ItemBoxes;
 mod sch_table;
 pub use invalidation::RenderInvalidation;
 pub mod label;
@@ -801,59 +803,15 @@ fn collect_item_bounds_with(
 }
 
 /// The bounding box of each `selected` item, aligned with `selected`; `None`
-/// for an item the sheet no longer holds.
-///
-/// A symbol body is the only bound that costs a library lowering, so a
-/// selected symbol is looked up directly and no body is lowered for any other
-/// item. The other kinds share one pass over the sheet and each symbol index
-/// is built once, so the cost is the sheet size plus the selection size
-/// rather than their product.
+/// for an item the sheet no longer holds. One-off: a frame's overlays share
+/// one [`ItemBoxes`] instead.
 fn selected_aabbs(
     snapshot: &SchematicRenderSnapshot,
     selected: &[SelectedItem],
     designators: &Designators,
     widths: WireWidths<'_>,
 ) -> Vec<Option<Aabb>> {
-    let symbols = std::cell::OnceCell::new();
-    let by_uuid = || symbol_index(&symbols, snapshot);
-    let others = std::cell::OnceCell::new();
-    selected
-        .iter()
-        .map(|item| {
-            // A power port's field stands for the port, so it is boxed as one.
-            let is_port_field = matches!(
-                item.kind,
-                SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-            ) && by_uuid().get(&item.uuid).is_some_and(|s| s.is_power);
-            if item.kind == SelectedKind::Symbol || is_port_field {
-                return by_uuid()
-                    .get(&item.uuid)
-                    .map(|symbol| symbol::symbol_bounds(snapshot, symbol));
-            }
-            let index: &HashMap<SelectedItem, Aabb> = others.get_or_init(|| {
-                let mut index = HashMap::new();
-                for entry in collect_item_bounds_with(snapshot, false, designators, widths) {
-                    index.entry(entry.item).or_insert(entry.bbox);
-                }
-                index
-            });
-            index.get(item).copied()
-        })
-        .collect()
-}
-
-/// `snapshot`'s symbols by uuid, built into `cell` on first use.
-fn symbol_index<'a>(
-    cell: &'a std::cell::OnceCell<HashMap<uuid::Uuid, &'a Symbol>>,
-    snapshot: &'a SchematicRenderSnapshot,
-) -> &'a HashMap<uuid::Uuid, &'a Symbol> {
-    cell.get_or_init(|| {
-        let mut index = HashMap::with_capacity(snapshot.symbols.len());
-        for symbol in &snapshot.symbols {
-            index.entry(symbol.uuid).or_insert(symbol);
-        }
-        index
-    })
+    ItemBoxes::new(snapshot, designators, widths).boxes(selected)
 }
 
 fn label_color(label: &Label, colors: &CanvasColors) -> Color {

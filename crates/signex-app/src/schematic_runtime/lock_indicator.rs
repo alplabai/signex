@@ -55,13 +55,11 @@ fn locked_items(snapshot: &SchematicRenderSnapshot) -> Vec<SelectedItem> {
 
 pub fn draw_lock_indicators(
     frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
+    items: &ItemBoxes<'_>,
     transform: &ScreenTransform,
     colors: &CanvasColors,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) {
-    let locked = locked_items(snapshot);
+    let locked = locked_items(items.snapshot());
     if locked.is_empty() {
         return;
     }
@@ -69,10 +67,7 @@ pub fn draw_lock_indicators(
     let px = |n: f32| screen_px_to_world_mm(n, transform.scale) as f32;
     let mut overlays = OverlayInputs::default();
 
-    for bbox in selected_aabbs(snapshot, &locked, designators, widths)
-        .into_iter()
-        .flatten()
-    {
+    for bbox in items.boxes(&locked).into_iter().flatten() {
         // Top-right corner of the symbol; world y grows downward.
         let (right, top) = (bbox.max_x as f32, bbox.min_y as f32);
         let (left, base) = (right - px(7.0), top - px(5.0));

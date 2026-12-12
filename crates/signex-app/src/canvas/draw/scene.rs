@@ -504,17 +504,21 @@ impl SchematicCanvas<'_> {
                     scale: cam.scale,
                     device_px_per_logical_px: self.prefs.device_px_per_logical_px,
                 };
+                // One set of item boxes for every overlay of the frame (#3744).
+                let items = crate::schematic_runtime::ItemBoxes::new(
+                    snapshot,
+                    &self.designators,
+                    self.wire_widths(),
+                );
                 crate::schematic_runtime::selection::draw_selection_overlay(
                     frame,
-                    snapshot,
+                    &items,
                     &self.selected,
                     &transform,
                     &self.prefs.canvas_colors,
                     &self.prefs.graphite,
-                    &self.designators,
-                    self.wire_widths(),
                 );
-                self.draw_selection_extras(frame, snapshot, bounds, &transform);
+                self.draw_selection_extras(frame, &items, bounds, &transform);
             };
             if drag_offset.is_some() {
                 let mut frame = canvas::Frame::new(renderer, bounds.size());
@@ -563,42 +567,37 @@ impl SchematicCanvas<'_> {
 
     /// What the selection layer draws over the halos: the clicked pin, the end
     /// grips of selected wires, the padlocks of locked items, the net-tie
-    /// bridges, the annotation flags and the ERC markers.
+    /// bridges, the annotation flags and the ERC markers, boxed from `items`.
     pub(in crate::canvas) fn draw_selection_extras(
         &self,
         frame: &mut canvas::Frame,
-        snapshot: &crate::schematic_runtime::SchematicRenderSnapshot,
+        items: &crate::schematic_runtime::ItemBoxes<'_>,
         bounds: Rectangle,
         transform: &crate::schematic_runtime::ScreenTransform,
     ) {
+        let snapshot = items.snapshot();
         // Unions first: a hidden union's veil lies under the grips and pads.
         crate::schematic_runtime::unions::draw_unions(
             frame,
-            snapshot,
+            items,
             &self.selected,
             self.prefs.unions,
             transform,
-            &self.designators,
-            self.wire_widths(),
         );
         self.draw_focused_pin(frame, snapshot, bounds);
         self.draw_wire_grips(frame, snapshot, bounds);
         crate::schematic_runtime::lock_indicator::draw_lock_indicators(
             frame,
-            snapshot,
+            items,
             transform,
             &self.prefs.canvas_colors,
-            &self.designators,
-            self.wire_widths(),
         );
         crate::schematic_runtime::net_tie_mark::draw_net_tie_marks(
             frame,
-            snapshot,
+            items,
             transform,
             &self.prefs.canvas_colors,
             self.prefs.graphite.accent,
-            &self.designators,
-            self.wire_widths(),
         );
         crate::schematic_runtime::notebook_badges::draw_notebook_badges(
             frame,
