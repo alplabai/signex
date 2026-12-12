@@ -25,6 +25,8 @@ mod view;
 mod write;
 
 #[cfg(test)]
+mod auto_headless_tests;
+#[cfg(test)]
 mod auto_tests;
 #[cfg(test)]
 mod command_tests;
