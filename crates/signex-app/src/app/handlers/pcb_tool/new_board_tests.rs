@@ -45,7 +45,7 @@ const TOOLS: [(&str, &[(f64, f64)]); 6] = [
 
 #[test]
 fn each_board_tool_places_on_a_new_board_added_from_the_setup() {
-    for profile in SetupProfile::TIERS {
+    for profile in SetupProfile::ALL {
         for (command, clicks) in TOOLS {
             let dir = tempfile::tempdir().unwrap();
             let (mut app, path) = app_with_new_board(dir.path(), profile);
