@@ -202,8 +202,14 @@ impl TypeUses {
                 };
                 let written = tcx.type_of(field.did).instantiate_identity();
                 written.visit_with(&mut reached);
-                if let Ok(normalized) = tcx.try_normalize_erasing_regions(env, written) {
-                    normalized.visit_with(&mut reached);
+                match tcx.try_normalize_erasing_regions(env, written) {
+                    Ok(normalized) => normalized.visit_with(&mut reached),
+                    // Fail closed: a type the lint cannot resolve is never allowed.
+                    Err(_) => {
+                        reached
+                            .defs
+                            .insert(format!("unnormalized:{owner}.{}", field.name));
+                    }
                 }
                 let (file, line) = self.place(cx, tcx.def_span(field.did));
                 self.facts

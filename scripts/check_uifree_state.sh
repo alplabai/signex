@@ -173,7 +173,7 @@ jq -rn \
 
 while IFS=$'\t' read -r _ kind file name; do
   if [[ "$kind" == module ]]; then
-    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file (a cfg-gated or #[path]-mounted module goes unjudged)."
+    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file: no facts (cfg-gated, #[path]-mounted, or its code names nothing)."
   else
     echo "UI-free state: FAIL — $RULES names $kind $name in $file; the facts hold no such $kind (or no matching field) there."
   fi
@@ -216,25 +216,31 @@ guard() {
     "$AWK" -v f=L -v depth=0 -v mode=lines -f "$LEXER" "$1"; } \
   | "$AWK" -v file="$1" -v root="$2" -v decl="${3:-}" -v crates="$(tr '\n' ' ' <<<"$ALLOWED_CRATES")" '
     BEGIN { n = split(crates, c, " "); for (i = 1; i <= n; i++) ok[c[i]] = 1 }
-    # A cfg or cfg_attr whose predicate is not bare `test`, and `#[path]`.
-    function judge(t, ln, what,   rest, after) {
+    # A cfg or cfg_attr whose predicate is not bare `test`.
+    function cfgs(t, ln, what,   rest, after) {
       rest = t
       while (match(rest, /#!?[[:space:]]*\[[[:space:]]*cfg(_attr)?[[:space:]]*\(/)) {
         after = substr(rest, RSTART + RLENGTH)
         if (after !~ /^[[:space:]]*test[[:space:]]*[),]/) print file ":" ln what " uses a non-test cfg: " t
         rest = after
       }
-      if (t ~ /#!?[[:space:]]*\[[[:space:]]*path[[:space:]]*=/) print file ":" ln what " mounts a file with #[path]: " t
+    }
+    # `#[path]` and `include!`: they paste in another file.
+    function pastes(t, ln) {
+      if (t ~ /#!?[[:space:]]*\[[[:space:]]*path[[:space:]]*=/) print file ":" ln " mounts a file with #[path]: " t
+      if (t ~ /(^|[^A-Za-z0-9_])include[[:space:]]*!/) print file ":" ln " pastes source with include!: " t
     }
     /^T\t/ { split($0, t, "\t"); ts[++nt] = t[2]; te[nt] = t[3]; next }
     {
       line = $0; sub(/^L:/, "", line); ln = line; sub(/:.*/, "", ln); code = substr(line, length(ln) + 2)
       for (i = 1; i <= nt; i++) if (ln + 0 >= ts[i] + 0 && ln + 0 <= te[i] + 0) next
-      # The parent of a listed module: only its `mod <decl>` line and the
-      # attribute lines right above it.
+      # The parent of a listed module: `#[path]` and `include!` anywhere in it,
+      # a non-test cfg only on the `mod <decl>` line and the attribute lines
+      # right above it.
       if (decl != "") {
+        pastes(code, ln)
         if (code ~ /^[[:space:]]*#!?[[:space:]]*\[.*\][[:space:]]*$/) { attrs = attrs " " code; next }
-        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) judge(attrs " " code, ln, " mod " decl)
+        if (code ~ ("(^|[^A-Za-z0-9_])mod[[:space:]]+" decl "[[:space:]]*[;{]")) cfgs(attrs " " code, ln, " mod " decl)
         attrs = ""
         next
       }
@@ -242,8 +248,8 @@ guard() {
         if (code ~ /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+as[[:space:]]/) print file ":" ln " aliases an extern crate at the crate root: " code
         next
       }
-      judge(code, ln, "")
-      if (code ~ /(^|[^A-Za-z0-9_])include[[:space:]]*!/) print file ":" ln " pastes source with include!: " code
+      cfgs(code, ln, "")
+      pastes(code, ln)
       if (match(code, /(^|[^A-Za-z0-9_])extern[[:space:]]+crate[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
         x = substr(code, RSTART, RLENGTH); sub(/.*crate[[:space:]]+/, "", x)
         if (!(x in ok)) print file ":" ln " links extern crate " x ": " code
@@ -272,7 +278,7 @@ while IFS= read -r path; do
 done <<<"$LISTED_FILES"
 if [[ -s "$TMP/guard" ]]; then
   echo "UI-free state: FAIL — code the type facts cannot judge:"
-  awk '{ print "    " $0 }' "$TMP/guard"
+  awk '!seen[$0]++ { print "    " $0 }' "$TMP/guard"
   status=1
 fi
 

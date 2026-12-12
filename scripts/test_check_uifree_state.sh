@@ -257,7 +257,19 @@ run_case listed_module_uses_core_and_std pass
 CLEAN='pub use crate::app::core::id::CoreId as Id;
 pub fn f() { let _ = self::Id; }'
 FACTS="$(cleanf "$CORE_ID@signex_app::app::clean")"
+run_case listed_module_via_listed_module_self pass
+# A child of the listed module names it through the listed parent's re-export.
+CLEAN='pub use crate::app::core::id::CoreId;
+mod child;'
+CHILD='pub fn f() { let _ = super::CoreId; }'
+FACTS="$(modf signex_app::app::clean::child app/clean/child.rs "$CORE_ID@signex_app::app::clean")"
 run_case listed_module_via_listed_module pass
+# A child listed on its own line is an allowed field origin.
+RULES_EXTRA='module crates/signex-app/src/app/clean/child.rs'
+CLEAN='mod child;'
+CHILD='pub struct Thing;'
+FACTS="$(adt signex_app::app::clean::child::Thing struct app/clean/child.rs; docf thing 10 signex_app::app::clean::child::Thing)"
+run_case listed_child_type_as_field pass
 
 CLEAN='
 #[allow(clippy::too_many_arguments)]
@@ -391,6 +403,9 @@ run_case listed_module_child_cfg fail 'child.rs:1 uses a non-test cfg'
 # Linux, mounted from another file, or missing.
 DROP_CLEAN=1
 run_case listed_module_without_facts fail 'lists module crates/signex-app/src/app/clean.rs; the facts hold no module or type fact'
+DROP_CLEAN=1
+FACTS="$(modf signex_app::app::clean app/gui_clean.rs std::path::PathBuf)"
+run_case listed_module_facts_from_other_file fail 'lists module crates/signex-app/src/app/clean.rs; the facts hold no module or type fact'
 CLEAN_DECL='#[cfg(target_os = "macos")]
 pub mod clean;'
 run_case listed_module_cfg_gated_decl fail 'app.rs:2 mod clean uses a non-test cfg'
@@ -398,7 +413,10 @@ CLEAN_DECL='#[path = "gui_clean.rs"]
 pub mod clean;'
 DROP_CLEAN=1
 FACTS="$(adt signex_app::app::clean::Clean struct app/gui_clean.rs)"
-run_case listed_module_path_mounted_decl fail 'app.rs:2 mod clean mounts a file with #[path]'
+run_case listed_module_path_mounted_decl fail 'app.rs:1 mounts a file with #[path]'
+CLEAN_DECL='pub mod clean;
+include!("more_mods.rs");'
+run_case listed_module_parent_include fail 'app.rs:2 pastes source with include!'
 RULES_EXTRA='struct crates/signex-app/src/app/state.rs Ghost'
 run_case rule_struct_without_facts fail 'names struct Ghost in crates/signex-app/src/app/state.rs; the facts hold no such struct'
 CLEAN='#[allow(non_upper_case_globals)]

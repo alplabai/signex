@@ -688,8 +688,8 @@ files of the modules under them, outside `#[cfg(test)]` items
 whose predicate is not `test` (the Linux facts see one arm only), `#[path]`
 and `include!` (they paste in another file), and an `extern crate` of a
 crate outside the allowlist. In the parent file of each listed module it
-reads the `mod <name>` line and the attribute lines right above it, and
-fails on a non-test `cfg` or a `#[path]` there. In `lib.rs` and `main.rs` it
+fails on `#[path]` and `include!` anywhere, and on a non-test `cfg` on the
+`mod <name>` line or the attribute lines right above it. In `lib.rs` and `main.rs` it
 fails on any `extern crate X as Y` (it renames a crate for every module,
 #2496).
 
