@@ -1,0 +1,13 @@
+id: no-raw-blocking-spawn
+valid:
+  - "async fn f() { crate::io_ports::worker::run_job(move || read(&p)).await; }"
+  - "async fn f() { crate::io_ports::worker::run_pure(move || build(inputs)).await; }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        async fn t() { tokio::task::spawn_blocking(move || rx.recv()).await; }
+    }
+invalid:
+  - "async fn f() { tokio::task::spawn_blocking(move || read(&p)).await; }"
+  - "async fn f() { task::spawn_blocking(move || read(&p)).await; }"
+  - "async fn f() { spawn_blocking(move || read(&p)).await; }"

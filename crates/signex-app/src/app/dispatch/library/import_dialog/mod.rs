@@ -43,6 +43,7 @@ fn dialog_message(m: ImportDialogMsg) -> Message {
 /// is left alone.
 pub(super) fn remove_preview_dir(dir: PathBuf) -> Task<Message> {
     Task::future(async move {
+        // ast-grep-ignore: no-raw-blocking-spawn (an IO call on the line: the census edit rule)
         tokio::task::spawn_blocking(move || remove_dry_run_dir_now(&dir))
             .await
             .ignore("the removal logs its own failure");
@@ -233,7 +234,7 @@ impl Signex {
         let roots: Vec<PathBuf> = default_libraries_root().into_iter().collect();
         let started = stale_cutoff(self.library.import.session_started.0);
         Task::future(async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 crate::library_import::staging::sweep_stale(&roots, started)
             })
             .await
@@ -248,7 +249,7 @@ impl Signex {
         let cache = self.library.import.discovered.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::library_import::discovery::discover(cache.as_ref())
                 })
                 .await
@@ -339,7 +340,7 @@ impl Signex {
         Task::perform(
             async move {
                 let checked = location.clone();
-                let check = tokio::task::spawn_blocking(move || {
+                let check = crate::io_ports::worker::run_job(move || {
                     crate::library_import::staging::sweep_stale(&sweep, started);
                     check_target(&checked)
                 })

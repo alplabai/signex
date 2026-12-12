@@ -61,7 +61,7 @@ impl Signex {
                 return Task::perform(
                     async move {
                         let cancel = digikey_oauth::CancelHandle::from_flag(cancel_flag);
-                        tokio::task::spawn_blocking(move || {
+                        crate::io_ports::worker::run_job(move || {
                             digikey_oauth::run_blocking(
                                 client_id,
                                 client_secret,
@@ -136,7 +136,7 @@ impl Signex {
                         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
                         return Task::perform(
                             async move {
-                                tokio::task::spawn_blocking(remove)
+                                crate::io_ports::worker::run_job(remove)
                                     .await
                                     .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
                             },
@@ -214,7 +214,7 @@ impl Signex {
                 return Task::perform(
                     async move {
                         let key_for_test = key.clone();
-                        tokio::task::spawn_blocking(move || {
+                        crate::io_ports::worker::run_job(move || {
                             const SENTINEL_MPN: &str = "RC0805FR-0710KL";
                             let adapter = MouserAdapter::with_api_key(
                                 "https://api.mouser.com/api/v1/search/keyword",
@@ -317,7 +317,7 @@ impl Signex {
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(remove)
+                crate::io_ports::worker::run_job(remove)
                     .await
                     .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
             },
@@ -420,7 +420,7 @@ impl Signex {
         let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     save_in_turn(&written, generation, || {
                         crate::library::settings::persistence::save_preferred_order(&order)
                     })

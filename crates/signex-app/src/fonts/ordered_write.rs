@@ -2,7 +2,7 @@
 //! `update` (#1469).
 //!
 //! `update` must never touch the disk, so a toggle hands its write to a
-//! `spawn_blocking` worker. Two workers started back to back can reach the
+//! blocking worker (`io_ports::worker::run_job`). Two workers started back to back can reach the
 //! prefs lock in either order, and the older value would then land last. Each
 //! write therefore takes a ticket on the UI thread, and a worker that finds a
 //! newer ticket already applied for the same key skips its write.
@@ -165,7 +165,7 @@ pub fn background_pref_merge<T: Send + 'static>(
     let ticket = super::merge_queue::Ticket::take(key);
     Task::perform(
         async move {
-            let result = tokio::task::spawn_blocking(move || {
+            let result = crate::io_ports::worker::run_job(move || {
                 has_run.store(true, Ordering::SeqCst);
                 if !ticket.wait_turn() {
                     tracing::warn!(
@@ -201,7 +201,7 @@ pub fn background_pref_write(
     let has_run = slot.has_run.clone();
     Task::perform(
         async move {
-            let result = tokio::task::spawn_blocking(move || {
+            let result = crate::io_ports::worker::run_job(move || {
                 has_run.store(true, Ordering::SeqCst);
                 ordered.run(write);
             })
