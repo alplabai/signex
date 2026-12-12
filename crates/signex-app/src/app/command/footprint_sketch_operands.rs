@@ -15,12 +15,12 @@ use signex_sketch::id::SketchEntityId;
 
 use super::footprint_pad_operands::{named_footprint, send};
 use super::operand_handlers::refused;
-use super::{CommandArgs, CommandOutcome, OperandValue};
+use super::{CommandArgs, OperandValue};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The drag tick that moves `entity` of the open footprint at `path` by
 /// (`dx`, `dy`): a Point moves, a Line moves by both its ends.

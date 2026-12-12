@@ -23,14 +23,14 @@ use signex_types::violation::Severity;
 
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::handlers::board_net_classes::{typed_mm, with_rule};
 use crate::app::handlers::pcb_tool::RouteOptionsEdit;
-use crate::app::{Message, Signex};
 use crate::panels::{BoardNetClassField, DrcFilter};
 
 /// What running one command from its operands did, and any follow-up task.
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn answered(result: Result<Value, String>) -> Ran {
     let outcome = match result {

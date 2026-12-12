@@ -121,8 +121,21 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
     );
 }
 
+/// Make the retry of `project`'s path, which did not resolve, due now.
+fn retry_due(app: &mut Signex, project: &std::path::Path) {
+    let tried = app
+        .agent
+        .unresolved
+        .get_mut(project)
+        .expect("the path that did not resolve is kept");
+    *tried = std::time::Instant::now()
+        .checked_sub(super::super::handler::REGISTRY_RETRY)
+        .expect("an instant one retry ago");
+}
+
 /// With the setting off a project whose path does not resolve starts no retry
-/// timer, and is claimed at the first update that resolves it.
+/// timer, and is claimed at the first update, once its retry is due, that
+/// resolves it.
 #[test]
 fn while_the_setting_is_off_an_unresolved_project_starts_no_timer() {
     let root = tempfile::tempdir().expect("temp dir");
@@ -135,12 +148,45 @@ fn while_the_setting_is_off_an_unresolved_project_starts_no_timer() {
     assert!(!app.agent.project_locks.contains_key(&project));
 
     std::fs::write(&project, b"").expect("project file");
+    retry_due(&mut app, &project);
     let _ = app.update(crate::app::Message::noop());
     assert!(
         app.agent.project_locks.contains_key(&project),
         "the lock is taken once the path resolves again"
     );
     assert_eq!(app.agent_listener_subscription().units(), 0);
+}
+
+/// #3741: a project path that does not resolve is not asked again at every
+/// update; the update after its retry time has passed asks again.
+#[test]
+fn an_unresolved_project_is_asked_again_only_once_its_retry_is_due() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let mut app = super::app_in(root.path());
+    let project = app.document_state.projects[0].path.clone();
+    let _ = app.update(crate::app::Message::noop());
+    let tried = *app
+        .agent
+        .unresolved
+        .get(&project)
+        .expect("the path that did not resolve is kept");
+    let _ = app.update(crate::app::Message::noop());
+    assert_eq!(
+        app.agent.unresolved.get(&project),
+        Some(&tried),
+        "not asked again before the retry is due"
+    );
+
+    std::fs::write(&project, b"").expect("project file");
+    let _ = app.update(crate::app::Message::noop());
+    assert!(
+        !app.agent.project_locks.contains_key(&project),
+        "the path that resolves again waits for its retry"
+    );
+    retry_due(&mut app, &project);
+    let _ = app.update(crate::app::Message::noop());
+    assert!(app.agent.project_locks.contains_key(&project));
+    assert!(!app.agent.unresolved.contains_key(&project));
 }
 
 #[test]

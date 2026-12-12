@@ -269,23 +269,17 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // remembers the tool as the Active Bar's wiring default.
         "place_bus" => active_bar(crate::active_bar::ActiveBarAction::DrawBus),
         // An alias of Place Net Label, which is an Active Bar command.
-        "place_local_net_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlaceNetLabel,
-        )),
+        "place_local_net_label" => active_bar(crate::active_bar::ActiveBarAction::PlaceNetLabel),
         "place_no_connect" => Message::Tool(ToolMessage::SelectTool(Tool::NoConnect)),
         // The same Active Bar actions the buttons send, so a key and a click
         // arm the same tool. The Place menu's Power Port row sends GND too.
-        "place_power_symbol" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlacePowerGND,
-        )),
+        "place_power_symbol" => active_bar(crate::active_bar::ActiveBarAction::PlacePowerGND),
         // The Active Bar's "Port" arms a global label; "Off Sheet
         // Connector" arms a hierarchical one.
-        "place_global_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlacePort,
-        )),
-        "place_hierarchical_label" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::Action(
-            crate::active_bar::ActiveBarAction::PlaceOffSheetConnector,
-        )),
+        "place_global_label" => active_bar(crate::active_bar::ActiveBarAction::PlacePort),
+        "place_hierarchical_label" => {
+            active_bar(crate::active_bar::ActiveBarAction::PlaceOffSheetConnector)
+        }
         // An alias of `place_text_string`.
         "place_text" => active_bar(crate::active_bar::ActiveBarAction::PlaceTextString),
         "place_wire" => active_bar(crate::active_bar::ActiveBarAction::DrawWire),

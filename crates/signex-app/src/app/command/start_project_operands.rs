@@ -20,10 +20,10 @@ use signex_i18n::{Translatable, ids};
 
 use super::library_dialog_operands::{needs, path, refuse};
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 use crate::io_ports::{Opener, Picker};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn not_listed(project: &Path) -> Ran {
     refuse(

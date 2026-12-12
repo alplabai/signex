@@ -257,6 +257,7 @@ impl Signex {
                 }
                 // The locks that could not be made are tried again with it.
                 self.agent.lock_failed.clear();
+                self.agent.unresolved.clear();
                 self.agent.registered = None;
                 self.sync_agent_registry().unwrap_or_else(Task::none)
             }
@@ -326,10 +327,16 @@ impl Signex {
         projects.sort();
         // A project that got open some way that did not claim it (the open
         // handler does) is claimed now; a claim that failed is not tried again
-        // here before the retry tick.
+        // here before the retry tick, nor a path that did not resolve before
+        // the retry time has passed.
         for project in &projects {
             if self.agent.project_locks.contains_key(project)
                 || self.agent.lock_failed.contains(project)
+                || self
+                    .agent
+                    .unresolved
+                    .get(project)
+                    .is_some_and(|tried| tried.elapsed() < REGISTRY_RETRY)
             {
                 continue;
             }
@@ -367,6 +374,9 @@ impl Signex {
         self.agent
             .lock_warned
             .retain(|path| projects.contains(path));
+        self.agent
+            .unresolved
+            .retain(|path, _| projects.contains(path));
         if self.agent.registered.as_ref() == Some(&projects) {
             return None;
         }
@@ -460,12 +470,20 @@ impl Signex {
         if !self.agent.lists_projects || self.agent.project_locks.contains_key(project) {
             return Ok(());
         }
-        let (Ok(dir), Ok(canonical)) = (
+        let (Ok(dir), canonical) = (
             self.agent.runtime_dir().cloned(),
             std::fs::canonicalize(project),
         ) else {
             return Ok(());
         };
+        // Not asked again at every update: see `sync_agent_registry`.
+        let Ok(canonical) = canonical else {
+            self.agent
+                .unresolved
+                .insert(project.to_path_buf(), std::time::Instant::now());
+            return Ok(());
+        };
+        self.agent.unresolved.remove(project);
         // The lock here first, then a look at the user's other runtime folders
         // for a headless run holding the project (another environment): a run
         // that locks its own folder meanwhile is then seen by one of the two.
@@ -508,21 +526,16 @@ impl Signex {
         let origin = super::Origin::agent(call.pid);
         self.agent.reached_handler = false;
         // The peer as the request named itself, for a re-check of its mode.
-        let (id, verdict, task, peer) = self.with_origin(origin, |app| {
-            let (id, verdict, task) = app.agent_verdict(&call.input);
-            (id, verdict, task, app.agent_peer())
+        let (id, verdict, task, peer, read) = self.with_origin(origin, |app| {
+            let (id, verdict, task, read) = app.agent_verdict(&call.input);
+            (id, verdict, task, app.agent_peer(), read)
         });
         let (status, reason, _) = &verdict;
         let (status, reason) = (*status, reason.clone());
         // A request turned away before its command was looked at is an access
         // event; one the command's own handler refused is in the edit journal.
         let turned_away = if status == Status::Refused && !self.agent.reached_handler {
-            let named = match &call.input {
-                Input::Line(line) => wire::parse_request(line)
-                    .ok()
-                    .and_then(|request| self.project_named_by(&request.operands)),
-                _ => None,
-            };
+            let named = read.and_then(|request| self.project_named_by(&request.operands));
             self.journal_turned_away(call.pid, reason.as_deref(), named)
         } else {
             Task::none()
@@ -647,8 +660,13 @@ impl Signex {
     }
 
     /// Read, check and run one request. The id is returned only once the
-    /// token proved the request is from a client that holds it.
-    fn agent_verdict(&mut self, input: &Input) -> (Option<String>, Verdict, Task<Message>) {
+    /// token proved the request is from a client that holds it. The request
+    /// as read comes back too, so a refusal's journal entry does not read
+    /// the line again.
+    fn agent_verdict(
+        &mut self,
+        input: &Input,
+    ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
         let line = match input {
             Input::Line(line) => line,
             Input::Oversized => {
@@ -656,30 +674,30 @@ impl Signex {
                     "the request is larger than {} bytes",
                     wire::MAX_REQUEST_BYTES
                 );
-                return (None, refused(why), Task::none());
+                return (None, refused(why), Task::none(), None);
             }
             Input::NotUtf8 => {
-                return (None, refused("the request is not UTF-8 text"), Task::none());
+                let why = refused("the request is not UTF-8 text");
+                return (None, why, Task::none(), None);
             }
         };
+        let read = wire::parse_request(line);
         // A connection that outlived the setting is not served.
         if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
-            return (None, refused("agent connections are off"), Task::none());
+            let off = refused("agent connections are off");
+            return (None, off, Task::none(), read.ok());
         }
-        let request = match wire::parse_request(line) {
+        let request = match read {
             Ok(request) => request,
-            Err(why) => return (None, refused(why), Task::none()),
+            Err(why) => return (None, refused(why), Task::none(), None),
         };
         if !self
             .agent
             .token()
             .is_some_and(|token| token.matches(&request.token))
         {
-            return (
-                None,
-                refused("the session token is missing or wrong"),
-                Task::none(),
-            );
+            let why = refused("the session token is missing or wrong");
+            return (None, why, Task::none(), Some(request));
         }
         let id = request.id.clone();
         // The app is modal while a branch switch's checkout runs (#3076):
@@ -687,11 +705,12 @@ impl Signex {
         if let Some(branch) = self.checkout_branch() {
             let why =
                 format!("a branch switch is running (to {branch}); try again once it has finished");
-            return (Some(id), refused(why), Task::none());
+            return (Some(id), refused(why), Task::none(), Some(request));
         }
         let identity = self.note_agent_identity(&request);
-        let (verdict, task) = self.run_agent_command(request);
-        (Some(id), verdict, Task::batch([task, identity]))
+        let (verdict, task) = self.run_agent_command(&request);
+        let task = Task::batch([task, identity]);
+        (Some(id), verdict, task, Some(request))
     }
 
     /// The client's name goes on the origin of this request, the one its
@@ -732,7 +751,7 @@ impl Signex {
         })
     }
 
-    fn run_agent_command(&mut self, request: Request) -> (Verdict, Task<Message>) {
+    fn run_agent_command(&mut self, request: &Request) -> (Verdict, Task<Message>) {
         let none = Task::none;
         let Ok(command) = AppCommandId::new(request.id.as_str()) else {
             return (refused("not a command id"), none());

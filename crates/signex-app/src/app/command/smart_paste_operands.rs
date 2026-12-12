@@ -4,7 +4,6 @@
 //! a headless `smart_paste` keeps its offset paste beside the sheet's content
 //! (DECISIONS 2026-11-19). Rules: docs/CLI.md, "Smart Paste".
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::schematic::Point;
@@ -12,14 +11,14 @@ use signex_types::schematic::Point;
 use super::placement_operands::run_edit;
 use super::queries::text_operand;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::paste::{PasteSeed, PlacedPaste};
-use crate::app::{Message, Signex};
 use crate::smart_paste::SmartPasteState;
 use crate::smart_paste::plan::{
     DesignatorChoice, InputProblem, MAX_COPIES, NetAfter, NetChoice, PlaceMode,
 };
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `smart_paste [at=x,y] [delta=dx,dy] [copies=n] [designators=..] [nets=..]
 /// [net_pattern=..] [net_start=n] [document=..]`: the in-app copy placed at

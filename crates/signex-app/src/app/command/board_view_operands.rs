@@ -10,9 +10,9 @@ use signex_renderer::pcb::{BoardObject, BoardPaint};
 
 use super::layer_strip_operands::{layer_operand, on_named_board, text_operand};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, PcbViewMsg, Signex};
+use crate::app::{PcbViewMsg, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `on`: required, `true` or `false`.
 fn on_operand(args: &CommandArgs) -> Result<bool, String> {

@@ -9,14 +9,13 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::Task;
 use serde_json::json;
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The `path` operand.
 pub(super) fn path_operand(args: &CommandArgs) -> Result<PathBuf, String> {

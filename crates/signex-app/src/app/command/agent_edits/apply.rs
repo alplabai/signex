@@ -16,26 +16,24 @@ use super::group_run::run_group;
 use super::wire::{
     EditSpec, board_step_refusal, edit_refusal, parse_edit_list, parse_expect_revisions,
 };
+use crate::app::Signex;
 use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
-use crate::app::{Message, Signex};
 use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
-pub(super) type Ran = (CommandOutcome, Task<Message>);
+pub(super) use super::super::Ran;
 
 /// The longest summary the undo label keeps.
 const LABEL_CHARS: usize = 80;
 
-pub(super) fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+pub(super) use super::super::operand_handlers::refused;
 
 /// An admission decision `prepare` made: for whom, on which connection, on
 /// which edit, and what.

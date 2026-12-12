@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_engine::{DocumentPatch, Engine};
 
+use crate::app::Signex;
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::OperandHandler;
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
 use super::group_run::{commit_all, rollback_all};
@@ -18,7 +18,7 @@ use super::wire::step_refusal;
 
 use super::super::{CommandArgs, CommandOutcome};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::super::Ran;
 
 /// Is `command` one an agent's run turns into a labelled undo step? Exactly
 /// the commands that may be an edit of `apply_edits`, plus those a list does

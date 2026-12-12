@@ -18,16 +18,14 @@ use signex_types::pcb_stack::{LayerStack, StackLayer, parse_layer_sizes};
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::handlers::pcb_item_edits::lockable_item;
-use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::parse_number;
 
-pub(super) type Ran = (CommandOutcome, Task<Message>);
+pub(super) use super::Ran;
 
-pub(super) fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+pub(super) use super::operand_handlers::refused;
 
 pub(super) fn answered(value: serde_json::Value) -> Ran {
     (CommandOutcome::Answered(value), Task::none())

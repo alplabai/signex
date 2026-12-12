@@ -8,16 +8,15 @@
 //! given. Width and fill come from the project defaults, never the
 //! pre-placement form (#2326).
 
-use iced::Task;
 use serde_json::json;
 use signex_types::schematic::CurveShape;
 
 use super::placement_operands::run_edit;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::canvas::default_shape;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn length(args: &CommandArgs, name: &str) -> Result<f64, String> {
     match args.operand(name) {

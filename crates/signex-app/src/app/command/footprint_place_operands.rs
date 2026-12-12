@@ -29,10 +29,10 @@ use signex_types::pcb_layer::BoardSide;
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::state::pcb_edit::CheckedStep;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn refused(reason: impl Into<String>) -> Ran {
     (footprint_refused(reason), Task::none())

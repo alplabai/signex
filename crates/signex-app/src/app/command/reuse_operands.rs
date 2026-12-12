@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use iced::Task;
 use serde_json::json;
 use signex_types::object_id::UuidV7Ids;
 use signex_types::reuse::{ReuseKind, ReuseScope};
@@ -19,11 +18,11 @@ use super::document_operands::named_sheet;
 use super::placement_operands::run_edit;
 use super::queries::{refused, text_operand};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::design_reuse::{self, ListAnswer, SavedSnippet};
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The `scope` operand; `project` when left out.
 pub(super) fn scope_operand(args: &CommandArgs) -> Result<ReuseScope, String> {

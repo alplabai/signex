@@ -9,7 +9,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
@@ -21,9 +20,9 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
-use crate::app::{Message, Signex, UndoGroupKind};
+use crate::app::{Signex, UndoGroupKind};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `create_sheet_symbol_from_sheet path=<.snxsch> [at=x,y] [allow_merge=..]
 /// [document=..]`.

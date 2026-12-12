@@ -28,11 +28,11 @@ use signex_types::schematic::{
 };
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     power_commands,
 };
-use crate::app::{Message, Signex};
 
 /// What a placement id commits.
 #[derive(Clone, Copy)]
@@ -50,7 +50,7 @@ enum Placement {
     Rectangle,
 }
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn run(app: &mut Signex, args: &CommandArgs, placement: Placement) -> Ran {
     run_edit(app, args, |app| app.place_from_operands(placement, args))

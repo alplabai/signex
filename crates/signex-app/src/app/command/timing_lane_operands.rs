@@ -6,15 +6,14 @@
 //! every sheet of the project is open (#3575).
 //! See docs/CLI.md, "Timing diagrams".
 
-use iced::Task;
 use signex_i18n::{Translatable, ids};
 use uuid::Uuid;
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The `id` operand as a diagram id.
 fn diagram_id(args: &CommandArgs) -> Result<Uuid, String> {

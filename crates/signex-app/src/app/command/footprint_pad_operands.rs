@@ -17,7 +17,7 @@ use crate::app::{DocumentKey, FootprintDocument, Message, Signex};
 use crate::library::editor::footprint::{AlignOp, pads_needed};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The path of the open footprint `document` names.
 pub(super) fn named_footprint(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {

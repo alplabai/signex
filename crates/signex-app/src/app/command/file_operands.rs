@@ -11,7 +11,7 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{Message, Signex};
 use crate::io_ports::replace_refusal;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn path_of(args: &CommandArgs, id: &str) -> Result<PathBuf, String> {
     match args.operand("path") {
