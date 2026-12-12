@@ -838,13 +838,45 @@ mod command_log_tests {
         assert_eq!(row.outcome, LogOutcome::Ok(None));
     }
 
+    /// #3685: a socket client that calls itself `signex-cli` is still a
+    /// socket client; its name is only the row's label.
     #[test]
-    fn the_cli_client_is_logged_as_the_cli() {
+    fn a_socket_client_naming_itself_the_cli_is_logged_as_an_agent() {
         let mut app = app_at_work();
         let line = request(&app, "list_documents", json!({}), Some("signex-cli"));
         let _reply = ask_raw_as(&mut app, 4243, Input::Line(line));
         let row = rows(&app).pop().expect("a row");
-        assert_eq!(row.source, LogSource::Cli { pid: Some(4243) });
+        assert_eq!(
+            row.source,
+            LogSource::Agent {
+                client: Some("signex-cli".to_string()),
+                pid: Some(4243)
+            }
+        );
+    }
+
+    /// #3685: a headless run's agent rows are the CLI's, whatever name the
+    /// run goes under; a window's are agents, whatever name the client gives.
+    #[test]
+    fn an_agent_row_is_classed_by_its_transport() {
+        let mut app = app_at_work();
+        let named = |name: &str| Some(name.to_string());
+        assert_eq!(
+            app.agent_log_source(named("signex-cli"), Some(7)),
+            LogSource::Agent {
+                client: named("signex-cli"),
+                pid: Some(7)
+            }
+        );
+        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        assert_eq!(
+            app.agent_log_source(named("bot"), Some(8)),
+            LogSource::Cli { pid: Some(8) }
+        );
+        assert_eq!(
+            app.agent_log_source(None, Some(9)),
+            LogSource::Cli { pid: Some(9) }
+        );
     }
 
     #[test]

@@ -13,7 +13,6 @@ use crate::app::agent::{AgentPeer, peer_of};
 use crate::app::command::CommandArgs;
 use crate::app::core::origin::Origin;
 use crate::keymap::AppCommandId;
-use crate::panels::command_log::{LogSource, SourceKind};
 
 /// The provenance of `command` run with `args` from `origin`, admitted by
 /// `rule`.
@@ -113,23 +112,23 @@ impl Signex {
     }
 
     /// Where a command run under `origin` comes from: the person is the
-    /// window; an agent is the CLI when it names itself `signex-cli` (the
-    /// Command Log's rule, [`LogSource::of_agent`]) or is this headless run,
-    /// else the socket.
+    /// window; an agent is whatever [`Self::agent_transport`] says.
     pub(crate) fn step_origin_of(&self, origin: &Origin) -> StepOrigin {
-        let Origin::Agent { pid, client } = origin else {
-            return StepOrigin::Window;
-        };
-        let client = client.clone().or_else(|| self.agent.run_client.clone());
-        if client.is_none() && self.headless_answers().is_some() {
-            return StepOrigin::Cli;
+        match origin {
+            Origin::Person => StepOrigin::Window,
+            Origin::Agent { .. } => self.agent_transport(),
         }
-        match LogSource::of_agent(client, *pid).kind() {
-            SourceKind::Gui => StepOrigin::Window,
-            SourceKind::Cli => StepOrigin::Cli,
-            // `of_agent` names a client, never an extension; the request
-            // still came over the socket.
-            SourceKind::Agent | SourceKind::Extension => StepOrigin::Socket,
+    }
+
+    /// The transport this app's agents reach it by (#3685; ADR-0008 D3): a
+    /// headless run's agent is the run itself (`Cli`; it serves no socket),
+    /// a window's agents are clients of the agent socket (`Socket`). The
+    /// name a client gives itself is a label and decides nothing.
+    pub(crate) fn agent_transport(&self) -> StepOrigin {
+        if self.headless_answers().is_some() {
+            StepOrigin::Cli
+        } else {
+            StepOrigin::Socket
         }
     }
 }

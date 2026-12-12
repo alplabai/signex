@@ -23,9 +23,9 @@ pub use stamped::{
 pub enum StepOrigin {
     /// A menu row, a key, the palette, a context menu or a canvas gesture.
     Window,
-    /// `signex-cli`: a headless run, or the CLI working through the app.
+    /// A headless `signex-cli` run.
     Cli,
-    /// Any other client of the agent socket.
+    /// A client of the agent socket, whatever name it gives itself (#3685).
     Socket,
 }
 

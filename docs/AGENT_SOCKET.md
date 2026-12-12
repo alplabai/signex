@@ -79,7 +79,9 @@ Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
 `"grants"` (a list of what it may do: `read`, `edit`, `save`,
 `allow-path:<dir>`). The app records them, never trusts them: its own checks
-apply on top. The client name is also the `client` of the origin. One grant
+apply on top. The client name is also the `client` of the origin, a label
+only: a socket request's undo steps and Command Log row are the socket's
+whatever name it gives, `signex-cli` included (#3685). One grant
 is read as an opt-in (#3065): a command whose catalog row declares the network
 (`needs_network`) is refused unless `grants` names `network-read`, so a
 client that names nothing stays offline. No command on the allowlist reaches
