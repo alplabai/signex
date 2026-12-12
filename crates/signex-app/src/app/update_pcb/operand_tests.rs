@@ -406,26 +406,102 @@ fn the_headless_entry_answers_the_list() {
     assert_eq!(row(&answer, "set_value", "R1")["applies"], true);
 }
 
-/// The person's dialog stays theirs: a run from operands is refused while
-/// it is open.
-#[test]
-fn a_run_while_the_dialog_is_open_is_refused() {
-    let tmp = tempfile::tempdir().expect("tmp");
-    let mut app = fixture(tmp.path());
+/// The person's open dialog, with its list ready.
+fn open_dialog(app: &mut Signex) {
     let task = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
     crate::task_driver::TaskDriver::new()
-        .settle(&mut app, task)
+        .settle(app, task)
         .expect("the list lands");
+}
+
+/// A dry run from operands started and left waiting for its list.
+fn start_dry_run(app: &mut Signex, dir: &std::path::Path) -> (u64, iced::Task<Message>) {
+    let id = AppCommandId::new("update_pcb_from_schematic").expect("id");
+    let doc = document(dir);
+    let args = CommandArgs::parse_operands(&id, &[&doc, "dry_run=true"]).expect("operands");
+    let (CommandOutcome::Deferred { ticket }, task) = app.run_operands(&id, &args) else {
+        panic!("the run waits for its list");
+    };
+    (ticket, task)
+}
+
+/// #3688: the person's open dialog does not refuse a run from operands
+/// (ADR-0006: no UI state decides a core command). The run is answered from
+/// its own read and the dialog stays the person's.
+#[test]
+fn a_run_while_the_dialog_is_open_is_answered_and_the_dialog_stays() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
     let outcome = run(&mut app, &[&document(tmp.path()), "dry_run=true"]);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+    assert!(app.agent.update_pcb_run.is_none(), "the run ended");
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog stays");
+    assert!(state.is_ready() && !state.apply, "still the person's list");
+    assert_eq!(board_value(&app, tmp.path()), "1k");
+}
+
+/// #3688: an apply while the dialog is open changes the board; the dialog
+/// stays open, and its list is now stale, so its Execute is off.
+#[test]
+fn an_apply_while_the_dialog_is_open_leaves_the_dialog_stale() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
+    let _ = answered(run(&mut app, &[&document(tmp.path()), "apply=true"]));
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    assert!(app.ui_state.update_pcb.is_some(), "the dialog stays");
+    assert!(app.update_pcb_stale(), "the board moved past its list");
     assert!(
-        refusal(&outcome).contains("already open or running"),
-        "{outcome:?}"
+        app.update_pcb_execute_block().is_some(),
+        "its Execute is off"
     );
+}
+
+/// #3688: the dialog's read and a run's read in flight together each land
+/// on their own state.
+#[test]
+fn the_dialogs_read_and_a_runs_read_land_on_their_own_states() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let read = app.update(Message::from(UpdatePcbMsg::Requested { apply: false }));
+    let (ticket, task) = start_dry_run(&mut app, tmp.path());
+
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, read)
+        .expect("the dialog's list lands");
     let state = app.ui_state.update_pcb.as_ref().expect("the dialog");
-    assert!(
-        app.agent.update_pcb_run.is_none() && !state.apply,
-        "still the person's"
-    );
+    assert!(state.is_ready(), "{:?}", state.failure());
+    let run = app.agent.update_pcb_run.as_deref().expect("the run waits");
+    assert!(run.core.failure().is_none(), "{:?}", run.core.failure());
+    assert!(!run.core.is_ready(), "the run's list is not read yet");
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    assert_eq!(row(&answered(outcome), "set_value", "R1")["applies"], true);
+    let state = app.ui_state.update_pcb.as_ref().expect("the dialog stays");
+    assert!(state.is_ready(), "the dialog keeps its list");
+}
+
+/// #3688: the dialog's Execute while a run waits executes the dialog's
+/// list, not the run's; the run is still answered.
+#[test]
+fn the_dialogs_execute_while_a_run_waits_executes_the_dialogs_list() {
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    open_dialog(&mut app);
+    let (ticket, task) = start_dry_run(&mut app, tmp.path());
+
+    let executed = app.update(Message::from(UpdatePcbMsg::ExecuteRequested));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, executed)
+        .expect("executed");
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    assert!(app.ui_state.update_pcb.is_none(), "the dialog closed");
+    assert!(app.agent.update_pcb_run.is_some(), "the run still waits");
+
+    let (outcome, _) = app.settle_deferred(ticket, task);
+    let _ = answered(outcome);
+    assert!(app.agent.update_pcb_run.is_none(), "a finished run ends");
 }
 
 /// The dialog does not open over a run that waits for its list, and the run

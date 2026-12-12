@@ -4,10 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_engine::StepOrigin;
 use signex_i18n::{Translatable, ids};
 
 use crate::app::Signex;
-use crate::extension::{EditKind, EditRequest};
+use crate::app::agent::Origin;
+use crate::extension::{EditKind, EditRequest, EditSubject};
 
 impl Signex {
     /// `Some(reason)` when an installed extension's lease hook refuses
@@ -110,7 +112,7 @@ impl Signex {
         }
         let spelling = self.lease_spelling(path);
         let path = spelling.as_path();
-        let request = EditRequest::new(path, kind);
+        let request = EditRequest::by(path, kind, self.lease_subject());
         let (owner, refused) = self.extensions.lease_refusal(&request)?;
         let file = path.file_name().map_or_else(
             || path.display().to_string(),
@@ -121,6 +123,21 @@ impl Signex {
             .arg("reason", refused.reason)
             .render(self.ui_state.i18n.as_ref());
         Some((owner.name().to_owned(), line))
+    }
+
+    /// Who the command being run now comes from, in the class its step
+    /// provenance records (`step_origin_of`, one rule for both).
+    pub(crate) fn lease_subject(&self) -> EditSubject {
+        let origin = &self.agent.origin;
+        let pid = match origin {
+            Origin::Agent { pid, .. } => *pid,
+            Origin::Person => None,
+        };
+        match self.step_origin_of(origin) {
+            StepOrigin::Window => EditSubject::Person,
+            StepOrigin::Cli => EditSubject::CommandLine { pid },
+            StepOrigin::Socket => EditSubject::Agent { pid },
+        }
     }
 
     /// The sheets of `paths` a project-wide pass (annotate, re-prefix, reset
