@@ -32,10 +32,6 @@ pub struct OffSheetView<'a> {
     pub ink: OffSheetInk,
 }
 
-/// Width of a ghost's or a dragged object's off-sheet outline, in screen px:
-/// the box ghost's own stroke.
-const OUTLINE_PX: f32 = 2.0;
-
 /// The outline drawn over a ghost's normal look: the warning ink while any
 /// of it lies outside the border, none while it is all inside.
 #[must_use]
@@ -114,7 +110,7 @@ pub(in crate::canvas) fn stroke_box(
     let size = iced::Size::new(bottom_right.x - top_left.x, bottom_right.y - top_left.y);
     let stroke = canvas::Stroke::default()
         .with_color(ink)
-        .with_width(OUTLINE_PX);
+        .with_width(super::placement_ghost::GHOST_OUTLINE_PX);
     frame.stroke(&canvas::Path::rectangle(top_left, size), stroke);
 }
 
