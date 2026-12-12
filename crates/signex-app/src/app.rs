@@ -138,6 +138,8 @@ pub(crate) mod sheet_sync;
 pub(crate) mod sheet_templates;
 pub(crate) mod sheet_write;
 pub mod snippets_panel;
+// #3739: the stand-in font texts the canvas marks, worked out in `update`.
+pub(crate) mod stand_in_texts;
 pub(crate) mod symbol_repairs;
 pub mod todo_panel;
 pub mod unions;
@@ -434,6 +436,9 @@ impl Signex {
         self.document_state.track_document_revisions();
         // A sketch move whose owed solve landed is answered (ADR-0008 D9).
         self.answer_landed_solves();
+        // The canvas marks read each shown sheet's stand-in font texts,
+        // walked again only when the sheet or the fonts changed (#3739).
+        self.refresh_stand_in_texts();
         // The Start screen's time column reads its clock from the Model.
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.

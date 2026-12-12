@@ -148,3 +148,31 @@ fn every_text_in_a_stand_in_is_outlined_and_the_first_names_the_family() {
     assert!(words.contains(GHOST), "{words}");
     assert!(words.contains("Iosevka"), "{words}");
 }
+
+/// The marks are read on every view: the sheet's texts are walked in
+/// `update` once per change, never per view (#3739).
+#[test]
+fn the_stand_in_texts_are_walked_once_per_change_not_per_view() {
+    let (mut app, sheet) = ghost_app("walks-3739.snxsch");
+    let _ = app.update(crate::app::Message::noop());
+    let walks = &crate::app::stand_in_texts::STAND_IN_WALKS;
+    walks.with(|n| n.set(0));
+    let first = app.substituted_font_marks(&sheet);
+    let again = app.substituted_font_marks(&sheet);
+    assert!(!first.is_empty(), "the ghost texts are marked");
+    assert_eq!(first, again);
+    assert_eq!(walks.with(std::cell::Cell::get), 0, "no walk per view");
+
+    let other = "Other Ghost 3739";
+    let set = signex_engine::Command::SetDocumentFontFamily {
+        font_family: Some(other.to_string()),
+    };
+    assert!(app.apply_engine_command(set, true, true));
+    let _ = app.update(crate::app::Message::noop());
+    let marks = app.substituted_font_marks(&sheet);
+    let _ = app.substituted_font_marks(&sheet);
+    assert_eq!(walks.with(std::cell::Cell::get), 1, "one walk for the edit");
+    let named = (marks.iter())
+        .any(|mark| matches!(&mark.kind, MarkKind::Badge(words) if words.contains(other)));
+    assert!(named, "the edit is marked: {marks:?}");
+}

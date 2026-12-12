@@ -88,6 +88,14 @@ impl Signex {
     pub(crate) fn refresh_off_sheet_cues(&mut self) {
         let engines = &self.document_state.engines;
         (self.document_view.off_sheet.by_path).retain(|path, _| engines.contains_key(path));
+        for path in self.shown_sheet_paths() {
+            self.refresh_off_sheet_cue(&path);
+        }
+    }
+
+    /// The documents a canvas shows: the active one, each tiled pane's and
+    /// each undocked window's, sorted, each once.
+    pub(crate) fn shown_sheet_paths(&self) -> Vec<PathBuf> {
         let undocked = self
             .ui_state
             .windows
@@ -103,9 +111,7 @@ impl Signex {
             .collect();
         shown.sort();
         shown.dedup();
-        for path in shown {
-            self.refresh_off_sheet_cue(&path);
-        }
+        shown
     }
 
     /// The placed objects of the sheet at `path` outside its border, each

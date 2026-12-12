@@ -62,21 +62,14 @@ impl Signex {
     /// a dashed warning outline around each, and on the first of each family
     /// a badge naming the family and the stand-in. Under the extensions'
     /// marks. Nothing before the installed-font scan has landed, as nothing
-    /// can be called missing then.
+    /// can be called missing then. The texts are the ones `update` worked
+    /// out (`stand_in_texts`).
     pub(crate) fn substituted_font_marks(&self, path: &Path) -> Vec<MarkInput> {
-        let Some(catalog) = crate::fonts::catalog::installed() else {
-            return Vec::new();
-        };
-        let Some(engine) = self.document_state.engines.get(path) else {
-            return Vec::new();
-        };
-        let project = crate::fonts::project_fonts::current();
-        let texts =
-            crate::fonts::document_report::substituted_texts(engine.document(), catalog, &project);
+        let texts = self.stand_in_texts(path);
         let mut marks = Vec::with_capacity(texts.len() + 1);
         let mut badged: Vec<&str> = Vec::new();
-        for text in &texts {
-            let anchor = MarkAnchor::Object(text.item.uuid);
+        for text in texts.iter() {
+            let anchor = MarkAnchor::Object(text.item);
             marks.push(MarkInput {
                 anchor,
                 kind: MarkKind::DashedOutline,
@@ -84,15 +77,15 @@ impl Signex {
             });
             if badged
                 .iter()
-                .any(|seen| seen.eq_ignore_ascii_case(text.family))
+                .any(|seen| seen.eq_ignore_ascii_case(&text.family))
             {
                 continue;
             }
-            badged.push(text.family);
+            badged.push(&text.family);
             let words = t!(
                 &self.ui_state.i18n,
                 ids::PROJECT_FONTS_SUBSTITUTED_MARK,
-                "family" => text.family.to_string(),
+                "family" => text.family.clone(),
                 "standin" => signex_types::font::BUNDLED_DEFAULT_FAMILY.to_string()
             );
             marks.push(MarkInput {

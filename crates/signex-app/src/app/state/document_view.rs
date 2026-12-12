@@ -74,6 +74,8 @@ pub struct DocumentViewState {
     pub net_nav: net_nav::NetNavState,
     /// Each open sheet's border and the objects outside it (#3845).
     pub(crate) off_sheet: crate::app::off_sheet::OffSheetCues,
+    /// Each shown sheet's texts drawn in a stand-in font (#3739).
+    pub(crate) stand_in_texts: crate::app::stand_in_texts::StandInTexts,
     /// Generation counter and in-flight job of the preview renderer.
     pub raster_queue: RasterQueue,
     /// The app's one user-visible error card. `Some` while it is shown;
