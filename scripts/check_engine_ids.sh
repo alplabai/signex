@@ -17,8 +17,9 @@
 #
 # Test code is skipped: files named `tests.rs`, `*_tests.rs`, `test_support.rs`
 # and every inline `#[cfg(test)] mod <name> { ... }` at column 0, wherever it
-# sits in the file. Comment-only lines are skipped, also when naming the
-# enclosing `fn`.
+# sits in the file. That such a file is test code is checked by
+# scripts/check_test_mod_cfg.sh (#3853). Comment-only lines are skipped, also
+# when naming the enclosing `fn`.
 # Blind spots: a renamed import (`use uuid::Uuid as Id`, `use x::helper as y`,
 # `use ...::UuidV7Ids as V`), another `IdSource` impl that mints,
 # a signex-types constructor not named in `minting_fns`, a random source other

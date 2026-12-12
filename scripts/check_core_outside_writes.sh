@@ -259,7 +259,7 @@ while IFS=$'\t' read -r kind path; do
   if [[ ! -e "$path" ]]; then
     fail "$GROUPS_FILE names $kind path $path, which does not exist; delete its line."
   elif [[ "$kind" == test ]] && ! test_mounted "$path"; then
-    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(all(test, ..))] in the attributes above it."
+    fail "$GROUPS_FILE names test path $path, but its \`mod\` line in the parent file has no #[cfg(test)] or #[cfg(all(test, <plain operands>))] (no nested operand, e.g. #[cfg(all(test, unix))]) in the attributes above it."
   fi
 done <<<"$parsed"
 # The paths whose writes are not counted: the core and the test-only modules.
