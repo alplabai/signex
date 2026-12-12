@@ -6,6 +6,7 @@
 pub mod active_bar;
 pub mod board_palette;
 pub mod branch_switcher;
+pub mod cards;
 pub mod chevron;
 pub mod chips;
 pub mod command_press;

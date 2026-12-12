@@ -1,0 +1,335 @@
+use std::rc::Rc;
+
+use signex_i18n::UserText;
+use signex_types::theme::{ThemeId, theme_tokens};
+
+use super::approval::command_look;
+use super::*;
+use crate::theme_ext::{error_color, success_color, to_color, warning_color};
+
+const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+/// Fixture text for the tests.
+fn sample(text: &str) -> Label<'static> {
+    Label::from(UserText::new(text.to_owned()))
+}
+
+fn faces() -> ButtonFaces {
+    ButtonFaces {
+        primary: Rc::new(button::primary),
+        secondary: Rc::new(button::secondary),
+        danger: Rc::new(button::danger),
+    }
+}
+
+fn close(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-4
+}
+
+fn tool_card() -> ApprovalCard<'static, u8> {
+    ApprovalCard::new(
+        sample("Run the ERC?"),
+        sample("Would run"),
+        sample("signex erc run --sheet all"),
+        (sample("Allow once"), 1),
+        (sample("Deny"), 3),
+    )
+    .allow_for_session(sample("Allow for this session"), 2)
+}
+
+fn stop() -> StopControl<'static, u8> {
+    StopControl {
+        stop: sample("Stop"),
+        stop_now: sample("Stop now"),
+        finishing: sample("Finishing the current step, then stopping."),
+        on_stop: 8,
+        on_stop_now: 9,
+    }
+}
+
+/// The app kit's card (kit/card.rs) and empty state (kit/empty_state.rs) at
+/// a 12 px body: one card family.
+#[test]
+fn metrics_at_the_12_px_body_match_the_app_kit() {
+    let m = CardMetrics::from_text_size(12.0);
+    assert_eq!(m.card_padding(), Padding::from([12.0, 14.0]));
+    assert_eq!(m.radius, Radii::GRAPHITE.card);
+    assert_eq!(m.small_radius, Radii::GRAPHITE.small);
+    assert!(close(m.empty_pad_v, 24.0) && close(m.empty_pad_h, 14.0));
+    assert!(close(m.empty_title_gap, 4.0));
+    assert!(close(m.gap, 6.0));
+    assert!(close(m.button_height, 24.0), ".btn.sm is 24 px");
+    assert!(close(m.mark, 16.0));
+    assert!(close(m.bar_height, 8.0));
+    let scale = TypeScale::from_base(12.0);
+    assert_eq!(m.body_size, scale.body);
+    assert_eq!(m.title_size, scale.label);
+}
+
+#[test]
+fn every_padding_and_gap_scales_with_the_body_size() {
+    let a = CardMetrics::from_text_size(12.0);
+    let b = CardMetrics::from_text_size(18.0);
+    let pairs = [
+        (a.body_size, b.body_size),
+        (a.title_size, b.title_size),
+        (a.pad_v, b.pad_v),
+        (a.pad_h, b.pad_h),
+        (a.gap, b.gap),
+        (a.inset_pad_v, b.inset_pad_v),
+        (a.inset_pad_h, b.inset_pad_h),
+        (a.button_height, b.button_height),
+        (a.button_pad_h, b.button_pad_h),
+        (a.mark, b.mark),
+        (a.bar_height, b.bar_height),
+        (a.empty_pad_v, b.empty_pad_v),
+        (a.empty_pad_h, b.empty_pad_h),
+        (a.empty_title_gap, b.empty_title_gap),
+    ];
+    for (at_12, at_18) in pairs {
+        assert!(close(at_18, at_12 * 1.5), "{at_12} -> {at_18}");
+    }
+    assert_eq!(a.radius, b.radius, "radii are tokens, as in the app kit");
+}
+
+#[test]
+fn a_neutral_card_is_the_panel_fill_with_the_border_edge_as_the_app_kit() {
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let s = CardStyle::from_tokens(&tokens);
+        assert_eq!(
+            s.surface(CardTone::Neutral),
+            (to_color(&tokens.panel_bg), to_color(&tokens.border))
+        );
+        assert_eq!(s.title_ink(CardTone::Neutral), to_color(&tokens.text));
+    }
+}
+
+#[test]
+fn a_toned_card_is_edged_and_tinted_in_its_status_colour() {
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let s = CardStyle::from_tokens(&tokens);
+        for (tone, status) in [
+            (CardTone::Warn, warning_color(&tokens)),
+            (CardTone::Err, error_color(&tokens)),
+        ] {
+            let (fill, edge) = s.surface(tone);
+            assert_eq!(edge, status, "{id:?} {tone:?}");
+            assert_ne!(fill, s.fill, "tinted");
+            assert_eq!(fill.a, 1.0, "opaque");
+            assert_eq!(
+                s.title_ink(tone),
+                theme_ext::keep_readable_on(status, fill),
+                "{id:?} {tone:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_command_is_mono_wraps_across_the_box_and_is_never_cut() {
+    let (font, wrapping, width) = command_look();
+    assert_eq!(font, ui_font::mono());
+    assert_eq!(wrapping, Wrapping::WordOrGlyph);
+    assert_eq!(width, Length::Fill);
+}
+
+/// The view draws `answers()`: a tool call offers three, Deny last.
+#[test]
+fn a_tool_call_offers_allow_once_allow_for_this_session_and_deny_last() {
+    let answers = tool_card().answers();
+    let shown: Vec<_> = answers
+        .iter()
+        .map(|a| (a.label.as_str().to_owned(), a.message, a.face))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("Allow once".to_owned(), 1, AnswerFace::Primary),
+            (
+                "Allow for this session".to_owned(),
+                2,
+                AnswerFace::Secondary
+            ),
+            ("Deny".to_owned(), 3, AnswerFace::Secondary),
+        ]
+    );
+}
+
+#[test]
+fn a_library_write_offers_allow_once_and_deny_only() {
+    let library = ApprovalCard::new(
+        sample("Write to the library sensor-hub.snxlib?"),
+        sample("Would run"),
+        sample("signex lib add-footprint sensor-hub.snxlib SON-8_2x2mm_P0.5mm"),
+        (sample("Allow once"), 1u8),
+        (sample("Deny"), 3),
+    );
+    let labels: Vec<_> = library
+        .answers()
+        .iter()
+        .map(|a| a.label.as_str().to_owned())
+        .collect();
+    assert_eq!(labels, ["Allow once", "Deny"]);
+}
+
+/// Each stage has its own label, message and line, so a second press that
+/// lands after the stage moved on is still the press the person saw.
+#[test]
+fn each_stop_stage_has_its_own_label_message_and_line() {
+    let control = stop();
+    assert_eq!(control.label(StopStage::Running).as_str(), "Stop");
+    assert_eq!(control.label(StopStage::Finishing).as_str(), "Stop now");
+    assert_eq!(*control.message(StopStage::Running), 8);
+    assert_eq!(*control.message(StopStage::Finishing), 9);
+    assert!(control.finishing_line(StopStage::Running).is_none());
+    assert_eq!(
+        control
+            .finishing_line(StopStage::Finishing)
+            .map(Label::as_str),
+        Some("Finishing the current step, then stopping.")
+    );
+    assert_eq!(StopStage::default(), StopStage::Running);
+}
+
+#[test]
+fn each_change_kind_takes_its_token_and_glyph_and_unverified_adds_a_bang() {
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let s = CardStyle::from_tokens(&tokens);
+        let info = tokens.extended.info.unwrap_or(tokens.accent);
+        assert_eq!(s.kind_color(ChangeKind::Added), success_color(&tokens));
+        assert_eq!(s.kind_color(ChangeKind::Changed), to_color(&info));
+        assert_eq!(s.kind_color(ChangeKind::Removed), error_color(&tokens));
+        assert_eq!(s.change_ink(true), warning_color(&tokens));
+        assert_eq!(s.change_ink(false), to_color(&tokens.text));
+    }
+    let row = |kind| {
+        ChangeRow::new(
+            kind,
+            sample("U2 moved"),
+            (sample("Keep"), 4u8),
+            (sample("Undo"), 5),
+        )
+    };
+    assert_eq!(row(ChangeKind::Added).glyphs(), [Glyph::Plus]);
+    assert_eq!(row(ChangeKind::Changed).glyphs(), [Glyph::Tilde]);
+    assert_eq!(row(ChangeKind::Removed).glyphs(), [Glyph::Minus]);
+    assert_eq!(
+        row(ChangeKind::Removed).unverified(true).glyphs(),
+        [Glyph::Minus, Glyph::Bang]
+    );
+}
+
+#[test]
+fn the_empty_state_centres_its_title_and_hint_alike() {
+    assert_eq!(EMPTY_ALIGN, iced::alignment::Horizontal::Center);
+}
+
+#[test]
+fn the_skeleton_bars_shorten_and_fit_the_card() {
+    assert!(SKELETON_BARS.windows(2).all(|w| w[0] > w[1]));
+    assert!(SKELETON_BARS.iter().all(|&p| p > 0 && p <= 100));
+}
+
+#[test]
+fn every_card_builds_an_element_in_both_themes() {
+    let faces = faces();
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let _: Element<'_, u8> = card(text(sample("A card")).boxed(), CardTone::Err, &tokens, 12.0);
+        let _: Element<'_, u8> = approval_card(
+            tool_card().note(sample("Reads the design; changes nothing.")),
+            &faces,
+            &tokens,
+            12.0,
+        );
+        for stage in [StopStage::Running, StopStage::Finishing] {
+            let _: Element<'_, u8> = stop_control(stop(), stage, &faces, &tokens, 12.0);
+        }
+        let _: Element<'_, u8> = change_set(
+            vec![
+                ChangeRow::new(
+                    ChangeKind::Changed,
+                    sample("U2 moved"),
+                    (sample("Keep"), 4),
+                    (sample("Undo"), 5),
+                ),
+                ChangeRow::new(
+                    ChangeKind::Removed,
+                    sample("Old track removed"),
+                    (sample("Keep removed"), 6),
+                    (sample("Restore"), 7),
+                )
+                .unverified(true),
+            ],
+            &faces,
+            &tokens,
+            12.0,
+        );
+        let _: Element<'_, u8> = empty_state(
+            sample("No sessions yet"),
+            Some(sample("Ask about the chosen project.")),
+            &tokens,
+            12.0,
+        );
+        let _: Element<'_, u8> = loading_skeleton(&tokens, 12.0);
+    }
+}
+
+// iced's headless `()` renderer exists only with debug assertions.
+#[cfg(debug_assertions)]
+mod layout {
+    use iced::Widget as _;
+    use iced::advanced::layout::Limits;
+    use iced::advanced::widget::{Tree, Widget as _};
+    use iced::widget::Space;
+    use iced::{Element, Size, Theme};
+
+    use super::super::answer_row;
+
+    /// Three answer buttons stood in by boxes of their widths at a 12 px
+    /// body (Allow once, Allow for this session, Deny), laid out in `room`:
+    /// each child's right edge and top.
+    fn laid_out(room: f32) -> Vec<(f32, f32)> {
+        let button = |w: f32| -> Element<'static, (), Theme, ()> {
+            Space::new().width(w).height(24.0).boxed()
+        };
+        let mut element: Element<'static, (), Theme, ()> =
+            answer_row(vec![button(86.0), button(156.0), button(52.0)], 6.0).boxed();
+        let mut tree = Tree::new(&element);
+        tree.diff(&mut element);
+        element.layout(
+            &mut tree,
+            &(),
+            &Limits::new(Size::ZERO, Size::new(room, 400.0)),
+        );
+        tree.children
+            .iter()
+            .map(|c| (c.translation.x + c.size.width, c.translation.y))
+            .collect()
+    }
+
+    /// In a narrow dock the answers wrap: Deny moves to a new line and stays
+    /// inside the card rather than being cut off.
+    #[test]
+    fn in_a_narrow_card_deny_wraps_and_stays_inside() {
+        let room = 260.0;
+        let placed = laid_out(room);
+        assert_eq!(placed.len(), 3);
+        for (right, _) in &placed {
+            assert!(*right <= room, "{placed:?}");
+        }
+        assert!(
+            placed[2].1 > 0.0,
+            "Deny is on a line of its own: {placed:?}"
+        );
+    }
+
+    #[test]
+    fn in_a_wide_card_the_answers_share_one_line() {
+        let placed = laid_out(400.0);
+        assert!(placed.iter().all(|(_, top)| *top == 0.0), "{placed:?}");
+    }
+}
