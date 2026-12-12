@@ -29,8 +29,9 @@ rule:
 # text built from a string literal (#2707): a literal, a SCREAMING_CASE
 # const, `format!`/`concat!`, or a literal through `to_string`/`to_owned`/
 # `into`/`String::from`. The same text through the `untranslated(..)`
-# wrapper or `UserText::new(..).into()` counts too (#3852). UserText built
-# from a value (what the user typed, an error's own text) is left alone.
+# wrapper, or `UserText::new(..).into()` in a `let` typed `Translatable`,
+# counts too (#3852). UserText built from a value (what the user typed, an
+# error's own text) is left alone.
 id: translatable-verbatim-literal
 language: rust
 utils:
@@ -112,14 +113,23 @@ rule:
             has:
               nthChild: 1
               matches: built-from-literal
-    # #3852: `UserText::new(..).into()`, through `From<UserText> for Translatable`.
-    - has:
-        field: function
-        kind: field_expression
-        all:
-          - has:
-              field: field
-              regex: "^into$"
-          - has:
-              field: value
-              matches: user-text-of-literal
+    # #3852: `let t: Translatable = UserText::new(..).into();`. Only the typed
+    # `let` shows the target; an untyped `.into()` may be a Label, which is
+    # how verbatim text is shown, so it is left alone.
+    - all:
+        - inside:
+            kind: let_declaration
+            field: value
+            has:
+              field: type
+              regex: "(^|::)Translatable$"
+        - has:
+            field: function
+            kind: field_expression
+            all:
+              - has:
+                  field: field
+                  regex: "^into$"
+              - has:
+                  field: value
+                  matches: user-text-of-literal
