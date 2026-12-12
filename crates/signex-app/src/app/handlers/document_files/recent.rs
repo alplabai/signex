@@ -23,13 +23,18 @@ impl Signex {
     /// A pinned entry follows it too (#2305), and so do its "missing on disk"
     /// mark, dropped, and its preview (#2696, #2694).
     pub(crate) fn replace_recent_project(&mut self, old: &Path, new: &Path) -> iced::Task<Message> {
-        let pinned = self.replace_pinned_project(old, new);
-        let recent = if self.ui_state.recent_projects.replace(old, new) {
+        // One disk read for both lists (#3749).
+        let listed = crate::recent_projects::RecentProjects::spelling_of(new);
+        let pinned = self.replace_pinned_project(old, &listed);
+        let recent = if self
+            .ui_state
+            .recent_projects
+            .replace_spelled(old, listed.clone())
+        {
             self.persist_recent_projects()
         } else {
             iced::Task::none()
         };
-        let listed = crate::recent_projects::RecentProjects::spelling_of(new);
         let missing = &mut self.ui_state.start_screen.missing_recent;
         missing.remove(old);
         missing.remove(&listed);

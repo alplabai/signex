@@ -142,10 +142,19 @@ impl RecentProjects {
     /// `old` is dropped instead of leaving a duplicate. Returns whether the
     /// list changed.
     pub fn replace(&mut self, old: &Path, new: &Path) -> bool {
+        if !self.entries.iter().any(|entry| entry == old) {
+            return false;
+        }
+        self.replace_spelled(old, canonical(new))
+    }
+
+    /// [`Self::replace`] with `new` already spelled as the list spells it
+    /// ([`Self::spelling_of`]), so a caller that needs the spelling too
+    /// reads the disk once.
+    pub fn replace_spelled(&mut self, old: &Path, new: PathBuf) -> bool {
         let Some(at) = self.entries.iter().position(|entry| entry == old) else {
             return false;
         };
-        let new = canonical(new);
         if self.entries[at] == new {
             return false;
         }
