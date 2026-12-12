@@ -95,18 +95,28 @@ impl CaseFold {
 /// ignores the NFC / NFD difference, case-folded where it ignores case,
 /// separator-folded on a Windows host, with `.` and `a/..` resolved (#1149).
 pub fn fold_key(path: &Path, fold: CaseFold) -> String {
-    let mut key = path.to_string_lossy().into_owned();
-    if fold.normalize_unicode {
-        key = unicode_normalization::UnicodeNormalization::nfc(key.as_str()).collect();
-    }
-    if fold.fold_case {
-        // Full Unicode lowercase: NTFS and APFS both fold non-ASCII letters, not only A-Z.
-        key = key.chars().map(fold_char).collect();
-    }
+    let mut key = fold_name(&path.to_string_lossy(), fold);
     if fold.backslash_is_separator {
         key = key.replace('\\', "/");
     }
     collapse_dot_segments(&key)
+}
+
+/// `text` (a file name, or a path kept whole) with the letter rules of
+/// `fold` only: NFC where the volume ignores NFC / NFD, case-folded where it
+/// ignores case. No separator or dot-segment rule: [`fold_key`] adds those.
+/// The one case fold for comparing names "up to case" (#3819), so a final
+/// sigma, a long s or a decomposed accent folds as the path key folds it.
+pub fn fold_name(text: &str, fold: CaseFold) -> String {
+    let mut name = text.to_owned();
+    if fold.normalize_unicode {
+        name = unicode_normalization::UnicodeNormalization::nfc(name.as_str()).collect();
+    }
+    if fold.fold_case {
+        // Full Unicode case fold: NTFS and APFS both fold non-ASCII letters, not only A-Z.
+        name = name.chars().map(fold_char).collect();
+    }
+    name
 }
 
 /// The key writes to `path` are ordered under (ADR-0006, "Effect ordering
@@ -198,6 +208,29 @@ mod tests {
         assert_eq!(
             fold_key(Path::new("/w/\u{c4}pfel.snxsch"), CaseFold::case_only()),
             fold_key(Path::new("/w/\u{e4}pfel.snxsch"), CaseFold::case_only()),
+        );
+    }
+
+    /// #3819: a name folds as the path key folds it. A final sigma and a
+    /// long s fold with their other forms, which `str::to_lowercase` does
+    /// not do; NFC and NFD are one name only where the volume normalises.
+    #[test]
+    fn a_name_folds_final_sigma_long_s_and_nfd_as_the_path_key_does() {
+        let fold = CaseFold::case_only();
+        assert_eq!(fold_name("ΟΔΟΣ", fold), fold_name("οδοσ", fold));
+        assert_eq!(fold_name("οδος", fold), fold_name("οδοσ", fold));
+        assert_eq!(fold_name("ſheet", fold), fold_name("SHEET", fold));
+        assert_ne!("ΟΔΟΣ".to_lowercase(), "οδοσ", "the fold this replaces");
+
+        let (nfc, nfd) = ("Caf\u{e9}", "Cafe\u{301}");
+        assert_eq!(fold_name(nfc, CaseFold::apfs()), fold_name(nfd, CaseFold::apfs()));
+        assert_ne!(fold_name(nfc, fold), fold_name(nfd, fold), "NTFS keeps them apart");
+
+        let path = Path::new("/w/ΟΔΟΣ.snxsch");
+        assert_eq!(
+            fold_key(path, fold),
+            fold_name(&path.to_string_lossy(), fold),
+            "fold_key is fold_name plus the separator and dot rules"
         );
     }
 

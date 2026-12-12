@@ -1783,4 +1783,22 @@ mod tests {
         assert_eq!(&into[..4], ["a", "b", "c", "sheet-0.snxsch"]);
         assert_eq!(into.len(), 100_003);
     }
+
+    /// #3819: on a case-insensitive volume a never-saved tail is folded with
+    /// the path key's fold, so spellings the volume treats as one file get
+    /// one key: a final sigma (`Σ` before `_` lowercases to `ς`, the fold
+    /// gives `σ`) and a long s (`ſ` folds to `s`).
+    #[test]
+    fn a_missing_tail_folds_final_sigma_and_long_s_as_the_path_key_does() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut volume = VolumeCase::new(|_| true);
+        let mut key = |name: &str| real_path(&tmp.path().join("new").join(name), &mut volume);
+
+        assert_eq!(
+            key("\u{39f}\u{394}\u{39f}\u{3a3}_1.snxsch"),
+            key("\u{3bf}\u{3b4}\u{3bf}\u{3c3}_1.snxsch")
+        );
+        assert_eq!(key("\u{17f}heet.snxsch"), key("SHEET.snxsch"));
+        assert_ne!(key("sheet.snxsch"), key("other.snxsch"));
+    }
 }
