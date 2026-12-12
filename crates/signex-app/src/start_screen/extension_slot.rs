@@ -1,6 +1,8 @@
-//! The Start screen's extension slot (#2495): on the Home page, below the
-//! project lists, each section an installed extension added, under its
-//! heading. With no section added the slot draws nothing at all.
+//! The Start screen's extension slots, both on the Home page: at its end,
+//! below the project lists, each section an installed extension added,
+//! under its heading (#2495); at its top, above the hero, each extension's
+//! one row, without a heading (#3890). A section that reports itself hidden
+//! is left out; with none shown a slot draws nothing at all.
 
 use iced::{Element, Widget as _};
 use signex_i18n::{I18n, t};
@@ -11,9 +13,24 @@ use crate::app::Message;
 use crate::extension::points::StartScreenSlot;
 use crate::extension::{ExtensionHost, ViewContext};
 
-/// The parts the Home page's extension slot adds to the page column: each
+/// The parts the top-of-Home slot adds to the page column: each shown row,
+/// without its heading. Empty when no extension fills it.
+pub(super) fn home_top<'a>(
+    tokens: &'a ThemeTokens,
+    i18n: &'a I18n,
+    extensions: &'a ExtensionHost,
+) -> Vec<Element<'a, Message>> {
+    let cx = ViewContext::new(tokens, i18n);
+    extensions
+        .view_start_screen_slot(StartScreenSlot::HomeTop, cx)
+        .into_iter()
+        .map(|row| row.body.map(Message::Extension).boxed())
+        .collect()
+}
+
+/// The parts the end-of-Home slot adds to the page column: each shown
 /// section's heading, then its body. Empty when no extension added a
-/// section.
+/// section or each one is hidden.
 pub(super) fn home_end<'a>(
     tokens: &'a ThemeTokens,
     i18n: &'a I18n,

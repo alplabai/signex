@@ -71,6 +71,14 @@ pub trait ExtensionView: Send + 'static {
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
         Task::none()
     }
+
+    /// Whether a Start-screen section has nothing to show right now (#3890):
+    /// a hidden section draws nothing, its heading and spacing included.
+    /// Asked each time the Start screen is drawn; pure, like [`Self::view`].
+    /// Not asked for a dock panel or a full-window surface. Shown by default.
+    fn is_hidden(&self, _cx: ViewContext<'_>) -> bool {
+        false
+    }
 }
 
 /// The title bar item an extension draws (#3072): a compact control and

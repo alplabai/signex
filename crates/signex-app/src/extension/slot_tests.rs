@@ -115,6 +115,32 @@ fn a_title_bar_item_key_a_panel_uses_is_refused() {
     assert_eq!(error, RegisterError::Duplicate(ITEM.to_owned()));
 }
 
+/// The top of Home takes one row per extension (#3890): a second is
+/// refused, naming the first; an end-of-Home section beside it is not.
+#[test]
+fn a_second_top_of_home_row_is_refused() {
+    use super::points::StartScreenSlot;
+    const TOP: &str = "ext.probe.status";
+    let error = refusal(install(|points| {
+        points
+            .start_screen
+            .add(TOP, STEP_TITLE, StartScreenSlot::HomeTop, Blank)
+            .expect("the first row");
+        points
+            .start_screen
+            .add("ext.probe.end", STEP_TITLE, StartScreenSlot::HomeEnd, Blank)
+            .expect("an end-of-Home section");
+        let second = points.start_screen.add(
+            "ext.probe.other",
+            STEP_TITLE,
+            StartScreenSlot::HomeTop,
+            Blank,
+        );
+        assert_eq!(second, Err(RegisterError::SlotTaken(TOP.to_owned())));
+    }));
+    assert_eq!(error, RegisterError::SlotTaken(TOP.to_owned()));
+}
+
 #[test]
 fn steps_and_sections_outside_the_prefix_or_twice_are_refused() {
     let view = || ValueView {

@@ -229,8 +229,9 @@ in #2495:
 - **Menu and Active Bar rows.** A row runs a command by id through the same
   path as a built-in row, so one command keeps one behaviour on every
   surface. Built-in rows keep their order.
-- **Start-screen sections.** One named slot; with no extension installed the
-  Start screen renders nothing there.
+- **Start-screen sections.** Two named slots on Home, at its top and at its
+  end; with no extension installed, or each section hidden, the Start screen
+  renders nothing there.
 - **Canvas marks.** Marks are view state only: the host keeps them, the
   canvas draws them, no document, history or file ever holds them.
 
@@ -253,6 +254,7 @@ that is the surface's state:
 |---|---|---|
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
+| `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). A message the
@@ -317,10 +319,30 @@ added, every menu and dropdown is the built-in one.
 points.start_screen.add("ext.sample.welcome", heading_id, StartScreenSlot::HomeEnd, WelcomeView)?;
 ```
 
-The one slot in version 1, `StartScreenSlot::HomeEnd`, is on the Home page
-below the reference design and the project lists. Each section is drawn under
-its heading, in install order. With no section added the slot adds nothing to
-the page.
+The slot `StartScreenSlot::HomeEnd` is on the Home page below the reference
+design and the project lists. Each section is drawn under its heading, in
+install order. With no section added the slot adds nothing to the page.
+
+#### Hidden sections and the top of Home (#3890)
+
+```rust
+points.start_screen.add("ext.sample.notice", label_id, StartScreenSlot::HomeTop, NoticeRow)?;
+```
+
+A section with nothing to show reports itself hidden: its `is_hidden`
+returns `true` (see "Views: panels and sections"). A hidden section draws
+nothing, neither its heading nor its body nor the spacing around them, so a
+slot whose sections are all hidden leaves the page as it is with no
+extension. The answer is asked each time the Start screen is drawn, so a
+section shows again once its own state says so; its key still receives its
+messages while it is hidden.
+
+`StartScreenSlot::HomeTop` is at the top of Home, above the hero, for a short
+row an extension wants seen first. It takes one row per extension: a second
+`add` to it is refused with `RegisterError::SlotTaken`, naming the first row.
+The row is drawn without its heading (the `title` still names it), one row
+per extension in install order. With no row added, or each one hidden, the
+slot adds nothing to the page.
 
 ### Title bar item
 
@@ -1096,6 +1118,12 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   draft in a step's view context (`NewProjectDraft`,
   `ViewContext::new_project`) and the `NewProjectClosed` message to the
   steps' extensions (#3889). A step added with `add` behaves as before.
+- Added within version 1 (an addition, so the version stays 1): a
+  Start-screen section can hide itself (`ExtensionView::is_hidden`, with a
+  default that shows it), and the top-of-Home slot
+  (`StartScreenSlot::HomeTop`, one row per extension, refused with
+  `RegisterError::SlotTaken`, #3890). The text `SlotTaken` displays no longer
+  names the title bar, since two slots now refuse with it.
 
 ## Implementation notes (version 1 defaults)
 
@@ -1132,7 +1160,8 @@ rule.
   tool group's dropdown. A group with one row of its own (Text) gets its
   dropdown once an extension adds a row, so the row is reachable; the
   schematic Active Bar and the context menus take no rows.
-- **Slots.** The Start screen has one slot, at the end of Home.
+- **Slots.** The Start screen has two slots, both on Home: one row per
+  extension at its top, above the hero, and sections at its end (#3890).
 - **Kept keys and workspace layouts.** Applying a workspace layout replaces
   the dock, so the keys the old arrangement kept are not carried over; a
   layout saved while keys were kept keeps them.

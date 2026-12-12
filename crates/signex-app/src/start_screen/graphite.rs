@@ -424,8 +424,9 @@ pub fn view<'a>(
     iced::widget::responsive(move |size| view_sized(tokens, i18n, &data, size.width)).boxed()
 }
 
-/// Home: the hero, the reference design, the project lists and the
-/// extension slot (empty in the Community binary).
+/// Home: the top extension slot, the hero, the reference design, the
+/// project lists and the end extension slot (both slots empty in the
+/// Community binary).
 fn home<'a>(
     rows: Rows<'a>,
     data: &StartScreenData<'a>,
@@ -433,7 +434,8 @@ fn home<'a>(
 ) -> Vec<Element<'a, Message>> {
     let (tokens, i18n) = (rows.tokens, rows.i18n);
     let sections = project_sections(data.recent.entries(), data.pinned);
-    let mut out = vec![
+    let mut out = super::extension_slot::home_top(tokens, i18n, data.extensions);
+    out.extend([
         text(t!(i18n, ids::START_HERO_TITLE))
             .size(HERO_TITLE_SIZE)
             .font(semibold())
@@ -447,7 +449,7 @@ fn home<'a>(
         section_header(tokens, t!(i18n, ids::START_REFERENCE_DESIGN)),
         sample_card(tokens, i18n, data),
         Space::new().height(SP.m).boxed(),
-    ];
+    ]);
     out.extend(home_sections(rows, &sections, data.pinned, listed));
     out.extend(super::extension_slot::home_end(
         tokens,
