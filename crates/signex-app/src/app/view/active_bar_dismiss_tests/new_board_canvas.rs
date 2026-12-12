@@ -121,7 +121,7 @@ fn follows_and_places(app: &mut Signex, path: &std::path::Path, probe: &Probe) {
 
 #[test]
 fn a_tool_on_a_board_added_from_the_setup_follows_the_pointer_and_places() {
-    for profile in SetupProfile::TIERS {
+    for profile in SetupProfile::ALL {
         let (mut app, main, path, _dir) = app_with_added_board(profile);
         let probe = Probe {
             label: profile.token(),
@@ -176,20 +176,64 @@ fn probe_an_added_board_in_an_undocked_window() {
     follows_and_places(&mut app, &path, &probe);
 }
 
+/// The Messages lines `act` adds: only entries after a mark taken first, so
+/// a test running beside it cannot answer for it.
+fn lines_said(app: &mut Signex, act: impl FnOnce(&mut Signex)) -> Vec<String> {
+    let mark = crate::diagnostics::newest_entry_id();
+    act(app);
+    crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
 /// `command` from main's keyboard arms nothing, and Messages carries a line
 /// with `why`.
 fn keyboard_refusal_says(app: &mut Signex, command: &str, why: &str) {
     let id = crate::keymap::AppCommandId::new(command).expect("a command");
-    let _ = app.dispatch_command(&id, crate::app::command::CommandArgs::none(), None);
+    let lines = lines_said(app, |app| {
+        let _ = app.dispatch_command(&id, crate::app::command::CommandArgs::none(), None);
+    });
     assert!(
         app.interaction_state.pcb_tool.is_none(),
         "main shows no board, so nothing arms there"
     );
-    let said = crate::diagnostics::recent_entries().iter().any(|entry| {
-        let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
-        text.contains(&format!("Command: {command} did nothing: {why}"))
+    let line = format!("Command: {command} did nothing: {why}");
+    assert!(
+        lines.iter().any(|said| said.contains(&line)),
+        "Messages says {why:?}: {lines:?}"
+    );
+}
+
+/// A tool picked by its message, past the command gate (the bar's row, a
+/// form), arms nothing in main with no board there, and says `why`.
+fn picked_tool_refusal_says(app: &mut Signex, why: &str) {
+    let pick = crate::app::PcbMsg::PlaceToolPicked(crate::app::pcb_tools::BoardPlaceTool::Via);
+    let lines = lines_said(app, |app| {
+        let _ = app.update(Message::Pcb(pick));
     });
-    assert!(said, "Messages says {why:?}: {:?}", messages_panel());
+    assert!(app.interaction_state.pcb_tool.is_none(), "nothing arms");
+    assert!(
+        lines.iter().any(|said| said.contains(why)),
+        "Messages says {why:?}: {lines:?}"
+    );
+}
+
+/// No board open anywhere: the pick says so in the gate's words.
+#[test]
+fn a_tool_picked_with_no_board_open_says_none_is_open() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, _main) = app();
+    picked_tool_refusal_says(&mut app, "No PCB is open");
+}
+
+/// The board undocked: the pick in main says it is in another window.
+#[test]
+fn a_tool_picked_while_the_board_is_in_another_window_says_so() {
+    let (mut app, _main, path, _dir) = app_with_added_board(SetupProfile::Hdi);
+    let _window = undock(&mut app, &path);
+    picked_tool_refusal_says(&mut app, "The board is open in another window.");
 }
 
 /// Probe 1b: the board undocked, a board tool asked for from main's
@@ -340,7 +384,9 @@ fn probe_add_pcb_in_a_project_opened_from_disk() {
 }
 
 /// #3848: a click that arrives with a fit of the board pending fits the
-/// view and still reaches the tool; a pointer move does too.
+/// view and still reaches the tool when the view did not move; a press that
+/// moved the view is dropped, as the user aimed at the frame drawn before
+/// it, and the next click places. A pointer move always goes through.
 #[test]
 fn an_event_that_finds_a_fit_due_still_reaches_the_tool() {
     let (mut app, main, path, _dir) = app_with_added_board(SetupProfile::Hdi);
@@ -361,9 +407,25 @@ fn an_event_that_finds_a_fit_due_still_reaches_the_tool() {
     assert_eq!(
         vias(&app),
         1,
-        "the click was used up by the fit: {:?}",
+        "a fit that kept the view used the click up: {:?}",
         ev.messages
     );
+
+    // The view panned away, then a fit queued: the press that fits it back
+    // is dropped, and the next click places.
+    app.interaction_state.pcb_canvas.pan_by(240.0, 0.0);
+    app.interaction_state.pcb_canvas.fit_to_board();
+    let c = Point::new(a.x + 40.0, a.y + 40.0);
+    ev.frame(&mut app, main, c, press(Button::Left));
+    ev.frame(&mut app, main, c, release(Button::Left));
+    assert_eq!(
+        vias(&app),
+        1,
+        "a press that moved the view placed: {:?}",
+        ev.messages
+    );
+    ev.click(&mut app, main, c, Button::Left);
+    assert_eq!(vias(&app), 2, "the next click places: {:?}", ev.messages);
 
     app.interaction_state.pcb_canvas.fit_to_board();
     let b = Point::new(a.x + 120.0, a.y + 60.0);

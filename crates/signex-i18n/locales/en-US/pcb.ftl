@@ -315,8 +315,6 @@ pcb-route-refused = { $tool }: { $why }
 pcb-route-no-net = click on copper of a net to start
 # $track is the Track tool's name.
 pcb-route-no-net-copper = there is no copper of a net on this board yet; place parts from the schematic, or use { $track } to draw free copper
-# A board tool asked for in a window that shows no board. $tool is its name.
-pcb-tool-no-board-in-view = { $tool } is not armed: this window shows no board; use it in the window that shows the board
 # A board tool asked for in a window that shows no board while another
 # window shows one.
 pcb-tool-board-in-other-window = The board is open in another window. Use the tool there, or open the board in this window.

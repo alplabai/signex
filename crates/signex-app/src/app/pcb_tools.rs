@@ -94,6 +94,16 @@ impl BoardPlaceTool {
         Self::TextFrame,
     ];
 
+    /// The tool whose [`Self::command`] is `command`, if any: every tool is
+    /// in Place, Place ▸ Dimension or Place ▸ Graphics.
+    pub(crate) fn of_command(command: &str) -> Option<Self> {
+        Self::PLACE_MENU
+            .into_iter()
+            .chain(Self::DIMENSION_MENU)
+            .chain(Self::GRAPHICS_MENU)
+            .find(|tool| tool.command() == command)
+    }
+
     /// The catalog command its Place row and PCB Active Bar row run.
     pub(crate) fn command(self) -> &'static str {
         match self {

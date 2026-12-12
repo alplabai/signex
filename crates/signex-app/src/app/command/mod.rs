@@ -265,16 +265,20 @@ impl Signex {
         // The missing-operand refusal is said here, and a board tool asked
         // for where no board is in view (#3848); every other command
         // reports (or stays silent) exactly as before.
+        let board_tool =
+            crate::app::pcb_tools::BoardPlaceTool::of_command(command.as_str()).is_some();
         if let RequestOutcome::Refused {
             reason,
             cause: RefusalCause::NotAvailable,
         } = outcome
             && (operand_handlers::needs_operands_reason(command) == Some(reason.as_str())
-                || command.as_str().starts_with("place_board_"))
+                || board_tool)
         {
-            // "No PCB is open" misleads while another window shows one.
-            let elsewhere = command.as_str().starts_with("place_board_")
-                && self.board_shown_in_another_window();
+            // "No PCB is open" misleads while another window shows one; a
+            // read-only board in this window keeps it.
+            let elsewhere = board_tool
+                && !self.window_shows_board(window)
+                && self.board_shown_in_another_window(window);
             let reason = if elsewhere {
                 signex_i18n::t!(
                     &self.ui_state.i18n,
