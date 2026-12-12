@@ -306,6 +306,42 @@ fn a_headless_runs_agent_is_the_cli_whatever_its_name() {
     assert_eq!(app.step_origin_of(&Origin::Person), StepOrigin::Window);
 }
 
+/// #3685: a headless run's step is listed with the origin `cli` through
+/// `query_provenance`, by its transport (the socket steps above are not).
+#[test]
+fn a_headless_runs_step_is_listed_as_the_cli() {
+    use crate::app::command::CommandOutcome;
+    use crate::app::core::origin::Origin;
+    let mut app = app_at_work();
+    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    let id = AppCommandId::new("apply_edits").expect("a valid id");
+    let revision = app.document_state.engines[&path("b.snxsch")].revision();
+    let operands = [
+        format!("document={}", doc("b.snxsch")),
+        format!("expect_revision={revision}"),
+        r#"edits=[{"id":"place_junction","args":{"at":[20,20]}}]"#.to_string(),
+    ];
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&id, &refs).expect("operands");
+    let run = Origin::agent(Some(std::process::id()));
+    let (outcome, _task) = app.with_origin(run, |app| {
+        app.stamped_by_origin(&id, &args, |app| {
+            app.run_headless_command_in_test(&id, args.clone())
+        })
+    });
+    assert!(
+        !matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+
+    let answer = project_steps(&mut app, &doc("b.snxsch"));
+    let steps = steps(&answer);
+    let last = steps.last().expect("the run's step");
+    assert_eq!(last["command"], "apply_edits", "{answer}");
+    assert_eq!(last["origin"], "cli", "{answer}");
+    assert!(kinds(&last["added"]).contains(&"junction"), "{last}");
+}
+
 /// The socket reads a project's provenance by naming the project file; it
 /// still may not edit the project file named that way.
 #[test]
