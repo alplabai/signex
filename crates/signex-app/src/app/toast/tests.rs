@@ -153,6 +153,16 @@ fn the_narrowest_done_toast_leaves_its_text_room_beside_the_undo() {
         "text {} wide, at least {least}: {texts:?}",
         said.bounds.width
     );
+    // And the Undo still ends on the card, not past its narrowest width.
+    let undo = texts
+        .iter()
+        .find(|laid| laid.text == "Undo")
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    assert!(
+        undo.bounds.x + undo.bounds.width <= narrowest + 1.0,
+        "Undo ends at {}, past {narrowest}: {texts:?}",
+        undo.bounds.x + undo.bounds.width
+    );
 }
 
 /// Every tone draws the same parts: its text and its action.

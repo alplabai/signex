@@ -255,9 +255,19 @@ fn a_board_tool_asked_for_while_the_board_is_in_another_window_says_so() {
 /// other window is not the reason (#3848).
 #[test]
 fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
-    let (mut app, _main, first, dir) = app_with_added_board(SetupProfile::Hdi);
-    let id = app.document_state.projects[0].id;
-    let second = dir.path().join("ProjectB.snxpcb");
+    let (mut app, _main, first, _dir) = app_with_added_board(SetupProfile::Hdi);
+    let _window = undock(&mut app, &first);
+    // A project holds one board: the second board is another project's.
+    let other = tempfile::tempdir().unwrap();
+    let mut workspace = crate::app::handlers::menu::export::tests::app_workspace(
+        &other.path().to_string_lossy(),
+        &[],
+    );
+    let mut project = workspace.document_state.projects.remove(0);
+    project.id = app.document_state.mint_project_id();
+    let id = project.id;
+    app.document_state.projects.push(project);
+    let second = other.path().join("ProjectB.snxpcb");
     let profile = SetupProfile::Hdi;
     let _ = app.update(Message::UpdatePcb(UpdatePcbMsg::NewPcbPathChecked {
         project: id,
@@ -267,8 +277,12 @@ fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
         fab: profile.fab_template(),
         setup_summary: None,
     }));
-    let _window = undock(&mut app, &first);
     assert_eq!(app.active_tab_path().as_deref(), Some(second.as_path()));
+    assert!(app.window_shows_board(None), "main shows the second board");
+    assert!(
+        app.board_shown_in_another_window(None),
+        "the first board is in the undocked window"
+    );
     let mut board = app
         .document_state
         .pcb_board(&second)
