@@ -1,8 +1,9 @@
-# ast-grep rule for scripts/check_uifree_state.sh: every item (and struct
-# field) directly under a `#[cfg(test)]` attribute, other attributes and
-# comments in between allowed. Its line range is test code: the gate skips
-# the imports and fields inside it. `cfg(all(test, ..))` is not matched, so
-# such code counts as production (fail-safe). Kept out of ast-grep/rules on
+# ast-grep rule for scripts/check_uifree_state.sh (syntax guard) and
+# scripts/check_core_closure.sh: every item (and struct field) directly under
+# a `#[cfg(test)]` attribute, other attributes and comments in between
+# allowed. Its line range is test code: the gates skip what is inside it.
+# `cfg(all(test, ..))` is not matched, so such code counts as production
+# (fail-safe). Kept out of ast-grep/rules on
 # purpose, like scripts/catalog-command-id.yml.
 id: uifree-test-item
 language: rust

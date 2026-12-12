@@ -7,7 +7,9 @@
 #   {"fact":"name","name":..}                      each name the lint reported calls of
 #   {"fact":"crate-key","crate":..,"key":..}       per crates/ folder and `@global`
 #                                                  (check_io_census.sh --crate-keys)
-#   {"fact":"call",..} / {"fact":"impl",..}        the lint's facts
+#   {"fact":"call",..} / {"fact":"impl",..}        the io_call_sites facts
+#   {"fact":"adt"|"field"|"module",..}             the type_uses facts
+#                                                  (scripts/check_uifree_state.sh)
 # The names are the census's IO functions (`check_io_census.sh --io-names`).
 # Each OS compiles its own cfg(target_os) code: the scheduled CI run collects
 # every OS and merges the files (cat). How the census reads them:
@@ -148,7 +150,7 @@ lint() {
   (( $# )) && shift
   (cd "$ROOT" && DYLINT_TOML="$config" \
     cargo dylint --path "$LINT" ${dylint_args[@]+"${dylint_args[@]}"} -- --all-features --message-format=json "$@") \
-    | jq -c 'select(.reason == "compiler-message" and .message.code.code == "io_call_sites") | .message.message | fromjson' \
+    | jq -c 'select(.reason == "compiler-message" and (.message.code.code == "io_call_sites" or .message.code.code == "type_uses")) | .message.message | fromjson' \
     || die "the lint run failed (${dylint_args[*]-} $*)."
 }
 : > "$tmp/facts"
@@ -174,7 +176,7 @@ else
   cut -f1 "$tmp/keys" | grep -vx '@global' > "$tmp/folders" || true
   jq -c --rawfile r <(printf '%s\n' "$relint") "select(($folder_of) as \$d | (\$r | split(\"\\n\") | index(\$d)) != null)" "$tmp/facts" > "$tmp/new"
   jq -c --rawfile r <(printf '%s\n' "$relint") --rawfile now "$tmp/folders" \
-    "select(.fact == \"call\" or .fact == \"impl\") | select(($folder_of) as \$d | \$d != \"\" and (\$r | split(\"\\n\") | index(\$d)) == null and (\$now | split(\"\\n\") | index(\$d)) != null)" "$reuse" >> "$tmp/new"
+    "select(.fact == \"call\" or .fact == \"impl\" or .fact == \"adt\" or .fact == \"field\" or .fact == \"module\") | select(($folder_of) as \$d | \$d != \"\" and (\$r | split(\"\\n\") | index(\$d)) == null and (\$now | split(\"\\n\") | index(\$d)) != null)" "$reuse" >> "$tmp/new"
   mv "$tmp/new" "$tmp/facts"
 fi
 

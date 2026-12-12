@@ -15,6 +15,7 @@ extern crate rustc_span;
 
 mod config;
 mod io_call_sites;
+mod type_uses;
 
 dylint_linting::dylint_library!();
 
@@ -23,9 +24,13 @@ dylint_linting::dylint_library!();
 pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut rustc_lint::LintStore) {
     dylint_linting::init_config(sess);
     let config = config::Config::load(sess);
-    lint_store.register_lints(&[io_call_sites::IO_CALL_SITES]);
+    lint_store.register_lints(&[io_call_sites::IO_CALL_SITES, type_uses::TYPE_USES]);
+    let calls = config.clone();
     dylint_linting::__register_late_lint_pass!(lint_store, move |_| Box::new(
-        io_call_sites::IoCallSites::new(config.clone())
+        io_call_sites::IoCallSites::new(calls.clone())
+    ));
+    dylint_linting::__register_late_lint_pass!(lint_store, move |_| Box::new(
+        type_uses::TypeUses::new(config.clone())
     ));
 }
 
@@ -42,5 +47,16 @@ catalogue = "{dir}/ui/catalogue.txt"
 paths = ["std::fs::"]
 "#
         ))
+        .run();
+}
+
+#[test]
+fn ui_type_uses() {
+    dylint_testing::ui::Test::src_base(env!("CARGO_PKG_NAME"), "ui_type_uses")
+        .dylint_toml(
+            r#"[signex_arch.type_uses]
+crates = ["main"]
+"#,
+        )
         .run();
 }

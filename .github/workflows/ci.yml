@@ -488,6 +488,18 @@ jobs:
           IO_CENSUS_REQUIRED_RUNS: linux/workspace linux/cell-worker
         run: bash scripts/check_io_census.sh --no-growth "$BASE"
 
+      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the types in
+      # scripts/uifree-state.txt that reach a UI or unlisted signex-app type may
+      # only get fewer, and a listed UI-free module names nothing outside the
+      # allowlist. Judged on the type_uses facts of "IO census facts"
+      # (docs/architecture/io-census.md, "The UI-free state ratchet"). Hard gate.
+      - name: UI-free state ratchet
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        env:
+          UIFREE_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+        run: bash scripts/check_uifree_state.sh
+
       # The type-resolved half of the IO census (#2431, #3478): clippy with
       # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
       # code fails on any banned call the census does not count (a renamed or
@@ -1198,14 +1210,8 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_catalog_ids.sh
 
-      # Core-bound state stays UI-free (#2494, ADR-0006): fields of the structs in
-      # scripts/uifree-state.txt with a UI or unlisted signex-app type may only
-      # get fewer, and a listed UI-free module imports nothing outside the
-      # allowlist. Rules and blind spots live in the script. Hard gate.
-      - name: UI-free state ratchet
-        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
-        run: bash scripts/check_uifree_state.sh
-
+      # The UI-free state ratchet itself runs in `check` on the Linux lint
+      # facts; its controls run on canned facts here.
       - name: UI-free state ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_uifree_state.sh

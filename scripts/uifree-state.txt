@@ -1,6 +1,9 @@
 # Rule file for scripts/check_uifree_state.sh (ADR-0006, "Enforcement": core-bound
 # state stays UI-free before its slice). Owned by the maintainers (CODEOWNERS):
-# a new `module` line needs Caner's or Hakan's approval.
+# a new `module` line needs Caner's or Hakan's approval. The gate judges the
+# type-resolved facts of the Dylint lint `type_uses` (defs named where they are
+# defined), not the source text: docs/architecture/io-census.md, "The UI-free
+# state ratchet".
 #
 #   struct <path> <Struct> [<field globs>]  scan these fields (comma-separated
 #                                           `*` globs, `!glob` excludes; all
@@ -10,7 +13,8 @@
 #                                           when omitted)
 #   module <path>                           a signex-app module accepted as
 #                                           UI-free; its types become allowed
-#                                           field origins and it must pass the
+#                                           field origins and it, with every
+#                                           module under it, must pass the
 #                                           closure check
 #   crate <ident>                           a third-party data crate allowed as
 #                                           a field origin
@@ -148,6 +152,7 @@ enum crates/signex-app/src/app/agent/journal/append.rs Journal
 # Third-party data crates.
 crate uuid  # `Uuid` ids: symbol/footprint `cascade_owed`, LoadedProject.pending_libraries
 crate serde_json  # `Value` payloads: CommandOutcome::Answered (Hakan, 2026-11-18)
+crate chrono  # `DateTime` values held by app/core types (DocumentTimes, CompiledResult); the core guard allows them and its clock rule bans `::now` (Hakan, 2026-12-12)
 
 # UI-free modules (ADR-0006). Approved by Hakan, 2026-11-30 (#3314, decision A:
 # the footprint pad and solve types move into listed modules before the fields
