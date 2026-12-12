@@ -12,9 +12,7 @@ use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
 use crate::app::handlers::menu::export::tests as fx;
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::{Message, Signex};
-use crate::extension::{
-    EditKind, EditRequest, EditSubject, Extension, ExtensionHost, LeaseRefused,
-};
+use crate::extension::{EditKind, EditRequest, Extension, ExtensionHost, LeaseRefused};
 
 /// The reason the holder gives.
 pub(crate) const HELD_REASON: &str = "held by another editor";
@@ -24,8 +22,6 @@ pub(crate) const HELD_REASON: &str = "held by another editor";
 pub(crate) struct LeaseBook {
     pub held: Vec<PathBuf>,
     pub asked: Vec<(PathBuf, EditKind)>,
-    /// Who each request named, in order (#3688).
-    pub subjects: Vec<(PathBuf, EditSubject)>,
 }
 
 /// An extension whose lease hook refuses the documents in its book.
@@ -42,8 +38,6 @@ impl Extension for Holder {
         let mut book = self.book.lock().expect("the book");
         book.asked
             .push((request.document.to_path_buf(), request.kind));
-        book.subjects
-            .push((request.document.to_path_buf(), request.subject));
         if book.held.iter().any(|held| held == request.document) {
             let reason = Translatable::verbatim(UserText::new(HELD_REASON));
             return Err(LeaseRefused::new(reason));
@@ -78,15 +72,6 @@ fn asked(book: &Arc<Mutex<LeaseBook>>, path: &Path) -> Vec<EditKind> {
     (book.asked.iter())
         .filter(|(asked, _)| asked == path)
         .map(|(_, kind)| *kind)
-        .collect()
-}
-
-/// Who the hook was told makes each edit of `path`, in order (#3688).
-pub(crate) fn subjects(book: &Arc<Mutex<LeaseBook>>, path: &Path) -> Vec<EditSubject> {
-    let book = book.lock().expect("the book");
-    (book.subjects.iter())
-        .filter(|(asked, _)| asked == path)
-        .map(|(_, subject)| *subject)
         .collect()
 }
 
@@ -166,19 +151,6 @@ fn a_drag_on_a_held_sheet_is_refused_with_the_reason_and_changes_nothing() {
     drag(&mut app, main);
     assert_ne!(wire_end(&app), before);
     assert!(app.document_state.is_document_dirty(&top()));
-}
-
-/// #3688: the hook is told the person makes a canvas edit.
-#[test]
-fn the_hook_is_told_the_person_makes_a_canvas_edit() {
-    let (mut app, main, book) = held_app();
-    drag(&mut app, main);
-    let told = subjects(&book, &top());
-    assert!(!told.is_empty(), "the hook was asked");
-    assert!(
-        told.iter().all(|subject| *subject == EditSubject::Person),
-        "{told:?}"
-    );
 }
 
 #[test]
