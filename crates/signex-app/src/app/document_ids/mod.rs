@@ -9,6 +9,7 @@
 
 mod confine;
 mod confined_fs;
+mod content;
 mod entries;
 mod headers;
 mod project_named;
@@ -23,6 +24,7 @@ pub(crate) use confine::{
     confined_read, inside_folder, open_sheets_inside, readable_file, resolves_inside,
 };
 pub(crate) use confined_fs::{Landing, read_file_in, write_file_in};
+pub use content::DocumentContent;
 pub(crate) use entries::DocumentEntry;
 pub use entries::DocumentKind;
 pub(crate) use entries::referenced_files;

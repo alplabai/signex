@@ -196,6 +196,46 @@ if let Some(changed) = message.payload::<ContextChanged>() {
 - **Not read without extensions.** With no extension installed the context
   is never read, so the application does no work for it.
 
+## Reading open documents {#reading-open-documents}
+
+A view that shows a read-only copy of an open document reads it through
+`ViewContext::documents` (#3891), a `DocumentReader`. It is a view's read,
+not a command: it writes no Command Log row, is not attributed to an agent,
+does not need "Allow agent connections" and reads no file.
+
+```rust
+// in a full-window surface's view:
+if let Some(read) = cx.documents.read(self.document) {
+    if let DocumentContent::Sheet(sheet) = read.content {
+        // draw `sheet`, e.g. with `document_viewer::view`, passing `read.revision`
+    }
+}
+```
+
+| Item | What it is |
+|---|---|
+| `DocumentReader::read(id) -> Option<DocumentSnapshot>` | The open document with that `DocumentId`, as it is now. `None` when no open document has the id, or it holds no data to read: a component row, a block diagram, or a board a project names that is not open (the reader does no file IO). |
+| `DocumentReader::revision(id) -> Option<u64>` | The document's revision alone. |
+| `DocumentSnapshot` | `id`, `kind` (`DocumentKind`), `revision` and `content`. |
+| `DocumentSnapshot::revision` | The change counter `read_document` reports: a sheet's or a board's revision, which moves with every committed edit, undo and redo. `None` for the other kinds. A view that keeps something derived from the data (a layout, a cache) builds it again when the revision differs from the one it built from. |
+| `DocumentContent` | The data, borrowed: `Sheet(&SchematicSheet)`, `Board(&PcbBoard)`, `Symbol(&SymbolFile)`, `Footprint(&FootprintFile)` or `Project(&ProjectData)`. `#[non_exhaustive]`. `to_json()` gives the value `read_document` pages through, in the serialisation the domain types carry. |
+
+- **Read-only by construction.** The reader, a snapshot and its content are
+  `Copy` and hold shared borrows only; none has a method that changes
+  anything. An edit goes through a catalog command, as before.
+- **The same data as `read_document`.** One lookup serves both, so a view and
+  an agent reading the same document at the same revision see the same
+  content. `read_document` still pages and narrows; the reader hands the
+  whole document.
+- **Ids.** A document's id comes from the active context
+  (`FocusedDocument::id`) or from anything else that names one.
+- **Where it reads.** A full-window surface's view reads the open documents.
+  Every other view hook (a dock panel, a Start-screen section, the title bar
+  item, a New Project step, a Project Options section) gets a reader that
+  reads nothing in this version.
+- **No IO, no wait.** The data is what the application holds in memory; a
+  read never blocks the view.
+
 ## Extension points
 
 `register` fills one `ExtensionPoints` per extension, kept apart from every
@@ -918,7 +958,8 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums), so a
+`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums) and
+`DocumentContent`, which it re-exports, so a
 new variant is an addition: a `match` on one of them from another crate
 needs a `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
@@ -1025,6 +1066,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): read-only
+  access to the open documents for a view (`ViewContext::documents`,
+  `DocumentReader` with `read` and `revision`, `DocumentSnapshot`,
+  `DocumentContent`, #3891).
 
 ## Implementation notes (version 1 defaults)
 

@@ -9,8 +9,7 @@ use serde_json::{Map, Value, json};
 use super::{Answer, text_operand};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
-use crate::app::document::DocumentKey;
-use crate::app::document_ids::DocumentKind;
+use crate::app::document_ids::{DocumentContent, DocumentKind};
 
 /// Elements returned when the call names no `limit`.
 const DEFAULT_LIMIT: usize = 500;
@@ -209,61 +208,20 @@ impl Signex {
         let narrowing = Narrowing::from_args(args)?;
         let docs = &self.document_state;
         let (data, arrays, revision): (Value, &[(&str, &str)], Value) = match &entry.key {
-            Some(DocumentKey::Schematic(path)) => {
-                let engine = docs.engines.get(path).ok_or("the sheet is not loaded")?;
+            // The data an extension view reads too (#3891); the revision is
+            // `null` for every kind but a sheet and a board.
+            Some(key) => {
+                let content = self.held_document_content(key)?;
+                let arrays: &[(&str, &str)] = match content {
+                    DocumentContent::Sheet(_) => SHEET_ARRAYS,
+                    DocumentContent::Board(_) => BOARD_ARRAYS,
+                    _ => &[],
+                };
                 (
-                    serde_json::to_value(engine.document()).map_err(|e| e.to_string())?,
-                    SHEET_ARRAYS,
+                    content.to_json().map_err(|e| e.to_string())?,
+                    arrays,
                     json!(self.document_revision(&entry)),
                 )
-            }
-            Some(DocumentKey::Pcb(path)) => {
-                let board = docs.pcb_board(path).ok_or("the board is not loaded")?;
-                (
-                    serde_json::to_value(board).map_err(|e| e.to_string())?,
-                    BOARD_ARRAYS,
-                    json!(self.document_revision(&entry)),
-                )
-            }
-            Some(DocumentKey::Symbol(path)) => {
-                let file = &docs
-                    .symbol_editors
-                    .get(path)
-                    .ok_or("the symbol file is not loaded")?
-                    .draft
-                    .file;
-                (
-                    serde_json::to_value(file).map_err(|e| e.to_string())?,
-                    &[],
-                    Value::Null,
-                )
-            }
-            Some(DocumentKey::Footprint(path)) => {
-                let file = &docs
-                    .footprint_editors
-                    .get(path)
-                    .ok_or("the footprint file is not loaded")?
-                    .draft
-                    .file;
-                (
-                    serde_json::to_value(file).map_err(|e| e.to_string())?,
-                    &[],
-                    Value::Null,
-                )
-            }
-            Some(DocumentKey::Project(id)) => {
-                let project = docs.project_by_id(*id).ok_or("the project is not loaded")?;
-                (
-                    serde_json::to_value(&project.data).map_err(|e| e.to_string())?,
-                    &[],
-                    Value::Null,
-                )
-            }
-            Some(DocumentKey::Row(_)) => {
-                return Err("a component row has no document data to read yet".into());
-            }
-            Some(DocumentKey::BlockDiagram(_)) => {
-                return Err("a block diagram is read with `query_block_diagram`".into());
             }
             // A board a project names that is not open: read from its file,
             // no tab made and nothing kept; it has no revision.
