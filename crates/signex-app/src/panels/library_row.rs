@@ -255,7 +255,7 @@ fn pills<'a>(d: &'a LibraryRowDetail, tokens: &ThemeTokens, i18n: &I18n) -> Elem
 
 /// The mono face of part numbers.
 fn mono() -> Font {
-    crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
+    signex_widgets::ui_font::mono()
 }
 
 /// A label and its value in a read-only field (the sunken read-only look);

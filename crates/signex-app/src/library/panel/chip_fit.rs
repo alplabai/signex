@@ -2,7 +2,6 @@
 //! chips give up side padding, down to a floor, before they would wrap; see
 //! docs/DECISIONS.md, the 2026-11-26 Library panel kind chips row (#3007).
 
-use iced::Font;
 use iced::font::Weight;
 use signex_widgets::chips::ChipMetrics;
 
@@ -22,7 +21,7 @@ pub(super) fn content_width(label: &str, count: &str, is_on: bool, metrics: Chip
         metrics.text_size,
         signex_widgets::ui_font::at(weight),
     );
-    let count_w = text_width_in(count, metrics.caption_size, Font::MONOSPACE);
+    let count_w = text_width_in(count, metrics.caption_size, signex_widgets::ui_font::mono());
     label_w + metrics.gap + count_w + crate::styles::HAIRLINE
 }
 
@@ -76,5 +75,15 @@ mod tests {
             8.0,
             "an unbounded width keeps the full padding"
         );
+    }
+
+    /// The count is measured in the face `chips::mono_text` draws it in, the
+    /// shared chrome mono, not the platform monospace (#3864).
+    #[test]
+    fn the_count_is_measured_in_the_chrome_mono() {
+        let source = include_str!("chip_fit.rs");
+        let code = &source[..source.find("#[cfg(test)]").expect("test module")];
+        assert!(!code.contains(concat!("Font::", "MONOSPACE")));
+        assert!(code.contains("signex_widgets::ui_font::mono()"));
     }
 }

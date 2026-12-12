@@ -225,7 +225,8 @@ ADR-0001 D4).
 - The socket sets it for every request it reads, a refused one included, with
   the pid of the client. `client` is the client's own name, when its request
   carries one (`signex-cli` sends its own); otherwise it stays empty rather
-  than invented.
+  than invented. It is a label: the request's class (`socket` or `cli`)
+  comes from its transport, never from it (#3685).
 - A headless run (`dispatch_command_headless`) sets it to an agent whose pid is
   the process's own.
 - Messages: the "Agent request (pid N): ..." line is as before. An agent step
@@ -345,7 +346,6 @@ the answer in `data` and the sheet in `changed`.
 - A headless run has an origin but its commands are not grouped: it has no
   person, and its own `undo` refuses a grouped agent step. Grouping them waits
   for the journals (#2253).
-- The origin's `client` is always empty until the wire carries a client name.
 - A click-click move that is already floating is widget-local state the app
   cannot see, so `revert` cannot refuse for it. A revert does not edit the
   selection for items other than wires, so a float over reverted agent items

@@ -540,6 +540,7 @@ mod tests {
                         },
                     ),
                 ),
+                logged: Default::default(),
             }),
         };
         assert!(

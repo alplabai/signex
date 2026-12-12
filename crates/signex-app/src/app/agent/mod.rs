@@ -50,7 +50,8 @@ pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
-    ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
+    ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
+    outcome_verdict,
 };
 pub(crate) use state::AgentState;
 // A rendered view must fit one reply line (#3075).
@@ -102,7 +103,10 @@ pub enum AgentMsg {
     /// A client connected and passed the peer check (#2253).
     ConnectionOpened { pid: Option<u32> },
     /// A connection ended: the client left, idled out or was dropped.
-    ConnectionClosed { pid: Option<u32> },
+    ConnectionClosed {
+        pid: Option<u32>,
+        connection: ConnectionId,
+    },
     /// The person answered the request waiting on `ticket` for their
     /// approval (#2274), on the approval line.
     ApprovalAnswered { ticket: u64, answer: ApprovalAnswer },
@@ -150,20 +154,56 @@ impl fmt::Debug for AgentCall {
     }
 }
 
+/// One connection of the agent socket (#3701): the listener that accepted it
+/// (its boot id) and its number there. A request's waiting work is keyed on
+/// it, never on the client's process and name, which a new process can take.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConnectionId {
+    listener: Arc<str>,
+    number: u64,
+}
+
+impl ConnectionId {
+    pub(crate) fn new(listener: &str, number: u64) -> Self {
+        Self {
+            listener: listener.into(),
+            number,
+        }
+    }
+}
+
 /// Where the answer to one request goes: back to its connection. A `Message`
 /// is `Clone`, so the sender sits behind a lock and is used once.
 #[derive(Clone)]
-pub struct AgentReply(Arc<Mutex<Option<oneshot::Sender<String>>>>);
+pub struct AgentReply {
+    sender: Arc<Mutex<Option<oneshot::Sender<String>>>>,
+    connection: ConnectionId,
+}
 
 impl AgentReply {
-    pub(crate) fn channel() -> (Self, oneshot::Receiver<String>) {
+    /// A reply back to `connection`.
+    pub(crate) fn channel_on(connection: ConnectionId) -> (Self, oneshot::Receiver<String>) {
         let (sender, receiver) = oneshot::channel();
-        (Self(Arc::new(Mutex::new(Some(sender)))), receiver)
+        let sender = Arc::new(Mutex::new(Some(sender)));
+        (Self { sender, connection }, receiver)
+    }
+
+    /// A reply on a connection no test closes.
+    #[cfg(test)]
+    pub(crate) fn channel() -> (Self, oneshot::Receiver<String>) {
+        Self::channel_on(ConnectionId::new("", 0))
+    }
+
+    /// The connection the request came on.
+    pub(crate) fn connection(&self) -> &ConnectionId {
+        &self.connection
     }
 
     /// Answer with `line`. The first answer is sent; a second is dropped.
     pub(crate) fn send(&self, line: String) {
-        let sender = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let sender = (self.sender.lock())
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         if let Some(sender) = sender {
             // The connection may have closed meanwhile; there is nobody to tell.
             sender.send(line).ok();

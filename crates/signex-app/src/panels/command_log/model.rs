@@ -16,7 +16,7 @@ use signex_types::schematic::SelectedItem;
 /// The most rows the log keeps; the oldest goes first.
 pub const MAX_ROWS: usize = 5000;
 
-/// The client name the CLI gives on the agent socket (`docs/CLI.md`).
+/// The client name a CLI row (a headless run's) shows (`docs/CLI.md`).
 pub const CLI_CLIENT: &str = "signex-cli";
 
 /// The argument a GUI row shows a finished operation's input under: its
@@ -93,13 +93,11 @@ impl LogSource {
         Some(Self::Extension { name })
     }
 
-    /// The source of an agent request from `client` (process `pid`): the CLI
-    /// names itself `signex-cli`, every other client is an agent.
+    /// The source of a request from the agent socket's client `client`
+    /// (process `pid`): an agent, whatever name it gives itself, `signex-cli`
+    /// included (#3685). The name is a label; only a headless run is the CLI.
     pub fn of_agent(client: Option<String>, pid: Option<u32>) -> Self {
-        match client {
-            Some(name) if name == CLI_CLIENT => Self::Cli { pid },
-            client => Self::Agent { client, pid },
-        }
+        Self::Agent { client, pid }
     }
 
     pub fn kind(&self) -> SourceKind {
@@ -895,10 +893,14 @@ mod tests {
     }
 
     #[test]
-    fn a_cli_client_is_the_cli_and_any_other_an_agent() {
+    fn a_socket_client_is_an_agent_whatever_name_it_gives() {
+        // #3685: the name is the client's own word, never its class.
         assert_eq!(
             LogSource::of_agent(Some("signex-cli".into()), Some(7)),
-            LogSource::Cli { pid: Some(7) }
+            LogSource::Agent {
+                client: Some("signex-cli".into()),
+                pid: Some(7)
+            }
         );
         assert_eq!(
             LogSource::of_agent(Some("bringup-script".into()), None).kind(),
@@ -923,10 +925,7 @@ mod tests {
         ));
         log.record(LogRow {
             outcome: LogOutcome::Failed("E_LOCKED: U3 is locked".into()),
-            ..row(
-                "move_component",
-                LogSource::of_agent(Some(CLI_CLIENT.into()), None),
-            )
+            ..row("move_component", LogSource::Cli { pid: None })
         });
         assert_eq!(ids(&log), ["place_wire", "set_param", "move_component"]);
 
@@ -966,10 +965,7 @@ mod tests {
         let mut log = CommandLog::default();
         log.record(undoable("place_wire"));
         log.record(row("list_documents", LogSource::of_agent(None, None)));
-        log.record(row(
-            "check_erc",
-            LogSource::of_agent(Some(CLI_CLIENT.into()), None),
-        ));
+        log.record(row("check_erc", LogSource::Cli { pid: None }));
         log.record(LogRow {
             outcome: LogOutcome::Failed("No schematic is open".into()),
             ..gui("place_bus")
