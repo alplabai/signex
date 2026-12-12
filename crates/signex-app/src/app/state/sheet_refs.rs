@@ -154,7 +154,7 @@ pub(crate) struct SheetRefInputs {
 /// path is kept.
 ///
 /// The missing tail has no real spelling to collapse onto, so when its
-/// ancestor sits on a case-insensitive volume the tail is lowercased: `N` and
+/// ancestor sits on a case-insensitive volume the tail is case-folded: `N` and
 /// `n` are then one never-saved file (#771). A case-sensitive volume keeps
 /// the tail verbatim, so two names that differ only by case stay two files.
 fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
@@ -165,8 +165,7 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
         // never reach CreateFile either (#999): fold the path lexically from
         // here, exactly as when nothing canonicalises.
         if names_windows_device(current) {
-            let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-            return join_tail(folded, tail, true);
+            return join_tail(fold_text(current.as_os_str()).into(), tail, true);
         }
         if let Ok(real) = std::fs::canonicalize(current) {
             let fold = !tail.is_empty() && volume.ignores_case(&real);
@@ -184,18 +183,23 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
             // two spellings keeps a sheet open, under-merging could let Discard
             // All drop a sheet another project shares.
             _ => {
-                let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-                return join_tail(folded, tail, true);
+                return join_tail(fold_text(current.as_os_str()).into(), tail, true);
             }
         }
     }
 }
 
-/// `base` followed by `tail` (collected leaf-first), lowercased when `fold`.
+/// `text` case-folded as the path key folds it on a case-insensitive volume
+/// (`path_key::fold_name`, #3819), so the tail key and the path key agree.
+fn fold_text(text: &std::ffi::OsStr) -> String {
+    signex_types::path_key::fold_name(&text.to_string_lossy(), CaseFold::from_probe(true))
+}
+
+/// `base` followed by `tail` (collected leaf-first), case-folded when `fold`.
 fn join_tail(mut base: PathBuf, tail: Vec<&std::ffi::OsStr>, fold: bool) -> PathBuf {
     for name in tail.into_iter().rev() {
         if fold {
-            base.push(name.to_string_lossy().to_lowercase());
+            base.push(fold_text(name));
         } else {
             base.push(name);
         }
@@ -1782,5 +1786,23 @@ mod tests {
         assert!(started.elapsed() < std::time::Duration::from_secs(3));
         assert_eq!(&into[..4], ["a", "b", "c", "sheet-0.snxsch"]);
         assert_eq!(into.len(), 100_003);
+    }
+
+    /// #3819: on a case-insensitive volume a never-saved tail is folded with
+    /// the path key's fold, so spellings the volume treats as one file get
+    /// one key: a final sigma (`Σ` before `_` lowercases to `ς`, the fold
+    /// gives `σ`) and a long s (`ſ` folds to `s`).
+    #[test]
+    fn a_missing_tail_folds_final_sigma_and_long_s_as_the_path_key_does() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mut volume = VolumeCase::new(|_| true);
+        let mut key = |name: &str| real_path(&tmp.path().join("new").join(name), &mut volume);
+
+        assert_eq!(
+            key("\u{39f}\u{394}\u{39f}\u{3a3}_1.snxsch"),
+            key("\u{3bf}\u{3b4}\u{3bf}\u{3c3}_1.snxsch")
+        );
+        assert_eq!(key("\u{17f}heet.snxsch"), key("SHEET.snxsch"));
+        assert_ne!(key("sheet.snxsch"), key("other.snxsch"));
     }
 }
