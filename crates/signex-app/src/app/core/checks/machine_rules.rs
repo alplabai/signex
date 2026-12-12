@@ -60,8 +60,9 @@ pub enum MachineRulesOrigin {
     /// given; the file is left as it is.
     Unreadable(String),
     /// Edited this session where no profile file held them (`NoProfile`,
-    /// `NoConfigFolder`), and no write of them has landed (#3640): the
-    /// edited rules run.
+    /// `NoConfigFolder`), and no write of them has landed (#3640), or edited
+    /// from `UserDefault` and their write failed (#3818): the edited rules
+    /// run.
     EditedUnsaved,
 }
 
@@ -145,6 +146,16 @@ impl MachineRules {
             self.origin,
             MachineRulesOrigin::NoProfile | MachineRulesOrigin::NoConfigFolder
         ) {
+            self.origin = MachineRulesOrigin::EditedUnsaved;
+        }
+    }
+
+    /// A write of the machine's rules to `User Default` failed (#3818): the
+    /// edited rules that run are in no file, so rules read from the profile
+    /// become the edited, unsaved rules. Any other origin already names
+    /// the rules that run.
+    pub fn note_write_failed(&mut self) {
+        if self.origin == MachineRulesOrigin::UserDefault {
             self.origin = MachineRulesOrigin::EditedUnsaved;
         }
     }

@@ -39,6 +39,11 @@ impl DocumentState {
         self.machine_rules.set_origin(origin);
     }
 
+    /// [`MachineRules::note_write_failed`](crate::app::core::checks::machine_rules::MachineRules::note_write_failed).
+    pub(crate) fn note_machine_rules_write_failed(&mut self) {
+        self.machine_rules.note_write_failed();
+    }
+
     /// [`MachineRules::lock`](crate::app::core::checks::machine_rules::MachineRules::lock).
     pub(crate) fn lock_machine_rules(&mut self, why: String) {
         self.machine_rules.lock(why);

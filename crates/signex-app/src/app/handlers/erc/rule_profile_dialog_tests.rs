@@ -497,6 +497,51 @@ fn edited_machine_rules_that_are_not_saved_are_reported_as_edited() {
     }
 }
 
+/// #3818: rules read from `User Default` and then edited are the edited,
+/// unsaved rules until a write of them lands, as #3640 has it for the
+/// built-in defaults; a refused write leaves them so.
+#[test]
+fn edited_user_default_rules_whose_write_fails_are_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
+    );
+    let note = app.rule_source_note(false).expect("a note");
+    assert!(note.contains("edited"), "{note}");
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+}
+
+/// #3818: a write that lands while a later edit's write still waits does
+/// not make that edit saved; when the later write fails, the edited rules
+/// are reported.
+#[test]
+fn a_later_edit_whose_write_fails_after_an_earlier_one_landed_is_reported_as_edited() {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let mut app = no_project();
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "edited_unsaved"
+    );
+}
+
 /// #3625: before the boot read of `User Default` lands, a window's check
 /// says the profile is not read yet; a hermetic headless run says no profile
 /// was named. Both run the built-in defaults.

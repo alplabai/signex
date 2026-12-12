@@ -179,6 +179,8 @@ impl Signex {
                 let manager = &mut self.ui_state.profile_manager;
                 if machine {
                     self.ui_state.machine_rules_problem = Some(why.clone());
+                    // The edited rules run unsaved (#3818).
+                    self.document_state.note_machine_rules_write_failed();
                 } else {
                     manager.status = Some((true, why.clone()));
                     manager.failed_write = key;
