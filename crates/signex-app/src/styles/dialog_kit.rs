@@ -123,6 +123,11 @@ pub fn dialog_list<'a, M: 'a>(items: Vec<Element<'a, M>>, tokens: &ThemeTokens) 
     .boxed()
 }
 
+/// How wide [`dialog_button`] draws `label`.
+pub fn dialog_button_width(label: &str) -> f32 {
+    button_metrics(label).2
+}
+
 /// A dialog button of the given role: compact, height and min width from
 /// the type scale. `on_press: None` draws it disabled. `label` is catalog
 /// text, or data the caller wraps in `raw`.

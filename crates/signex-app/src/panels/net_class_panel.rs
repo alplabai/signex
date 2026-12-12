@@ -379,18 +379,14 @@ fn add_class_button<'a>(
         ink,
     );
     let size = crate::kit::button::size(true);
-    button(
-        container(
-            row![
-                glyph,
-                text(t!(i18n, ids::PANELS_NET_CLASSES_ADD)).size(TS.caption)
-            ]
-            .spacing(crate::kit::metrics::BUTTON_GAP)
-            .align_y(iced::Alignment::Center),
-        )
-        .height(Length::Fill)
-        .align_y(iced::alignment::Vertical::Center),
-    )
+    button(crate::kit::button::centred(
+        row![
+            glyph,
+            text(t!(i18n, ids::PANELS_NET_CLASSES_ADD)).size(TS.caption)
+        ]
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(iced::Alignment::Center),
+    ))
     .height(size.height)
     .padding(size.padding)
     .on_press(PanelMsg::NetClass(NetClassMsg::Add))

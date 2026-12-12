@@ -165,14 +165,19 @@ fn escape_mid_drag_cancels_and_returns_to_select() {
     assert!(sheets(&app).is_empty(), "no partial sheet after Esc");
 }
 
+/// A right-click mid-drag drops the first corner and keeps the tool; the
+/// next one ends it (Caner, 2026-12-11, #3849).
 #[test]
-fn cancel_drawing_mid_drag_also_cancels() {
+fn cancel_drawing_mid_drag_drops_the_corner_then_the_tool() {
     let tmp = TempDir::new().expect("tempdir");
     let mut app = app_with_sheet_tool(tmp.path().join("root.snxsch"));
 
     click(&mut app, 10.0, 10.0);
     let _ = app.update(Message::Tool(ToolMessage::CancelDrawing));
+    assert_eq!(app.interaction_state.current_tool, Tool::Sheet);
+    assert!(app.interaction_state.shape_anchor.is_none());
 
+    let _ = app.update(Message::Tool(ToolMessage::CancelDrawing));
     assert_eq!(app.interaction_state.current_tool, Tool::Select);
     assert!(app.interaction_state.shape_anchor.is_none());
 }

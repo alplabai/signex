@@ -43,8 +43,8 @@ pub struct AgentEdits {
     /// The outcome of each waiting edit that ran, by ticket, until the caller
     /// that is not the agent socket (a headless run) takes it.
     pub(crate) finished: HashMap<u64, signex_commands::CommandOutcome>,
-    /// A headless by-name command run again on its reuse listing (#3756)
-    /// that waits once more: its first ticket, and the ticket it waits on.
+    /// A headless command run again after its read (#3756, #3792) that
+    /// waits once more: its first ticket, and the ticket it waits on.
     pub(crate) moved: HashMap<u64, u64>,
     /// What the edits so far changed on the target sheet, refreshed once at
     /// the end.

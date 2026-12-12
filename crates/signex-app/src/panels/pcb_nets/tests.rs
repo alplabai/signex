@@ -612,3 +612,27 @@ fn a_detached_panel_lists_the_nets_compactly() {
     let detached = crate::layout_probe::lay_out_texts(compact_view(&ctx), PANEL);
     assert_eq!(docked, detached, "another mode is the docked view");
 }
+
+/// #3844: the Nets table's header strip ends where its rows end, both when
+/// the rows fit (no scrollbar room is kept) and when they scroll (both keep
+/// it): the LENGTH head and the length values share a right edge.
+#[test]
+fn the_header_ends_with_the_rows_whether_they_fit_or_scroll() {
+    for (count, height) in [(3, 900.0), (80, 320.0)] {
+        let mut ctx = panel_ctx(PcbPanelMode::Nets);
+        let mut nets = summary();
+        nets.nets = (0..count)
+            .map(|i| row(i + 1, &format!("N{i:02}"), 0))
+            .collect();
+        ctx.pcb_nets = Some(nets);
+        let window = iced::Size::new(360.0, height);
+        let texts = crate::layout_probe::lay_out_texts(view(&ctx), window);
+        let right = |b: iced::Rectangle| b.x + b.width;
+        let head = right(crate::layout_probe::find(&texts, "LENGTH").bounds);
+        let value = right(crate::layout_probe::find(&texts, "1.00").bounds);
+        assert!(
+            (head - value).abs() < 0.5,
+            "{count} nets at {height}: LENGTH ends at {head}, the values at {value}"
+        );
+    }
+}

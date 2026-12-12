@@ -88,7 +88,7 @@ fn fix_button<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let size = crate::kit::button::size(true);
-    signex_widgets::button(text(label).size(TS.caption))
+    signex_widgets::button(crate::kit::button::centred(text(label).size(TS.caption)))
         .height(size.height)
         .padding(size.padding)
         .on_press(message)

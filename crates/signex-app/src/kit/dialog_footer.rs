@@ -117,7 +117,7 @@ fn action_button<'a, M: Clone + 'a>(
         }
         None => words.boxed(),
     };
-    button(face)
+    button(kit_button::centred(face))
         .height(size.height)
         .padding(size.padding)
         .on_press_maybe(action.on_press)

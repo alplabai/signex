@@ -117,6 +117,76 @@ fn the_card_reads_its_text_and_a_greyed_action_sends_nothing() {
     assert!(messages_on_click(card(None), size, "Undo").is_empty());
 }
 
+/// At the narrowest a done toast is drawn with its link and its Undo, the
+/// text keeps its least width: the Undo and its gap are counted (#3847).
+#[test]
+fn the_narrowest_done_toast_leaves_its_text_room_beside_the_undo() {
+    let (app, _boot) = Signex::new();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = I18n::en_us_ref();
+    let link = t!(i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
+    let undo_label = t!(i18n, ids::OVERLAY_TOAST_UNDO).into_string();
+    let narrowest = super::narrowest_done_toast(&link, Some(&undo_label));
+    let setup = "HDI · 8 layers · 0.075 mm clearance · 0.075 mm tracks ".repeat(3);
+    let said = t!(i18n, ids::NEW_PCB_CREATED_FROM_SETUP,
+        "board" => "Signex Test.snxpcb", "setup" => setup.as_str());
+    let card = ToastCard::new(ToastTone::Done, said)
+        .link(super::ToastLink {
+            label: t!(i18n, ids::OVERLAY_TOAST_CHANGE),
+            tip: t!(i18n, ids::OVERLAY_TOAST_CHANGE_TIP),
+            on_press: Message::Ui(UiMsg::Toast(ToastMsg::LinkPressed(1))),
+        })
+        .action(ToastAction {
+            label: t!(i18n, ids::OVERLAY_TOAST_UNDO),
+            on_press: None,
+        })
+        .wrapped_at(narrowest)
+        .view(tokens);
+    let texts = lay_out_texts(card, Size::new(1200.0, 400.0));
+    let said = texts
+        .iter()
+        .find(|laid| laid.text.contains("Signex Test.snxpcb"))
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    let least = super::card::NARROWEST_TEXT_EM * crate::styles::TypeScale::DEFAULT.caption;
+    assert!(
+        said.bounds.width + 1.0 >= least,
+        "text {} wide, at least {least}: {texts:?}",
+        said.bounds.width
+    );
+    // And the Undo still ends on the card, not past its narrowest width.
+    let undo = texts
+        .iter()
+        .find(|laid| laid.text == "Undo")
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    assert!(
+        undo.bounds.x + undo.bounds.width <= narrowest + 1.0,
+        "Undo ends at {}, past {narrowest}: {texts:?}",
+        undo.bounds.x + undo.bounds.width
+    );
+    // The link and the Undo keep their own width: the text does not take
+    // the row and crush them. The Undo's label spans its fixed-width button;
+    // the link is drawn at about its measured width (shaping differs a little
+    // from the estimate).
+    let button = crate::styles::dialog_button_width(&undo_label);
+    assert!(
+        (undo.bounds.width - button).abs() <= 1.0,
+        "Undo {} wide, its button {button}: {texts:?}",
+        undo.bounds.width
+    );
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let measured =
+        crate::dock::measure::text_width_in(&link, crate::styles::TypeScale::DEFAULT.body, mono);
+    let drawn = texts
+        .iter()
+        .find(|laid| laid.text == link)
+        .unwrap_or_else(|| panic!("{texts:?}"));
+    assert!(
+        drawn.bounds.width >= 0.9 * measured,
+        "link {} wide, measured {measured}: {texts:?}",
+        drawn.bounds.width
+    );
+}
+
 /// Every tone draws the same parts: its text and its action.
 #[test]
 fn every_tone_draws_its_text_and_action() {

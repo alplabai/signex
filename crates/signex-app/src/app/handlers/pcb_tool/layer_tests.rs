@@ -75,6 +75,8 @@ const NEEDS_TEXT_LAYER: &str =
 const OTHER_NET: &str = "P5.1 is on net B, the route is on net A";
 const JOINED: &str = "P5.1 joined net A";
 const POUR_NO_NET: &str = "Polygon Pour has no net; set it in Properties";
+const NO_NET: &str = "Interactive Routing: click on copper of a net to start";
+const NO_NET_COPPER: &str = "Interactive Routing: there is no copper of a net on this board yet; place parts from the schematic, or use Track to draw free copper";
 
 /// The status bar's line for the armed tool, isolation marks removed.
 fn status(app: &Signex) -> String {
@@ -139,19 +141,68 @@ fn a_track_run_from_a_top_pad_on_an_inner_layer_starts_with_a_via() {
     assert_eq!(live(&app, &path), before, "via and legs are one step");
 }
 
+/// #3848 (maintainer): a route starts only on copper of a net. A click over
+/// bare board starts none and says why in the status bar until the next
+/// click; the board is unchanged. (It used to start a route of no net there.)
 #[test]
-fn a_route_over_bare_board_on_an_inner_layer_starts_there_with_no_via() {
+fn a_route_over_bare_board_starts_nothing_and_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), vec![pad(1, 0.0, 0.0, Some((1, "A")))]);
+    let before = live(&app, &path);
     make_active(&mut app, inner());
     run(&mut app, "place_board_route");
     click(&mut app, 3.0, 3.0);
+    assert_eq!(status(&app), NO_NET, "said in the status bar");
+    hover(&mut app, 6.0, 3.0);
+    assert_eq!(status(&app), NO_NET, "kept while the pointer moves");
+    assert!(
+        app.own_board_tool()
+            .is_some_and(|s| s.router.is_none() && s.points.is_empty()),
+        "no route started"
+    );
     click(&mut app, 6.0, 3.0);
     escape(&mut app);
     let board = board_of(&app, &path);
-    assert!(board.vias.is_empty());
-    assert!(!board.segments.is_empty());
-    assert!(all_on_inner(board, 0), "{:?}", board.segments);
+    assert!(board.vias.is_empty() && board.segments.is_empty());
+    assert_eq!(live(&app, &path), before, "the board is unchanged");
+}
+
+/// #3848: on a board with no copper of any net, the click says so and names
+/// Track, for free copper; a click on a pad of a net then starts the route.
+#[test]
+fn a_route_on_a_board_with_no_net_copper_names_the_track_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), vec![pad(1, 0.0, 0.0, None)]);
+    let before = live(&app, &path);
+    run(&mut app, "place_board_route");
+    click(&mut app, 3.0, 3.0);
+    assert_eq!(status(&app), NO_NET_COPPER);
+    click(&mut app, 0.0, 0.0);
+    assert_eq!(
+        status(&app),
+        NO_NET_COPPER,
+        "a pad of no net starts nothing"
+    );
+    assert_eq!(live(&app, &path), before);
+    run(&mut app, "place_board_track");
+    assert!(
+        status(&app).starts_with("Track:"),
+        "a tool change clears it: {}",
+        status(&app)
+    );
+}
+
+/// #3848: with an empty board, the click that starts nothing says so too.
+#[test]
+fn a_route_on_an_empty_board_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), Vec::new());
+    let before = live(&app, &path);
+    run(&mut app, "place_board_route");
+    assert!(status(&app).starts_with("Interactive Routing:"), "the hint");
+    click(&mut app, 3.0, 3.0);
+    assert_eq!(status(&app), NO_NET_COPPER);
+    assert_eq!(live(&app, &path), before);
 }
 
 #[test]

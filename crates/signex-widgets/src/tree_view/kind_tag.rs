@@ -7,6 +7,8 @@ use super::TreeMsg;
 use crate::text;
 
 /// A leading kind tag ("SCH"): mono caption on its tone fill, small radius.
+/// The mono is the bundled chrome face, so the tag sits the same on every
+/// system (#3844).
 pub(super) fn kind_tag(
     tag: crate::Label<'static>,
     size: f32,
@@ -16,7 +18,7 @@ pub(super) fn kind_tag(
     container(
         text(tag)
             .size(size)
-            .font(iced::Font::MONOSPACE)
+            .font(crate::ui_font::mono())
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None),
     )

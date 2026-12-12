@@ -211,7 +211,13 @@ struct EventLoop {
     renderer: iced::Renderer,
     cache: Option<iced_runtime::user_interface::Cache>,
     messages: Vec<Message>,
+    /// Frames in a row that ended with a board fit still queued (#3848).
+    fit_streak: u32,
 }
+
+/// A board fit queued after this many frames in a row is queued again on
+/// every frame: each event goes to the fit and none reaches the tool.
+const FIT_STREAK_LIMIT: u32 = 3;
 
 impl EventLoop {
     fn new() -> Self {
@@ -219,7 +225,33 @@ impl EventLoop {
             renderer: crate::layout_probe::headless_renderer(),
             cache: None,
             messages: Vec::new(),
+            fit_streak: 0,
         }
+    }
+
+    /// Count a frame that ends with a fit queued on the board canvas the
+    /// view of `window` draws. A canvas no view draws keeps its fit queued
+    /// until one shows it, which is not a re-queue.
+    fn watch_fits(&mut self, app: &Signex, window: iced::window::Id) {
+        let state = &app.interaction_state;
+        let shows_board = if app.ui_state.main_window_id == Some(window) {
+            app.has_active_pcb()
+        } else {
+            state.pcb_canvases.contains_key(&window)
+        };
+        let queued = shows_board
+            && state
+                .pcb_canvas_for_window(window)
+                .pending_fit
+                .get()
+                .is_some();
+        self.fit_streak = if queued { self.fit_streak + 1 } else { 0 };
+        assert!(
+            self.fit_streak < FIT_STREAK_LIMIT,
+            "a board fit is queued on {} frames in a row: {:?}",
+            self.fit_streak,
+            self.messages
+        );
     }
 
     fn frame(&mut self, app: &mut Signex, main: iced::window::Id, at: Point, event: iced::Event) {
@@ -247,6 +279,7 @@ impl EventLoop {
         let messages: Vec<Message> = bus.drain().map(|(message, _)| message).collect();
         self.messages.extend(messages.iter().cloned());
         run(app, messages);
+        self.watch_fits(app, main);
     }
 
     fn move_to(&mut self, app: &mut Signex, main: iced::window::Id, at: Point) {
@@ -684,3 +717,6 @@ fn a_right_click_on_the_board_flyout_card_leaves_it_and_the_tool() {
     assert!(app.interaction_state.pcb_tool.is_some());
     assert!(app.interaction_state.context_menu.is_none());
 }
+
+mod new_board_canvas;
+mod right_click_ends_tool;
