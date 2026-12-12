@@ -7,10 +7,12 @@
 //! the solve ran makes it stale, and a stale answer changes nothing (the
 //! follow-up solve for the newer sketch is started by the caller).
 
+use std::path::Path;
 use std::sync::Arc;
 
 use uuid::Uuid;
 
+use signex_i18n::{I18n, ids};
 use signex_sketch::{SketchError, SolveError};
 
 use crate::app::FootprintDocument;
@@ -126,17 +128,27 @@ fn solve_inline(editor: &mut FootprintDocument, request: SketchSolveRequest) {
 /// work admission denies (ADR-0008 D11, D9): Messages names the rule, and
 /// the sketch it restores is solved again.
 fn roll_back_unsolved(editor: &mut FootprintDocument) {
-    crate::diagnostics::log_warning(format!(
-        "Sketch: {} ended its settle unsolved and was put back to its last \
-         solved state (rule `{}`)",
-        editor.path.display(),
-        signex_commands::admission::RuleId::SketchUnsolved.name(),
-    ));
+    // The editor holds no UI language: Messages words the line in en-US, as
+    // it does the sketch warnings (DECISIONS 2026-11-27, #2571).
+    crate::diagnostics::log_warning(unsolved_line(&I18n::off_screen(), &editor.path));
     if take_back_owed(editor)
         && let Some(request) = snapshot_request(editor)
     {
         solve_inline(editor, request);
     }
+}
+
+/// The Messages line for a settle that ended unsolved at `path`, in
+/// `i18n`'s language; the rule id is never translated.
+pub(super) fn unsolved_line(i18n: &I18n, path: &Path) -> String {
+    let rule = signex_commands::admission::RuleId::SketchUnsolved.name();
+    i18n.message_plain(
+        ids::COMMAND_NEEDS_SKETCH_UNSOLVED,
+        &[
+            ("document", path.display().to_string().into()),
+            ("rule", rule.into()),
+        ],
+    )
 }
 
 /// Take the batch a solve is owed for back to its last finished state, as a
