@@ -2,12 +2,18 @@
 //! install order after the dialog's own page, each can be skipped, and
 //! Create writes what they chose into the project. With no extension the
 //! dialog creates from its own page, as before.
+//!
+//! #3889: a step with a visibility hook is skipped by Next and Back while
+//! the hook hides it and is not counted, the hook is asked again when the
+//! draft changes, and the steps' extensions are told when the flow is
+//! cancelled or creates the project.
 
 use serde_json::json;
 
 use super::{ExtensionStepMsg, NewProjectMsg};
 use crate::app::{Message, Signex};
-use crate::extension::test_project_data::planners;
+use crate::extension::points::NewProjectClosed;
+use crate::extension::test_project_data::{SHOWN_NAME, gated_planners, planners};
 use crate::menu_bar::MenuMessage;
 use crate::task_driver::TaskDriver;
 
@@ -166,4 +172,79 @@ fn a_skip_that_cannot_move_on_keeps_the_restore_point() {
         !values.contains_key("first"),
         "the edit made after the refused Skip is dropped too"
     );
+}
+
+/// The dialog open on `name` with `first`, `gated` and `second` installed.
+fn gated(
+    dir: &std::path::Path,
+    name: &str,
+) -> (Signex, crate::extension::test_project_data::Closings) {
+    let (app, _t) = Signex::new();
+    let (host, closings) = gated_planners();
+    let mut app = app.with_extensions(host);
+    open(&mut app, dir, name);
+    (app, closings)
+}
+
+#[test]
+fn a_hidden_step_is_skipped_by_next_and_back_and_not_counted() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, _closings) = gated(tmp.path(), "Plain");
+    assert_eq!(app.new_project_pages(), 3, "the hidden step is not counted");
+    step(&mut app, ExtensionStepMsg::NextRequested);
+    assert_eq!(page(&app), 1, "a step with no hook shows");
+    step(&mut app, ExtensionStepMsg::NextRequested);
+    assert_eq!(page(&app), 3, "Next skips the hidden step");
+    assert!(!app.new_project_has_next_page(), "the last shown page");
+    step(&mut app, ExtensionStepMsg::BackRequested);
+    assert_eq!(page(&app), 1, "Back skips it too");
+}
+
+#[test]
+fn the_hook_is_asked_again_when_the_draft_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, _closings) = gated(tmp.path(), "Plain");
+    assert_eq!(app.new_project_pages(), 3);
+    dialog(&mut app, NewProjectMsg::NameEdited(SHOWN_NAME.into()));
+    assert_eq!(app.new_project_pages(), 4, "the step shows for its name");
+    step(&mut app, ExtensionStepMsg::NextRequested);
+    step(&mut app, ExtensionStepMsg::NextRequested);
+    assert_eq!(page(&app), 2, "the gated step");
+
+    // Hidden while it is shown: the shown page before it takes its place.
+    dialog(&mut app, NewProjectMsg::NameEdited("Plain".into()));
+    assert_eq!(app.new_project_pages(), 3);
+    assert_eq!(page(&app), 1);
+}
+
+#[test]
+fn cancel_tells_the_steps_extensions_and_only_once_the_flow_was_open() {
+    let (app, _t) = Signex::new();
+    let (host, closings) = gated_planners();
+    let mut app = app.with_extensions(host);
+    dialog(&mut app, NewProjectMsg::CancelRequested);
+    assert!(closings.lock().unwrap().is_empty(), "no flow was open");
+
+    let tmp = tempfile::tempdir().unwrap();
+    open(&mut app, tmp.path(), "Dropped");
+    dialog(&mut app, NewProjectMsg::CancelRequested);
+    assert!(app.ui_state.new_project.is_none(), "cancelled");
+    assert_eq!(*closings.lock().unwrap(), [NewProjectClosed::Cancelled]);
+}
+
+#[test]
+fn create_tells_the_steps_extensions_the_new_project_s_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, closings) = gated(tmp.path(), "Made");
+    dialog(&mut app, NewProjectMsg::SubmitRequested);
+    step(&mut app, ExtensionStepMsg::NextRequested);
+    dialog(&mut app, NewProjectMsg::SubmitRequested);
+    assert!(app.ui_state.new_project.is_none(), "created");
+
+    let closings = closings.lock().unwrap();
+    let [NewProjectClosed::Created { project }] = closings.as_slice() else {
+        panic!("one Created: {closings:?}");
+    };
+    assert!(project.ends_with("Made/Made.snxprj"), "{project:?}");
+    assert!(project.is_file(), "the path is the written project");
 }

@@ -159,13 +159,18 @@ impl Signex {
     }
 
     /// Hand an extension message to the host, which keys a document a mark
-    /// change names as every other path-keyed record of it is keyed.
+    /// change names as every other path-keyed record of it is keyed. The
+    /// New Project step hooks are asked again after it (#3889): the
+    /// message may have changed what an extension holds.
     pub(crate) fn route_extension_message(
         &mut self,
         message: crate::extension::ExtensionMsg,
     ) -> iced::Task<crate::app::Message> {
         let docs = &self.document_state;
-        self.extensions
-            .route(message, &|path| docs.document_path_key(path))
+        let task = self
+            .extensions
+            .route(message, &|path| docs.document_path_key(path));
+        self.refresh_new_project_steps();
+        task
     }
 }

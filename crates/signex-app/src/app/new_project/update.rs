@@ -53,6 +53,7 @@ impl Signex {
         let mut state = NewProjectState::new(self.default_project_location());
         state.name = SUGGESTED_NAME.to_string();
         self.ui_state.new_project = Some(Box::new(state));
+        self.refresh_new_project_steps();
         Task::batch([
             operation::focus(NAME_INPUT_ID.clone()),
             operation::text_input::select_all(NAME_INPUT_ID.clone()),
@@ -104,7 +105,15 @@ impl Signex {
         )
     }
 
+    /// Handle `msg`, then ask the step hooks again with the draft as it is
+    /// now (#3889).
     pub(crate) fn dispatch_new_project_message(&mut self, msg: NewProjectMsg) -> Task<Message> {
+        let task = self.apply_new_project_message(msg);
+        self.refresh_new_project_steps();
+        task
+    }
+
+    fn apply_new_project_message(&mut self, msg: NewProjectMsg) -> Task<Message> {
         use NewProjectMsg as M;
         if self.ui_state.new_project.is_none() && !matches!(msg, M::CancelRequested) {
             return Task::none();
@@ -166,10 +175,7 @@ impl Signex {
                 );
                 Task::none()
             }
-            M::CancelRequested => {
-                self.ui_state.new_project = None;
-                Task::none()
-            }
+            M::CancelRequested => self.cancel_new_project_dialog(),
             M::StartFromPicked(start_from) => self.pick_new_project_start(start_from),
             M::Template(msg) => {
                 self.template_picker_message(crate::app::design_reuse::PickerOwner::NewProject, msg)
@@ -311,25 +317,30 @@ impl Signex {
         }
     }
 
-    /// The writes of the dialog's Create landed. `true` when they failed and
+    /// The writes of the dialog's Create landed. `None` when they failed and
     /// were the dialog's: it stays open with the reason, and the caller
-    /// raises no error card. On success the dialog closes.
+    /// raises no error card. On success the dialog closes, and the task
+    /// tells the steps' extensions the project's path (#3889); for writes
+    /// that were not the dialog's it does nothing.
     pub(crate) fn finish_dialog_create(
         &mut self,
         path: &std::path::Path,
         result: &Result<PathBuf, String>,
-    ) -> bool {
+    ) -> Option<Task<Message>> {
         let Some(state) = self.ui_state.new_project.as_mut() else {
-            return false;
+            return Some(Task::none());
         };
         if state.creating.as_deref() != Some(path) {
-            return false;
+            return Some(Task::none());
         }
         state.creating = None;
         match result {
-            Ok(_) => {
+            Ok(project) => {
                 self.ui_state.new_project = None;
-                false
+                let created = crate::extension::NewProjectClosed::Created {
+                    project: project.clone(),
+                };
+                Some(self.extensions.new_project_closed(&created))
             }
             Err(why) => {
                 state.create_error = Some(why.clone());
@@ -337,7 +348,7 @@ impl Signex {
                     "Failed to create new project",
                     &anyhow::anyhow!(why.clone()),
                 );
-                true
+                None
             }
         }
     }

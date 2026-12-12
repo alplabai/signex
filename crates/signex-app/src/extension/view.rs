@@ -7,6 +7,7 @@ use signex_types::theme::ThemeTokens;
 
 use super::ExtensionMsg;
 use super::context::{EMPTY, ExtensionContext};
+use super::points::NewProjectDraft;
 use crate::app::Message;
 
 /// What a view hook may read while it draws: the theme and the language
@@ -23,6 +24,9 @@ pub struct ViewContext<'a> {
     /// The active project, the focused document and its selection (#3085),
     /// valid while the view is drawn.
     pub context: &'a ExtensionContext,
+    /// The New Project dialog's draft while a New Project step is drawn
+    /// (#3889); `None` for every other view.
+    pub new_project: Option<&'a NewProjectDraft>,
 }
 
 impl<'a> ViewContext<'a> {
@@ -33,12 +37,21 @@ impl<'a> ViewContext<'a> {
             tokens,
             i18n,
             context: &EMPTY,
+            new_project: None,
         }
     }
 
     /// The same view context, reading `context`.
     pub(crate) fn with_context(self, context: &'a ExtensionContext) -> Self {
         Self { context, ..self }
+    }
+
+    /// The same view context, with the New Project draft `draft`.
+    pub(crate) fn with_new_project(self, draft: &'a NewProjectDraft) -> Self {
+        Self {
+            new_project: Some(draft),
+            ..self
+        }
     }
 }
 

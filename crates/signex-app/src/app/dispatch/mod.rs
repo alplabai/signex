@@ -322,7 +322,7 @@ impl Signex {
                                     .as_ref()
                                     .is_some_and(|s| s.creating.is_none())
                                 {
-                                    self.ui_state.new_project = None;
+                                    dialog_cleanup = self.cancel_new_project_dialog();
                                 }
                             }
                             ModalId::About => self.ui_state.about_open = false,

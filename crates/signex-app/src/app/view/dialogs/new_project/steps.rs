@@ -31,14 +31,13 @@ impl Signex {
         let i18n = self.ui_state.i18n.as_ref();
         let value = state.steps.values.get(surface.extension);
         let extension = surface.extension;
-        let body = surface
-            .view(ViewContext::new(tokens, i18n), value)
-            .map(move |value| {
-                step(ExtensionStepMsg::ValueEdited {
-                    extension: extension.to_owned(),
-                    value,
-                })
-            });
+        let cx = ViewContext::new(tokens, i18n).with_new_project(&state.steps.draft);
+        let body = surface.view(cx, value).map(move |value| {
+            step(ExtensionStepMsg::ValueEdited {
+                extension: extension.to_owned(),
+                value,
+            })
+        });
         let heading = text(t!(i18n, surface.title))
             .size(TS.title)
             .color(ti(tokens.text));
@@ -54,7 +53,8 @@ impl Signex {
         )
     }
 
-    /// The footer line with steps: which page of how many.
+    /// The footer line with steps: which page of how many, hidden steps
+    /// left out (#3889).
     pub(super) fn new_project_step_hint(
         &self,
         state: &NewProjectState,
@@ -64,7 +64,7 @@ impl Signex {
             t!(
                 self.ui_state.i18n,
                 ids::DIALOG_NEW_PROJECT_STEP_OF,
-                "step" => state.steps.page + 1,
+                "step" => state.steps.position(),
                 "count" => count
             )
         })
