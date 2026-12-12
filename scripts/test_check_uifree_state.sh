@@ -406,6 +406,9 @@ run_case listed_module_without_facts fail 'lists module crates/signex-app/src/ap
 DROP_CLEAN=1
 FACTS="$(modf signex_app::app::clean app/gui_clean.rs std::path::PathBuf)"
 run_case listed_module_facts_from_other_file fail 'lists module crates/signex-app/src/app/clean.rs; the facts hold no module or type fact'
+DROP_CLEAN=1
+FACTS="$(adt signex_app::app::clean::Clean struct app/gui_clean.rs)"
+run_case listed_module_type_facts_from_other_file fail 'lists module crates/signex-app/src/app/clean.rs; the facts hold no module or type fact'
 CLEAN_DECL='#[cfg(target_os = "macos")]
 pub mod clean;'
 run_case listed_module_cfg_gated_decl fail 'app.rs:2 mod clean uses a non-test cfg'
@@ -473,6 +476,9 @@ FACTS="$(field "$CORE_ID" - colour app/core/id.rs 1 "$COLOR"; docf id 10 "$CORE_
 run_case transitive_core_type_holds_iced fail "Doc.id uses $CORE_ID > iced_core::color::Color"
 FACTS="$(docf items 10 alloc::vec::Vec param:T)"
 run_case generic_param_counts fail 'Doc.items uses param:T'
+# A def the lint could not normalize counts (fail-safe).
+FACTS="$(docf weird 10 unnormalized:signex_app::app::state::Doc.weird)"
+run_case unnormalized_use_counts fail 'Doc.weird uses unnormalized:signex_app::app::state::Doc.weird'
 
 # --- fail closed: no or unusable facts stop the gate ----------------------
 

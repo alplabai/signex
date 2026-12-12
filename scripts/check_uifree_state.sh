@@ -173,7 +173,7 @@ jq -rn \
 
 while IFS=$'\t' read -r _ kind file name; do
   if [[ "$kind" == module ]]; then
-    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file: no facts (cfg-gated, #[path]-mounted, or its code names nothing)."
+    echo "UI-free state: FAIL — $RULES lists module $file; the facts hold no module or type fact of $name from that file (cfg-gated, #[path]-mounted, or its code names nothing)."
   else
     echo "UI-free state: FAIL — $RULES names $kind $name in $file; the facts hold no such $kind (or no matching field) there."
   fi
