@@ -10,7 +10,7 @@ use super::pipeline_tests::write_job;
 use super::tests::project_app;
 use crate::app::handlers::menu::export::settle;
 use crate::app::headless_run_tests::{
-    into_headless_run, isolate_config_root, probe_scenario, run_probe,
+    into_headless_run, isolate_config_root, probe_scenario, run_probe, say_probe_ran,
 };
 
 /// A PDF output that profile `Auto` ticks, with no Validate and no wait;
@@ -65,12 +65,24 @@ fn probe() {
     let Some(scenario) = probe_scenario() else {
         return;
     };
-    isolate_config_root();
+    let _root = isolate_config_root();
     match scenario.as_str() {
         "auto_after_save" => a_save_runs_nothing(),
         "auto_before_close" => closing_runs_nothing(),
         other => panic!("unknown scenario {other}"),
     }
+    say_probe_ran(&scenario);
+}
+
+/// The control on the same job: the window's save runs the profile.
+#[test]
+fn a_save_at_the_window_runs_the_watching_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    write_job(dir.path(), &pdf_job(|p| p.triggers.on_save = true));
+    let task = app.auto_runs_after_save(&dir.path().join("main.snxsch"));
+    settle(&mut app, task);
+    assert!(dir.path().join("out").join("ProjectA.pdf").is_file());
 }
 
 #[test]

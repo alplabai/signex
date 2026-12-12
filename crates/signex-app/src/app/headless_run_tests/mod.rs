@@ -6,12 +6,8 @@
 //! moves. Its config-root override is process-wide, so each headless
 //! scenario runs in a child process of this test binary ([`probe`]).
 
-#![allow(
-    clippy::disallowed_methods,
-    reason = "the test re-runs its own binary as a child process"
-)]
-
 mod confine;
+mod shown;
 mod surface;
 
 use signex_types::project::{ErcRules, RuleProfile};
@@ -21,8 +17,18 @@ use crate::task_driver::TaskDriver;
 
 const PROBE_ENV: &str = "SIGNEX_HEADLESS_RUN_PROBE";
 
+/// The line a probe child prints once its scenario passed. libtest exits 0
+/// when `--exact` matches no test, so the exit status alone proves nothing.
+fn ran_marker(scenario: &str) -> String {
+    format!("probe-ran:{scenario}")
+}
+
 /// Run `scenario` in a child process that runs only the `probe` test of
-/// `module` (the caller's `module_path!()`).
+/// `module` (the caller's `module_path!()`); the child must say it ran it.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test re-runs its own binary as a child process"
+)]
 pub(in crate::app) fn run_probe(module: &str, scenario: &str) {
     let test = module
         .split_once("::")
@@ -33,12 +39,18 @@ pub(in crate::app) fn run_probe(module: &str, scenario: &str) {
         .env(PROBE_ENV, scenario)
         .output()
         .expect("run the probe");
+    let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        output.status.success(),
-        "scenario {scenario} failed:\n{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
+        // libtest prints `test …::probe ... ` on the marker's line.
+        output.status.success() && stdout.contains(&ran_marker(scenario)),
+        "scenario {scenario} failed or never ran ({test}):\n{stdout}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// In a probe child: say that `scenario` ran to its end.
+pub(in crate::app) fn say_probe_ran(scenario: &str) {
+    println!("{}", ran_marker(scenario));
 }
 
 /// Run `scenario` under this module's [`probe`].
@@ -51,15 +63,14 @@ pub(in crate::app) fn probe_scenario() -> Option<String> {
     std::env::var(PROBE_ENV).ok()
 }
 
-/// Point the config root at a fresh folder, as the CLI does. Called first in
-/// a probe child: the override is refused once any app has read the root.
-pub(in crate::app) fn isolate_config_root() {
-    static ROOT: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    ROOT.get_or_init(|| {
-        let root = tempfile::tempdir().expect("override root");
-        crate::config_root::set_config_root_override(root.path().to_path_buf()).expect("override");
-        root
-    });
+/// Point the config root at a fresh folder, as the CLI does; the folder
+/// lives as long as the returned guard. Called first in a probe child: the
+/// override is refused once any app has read the root.
+#[must_use = "the config root is removed when the guard drops"]
+pub(in crate::app) fn isolate_config_root() -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("override root");
+    crate::config_root::set_config_root_override(root.path().to_path_buf()).expect("override");
+    root
 }
 
 /// An app booted by the headless configurator holding `desktop`'s documents
@@ -83,8 +94,10 @@ fn probe() {
     let Some(scenario) = probe_scenario() else {
         return;
     };
-    isolate_config_root();
-    if !confine::run_scenario(&scenario) && !surface::run_scenario(&scenario) {
-        panic!("unknown scenario {scenario}");
-    }
+    let _root = isolate_config_root();
+    let known = confine::run_scenario(&scenario)
+        || surface::run_scenario(&scenario)
+        || shown::run_scenario(&scenario);
+    assert!(known, "unknown scenario {scenario}");
+    say_probe_ran(&scenario);
 }

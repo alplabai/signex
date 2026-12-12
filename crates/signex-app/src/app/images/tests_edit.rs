@@ -197,3 +197,28 @@ fn show_image_in_folder_at_the_window_answers_that_the_folder_is_shown() {
 
     assert_eq!(answer["shown"], true);
 }
+
+/// The same image in an app the headless configurator booted: nothing is
+/// shown. That configurator's config-root override is process-wide, so it
+/// runs in a child process ([`probe`]).
+#[test]
+fn show_image_in_folder_in_a_headless_run_answers_that_nothing_is_shown() {
+    crate::app::headless_run_tests::run_probe(module_path!(), "images_shown");
+}
+
+#[test]
+fn probe() {
+    use crate::app::headless_run_tests as run;
+    let Some(scenario) = run::probe_scenario() else {
+        return;
+    };
+    let _root = run::isolate_config_root();
+    assert_eq!(scenario, "images_shown", "unknown scenario");
+    let dir = tempfile::tempdir().unwrap();
+    let (app, id) = app_with_image(dir.path());
+    let mut app = run::into_headless_run(app);
+    let operand = format!("id={id}");
+    let answer = answered(run_id(&mut app, "show_image_in_folder", &[&operand]));
+    assert_eq!(answer["shown"], false);
+    run::say_probe_ran(&scenario);
+}
