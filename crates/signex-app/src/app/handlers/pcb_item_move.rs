@@ -283,6 +283,7 @@ impl Signex {
         let Some(carry) = self
             .live_carry(CarryKind::Drag)
             .filter(|c| c.text.is_none() && (!c.carried().is_empty() || !c.rooms.is_empty()))
+            .cloned()
         else {
             return;
         };
