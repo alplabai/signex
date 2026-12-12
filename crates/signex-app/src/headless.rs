@@ -225,9 +225,7 @@ impl Signex {
     /// [`Self::boot_headless_with_rules`]); narrowing never adds one.
     pub fn configure_headless(&mut self, answers: HeadlessAnswers) {
         self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
-        let admission = &mut self.document_state.admission;
-        let kept = ConfineRule::project_only(admission.confine().allow_roots().to_vec());
-        admission.narrow_confine(&kept);
+        self.document_state.confine_to_project();
     }
 
     /// Whether the confine rule keeps every person and agent inside the

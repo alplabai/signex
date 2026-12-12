@@ -100,7 +100,7 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let mut job = app.generate_job(&state, kinds, copy);
     // An agent's files stay in its project's folder (#2470).
-    let confine = app.agent_write_root(&board);
+    let confine = app.write_confinement(&board);
     job.folder = folder;
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);

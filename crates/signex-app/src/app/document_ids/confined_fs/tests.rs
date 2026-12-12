@@ -157,3 +157,21 @@ fn a_failed_confined_write_leaves_naming_the_target_to_its_writer() {
         "the target named in: {error}"
     );
 }
+
+/// `--allow-path` (2026-12-12): a confined write lands in an allowed folder
+/// as in the project folder, and still nowhere else.
+#[test]
+fn a_confined_write_lands_in_an_allowed_folder_and_nowhere_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let allowed = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let roots = ConfineRoots::project(dir.path(), &[allowed.path().to_path_buf()]);
+    let kept = allowed.path().join("out/board.pdf");
+    let barred = other.path().join("board.pdf");
+
+    write_file_in(Some(&roots), &kept, b"x", Landing::Replace).expect("written");
+    assert!(write_file_in(Some(&roots), &barred, b"x", Landing::Replace).is_err());
+
+    assert_eq!(std::fs::read(&kept).unwrap(), b"x");
+    assert!(!barred.exists());
+}

@@ -176,7 +176,7 @@ pub(crate) fn project_export_checklist_csv(app: &mut Signex, args: &CommandArgs)
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
     let rule = WriteRule {
-        confine: app.agent_write_root(&document),
+        confine: app.write_confinement(&document),
         replace: overwrite(args),
     };
     let answer = json!({"path": target.display().to_string(), "rows": rows});

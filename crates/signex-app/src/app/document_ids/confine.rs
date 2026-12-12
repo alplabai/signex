@@ -31,7 +31,7 @@ impl ConfineRoots {
     }
 
     /// The project folder `dir` plus `allowed`.
-    fn project(dir: &Path, allowed: &[PathBuf]) -> Self {
+    pub(crate) fn project(dir: &Path, allowed: &[PathBuf]) -> Self {
         Self(
             std::iter::once(dir)
                 .chain(allowed.iter().map(PathBuf::as_path))

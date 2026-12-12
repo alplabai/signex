@@ -178,7 +178,7 @@ fn command_target(
         return Err(disabled(because(why.to_string())));
     }
     let rule = WriteRule {
-        confine: app.agent_write_root(board),
+        confine: app.write_confinement(board),
         replace: overwrite(args),
     };
     Ok((target, rule))

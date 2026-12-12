@@ -303,9 +303,36 @@ fn the_headless_cli_may_not_name_a_library_outside_the_project() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(&dir, source);
     app.configure_headless(Default::default());
+    assert!(app.headless_answers().is_some());
     assert!(app.confines_every_subject_to_project());
 
     let why = roots_for(&app, &path, &file).expect_err("refused");
+    assert!(why.contains("outside the project folder"), "{why}");
+}
+
+/// `--allow-path` (2026-12-12): a headless run built with an allowed folder
+/// takes a library there, and still refuses one in any other folder.
+#[test]
+fn the_headless_cli_may_name_a_library_in_an_allowed_folder() {
+    let allowed = tempfile::tempdir().unwrap();
+    let (kept, source) = tall_library(allowed.path());
+    let other = tempfile::tempdir().unwrap();
+    let (barred, _) = tall_library(other.path());
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(&dir, source);
+    // The rule the headless boot builds with `--allow-path <allowed>`.
+    let rule =
+        signex_commands::admission::ConfineRule::project_only([allowed.path().to_path_buf()]);
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        signex_commands::admission::unrestricted().0,
+        rule,
+    )
+    .0;
+    app.configure_headless(Default::default());
+
+    let roots = roots_for(&app, &path, &kept).expect("a library in the allowed folder");
+    assert_eq!(roots.len(), 1);
+    let why = roots_for(&app, &path, &barred).expect_err("refused");
     assert!(why.contains("outside the project folder"), "{why}");
 }
 

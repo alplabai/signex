@@ -112,6 +112,36 @@ fn the_csv_command_never_writes_over_a_signex_document_or_an_unconfirmed_file() 
     assert!(folder.is_dir());
 }
 
+/// ADR-0006 N12 (2026-12-12): a headless run's export is confined by the
+/// app, as an agent's is: a file outside the project folder (and outside
+/// every `--allow-path` folder) is refused and not written; one inside is.
+#[test]
+fn a_headless_export_outside_the_project_is_refused() {
+    let (mut app, id, dir) = app_as_jberg();
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    app.configure_headless(HeadlessAnswers::default());
+    let outside = tempfile::tempdir().expect("a folder outside");
+    let barred = outside.path().join("list.csv");
+    let path = format!("path={}", barred.display());
+    let outcome = match begin(&mut app, "project_export_checklist_csv", &[path.as_str()]) {
+        ran @ (CommandOutcome::Deferred { .. }, _) => finish(&mut app, ran),
+        (other, _) => other,
+    };
+    let reason = reason_of(outcome);
+    assert!(reason.contains("outside"), "{reason}");
+    assert!(!barred.exists(), "nothing written outside");
+
+    let kept = dir.path().join("list.csv");
+    let path = format!("path={}", kept.display());
+    let ran = begin(&mut app, "project_export_checklist_csv", &[path.as_str()]);
+    let written = finish(&mut app, ran);
+    assert!(
+        matches!(written, CommandOutcome::Answered(_)),
+        "{written:?}"
+    );
+    assert!(kept.exists());
+}
+
 #[test]
 fn the_csv_command_is_answered_only_once_the_file_is_written() {
     let (mut app, id, dir) = app_as_jberg();

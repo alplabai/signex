@@ -320,6 +320,29 @@ fn a_confined_write_resolves_a_climb_through_folders_that_exist() {
     );
 }
 
+/// `--allow-path` (2026-12-12): a confined write accepts a new folder in an
+/// allowed folder, as in the project folder, and refuses any other place.
+#[test]
+fn a_confined_write_accepts_a_folder_in_an_allowed_folder() {
+    use super::confined_write;
+    let dir = tempfile::tempdir().unwrap();
+    let allowed = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let roots = crate::app::document_ids::ConfineRoots::project(
+        dir.path(),
+        &[allowed.path().to_path_buf()],
+    );
+    let confine = Some(&roots);
+    assert!(
+        confined_write(confine, &allowed.path().join("fab/gerbers")).is_ok(),
+        "a folder in the allowed folder"
+    );
+    assert!(
+        confined_write(confine, &other.path().join("fab")).is_err(),
+        "a folder elsewhere"
+    );
+}
+
 /// #3080 review: a held chapter is taken by a confined run only while its
 /// place resolves inside the project: a link out, a link that leads
 /// nowhere and a file that is gone are all refused. The notebook file may

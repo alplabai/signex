@@ -35,14 +35,13 @@ pub(super) fn path_refusal(args: &CommandArgs) -> Option<String> {
 }
 
 impl Signex {
-    /// The folder a command's write is confined to when it runs: `None`
-    /// outside an agent's request; else the folder of the open project
-    /// that holds `document` (the board an export names), or an empty path
-    /// when none does, which `confined_write` refuses for every target.
-    pub(crate) fn agent_write_root(&self, document: &Path) -> Option<ConfineRoots> {
-        if !self.agent.serving {
-            return None;
-        }
+    /// The folders a command's write is confined to when it runs, by the
+    /// confine rule's reach ([`Signex::read_confinement`], ADR-0006 N12):
+    /// the folder of the open project that holds `document` (the board an
+    /// export names), or an empty path when none does, plus the run's
+    /// `--allow-path` folders for an agent or a headless run; `None` for a
+    /// person whose reach is the whole store.
+    pub(crate) fn write_confinement(&self, document: &Path) -> Option<ConfineRoots> {
         // The project the document's tab belongs to, else the one whose
         // folder holds it.
         let state = &self.document_state;
@@ -55,7 +54,7 @@ impl Signex {
         let folder = by_tab
             .or_else(|| state.project_for_path(document))
             .map(|project| project.dir().to_path_buf());
-        Some(ConfineRoots::folder(&folder.unwrap_or_default()))
+        self.read_confinement(&folder.unwrap_or_default())
     }
 }
 

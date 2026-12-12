@@ -1,6 +1,6 @@
 id: no-port-field-write
 valid:
-  - "fn f(app: &mut Signex) { app.configure_headless(HeadlessAnswers::default(), Vec::new()); }"
+  - "fn f(app: &mut Signex) { app.configure_headless(HeadlessAnswers::default()); }"
   - "fn f(app: &Signex) -> bool { app.ui_state.io.opener == Opener::Refuse }"
   - "fn f(app: &mut Signex) { app.ui_state.io.clock = Clock::Fixed(noon); }"
   - "fn f(job: &mut Job) { job.ios = Vec::new(); }"
