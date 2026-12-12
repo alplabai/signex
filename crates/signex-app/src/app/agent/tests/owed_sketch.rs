@@ -235,3 +235,33 @@ fn a_denied_move_takes_back_the_whole_owed_batch_another_origins_edit_included()
         "the person's edit is taken back with the agent's move"
     );
 }
+
+/// The selected sketch Point's position in the panel context, as Properties
+/// shows it.
+fn shown_position(app: &Signex) -> Option<[f64; 2]> {
+    let fp = app.document_view.panel_ctx.footprint_editor.as_ref()?;
+    fp.selected_sketch_entity.as_ref()?.position_mm
+}
+
+/// #3808: the readmission that denies an owed move rebuilds the panel
+/// context, so Properties shows the rolled-back point, not the moved one.
+/// Readmission is called alone, so no later message's refresh can cover it.
+#[test]
+fn a_denied_owed_move_shows_the_rolled_back_point_in_the_panels() {
+    use crate::library::editor::footprint::EditorMode;
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (mut app, path, point) = app_with_sketch(dir.path());
+    let (_ticket, _solve_not_run) = start_move(&mut app, &path, (point, 4283));
+    let open = app.document_state.footprint_editors.get_mut(&path);
+    let state = &mut open.expect("open").gui.state;
+    state.mode = EditorMode::Sketch;
+    state.selected_sketch = Some(point);
+    app.refresh_panel_ctx();
+    assert_eq!(shown_position(&app), Some([1.0, 0.0]), "the move is shown");
+    app.document_state.admission.forget_membership();
+
+    app.readmit_owed_solves();
+
+    assert_eq!(point_at(editor(&app, &path), point), (0.0, 0.0), "taken back");
+    assert_eq!(shown_position(&app), Some([0.0, 0.0]), "the panels follow");
+}
