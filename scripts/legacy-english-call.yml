@@ -28,8 +28,9 @@ rule:
 # `Translatable::verbatim(UserText::new(..))` or `Translatable::from(..)` of
 # text built from a string literal (#2707): a literal, a SCREAMING_CASE
 # const, `format!`/`concat!`, or a literal through `to_string`/`to_owned`/
-# `into`/`String::from`. UserText built from a value (what the user typed,
-# an error's own text) is left alone.
+# `into`/`String::from`. The same text through the `untranslated(..)`
+# wrapper or `UserText::new(..).into()` counts too (#3852). UserText built
+# from a value (what the user typed, an error's own text) is left alone.
 id: translatable-verbatim-literal
 language: rust
 utils:
@@ -69,23 +70,56 @@ utils:
               has:
                 nthChild: 1
                 matches: literal
+  user-text-of-literal:
+    kind: call_expression
+    all:
+      - has:
+          field: function
+          regex: "(^|::)UserText::new$"
+      - has:
+          field: arguments
+          has:
+            nthChild: 1
+            matches: built-from-literal
 rule:
   kind: call_expression
-  all:
+  # A fixture in an inline `#[cfg(test)] mod` never reaches the UI.
+  not:
+    inside:
+      stopBy: end
+      kind: mod_item
+      follows:
+        kind: attribute_item
+        regex: "^#\\[cfg\\(test\\)\\]$"
+  any:
+    - all:
+        - has:
+            field: function
+            regex: "(^|::)Translatable::(verbatim|from)$"
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: user-text-of-literal
+    # #3852: the `untranslated(text)` wrapper in app/state/error_notice.rs,
+    # which is `Translatable::verbatim(UserText::new(text))`.
+    - all:
+        - has:
+            field: function
+            regex: "(^|::)untranslated$"
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              matches: built-from-literal
+    # #3852: `UserText::new(..).into()`, through `From<UserText> for Translatable`.
     - has:
         field: function
-        regex: "(^|::)Translatable::(verbatim|from)$"
-    - has:
-        field: arguments
-        has:
-          nthChild: 1
-          kind: call_expression
-          all:
-            - has:
-                field: function
-                regex: "(^|::)UserText::new$"
-            - has:
-                field: arguments
-                has:
-                  nthChild: 1
-                  matches: built-from-literal
+        kind: field_expression
+        all:
+          - has:
+              field: field
+              regex: "^into$"
+          - has:
+              field: value
+              matches: user-text-of-literal

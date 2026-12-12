@@ -11,8 +11,12 @@
 #                                which wrap the one above
 #   translatable_verbatim_literal  `Translatable::verbatim(UserText::new(..))`
 #                                or `Translatable::from(UserText::new(..))`
-#                                of text built from a string literal (#2707);
-#                                UserText of a value stays allowed
+#                                of text built from a string literal (#2707),
+#                                and the same text through the
+#                                `untranslated(..)` wrapper or
+#                                `UserText::new(..).into()` (#3852); UserText
+#                                of a value stays allowed, and this key skips
+#                                an inline `#[cfg(test)] mod`
 #
 # Each count, over production code under crates/ (files named `tests.rs`,
 # `tests_*.rs`, `*_tests.rs` or under a `tests/` folder are left out), is
@@ -23,10 +27,10 @@
 # qualified path counts and a comment does not.
 #
 # Blind spots: an inline `#[cfg(test)] mod tests` in a production file is
-# counted; a call through an area's own wrapper (`refused(reason)`) counts
-# once, at the wrapper; a literal reaches UserText through a `let` or a
-# wrapper's parameter (`untranslated("…")` in app/state/error_notice.rs)
-# uncounted.
+# counted for the first three keys; a call through an area's own wrapper
+# (`refused(reason)`) counts once, at the wrapper; a literal reaches
+# UserText through a `let` or a closure's parameter uncounted; a `format!`
+# of numbers or symbols alone counts like English.
 #
 # Usage:
 #   scripts/check_legacy_english.sh              # check (CI); exit 1 on drift
