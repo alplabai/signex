@@ -17,6 +17,48 @@ impl PcbCanvas {
         true
     }
 
+    /// Resolve a fit that is due on `event`, and whether `event` is dropped
+    /// rather than passed to the tool (#3848; Caner, 2026-12-12, "drop any
+    /// click"). A press of any button that finds the fit due and moves the
+    /// view is dropped, since it was aimed at the frame drawn before the
+    /// fit, and so is its matching release, so a dropped right press opens
+    /// no menu and steps no tool back. A move, and a press whose fit kept
+    /// the view, go through. Any other event that finds the fit due is
+    /// dropped and the pointer replayed.
+    pub(super) fn fit_drops(
+        &self,
+        state: &mut super::PcbCanvasState,
+        event: &iced::Event,
+        bounds: Rectangle,
+    ) -> bool {
+        use iced::{Event, mouse};
+        if let Event::Mouse(mouse::Event::ButtonReleased(button)) = event
+            && state.fit_dropped == Some(*button)
+        {
+            state.fit_dropped = None;
+            return true;
+        }
+        let before = self.camera_view();
+        if !self.resolve_pending_fit(bounds) {
+            return false;
+        }
+        // The backdrop follows the new camera.
+        self.bg_cache.clear();
+        match event {
+            Event::Mouse(mouse::Event::CursorMoved { .. } | mouse::Event::ButtonReleased(_)) => {
+                false
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(button)) => {
+                let moved = self.camera_view() != before;
+                if moved {
+                    state.fit_dropped = Some(*button);
+                }
+                moved
+            }
+            _ => true,
+        }
+    }
+
     /// Where the camera looks: the board origin's screen offset and the
     /// scale. Two equal views draw every point at the same pixel.
     pub(crate) fn camera_view(&self) -> (Point, f32) {
