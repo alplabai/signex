@@ -362,13 +362,11 @@ pub fn graphic_on_part(g: &signex_library::SymbolGraphic, view: PartView) -> boo
     view.shows(g.part_number, g.body_style)
 }
 
-/// Whether the graphic at `idx` is part of `sel` — single source of
-/// truth for "is this graphic currently selected," shared by the
-/// canvas draw path (selection-colour + resize-handle visibility) and
-/// the hit-test path (scoping `PolygonVertex` handle hit-testing to
-/// the selected polygon only — see `hit_test_graphic_handle`'s doc
-/// comment) so the two can never disagree about which graphic is
-/// selected.
+/// Whether the graphic at `idx` is part of `sel`, for one-off checks
+/// such as the hit-test path (scoping `PolygonVertex` handle hit-testing
+/// to the selected polygon only — see `hit_test_graphic_handle`). The
+/// canvas draw path asks [`SelectionMask`] instead; a test pins the two
+/// to the same answer.
 pub fn graphic_is_selected(sel: &Option<SymbolSelection>, idx: usize) -> bool {
     match sel {
         Some(SymbolSelection::Graphic(i)) => *i == idx,
@@ -572,6 +570,7 @@ mod props_ui;
 mod rect_extent;
 mod rotation;
 mod selection_history;
+mod selection_mask;
 mod snap_targets;
 #[cfg(test)]
 mod tests;
@@ -598,4 +597,5 @@ pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPro
 pub use rect_extent::{rect_end_for_extent, rect_extent};
 pub use rotation::*;
 pub use selection_history::{SymbolSelectionHistory, SymbolSelectionRecord};
+pub use selection_mask::SelectionMask;
 pub use snap_targets::{SnapHit, SnapSkip, SymbolSnapKind, SymbolSnapTargets, nearest_snap_target};
