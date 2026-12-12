@@ -151,9 +151,9 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
 *Decided 2026-12-08 (Hakan).*
 
 - **`EffectScope { origin, confine }`.** Its `origin` is an `OriginClass` plus the acting user, and it lands in SS-0a.
-  - *Amended by [ADR-0009](adr-0009-run-time-plugins.md) ("Changes to other records", ADR-0008 item 2) (proposed, waiting for review):* `EffectScope` gains a network reach, the allowed host set admission stamped (ADR-0009 D6).
   - This amends ADR-0006 l.526, which on 2026-12-07 deferred the acting user to ADR-0006 5c.
   - It also drops the `capability` field of ADR-0006 l.525. The capability is an input to admission, and adapters never decide permissions (D7).
+  - *Amended by [ADR-0009](adr-0009-run-time-plugins.md) ("Changes to other records", ADR-0008 item 2) (proposed, waiting for review):* `EffectScope` gains a network reach, the allowed host set admission stamped (ADR-0009 D6).
 - **The acting user is an opaque value.**
   - The *default id* is a desktop, CLI and test value. It enters only through `unrestricted()` (D6). A policy snapshot that names it is refused, and the configurator of a shell that serves several people refuses it.
   - On such a shell, the acting user is the service's opaque internal id, never an identity provider's subject or an email.
