@@ -9,7 +9,8 @@
 #
 # Left out: test files (`tests.rs`, `tests_*.rs`, `*_tests.rs`, anything under
 # a `tests/` or `*_tests/` folder) and `src/test_adapter/`, the test harness's
-# own front end.
+# own front end. That such a file is test code is checked by
+# scripts/check_test_mod_cfg.sh (#3853).
 # The signex-cli crate is outside the scan: it only parses operands, then
 # runs them through the headless entry.
 #
