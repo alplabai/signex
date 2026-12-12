@@ -262,8 +262,7 @@ impl Signex {
         // The Properties form's width and net come first (#2393); a width
         // set there replaces the net class's, and the rules still bound it.
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        let style = defaults.track_style(board, at, layer);
-        let mut style = start_on_copper(board, defaults, at, style);
+        let mut style = start;
         let classes: &[NetClass] = if defaults.track_width_mm.is_some() {
             &[]
         } else {
