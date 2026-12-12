@@ -19,7 +19,7 @@ impl Signex {
                 loose,
                 result,
             } => {
-                self.handle_pcb_drc_finished(generation, loose, &result);
+                self.handle_pcb_drc_finished(generation, loose, result);
                 Task::none()
             }
             PcbMsg::DrcViolationPicked(index) => {
