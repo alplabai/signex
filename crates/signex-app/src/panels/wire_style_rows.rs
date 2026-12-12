@@ -397,6 +397,14 @@ pub(in crate::panels) fn toggle_points(hex_box: iced::Rectangle) -> (iced::Point
 mod tests {
     use super::*;
 
+    /// The hex field and its width probe set mono text in the shared chrome
+    /// mono, never the platform monospace (#3864).
+    #[test]
+    fn hex_text_never_names_the_platform_monospace() {
+        let source = include_str!("wire_style_rows.rs");
+        assert!(!source.contains(concat!("Font::", "MONOSPACE")));
+    }
+
     /// Each preset reads as `WireWidthPreset::label`, the English the list
     /// showed before, and a choice is found by its value.
     #[test]

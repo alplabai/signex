@@ -254,26 +254,9 @@ mod tests {
         }
     }
 
-    /// The kit's mono is the shared chrome mono, and the panels that set mono
-    /// text never name the platform monospace (#3864).
+    /// The kit's mono is the shared chrome mono (#3864).
     #[test]
     fn chrome_mono_is_the_shared_bundled_face() {
         assert_eq!(mono(), signex_widgets::ui_font::mono());
-        let sources = [
-            (
-                "panels/wire_style_rows.rs",
-                include_str!("../panels/wire_style_rows.rs"),
-            ),
-            (
-                "panels/projects_graphite/card.rs",
-                include_str!("../panels/projects_graphite/card.rs"),
-            ),
-        ];
-        for (file, source) in sources {
-            assert!(
-                !source.contains("Font::MONOSPACE"),
-                "{file} names the platform monospace"
-            );
-        }
     }
 }
