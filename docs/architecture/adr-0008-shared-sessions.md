@@ -3,6 +3,7 @@
 - **Status:** Accepted 2026-12-09 by the maintainer ([#3694 comment](https://github.com/alplabai/signex/pull/3694#issuecomment-7561547349)). It records maintainer decisions of 2026-12-08 and 2026-12-09 (Hakan), marked *decided 2026-12-08* or *decided 2026-12-09*. Items marked *this record's choice* are not maintainer decisions; review settles them. Where the maintainer left a choice to this record, it takes the option that fails closed and says so. Revised on 2026-12-08 and 2026-12-09 after the first, second and third reviews on #3694.
   - Caner reviewed the reversal of the earlier collaboration design (see "What this reverses") on #3694; his fifth review left no blocker and left acceptance to the maintainer. That design is kept in a hosting service's private record.
   - SS-0a (types only, no behaviour change) landed before acceptance (#3704).
+- **Amended 2026-12-12** (Hakan, #3871), proposed in [ADR-0009](adr-0009-run-time-plugins.md) and waiting for its review: D3 (the continuation ticket) and D7 (Ask for an extension row outside the person's approval). Each place carries an "amended 2026-12-12" note.
 - **Scope:** how one application core instance (ADR-0006) serves several people and their agents in one open project session. It covers:
   - who a request comes from;
   - what admission decides;
@@ -138,6 +139,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - The configurator creates one handle that cannot be forged (a type with no public constructor) and gives it only to the policy adapter and the timer adapter. Only a call that presents it is stamped `Service`.
   - `Service` is not a member, so the membership check does not apply to it. Its rights are exactly the `Service` rows of D7.
   - Each transport has a test that no request it carries produces `Service`.
+- *Amended 2026-12-12, Hakan (#3871), proposed in [ADR-0009](adr-0009-run-time-plugins.md) D5:* **a plugin's request is bound to a continuation ticket,** a third way to stamp a subject next to the transport and `ServiceHandle`. The ticket is an in-process handle with no public constructor and no serialised form; it never crosses a wire. It resolves to the recorded subject, the plugin plus its caller. A request without a valid ticket is refused, never stamped `Person`.
 - **Owed work, undo steps and effects carry their subject.**
   - Admission and `perform` read no ambient current origin. `with_origin`, `agent.origin` and `agent.serving` go (SS-1).
   - `Origin` loses `Default` (SS-0a).
@@ -237,6 +239,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - The core looks the ticket up and checks it against a hash of the request: the command id, the arguments, and the revision of every document in the command's footprint (D10), so a whole-project command hashes every document's revision (*this record's choice, the fail-closed option*). A ticket is used once. A consequence: in a busy session, a ticket for a whole-project command goes stale whenever any member changes any document, and the request must be asked again.
   - The request is then admitted again under the current ceiling. The recorded answer counts only if the answering acting user is the request's acting user. The one exception is D13's consent to save or discard another member's unsaved steps: there each user whose steps are carried answers, the Ask goes only to that user's `Person` connections, and it is refused, not parked, when they have none.
   - A session allowance is recorded the same way. It is kept per acting user, connection and permission class until the connection closes, and it turns Ask into Allow, never past the ceiling.
+- *Amended 2026-12-12, Hakan (#3871), proposed in [ADR-0009](adr-0009-run-time-plugins.md) D8:* **an extension row outside the person's approved capabilities yields Ask on the desktop,** through the line above the status bar, with no dialog. It is a new rule with its own `RuleId` and golden rows. The session allowance key also includes the extension id, so one answer never lets a second extension through. When an agent in `manual` calls an unapproved extension, the line names both reasons, and one answer does not cover both. Wider reach cannot ask; it needs re-approval. "Always" and "revoke" are person catalog commands with no default key binding and no agent or CLI route.
 - **Classification fails closed.**
   - A row is *unclassified* when its explicit capability column in the catalog golden file is empty.
   - SS-0b adds the column for every catalog row, pinning today's derivation row by row, and then removes the `Read` arm (`capability.rs:133-134`).

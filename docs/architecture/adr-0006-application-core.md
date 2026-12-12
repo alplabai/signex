@@ -555,6 +555,7 @@ The "Trait in" column applies the vocabulary rule; the slice that introduces eac
 - `PersonalStore` is a core-owned port "for keeping a person's own settings and reusable data across projects". It holds the kinds `Settings` (the `CoreSettings` values) and `Grants` (agent permission modes per project, the notebook cells a person allowed, trusted library origins).
 - The trait lives in `signex-io`, beside `DocumentStore` and `RecoveryStore`, so the `signex-io-<env>` adapters implement it without depending on the core. "Core-owned" means the core defines the kinds and their rules, not that the trait sits in `signex-core`.
 - The core owns each kind's schema, defaults and migration. A write is accept-checked, so the core never writes over a stored item it could not read (#602, #1352).
+  - *Amended 2026-12-12, Hakan (#3871), proposed in [ADR-0009](adr-0009-run-time-plugins.md) D10:* a run-time plugin's `ext.<name>` kinds depart from this bullet: they are opaque bytes with a version stamp, and a write that carries an older version than the stored item is refused.
 - Only the Person origin writes `Grants`.
 - The UI values of the preferences stay in the shell (`ProfileStore`). The CLI installs an in-memory store seeded only with the grants its flags give, so runs stay hermetic.
 
