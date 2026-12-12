@@ -50,7 +50,8 @@ pub(crate) use deferred::{OwedWork, WaitingCommand};
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
-    ChangeSnapshot, MessageLine, Status, changed_between, messages_since, outcome_verdict,
+    ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
+    outcome_verdict,
 };
 pub(crate) use state::AgentState;
 // A rendered view must fit one reply line (#3075).

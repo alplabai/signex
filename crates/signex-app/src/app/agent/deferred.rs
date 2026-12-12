@@ -13,7 +13,7 @@ use iced::Task;
 use signex_commands::admission::{Decision, RuleId, Subject};
 use signex_i18n::{Translatable, ids, t};
 
-use super::reply::outcome_verdict;
+use super::reply::{RequestMessages, outcome_verdict};
 use super::{AgentReply, ChangeSnapshot};
 use crate::app::command::queries::CheckFinished;
 use crate::app::command::request::admission_reason;
@@ -199,13 +199,13 @@ impl Signex {
         let not_started = OwedWork::NotStarted;
         let reason =
             self.agent_gate_closed(ticket, (command, args), not_started, &waiting.origin)?;
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let (outcome, task) = self.turned_away_waiting(ticket, target, reason);
         self.answer_waiting(
             ticket,
             command.as_str(),
-            mark,
+            caught,
             &before,
             Waited::Ran(outcome),
         );
@@ -226,7 +226,7 @@ impl Signex {
             args,
             origin,
         } = waiting;
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let owed = (owed, &origin.clone());
         let (outcome, task) = self.run_waiting(ticket, &command, &args, target, owed, |app| {
@@ -236,7 +236,7 @@ impl Signex {
                 })
             })
         });
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        self.answer_waiting(ticket, command.as_str(), caught, &before, outcome);
         task
     }
 
@@ -249,7 +249,7 @@ impl Signex {
         // The reply reports what this run does: what other requests or the
         // person changed and logged while the reads ran is not the agent's
         // (its first pass was refused with nothing applied).
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let (command, args) = (loaded.command.clone(), loaded.args.clone());
         let target = loaded.target.clone();
@@ -264,7 +264,7 @@ impl Signex {
                 })
             })
         });
-        self.answer_waiting(ticket, &id, mark, &before, outcome);
+        self.answer_waiting(ticket, &id, caught, &before, outcome);
         task
     }
 
@@ -277,17 +277,17 @@ impl Signex {
         id: &str,
         reason: Translatable,
     ) {
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let refused = Waited::Ran(CommandOutcome::Disabled { reason });
-        self.answer_waiting(ticket, id, mark, &before, refused);
+        self.answer_waiting(ticket, id, caught, &before, refused);
     }
 
     /// The run of a check finished: answer its caller with the report. A
     /// query writes no edit journal line.
     pub(crate) fn handle_check_finished(&mut self, finished: &CheckFinished) -> Task<Message> {
         let request = &finished.request;
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let (outcome, task) = self.run_waiting(
             request.ticket,
@@ -299,7 +299,7 @@ impl Signex {
             |app| (app.check_answer(finished), Task::none()),
         );
         let id = request.command.as_str().to_string();
-        self.answer_waiting(request.ticket, &id, mark, &before, outcome);
+        self.answer_waiting(request.ticket, &id, caught, &before, outcome);
         task
     }
 
@@ -318,7 +318,7 @@ impl Signex {
         origin: super::Origin,
         serving: bool,
     ) -> Task<Message> {
-        let (mark, before, outcome, task) =
+        let (caught, before, outcome, task) =
             self.rerun_in_full(ticket, command, args, document, origin, serving);
         if let Waited::Ran(CommandOutcome::Deferred { ticket: next }) = outcome
             && next != ticket
@@ -326,7 +326,7 @@ impl Signex {
             self.move_waiting(ticket, next);
             return task;
         }
-        self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
+        self.answer_waiting(ticket, command.as_str(), caught, &before, outcome);
         task
     }
 
@@ -345,7 +345,7 @@ impl Signex {
     }
 
     /// The run of [`Self::rerun_after_read`], before its caller is answered:
-    /// the journal mark and the snapshot the answer needs, and the outcome.
+    /// the lines it logged and the snapshot the answer needs, and the outcome.
     fn rerun_in_full(
         &mut self,
         ticket: u64,
@@ -354,8 +354,8 @@ impl Signex {
         document: &Path,
         origin: super::Origin,
         serving: bool,
-    ) -> (Option<u64>, ChangeSnapshot, Waited, Task<Message>) {
-        let mark = crate::diagnostics::newest_entry_id();
+    ) -> (RequestMessages, ChangeSnapshot, Waited, Task<Message>) {
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         // Nothing of the command ran before its read: it runs in full now.
         let owed = (OwedWork::NotStarted, &origin.clone());
@@ -369,7 +369,7 @@ impl Signex {
                 ran
             })
         });
-        (mark, before, outcome, task)
+        (caught, before, outcome, task)
     }
 
     /// The request waiting on `ticket` now waits on `next`: a socket
@@ -392,10 +392,10 @@ impl Signex {
         id: &str,
         reason: signex_i18n::Translatable,
     ) {
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         let outcome = Waited::Ran(CommandOutcome::Disabled { reason });
-        self.answer_waiting(ticket, id, mark, &before, outcome);
+        self.answer_waiting(ticket, id, caught, &before, outcome);
     }
 
     /// The person allowed the request parked on `ticket` (#2274): it meets
@@ -414,7 +414,7 @@ impl Signex {
         project: Option<PathBuf>,
         origin: super::Origin,
     ) -> Task<Message> {
-        let mark = crate::diagnostics::newest_entry_id();
+        let caught = RequestMessages::begin();
         let before = self.change_snapshot();
         // The request uses its consent ticket, once, and only while it still
         // hashes to what the person was asked (ADR-0008 D7).
@@ -446,14 +446,14 @@ impl Signex {
         };
         if let Some(reason) = gate {
             let (outcome, task) = self.turned_away_in(ticket, project, reason);
-            self.answer_waiting(ticket, &id, mark, &before, Waited::Ran(outcome));
+            self.answer_waiting(ticket, &id, caught, &before, Waited::Ran(outcome));
             return task;
         }
         let expected = self.agent.waiting.get(&ticket).and_then(|w| w.if_revision);
         if let Some(expected) = expected
             && let Some(refusal) = self.revision_refusal(&args, expected)
         {
-            self.answer_waiting(ticket, &id, mark, &before, Waited::Request(refusal));
+            self.answer_waiting(ticket, &id, caught, &before, Waited::Request(refusal));
             return Task::none();
         }
         let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
@@ -471,7 +471,7 @@ impl Signex {
             }
             return task;
         }
-        self.answer_waiting(ticket, &id, mark, &before, Waited::Request(outcome));
+        self.answer_waiting(ticket, &id, caught, &before, Waited::Request(outcome));
         task
     }
 
@@ -546,13 +546,14 @@ impl Signex {
         (CommandOutcome::disabled(reason), refused)
     }
 
-    /// Answer the socket request waiting on `ticket` with `outcome`, or keep
-    /// it for the headless run that waits on the ticket.
+    /// Answer the socket request waiting on `ticket` with `outcome` and the
+    /// Messages lines it `caught`, or keep it for the headless run that waits
+    /// on the ticket.
     pub(super) fn answer_waiting(
         &mut self,
         ticket: u64,
         id: &str,
-        mark: Option<u64>,
+        caught: RequestMessages,
         before: &ChangeSnapshot,
         outcome: Waited,
     ) {
@@ -574,7 +575,7 @@ impl Signex {
                 self.send_agent_reply(
                     waiting.id.as_deref(),
                     waiting.pid,
-                    mark,
+                    caught,
                     before,
                     verdict,
                     &waiting.reply,
