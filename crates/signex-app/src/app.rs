@@ -95,6 +95,8 @@ pub mod notebook_references;
 // Mockup row 195: the Design Notebook tab.
 pub mod notebook_tab;
 pub use notebook_tab::NotebookMsg;
+// #3845: objects outside the sheet border, as the canvas cues them.
+pub(crate) mod off_sheet;
 pub(crate) mod page_tab;
 pub(crate) mod parameter_io;
 pub mod parent_reference_disk;

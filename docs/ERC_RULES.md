@@ -402,6 +402,11 @@ hangs over the border, or a label whose text runs off it, is only the second;
 a symbol off the paper is both, two findings for one object. Both are kept as
 they are.
 
+The canvas's off-sheet cue (#3845) uses the same boxes and the same test
+(`Aabb::holds_box`) on the frame the sheet draws on screen, so an object the
+canvas outlines as outside the border is one Run ERC's
+`object_outside_border` reports.
+
 ## Layout policy rules
 
 Added for #3666 (Caner, 2026-12-08). Six rules that check the project's

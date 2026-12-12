@@ -60,7 +60,9 @@ impl Signex {
         if self.library_status(window_id).is_some() {
             return None;
         }
-        self.move_status(window_id)
+        // A part or a drag outside the sheet border says so first (#3845).
+        self.off_sheet_status(window_id)
+            .or_else(|| self.move_status(window_id))
             .or_else(|| self.board_drag_status())
             .or_else(|| self.measure_status(window_id))
             .or_else(|| self.keepout_status(window_id))

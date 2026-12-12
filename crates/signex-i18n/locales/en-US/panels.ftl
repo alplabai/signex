@@ -1851,3 +1851,6 @@ panels-erc-edit-sheet-rules = Edit Sheet Rules…
 # The status bar while the Draw Keepout tool is on (#3666).
 panels-status-bar-keepout-first = Draw Keepout: click the first corner
 panels-status-bar-keepout-second = Draw Keepout: click the opposite corner
+# The status bar while a part on the cursor or a drag is partly or wholly
+# outside the sheet's inner border (#3845).
+panels-status-bar-outside-sheet = Outside the sheet

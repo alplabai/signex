@@ -146,6 +146,10 @@ impl SchematicCanvas<'_> {
             if let Some(marks) = self.draw_marks(renderer, bounds, snapshot) {
                 layers.push(marks);
             }
+            // Placed objects outside the sheet border (#3845).
+            if let Some(cue) = self.draw_off_sheet_outlines(renderer, bounds) {
+                layers.push(cue);
+            }
 
             // Layer 3: selection overlay
             let selection_probe = crate::frame_probe::span("canvas.selection");
@@ -192,6 +196,9 @@ impl SchematicCanvas<'_> {
         // Layer 2.75: extension marks, at the objects' places before the drag.
         if let Some(marks) = self.draw_marks(renderer, bounds, self.active_snapshot()) {
             layers.push(marks);
+        }
+        if let Some(cue) = self.draw_off_sheet_outlines(renderer, bounds) {
+            layers.push(cue);
         }
 
         // Layer 3: selection overlay

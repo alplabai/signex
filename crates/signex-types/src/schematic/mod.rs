@@ -895,6 +895,8 @@ pub use rich_note_layout::{
 };
 mod selected_objects;
 pub use selected_objects::selected_objects;
+mod border;
+pub use border::LAYOUT_TOUCH_MM;
 mod sheet;
 pub use sheet::*;
 mod font_uses;
