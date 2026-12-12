@@ -3,7 +3,7 @@
 use signex_erc::LayoutText;
 use signex_types::schematic::{
     Aabb, FillType, Graphic, Label, LabelType, LibGraphic, LibSymbol, Point, SchematicSheet,
-    SelectedItem, SelectedKind, Symbol, Wire,
+    SelectedItem, SelectedKind, Symbol, TextProp, Wire,
 };
 use uuid::Uuid;
 
@@ -86,6 +86,84 @@ fn the_border_objects_are_the_part_bodies_wire_ends_and_label_boxes_erc_checks()
             },
         ]
     );
+}
+
+/// A visible field at `at`.
+fn field(at: Point) -> TextProp {
+    TextProp {
+        position: at,
+        rotation: 0.0,
+        font_size: 1.27,
+        justify_h: Default::default(),
+        justify_v: Default::default(),
+        hidden: false,
+        font_family: None,
+    }
+}
+
+/// [`sheet`] with its part's reference and value shown, a second part
+/// with its own fields, a second wire and a global label.
+fn sheet_with_part_fields() -> SchematicSheet {
+    let mut sheet = sheet();
+    sheet.symbols[0].value = "10k".into();
+    sheet.symbols[0].ref_text = Some(field(Point::new(100.0, 74.0)));
+    sheet.symbols[0].val_text = Some(field(Point::new(100.0, 86.0)));
+    let mut second = sheet.symbols[0].clone();
+    second.uuid = Uuid::from_u128(0x3859_0001);
+    second.reference = "R2".into();
+    second.position = Point::new(300.0, 20.0);
+    second.ref_text = Some(field(Point::new(300.0, 14.0)));
+    second.val_text = Some(field(Point::new(300.0, 26.0)));
+    sheet.symbols.push(second);
+    let mut wire = sheet.wires[0].clone();
+    wire.uuid = Uuid::from_u128(0x3859_0002);
+    wire.start = Point::new(-5.0, 40.0);
+    wire.end = Point::new(20.0, 40.0);
+    sheet.wires.push(wire);
+    sheet.labels.push(Label::with_id(
+        Uuid::from_u128(0x3859_0003),
+        "RESET_N",
+        Point::new(290.0, 120.0),
+        LabelType::Global,
+    ));
+    sheet
+}
+
+/// A guard (#3859): the cue's lighter layout finds the same objects, with
+/// the same boxes, as the full sheet layout ERC is handed.
+#[test]
+fn the_cue_finds_the_objects_the_full_sheet_layout_gives() {
+    let sheet = sheet_with_part_fields();
+    let wires = sheet.wires.iter().map(|w| (w.uuid, w.start, w.end));
+    let full = sheet_layout(&sheet, None).border_objects(wires);
+
+    let objects = border_objects(&sheet);
+
+    assert_eq!(objects.len(), 6, "two parts, two wires, two labels");
+    assert_eq!(objects, full);
+}
+
+/// #3859: the cue's layout leaves out the part fields the border test does
+/// not read, which the full layout measures.
+#[test]
+fn the_cue_layout_measures_no_part_fields() {
+    let sheet = sheet_with_part_fields();
+    let is_field = |which: &LayoutText| *which != LayoutText::Label;
+    let fields = |layout: &signex_erc::SheetLayout| {
+        (layout.text_boxes.keys())
+            .filter(|(_, which)| is_field(which))
+            .count()
+    };
+    assert_eq!(
+        fields(&sheet_layout(&sheet, None)),
+        4,
+        "precondition: the full layout measures both parts' fields"
+    );
+
+    let cue = crate::erc_layout::border_layout(&sheet);
+
+    assert_eq!(fields(&cue), 0);
+    assert_eq!(cue.symbol_bodies.len(), 2);
 }
 
 #[test]
