@@ -13,8 +13,9 @@ use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 use super::metrics::PANE_SCROLL_ROOM;
 
 /// `strip` above `pane`. Pad the strip with [`super::inset::pane_edges`];
-/// while the first vertical scroller in `pane` overflows, the strip ends
-/// [`PANE_SCROLL_ROOM`] earlier, as the rows do.
+/// while the first scrollable in `pane` overflows downward, the strip ends
+/// [`PANE_SCROLL_ROOM`] earlier, as the rows do. Only that first scrollable
+/// is checked: one after it or inside it never narrows the strip.
 pub fn headed_pane<'a, M: 'a>(strip: Element<'a, M>, pane: Element<'a, M>) -> Element<'a, M> {
     HeadedPane {
         children: [strip, pane],
@@ -28,8 +29,17 @@ struct HeadedPane<'a, M> {
 
 impl<M> widget::Meta for HeadedPane<'_, M> {}
 
-/// Whether the first scroller met overflows its viewport.
+/// Whether the first scrollable met overflows its viewport; the ones met
+/// after it are not checked.
 struct Overflows(Option<bool>);
+
+/// Whether a scrollable whose content is `content` tall in `bounds` shows
+/// its vertical bar: iced's own test, which is private (`Scrollable::layout`,
+/// `is_scrollbar_visible`), with no tolerance, so the strip narrows exactly
+/// when iced's embedded gutter takes the room.
+fn overflows(content: Size, bounds: Rectangle) -> bool {
+    content.height > bounds.height
+}
 
 impl Operation for Overflows {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
@@ -47,7 +57,7 @@ impl Operation for Overflows {
         _state: &mut dyn operation::Scrollable,
     ) {
         if self.0.is_none() {
-            self.0 = Some(content.height > bounds.height + 0.5);
+            self.0 = Some(overflows(content, bounds));
         }
     }
 }
@@ -184,5 +194,22 @@ impl<M> Widget<M, Theme, iced::Renderer> for HeadedPane<'_, M> {
             translation,
             window,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The strip narrows exactly when iced shows the bar: content as tall
+    /// as the viewport fits, a hundredth of a pixel more overflows.
+    #[test]
+    fn a_pane_overflows_only_past_its_viewport() {
+        let bounds = Rectangle::new(iced::Point::new(0.0, 40.0), Size::new(200.0, 300.0));
+        let tall = |height| Size::new(200.0, height);
+        assert!(!overflows(tall(299.0), bounds));
+        assert!(!overflows(tall(300.0), bounds));
+        assert!(overflows(tall(300.01), bounds));
+        assert!(overflows(tall(300.4), bounds), "no tolerance below a pixel");
     }
 }
