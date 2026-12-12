@@ -385,8 +385,18 @@ fn a_long_toast_keeps_its_link_inside_and_clear_of_the_corner_cluster() {
             let window = Size::new(width, LAID_OUT.height);
             app.ui_state.window_size = (window.width, window.height);
             let at = format!("{name} at {width}");
+            // The rule that placed it: beside the cluster on a wide canvas,
+            // lifted above it on a narrow one.
+            let canvas = app.toast_canvas(main, window);
+            let (_, lift) = app.toast_place(main, canvas);
+            if width > 1200.0 {
+                assert!(lift.abs() < f32::EPSILON, "{at}: beside the cluster");
+            } else if width < 900.0 {
+                assert!(lift > 0.0, "{at}: lifted above the cluster");
+            }
             let containers = crate::layout_probe::lay_out_containers(app.view(main), window);
-            let card_id = iced::widget::Id::new(super::super::toasts::TOAST_CARD_ID);
+            let toast = app.ui_state.toasts.shown().first().map(|t| t.id);
+            let card_id = super::super::toasts::toast_card_id(toast.expect("a toast"));
             let card = containers
                 .iter()
                 .find(|(id, _)| *id == card_id)

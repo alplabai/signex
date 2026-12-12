@@ -181,6 +181,22 @@ fn ink_of(tone: ToastTone, tokens: &ThemeTokens) -> Color {
     }
 }
 
+/// How many em of caption text a done toast keeps beside its link before it
+/// is too narrow to read (#3847).
+const NARROWEST_TEXT_EM: f32 = 12.0;
+
+/// The narrowest a done toast with the link `link_label` is worth drawing:
+/// its padding, the check, [`NARROWEST_TEXT_EM`] of text, the link, and the
+/// row's gaps between them (#3847).
+pub fn narrowest_done_toast(link_label: &str) -> f32 {
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let link = crate::dock::measure::text_width_in(link_label, TS.body, mono);
+    let padding = SP.m + SP.s;
+    let check = TS.body;
+    let gaps = 2.0 * SP.m;
+    padding + check + gaps + NARROWEST_TEXT_EM * TS.caption + link
+}
+
 /// A done toast speaks in captions (mockup row 208), the others in body
 /// text.
 fn text_size_of(tone: ToastTone) -> f32 {

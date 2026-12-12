@@ -15,7 +15,9 @@ use std::time::Duration;
 
 use iced::Task;
 
-pub(crate) use card::{ToastAction, ToastCard, ToastDismiss, ToastLink, ToastTone};
+pub(crate) use card::{
+    ToastAction, ToastCard, ToastDismiss, ToastLink, ToastTone, narrowest_done_toast,
+};
 pub use shell::{ShellToast, ToastOpens, ToastUndo, Toasts};
 
 use crate::app::Message;

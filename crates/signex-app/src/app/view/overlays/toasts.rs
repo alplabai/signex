@@ -10,20 +10,25 @@ use signex_i18n::{RenderTranslatable as _, ids, t};
 
 use super::orientation::{cluster_rects, tile_size_of};
 use super::scroll_guard;
-use crate::app::toast::{ShellToast, ToastAction, ToastCard, ToastLink, ToastMsg, ToastTone};
+use crate::app::toast::{
+    ShellToast, ToastAction, ToastCard, ToastLink, ToastMsg, ToastTone, narrowest_done_toast,
+};
 use crate::app::{Message, Signex, UiMsg};
 
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// The widest a toast grows (mockup row 208); longer text wraps.
 const MAX_WIDTH: f32 = 520.0;
-/// The narrowest a toast is beside the corner cluster; with less room it
-/// rises above the cluster.
-const MIN_WIDTH: f32 = 280.0;
 /// The space between the newest toast and the canvas's bottom edge, and
 /// between a toast and the corner cluster beside it.
 const EDGE_GAP: f32 = 14.0;
-/// Each toast card, for the layout tests.
-pub(in crate::app::view) const TOAST_CARD_ID: &str = "signex.shell.toast";
+/// The prefix of every toast card's id.
+const TOAST_CARD_ID: &str = "signex.shell.toast";
+
+/// The id of the card of the toast `toast_id`, one per toast, for the layout
+/// tests.
+pub(in crate::app::view) fn toast_card_id(toast_id: u64) -> iced::widget::Id {
+    iced::widget::Id::from(format!("{TOAST_CARD_ID}.{toast_id}"))
+}
 
 impl Signex {
     /// The toast stack, in the main window only.
@@ -49,7 +54,7 @@ impl Signex {
                     .align_x(iced::alignment::Horizontal::Center),
                 |stack, toast| {
                     let card = container(self.shell_toast(toast, width))
-                        .id(iced::widget::Id::new(TOAST_CARD_ID));
+                        .id(toast_card_id(toast.id));
                     stack.push(scroll_guard(card.boxed()))
                 },
             );
@@ -90,8 +95,9 @@ impl Signex {
     /// the zoom pill at the right (#3847); never wider than [`MAX_WIDTH`].
     ///
     /// Returns the width and how far above the canvas's foot the stack
-    /// sits: on a canvas too narrow for [`MIN_WIDTH`] beside the cluster,
-    /// the toasts rise over it and take the canvas's width instead.
+    /// sits: on a canvas too narrow beside the cluster for a toast with its
+    /// link and some text ([`narrowest_done_toast`]), the toasts rise over it
+    /// and take the canvas's width instead.
     pub(in crate::app::view) fn toast_place(
         &self,
         window_id: iced::window::Id,
@@ -109,7 +115,8 @@ impl Signex {
         let left = rects.tile.map_or(canvas.x, |tile| tile.x + tile.width);
         let half = (centre - left).min(rects.home.x - centre) - EDGE_GAP;
         let beside = (2.0 * half).clamp(0.0, MAX_WIDTH);
-        if beside >= MIN_WIDTH {
+        let link = t!(self.ui_state.i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
+        if beside >= narrowest_done_toast(&link) {
             return (beside, 0.0);
         }
         let top = [Some(rects.pill), Some(rects.home), rects.tile]
