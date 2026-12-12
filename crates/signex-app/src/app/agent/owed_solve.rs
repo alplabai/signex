@@ -5,17 +5,23 @@
 //! owed batch back to its last finished state (ADR-0003 D3) and answers the
 //! move refused; the denial's Messages line comes from the gate. A move
 //! whose solve landed is answered at the end of the update that landed it.
-//! Its reply carries the Messages lines its run, its solve's landing, its
-//! readmission and its answer logged, never others logged meanwhile (#3687).
+//! Its reply carries the Messages lines its own run, its own readmissions
+//! (passed or denied) and its answer logged, the lines of the rollback that
+//! took its batch back, and the lines its solve logged on the worker and as
+//! it landed. A solve and a rollback serve every move of the footprint's
+//! batch, so their lines go to each of those moves; nothing else logged
+//! meanwhile is in the reply (#3687).
 
 use std::path::{Path, PathBuf};
 
 use signex_i18n::{MessageId, Translatable, ids};
 
 use super::deferred::{OwedWork, Waited, WaitingCommand};
+use super::reply::{keep_newest_lines, message_lines};
 use super::{ChangeSnapshot, MessageLine, RequestMessages};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::diagnostics::DiagnosticEntry;
 use crate::keymap::AppCommandId;
 
 /// Where the reply to a move starts from: the Messages lines it logs while
@@ -36,6 +42,17 @@ pub(crate) struct OwedSolve {
     /// The editor's solve rejections once the move ran: more by the time it
     /// is answered means the solver took the move back.
     rejections: u32,
+}
+
+impl OwedSolve {
+    /// Add `lines` to what the move's reply carries. The window's move gets
+    /// no reply, so it keeps none.
+    fn hear(&mut self, lines: Vec<MessageLine>) {
+        if self.waiting.origin.is_agent() {
+            self.said.extend(lines);
+            keep_newest_lines(&mut self.said);
+        }
+    }
 }
 
 /// A refusal with the catalog message `id`.
@@ -78,13 +95,15 @@ impl Signex {
         }
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
-        self.agent.owed_solves.push(OwedSolve {
+        let mut owed = OwedSolve {
             footprint: path.to_path_buf(),
             waiting,
-            said: owner.caught.finish(),
+            said: Vec::new(),
             before: owner.before,
             rejections,
-        });
+        };
+        owed.hear(owner.caught.finish());
+        self.agent.owed_solves.push(owed);
         if waits {
             CommandOutcome::Deferred { ticket }
         } else {
@@ -104,15 +123,16 @@ impl Signex {
 
     /// Admit the issuer of every owed solve again (D9), before the update
     /// runs. A denial takes the footprint's whole owed batch back and solves
-    /// the sketch it restored, so every move in it is answered refused, with
-    /// the lines the denial and the rollback logged.
+    /// the sketch it restored, so every move in it is answered refused. A
+    /// move's own check gives it its lines (the denial's, if denied); the
+    /// rollback's lines go to every move of the batch.
     pub(crate) fn readmit_owed_solves(&mut self) {
         if self.agent.owed_solves.is_empty() {
             return;
         }
-        let owed = std::mem::take(&mut self.agent.owed_solves);
+        let mut owed = std::mem::take(&mut self.agent.owed_solves);
         let mut denied: Vec<(PathBuf, String, Vec<MessageLine>)> = Vec::new();
-        for solve in &owed {
+        for solve in &mut owed {
             if denied.iter().any(|(path, ..)| *path == solve.footprint) {
                 continue;
             }
@@ -120,13 +140,15 @@ impl Signex {
             let applied = OwedWork::Applied;
             let what = (&w.command, &w.args);
             let caught = RequestMessages::begin();
-            if let Some(reason) = self.agent_gate_closed(w.ticket, what, applied, &w.origin) {
-                denied.push((solve.footprint.clone(), reason, caught.finish()));
+            let closed = self.agent_gate_closed(w.ticket, what, applied, &w.origin);
+            solve.hear(caught.finish());
+            if let Some(reason) = closed {
+                denied.push((solve.footprint.clone(), reason, Vec::new()));
             }
         }
         let mut rolled_back = false;
         for (path, _, said) in &mut denied {
-            let caught = RequestMessages::after(std::mem::take(said));
+            let caught = RequestMessages::begin();
             rolled_back |= self.document_state.roll_back_owed_sketch(path);
             *said = caught.finish();
         }
@@ -139,19 +161,27 @@ impl Signex {
                 self.agent.owed_solves.push(solve);
                 continue;
             };
-            solve.said.extend(said.iter().cloned());
+            solve.hear(said.clone());
             let reason =
                 Translatable::new(ids::COMMAND_NEEDS_OWED_MOVE_DENIED).arg("reason", why.clone());
             self.answer_owed_solve(solve, CommandOutcome::Disabled { reason });
         }
     }
 
-    /// The solve owed on the footprint at `path` landed and logged `said`:
-    /// every move that owed it carries those lines in its reply.
-    pub(crate) fn owed_solve_landed_said(&mut self, path: &Path, said: Vec<MessageLine>) {
+    /// The solve owed on the footprint at `path` landed: what it logged on
+    /// its `worker` and what its landing `caught` go to every move that owed
+    /// it, since they all caused it.
+    pub(crate) fn owed_solve_landed_said(
+        &mut self,
+        path: &Path,
+        worker: &[DiagnosticEntry],
+        caught: RequestMessages,
+    ) {
+        let mut said = message_lines(worker.to_vec());
+        said.extend(caught.finish());
         for solve in &mut self.agent.owed_solves {
             if solve.footprint == path {
-                solve.said.extend(said.iter().cloned());
+                solve.hear(said.clone());
             }
         }
     }

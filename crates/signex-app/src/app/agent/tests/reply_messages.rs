@@ -10,7 +10,9 @@ use super::admission_journal::{Fixture, fixture};
 use super::{AgentCall, AgentMsg, AgentReply, Input, line};
 use crate::app::Message;
 use crate::app::footprint_fixture_tests::{editor, one_point_footprint, open_in, point_at};
+use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::keymap::permission::AgentPermissionMode;
+use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 use crate::task_driver::TaskDriver;
 
 /// An agent's sketch move over the socket, as process `pid` in Full auto, on
@@ -94,4 +96,44 @@ fn two_waiting_requests_each_reply_with_only_their_own_lines() {
             "{lines:?}"
         );
     }
+}
+
+/// A line the solve logged on its worker came back in its answer; the
+/// move that owed the solve reports it.
+#[test]
+fn a_line_the_solve_logged_on_its_worker_reaches_the_moves_reply() {
+    let mut f = fixture();
+    super::owed_sketch::restore_ceiling(&mut f.app);
+    let (task, answer) = socket_move(&mut f, "f.snxfpt", 4353);
+    let mut driver = TaskDriver::new();
+    let landed = driver.outputs(task).expect("the solve answers");
+    let worker_line = DiagnosticEntry {
+        id: 0,
+        level: DiagnosticLevel::Warning,
+        code: "SIGNEX-SKETCH".into(),
+        message: "reply-3687 the solver's warning".into(),
+        at: chrono::Utc::now(),
+        link: None,
+        document: None,
+        object: None,
+    };
+
+    for mut message in landed {
+        if let Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchSolved { logged, .. }),
+            ..
+        }) = &mut message
+        {
+            *logged = std::sync::Arc::new(vec![worker_line.clone()]);
+        }
+        driver.send(&mut f.app, message).expect("the solve lands");
+    }
+
+    let (reply, lines) = reply_lines(answer);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == "reply-3687 the solver's warning"),
+        "{reply}"
+    );
 }

@@ -213,3 +213,33 @@ fn an_empty_editors_solver_reads_the_host_clock() {
         "the empty editor's solver clock advances with real time"
     );
 }
+
+/// #3687: what the solver logs on its worker comes back in its answer, so
+/// the agent moves that owed the solve report it; another thread's line
+/// does not.
+#[test]
+fn a_solve_answer_keeps_the_lines_its_worker_logged() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut editor, path, tick) = point_editor("worker-lines");
+    apply_footprint_primitive_edit(&mut editor, tick);
+    let _task = dispatch_pending(&mut editor, &path);
+    let request = snapshot_request(&editor).expect("a sketch");
+
+    let answer = std::thread::spawn(move || {
+        super::sketch_solve_task::with_logged_lines(|| {
+            run_solve_with(request, |_, _| {
+                crate::diagnostics::log_warning("solve-3687 the solver's warning");
+                SolveOutcome::SolveFailed(SolveError::Internal("warned".into()))
+            })
+        })
+    })
+    .join()
+    .expect("the worker answered");
+    crate::diagnostics::log_warning("solve-3687 the UI thread meanwhile");
+
+    let FootprintEditorMsg::SketchSolved { logged, .. } = answer else {
+        panic!("the worker answered with a solve");
+    };
+    let said: Vec<&str> = logged.iter().map(|line| line.message.as_str()).collect();
+    assert_eq!(said, ["solve-3687 the solver's warning"]);
+}

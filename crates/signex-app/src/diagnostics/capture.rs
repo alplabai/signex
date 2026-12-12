@@ -6,12 +6,14 @@
 //! capture open on its thread.
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::marker::PhantomData;
 
 use super::{DiagnosticEntry, MAX_DIAGNOSTIC_ENTRIES};
+use crate::ignore::IgnoreResult;
 
 thread_local! {
-    static OPEN: RefCell<Vec<(u64, Vec<DiagnosticEntry>)>> = const { RefCell::new(Vec::new()) };
+    static OPEN: RefCell<Vec<(u64, VecDeque<DiagnosticEntry>)>> = const { RefCell::new(Vec::new()) };
     static NEXT_CAPTURE: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -31,7 +33,7 @@ impl Capture {
             next.set(next.get() + 1);
             next.get()
         });
-        OPEN.with(|open| open.borrow_mut().push((id, Vec::new())));
+        OPEN.with(|open| open.borrow_mut().push((id, VecDeque::new())));
         Self {
             id,
             _thread: PhantomData,
@@ -41,6 +43,8 @@ impl Capture {
     /// Stop collecting: the lines, oldest first. Like the ring, it keeps the
     /// newest [`MAX_DIAGNOSTIC_ENTRIES`].
     pub fn finish(self) -> Vec<DiagnosticEntry> {
+        // `Drop` closes it again right after: a closed id is no longer open,
+        // so that second close finds nothing and does nothing.
         close(self.id)
     }
 }
@@ -57,21 +61,23 @@ fn close(id: u64) -> Vec<DiagnosticEntry> {
     OPEN.try_with(|open| {
         let mut open = open.borrow_mut();
         let at = open.iter().position(|(open_id, _)| *open_id == id);
-        at.map(|at| open.remove(at).1).unwrap_or_default()
+        at.map(|at| Vec::from(open.remove(at).1))
+            .unwrap_or_default()
     })
     .unwrap_or_default()
 }
 
 /// Give `entry`, just logged on this thread, to every capture open here.
 pub(super) fn record(entry: &DiagnosticEntry) {
-    let _ = OPEN.try_with(|open| {
+    OPEN.try_with(|open| {
         for (_, lines) in open.borrow_mut().iter_mut() {
             if lines.len() == MAX_DIAGNOSTIC_ENTRIES {
-                lines.remove(0);
+                lines.pop_front();
             }
-            lines.push(entry.clone());
+            lines.push_back(entry.clone());
         }
-    });
+    })
+    .ignore("the thread is exiting: no capture is open");
 }
 
 #[cfg(test)]

@@ -69,9 +69,10 @@ object `expect_revisions` of document to revision, and for `revert` the list
 `documents` of strings). The reply is the headless
 runner's envelope without its `run` and `seq`: `status` is `answered`, `ran`,
 `refused` or `failed`, `reason` and `data` appear when there is one, `messages`
-are the lines the command wrote to the Messages panel (only its own: logged on
-the UI thread while its work ran, never what the person, another request or a
-background job logged while it waited, #3687), `changed` the documents
+are the lines the command wrote to the Messages panel, its own only: those its
+work and its owed solve logged. Lines the person, another request or a
+background worker logged meanwhile that the request did not cause are not
+included (#3687). `changed` the documents
 whose content or unsaved state differ. `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_app::headless::{Status, outcome_verdict}`,

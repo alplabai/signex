@@ -72,7 +72,7 @@ pub fn messages_since(mark: Option<u64>) -> Vec<MessageLine> {
     message_lines(crate::diagnostics::entries_since(mark).entries)
 }
 
-fn message_lines(entries: Vec<crate::diagnostics::DiagnosticEntry>) -> Vec<MessageLine> {
+pub(super) fn message_lines(entries: Vec<crate::diagnostics::DiagnosticEntry>) -> Vec<MessageLine> {
     entries
         .into_iter()
         .map(|entry| MessageLine {
@@ -82,10 +82,19 @@ fn message_lines(entries: Vec<crate::diagnostics::DiagnosticEntry>) -> Vec<Messa
         .collect()
 }
 
-/// The Messages lines one agent request caused (#3687): those logged on the
-/// UI thread while its own work ran, gathered across the updates it spans.
-/// What the person, another request or a background job logs meanwhile is
-/// not in it.
+/// Keep the newest lines a reply may carry, as many as the Messages log
+/// keeps, dropping the oldest.
+pub(super) fn keep_newest_lines(lines: &mut Vec<MessageLine>) {
+    let over = lines
+        .len()
+        .saturating_sub(crate::diagnostics::MAX_DIAGNOSTIC_ENTRIES);
+    lines.drain(..over);
+}
+
+/// The Messages lines one agent request caused (#3687): those logged while
+/// its own work ran, gathered across the updates it spans (an owed solve's
+/// worker lines are added to it). What the person, another request or a
+/// background job logs meanwhile is not in it.
 pub struct RequestMessages {
     earlier: Vec<MessageLine>,
     capture: crate::diagnostics::Capture,
@@ -113,6 +122,7 @@ impl RequestMessages {
             capture,
         } = self;
         earlier.extend(message_lines(capture.finish()));
+        keep_newest_lines(&mut earlier);
         earlier
     }
 }
