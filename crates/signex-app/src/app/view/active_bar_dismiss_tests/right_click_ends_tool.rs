@@ -171,7 +171,11 @@ fn a_right_click_on_a_paused_wire_leaves_the_pause_and_the_wire_in_step() {
         ev.messages
     );
     // Outright: the right-click dropped the wire, and its pause with it.
-    assert!(!state.wire_drawing, "the wire is dropped: {:?}", ev.messages);
+    assert!(
+        !state.wire_drawing,
+        "the wire is dropped: {:?}",
+        ev.messages
+    );
     assert!(state.pause_owner().is_none(), "no pause is left");
     assert!(!state.canvas.placement_paused, "the canvas is not paused");
     assert_eq!(state.current_tool, Tool::Wire, "the tool stays");

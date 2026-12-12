@@ -117,7 +117,12 @@ impl Signex {
         let beside = (2.0 * half).clamp(0.0, MAX_WIDTH);
         let link = t!(self.ui_state.i18n, ids::OVERLAY_TOAST_CHANGE).into_string();
         let undo = t!(self.ui_state.i18n, ids::OVERLAY_TOAST_UNDO).into_string();
-        let shows_undo = self.ui_state.toasts.shown().iter().any(|t| t.undo.is_some());
+        let shows_undo = self
+            .ui_state
+            .toasts
+            .shown()
+            .iter()
+            .any(|t| t.undo.is_some());
         if beside >= narrowest_done_toast(&link, shows_undo.then_some(undo.as_str())) {
             return (beside, 0.0);
         }

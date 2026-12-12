@@ -269,7 +269,11 @@ fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
     }));
     let _window = undock(&mut app, &first);
     assert_eq!(app.active_tab_path().as_deref(), Some(second.as_path()));
-    let mut board = app.document_state.pcb_board(&second).expect("a board").clone();
+    let mut board = app
+        .document_state
+        .pcb_board(&second)
+        .expect("a board")
+        .clone();
     board.unknown.newer_minor_source = Some("snxpcb/1.99".into());
     *app.document_state
         .board_engine_mut(&second)
@@ -284,7 +288,8 @@ fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
         .filter(|line| line.contains("place_board_via"))
         .collect();
     assert!(
-        said.iter().any(|line| line.contains("or the board is read-only")),
+        said.iter()
+            .any(|line| line.contains("or the board is read-only")),
         "{lines:?}"
     );
     assert!(

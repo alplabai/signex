@@ -14,8 +14,7 @@ use crate::kit::view_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{
     DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_button_width,
-    dialog_glyph,
-    floating_shadow, ti, tinted_glyph,
+    dialog_glyph, floating_shadow, ti, tinted_glyph,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
