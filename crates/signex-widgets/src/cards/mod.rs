@@ -4,36 +4,45 @@
 //! panel.
 //!
 //! Stateless: the caller owns every state (the Stop stage, which changes are
-//! listed) and maps each press to a message. Every length is an em of the
-//! body text size ([`CardMetrics`]); colours are Graphite tokens
-//! ([`CardStyle`]). Text comes from the caller as [`Label`]s, so the panel
-//! that uses a card owns its words. The buttons take their faces from the
-//! caller ([`ButtonFaces`]), so they look like every other button of the
-//! app rather than a copy of it.
+//! listed) and maps each press to a message. Every padding and gap is an em
+//! of the body text size ([`CardMetrics`]); colours are Graphite tokens
+//! ([`CardStyle`]). The card is the app kit's card (the panel fill, the
+//! border token, the card radius, 12 14 padding at a 12 px body) and the
+//! empty state its unframed empty state, so there is one card family. Text
+//! comes from the caller as [`Label`]s, so the panel that uses a card owns
+//! its words. The buttons take their faces from the caller
+//! ([`ButtonFaces`]), so they are the app's own buttons.
 
 mod approval;
 mod change_set;
+mod glyph;
 mod panel_state;
 mod stop;
 
 use std::rc::Rc;
 
+use iced::alignment::Horizontal;
 use iced::font::Weight;
+use iced::widget::row::Wrapping as WrappingRow;
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, container};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 
-use crate::theme_ext::{self, DEFAULT_BASE_SIZE, HAIRLINE, Radii, SOFT_TINT_ALPHA, TypeScale};
+use crate::theme_ext::{self, HAIRLINE, Radii, SOFT_TINT_ALPHA, TypeScale};
 use crate::{Label, button, text, ui_font};
 
-pub use approval::{ApprovalCard, approval_card};
+pub use approval::{Answer, AnswerFace, ApprovalCard, approval_card};
 pub use change_set::{ChangeKind, ChangeRow, change_set};
-pub use panel_state::{SKELETON_BARS, empty_state, loading_skeleton};
+pub use glyph::Glyph;
+pub use panel_state::{EMPTY_ALIGN, SKELETON_BARS, empty_state, loading_skeleton};
 pub use stop::{StopControl, StopStage, stop_control};
 
-// Graphite card sizes at a 12 px body, kept as ratios of the body size.
-const PAD_EM: f32 = 10.0 / 12.0;
+// The app kit's sizes at a 12 px body (kit/metrics.rs), kept as ratios of
+// the body size.
+/// 12 px at a 12 px body: one em.
+const PAD_V_EM: f32 = 1.0;
+const PAD_H_EM: f32 = 14.0 / 12.0;
 const GAP_EM: f32 = 6.0 / 12.0;
 const INSET_PAD_V_EM: f32 = 6.0 / 12.0;
 const INSET_PAD_H_EM: f32 = 10.0 / 12.0;
@@ -41,22 +50,27 @@ const BUTTON_HEIGHT_EM: f32 = 24.0 / 12.0;
 const BUTTON_PAD_H_EM: f32 = 10.0 / 12.0;
 const MARK_EM: f32 = 16.0 / 12.0;
 const BAR_HEIGHT_EM: f32 = 8.0 / 12.0;
+const EMPTY_PAD_V_EM: f32 = 24.0 / 12.0;
+const EMPTY_PAD_H_EM: f32 = 14.0 / 12.0;
+const EMPTY_TITLE_GAP_EM: f32 = 4.0 / 12.0;
 
 /// Sizes of a card and of what is in it, derived from the body text size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CardMetrics {
     pub body_size: f32,
     pub title_size: f32,
-    pub caption_size: f32,
-    /// Padding inside a card.
-    pub pad: f32,
+    /// Padding inside a card, above and below.
+    pub pad_v: f32,
+    /// Padding inside a card, at the sides.
+    pub pad_h: f32,
     /// Gap between the lines of a card and between its buttons.
     pub gap: f32,
     /// Padding of an inset box (the command of an approval card).
     pub inset_pad_v: f32,
     pub inset_pad_h: f32,
+    /// The card radius: the design token, as the app kit's card draws it.
     pub radius: f32,
-    /// Radius of an inset box, a button and a change mark.
+    /// Radius of an inset box and a change mark: the small token.
     pub small_radius: f32,
     /// Height of a card button (`.btn.sm`).
     pub button_height: f32,
@@ -65,28 +79,42 @@ pub struct CardMetrics {
     pub mark: f32,
     /// Height of a loading-skeleton bar.
     pub bar_height: f32,
+    /// Padding of an empty state, above and below.
+    pub empty_pad_v: f32,
+    /// Padding of an empty state, at the sides.
+    pub empty_pad_h: f32,
+    /// Gap between an empty state's title and its hint.
+    pub empty_title_gap: f32,
 }
 
 impl CardMetrics {
     /// Every size from `body`, the body text size of the type scale.
     pub fn from_text_size(body: f32) -> Self {
         let scale = TypeScale::from_base(body);
-        let em = |px: f32| body * px / DEFAULT_BASE_SIZE;
+        let em = |ratio: f32| body * ratio;
         Self {
             body_size: scale.body,
             title_size: scale.label,
-            caption_size: scale.caption,
-            pad: body * PAD_EM,
-            gap: body * GAP_EM,
-            inset_pad_v: body * INSET_PAD_V_EM,
-            inset_pad_h: body * INSET_PAD_H_EM,
-            radius: em(Radii::GRAPHITE.card),
-            small_radius: em(Radii::GRAPHITE.small),
-            button_height: body * BUTTON_HEIGHT_EM,
-            button_pad_h: body * BUTTON_PAD_H_EM,
-            mark: body * MARK_EM,
-            bar_height: body * BAR_HEIGHT_EM,
+            pad_v: em(PAD_V_EM),
+            pad_h: em(PAD_H_EM),
+            gap: em(GAP_EM),
+            inset_pad_v: em(INSET_PAD_V_EM),
+            inset_pad_h: em(INSET_PAD_H_EM),
+            radius: Radii::GRAPHITE.card,
+            small_radius: Radii::GRAPHITE.small,
+            button_height: em(BUTTON_HEIGHT_EM),
+            button_pad_h: em(BUTTON_PAD_H_EM),
+            mark: em(MARK_EM),
+            bar_height: em(BAR_HEIGHT_EM),
+            empty_pad_v: em(EMPTY_PAD_V_EM),
+            empty_pad_h: em(EMPTY_PAD_H_EM),
+            empty_title_gap: em(EMPTY_TITLE_GAP_EM),
         }
+    }
+
+    /// Padding inside a card.
+    pub fn card_padding(&self) -> Padding {
+        Padding::from([self.pad_v, self.pad_h])
     }
 }
 
@@ -103,13 +131,14 @@ pub enum CardTone {
 /// Colours of cards, from the theme's tokens.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CardStyle {
+    /// The card fill: the panel fill, as the app kit's card.
     pub fill: Color,
+    /// Every edge: a card's, an inset box's and a divider.
     pub edge: Color,
     pub ink: Color,
     pub caption: Color,
-    /// Fill of an inset box and of a loading bar's track.
+    /// Fill of an inset box (the field fill).
     pub inset: Color,
-    pub inset_edge: Color,
     /// A loading-skeleton bar.
     pub bar: Color,
     pub ok: Color,
@@ -126,12 +155,11 @@ impl CardStyle {
         let or =
             |c: Option<signex_types::theme::Color>, base| theme_ext::to_color(&c.unwrap_or(base));
         Self {
-            fill: or(ext.field, tokens.panel_bg),
+            fill: theme_ext::to_color(&tokens.panel_bg),
             edge: theme_ext::border_color(tokens),
             ink: theme_ext::text_primary(tokens),
             caption: theme_ext::ink3(tokens),
-            inset: theme_ext::to_color(&tokens.panel_bg),
-            inset_edge: theme_ext::border_color(tokens),
+            inset: or(ext.field, tokens.panel_bg),
             bar: theme_ext::chip_neutral(tokens),
             ok: theme_ext::success_color(tokens),
             info: or(ext.info, tokens.accent),
@@ -244,7 +272,12 @@ pub fn card<'a, M: 'a>(
 ) -> Element<'a, M> {
     let style = CardStyle::from_tokens(tokens);
     let metrics = CardMetrics::from_text_size(body);
-    framed(content, style.surface(tone), metrics.pad, metrics.radius)
+    framed(
+        content,
+        style.surface(tone),
+        metrics.card_padding(),
+        metrics.radius,
+    )
 }
 
 /// `content` in a box of `(fill, edge)`.
@@ -270,23 +303,35 @@ fn framed<'a, M: 'a>(
         .boxed()
 }
 
-/// A card title at the label size and medium weight, in `ink`.
-fn title<'a, M: 'a>(label: Label<'a>, ink: Color, metrics: CardMetrics) -> Element<'a, M> {
+/// A card title at the label size and semibold weight, in `ink`, set
+/// `align` across its width.
+fn title<'a, M: 'a>(
+    label: Label<'a>,
+    ink: Color,
+    align: Horizontal,
+    metrics: CardMetrics,
+) -> Element<'a, M> {
     text(label)
         .size(metrics.title_size)
         .font(ui_font::at(Weight::Semibold))
         .color(ink)
+        .align_x(align)
         .width(Length::Fill)
         .boxed()
 }
 
-/// A row of buttons, `gap` apart.
-fn button_row<'a, M: 'a>(buttons: Vec<Element<'a, M>>, metrics: CardMetrics) -> Element<'a, M> {
-    let mut row: Row<Element<'a, M>> = Row::new().spacing(metrics.gap).align_y(Alignment::Center);
+/// Buttons `gap` apart that wrap onto a new line when the card is too
+/// narrow, so the last answer (Deny) is never cut off. Generic over the
+/// renderer so a test lays it out headless.
+pub(crate) fn answer_row<'a, M: 'a, Th: 'a, R: iced::advanced::Renderer + 'a>(
+    buttons: Vec<Element<'a, M, Th, R>>,
+    gap: f32,
+) -> WrappingRow<Element<'a, M, Th, R>> {
+    let mut row: Row<Element<'a, M, Th, R>> = Row::new().spacing(gap).align_y(Alignment::Center);
     for b in buttons {
         row = row.push(b);
     }
-    row.boxed()
+    row.wrap().vertical_spacing(gap)
 }
 
 /// Lines of a card, `gap` apart.

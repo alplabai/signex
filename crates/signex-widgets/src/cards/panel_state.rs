@@ -1,49 +1,55 @@
-//! What a panel shows before it has anything: an empty state (a line or
-//! two saying what goes here) and a loading skeleton (bars where the rows
-//! will be).
+//! What a panel shows before it has anything: an empty state (a title and a
+//! hint saying what goes here, unframed and centred, as the app kit's empty
+//! state) and a loading skeleton (bars in a card where the rows will be).
 
+use iced::alignment::Horizontal;
+use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 
-use super::{CardMetrics, CardStyle, framed, title};
+use super::{CardMetrics, CardStyle, framed};
 use crate::{Label, text};
 
 /// Width of each skeleton bar, in parts of a hundred of the card's width,
 /// longest first, as the mockup draws them.
 pub const SKELETON_BARS: [u16; 3] = [72, 62, 40];
 
-/// An empty panel: a title and, below it, what goes here. Centred in a
-/// card. Sizes derive from `body`, the body text size.
+/// How every line of an empty state is set: centred, title and hint alike.
+pub const EMPTY_ALIGN: Horizontal = Horizontal::Center;
+
+/// An empty panel: a title and, below it, what goes here, centred across
+/// the width with no frame. Sizes derive from `body`, the body text size.
 pub fn empty_state<'a, M: 'a>(
     heading: impl Into<Label<'a>>,
-    detail: Option<Label<'a>>,
+    hint: Option<Label<'a>>,
     tokens: &ThemeTokens,
     body: f32,
 ) -> Element<'a, M> {
     let style = CardStyle::from_tokens(tokens);
     let metrics = CardMetrics::from_text_size(body);
+    let line = |label: Label<'a>, size: f32, ink| {
+        text(label)
+            .size(size)
+            .color(ink)
+            .wrapping(Wrapping::Word)
+            .align_x(EMPTY_ALIGN)
+            .width(Length::Fill)
+            .boxed()
+    };
     let mut column: Column<Element<'a, M>> = Column::new()
-        .spacing(metrics.gap)
+        .spacing(metrics.empty_title_gap)
         .align_x(Alignment::Center)
         .width(Length::Fill)
-        .push(title(heading.into(), style.ink, metrics));
-    if let Some(detail) = detail {
-        column = column.push(
-            text(detail)
-                .size(metrics.body_size)
-                .color(style.caption)
-                .align_x(Alignment::Center)
-                .width(Length::Fill)
-                .boxed(),
-        );
+        .push(line(heading.into(), metrics.title_size, style.ink));
+    if let Some(hint) = hint {
+        column = column.push(line(hint, metrics.body_size, style.caption));
     }
-    framed(
-        column.boxed(),
-        (style.fill, style.edge),
-        metrics.pad * 2.0,
-        metrics.radius,
-    )
+    container(column)
+        .width(Length::Fill)
+        .align_x(EMPTY_ALIGN)
+        .padding(Padding::from([metrics.empty_pad_v, metrics.empty_pad_h]))
+        .boxed()
 }
 
 /// One skeleton bar `percent` of the width wide.
@@ -82,7 +88,7 @@ pub fn loading_skeleton<'a, M: 'a>(tokens: &ThemeTokens, body: f32) -> Element<'
     framed(
         column.boxed(),
         (style.fill, style.edge),
-        metrics.pad * 2.0,
+        metrics.card_padding(),
         metrics.radius,
     )
 }

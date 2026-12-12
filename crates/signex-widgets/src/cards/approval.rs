@@ -2,13 +2,14 @@
 //! run, and the person's answer. A command is shown whole: it wraps in the
 //! chrome's mono face and is never cut, so what is allowed is what was read.
 
+use iced::alignment::Horizontal;
 use iced::widget::Row;
 use iced::widget::text::Wrapping;
 use iced::{Alignment, Element, Font, Length, Padding, Widget};
 use signex_types::theme::ThemeTokens;
 
 use super::{
-    ButtonFaces, CardMetrics, CardStyle, CardTone, button_row, framed, label_button, lines, title,
+    ButtonFaces, CardMetrics, CardStyle, CardTone, answer_row, framed, label_button, lines, title,
 };
 use crate::{Label, text, ui_font};
 
@@ -34,7 +35,22 @@ pub struct ApprovalCard<'a, M> {
     pub deny: (Label<'a>, M),
 }
 
-impl<'a, M> ApprovalCard<'a, M> {
+/// The face an answer button takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerFace {
+    Primary,
+    Secondary,
+}
+
+/// One answer button, as the card draws it.
+#[derive(Debug, Clone)]
+pub struct Answer<'a, M> {
+    pub label: Label<'a>,
+    pub message: M,
+    pub face: AnswerFace,
+}
+
+impl<'a, M: Clone> ApprovalCard<'a, M> {
     pub fn new(
         title: impl Into<Label<'a>>,
         command_lead: impl Into<Label<'a>>,
@@ -70,17 +86,29 @@ impl<'a, M> ApprovalCard<'a, M> {
         self
     }
 
-    /// The answers shown, in order: allow once (primary), allow for this
-    /// session when offered, deny.
-    pub fn answer_count(&self) -> usize {
-        2 + usize::from(self.allow_for_session.is_some())
+    /// The answer buttons the card draws, in order: Allow once (primary),
+    /// Allow for this session when offered, Deny. The view draws exactly
+    /// these.
+    pub fn answers(&self) -> Vec<Answer<'a, M>> {
+        let answer = |(label, message): &(Label<'a>, M), face| Answer {
+            label: label.clone(),
+            message: message.clone(),
+            face,
+        };
+        let mut answers = vec![answer(&self.allow_once, AnswerFace::Primary)];
+        if let Some(session) = &self.allow_for_session {
+            answers.push(answer(session, AnswerFace::Secondary));
+        }
+        answers.push(answer(&self.deny, AnswerFace::Secondary));
+        answers
     }
 }
 
-/// The face and wrapping of a command: the chrome's mono, wrapping at a
-/// word or, inside a long word, at any glyph; never cut.
-pub(super) fn command_look() -> (Font, Wrapping) {
-    (ui_font::mono(), Wrapping::WordOrGlyph)
+/// The face, wrapping and width of a command: the chrome's mono, wrapping
+/// at a word or, inside a long word, at any glyph, across the whole box;
+/// never cut.
+pub(super) fn command_look() -> (Font, Wrapping, Length) {
+    (ui_font::mono(), Wrapping::WordOrGlyph, Length::Fill)
 }
 
 /// The command box: the lead in the caption ink, then the command in mono,
@@ -91,7 +119,7 @@ fn command_box<'a, M: 'a>(
     style: CardStyle,
     metrics: CardMetrics,
 ) -> Element<'a, M> {
-    let (font, wrapping) = command_look();
+    let (font, wrapping, width) = command_look();
     let line: Row<Element<'a, M>> = Row::new()
         .spacing(metrics.gap)
         .align_y(Alignment::Start)
@@ -108,12 +136,12 @@ fn command_box<'a, M: 'a>(
                 .font(font)
                 .color(style.ink)
                 .wrapping(wrapping)
-                .width(Length::Fill)
+                .width(width)
                 .boxed(),
         );
     framed(
         line.boxed(),
-        (style.inset, style.inset_edge),
+        (style.inset, style.edge),
         Padding::from([metrics.inset_pad_v, metrics.inset_pad_h]),
         metrics.small_radius,
     )
@@ -130,12 +158,28 @@ pub fn approval_card<'a, M: Clone + 'a>(
     let style = CardStyle::from_tokens(tokens);
     let metrics = CardMetrics::from_text_size(body);
     let tone = CardTone::Warn;
+    let buttons = card
+        .answers()
+        .into_iter()
+        .map(|answer| {
+            let face = match answer.face {
+                AnswerFace::Primary => &faces.primary,
+                AnswerFace::Secondary => &faces.secondary,
+            };
+            label_button(answer.label, face, answer.message, metrics)
+        })
+        .collect();
 
     let mut head: Row<Element<'a, M>> = Row::new().spacing(metrics.gap).align_y(Alignment::Center);
     if let Some(glyph) = card.glyph {
         head = head.push(glyph);
     }
-    head = head.push(title(card.title, style.title_ink(tone), metrics));
+    head = head.push(title(
+        card.title,
+        style.title_ink(tone),
+        Horizontal::Left,
+        metrics,
+    ));
 
     let mut items: Vec<Element<'a, M>> = vec![head.boxed()];
     if let Some(note) = card.note {
@@ -148,20 +192,12 @@ pub fn approval_card<'a, M: Clone + 'a>(
         );
     }
     items.push(command_box(card.command_lead, card.command, style, metrics));
-
-    let (once, once_message) = card.allow_once;
-    let mut buttons = vec![label_button(once, &faces.primary, once_message, metrics)];
-    if let Some((session, message)) = card.allow_for_session {
-        buttons.push(label_button(session, &faces.secondary, message, metrics));
-    }
-    let (deny, deny_message) = card.deny;
-    buttons.push(label_button(deny, &faces.secondary, deny_message, metrics));
-    items.push(button_row(buttons, metrics));
+    items.push(answer_row(buttons, metrics.gap).boxed());
 
     framed(
         lines(items, metrics),
         style.surface(tone),
-        metrics.pad,
+        metrics.card_padding(),
         metrics.radius,
     )
 }
