@@ -47,7 +47,8 @@ impl<'a> DocumentReader<'a> {
 
     /// The open document `id`, as it is now. `None` when no open document
     /// has that id, or it holds no data to read (a component row, a block
-    /// diagram, a board a project names that is not open).
+    /// diagram, a board a project names that is not open). Each call lists
+    /// the open documents again, so read the ids a view shows, not all.
     pub fn read(&self, id: DocumentId) -> Option<DocumentSnapshot<'a>> {
         let app = self.app?;
         let entry = app.entry_named(app.all_document_entries(), &DocumentTarget::Id(id))?;

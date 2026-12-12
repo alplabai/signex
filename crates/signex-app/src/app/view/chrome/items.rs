@@ -11,7 +11,7 @@ use signex_widgets::button;
 use super::SP;
 use super::graphite::{CLUSTER_PAD, THEME_W, chrome_tooltip};
 use crate::app::{Message, Signex, UiMsg};
-use crate::extension::{TitleBarItem, ViewContext};
+use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
 use crate::styles::{ChromeMetrics, Radii, ti};
 
 /// Side of an item's square: the theme toggle's width.
@@ -65,7 +65,7 @@ impl Signex {
         let border = ti(tokens.border);
         // The control's own presses are not delivered (`TitleBarView`).
         let face = item
-            .control(ViewContext::new(tokens, i18n))
+            .control(ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self)))
             .map(|_| Message::Ui(UiMsg::Noop));
         let square = button(
             container(face)
@@ -120,9 +120,9 @@ impl Signex {
         let fullscreen = self.ui_state.main_window_is_fullscreen();
         let (_, trailing_w) =
             super::buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
-        let body = item
-            .popover(ViewContext::new(tokens, self.ui_state.i18n.as_ref()))
-            .map(Message::Extension);
+        let cx = ViewContext::new(tokens, self.ui_state.i18n.as_ref())
+            .with_documents(DocumentReader::of(self));
+        let body = item.popover(cx).map(Message::Extension);
         let card = container(body)
             .padding(SP.m)
             .style(crate::styles::modal_card(tokens));

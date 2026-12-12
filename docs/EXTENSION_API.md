@@ -228,13 +228,17 @@ if let Some(read) = cx.documents.read(self.document) {
   content. `read_document` still pages and narrows; the reader hands the
   whole document.
 - **Ids.** A document's id comes from the active context
-  (`FocusedDocument::id`) or from anything else that names one.
-- **Where it reads.** A full-window surface's view reads the open documents.
-  Every other view hook (a dock panel, a Start-screen section, the title bar
-  item, a New Project step, a Project Options section) gets a reader that
+  (`FocusedDocument::id`, which a full-window view gets as well) or from
+  anything else that names one.
+- **Where it reads.** A full-window surface's view, the title bar item and
+  its popover, a New Project step and a Project Options section read the
+  open documents. A dock panel and a Start-screen section get a reader that
   reads nothing in this version.
 - **No IO, no wait.** The data is what the application holds in memory; a
   read never blocks the view.
+- **Cost.** Each `read` and `revision` builds the list of open documents
+  again, so a view reads the few ids it shows, not every document each
+  frame.
 
 ## Extension points
 
@@ -959,10 +963,10 @@ change.
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
 `RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums) and
-`DocumentContent`, which it re-exports, so a
-new variant is an addition: a `match` on one of them from another crate
-needs a `_` arm, and one without it does not compile. (The repository has no
-`compile_fail` doctest for this; the attribute is the guard.)
+`DocumentContent`, which it re-exports, so a new variant is an addition: a
+`match` on one of them from another crate needs a `_` arm, and one without
+it does not compile. (The repository has no `compile_fail` doctest for
+this; the attribute is the guard.)
 
 The application's own enums the API re-exports or names, the root `Message`,
 `PanelPosition`, `SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`,

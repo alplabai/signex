@@ -10,6 +10,8 @@
 mod confine;
 mod confined_fs;
 mod content;
+#[cfg(test)]
+mod content_tests;
 mod entries;
 mod headers;
 mod project_named;

@@ -11,7 +11,7 @@ use signex_widgets::text;
 use super::{SP, TS};
 use crate::app::new_project::{ExtensionStepMsg, NewProjectMsg, NewProjectState};
 use crate::app::{Message, Signex};
-use crate::extension::ViewContext;
+use crate::extension::{DocumentReader, ViewContext};
 use crate::kit::{FooterAction, FooterKind};
 use crate::styles::ti;
 
@@ -31,14 +31,13 @@ impl Signex {
         let i18n = self.ui_state.i18n.as_ref();
         let value = state.steps.values.get(surface.extension);
         let extension = surface.extension;
-        let body = surface
-            .view(ViewContext::new(tokens, i18n), value)
-            .map(move |value| {
-                step(ExtensionStepMsg::ValueEdited {
-                    extension: extension.to_owned(),
-                    value,
-                })
-            });
+        let cx = ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self));
+        let body = surface.view(cx, value).map(move |value| {
+            step(ExtensionStepMsg::ValueEdited {
+                extension: extension.to_owned(),
+                value,
+            })
+        });
         let heading = text(t!(i18n, surface.title))
             .size(TS.title)
             .color(ti(tokens.text));

@@ -18,6 +18,7 @@ use crate::extension::{
 };
 
 const SURFACE: &str = "ext.reader.viewer";
+const FOCUSED_SURFACE: &str = "ext.reader.focused";
 const TITLE: signex_i18n::MessageId = signex_i18n::ids::PANELS_KIND_TODO;
 /// What the surface shows when it reads nothing.
 const NOTHING: &str = "nothing read";
@@ -173,6 +174,27 @@ impl ExtensionView for WireCount {
     }
 }
 
+/// A full-window surface that reads the document the active context names,
+/// as `docs/EXTENSION_API.md` shows a view taking an id.
+struct FocusedRead;
+
+impl ExtensionView for FocusedRead {
+    fn view<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        let read = cx
+            .context
+            .document
+            .as_ref()
+            .and_then(|focused| focused.id)
+            .and_then(|id| cx.documents.read(id));
+        let shown = read.map_or_else(|| NOTHING.to_string(), |read| focused_text(read.id));
+        text(signex_i18n::UserText::new(shown)).boxed()
+    }
+}
+
+fn focused_text(id: DocumentId) -> String {
+    format!("read {id:?}")
+}
+
 struct Reader;
 
 impl Extension for Reader {
@@ -184,6 +206,10 @@ impl Extension for Reader {
         points
             .full_window
             .add(SURFACE, TITLE, WireCount)
+            .expect("the surface registers");
+        points
+            .full_window
+            .add(FOCUSED_SURFACE, TITLE, FocusedRead)
             .expect("the surface registers");
     }
 }
@@ -215,4 +241,29 @@ fn a_full_window_surface_reads_the_open_document_while_it_is_drawn() {
 
     assert!(texts.contains(&format!("{wires} wires")), "{texts:?}");
     assert_eq!(log_rows(&app), rows, "drawing wrote a Command Log row");
+}
+
+/// A full-window view gets the active context too, so it can take the id
+/// of the document in front from it and read that document.
+#[test]
+fn a_full_window_surface_reads_the_document_its_context_names() {
+    let host = ExtensionHost::install(vec![Box::new(Reader)]).expect("installs");
+    let mut app = app_at_work().with_extensions(host);
+    let kind = app
+        .extensions()
+        .full_window_surface(FOCUSED_SURFACE)
+        .expect("registered");
+    let _ = app.update(kind.enter_message());
+    let focused = app
+        .extensions()
+        .context()
+        .document
+        .as_ref()
+        .and_then(|focused| focused.id)
+        .expect("the fixture has a document in front");
+
+    let view = app.view_full_window_surface().expect("the surface is up");
+    let texts = drawn_texts(view);
+
+    assert!(texts.contains(&focused_text(focused)), "{texts:?}");
 }

@@ -5,13 +5,16 @@
 
 use iced::{Element, Size, Widget as _};
 use signex_i18n::{MessageId, ids, t};
+use signex_types::document_id::DocumentId;
 use signex_widgets::text;
 
 use super::graphite::{RIGHT_CLUSTER_W, search_geometry};
 use super::items::{ITEM_W, item_right_inset, items_width};
+use crate::app::command::queries::tests::{SHEET, app_with, path, uid};
 use crate::app::{Message, Signex};
 use crate::extension::{
-    Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarView, ViewContext,
+    DocumentContent, Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarView,
+    ViewContext,
 };
 use crate::layout_probe::{find, lay_out_texts, messages_on_click_at};
 
@@ -172,4 +175,63 @@ fn a_press_opens_the_popover_below_the_item_and_a_press_outside_closes_it() {
     assert!(app.extensions.open_title_bar_item().is_some());
     let _ = app.update(pressed);
     assert_eq!(app.extensions.open_title_bar_item(), None);
+}
+
+/// A popover that shows how many wires the open sheet has, read through its
+/// view context (#3891).
+struct WireBadge;
+
+impl TitleBarView for WireBadge {
+    fn control<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        text(t!(cx.i18n, FACE)).boxed()
+    }
+
+    fn popover<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        let id = DocumentId::from_uuid(uid(SHEET)).expect("a sheet id");
+        let shown = match cx.documents.read(id).map(|read| read.content) {
+            Some(DocumentContent::Sheet(sheet)) => format!("{} wires", sheet.wires.len()),
+            _ => "nothing read".to_string(),
+        };
+        text(signex_i18n::UserText::new(shown)).boxed()
+    }
+}
+
+struct WithWireBadge;
+
+impl Extension for WithWireBadge {
+    fn name(&self) -> &str {
+        "wires"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        points
+            .title_bar
+            .add("ext.wires.status", TIP, WireBadge)
+            .expect("the item");
+    }
+}
+
+#[test]
+fn a_popover_reads_the_open_documents() {
+    let host = ExtensionHost::install(vec![Box::new(WithWireBadge)]).expect("installs");
+    let mut app = app_with(&[("a.snxsch", SHEET)]).with_extensions(host);
+    let main = iced::window::Id::unique();
+    app.ui_state.main_window_id = Some(main);
+    app.ui_state.window_size = (1280.0, 900.0);
+    let pressed = app.extensions.title_bar_items()[0].pressed();
+    let _ = app.update(pressed);
+    let wires = app.document_state.engines[&path("a.snxsch")]
+        .document()
+        .wires
+        .len();
+    assert!(wires > 0, "the fixture sheet has wires");
+
+    let layer = app.title_bar_popover_overlay(main).expect("the popover");
+    let texts = lay_out_texts(layer, Size::new(1280.0, 900.0));
+    assert!(
+        texts
+            .iter()
+            .any(|laid| laid.text == format!("{wires} wires")),
+        "{texts:?}"
+    );
 }

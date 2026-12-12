@@ -14,7 +14,7 @@ use super::table::SP;
 use super::{ProjectSection, ProjectTabMsg};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, ProjectMsg, Signex};
-use crate::extension::ViewContext;
+use crate::extension::{DocumentReader, ViewContext};
 
 impl Signex {
     /// The extensions' sections, in order, as list entries.
@@ -40,7 +40,8 @@ impl Signex {
             return Space::new().boxed();
         };
         let tokens = &self.document_view.panel_ctx.tokens;
-        let cx = ViewContext::new(tokens, self.ui_state.i18n.as_ref());
+        let cx = ViewContext::new(tokens, self.ui_state.i18n.as_ref())
+            .with_documents(DocumentReader::of(self));
         let value = project.data.extensions.value(section.extension);
         let project_id = project.id;
         let extension = section.extension;

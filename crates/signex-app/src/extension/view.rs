@@ -10,7 +10,8 @@ use super::{DocumentReader, ExtensionMsg};
 use crate::app::Message;
 
 /// What a view hook may read while it draws: the theme and the language
-/// the rest of the window draws in, and the active context. Sizes come from
+/// the rest of the window draws in, the active context and the open
+/// documents, read-only (`documents`). Sizes come from
 /// the theme and the font size, never fixed pixels; text goes through the
 /// `.ftl` catalogs.
 #[derive(Clone, Copy)]

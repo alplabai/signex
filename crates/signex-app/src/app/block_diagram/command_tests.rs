@@ -287,6 +287,25 @@ fn removing_a_block_takes_its_connections_and_answers_them() {
     assert_eq!(Interface::from_token("power"), Interface::Power);
 }
 
+/// #3891 pins it: `read_document` refuses a diagram and names the query
+/// that reads one.
+#[test]
+fn read_document_refuses_a_diagram_and_names_its_query() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = new_diagram(&mut app);
+    match run(&mut app, "read_document", &[&document(&path)]) {
+        CommandOutcome::Disabled { reason } => {
+            let why = reason.render_en_us();
+            assert!(
+                why.contains("a block diagram is read with `query_block_diagram`"),
+                "{why}"
+            );
+        }
+        other => panic!("read_document answered a diagram: {other:?}"),
+    }
+}
+
 #[test]
 fn new_needs_an_open_project() {
     let (mut app, _boot) = Signex::new();
