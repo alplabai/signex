@@ -6885,7 +6885,6 @@ dependencies = [
 name = "signex-library"
 version = "26.12.0"
 dependencies = [
- "anyhow",
  "base64 0.22.1",
  "chrono",
  "csv",
@@ -7088,7 +7087,6 @@ version = "26.12.0"
 dependencies = [
  "chrono",
  "iced",
- "iced_aw",
  "iced_vello_cpu",
  "signex-i18n",
  "signex-types",
