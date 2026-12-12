@@ -73,7 +73,7 @@ use crate::keymap::AppCommandId;
 pub(crate) use super::operand_reasons::needs_operands_reason;
 
 /// What running one command from its operands did, and any follow-up task.
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;

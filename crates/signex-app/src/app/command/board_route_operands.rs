@@ -22,11 +22,11 @@ use uuid::Uuid;
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::pcb_tool::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
 use crate::app::pcb_tools::BoardPlaceTool;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn disabled(reason: Translatable) -> Ran {
     (CommandOutcome::Disabled { reason }, Task::none())

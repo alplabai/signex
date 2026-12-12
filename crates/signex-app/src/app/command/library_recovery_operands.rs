@@ -20,7 +20,7 @@ use crate::keymap::AppCommandId;
 use crate::library::messages::LibraryMessage;
 use crate::library::recovery::{GitMissingChoice, LibraryMissingChoice, RecoveryDialog};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The library a recovery is about.
 fn recovery_library(dialog: &RecoveryDialog) -> &Path {

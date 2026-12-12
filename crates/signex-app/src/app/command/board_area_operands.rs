@@ -22,12 +22,12 @@ use uuid::Uuid;
 
 use super::board_edit_operands::mm_corners;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::pcb_pour::pour_report;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn refused(reason: impl Into<String>) -> Ran {
     let reason = signex_i18n::Translatable::new(signex_i18n::ids::PCB_AREA_COMMAND_REFUSED)

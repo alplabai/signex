@@ -5,19 +5,15 @@
 
 use std::collections::HashSet;
 
-use iced::Task;
-
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::active_bar::{SelectionFilter, preset_label};
 use crate::app::{Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, SchFilterMsg};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::operand_handlers::refused;
 
 /// The categories `kinds` names: `all`, `none`, or comma-separated
 /// [`SelectionFilter::token`]s.

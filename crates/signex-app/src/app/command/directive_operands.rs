@@ -8,18 +8,17 @@
 //! sets a No-ERC directive's rule list the way its Properties checkboxes do.
 //! Design note: `docs/SCHEMATIC_DIRECTIVES.md`.
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_types::schematic::{SchDirective, parse_erc_exclusions};
 
 use super::placement_operands::run_edit;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::canvas::{
     blanket_directive, compile_mask_directive, diff_pair_directive, net_parameters_directive,
 };
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `place_blanket start=x,y end=x,y [class=..] [exclude=rule,rule] [document=..]`.
 pub(super) fn blanket(app: &mut Signex, args: &CommandArgs) -> Ran {

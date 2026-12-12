@@ -41,7 +41,7 @@ use crate::keymap::AppCommandId;
 use crate::library::messages::ResolvedPlacement;
 use crate::library::place::resolve_library_footprint;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// One edit of a call and the sheet it acts on.
 type ListedEdit = (AppCommandId, CommandArgs, PathBuf);

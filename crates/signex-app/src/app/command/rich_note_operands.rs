@@ -14,9 +14,9 @@ use signex_types::schematic::{
 use super::placed_operands::PlacedRefusal;
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The text of the optional operand `name`, trimmed.
 fn optional(args: &CommandArgs, name: &str) -> Option<String> {

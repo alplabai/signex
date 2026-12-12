@@ -24,11 +24,9 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::operand_handlers::refused;
 
 fn ran(task: Task<Message>) -> Ran {
     (CommandOutcome::Ran, task)

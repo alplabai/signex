@@ -12,7 +12,6 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::MirrorAxis;
 use signex_types::object_id::UuidV7Ids;
@@ -23,14 +22,14 @@ use super::placement_operands::{run_edit, text};
 use super::queries::pin_id;
 use super::wire_runs::describe;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::library_place::part_payload;
 use crate::app::project_sheets::{ProjectSheetSet, lexically_normalize};
 use crate::app::state::scope::path_key_with;
-use crate::app::{Message, Signex};
 use crate::library::messages::ResolvedPlacement;
 use crate::library::state::OpenLibrary;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// How many touched items a connection refusal names.
 const NAMED_CONTACTS: usize = 3;

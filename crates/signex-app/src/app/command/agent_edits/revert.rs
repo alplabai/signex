@@ -13,15 +13,13 @@ use signex_engine::UndoGroupId;
 use super::apply::{file_name, sheet_named};
 use super::wire::parse_documents;
 use crate::app::command::document_operands::named_sheet;
-use crate::app::{Message, Signex, UndoGroupKind};
+use crate::app::{Signex, UndoGroupKind};
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::super::Ran;
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::super::operand_handlers::refused;
 
 /// The sheets of `group`: those its cross-sheet record holds, else `path` alone.
 fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<PathBuf> {

@@ -27,13 +27,13 @@ use super::document_operands::named_sheet;
 use super::footprint_place_operands::{footprint_answer, footprint_refused, named_footprints};
 use super::queries::pin_id;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::assign_footprints::{PinMap, pin_map};
 use crate::app::document::DocumentKey;
 use crate::app::handlers::pcb_component::SwapRefusal;
-use crate::app::{Message, Signex};
 use crate::library::place::lib_id_of;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 fn refused(reason: impl Into<String>) -> Ran {
     (footprint_refused(reason), Task::none())
