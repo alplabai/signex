@@ -707,6 +707,36 @@ pub(super) fn ensure_lfs_attributes_with(
     Ok(changed)
 }
 
+/// Whether the `.gitattributes` beside the library file `library_file`
+/// lacks a Git LFS rule: after a setup that asked for LFS, the rules were
+/// skipped because the file is not a regular one, a link above all (#3830).
+/// A link is not read through, and a file that cannot be read lacks them.
+pub fn lfs_rules_missing(library_file: &Path) -> bool {
+    let Some(root_dir) = library_file.parent() else {
+        return true;
+    };
+    lfs_rules_missing_with(&crate::io_ports::LocalAttributesFile, root_dir)
+}
+
+/// [`lfs_rules_missing`] on the given disk.
+pub(super) fn lfs_rules_missing_with(
+    disk: &impl crate::io_ports::AttributesFile,
+    root_dir: &Path,
+) -> bool {
+    use crate::io_ports::Place;
+    let path = root_dir.join(GITATTRIBUTES_FILE);
+    if !matches!(disk.place(&path), Ok(Place::Regular)) {
+        return true;
+    }
+    let Ok(text) = disk.read_to_string(&path) else {
+        return true;
+    };
+    LFS_EXTENSIONS.iter().any(|ext| {
+        let rule = format!("*.{ext} filter=lfs diff=lfs merge=lfs -text");
+        !text.lines().any(|line| line.trim() == rule)
+    })
+}
+
 /// Record the library's own commit: `parent`'s tree (empty without one) plus
 /// the `.snxlib`, the managed `.gitignore` block (written here, keeping any
 /// user lines, #1729) and a regular `.gitattributes` with the line-ending

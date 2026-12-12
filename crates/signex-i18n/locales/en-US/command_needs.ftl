@@ -77,5 +77,12 @@ command-needs-documents-shown = A full-window view hides the documents; leave it
 command-needs-owed-move-denied = The move was taken back before its solve landed: { $reason }
 command-needs-owed-move-closed = The footprint closed before the move's solve landed.
 command-needs-owed-move-rejected = The sketch's constraints refused the move, and it was taken back.
+# A footprint sketch whose settle ended with its solve still owed was put
+# back (ADR-0008 D11, #3806). $document is the footprint's path; $rule is
+# the admission rule id (sketch-unsolved), not translated.
+command-needs-sketch-unsolved = Sketch: { $document } ended its settle unsolved and was put back to its last solved state (rule `{ $rule }`)
+# A canvas drag on a footprint sketch whose operands did not parse (#3806).
+# $reason is the operand refusal.
+command-needs-sketch-drag-not-run = Sketch: the drag on { $document } did not run: { $reason }
 # Bring to Front / Send to Back with every selected item already in place.
 command-needs-nothing-to-reorder = The selected items are already in that place; nothing was changed.

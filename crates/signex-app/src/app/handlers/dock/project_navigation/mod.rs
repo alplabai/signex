@@ -59,6 +59,8 @@ use remove_library_usage::report_library_leftovers;
 mod rename;
 mod rename_apply;
 mod rename_library;
+#[cfg(all(test, unix))]
+mod rename_library_link_tests;
 mod save_all;
 #[cfg(test)]
 mod save_all_case_variant_tests;

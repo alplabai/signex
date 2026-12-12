@@ -44,6 +44,7 @@ mod order;
 mod profile_override;
 mod rails;
 mod requirements;
+mod retarget;
 mod router_tool;
 mod rule_file;
 mod rule_profile;
@@ -120,6 +121,7 @@ pub use requirements::{
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
     RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
+pub use retarget::{SavedProjectFile, retarget_library_entry_with};
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
     FabProfileInfo, RULE_PROFILE_EXTENSION, RULE_PROFILE_SCHEMA_V1, RULE_PROFILE_SCHEMA_V2,
@@ -505,6 +507,8 @@ mod parameters_tests;
 mod requirement_waiver_tests;
 #[cfg(test)]
 mod requirements_tests;
+#[cfg(test)]
+mod retarget_tests;
 #[cfg(test)]
 mod schematic_defaults_tests;
 #[cfg(test)]
@@ -913,7 +917,9 @@ pub enum LibraryRetarget {
 /// entries for one library move together in a single atomic write.
 ///
 /// A relative entry stays relative. The file is parsed first, so a corrupt
-/// project is reported and never overwritten.
+/// project is reported and never overwritten. This write replaces a linked
+/// project file with a regular one; the app goes through
+/// [`retarget_library_entry_with`], whose port keeps the link (#3829).
 pub fn retarget_library_entry(
     project_file: &Path,
     old_library: &Path,
@@ -923,26 +929,9 @@ pub fn retarget_library_entry(
         return Ok(LibraryRetarget::NoProjectFile);
     }
     let mut data = parse_project(project_file)?;
-    let mut patched = false;
-    let mut other_kind = false;
-    for i in 0..data.libraries.len() {
-        if data.resolve_library_path(&data.libraries[i]) != old_library {
-            continue;
-        }
-        if data.libraries[i].kind == LibraryEntryKind::ProjectLocal {
-            let entry = &mut data.libraries[i];
-            entry.path = entry.path.with_file_name(new_file_name);
-            patched = true;
-        } else {
-            other_kind = true;
-        }
-    }
-    if !patched {
-        return Ok(if other_kind {
-            LibraryRetarget::ListedAsDifferentKind
-        } else {
-            LibraryRetarget::NotListed
-        });
+    let outcome = retarget::retarget_entries(&mut data, old_library, new_file_name);
+    if outcome != LibraryRetarget::Patched {
+        return Ok(outcome);
     }
     write_project(project_file, &data)?;
     Ok(LibraryRetarget::Patched)
