@@ -264,8 +264,15 @@ fn a_board_tool_on_a_read_only_board_in_main_keeps_the_gates_words() {
         &[],
     );
     let mut project = workspace.document_state.projects.remove(0);
-    project.id = app.document_state.mint_project_id();
-    let id = project.id;
+    // The first project was minted by another app's counter: take an id
+    // no project of this app holds.
+    let id = loop {
+        let id = app.document_state.mint_project_id();
+        if app.document_state.project_by_id(id).is_none() {
+            break id;
+        }
+    };
+    project.id = id;
     app.document_state.projects.push(project);
     let second = other.path().join("ProjectB.snxpcb");
     let profile = SetupProfile::Hdi;
