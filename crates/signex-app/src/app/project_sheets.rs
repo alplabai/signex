@@ -109,6 +109,29 @@ impl ProjectSheetSet {
         }
     }
 
+    /// This set with the sheet `live` holds for a path in place of the one it
+    /// keeps, each sheet cloned once.
+    pub(crate) fn with_live_sheets<'a>(
+        &'a self,
+        live: impl Fn(&Path) -> Option<&'a SchematicSheet>,
+    ) -> Self {
+        let sheets = self
+            .sheets
+            .iter()
+            .map(|(path, kept)| (path.clone(), live(path).unwrap_or(kept).clone()))
+            .collect();
+        Self {
+            sheets,
+            pages_outside_the_hierarchy: self.pages_outside_the_hierarchy.clone(),
+            unreadable: self.unreadable.clone(),
+            unreadable_causes: self.unreadable_causes.clone(),
+            absent: self.absent.clone(),
+            refused: self.refused.clone(),
+            root: self.root.clone(),
+            fold: self.fold,
+        }
+    }
+
     /// No project in view (no active document).
     pub(crate) fn empty() -> Self {
         Self {
@@ -875,6 +898,29 @@ mod tests {
             child_sheets: children.iter().map(|f| child_ref(f)).collect(),
             ..Default::default()
         }
+    }
+
+    // #3741: an edit's project set takes the open tab's sheet in place of
+    // the prefetched one, asking once per sheet, and keeps the rest.
+    #[test]
+    fn live_sheets_stand_in_for_the_kept_ones_and_each_is_asked_once() {
+        let (a, b) = (PathBuf::from("/p/a.snxsch"), PathBuf::from("/p/b.snxsch"));
+        let mut kept = ProjectSheetSet::empty();
+        kept.sheets.insert(a.clone(), sheet(1, &[]));
+        kept.sheets.insert(b.clone(), sheet(2, &[]));
+        kept.absent.push(PathBuf::from("/p/c.snxsch"));
+        kept.root = Some(a.clone());
+        let open_a = sheet(3, &[]);
+        let asked = std::cell::Cell::new(0);
+        let set = kept.with_live_sheets(|path| {
+            asked.set(asked.get() + 1);
+            (path == a.as_path()).then_some(&open_a)
+        });
+        assert_eq!(asked.get(), 2);
+        assert_eq!(set.sheets[&a].uuid, Uuid::from_u128(3));
+        assert_eq!(set.sheets[&b].uuid, Uuid::from_u128(2));
+        assert_eq!(set.absent, kept.absent);
+        assert_eq!(set.root, kept.root);
     }
 
     // #339 — child-reference resolution shared by the children map and in-app
