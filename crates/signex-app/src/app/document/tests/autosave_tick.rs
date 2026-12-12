@@ -208,6 +208,61 @@ fn a_boards_copy_is_stamped_with_its_revision() {
     );
 }
 
+/// #3734 — a board given a new document id keeps its revision, so its copy
+/// would keep the old id; the repair makes the next tick write it again.
+#[test]
+fn a_board_given_a_new_id_has_its_copy_written_again() {
+    let mut f = setup();
+    let path = f.path_of("dirty.snxpcb");
+    f.app
+        .document_state
+        .board_engine_mut(&path)
+        .expect("board")
+        .reassign_document_id(uuid::Uuid::nil());
+    copies_after_tick(&mut f);
+    let revision = f
+        .app
+        .document_state
+        .board_engine(&path)
+        .expect("board")
+        .revision();
+    let stamp = crate::autosave::DocStamp { revision };
+    assert!(!f.app.document_state.autosave.needs_write(&path, stamp));
+
+    f.app.reconcile_document_ids();
+    let board = f.app.document_state.board_engine(&path).expect("board");
+    assert!(!board.board().uuid.is_nil(), "the repair gave it an id");
+    assert_eq!(board.revision(), revision, "the id moves no revision");
+    assert!(
+        f.app.document_state.autosave.needs_write(&path, stamp),
+        "the copy holding no id is written again"
+    );
+    copies_after_tick(&mut f);
+    assert!(
+        !f.app.document_state.autosave.needs_write(&path, stamp),
+        "once"
+    );
+}
+
+/// #3734 — a write that took the content from before the new id does not
+/// settle the copy the document owes.
+#[test]
+fn a_write_running_when_the_id_changes_leaves_its_copy_owed() {
+    let path = Path::new("/w/board.snxpcb");
+    let stamp = crate::autosave::DocStamp { revision: 4 };
+    let mut autosave = crate::autosave::AutosaveState::new(None);
+    let _flag = autosave.begin(path);
+    autosave.copy_outdated(path);
+    assert!(!autosave.finish(path, stamp, true));
+    assert!(autosave.needs_write(path, stamp), "still owed");
+    let _flag = autosave.begin(path);
+    assert!(!autosave.finish(path, stamp, true));
+    assert!(
+        !autosave.needs_write(path, stamp),
+        "the next write settles it"
+    );
+}
+
 #[test]
 fn a_path_holds_recoverable_edits_only_while_its_document_is_dirty() {
     let f = setup();

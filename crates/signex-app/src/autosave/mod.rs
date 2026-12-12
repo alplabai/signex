@@ -328,8 +328,13 @@ pub struct AutosaveState {
     /// path the read was issued for, and where the document lives now.
     restoring: HashMap<PathBuf, PathBuf>,
     /// Documents due a fresh copy even if unchanged since their last write:
-    /// a released move may still hold that copy under an older key.
+    /// a released move may still hold that copy under an older key, or the
+    /// document changed without moving its stamp (a new document id).
     due_write: HashSet<PathBuf>,
+    /// Documents whose running write took the content from before such a
+    /// change: the write landing does not settle the fresh copy they owe.
+    #[serde(skip)]
+    outdated_in_flight: HashSet<PathBuf>,
 }
 
 /// The recovery directory under the per-user config root, if the platform
@@ -363,6 +368,18 @@ impl AutosaveState {
             && !self.in_flight.contains_key(path)
             && !self.removing.contains_key(path)
             && (self.due_write.contains(path) || self.written.get(path) != Some(&Some(stamp)))
+    }
+
+    /// The document at `path` changed without its stamp moving (it was
+    /// given a new document id, #3734): a copy written or being written
+    /// holds the old content, so the next tick writes a fresh one.
+    pub fn copy_outdated(&mut self, path: &Path) {
+        if self.in_flight.contains_key(path) {
+            self.outdated_in_flight.insert(path.to_path_buf());
+            self.due_write.insert(path.to_path_buf());
+        } else if self.written.contains_key(path) {
+            self.due_write.insert(path.to_path_buf());
+        }
     }
 
     /// A barrier over every write and removal handed out so far (quit
@@ -542,8 +559,13 @@ impl AutosaveState {
                 owed.this_run = true;
             }
         }
+        let outdated = self.outdated_in_flight.remove(path);
         if ok && !superseded {
-            self.due_write.remove(&key);
+            if outdated {
+                self.due_write.insert(key.clone());
+            } else {
+                self.due_write.remove(&key);
+            }
             self.written.insert(key, Some(stamp));
         }
         superseded
