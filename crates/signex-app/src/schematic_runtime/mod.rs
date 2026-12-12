@@ -585,14 +585,23 @@ fn collect_item_bounds(
     designators: &Designators,
     widths: WireWidths<'_>,
 ) -> Vec<ItemBound> {
-    collect_item_bounds_with(snapshot, true, designators, widths)
+    collect_item_bounds_with(snapshot, SymbolBodies::Boxed, designators, widths)
 }
 
-/// `symbol_bodies = false` leaves out the symbol body entries, which are the
-/// only ones that need the library lowering.
+/// The symbol body entries of [`collect_item_bounds_with`], the only ones
+/// whose box needs the library lowering.
+#[derive(Clone, Copy, PartialEq)]
+enum SymbolBodies {
+    Boxed,
+    Left,
+    /// Kept in place with no lowering: the box is the anchor point, for a
+    /// caller that reads anchors only (the lasso, #3744).
+    Anchored,
+}
+
 fn collect_item_bounds_with(
     snapshot: &SchematicRenderSnapshot,
-    symbol_bodies: bool,
+    bodies: SymbolBodies,
     designators: &Designators,
     widths: WireWidths<'_>,
 ) -> Vec<ItemBound> {
@@ -600,11 +609,17 @@ fn collect_item_bounds_with(
     let document_family = snapshot.font_family.as_deref();
 
     for symbol in &snapshot.symbols {
-        if symbol_bodies {
+        let at = symbol.position;
+        let body_box = match bodies {
+            SymbolBodies::Boxed => Some(symbol::symbol_bounds(snapshot, symbol)),
+            SymbolBodies::Anchored => Some(Aabb::new(at.x, at.y, at.x, at.y)),
+            SymbolBodies::Left => None,
+        };
+        if let Some(bbox) = body_box {
             out.push(ItemBound {
                 item: SelectedItem::new(symbol.uuid, SelectedKind::Symbol),
-                bbox: symbol::symbol_bounds(snapshot, symbol),
-                anchor: symbol.position,
+                bbox,
+                anchor: at,
             });
         }
 
@@ -1021,11 +1036,6 @@ fn drawing_aabb(drawing: &SchDrawing) -> Aabb {
 
 fn point_to_segment_distance(p: Point, a: Point, b: Point) -> f64 {
     signex_sketch::geom::point_to_segment_distance((p.x, p.y), (a.x, a.y), (b.x, b.y))
-}
-
-fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
-    let polygon: Vec<signex_sketch::geom::Point2> = polygon.iter().map(|&p| p.into()).collect();
-    signex_sketch::geom::point_in_polygon(point, &polygon)
 }
 
 fn to_iced(color: &ThemeColor) -> Color {

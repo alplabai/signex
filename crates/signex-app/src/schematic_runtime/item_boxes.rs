@@ -83,9 +83,8 @@ impl<'a> ItemBoxes<'a> {
             #[cfg(test)]
             OTHER_INDEX_BUILDS.with(|n| n.set(n.get() + 1));
             let mut index = HashMap::new();
-            for entry in
-                collect_item_bounds_with(self.snapshot, false, self.designators, self.widths)
-            {
+            let (snapshot, bodies) = (self.snapshot, SymbolBodies::Left);
+            for entry in collect_item_bounds_with(snapshot, bodies, self.designators, self.widths) {
                 index.entry(entry.item).or_insert(entry.bbox);
             }
             index
