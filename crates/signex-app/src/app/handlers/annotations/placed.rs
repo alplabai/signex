@@ -30,7 +30,7 @@ pub(crate) struct BoardInput {
 pub(super) fn read_placed(
     set: Option<&ProjectSheetSet>,
     boards: &[BoardInput],
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> PlacedRead {
     let mut read = PlacedRead::default();
     if let Some(set) = set {
@@ -63,7 +63,7 @@ pub(super) fn read_placed(
 /// The notes of the board file at `path`; `None` when there is no file.
 fn read_board_notes(
     path: &Path,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<Option<Vec<DesignNote>>, String> {
     // Confined, the opened handle decides (#3443).
     let bytes = match crate::app::document_ids::read_file_in(confine, path) {

@@ -54,11 +54,13 @@ pub(super) enum CompileSource {
     Held {
         sources: NotebookSources,
         unsaved: bool,
-        confine: Option<PathBuf>,
+        confine: Option<crate::app::document_ids::ConfineRoots>,
     },
     /// The file; with `confine` (the project folder, for a headless or
     /// agent run) read only inside it (#3080).
-    Disk { confine: Option<PathBuf> },
+    Disk {
+        confine: Option<crate::app::document_ids::ConfineRoots>,
+    },
 }
 
 /// `notebook_compile {document}`.
@@ -136,7 +138,7 @@ pub(super) fn compile_answer(
         CompileSource::Disk { confine } => {
             let folder = path.parent().map_or_else(PathBuf::new, PathBuf::from);
             let NotebookRead { text, sources, .. } =
-                read_notebook(&folder, confine.as_deref()).map_err(because)?;
+                read_notebook(&folder, confine.as_ref()).map_err(because)?;
             if text.is_none() {
                 return Ok(json!({
                     "notebook": path.display().to_string(),

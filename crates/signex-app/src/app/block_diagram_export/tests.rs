@@ -11,7 +11,7 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 
 const DCDC: &str =
@@ -77,7 +77,7 @@ fn a_picked_diagram_asks_for_the_file_and_writes_a_pdf() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, diagram) = app_with_diagram(dir.path());
     let answers = HeadlessAnswers::default();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone(), Vec::new());
     let path = dir.path().join("blocks.pdf");
     answers.set("path", path.display().to_string());
     send(&mut app, BlockDiagramExportMsg::DiagramPicked(diagram));

@@ -1,0 +1,10 @@
+id: no-port-field-write
+valid:
+  - "fn f(app: &mut Signex) { app.configure_headless(HeadlessAnswers::default(), Vec::new()); }"
+  - "fn f(app: &Signex) -> bool { app.ui_state.io.opener == Opener::Refuse }"
+  - "fn f(app: &mut Signex) { app.ui_state.io.clock = Clock::Fixed(noon); }"
+  - "fn f(job: &mut Job) { job.ios = Vec::new(); }"
+invalid:
+  - "fn f(app: &mut Signex) { app.ui_state.io = IoPorts::headless(Default::default()); }"
+  - "fn f(&mut self) { self.ui_state.io = IoPorts::default(); }"
+  - "fn f(app: &mut Signex) { let io = &mut app.ui_state.io; }"

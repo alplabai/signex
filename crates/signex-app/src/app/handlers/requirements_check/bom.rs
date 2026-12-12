@@ -114,7 +114,7 @@ impl BomInputs {
 pub(crate) fn project_boms(
     inputs: BomInputs,
     board: Option<&PcbBoard>,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<Boms, String> {
     let Some(root) = inputs.root else {
         return Err("the project has no root sheet".to_string());

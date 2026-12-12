@@ -586,7 +586,7 @@ fn read_any(path: &Path) -> Result<Option<String>, SheetUnreadable> {
 /// [`read_any`] under `confine` (headless or agent run): only a file inside that folder, decided
 /// on the opened file (#3080, #3443); a refusal (kind `Other`) is `Refused`.
 pub(crate) fn read_confined(
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
     path: &Path,
 ) -> Result<Option<String>, SheetUnreadable> {
     use UnreadableCause::{ReadFailed, Refused};
@@ -638,7 +638,7 @@ pub(crate) fn assemble_project_sheets_confined_from(
     pages: &[PathBuf],
     root_path: &Path,
     fold: CaseFold,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> ProjectSheetSet {
     let read = |path: &Path| read_confined(confine, path);
     let held = |p: &Path| open.get(p).cloned();
@@ -1172,9 +1172,19 @@ mod tests {
         std::fs::write(dir.join("a.snxsch"), "text").expect("write");
         std::fs::write(dir.join("bad.snxsch"), [0xff_u8, 0xfe]).expect("write");
 
-        let inside = read_confined(Some(dir), &dir.join("a.snxsch"));
-        let missing = read_confined(Some(dir), &dir.join("gone.snxsch"));
-        let bad = read_confined(Some(dir), &dir.join("bad.snxsch")).expect_err("not UTF-8");
+        let inside = read_confined(
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir)),
+            &dir.join("a.snxsch"),
+        );
+        let missing = read_confined(
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir)),
+            &dir.join("gone.snxsch"),
+        );
+        let bad = read_confined(
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir)),
+            &dir.join("bad.snxsch"),
+        )
+        .expect_err("not UTF-8");
         let person = read_confined(None, &dir.join("a.snxsch"));
 
         assert_eq!(inside.ok(), Some(Some("text".to_owned())));
@@ -1203,7 +1213,13 @@ mod tests {
         let root = dir.join("root.snxsch");
         let fold = CaseFold::host_default();
 
-        let confined = assemble_project_sheets_confined_from(&open, &[], &root, fold, Some(dir));
+        let confined = assemble_project_sheets_confined_from(
+            &open,
+            &[],
+            &root,
+            fold,
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir)),
+        );
         let person = assemble_project_sheets_confined_from(&open, &[], &root, fold, None);
 
         assert!(confined.sheets.contains_key(&root));

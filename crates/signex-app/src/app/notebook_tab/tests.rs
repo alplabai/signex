@@ -441,8 +441,11 @@ fn an_agents_notebook_compile_does_not_read_a_chapter_linked_out_of_the_project(
     assert!(!agent.to_string().contains("Outside secret"), "{agent}");
     // The confined read the agent's compile makes is what refused the
     // chapter, with its own reason.
-    let read = super::open::read_notebook(path.parent().unwrap(), Some(dir.path()))
-        .expect("the notebook reads");
+    let read = super::open::read_notebook(
+        path.parent().unwrap(),
+        Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+    )
+    .expect("the notebook reads");
     let refused = read.problems.iter().find(|p| p.path == "chapters/k.snxnbk");
     assert!(
         matches!(
@@ -552,7 +555,10 @@ fn confined_chapter_refusal(dir: &Path) -> String {
     let project = dir.to_path_buf();
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _gone = answer.send(super::open::read_notebook(&folder, Some(&project)));
+        let _gone = answer.send(super::open::read_notebook(
+            &folder,
+            Some(&crate::app::document_ids::ConfineRoots::folder(&project)),
+        ));
     });
     let read = answered
         .recv_timeout(std::time::Duration::from_secs(10))

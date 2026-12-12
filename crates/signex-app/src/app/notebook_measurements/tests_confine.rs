@@ -163,7 +163,9 @@ fn an_open_sheet_linked_out_gives_a_confined_read_no_values() {
     assert_eq!(person.values().get("R9"), Some("1k"));
     let confined = super::DesignInputs::of(loaded, open)
         .expect("a design")
-        .confined(Some(dir.path().to_path_buf()));
+        .confined(Some(crate::app::document_ids::ConfineRoots::folder(
+            dir.path(),
+        )));
     assert!(
         confined.values().is_empty(),
         "the linked sheet is not taken"

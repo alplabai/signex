@@ -51,9 +51,12 @@ impl Session {
     ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
         let paths = vec![project.clone()];
+        // The app confines its own reads and writes to the project folder and
+        // these, as this runner confines path operands (ADR-0006 N12).
+        let allow_roots = policy.allow_paths.clone();
         let (mut app, boot) = match rules {
-            Some(rules) => Signex::boot_headless_with_rules(paths, rules),
-            None => Signex::boot_headless_hermetic(paths),
+            Some(rules) => Signex::boot_headless_with_rules(paths, rules, allow_roots),
+            None => Signex::boot_headless_hermetic(paths, allow_roots),
         }
         .map_err(|error| error.to_string())?;
         let mut driver = TaskDriver::new();

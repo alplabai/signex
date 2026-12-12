@@ -99,7 +99,7 @@ pub(super) fn resolve_path(project_dir: &Path, text: &str) -> Option<PathBuf> {
 pub(super) fn read_sources(
     project_dir: &Path,
     notebook: &str,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<NotebookSources, String> {
     let folder = project_dir.join(NOTEBOOK_DIR);
     let (mut sources, problems) = NotebookSources::load(notebook, |path| {
@@ -108,8 +108,9 @@ pub(super) fn read_sources(
     if let Some(problem) = problems.iter().find(|problem| problem.file.is_empty()) {
         return Err(main_problem(notebook, problem));
     }
+    let project = crate::app::document_ids::ConfineRoots::folder(project_dir);
     for path in sources.missing_attachments() {
-        if let Ok(bytes) = read_notebook_file(Some(project_dir), &folder.join(&path)) {
+        if let Ok(bytes) = read_notebook_file(Some(&project), &folder.join(&path)) {
             let _held = sources.insert(&path, bytes);
         }
     }
@@ -181,7 +182,7 @@ pub(super) fn build_task(request: BuildRequest, design: Option<DesignInputs>) ->
 /// export may run them (`notebook_cells::ExportCellsPlan`); otherwise each
 /// prints its cached result greyed with the reason, or none.
 fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltPdf, String> {
-    let confine = request.confined.then_some(request.project_dir.as_path());
+    let confine = request.confine.as_ref();
     let sources = read_sources(&request.project_dir, &request.notebook, confine)?;
     let (names, values) = design_of(design, &request.project_dir);
     // Under Fail a design that could not be read whole checks nothing, so
@@ -320,7 +321,12 @@ mod tests {
             folder.join("chapters/k.snxnbk"),
         )
         .unwrap();
-        let confined = read_sources(dir.path(), "design.snxnbk", Some(dir.path())).expect("read");
+        let confined = read_sources(
+            dir.path(),
+            "design.snxnbk",
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+        )
+        .expect("read");
         assert!(confined.get("chapters/k.snxnbk").is_none(), "not read");
         let person = read_sources(dir.path(), "design.snxnbk", None).expect("read");
         assert!(person.get("chapters/k.snxnbk").is_some());
@@ -367,7 +373,8 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("out")).unwrap();
         let target = dir.path().join("out/notebook.pdf");
-        let confine = Some(dir.path());
+        let roots = crate::app::document_ids::ConfineRoots::folder(dir.path());
+        let confine = Some(&roots);
         assert!(crate::app::notebook_project::confined_write(confine, &target).is_err());
         let inside = dir.path().join("exports/notebook.pdf");
         assert!(crate::app::notebook_project::confined_write(confine, &inside).is_ok());

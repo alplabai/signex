@@ -56,7 +56,7 @@ pub(super) fn run_erc_job(inputs: ErcRunInputs) -> ErcRunOutcome {
 /// (`document_ids::confined_read`); one that is not is in `warnings`.
 pub(super) fn run_erc_check_job(
     inputs: ErcRunInputs,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> (ErcRunOutcome, NetWaived) {
     run_job(inputs, false, confine)
 }
@@ -86,7 +86,7 @@ fn erc_layouts(
 fn run_job(
     inputs: ErcRunInputs,
     logged: bool,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> (ErcRunOutcome, NetWaived) {
     let inputs_rule_set = inputs.rule_set.clone();
     let mut warnings = Vec::new();

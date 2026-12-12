@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex};
 use crate::diagnostics::{entries_since, init_logging, newest_entry_id};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::task_driver::TaskDriver;
@@ -19,7 +19,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn headless_app() -> (Signex, HeadlessAnswers) {
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone(), Vec::new());
     (app, answers)
 }
 

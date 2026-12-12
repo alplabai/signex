@@ -21,6 +21,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use signex_commands::admission::ConfineRule;
 use signex_types::project::RuleProfile;
 
 use crate::command::catalog::CatalogTextExt;
@@ -212,7 +213,30 @@ impl Signex {
         paths: Vec<PathBuf>,
         rules: &RuleProfile,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, Some(rules), None)
+        Self::boot_headless_inner(paths, Some(rules), None, Vec::new())
+    }
+
+    /// The headless configurator's one step for the IO ports and the
+    /// confine rule together: dialogs answered from `answers`, launches
+    /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
+    /// confine rule narrowed so a person reaches only the project folder plus
+    /// `allow_roots`, as an agent does (ADR-0006 N12). Narrowing never adds a
+    /// root: `allow_roots` stay only where the app was built with them
+    /// ([`Self::boot_headless_hermetic`]).
+    pub fn configure_headless(&mut self, answers: HeadlessAnswers, allow_roots: Vec<PathBuf>) {
+        self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+        self.document_state
+            .admission
+            .narrow_confine(&ConfineRule::project_only(allow_roots));
+    }
+
+    /// Whether the confine rule keeps every person and agent inside the
+    /// project roots, as [`Self::configure_headless`] leaves it.
+    pub fn confines_every_subject_to_project(&self) -> bool {
+        self.document_state
+            .admission
+            .confine()
+            .confines_every_subject_to_project()
     }
 
     /// [`Self::boot_headless`] checking a project that stores no rules with
@@ -221,21 +245,28 @@ impl Signex {
     /// #3600 default; ADR-0006 N11). A run that wants one names it with
     /// `--rules` ([`Self::boot_headless_with_rules`]). A check report names
     /// the source (`rule_set.rule_source`).
+    ///
+    /// `allow_roots` are the run's `--allow-path` folders, resolved: a read
+    /// or write may land in them as in the project folder (ADR-0006 N12).
     pub fn boot_headless_hermetic(
         paths: Vec<PathBuf>,
+        allow_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, None, None)
+        Self::boot_headless_inner(paths, None, None, allow_roots)
     }
 
     /// [`Self::boot_headless`] checking a project that stores no rules with
     /// the profile the run named ([`read_run_rule_profile`], #3625). A check
     /// report names it (`rule_source` `user_default` or `named_profile`,
-    /// `rule_profile`).
+    /// `rule_profile`). `allow_roots` as for
+    /// [`Self::boot_headless_hermetic`].
     pub fn boot_headless_with_rules(
         paths: Vec<PathBuf>,
         rules: &RunRuleProfile,
+        allow_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        let (mut app, task) = Self::boot_headless_inner(paths, Some(&rules.profile), None)?;
+        let (mut app, task) =
+            Self::boot_headless_inner(paths, Some(&rules.profile), None, allow_roots)?;
         app.document_state
             .set_machine_rules_origin(MachineRulesOrigin::Named {
                 name: rules.profile.name.clone(),
@@ -255,13 +286,14 @@ impl Signex {
         rules: &RuleProfile,
         undo_depth: &str,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth))
+        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth), Vec::new())
     }
 
     fn boot_headless_inner(
         paths: Vec<PathBuf>,
         rules: Option<&RuleProfile>,
         undo_depth: Option<&str>,
+        allow_roots: Vec<PathBuf>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         if !crate::config_root::is_override_active() {
             return Err(HeadlessBootError::NoConfigRootOverride);
@@ -269,7 +301,11 @@ impl Signex {
         if let Some(path) = paths.iter().find(|path| !path.is_absolute()) {
             return Err(HeadlessBootError::NotAbsolute(path.clone()));
         }
-        let (mut app, boot) = Self::new_boxed();
+        // The allow roots enter at construction: narrowing never adds one.
+        let (mut app, boot) = Self::new_boxed_from(
+            crate::fonts::load_prefs_json().as_ref(),
+            ConfineRule::project_only(allow_roots.iter().cloned()),
+        );
         if let Some(text) = undo_depth {
             let read = crate::undo_depth::parse_undo_depth_text(text);
             if let Some(problem) = &read.problem {
@@ -277,7 +313,7 @@ impl Signex {
             }
             app.set_undo_depth(read.depth);
         }
-        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        app.configure_headless(HeadlessAnswers::default(), allow_roots);
         // A headless run never listens, whatever the config root says.
         app.ui_state.agent_connections_enabled = false;
         app.ui_state.preferences_draft_agent_connections_enabled = false;
@@ -452,8 +488,9 @@ impl Signex {
 
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
-    /// config root override, native dialogs, launches not refused, or git
-    /// commits not skipped) nothing runs: [`CommandOutcome::NotHeadless`].
+    /// config root override, native dialogs, launches not refused, git
+    /// commits not skipped, or a confine rule that lets a person past the
+    /// project roots) nothing runs: [`CommandOutcome::NotHeadless`].
     pub fn dispatch_command_headless(
         &mut self,
         command: &AppCommandId,
@@ -463,6 +500,7 @@ impl Signex {
             || self.headless_answers().is_none()
             || self.ui_state.io.opener != crate::io_ports::Opener::Refuse
             || self.ui_state.io.git != crate::io_ports::GitCommits::Skip
+            || !self.confines_every_subject_to_project()
         {
             return (CommandOutcome::NotHeadless, Task::none());
         }

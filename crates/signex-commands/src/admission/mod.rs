@@ -4,6 +4,9 @@
 //! (`app/core/ports/admission`, ADR-0006 "The core's module map").
 
 mod ceiling;
+mod confine_rule;
+#[cfg(test)]
+mod confine_rule_tests;
 mod decision;
 mod rule;
 mod service_row;
@@ -13,6 +16,7 @@ mod subject;
 mod tests;
 
 pub use ceiling::{Ceiling, Membership, MembershipError, unrestricted};
+pub use confine_rule::{ConfineReach, ConfineRule};
 pub use decision::Decision;
 pub use rule::RuleId;
 pub use service_row::ServiceRow;

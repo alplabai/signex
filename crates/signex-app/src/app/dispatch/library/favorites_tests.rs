@@ -120,7 +120,10 @@ fn the_favorites_survive_a_restart() {
 
     let json: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&store).expect("saved")).expect("json");
-    let (next, _boot) = Signex::new_boxed_from(Some(&json));
+    let (next, _boot) = Signex::new_boxed_from(
+        Some(&json),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let favorites = &next.library.components_panel.favorites;
     assert_eq!(favorites.list, app.library.components_panel.favorites.list);
     assert_eq!(listed(&next), [c1, r1]);
@@ -132,7 +135,10 @@ fn the_favorites_survive_a_restart() {
 fn a_missing_or_unreadable_list_launches_empty_and_is_left_as_is() {
     for raw in [r#"{}"#, r#"{"favorite_components": "R1"}"#] {
         let json: serde_json::Value = serde_json::from_str(raw).expect("json");
-        let (app, _boot) = Signex::new_boxed_from(Some(&json));
+        let (app, _boot) = Signex::new_boxed_from(
+            Some(&json),
+            signex_commands::admission::ConfineRule::desktop(),
+        );
         let favorites = &app.library.components_panel.favorites;
         assert!(favorites.list.is_empty(), "{raw}");
         assert!(!favorites.store.path().exists(), "{raw}: nothing written");

@@ -65,7 +65,7 @@ impl Signex {
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_notebook_files(&dir, confine.as_deref()))
+                tokio::task::spawn_blocking(move || read_notebook_files(&dir, confine.as_ref()))
                     .await
                     .map_err(|e| format!("the notebook read stopped: {e}"))
                     .and_then(|scan| scan)

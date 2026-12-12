@@ -13,7 +13,7 @@ mod bom_job;
 mod rails;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use signex_req::{Board, Facts, Needs};
 use signex_types::check::CheckReport;
@@ -80,8 +80,7 @@ impl Signex {
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
         let needs = Needs::of_run(&requirements, only.as_deref());
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = confined.then(|| project.dir().to_path_buf());
+        let confine = self.read_confinement(project.dir());
         let board_path = board_path(project);
         let erc: Option<Run> = needs.erc.then(|| self.requirements_erc_run(project));
         let drc: Option<Run> = match (&board_path, needs.drc) {
@@ -128,10 +127,10 @@ impl Signex {
             facts.drc = drc.map(|run| run());
             let board = board_path
                 .filter(|_| wants_board)
-                .map(|path| read_project_board(path, open_board, confine.as_deref()));
+                .map(|path| read_project_board(path, open_board, confine.as_ref()));
             if let Some(inputs) = boms {
                 let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
-                match bom::project_boms(inputs, read, confine.as_deref()) {
+                match bom::project_boms(inputs, read, confine.as_ref()) {
                     Ok(boms) => {
                         facts.warnings.extend(boms.warnings);
                         facts.parts = needs.parts.then_some(Ok(boms.parts));
@@ -185,7 +184,7 @@ pub(crate) fn board_path(project: &LoadedProject) -> Option<PathBuf> {
 fn read_project_board(
     path: PathBuf,
     open: Option<PcbBoard>,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> (String, Result<PcbBoard, String>) {
     let board = match open {
         Some(board) => Ok(board),

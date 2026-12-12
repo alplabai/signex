@@ -27,7 +27,7 @@ pub(crate) fn scan_notebooks(inputs: &ScanInputs) -> Result<NotebookScan, String
 /// worker, for the panel.
 pub(super) fn scan_with_placed(inputs: &ScanInputs) -> (Result<NotebookScan, String>, PlacedRead) {
     let set = assemble_design(inputs);
-    let placed = read_placed(set.as_ref(), &inputs.boards, inputs.confine.as_deref());
+    let placed = read_placed(set.as_ref(), &inputs.boards, inputs.confine.as_ref());
     (scan_against(inputs, set.as_ref()), placed)
 }
 
@@ -37,7 +37,7 @@ fn scan_against(
     inputs: &ScanInputs,
     set: Option<&ProjectSheetSet>,
 ) -> Result<NotebookScan, String> {
-    let (scan, texts) = read_notebook_texts(&inputs.project_dir, inputs.confine.as_deref())?;
+    let (scan, texts) = read_notebook_texts(&inputs.project_dir, inputs.confine.as_ref())?;
     let parts = inputs
         .design
         .as_ref()
@@ -76,7 +76,7 @@ fn scan_against(
 /// and no larger than the headless cap (#3080).
 pub(crate) fn read_notebook_files(
     project_dir: &Path,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<NotebookScan, String> {
     read_notebook_texts(project_dir, confine).map(|(scan, _texts)| scan)
 }
@@ -85,13 +85,13 @@ pub(crate) fn read_notebook_files(
 /// could not be read.
 fn read_notebook_texts(
     project_dir: &Path,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<(NotebookScan, Vec<Option<String>>), String> {
     let folder = project_dir.join(NOTEBOOK_DIR);
     // A `notebook` folder linked out of the project is not even listed: the
     // names in it are not the project's (#3080).
-    if let Some(dir) = confine {
-        crate::app::document_ids::inside_folder(dir, &folder)?;
+    if let Some(roots) = confine {
+        crate::app::document_ids::inside_roots(roots, &folder)?;
     }
     let entries = match std::fs::read_dir(&folder) {
         Ok(entries) => entries,
@@ -152,7 +152,7 @@ fn read_notebook_texts(
 fn read_notebook(
     folder: &Path,
     path: PathBuf,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> (NotebookFile, Option<String>) {
     let inside: Vec<String> = path
         .strip_prefix(folder)
@@ -187,7 +187,7 @@ fn read_notebook(
 /// is unreadable, and then no part is looked up.
 fn assemble_design(inputs: &ScanInputs) -> Option<ProjectSheetSet> {
     let design: &DesignInputs = inputs.design.as_ref()?;
-    let confine = inputs.confine.as_deref();
+    let confine = inputs.confine.as_ref();
     let open = crate::app::document_ids::open_sheets_inside(&design.open, confine);
     Some(project_sheets::assemble_project_sheets_confined_from(
         &open,

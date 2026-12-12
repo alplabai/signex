@@ -79,7 +79,7 @@ pub(crate) fn write_cache(
     let bytes = cache.to_bytes().map_err(|error| error.to_string())?;
     // The opened folder decides where it lands (#3443).
     crate::app::document_ids::write_file_in(
-        Some(project_dir),
+        Some(&crate::app::document_ids::ConfineRoots::folder(project_dir)),
         &path,
         &bytes,
         crate::app::document_ids::Landing::ReplaceInExistingFolder,
@@ -98,7 +98,8 @@ fn cache_bytes(project_dir: &Path) -> Option<Vec<u8>> {
     // A FIFO there would hang the read, a device or a huge file exhaust
     // memory: only a regular file within the size cap is read (#3080),
     // decided on the opened handle (#3443).
-    crate::app::document_ids::read_file_in(Some(project_dir), &path).ok()
+    let project = crate::app::document_ids::ConfineRoots::folder(project_dir);
+    crate::app::document_ids::read_file_in(Some(&project), &path).ok()
 }
 
 /// Where the record of `project_dir`'s results is: by the hash of its

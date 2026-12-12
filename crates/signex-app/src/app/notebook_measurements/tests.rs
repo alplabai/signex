@@ -333,6 +333,8 @@ fn an_agents_mark_valid_does_not_read_a_sheet_linked_out_of_the_project() {
     );
     let confined = super::DesignInputs::of(loaded, open)
         .expect("a design")
-        .confined(Some(dir.path().to_path_buf()));
+        .confined(Some(crate::app::document_ids::ConfineRoots::folder(
+            dir.path(),
+        )));
     assert!(confined.values().is_empty(), "the linked page is not read");
 }

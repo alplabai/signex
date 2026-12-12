@@ -114,7 +114,7 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let task = Task::perform(
         crate::app::path_op_jobs::run_blocking(move || {
-            crate::app::notebook_project::confined_write(confine.as_deref(), &job.folder)
+            crate::app::notebook_project::confined_write(confine.as_ref(), &job.folder)
                 .map_err(FabProblem::WriteFailed)?;
             run_generate_listed(job)
         }),

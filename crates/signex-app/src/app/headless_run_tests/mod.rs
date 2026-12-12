@@ -6,6 +6,7 @@
 //! moves. Its config-root override is process-wide, so each headless
 //! scenario runs in a child process of this test binary ([`probe`]).
 
+mod allow_path;
 mod confine;
 mod shown;
 mod surface;
@@ -82,6 +83,11 @@ pub(in crate::app) fn into_headless_run(mut desktop: Signex) -> Box<Signex> {
         .settle(&mut app, boot)
         .expect("boot settled");
     std::mem::swap(&mut app.document_state, &mut desktop.document_state);
+    // The configurator's admission (its confine rule) stays with the run.
+    std::mem::swap(
+        &mut app.document_state.admission,
+        &mut desktop.document_state.admission,
+    );
     std::mem::swap(
         &mut app.ui_state.output_jobs,
         &mut desktop.ui_state.output_jobs,
@@ -96,6 +102,7 @@ fn probe() {
     };
     let _root = isolate_config_root();
     let known = confine::run_scenario(&scenario)
+        || allow_path::run_scenario(&scenario)
         || surface::run_scenario(&scenario)
         || shown::run_scenario(&scenario);
     assert!(known, "unknown scenario {scenario}");

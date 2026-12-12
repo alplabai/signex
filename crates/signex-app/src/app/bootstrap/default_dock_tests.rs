@@ -46,7 +46,8 @@ fn panels(app: &Signex, position: PanelPosition) -> Vec<PanelKind> {
 /// group-annot-valid:1465), with Properties and Messages in front.
 #[test]
 fn a_fresh_profile_opens_the_mockups_default_dock_layout() {
-    let (mut app, _boot) = Signex::new_boxed_from(None);
+    let (mut app, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     let left = [
         PanelKind::Projects,
         PanelKind::Components,
@@ -126,7 +127,8 @@ fn tab_row(
 #[test]
 fn the_default_dock_tabs_are_drawn_in_the_mockups_order() {
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        let (mut app, _boot) = Signex::new_boxed_from(None);
+        let (mut app, _boot) =
+            Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
         app.ui_state.first_run_tour_open = false;
         app.ui_state.theme_id = theme;
         app.sync_panel_theme();
@@ -188,7 +190,10 @@ fn a_saved_layout_loads_unchanged() {
     let stored = crate::fonts::read_dock_layout_from(Some(&prefs)).expect("the layout loads");
     let want = DockLayoutSnapshot::capture(&stored);
 
-    let (mut app, _boot) = Signex::new_boxed_from(Some(&prefs));
+    let (mut app, _boot) = Signex::new_boxed_from(
+        Some(&prefs),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     assert_eq!(DockLayoutSnapshot::capture(&app.document_view.dock), want);
     assert_eq!(
         panels(&app, PanelPosition::Bottom),
@@ -234,7 +239,8 @@ impl WorkspaceLayoutsStore for NoWrites {
 fn reset_layout_restores_the_built_in_and_leaves_the_default_alone() {
     let reset = || -> crate::app::Message { WorkspaceLayoutMsg::ResetActiveRequested.into() };
 
-    let (mut fresh, _boot) = Signex::new_boxed_from(None);
+    let (mut fresh, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     // No `prefs.json` is touched: the list's writes go to a double.
     let store: std::sync::Arc<dyn WorkspaceLayoutsStore> = std::sync::Arc::new(NoWrites);
     fresh.ui_state.workspace_layouts.store = store;
@@ -246,7 +252,10 @@ fn reset_layout_restores_the_built_in_and_leaves_the_default_alone() {
     );
 
     let prefs = saved_before_d6();
-    let (mut saved, _boot) = Signex::new_boxed_from(Some(&prefs));
+    let (mut saved, _boot) = Signex::new_boxed_from(
+        Some(&prefs),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let mine = DockLayoutSnapshot::capture(&saved.document_view.dock);
     let _ = saved.update(reset());
     assert_eq!(DockLayoutSnapshot::capture(&saved.document_view.dock), mine);

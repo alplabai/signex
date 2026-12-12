@@ -41,7 +41,11 @@ pub(crate) fn svg_of(sources: &NotebookSources, label: &str) -> Result<String, T
 /// Blocking: write `svg` to `path`, replacing a file that is there; with
 /// `confine` (a headless or agent run) only inside that project folder,
 /// through no link. The notebook jobs' one writer.
-pub(crate) fn write_svg(confine: Option<&Path>, path: &Path, svg: &str) -> Result<(), String> {
+pub(crate) fn write_svg(
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
+    path: &Path,
+    svg: &str,
+) -> Result<(), String> {
     let place = NotebookPlace {
         folder: path.parent().unwrap_or(path),
         confine,
@@ -55,7 +59,7 @@ pub(crate) fn timing_svg_answer(
     sources: &NotebookSources,
     label: &str,
     path: Option<&Path>,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<Value, Translatable> {
     let svg = svg_of(sources, label)?;
     let Some(path) = path else {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
-use super::{HeadlessAnswers, IoPorts, Opener};
+use super::{HeadlessAnswers, Opener};
 use crate::app::contracts::OverlayMsg;
 use crate::app::{FileMsg, Message, PreferencesMsg, Signex};
 use crate::diagnostics::logged_count;
@@ -26,7 +26,7 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn headless_app(answers: &HeadlessAnswers) -> (Signex, std::sync::MutexGuard<'static, ()>) {
     let serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let (mut app, _boot) = Signex::new();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone(), Vec::new());
     (app, serial)
 }
 

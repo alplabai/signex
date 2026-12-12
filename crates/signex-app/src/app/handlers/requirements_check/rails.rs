@@ -21,8 +21,7 @@ impl Signex {
         project: &LoadedProject,
     ) -> impl FnOnce() -> Result<Value, String> + Send + 'static {
         let rails = project.data.rails();
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = confined.then(|| project.dir().to_path_buf());
+        let confine = self.read_confinement(project.dir());
         let board_path = board_path(project);
         let open_board = board_path
             .as_deref()
@@ -33,7 +32,7 @@ impl Signex {
             let rails =
                 rails.map_err(|why| format!("the project's rails cannot be read: {why}"))?;
             let board =
-                board_path.map(|path| read_project_board(path, open_board, confine.as_deref()));
+                board_path.map(|path| read_project_board(path, open_board, confine.as_ref()));
             let mut warnings = Vec::new();
             if let Some((path, Err(why))) = &board {
                 warnings.push(format!(
@@ -41,7 +40,7 @@ impl Signex {
                 ));
             }
             let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
-            let boms = bom::project_boms(inputs, read, confine.as_deref())?;
+            let boms = bom::project_boms(inputs, read, confine.as_ref())?;
             warnings.extend(boms.warnings);
             let mut answer = signex_req::rail_budget_answer(&rails, &boms.parts);
             if let Value::Object(map) = &mut answer {

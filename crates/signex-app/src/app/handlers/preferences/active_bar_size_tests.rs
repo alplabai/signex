@@ -49,11 +49,15 @@ fn every_size_persists_and_round_trips() {
 fn startup_reads_the_saved_size() {
     for size in ActiveBarSize::ALL {
         let prefs = serde_json::json!({ "active_bar_size": size.as_pref() });
-        let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+        let (app, _boot) = Signex::new_boxed_from(
+            Some(&prefs),
+            signex_commands::admission::ConfineRule::desktop(),
+        );
         assert_eq!(app.ui_state.active_bar_size, size);
         assert_eq!(app.ui_state.preferences_draft_active_bar_size, size);
     }
-    let (app, _boot) = Signex::new_boxed_from(None);
+    let (app, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     assert_eq!(app.ui_state.active_bar_size, ActiveBarSize::Small);
 }
 

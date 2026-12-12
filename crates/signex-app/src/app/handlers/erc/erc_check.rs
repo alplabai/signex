@@ -37,8 +37,7 @@ impl Signex {
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
         let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
+        let confine = project.and_then(|p| self.read_confinement(p.dir()));
         let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
         let mut rule_set = json!({
             "source": if stores_rules { "project" } else { "machine" },
@@ -49,7 +48,7 @@ impl Signex {
             notes.extend(self.insert_rule_source(stores_rules, fields));
         }
         move || {
-            let report = erc_check_report(inputs, confine.as_deref(), notes);
+            let report = erc_check_report(inputs, confine.as_ref(), notes);
             report.with_rule_set(rule_set)
         }
     }
@@ -132,7 +131,7 @@ impl Signex {
 /// `notes` first among its warnings. Blocking.
 fn erc_check_report(
     inputs: ErcRunInputs,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
     notes: Vec<String>,
 ) -> CheckReport {
     let waivers = inputs.violation_waivers.clone();

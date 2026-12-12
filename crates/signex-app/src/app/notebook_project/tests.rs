@@ -264,7 +264,8 @@ fn a_confined_write_refuses_a_climb_and_a_dangling_link() {
     use super::confined_write;
     let dir = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
-    let confine = Some(dir.path());
+    let roots = crate::app::document_ids::ConfineRoots::folder(dir.path());
+    let confine = Some(&roots);
     let notebook = dir.path().join("notebook");
     std::fs::create_dir_all(&notebook).unwrap();
     let outside_name = outside.path().file_name().unwrap();
@@ -297,12 +298,17 @@ fn a_confined_write_resolves_a_climb_through_folders_that_exist() {
     let dir = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("out")).unwrap();
-    let confine = Some(dir.path());
+    let roots = crate::app::document_ids::ConfineRoots::folder(dir.path());
+    let confine = Some(&roots);
     let back = dir.path().join("out/../x.pdf");
     assert!(confined_write(confine, &back).is_ok(), "out/../x.pdf");
     let named = dir.path().join("out/..");
     assert!(
-        confined_write(Some(named.as_path()), &named.join("notebook/x.csv")).is_ok(),
+        confined_write(
+            Some(&crate::app::document_ids::ConfineRoots::folder(&named)),
+            &named.join("notebook/x.csv")
+        )
+        .is_ok(),
         "a project folder named through .."
     );
     std::fs::create_dir_all(outside.path().join("sub")).unwrap();
@@ -339,7 +345,8 @@ fn a_held_file_is_taken_only_while_it_resolves_inside() {
     )
     .unwrap();
     let main = "design.snxnbk";
-    let held = |path: &str| held_inside(dir.path(), &folder, main, path);
+    let roots = crate::app::document_ids::ConfineRoots::folder(dir.path());
+    let held = |path: &str| held_inside(&roots, &folder, main, path);
     assert!(held("chapters/in.snxnbk").is_ok());
     assert!(held(main).is_ok(), "a notebook not saved yet");
     for path in [

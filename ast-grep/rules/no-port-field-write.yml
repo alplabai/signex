@@ -1,0 +1,26 @@
+id: no-port-field-write
+language: rust
+severity: error
+message: "The IO ports are configured, never assigned: call Signex::configure_headless (crates/signex-app/src/headless.rs), which sets the ports and narrows the confine rule together."
+note: |
+  Assigning `ui_state.io` whole, or borrowing it mutably, sets headless ports
+  without the confine rule that goes with them (ADR-0006 N12, epic #2326).
+  The one place that assigns it is the headless configurator. A write to one
+  field (`$X.io.clock = ..`) is counted by scripts/check_port_field_writes.sh
+  instead, against a shrink-only baseline.
+files:
+  - crates/**/*.rs
+ignores:
+  # The configurator itself: `Signex::configure_headless` is the one writer.
+  - crates/signex-app/src/headless.rs
+  # What: the headless gate's negative control assigns headless ports to an
+  # app booted the GUI way. Evidence: `no_override` in this file sets
+  # `IoPorts::headless` on a `Signex::new()` app and asserts that
+  # `dispatch_command_headless` still answers `NotHeadless`. Principle: a
+  # gate's negative control builds the state the gate must refuse, which the
+  # configurator by design cannot build.
+  - crates/signex-app/tests/headless_entry.rs
+rule:
+  any:
+    - pattern: $X.io = $V
+    - pattern: "&mut $X.io"

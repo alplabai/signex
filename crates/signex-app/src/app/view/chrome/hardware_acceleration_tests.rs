@@ -15,7 +15,8 @@ const WINDOW: iced::Size = iced::Size::new(900.0, 2400.0);
 
 /// The app on Preferences ▸ Appearance, launched with the tester switch on or off.
 fn appearance(is_switch_on: bool) -> Signex {
-    let (app, _boot) = Signex::new_boxed_from(None);
+    let (app, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     let mut app = app.with_schematic_gpu_switch(is_switch_on);
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     app

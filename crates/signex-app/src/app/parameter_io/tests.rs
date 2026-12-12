@@ -11,7 +11,7 @@ use super::ParameterIoMsg;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::state::ModalId;
 use crate::app::{EditMsg, Message, ParameterManagerMsg, Signex};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::task_driver::TaskDriver;
 
 fn part(n: u128, reference: &str, tolerance: &str) -> Symbol {
@@ -35,7 +35,7 @@ fn app_in(dir: &Path) -> (Signex, HeadlessAnswers, PathBuf) {
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone(), Vec::new());
     let sheet = dir.join("power.snxsch");
     let doc = SchematicSheet {
         uuid: Uuid::now_v7(),

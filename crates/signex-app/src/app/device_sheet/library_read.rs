@@ -25,7 +25,8 @@ pub(crate) fn library_sheet_file(root: &Path, path: &str) -> Result<PathBuf, Str
 /// Blocking: the library sheet at `path` under `root`, parsed, or why not.
 pub(crate) fn read_library_sheet(root: &Path, path: &str) -> Result<SchematicSheet, String> {
     let file = library_sheet_file(root, path)?;
-    let text = match read_confined(Some(root), &file) {
+    let roots = crate::app::document_ids::ConfineRoots::folder(root);
+    let text = match read_confined(Some(&roots), &file) {
         Ok(Some(text)) => text,
         Ok(None) => return Err(format!("there is no file at {}", file.display())),
         Err(why) => return Err(why.to_string()),

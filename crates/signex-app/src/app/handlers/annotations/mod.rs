@@ -45,7 +45,7 @@ pub(crate) struct ScanInputs {
     project_dir: PathBuf,
     /// For a headless or agent run, the project folder every notebook file
     /// read must stay inside (#3080).
-    confine: Option<PathBuf>,
+    confine: Option<crate::app::document_ids::ConfineRoots>,
     /// The design to find the referenced parts in; `None` without a sheet.
     design: Option<DesignInputs>,
     /// The project's board, for its notes.

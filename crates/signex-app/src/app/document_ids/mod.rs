@@ -20,7 +20,7 @@ mod waivers;
 pub(crate) use waivers::Follow;
 
 pub(crate) use confine::{
-    confined_read, inside_folder, open_sheets_inside, readable_file, resolves_inside,
+    ConfineRoots, confined_read, inside_roots, open_sheets_inside, readable_file, resolves_inside,
 };
 pub(crate) use confined_fs::{Landing, read_file_in, write_file_in};
 pub(crate) use entries::DocumentEntry;

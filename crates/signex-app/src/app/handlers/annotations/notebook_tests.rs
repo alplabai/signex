@@ -17,7 +17,7 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, NotebookMsg, ProjectId, Signex, TabKind};
 use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::panels::annotations::{AnnotationRow, ListStatus, NotebookReach, RowKey};
 use crate::panels::{AnnotationsMsg, FrontTab, PanelMsg};
 use crate::tab_bar::TabMessage;
@@ -48,7 +48,7 @@ fn app_in(dir: &Path) -> (Signex, ProjectId, HeadlessAnswers) {
     let _ = crate::diagnostics::init_logging();
     let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
     let answers = HeadlessAnswers::default();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone(), Vec::new());
     let id = app.document_state.projects[0].id;
     (app, id, answers)
 }

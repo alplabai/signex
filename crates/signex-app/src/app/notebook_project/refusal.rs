@@ -37,7 +37,7 @@ pub(crate) fn bad_value(id: signex_i18n::MessageId, value: &str) -> Translatable
 /// inside that project folder, reached through no link out of it, decided
 /// on the opened handle (#3443).
 pub(crate) fn read_notebook_file(
-    confine: Option<&std::path::Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
     file: &std::path::Path,
 ) -> std::io::Result<Vec<u8>> {
     crate::app::document_ids::read_file_in(confine, file)
@@ -53,10 +53,10 @@ pub(crate) fn read_notebook_file(
 /// through `document_ids::write_file_in`, which decides on the opened
 /// folder (#3443).
 pub(crate) fn confined_write(
-    confine: Option<&std::path::Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
     target: &std::path::Path,
 ) -> Result<(), String> {
-    let Some(dir) = confine else {
+    let Some(roots) = confine else {
         return Ok(());
     };
     use signex_i18n::RenderTranslatable;
@@ -65,9 +65,14 @@ pub(crate) fn confined_write(
             .arg("path", target.display().to_string())
             .render_en_us()
     };
-    let Ok(folder) = std::fs::canonicalize(dir) else {
+    let folders: Vec<std::path::PathBuf> = roots
+        .roots()
+        .iter()
+        .filter_map(|dir| std::fs::canonicalize(dir).ok())
+        .collect();
+    if folders.is_empty() {
         return Err(refused());
-    };
+    }
     // The deepest part of the path that exists (a link counts, whether it
     // leads anywhere or not), links followed, must be in the project; a
     // link at the target itself is refused too.
@@ -89,7 +94,7 @@ pub(crate) fn confined_write(
         return Err(refused());
     };
     let is_link = std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_symlink());
-    if !resolved.starts_with(&folder) || is_link {
+    if !folders.iter().any(|folder| resolved.starts_with(folder)) || is_link {
         return Err(refused());
     }
     Ok(())

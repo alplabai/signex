@@ -152,3 +152,51 @@ fn an_erc_dsl_linking_out_of_the_folder_is_not_read() {
     let named = warnings_naming(&report, &["ERC DSL", "outside the project folder"]);
     assert_eq!(named.len(), 1, "{report}");
 }
+
+/// Whether `report` has a finding on the page `name`: the check read it.
+fn reads_page(report: &serde_json::Value, name: &str) -> bool {
+    report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .any(|f| f["sheet"].as_str().unwrap_or_default().ends_with(name))
+}
+
+/// ADR-0006 N12 (2026-12-12): `--allow-path` reaches the app's own confine.
+/// A page in the allowed folder is read; without the flag it is refused; a
+/// page in a folder that is neither the project's nor allowed stays refused.
+#[test]
+fn allow_path_lets_a_check_read_a_page_in_that_folder_and_no_other() {
+    let (_guard, root) = temp_root();
+    let fx = pins_fixture(&root);
+    let (allowed, other) = (root.join("allowed"), root.join("other"));
+    for folder in [&allowed, &other] {
+        std::fs::create_dir_all(folder).expect("folder");
+    }
+    std::fs::copy(&fx.sheet, allowed.join("kept.snxsch")).expect("copy");
+    std::fs::copy(&fx.sheet, other.join("barred.snxsch")).expect("copy");
+    add_page(&fx.project, "../allowed/kept.snxsch");
+    add_page(&fx.project, "../other/barred.snxsch");
+    let check = jsonl(&[json!({"id": "check_erc", "args": {"document": "main.snxsch"}})]);
+    let project = fx.project.to_str().unwrap();
+
+    let without = check_main(&fx.project);
+    assert!(!reads_page(&without, "kept.snxsch"), "{without}");
+    let refused = warnings_naming(&without, &["kept.snxsch", "outside the project folder"]);
+    assert!(!refused.is_empty(), "{without}");
+
+    let out = run_cli(
+        &["run", project, "--allow-path", allowed.to_str().unwrap()],
+        &check,
+    );
+    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
+    let with = &out.lines[0]["data"];
+    assert!(reads_page(with, "kept.snxsch"), "{with}");
+    assert!(
+        warnings_naming(with, &["kept.snxsch", "outside the project folder"]).is_empty(),
+        "{with}"
+    );
+    assert!(!reads_page(with, "barred.snxsch"), "{with}");
+    let barred = warnings_naming(with, &["barred.snxsch", "outside the project folder"]);
+    assert!(!barred.is_empty(), "{with}");
+}

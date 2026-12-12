@@ -234,9 +234,10 @@ pub struct BuildRequest {
     /// A command's `overwrite`: an existing file is replaced only with it.
     /// `None` for the dialog, where the person picked the file.
     pub overwrite: Option<bool>,
-    /// A headless or agent run: it reads and writes only inside the
-    /// project, through no link (#2172, #3020).
-    pub confined: bool,
+    /// A headless or agent run: it reads and writes only inside these
+    /// folders (the project's and the run's allowed ones), through no link
+    /// (#2172, #3020).
+    pub(crate) confine: Option<crate::app::document_ids::ConfineRoots>,
     /// Who may run the Python cells and under what limits (#2977, Q66).
     pub(crate) cells: crate::app::notebook_cells::ExportCellsPlan,
     pub options: ExportOptions,

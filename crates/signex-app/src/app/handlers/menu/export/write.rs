@@ -17,7 +17,7 @@ use signex_i18n::Translatable;
 /// where no file is, decided when the file is created.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct WriteRule {
-    pub(crate) confine: Option<PathBuf>,
+    pub(crate) confine: Option<crate::app::document_ids::ConfineRoots>,
     pub(crate) replace: bool,
 }
 
@@ -47,7 +47,7 @@ fn write_export_task(
         async move {
             let target = path.clone();
             let result = tokio::task::spawn_blocking(move || {
-                crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
+                crate::app::notebook_project::confined_write(rule.confine.as_ref(), &path)?;
                 // A folder, a device or a pipe is never replaced (#3250).
                 if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
                     return Err(Translatable::new(
@@ -63,7 +63,7 @@ fn write_export_task(
                     crate::app::document_ids::Landing::New
                 };
                 let written = crate::app::document_ids::write_file_in(
-                    rule.confine.as_deref(),
+                    rule.confine.as_ref(),
                     &path,
                     &bytes,
                     landing,

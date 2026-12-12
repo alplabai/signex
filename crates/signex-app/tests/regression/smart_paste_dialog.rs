@@ -279,7 +279,7 @@ fn a_placed_missing_sheet_does_not_stop_a_paste_that_keeps_its_nets() {
 #[test]
 fn a_headless_smart_paste_rewrites_no_net_so_an_unread_sheet_does_not_stop_it() {
     let mut app = app_with_copy();
-    app.ui_state.io = signex_app::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default(), Vec::new());
     let before = label_texts(&app).len();
     let _ = app.update(Message::Edit(EditMsg::SmartPaste));
     with_an_unread_sheet(&mut app);

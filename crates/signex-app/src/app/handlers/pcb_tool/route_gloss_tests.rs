@@ -187,7 +187,10 @@ fn a_board_changed_under_the_route_lands_unglossed_and_says_so() {
 #[test]
 fn a_saved_off_wins() {
     let saved = json!({"interactive_routing": {"gloss_route": "off"}});
-    let (next, _boot) = Signex::new_boxed_from(Some(&saved));
+    let (next, _boot) = Signex::new_boxed_from(
+        Some(&saved),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     assert_eq!(
         next.interaction_state.route_page.gloss.route,
         GlossEffort::Off

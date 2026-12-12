@@ -135,7 +135,10 @@ fn the_messages_line_names_the_board() {
 #[test]
 fn a_saved_off_keeps_the_old_path() {
     let saved_off = json!({"interactive_routing": {"remove_loops": false}});
-    let (next, _boot) = Signex::new_boxed_from(Some(&saved_off));
+    let (next, _boot) = Signex::new_boxed_from(
+        Some(&saved_off),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     assert!(!next.interaction_state.route_page.toggles.remove_loops);
     let fresh = RoutingPrefs::from_json(None).toggles;
     assert!(fresh.remove_loops && !fresh.remove_loops_with_vias && fresh.remove_net_antennas);

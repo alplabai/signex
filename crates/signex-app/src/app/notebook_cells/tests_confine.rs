@@ -19,7 +19,7 @@ fn cell(file: &str, label: &str) -> PythonCell {
     }
 }
 
-fn job(project_dir: &Path, confine: Option<&Path>) -> RunJob {
+fn job(project_dir: &Path, confine: Option<&crate::app::document_ids::ConfineRoots>) -> RunJob {
     RunJob {
         project_dir: project_dir.to_path_buf(),
         cells: vec![
@@ -35,7 +35,7 @@ fn job(project_dir: &Path, confine: Option<&Path>) -> RunJob {
         data_dir: None,
         protected: Vec::new(),
         checked: None,
-        confine: confine.map(Path::to_path_buf),
+        confine: confine.cloned(),
     }
 }
 
@@ -59,6 +59,7 @@ fn a_confined_run_leaves_out_the_cells_of_a_chapter_linked_out() {
     .unwrap();
     let person = job(dir.path(), None).cells_inside();
     assert_eq!(labels(&person), ["main", "inside", "linked", "gone"]);
-    let agent = job(dir.path(), Some(dir.path())).cells_inside();
+    let roots = crate::app::document_ids::ConfineRoots::folder(dir.path());
+    let agent = job(dir.path(), Some(&roots)).cells_inside();
     assert_eq!(labels(&agent), ["main", "inside"]);
 }

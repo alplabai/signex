@@ -1,0 +1,28 @@
+id: confine-rule-desktop-only
+language: rust
+severity: error
+message: "ConfineRule::desktop() is the desktop configurator's: build it only in crates/signex-app/src/app/bootstrap/new.rs."
+note: |
+  The desktop rule lets a person reach the whole store (ADR-0006 N12). Any
+  other shell or run binds a narrower rule (`ConfineRule::project_only`), so a
+  desktop rule built anywhere else would leave a headless or hosted run
+  unconfined. Tests may build it.
+files:
+  - crates/**/*.rs
+ignores:
+  - crates/signex-app/src/app/bootstrap/new.rs
+  - "**/*_tests.rs"
+  - "**/tests.rs"
+  - "**/tests/**"
+rule:
+  all:
+    - any:
+        - pattern: ConfineRule::desktop()
+        - pattern: $P::ConfineRule::desktop()
+        - pattern: ConfineRule::<$T>::desktop()
+    - not:
+        inside:
+          stopBy: end
+          follows:
+            kind: attribute_item
+            regex: 'cfg\(test\)'

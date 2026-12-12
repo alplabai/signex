@@ -302,8 +302,8 @@ fn the_headless_cli_may_not_name_a_library_outside_the_project() {
     let (file, source) = tall_library(libraries.path());
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(&dir, source);
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
-    assert!(app.headless_answers().is_some());
+    app.configure_headless(Default::default(), Vec::new());
+    assert!(app.confines_every_subject_to_project());
 
     let why = roots_for(&app, &path, &file).expect_err("refused");
     assert!(why.contains("outside the project folder"), "{why}");

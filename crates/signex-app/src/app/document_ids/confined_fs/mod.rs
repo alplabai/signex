@@ -14,6 +14,8 @@ use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::ConfineRoots;
+
 #[cfg(unix)]
 #[path = "unix.rs"]
 mod imp;
@@ -206,16 +208,18 @@ const TEMP_ATTEMPTS: usize = 8;
 
 /// Blocking: read `path`, with `confine` (a headless or agent run, #2172,
 /// #3080) only a regular file within the headless cap inside that project
-/// folder, decided on the opened handle (#3443). A person's read (`None`)
-/// is a plain read.
-pub(crate) fn read_file_in(confine: Option<&Path>, path: &Path) -> io::Result<Vec<u8>> {
-    let Some(dir) = confine else {
+/// folder or another of its roots, decided on the opened handle (#3443). A
+/// person's read (`None`) is a plain read.
+pub(crate) fn read_file_in(confine: Option<&ConfineRoots>, path: &Path) -> io::Result<Vec<u8>> {
+    let Some(roots) = confine else {
         return std::fs::read(path);
     };
     // The path check says why in the words the confined reads have used;
     // the handle decides.
-    super::confined_read(dir, path).map_err(io::Error::other)?;
-    check_read(dir, path)?.read(crate::headless::MAX_FILE_BYTES)
+    super::confined_read(roots, path).map_err(io::Error::other)?;
+    roots
+        .first_inside(|dir| check_read(dir, path), || outside(path))?
+        .read(crate::headless::MAX_FILE_BYTES)
 }
 
 /// Blocking: write `bytes` to `target` as `landing` says. With `confine`
@@ -224,12 +228,12 @@ pub(crate) fn read_file_in(confine: Option<&Path>, path: &Path) -> io::Result<Ve
 /// checked `target` with `notebook_project::confined_write` for the reason
 /// it gives. A person's write (`None`) is the plain crash-safe write.
 pub(crate) fn write_file_in(
-    confine: Option<&Path>,
+    confine: Option<&ConfineRoots>,
     target: &Path,
     bytes: &[u8],
     landing: Landing,
 ) -> io::Result<()> {
-    let Some(dir) = confine else {
+    let Some(roots) = confine else {
         return match landing {
             Landing::Replace => signex_types::atomic_io::atomic_write(target, bytes),
             Landing::ReplaceInExistingFolder => {
@@ -246,5 +250,7 @@ pub(crate) fn write_file_in(
         // written in them, since the folder handle decides below.
         std::fs::create_dir_all(parent)?;
     }
-    check_write(dir, target)?.write(bytes, landing)
+    roots
+        .first_inside(|dir| check_write(dir, target), || outside(target))?
+        .write(bytes, landing)
 }

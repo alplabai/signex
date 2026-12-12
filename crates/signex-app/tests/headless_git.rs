@@ -70,7 +70,7 @@ fn the_native_ports_commit_and_the_headless_ones_skip_with_a_message() {
 
     let (mut headless, _task) = Signex::new();
     push_git_project(&mut headless, tmp.path());
-    headless.ui_state.io = IoPorts::headless(Default::default());
+    headless.configure_headless(Default::default(), Vec::new());
     let mark = diagnostics::newest_entry_id();
     headless.commit_save_to_project_git(&file, "m");
     assert!(headless.document_state.pending_git_commits.is_empty());

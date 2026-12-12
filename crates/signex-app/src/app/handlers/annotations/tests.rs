@@ -389,7 +389,11 @@ fn a_confined_read_does_not_follow_a_link_out_of_the_project() {
     let folder = dir.path().join(NOTEBOOK_DIR);
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(&secret, folder.join("x.snxnbk")).unwrap();
-    let scan = read_notebook_files(dir.path(), Some(dir.path())).expect("read");
+    let scan = read_notebook_files(
+        dir.path(),
+        Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+    )
+    .expect("read");
     assert_eq!(scan.files.len(), 1);
     assert!(scan.files[0].annotations.is_empty(), "nothing read");
     assert!(scan.files[0].read_error.is_some(), "said why");
@@ -408,7 +412,10 @@ fn confined_scan_in_time(project_dir: &Path) -> NotebookScan {
     let project = project_dir.to_path_buf();
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _gone = answer.send(read_notebook_files(&project, Some(&project)));
+        let _gone = answer.send(read_notebook_files(
+            &project,
+            Some(&crate::app::document_ids::ConfineRoots::folder(&project)),
+        ));
     });
     answered
         .recv_timeout(std::time::Duration::from_secs(10))
@@ -473,7 +480,11 @@ fn a_confined_read_does_not_list_a_notebook_folder_linked_out() {
     let outside = tempfile::tempdir().unwrap();
     std::fs::write(outside.path().join("secret.snxnbk"), "= Outside\n").unwrap();
     std::os::unix::fs::symlink(outside.path(), dir.path().join(NOTEBOOK_DIR)).unwrap();
-    let refused = read_notebook_files(dir.path(), Some(dir.path())).expect_err("refused");
+    let refused = read_notebook_files(
+        dir.path(),
+        Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+    )
+    .expect_err("refused");
     assert!(refused.contains("outside the project folder"), "{refused}");
     let person = read_notebook_files(dir.path(), None).expect("read");
     assert_eq!(person.files.len(), 1, "a person's read follows it");
@@ -493,7 +504,11 @@ fn a_confined_scan_does_not_read_a_board_linked_out_of_the_project() {
         path: board,
         open: None,
     }];
-    let confined = placed::read_placed(None, &boards, Some(dir.path()));
+    let confined = placed::read_placed(
+        None,
+        &boards,
+        Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+    );
     let [(_, why)] = confined.unread.as_slice() else {
         panic!("one board unread: {:?}", confined.unread);
     };

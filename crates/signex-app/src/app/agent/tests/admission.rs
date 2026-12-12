@@ -81,7 +81,11 @@ fn with_session_wide(app: &mut Signex, session_wide: bool) {
     let person = signex_io::ActorId::opaque("member-a").expect("an opaque id");
     app.configured_person = person.clone();
     let membership = Membership::new([(person, ceiling)]).expect("one member");
-    app.document_state.admission = crate::app::core::ports::admission::Admission::new(membership).0;
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        membership,
+        app.document_state.admission.confine().clone(),
+    )
+    .0;
 }
 
 /// An `apply_edits` call on `b.snxsch` whose one edit places a No ERC

@@ -40,7 +40,7 @@ pub(crate) struct PowerTreeJob {
     rails: Result<BTreeMap<String, RailSpec>, String>,
     /// The folder closed sheets must be read from, in a headless run or for
     /// an agent.
-    confine: Option<PathBuf>,
+    confine: Option<crate::app::document_ids::ConfineRoots>,
     project_file: PathBuf,
 }
 
@@ -51,7 +51,6 @@ impl Signex {
         project: &LoadedProject,
         variant: Option<String>,
     ) -> PowerTreeJob {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
         PowerTreeJob {
             open: open_sheets_snapshot(&self.document_state),
             pages: project_pages(Some(project)),
@@ -61,7 +60,7 @@ impl Signex {
             naming: SavedChannelNaming::of(&project.data),
             variant,
             rails: project.data.rails(),
-            confine: confined.then(|| project.dir().to_path_buf()),
+            confine: self.read_confinement(project.dir()),
             project_file: project.path.clone(),
         }
     }
@@ -99,7 +98,7 @@ impl PowerTreeJob {
         let Some(root) = self.root.clone() else {
             return Err("the project has no root sheet".to_string());
         };
-        let confine = self.confine.as_deref();
+        let confine = self.confine.as_ref();
         let guard = |path: &Path| {
             confine.map_or(Ok(()), |dir| {
                 crate::app::document_ids::confined_read(dir, path)

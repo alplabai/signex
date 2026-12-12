@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandValue};
-use crate::app::document_ids::{readable_file, resolves_inside};
+use crate::app::document_ids::{ConfineRoots, readable_file, resolves_inside};
 
 impl Signex {
     /// The open libraries by id and root, for a worker that reads models.
@@ -75,7 +75,6 @@ impl Signex {
             .iter()
             .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
             .collect();
-        let project = std::fs::canonicalize(&confine).ok();
         let mut confined = DrcLibraries::confined();
         for root in roots {
             let resolved = std::fs::canonicalize(&root.file)
@@ -84,10 +83,8 @@ impl Signex {
             let allowed = resolved.as_ref().and_then(|file| {
                 if open.contains(file) {
                     file.parent().map(Path::to_path_buf)
-                } else if resolves_inside(&confine, file).is_ok() {
-                    project.clone()
                 } else {
-                    None
+                    confine.root_holding(file)
                 }
             });
             let (Some(file), Some(allowed)) = (resolved, allowed) else {
@@ -178,9 +175,9 @@ impl DrcLibraries {
             None => read_footprint_models(sources, &self.roots, None),
             Some(folders) => {
                 let may_read = |library: &Path, file: &Path| {
-                    folders
-                        .get(library)
-                        .is_some_and(|folder| resolves_inside(folder, file).is_ok())
+                    folders.get(library).is_some_and(|folder| {
+                        resolves_inside(&ConfineRoots::folder(folder), file).is_ok()
+                    })
                 };
                 read_footprint_models(sources, &self.roots, Some(&may_read))
             }

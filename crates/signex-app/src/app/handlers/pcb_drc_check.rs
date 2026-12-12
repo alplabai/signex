@@ -67,8 +67,7 @@ impl Signex {
             profile: profile.cloned(),
             project: project_layer.cloned(),
         };
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
+        let confine = project.and_then(|p| self.read_confinement(p.dir()));
         let mut rule_set = self.drc_rule_set(project, stored);
         let mut warnings: Vec<String> = project
             .is_none()
@@ -80,7 +79,7 @@ impl Signex {
         move || {
             let board = match open {
                 Some(board) => board,
-                None => read_board(&path, confine.as_deref())?,
+                None => read_board(&path, confine.as_ref())?,
             };
             let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
             let name = path.display().to_string();
@@ -117,7 +116,10 @@ impl Signex {
 
 /// The board file at `path`, read and parsed; refused when it lies outside
 /// the project folder `confine` or is no file a headless run reads.
-pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
+pub(super) fn read_board(
+    path: &Path,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
+) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;
     }

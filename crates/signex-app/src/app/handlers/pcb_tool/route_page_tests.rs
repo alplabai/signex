@@ -462,7 +462,10 @@ fn the_page_settings_survive_a_launch() {
         .path()
         .to_path_buf();
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&store).unwrap()).unwrap();
-    let (next, _boot) = crate::app::Signex::new_boxed_from(Some(&json));
+    let (next, _boot) = crate::app::Signex::new_boxed_from(
+        Some(&json),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let interaction = &next.interaction_state;
     assert_eq!(interaction.route_mode, RouteMode::StopAtObstacle);
     assert!(
@@ -479,7 +482,10 @@ fn the_page_settings_survive_a_launch() {
 /// and a launch with no saved choice terminates again.
 #[test]
 fn a_fresh_profile_terminates_at_a_pad_and_a_saved_off_survives_a_relaunch() {
-    let (fresh, _boot) = crate::app::Signex::new_boxed_from(Some(&json!({})));
+    let (fresh, _boot) = crate::app::Signex::new_boxed_from(
+        Some(&json!({})),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     assert!(fresh.interaction_state.route_page.toggles.terminate_at_pad);
 
     let dir = tempfile::tempdir().unwrap();
@@ -496,7 +502,10 @@ fn a_fresh_profile_terminates_at_a_pad_and_a_saved_off_survives_a_relaunch() {
     assert_ne!(live(&app, &path), before, "and landed");
 
     let saved_off = json!({"interactive_routing": {"terminate_at_pad": false}});
-    let (next, _boot) = crate::app::Signex::new_boxed_from(Some(&saved_off));
+    let (next, _boot) = crate::app::Signex::new_boxed_from(
+        Some(&saved_off),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let toggles = next.interaction_state.route_page.toggles;
     assert!(!toggles.terminate_at_pad, "the saved OFF survives");
     assert!(

@@ -14,7 +14,8 @@ use crate::schematic_gpu::tests::{fallen_back, on_opengl, report};
 
 /// The app booted from `prefs`, launched with the tester switch on or off.
 fn launched(is_switch_on: bool, prefs: Option<&serde_json::Value>) -> Signex {
-    let (app, _boot) = Signex::new_boxed_from(prefs);
+    let (app, _boot) =
+        Signex::new_boxed_from(prefs, signex_commands::admission::ConfineRule::desktop());
     app.with_schematic_gpu_switch(is_switch_on)
 }
 
@@ -96,7 +97,8 @@ fn with_the_build_and_the_switch_off_nothing_changes() {
 fn the_switch_asks_about_the_graphics_card_and_a_headless_run_does_not() {
     assert_eq!(probes_at_open(&mut launched(true, None)), 1);
 
-    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    let (mut headless, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     assert_eq!(probes_at_open(&mut headless), 0);
 }
 
@@ -208,7 +210,10 @@ fn startup_reads_the_saved_preference_and_defaults_to_on() {
         (serde_json::json!({ "hardware_acceleration": true }), true),
         (serde_json::json!({ "hardware_acceleration": false }), false),
     ] {
-        let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+        let (app, _boot) = Signex::new_boxed_from(
+            Some(&prefs),
+            signex_commands::admission::ConfineRule::desktop(),
+        );
         assert_eq!(app.ui_state.schematic_gpu.saved, expected, "{prefs}");
         assert_eq!(app.ui_state.schematic_gpu.draft, expected, "{prefs}");
     }
@@ -466,7 +471,8 @@ fn the_3d_view_asks_once_and_a_headless_run_never() {
     assert!(app.board_3d_in_view().is_none(), "back to the flat board");
     assert_eq!(probes_in(toggle_3d(&mut app)), 0, "already known");
 
-    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    let (mut headless, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     let (main, probes) = in_3d(&mut headless);
     assert!(headless.board_3d_in_view().is_some());
     assert_eq!(probes, 0);

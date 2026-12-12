@@ -3,7 +3,9 @@
 
 use super::super::*;
 
+use crate::app::core::ports::admission::Admission;
 use crate::canvas::CanvasSlot;
+use signex_commands::admission::ConfineRule;
 
 impl Signex {
     /// [`Signex::new`] plus one `FileMsg::Opened` per command-line
@@ -135,13 +137,17 @@ impl Signex {
     pub(crate) fn new_boxed() -> (Box<Self>, Task<Message>) {
         // One parse of `prefs.json` feeds every startup reader; a missing or
         // malformed file reads as `None`, i.e. every default.
-        Self::new_boxed_from(crate::fonts::load_prefs_json().as_ref())
+        let prefs = crate::fonts::load_prefs_json();
+        Self::new_boxed_from(prefs.as_ref(), ConfineRule::desktop())
     }
 
-    /// [`Self::new_boxed`] with `prefs` as the parsed `prefs.json`, so a
-    /// test can boot from saved preferences without writing the shared file.
+    /// [`Self::new_boxed`] from the parsed `prefs` and the confine rule
+    /// `confine` (ADR-0006 N12), so a test boots without the shared file.
     #[inline(never)]
-    pub(crate) fn new_boxed_from(prefs: Option<&serde_json::Value>) -> (Box<Self>, Task<Message>) {
+    pub(crate) fn new_boxed_from(
+        prefs: Option<&serde_json::Value>,
+        confine: ConfineRule<std::path::PathBuf>,
+    ) -> (Box<Self>, Task<Message>) {
         let (first_run_tour_open, tour_boot) = first_run_tour_boot(prefs);
         // Default panel layout — restored from disk if a previous session
         // persisted one, otherwise the Graphite first-run layout: the short
@@ -339,7 +345,7 @@ impl Signex {
         // the person goes to the transports, which stamp it. No policy or
         // timer adapter takes the service handle yet.
         let (membership, configured_person) = signex_commands::admission::unrestricted();
-        let (admission, _service) = crate::app::core::ports::admission::Admission::new(membership);
+        let (admission, _service) = Admission::new(membership, confine);
         let mut app = Box::new(Self {
             ui_state: UiState {
                 io: crate::io_ports::IoPorts::default(),

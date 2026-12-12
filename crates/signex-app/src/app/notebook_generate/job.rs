@@ -39,7 +39,7 @@ pub(super) struct GenerateJob {
     facts: ProjectFacts,
     dir: PathBuf,
     /// The folder reads stay inside, for a headless run or an agent.
-    confine: Option<PathBuf>,
+    confine: Option<crate::app::document_ids::ConfineRoots>,
     erc: CheckSource,
     drc: CheckSource,
     requirements: CheckSource,
@@ -192,7 +192,7 @@ pub(super) fn run(
     facts.erc = take(erc, "ERC", &mut ran);
     facts.drc = take(drc, "DRC", &mut ran);
     facts.requirement_check = take(requirements, "Requirement checks", &mut ran);
-    facts.bom = match project_boms(bom, board.as_ref(), confine.as_deref()) {
+    facts.bom = match project_boms(bom, board.as_ref(), confine.as_ref()) {
         Ok(boms) => Fact::read(
             BomFacts {
                 lines: boms.grouped.rows.len(),
@@ -210,11 +210,11 @@ pub(super) fn run(
         ),
         Err(why) => Fact::not_read(why),
     };
-    facts.blocks = read_blocks(&dir, confine.as_deref());
-    facts.stale_references = stale_references(&dir, confine.as_deref(), design.as_ref());
+    facts.blocks = read_blocks(&dir, confine.as_ref());
+    facts.stale_references = stale_references(&dir, confine.as_ref(), design.as_ref());
     let mut notebook = generate(&facts, &request.options);
     if request.save {
-        if let Err(why) = write_report(&dir, &notebook.text, request.update, confine.as_deref()) {
+        if let Err(why) = write_report(&dir, &notebook.text, request.update, confine.as_ref()) {
             return (ran, Err(why));
         }
         notebook.summary.written = true;
@@ -233,7 +233,7 @@ pub(super) fn run(
 /// not be read whole.
 fn stale_references(
     dir: &Path,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
     design: Option<&crate::app::notebook_measurements::DesignInputs>,
 ) -> usize {
     let Some(names) = design.and_then(|design| design.names(dir)) else {
@@ -267,7 +267,10 @@ fn take(
 }
 
 /// The blocks of `notebook/design.snxnbk` and its chapters.
-fn read_blocks(dir: &Path, confine: Option<&Path>) -> Fact<Vec<signex_notebook::Annotation>> {
+fn read_blocks(
+    dir: &Path,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
+) -> Fact<Vec<signex_notebook::Annotation>> {
     let folder = dir.join(NOTEBOOK_DIR);
     let main = folder.join(DEFAULT_NOTEBOOK_FILE);
     if !main.is_file() {
@@ -293,7 +296,7 @@ fn write_report(
     dir: &Path,
     text: &str,
     update: bool,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<(), String> {
     let path = dir.join(generated_path());
     // A headless or agent run writes only inside the project, through no
@@ -328,7 +331,12 @@ mod tests {
         let outside = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("notebook")).unwrap();
         std::os::unix::fs::symlink(outside.path(), dir.path().join("notebook/generated")).unwrap();
-        let refused = super::write_report(dir.path(), "+++\n+++\n", true, Some(dir.path()));
+        let refused = super::write_report(
+            dir.path(),
+            "+++\n+++\n",
+            true,
+            Some(&crate::app::document_ids::ConfineRoots::folder(dir.path())),
+        );
         assert!(refused.is_err(), "{refused:?}");
         let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
         assert!(left.is_empty(), "the outside folder stays empty");

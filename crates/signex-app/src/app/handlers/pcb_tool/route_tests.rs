@@ -144,7 +144,10 @@ fn a_picked_board_corner_is_saved_and_read_at_the_next_launch() {
 
     // A launch from that file starts with the picked corner.
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&store).unwrap()).unwrap();
-    let (next, _boot) = crate::app::Signex::new_boxed_from(Some(&json));
+    let (next, _boot) = crate::app::Signex::new_boxed_from(
+        Some(&json),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     assert_eq!(next.interaction_state.board_corner_rule(), rule);
     assert_eq!(next.interaction_state.board_corner_saved, Some(rule));
     assert_eq!(
@@ -161,7 +164,10 @@ fn a_missing_or_garbage_board_corner_launches_at_45_degrees() {
     use signex_types::corner::CornerRule;
     for raw in [r#"{}"#, r#"{"board_corner_mode": "sideways"}"#] {
         let json: serde_json::Value = serde_json::from_str(raw).unwrap();
-        let (mut app, _boot) = crate::app::Signex::new_boxed_from(Some(&json));
+        let (mut app, _boot) = crate::app::Signex::new_boxed_from(
+            Some(&json),
+            signex_commands::admission::ConfineRule::desktop(),
+        );
         let interaction = &app.interaction_state;
         assert_eq!(interaction.board_corner, None, "{raw}");
         assert_eq!(

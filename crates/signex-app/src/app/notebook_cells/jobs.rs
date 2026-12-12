@@ -59,7 +59,7 @@ pub(super) struct RunJob {
     pub checked: Option<RunInputs>,
     /// The project folder of a run while an agent is served (#3080): only
     /// cells of a file whose place resolves inside it run.
-    pub confine: Option<PathBuf>,
+    pub confine: Option<crate::app::document_ids::ConfineRoots>,
 }
 
 /// What a run gave.

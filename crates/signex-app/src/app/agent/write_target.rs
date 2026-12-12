@@ -8,10 +8,11 @@
 //! a link (`/var` and `/private/var` on macOS, a linked home) is not refused
 //! by its spelling. See `docs/AGENT_SOCKET.md`, "Allowlist".
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::document_ids::ConfineRoots;
 
 /// Why the `path` of `args` may not be written by an agent, if it may not:
 /// it must be absolute and hold no `..`. A missing `path` is left to the
@@ -38,7 +39,7 @@ impl Signex {
     /// outside an agent's request; else the folder of the open project
     /// that holds `document` (the board an export names), or an empty path
     /// when none does, which `confined_write` refuses for every target.
-    pub(crate) fn agent_write_root(&self, document: &Path) -> Option<PathBuf> {
+    pub(crate) fn agent_write_root(&self, document: &Path) -> Option<ConfineRoots> {
         if !self.agent.serving {
             return None;
         }
@@ -54,7 +55,7 @@ impl Signex {
         let folder = by_tab
             .or_else(|| state.project_for_path(document))
             .map(|project| project.dir().to_path_buf());
-        Some(folder.unwrap_or_default())
+        Some(ConfineRoots::folder(&folder.unwrap_or_default()))
     }
 }
 

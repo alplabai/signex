@@ -27,7 +27,10 @@ fn launched_on_old_prefs(dir: &Path) -> (Signex, ProjectId) {
         "bom_overage": { key.clone(): { "project": 350, "lines": { "mpn:P-1": 500 } } },
         "bom_boards": { key: 25 },
     });
-    let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+    let (app, _boot) = Signex::new_boxed_from(
+        Some(&prefs),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let mut app = *app;
     app.ui_state.first_run_tour_open = false;
     let id = project.id;

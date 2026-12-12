@@ -22,7 +22,7 @@ pub(crate) struct DesignInputs {
     project_dir: PathBuf,
     /// For a headless or agent run, the project folder a sheet that is not
     /// open is read from disk only inside (#3080).
-    confine: Option<PathBuf>,
+    confine: Option<crate::app::document_ids::ConfineRoots>,
 }
 
 impl DesignInputs {
@@ -45,13 +45,13 @@ impl DesignInputs {
     /// These inputs reading a sheet from disk only inside the project folder
     /// `confine`, decided on the opened file: one that is not is unreadable,
     /// and then no value or name is known (#3080, #3443).
-    pub(crate) fn confined(self, confine: Option<PathBuf>) -> Self {
+    pub(crate) fn confined(self, confine: Option<crate::app::document_ids::ConfineRoots>) -> Self {
         Self { confine, ..self }
     }
 
     /// The project's sheets, open ones with their unsaved edits.
     fn assemble(&self) -> project_sheets::ProjectSheetSet {
-        let confine = self.confine.as_deref();
+        let confine = self.confine.as_ref();
         // A sheet the person opened through a link out is not taken either.
         let open = crate::app::document_ids::open_sheets_inside(&self.open, confine);
         project_sheets::assemble_project_sheets_confined_from(

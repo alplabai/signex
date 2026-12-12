@@ -36,12 +36,23 @@ fn mode(mode: Mode) -> ModeFacts {
 /// The desktop's core: the default id with the full ceiling.
 fn desktop() -> (Admission, ActorId) {
     let (membership, person) = unrestricted();
-    (Admission::new(membership).0, person)
+    (
+        Admission::new(
+            membership,
+            signex_commands::admission::ConfineRule::desktop(),
+        )
+        .0,
+        person,
+    )
 }
 
 /// A core whose one member `a` holds `ceiling`.
 fn holding(ceiling: Ceiling) -> Admission {
-    Admission::new(Membership::new([(member("a"), ceiling)]).unwrap()).0
+    Admission::new(
+        Membership::new([(member("a"), ceiling)]).unwrap(),
+        signex_commands::admission::ConfineRule::desktop(),
+    )
+    .0
 }
 
 fn ceiling(capabilities: &[Capability], most_trusting: Mode, session_wide: bool) -> Ceiling {
@@ -243,7 +254,10 @@ fn a_subject_deny_comes_before_any_ask() {
 /// first policy snapshot.
 #[test]
 fn with_no_ceiling_the_cores_service_may_apply_a_policy_snapshot() {
-    let (mut admission, own) = Admission::new(unrestricted().0);
+    let (mut admission, own) = Admission::new(
+        unrestricted().0,
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     admission.forget_membership();
     let snapshot = Action::Service(ServiceRow::ApplyPolicySnapshot);
     assert_eq!(
@@ -255,7 +269,10 @@ fn with_no_ceiling_the_cores_service_may_apply_a_policy_snapshot() {
 /// D6, #3811: with no ceiling every other `Service` row is refused.
 #[test]
 fn with_no_ceiling_every_other_service_row_is_refused() {
-    let (mut admission, own) = Admission::new(unrestricted().0);
+    let (mut admission, own) = Admission::new(
+        unrestricted().0,
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     admission.forget_membership();
     let others = ServiceRow::ALL.into_iter();
     for row in others.filter(|row| *row != ServiceRow::ApplyPolicySnapshot) {
@@ -273,7 +290,10 @@ fn with_no_ceiling_every_other_service_row_is_refused() {
 fn with_no_ceiling_persons_agents_and_another_cores_service_are_refused() {
     let (mut admission, person) = desktop();
     admission.forget_membership();
-    let (_other, foreign) = Admission::new(unrestricted().0);
+    let (_other, foreign) = Admission::new(
+        unrestricted().0,
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let subjects = [
         Subject::person(person.clone()),
         Subject::agent(person),

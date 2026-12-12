@@ -204,7 +204,7 @@ impl Signex {
             notebook: dialog.notebook.clone(),
             path: Some(path),
             overwrite: None,
-            confined: false,
+            confine: None,
             // The person's export runs the cells (Q66).
             cells: crate::app::notebook_cells::ExportCellsPlan::new(
                 crate::app::notebook_cells::CellsRight::Person,

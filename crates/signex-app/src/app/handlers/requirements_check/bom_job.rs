@@ -23,8 +23,7 @@ impl Signex {
         project: &LoadedProject,
         variant: Option<String>,
     ) -> impl FnOnce() -> Result<ProjectBom, String> + Send + 'static {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = confined.then(|| project.dir().to_path_buf());
+        let confine = self.read_confinement(project.dir());
         let board_path = board_path(project);
         let open_board = board_path
             .as_deref()
@@ -32,9 +31,9 @@ impl Signex {
         let inputs = self.requirements_bom_inputs(project).for_variant(variant);
         move || {
             let board =
-                board_path.map(|path| read_project_board(path, open_board, confine.as_deref()));
+                board_path.map(|path| read_project_board(path, open_board, confine.as_ref()));
             let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
-            let boms = bom::project_boms(inputs, read, confine.as_deref())?;
+            let boms = bom::project_boms(inputs, read, confine.as_ref())?;
             let mut warnings = boms.warnings;
             if let Some((path, Err(why))) = &board {
                 warnings.push(format!(

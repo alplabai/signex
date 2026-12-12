@@ -33,7 +33,10 @@ pub struct NotebookRead {
 /// its chapters. Run from `spawn_blocking`. With `confine` (the project
 /// folder, for a headless or agent run) each file read must be a regular
 /// file inside it, reached through no link out of it (#3080).
-pub(super) fn read_notebook(folder: &Path, confine: Option<&Path>) -> Result<NotebookRead, String> {
+pub(super) fn read_notebook(
+    folder: &Path,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
+) -> Result<NotebookRead, String> {
     use crate::app::notebook_project::read_notebook_file;
     let main = folder.join(MAIN_FILE);
     match read_notebook_file(confine, &main) {

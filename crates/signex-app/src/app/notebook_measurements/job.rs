@@ -79,7 +79,7 @@ pub(crate) struct Job {
     pub(crate) held: Option<String>,
     /// The project folder a headless or agent run reads only inside
     /// (#2172, #3020); `None` for a person.
-    pub(crate) confine: Option<PathBuf>,
+    pub(crate) confine: Option<crate::app::document_ids::ConfineRoots>,
 }
 
 /// What a job did: the answer, and the edit of the notebook file that goes
@@ -149,14 +149,14 @@ pub struct NotebookRead {
 pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
     let folder = job.project_dir.join(NOTEBOOK_DIR);
     let (mut sources, problems) =
-        load(&folder, job.held.as_deref(), job.confine.as_deref()).map_err(because)?;
+        load(&folder, job.held.as_deref(), job.confine.as_ref()).map_err(because)?;
     if let Some(design) = &job.design {
         sources.set_design_values(design.values());
     }
     let held = job.held.is_some();
     let place = NotebookPlace {
         folder: &folder,
-        confine: job.confine.as_deref(),
+        confine: job.confine.as_ref(),
     };
     let notebook = format!("{NOTEBOOK_DIR}/{DEFAULT_NOTEBOOK_FILE}");
     let mut tab_edit = None;
@@ -229,7 +229,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
 fn load(
     folder: &Path,
     held: Option<&str>,
-    confine: Option<&Path>,
+    confine: Option<&crate::app::document_ids::ConfineRoots>,
 ) -> Result<(NotebookSources, Vec<LoadProblem>), String> {
     // The tab's text came from the person's read, which is not confined: a
     // confined run takes it only when the notebook file's place is inside
@@ -358,7 +358,7 @@ fn mark_valid(
 /// the project folder every write must land inside (#3080).
 pub(crate) struct NotebookPlace<'a> {
     pub(crate) folder: &'a Path,
-    pub(crate) confine: Option<&'a Path>,
+    pub(crate) confine: Option<&'a crate::app::document_ids::ConfineRoots>,
 }
 
 /// Blocking: write `bytes` as the file `target`, replacing one that is

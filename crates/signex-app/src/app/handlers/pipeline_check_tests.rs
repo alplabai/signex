@@ -25,7 +25,10 @@ fn refused() -> Verdict {
 /// The app with the tester switch on or off and GPU Render saved on or off.
 fn launched(is_switch_on: bool, is_gpu_render_on: bool) -> Signex {
     let prefs = serde_json::json!({ "pcb_gpu_render": is_gpu_render_on });
-    let (app, _boot) = Signex::new_boxed_from(Some(&prefs));
+    let (app, _boot) = Signex::new_boxed_from(
+        Some(&prefs),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     app.with_schematic_gpu_switch(is_switch_on)
 }
 
@@ -83,7 +86,10 @@ fn a_sheet_goes_on_the_gpu_once_the_pipelines_are_built() {
 #[test]
 fn no_preflight_where_sheets_stay_on_the_cpu_anyway() {
     let off = serde_json::json!({ "hardware_acceleration": false });
-    let (app, _boot) = Signex::new_boxed_from(Some(&off));
+    let (app, _boot) = Signex::new_boxed_from(
+        Some(&off),
+        signex_commands::admission::ConfineRule::desktop(),
+    );
     let mut app = app.with_schematic_gpu_switch(true);
     reported(&mut app, report(GraphicsDevice::Discrete));
     assert!(
@@ -164,7 +170,8 @@ fn a_refusal_sends_a_board_to_the_cpu_and_is_said_once() {
 /// end, starts none, and keeps the receiver should it be launched after all.
 #[test]
 fn a_headless_run_does_not_listen() {
-    let (mut headless, _boot) = Signex::new_boxed_from(None);
+    let (mut headless, _boot) =
+        Signex::new_boxed_from(None, signex_commands::admission::ConfineRule::desktop());
     assert!(iced_runtime::task::into_stream(headless.watch_pipelines()).is_none());
     let mut app = headless.with_schematic_gpu_switch(false);
     assert!(iced_runtime::task::into_stream(app.watch_pipelines()).is_some());
