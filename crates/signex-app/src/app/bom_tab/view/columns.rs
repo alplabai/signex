@@ -38,7 +38,7 @@ pub(super) fn chooser<'a>(s: &Studio<'a>) -> Element<'a, Message> {
         .push(text(count).size(TS.caption).color(r.ink3).boxed())
         .push(signex_widgets::chevron::chevron(is_open, TS.body, r.ink3).boxed());
     let size = kit_button::size(false);
-    let trigger = button(face)
+    let trigger = button(kit_button::centred(face))
         .height(size.height)
         .padding(size.padding)
         .style(kit_button::secondary(s.tokens))

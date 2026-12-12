@@ -86,6 +86,8 @@ pub struct PcbCanvasState {
     shift_held: bool,
     /// Left-button click / box gesture in flight.
     gesture: gesture::Gesture,
+    /// A press a board fit made stale; its release is dropped too (#3848).
+    fit_dropped: Option<mouse::Button>,
 }
 
 pub struct PcbCanvas {
@@ -693,7 +695,7 @@ impl canvas::Program<Message> for PcbCanvas {
         if let Some(action) = self.middle_zoom_event(state, event, bounds, cursor) {
             return Some(action);
         }
-        if self.resolve_pending_fit(bounds) {
+        if self.fit_drops(state, event, bounds) {
             return Some(canvas::Action::publish(Message::CanvasEvent(
                 CanvasEvent::CursorMoved,
             )));

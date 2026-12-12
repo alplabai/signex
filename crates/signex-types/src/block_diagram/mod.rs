@@ -47,7 +47,7 @@ pub use file::{
     read_block_diagram, write_block_diagram,
 };
 pub use geometry::{DiagramBox, GROUP_MARGIN_MM, PLACEMENT_GAP_MM, distance_to_segment};
-pub use route::{DiagramRoutes, ROUTE_CLEARANCE_MM, RoutedConnection};
+pub use route::{DiagramRoutes, LabelSide, ROUTE_CLEARANCE_MM, RoutedConnection};
 pub use sync::{
     BlockParts, DerivedBlock, DerivedConnection, DerivedDiagram, DerivedEnd, DerivedPart,
     DerivedPort, DiagramChange, PORT_PITCH_MM, RegenerateOptions, Regenerated,

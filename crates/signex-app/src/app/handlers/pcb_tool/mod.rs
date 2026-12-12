@@ -96,6 +96,8 @@ mod loop_removal_tests;
 #[cfg(test)]
 mod net_focus_tests;
 #[cfg(test)]
+mod new_board_tests;
+#[cfg(test)]
 mod outline_preview_tests;
 #[cfg(test)]
 mod pause_tests;
@@ -113,6 +115,8 @@ mod route_options_tests;
 mod route_order_tests;
 #[cfg(test)]
 mod route_page_tests;
+#[cfg(test)]
+mod route_profile_tests;
 #[cfg(test)]
 mod route_rats_tests;
 #[cfg(test)]
@@ -177,11 +181,38 @@ impl BoardToolSession {
 }
 
 impl Signex {
+    /// Whether an undocked window other than `window` (`None`: main) shows a
+    /// board.
+    pub(crate) fn board_shown_in_another_window(&self, window: Option<iced::window::Id>) -> bool {
+        self.ui_state
+            .windows
+            .keys()
+            .any(|id| Some(*id) != window && self.undocked_pcb_path(*id).is_some())
+    }
+
+    /// Whether `window` (`None`: main) shows a board, read-only or not.
+    pub(crate) fn window_shows_board(&self, window: Option<iced::window::Id>) -> bool {
+        match window.filter(|id| self.ui_state.main_window_id != Some(*id)) {
+            Some(id) => self.undocked_pcb_path(id).is_some(),
+            None => self.has_active_pcb(),
+        }
+    }
+
     /// Arm `tool` on the board in view, ending a Move, paste or part on the
     /// cursor and a net pick. Nothing without a board in view, or for
     /// Component, which puts a picked part on the cursor instead (#2505).
     pub(crate) fn arm_board_tool(&mut self, tool: BoardPlaceTool) {
         let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
+            // Said, not silent (#3848): in the gate's words when no board
+            // is open anywhere.
+            let i18n = &self.ui_state.i18n;
+            let acting = self.interaction_state.acting_window;
+            let line = if self.board_shown_in_another_window(acting) {
+                t!(i18n, ids::PCB_TOOL_BOARD_IN_OTHER_WINDOW).into_string()
+            } else {
+                t!(i18n, ids::COMMAND_NEEDS_PCB).into_string()
+            };
+            crate::diagnostics::log_warning(line);
             return;
         };
         if tool == BoardPlaceTool::Component {

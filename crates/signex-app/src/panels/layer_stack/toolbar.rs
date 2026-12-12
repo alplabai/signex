@@ -281,7 +281,7 @@ fn fab_profile<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Element<'a
     // The accent link text of the mockup's `.lnk`; neutral (disabled ink)
     // without a project, never a copper chip.
     let size = crate::kit::button::size(true);
-    let face = button(text(name).size(TS.dense))
+    let face = button(crate::kit::button::centred(text(name).size(TS.dense)))
         .height(size.height)
         .padding(size.padding)
         .style(crate::kit::button::link(&ctx.tokens))

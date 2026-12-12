@@ -9,9 +9,10 @@ use serde_json::Value;
 use signex_i18n::RenderTranslatable;
 use signex_types::block_diagram::read_block_diagram;
 
-use crate::app::Signex;
+use super::BlockDiagramMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
@@ -86,6 +87,67 @@ fn an_edit_on_a_diagram_not_open_reads_it_first_and_holds_it_without_a_tab() {
     assert!(matches!(saved, CommandOutcome::Ran), "{saved:?}");
     let read = read_block_diagram(&path).expect("reads").diagram;
     assert!(read.blocks.iter().any(|b| b.id.to_string() == id));
+}
+
+/// #3792: a command run again after its read that waits once more answers
+/// its caller with the outcome of that second wait, not `Deferred`. Here the
+/// command, run again, names a second diagram that is not open either, so it
+/// reads that one and waits for it.
+#[test]
+fn a_command_that_waits_again_after_its_read_answers_with_the_final_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let first = on_disk(&dir);
+    let second = dir.path().join("second.snxblk");
+    let empty = include_str!("../../../../signex-types/tests/corpus/block_diagram/empty.snxblk");
+    std::fs::write(&second, empty).expect("write the second diagram");
+    let command = AppCommandId::new("block_add").expect("a catalog id");
+    let operands = |path: &Path| {
+        CommandArgs::parse_operands(&command, &[&document(path), "name=Sensor"])
+            .expect("operands parse")
+    };
+
+    let (outcome, task) = app.run_operands(&command, &operands(&first));
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let landed = TaskDriver::new().outputs(task).expect("the read lands");
+    let mut next = Vec::new();
+    for message in landed {
+        let message = match message {
+            Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                path,
+                result,
+                mut rerun,
+            }) => {
+                rerun.waiting.args = operands(&second);
+                Message::BlockDiagram(BlockDiagramMsg::ReadForCommand {
+                    path,
+                    result,
+                    rerun,
+                })
+            }
+            message => message,
+        };
+        next.push(app.update(message));
+    }
+    let (outcome, _) = app.settle_deferred(ticket, iced::Task::batch(next));
+
+    let CommandOutcome::Answered(added) = outcome else {
+        panic!("not the final outcome: {outcome:?}");
+    };
+    let id = added["id"].as_str().expect("the new block's id");
+    let editor = app
+        .open_diagram(&second)
+        .expect("the second diagram is held");
+    assert!(
+        editor
+            .doc
+            .diagram
+            .blocks
+            .iter()
+            .any(|b| b.id.to_string() == id)
+    );
 }
 
 #[test]

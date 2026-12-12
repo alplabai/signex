@@ -492,11 +492,15 @@ mod tests {
     /// Dark.
     #[test]
     fn the_part_actions_are_small_buttons_on_one_line_at_300_px() {
-        use crate::layout_probe::{find, lay_out_texts};
+        use crate::layout_probe::{find, frame_around, lay_out_frames, lay_out_texts};
         use signex_types::theme::{ThemeId, theme_tokens};
         let en = I18n::en_us();
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let tokens = theme_tokens(id);
+            let frames = lay_out_frames(
+                push_part_actions(Column::new(), &en, &tokens).boxed(),
+                iced::Size::new(300.0, 200.0),
+            );
             let column = push_part_actions(Column::new(), &en, &tokens);
             let laid = lay_out_texts(column.boxed(), iced::Size::new(300.0, 200.0));
             let datasheet = find(&laid, "Open Datasheet").bounds;
@@ -511,10 +515,18 @@ mod tests {
                 change.x >= 0.0 && change.x + change.width <= 300.0,
                 "{id:?}"
             );
-            // The text fills its button, so its height is the small button's.
+            // The label is centred in a small button and fits within it
+            // (#3844: the label box is one line tall, not the button's).
+            let button = frame_around(&frames, datasheet);
             assert!(
-                (datasheet.height - crate::kit::metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
-                "{id:?}: small button {datasheet:?}"
+                (button.height - crate::kit::metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
+                "{id:?}: small button {button:?} around {datasheet:?}"
+            );
+            assert!(
+                (datasheet.center_y() - button.center_y()).abs() <= 1.0
+                    && datasheet.y >= button.y
+                    && datasheet.y + datasheet.height <= button.y + button.height,
+                "{id:?}: {datasheet:?} is not centred in {button:?}"
             );
         }
     }

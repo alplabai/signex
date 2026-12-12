@@ -99,8 +99,9 @@ fn spec() -> TableSpec {
 }
 
 /// The kit header row on the chrome strip over the table's columns, a
-/// table of no rows. It sits above the scroller: it takes the scroller's
-/// edges, so the band, its rule and the rows' rules span the same width.
+/// table of no rows. It sits above the scroller in a headed pane: it takes
+/// the scroller's edges, so the band, its rule and the rows' rules span the
+/// same width whether the rows fit or scroll.
 fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let bare = crate::kit::table_with(
         &ctx.tokens,
@@ -244,12 +245,14 @@ fn footer<'a>(ctx: &'a PanelContext, summary: &PcbNetsSummary) -> Element<'a, Pa
     foot(ctx, counts.into())
 }
 
-/// A mode's page: `head` over the scrolling `list`, the selected item's
-/// `detail` under it, and the `foot`. With a detail the list shrinks to
-/// its rows, at most [`LIST_MAX_H`], and the detail fills the rest.
+/// A mode's page: `head` over the scrolling `list` (topped by `strip`, a
+/// table header that ends where the rows do), the selected item's `detail`
+/// under it, and the `foot`. With a detail the list shrinks to its rows, at
+/// most [`LIST_MAX_H`], and the detail fills the rest.
 pub(super) fn page<'a>(
     ctx: &PanelContext,
     head: Vec<Element<'a, PanelMsg>>,
+    strip: Option<Element<'a, PanelMsg>>,
     list: Column<Element<'a, PanelMsg>>,
     detail: Option<Element<'a, PanelMsg>>,
     foot: Element<'a, PanelMsg>,
@@ -266,6 +269,10 @@ pub(super) fn page<'a>(
         .height(box_h)
         .clip(true)
         .boxed();
+    let list = match strip {
+        Some(strip) => crate::kit::pane_head::headed_pane(strip, list),
+        None => list,
+    };
     let mut page: Column<Element<'a, PanelMsg>> =
         Column::new().width(Length::Fill).height(Length::Fill);
     for part in head {
@@ -378,6 +385,14 @@ pub(super) fn nets_mode<'a>(
         .pcb_panel
         .selected_net(summary)
         .map(|net| super::detail::view(ctx, net));
-    let head = vec![top(ctx, summary), header(ctx)];
-    page(ctx, head, rows(ctx, summary), detail, footer(ctx, summary))
+    let head = vec![top(ctx, summary)];
+    let strip = Some(header(ctx));
+    page(
+        ctx,
+        head,
+        strip,
+        rows(ctx, summary),
+        detail,
+        footer(ctx, summary),
+    )
 }

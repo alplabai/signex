@@ -361,6 +361,82 @@ fn a_toast_on_a_board_sits_above_the_layer_strip() {
     );
 }
 
+/// #3847: the New PCB message, which wraps, keeps its Change… link inside
+/// its card, and the card keeps clear of Home, the zoom pill and a board's
+/// tile, on a sheet and on a board, down to a narrow window.
+#[test]
+fn a_long_toast_keeps_its_link_inside_and_clear_of_the_corner_cluster() {
+    use crate::app::ProjectId;
+    use crate::app::toast::ToastOpens;
+    use signex_i18n::{Translatable, ids};
+    let sheet = graphite_app_with_selected_wire();
+    let board = board_with_layers_app();
+    for (name, (mut app, main)) in [("sheet", sheet), ("board", board)] {
+        app.ui_state.toasts.push_link(
+            Translatable::new(ids::NEW_PCB_CREATED_FROM_SETUP)
+                .arg("board", "Signex Test.snxpcb")
+                .arg(
+                    "setup",
+                    "HDI · 8 layers · 0.075 mm clearance · 0.075 mm tracks",
+                ),
+            ToastOpens::ProjectRules(ProjectId::test_id(7)),
+        );
+        for width in [1280.0, 1000.0, 820.0] {
+            let window = Size::new(width, LAID_OUT.height);
+            app.ui_state.window_size = (window.width, window.height);
+            let at = format!("{name} at {width}");
+            // The rule that placed it: beside the cluster on a wide canvas,
+            // lifted above it on a narrow one.
+            let canvas = app.toast_canvas(main, window);
+            let (_, lift) = app.toast_place(main, canvas);
+            if width > 1200.0 {
+                assert!(lift.abs() < f32::EPSILON, "{at}: beside the cluster");
+            } else if width < 900.0 {
+                assert!(lift > 0.0, "{at}: lifted above the cluster");
+            }
+            let containers = crate::layout_probe::lay_out_containers(app.view(main), window);
+            let toast = app.ui_state.toasts.shown().first().map(|t| t.id);
+            let card_id = super::super::toasts::toast_card_id(toast.expect("a toast"));
+            let card = containers
+                .iter()
+                .find(|(id, _)| *id == card_id)
+                .map(|(_, b)| *b)
+                .unwrap_or_else(|| panic!("{at}: no toast card"));
+            let texts = lay_out_texts(app.view(main), window);
+            let link = texts
+                .iter()
+                .find(|t| plain(&t.text) == "Change…")
+                .unwrap_or_else(|| panic!("{at}: no link"))
+                .bounds;
+            let inside = link.x >= card.x
+                && link.y >= card.y
+                && link.x + link.width <= card.x + card.width
+                && link.y + link.height <= card.y + card.height;
+            assert!(inside, "{at}: link {link:?} outside the card {card:?}");
+
+            let orientation = app.view_orientation(main).expect("a canvas in view");
+            let canvas = app.canvas_bounds_sized(None, (window.width, window.height));
+            let canvas = app.cluster_canvas(main, orientation, canvas);
+            let tile = orientation
+                .tile_shown()
+                .then(|| super::tile_size_of(orientation, &app.ui_state.i18n));
+            let rects = cluster_rects(canvas, tile);
+            for (part, rect) in [
+                ("pill", Some(rects.pill)),
+                ("home", Some(rects.home)),
+                ("tile", rects.tile),
+            ] {
+                if let Some(rect) = rect {
+                    assert!(
+                        card.intersection(&rect).is_none(),
+                        "{at}: the card {card:?} covers the {part} {rect:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// The layer strip is cut off the canvas only where it shows.
 #[test]
 fn a_canvas_without_the_strip_keeps_its_height() {

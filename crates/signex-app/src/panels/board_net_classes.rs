@@ -201,18 +201,14 @@ fn toolbar<'a>(ctx: &'a PanelContext, view: &BoardNetClassView) -> Element<'a, P
                 ..Default::default()
             }
         });
-    let add = button(
-        container(
-            row![
-                plus,
-                text(t!(i18n, ids::BOARD_NET_CLASSES_ADD)).size(TS.caption)
-            ]
-            .spacing(crate::kit::metrics::BUTTON_GAP)
-            .align_y(iced::Alignment::Center),
-        )
-        .height(Length::Fill)
-        .align_y(iced::alignment::Vertical::Center),
-    )
+    let add = button(crate::kit::button::centred(
+        row![
+            plus,
+            text(t!(i18n, ids::BOARD_NET_CLASSES_ADD)).size(TS.caption)
+        ]
+        .spacing(crate::kit::metrics::BUTTON_GAP)
+        .align_y(iced::Alignment::Center),
+    ))
     .height(size.height)
     .padding(size.padding)
     .on_press(msg(BoardNetClassMsg::AddRequested))

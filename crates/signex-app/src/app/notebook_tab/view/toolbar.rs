@@ -119,12 +119,14 @@ pub(super) fn view<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Toolbar<'a, Mess
             project: Some(id),
         }));
     let export = hint_tooltip(
-        button(text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense))
-            .padding(crate::kit::button::size(true).padding)
-            .height(crate::kit::button::size(true).height)
-            .style(crate::styles::primary_button(look.tokens))
-            .on_press_maybe(saved)
-            .boxed(),
+        button(crate::kit::button::centred(
+            text(look.t(ids::NOTEBOOK_TAB_EXPORT_PDF)).size(TS.dense),
+        ))
+        .padding(crate::kit::button::size(true).padding)
+        .height(crate::kit::button::size(true).height)
+        .style(crate::styles::primary_button(look.tokens))
+        .on_press_maybe(saved)
+        .boxed(),
         look.t(ids::NOTEBOOK_TAB_EXPORT_PDF_TIP),
         look.tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -270,7 +272,7 @@ fn save_button<'a>(look: Look<'a>, _tab: &NotebookTab) -> Element<'a, NotebookMs
     let label = iced::widget::row![text(look.t(ids::NOTEBOOK_TAB_SAVE)).size(TS.dense), chip]
         .spacing(crate::kit::metrics::BUTTON_GAP)
         .align_y(iced::Alignment::Center);
-    let face = button(label)
+    let face = button(crate::kit::button::centred(label))
         .padding(crate::kit::button::size(true).padding)
         .height(crate::kit::button::size(true).height)
         .style(crate::styles::primary_button(look.tokens))

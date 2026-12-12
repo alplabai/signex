@@ -13,13 +13,14 @@ use std::rc::Rc;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke};
 use iced::{Color, Point, Size, alignment};
 use signex_types::block_diagram::{
-    BlockDiagram, Connection, DiagramChange, Endpoint, Interface, RoutedConnection,
+    BlockDiagram, Connection, DiagramChange, Endpoint, Interface, LabelSide, RoutedConnection,
     distance_to_segment,
 };
 use signex_types::schematic::Point as MmPoint;
 use uuid::Uuid;
 
 use super::canvas::{CanvasLook, Fit, arrow_head};
+use super::canvas_routes::label_anchor;
 
 /// The worded line of each change that has a mark, by its place in the list.
 pub type PendingTips = BTreeMap<usize, String>;
@@ -53,8 +54,14 @@ impl PendingMarks {
     /// The marks `changes` make on `diagram`. An add is routed in a copy of
     /// the diagram that holds it, so it takes the lane Re-sync would give it
     /// (#3181); one whose blocks are not in the diagram, or whose connection
-    /// already is, has no mark. A remove marks the connection it names.
-    pub fn of(diagram: &BlockDiagram, changes: &[DiagramChange]) -> Self {
+    /// already is, has no mark. A remove marks the connection it names. A
+    /// mark's label side counts only the lanes `drawn` keeps, as the
+    /// canvas's own routes do (#3466).
+    pub fn of(
+        diagram: &BlockDiagram,
+        changes: &[DiagramChange],
+        drawn: &dyn Fn(&Connection) -> bool,
+    ) -> Self {
         let mut wanted: Vec<(usize, PendingKind, Connection)> = Vec::new();
         for (change, entry) in changes.iter().enumerate() {
             match entry {
@@ -97,17 +104,11 @@ impl PendingMarks {
             .connections
             .extend(added.map(|(_, _, link)| link.clone()));
         let marks = wanted.into_iter().filter_map(|(change, kind, link)| {
-            let points = scratch.route(&link)?;
-            let label = scratch.route_label_point(&points);
             Some(PendingMark {
                 change,
                 kind,
                 connection: link.id,
-                routed: RoutedConnection {
-                    id: link.id,
-                    points,
-                    label,
-                },
+                routed: scratch.routed_drawn(&link, drawn)?,
                 ground: kind == PendingKind::Remove && super::is_ground_link(&link),
                 label: link.label,
             })
@@ -144,28 +145,47 @@ impl PendingMarks {
 
 /// The marks of the last diagram and change list the canvas drew, kept in
 /// its widget state as `RouteMemo` keeps routes: a pan or a zoom redraws
-/// without changing either.
+/// without changing either, nor Show GND.
 #[derive(Debug, Default)]
 pub(super) struct PendingMemo(RefCell<Option<MemoEntry>>);
 
-type MemoEntry = (BlockDiagram, Vec<DiagramChange>, Rc<PendingMarks>);
+type MemoEntry = (BlockDiagram, Vec<DiagramChange>, bool, Rc<PendingMarks>);
 
 impl PendingMemo {
-    pub(super) fn of(&self, diagram: &BlockDiagram, changes: &[DiagramChange]) -> Rc<PendingMarks> {
+    /// The marks of `changes` on `diagram` as `look` draws it, labels
+    /// sided by the lanes `look` shows.
+    pub(super) fn of(
+        &self,
+        diagram: &BlockDiagram,
+        changes: &[DiagramChange],
+        look: CanvasLook,
+    ) -> Rc<PendingMarks> {
         if changes.is_empty() {
             return Rc::default();
         }
         let mut kept = self.0.borrow_mut();
-        if let Some((seen, listed, marks)) = kept.as_ref()
+        if let Some((seen, listed, ground, marks)) = kept.as_ref()
             && seen == diagram
             && listed == changes
+            && *ground == look.show_ground
         {
             return Rc::clone(marks);
         }
-        let marks = Rc::new(PendingMarks::of(diagram, changes));
-        *kept = Some((diagram.clone(), changes.to_vec(), Rc::clone(&marks)));
+        let marks = Rc::new(drawn_marks(diagram, changes, look));
+        let ground = look.show_ground;
+        *kept = Some((diagram.clone(), changes.to_vec(), ground, Rc::clone(&marks)));
         marks
     }
+}
+
+/// The marks of `changes` on `diagram`, labels sided by the lanes `look`
+/// shows.
+pub(super) fn drawn_marks(
+    diagram: &BlockDiagram,
+    changes: &[DiagramChange],
+    look: CanvasLook,
+) -> PendingMarks {
+    PendingMarks::of(diagram, changes, &|link| look.shows(link))
 }
 
 /// Draw `marks`; the one of change `hover` heavier, with its line of `tips`.
@@ -206,12 +226,12 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
     let heavier = if hovered { 1.0 } else { 0.0 };
     let at = fit.to_screen(mark.routed.label);
     let word = |frame: &mut Frame, ink: Color| {
-        let above = Point::new(at.x, at.y - look.text_size * 0.7);
+        let beside = word_anchor(at, mark.routed.label_side, mark.kind, look);
         frame.fill_text(canvas::Text {
             content: mark.label.clone(),
-            position: above,
+            position: beside,
             color: ink,
-            size: iced::Pixels(look.text_size * 0.85),
+            size: iced::Pixels(word_size(look)),
             align_x: iced::advanced::text::Alignment::Center,
             align_y: alignment::Vertical::Center,
             ..canvas::Text::default()
@@ -246,11 +266,8 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
                     .with_color(faded)
                     .with_width(1.5 + heavier),
             );
-            let reach = look.slop * 1.2;
-            let slash = Path::line(
-                Point::new(at.x - reach, at.y + reach),
-                Point::new(at.x + reach, at.y - reach),
-            );
+            let (from, to) = strike(at, look);
+            let slash = Path::line(from, to);
             frame.stroke(
                 &slash,
                 Stroke::default()
@@ -260,6 +277,42 @@ fn draw_mark(frame: &mut Frame, fit: Fit, mark: &PendingMark, look: CanvasLook, 
             word(frame, faded);
         }
     }
+}
+
+/// The text size of the word on a mark, px.
+fn word_size(look: CanvasLook) -> f32 {
+    look.text_size * 0.85
+}
+
+/// The height of the word's line, in text sizes. Not iced's: its
+/// `canvas::Text` default is 1.2 and `LineHeight::default()` 1.375, and
+/// neither is a const; 1.3 is kept so the marks do not move.
+const LINE_HEIGHT: f32 = 1.3;
+
+/// The slash through a removed connection's mark: across its label point
+/// `at`, from bottom left to top right, px.
+fn strike(at: Point, look: CanvasLook) -> (Point, Point) {
+    let reach = look.slop * 1.2;
+    (
+        Point::new(at.x - reach, at.y + reach),
+        Point::new(at.x + reach, at.y - reach),
+    )
+}
+
+/// Where the word on a mark is centred, px: off its label point `at` on
+/// the label's side, as a connection's label is; a removed one's further
+/// off, so the slash keeps clear of it (#3466).
+fn word_anchor(at: Point, side: LabelSide, kind: PendingKind, look: CanvasLook) -> Point {
+    let label_off = look.text_size * 0.7;
+    let off = match kind {
+        PendingKind::Add => label_off,
+        PendingKind::Remove => {
+            let (_, top) = strike(at, look);
+            let half_line = word_size(look) * LINE_HEIGHT / 2.0;
+            label_off.max(at.y - top.y + half_line + look.slop * 0.25)
+        }
+    };
+    label_anchor(at, side, off)
 }
 
 /// The hovered mark's line of the change list, in a pill under the mark.
@@ -289,4 +342,126 @@ fn draw_tip(frame: &mut Frame, at: Point, line: &str, look: CanvasLook) {
         align_y: alignment::Vertical::Center,
         ..canvas::Text::default()
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::Rectangle;
+
+    use super::*;
+
+    fn look(text_size: f32, slop: f32) -> CanvasLook {
+        CanvasLook {
+            background: Color::WHITE,
+            block_fill: Color::WHITE,
+            edge: Color::BLACK,
+            text: Color::BLACK,
+            text_secondary: Color::BLACK,
+            accent: Color::BLACK,
+            power: Color::BLACK,
+            unlinked: Color::BLACK,
+            added: Color::BLACK,
+            moved: Color::BLACK,
+            pending: Color::BLACK,
+            text_size,
+            slop,
+            show_ground: false,
+        }
+    }
+
+    /// The box the word `text` takes on a mark at `at`, px: a line tall and
+    /// a generous 0.6 em a character wide.
+    fn word_box(
+        at: Point,
+        side: LabelSide,
+        kind: PendingKind,
+        text: &str,
+        look: CanvasLook,
+    ) -> Rectangle {
+        let centre = word_anchor(at, side, kind, look);
+        let size = word_size(look);
+        let (width, height) = (size * 0.6 * text.chars().count() as f32, size * LINE_HEIGHT);
+        Rectangle {
+            x: centre.x - width / 2.0,
+            y: centre.y - height / 2.0,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn the_slash_through_a_removed_mark_keeps_off_its_word() {
+        // #3466: the removed Regulator to MCU "+3V3" was struck through its
+        // faded word. The slash still crosses the route at the label point.
+        let at = Point::new(200.0, 150.0);
+        for text_size in [11.0, 13.0, 16.0, 24.0] {
+            for slop in [4.0, text_size * 0.4, text_size] {
+                let look = look(text_size, slop);
+                let (from, to) = strike(at, look);
+                let middle = Point::new((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
+                assert!(middle.distance(at) < 1e-3, "{middle:?}");
+                let slash = Rectangle {
+                    x: from.x.min(to.x),
+                    y: from.y.min(to.y),
+                    width: (to.x - from.x).abs(),
+                    height: (to.y - from.y).abs(),
+                };
+                for side in [LabelSide::Above, LabelSide::Below] {
+                    let word = word_box(at, side, PendingKind::Remove, "+3V3", look);
+                    let meet = slash.x < word.x + word.width
+                        && word.x < slash.x + slash.width
+                        && slash.y < word.y + word.height
+                        && word.y < slash.y + slash.height;
+                    assert!(
+                        !meet,
+                        "{text_size} px, slop {slop}, {side:?}: {slash:?} meets {word:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_added_mark_keeps_its_word_where_a_label_sits() {
+        let (at, look) = (Point::new(200.0, 150.0), look(13.0, 5.2));
+        let added = word_anchor(at, LabelSide::Above, PendingKind::Add, look);
+        assert_eq!(added, label_anchor(at, LabelSide::Above, 13.0 * 0.7));
+    }
+
+    /// #3466: with Show GND off, the removed "+5V" whose only partner lane
+    /// is a hidden ground keeps its faded word above, as the canvas's own
+    /// label would sit; with Show GND on it is the lower lane, word below.
+    #[test]
+    fn a_removed_mark_beside_a_hidden_ground_keeps_its_word_above() {
+        use signex_types::block_diagram::BlockFields;
+        use signex_types::object_id::SequentialIds;
+        let mut ids = SequentialIds::default();
+        let mut d = BlockDiagram::new();
+        let a = d.add_block(&mut ids, BlockFields::named("A", MmPoint::new(0.0, 0.0)));
+        let b = d.add_block(&mut ids, BlockFields::named("B", MmPoint::new(60.0, 0.0)));
+        let (a, b) = (a.expect("A"), b.expect("B"));
+        let edge = |block| Endpoint { block, port: None };
+        let mut connect = |label| {
+            d.connect(&mut ids, edge(a), edge(b), Interface::Power, label)
+                .expect("connects")
+        };
+        let five = connect("+5V");
+        connect("GND");
+        let changes = vec![DiagramChange::ConnectionRemoved {
+            connection: five,
+            derived_from: "+5V".into(),
+        }];
+        let memo = PendingMemo::default();
+        let side = |show_ground| {
+            let drawn = CanvasLook {
+                show_ground,
+                ..look(13.0, 5.2)
+            };
+            let marks = memo.of(&d, &changes, drawn);
+            let mark = marks.0.iter().find(|m| m.connection == five);
+            mark.expect("a mark on +5V").routed.label_side
+        };
+        assert_eq!(side(false), LabelSide::Above);
+        assert_eq!(side(true), LabelSide::Below);
+    }
 }

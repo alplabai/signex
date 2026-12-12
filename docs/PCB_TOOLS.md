@@ -287,10 +287,12 @@ form, corner rule and mode. Operands and answer: `docs/CLI.md`, "Routing a
 board".
 
 - **Start.** The first click starts the route on the net of the copper under
-  it (a pad or a track end), or no net over bare board, which then takes the
-  net of the copper its next point lands on. Copper that does not reach the
-  active layer (a surface pad on Top with an inner layer active) gives the
-  route its net and a via there with the first leg, as for a Track run
+  it (a pad or a track end). A click anywhere else starts nothing and says
+  why in the status bar until the next click or a tool change; on a board
+  with no copper of any net yet it names Track, which draws free copper
+  (Caner, 2026-12-11, #3848). Copper that does not reach the active layer
+  (a surface pad on Top with an inner layer active) gives the route its net
+  and a via there with the first leg, as for a Track run
   (`signex_engine::pcb::route::copper_under`). Quick Route starts the same
   way.
 - **Ratsnest.** While a route or Track run of a net is drawn, that net's

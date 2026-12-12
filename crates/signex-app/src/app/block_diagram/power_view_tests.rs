@@ -1,11 +1,12 @@
 //! The Power tree view of a rail whose loads are not all known (#3183) and
 //! of a converter between two rails (#3184), mockup row 171, in Light and
 //! Dark: the rail never shows a plain total or headroom, its problems are
-//! listed, and the converter is drawn once between its rails.
+//! listed, and the converter is drawn once between its rails. At the
+//! default window the whole chain shows beside the Rails pane (#3466).
 
 use std::path::{Path, PathBuf};
 
-use iced::Size;
+use iced::{Rectangle, Size};
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::Symbol;
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -15,10 +16,13 @@ use super::state::DiagramView;
 use super::{BlockDiagramMsg, TabEvent};
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::{Message, Signex};
-use crate::layout_probe::lay_out_texts;
+use crate::layout_probe::{lay_out_scrollables, lay_out_texts};
 use crate::task_driver::TaskDriver;
 
 const WINDOW: Size = Size::new(1600.0, 900.0);
+/// The tab at the default window (1400 px), between the 240 px left dock
+/// and the 320 px right dock.
+const DEFAULT_TAB: Size = Size::new(840.0, 600.0);
 
 fn part(reference: &str, fields: &[(&str, &str)]) -> Symbol {
     Symbol {
@@ -163,5 +167,48 @@ fn a_rail_under_its_converter_shows_its_other_source_in_both_themes() {
         let count = |expected: &str| shown.iter().filter(|t| *t == expected).count();
         assert_eq!(count("J2 J2"), 1, "{theme:?}: J2 beside +3V3: {shown:?}");
         assert_eq!(count("U1 U1"), 1, "{theme:?}: U1 still once: {shown:?}");
+    }
+}
+
+/// #3466: at the default window the chain J1 → VIN_12V → U1 → +3V3 → its
+/// loads shows whole beside the Rails pane: the chains do not scroll
+/// sideways and the last column's load cards end left of the pane.
+#[test]
+fn the_whole_chain_shows_beside_the_rails_pane_at_the_default_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = power_tree_open(&dir, Vec::new());
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let laid: Vec<(String, Rectangle)> =
+            lay_out_texts(app.view_block_diagram_tab(path.clone()), DEFAULT_TAB)
+                .into_iter()
+                .map(|t| (t.text.replace(['\u{2068}', '\u{2069}'], ""), t.bounds))
+                .collect();
+        let at = |label: &str| {
+            (laid.iter())
+                .find(|(text, _)| text == label)
+                .map(|(_, bounds)| *bounds)
+                .unwrap_or_else(|| panic!("{theme:?}: no {label}: {laid:?}"))
+        };
+        let pane = at("Rails").x;
+        // The chains' scrollable, left of the Rails pane.
+        let scrolls = lay_out_scrollables(app.view_block_diagram_tab(path.clone()), DEFAULT_TAB);
+        let sideways: Vec<f32> = (scrolls.iter())
+            .filter(|s| s.bounds.x < pane)
+            .map(|s| s.max_x())
+            .collect();
+        assert!(!sideways.is_empty(), "{theme:?}: the chains scroll");
+        assert!(
+            sideways.iter().all(|x| *x < 0.5),
+            "{theme:?}: the chains scroll sideways by {sideways:?}"
+        );
+        for load in ["U2 U2", "U3 U3"] {
+            let card = at(load);
+            assert!(
+                card.x + card.width <= pane,
+                "{theme:?}: {load} ends at {} past the Rails pane at {pane}",
+                card.x + card.width
+            );
+        }
     }
 }

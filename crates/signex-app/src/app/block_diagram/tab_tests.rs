@@ -211,6 +211,41 @@ fn the_export_popover_runs_export_block_diagram_with_its_settings() {
     );
 }
 
+/// #3466: the PDF popover's Paper row (mockup row 171: "A4 landscape" on
+/// one line) keeps the size and Landscape / Portrait on one line, beside
+/// the Paper label.
+#[test]
+fn the_pdf_popover_keeps_landscape_and_portrait_on_one_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = with_diagram(&dir);
+    send(
+        &mut app,
+        &path,
+        TabEvent::Export(ExportEvent::Opened(BlockDiagramFormat::Pdf)),
+    );
+    let laid = lay_out_texts(app.view_block_diagram_tab(path.clone()), WINDOW);
+    let at = |label: &str| {
+        (laid.iter())
+            .find(|t| t.text == label)
+            .map(|t| t.bounds)
+            .unwrap_or_else(|| panic!("no {label}: {laid:?}"))
+    };
+    let (paper, landscape, portrait) = (at("Paper"), at("Landscape"), at("Portrait"));
+    let middle = |r: iced::Rectangle| r.y + r.height / 2.0;
+    assert!(
+        (middle(landscape) - middle(portrait)).abs() < 1.0,
+        "Landscape {landscape:?} and Portrait {portrait:?} share a line"
+    );
+    assert!(
+        portrait.x > landscape.x + landscape.width,
+        "Portrait follows"
+    );
+    assert!(
+        (middle(landscape) - middle(paper)).abs() < paper.height,
+        "on the Paper line: {paper:?}, {landscape:?}"
+    );
+}
+
 #[test]
 fn a_save_is_not_written_over_a_file_changed_on_disk() {
     let dir = tempfile::tempdir().unwrap();

@@ -128,20 +128,7 @@ impl SchematicCanvas<'_> {
         // +). Same shape, size, and colour everywhere a
         // placement / tool mode is active so the cursor
         // affordance is uniform.
-        let placement_active = self.pending_net_color.is_some()
-            || self.lasso_polygon.is_some()
-            || self.drawing_mode
-            || self.tool_preview.is_some()
-            || self.ghost_label.is_some()
-            || self.ghost_symbol.is_some()
-            || self.prefs.placement.is_some()
-            || self.ghost_text.is_some()
-            || !self.arc_points.is_empty()
-            || !self.polyline_points.is_empty()
-            || self.reorder_picker_armed
-            || self.move_pick.is_some()
-            || self.shape_anchor.is_some();
-        if placement_active {
+        if self.shows_placement_x() {
             let len = 14.0_f32;
             let a = canvas::Path::line(
                 iced::Point::new(cursor_pos.x - len, cursor_pos.y - len),
@@ -161,6 +148,27 @@ impl SchematicCanvas<'_> {
             frame.stroke(&a, stroke);
             frame.stroke(&b, stroke);
         }
+    }
+
+    /// Whether the cursor draws the placement X: while a tool is armed
+    /// ([`Self::has_armed_tool`], the rule the OS crosshair follows), also
+    /// between two of its gestures (#3846), and while a pick or a ghost waits
+    /// on the cursor under the Select tool.
+    pub(crate) fn shows_placement_x(&self) -> bool {
+        self.has_armed_tool()
+            || self.pending_net_color.is_some()
+            || self.lasso_polygon.is_some()
+            || self.drawing_mode
+            || self.tool_preview.is_some()
+            || self.ghost_label.is_some()
+            || self.ghost_symbol.is_some()
+            || self.prefs.placement.is_some()
+            || self.ghost_text.is_some()
+            || !self.arc_points.is_empty()
+            || !self.polyline_points.is_empty()
+            || self.reorder_picker_armed
+            || self.move_pick.is_some()
+            || self.shape_anchor.is_some()
     }
 
     /// Net-color "pencil" affordance drawn while a net color is armed.

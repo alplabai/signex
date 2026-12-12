@@ -27,9 +27,9 @@ use uuid::Uuid;
 use super::OpenDiagram;
 use super::TabEvent;
 use super::canvas_block::{block_text, draw_block_text, draw_parts_tip, shape_path};
-use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
+use super::canvas_pending::{PendingMemo, PendingTips, draw_pending, drawn_marks};
 use super::canvas_review::PreviewTags;
-use super::canvas_routes::RouteMemo;
+use super::canvas_routes::{RouteMemo, drawn_routes, label_anchor};
 use super::state::{Camera, DiagramItem, DiagramTool};
 use crate::double_click::DoubleClick;
 
@@ -233,9 +233,8 @@ impl DiagramCanvas<'_> {
 
     /// The change of the pending mark under `at` (#3227).
     fn pending_at(&self, state: &CanvasState, fit: Fit, at: Point) -> Option<usize> {
-        let marks = state
-            .pending
-            .of(self.diagram(), &self.editor.tab.sync.changes);
+        let changes = &self.editor.tab.sync.changes;
+        let marks = state.pending.of(self.diagram(), changes, self.look);
         marks.at(fit.to_mm(at), fit.mm(self.look.slop), self.look.show_ground)
     }
 
@@ -269,7 +268,7 @@ impl DiagramCanvas<'_> {
         if self.editor.tab.tool == DiagramTool::Connect {
             return self.end_at(fit, at).map(TabEvent::EndPicked);
         }
-        let routes = state.routes.of(self.diagram());
+        let routes = state.routes.of(self.diagram(), self.look);
         let item = self.hit(fit, at, &routes);
         if !matches!(item, Some(DiagramItem::Port(_) | DiagramItem::Block(_)))
             && let Some(change) = self.pending_at(state, fit, at)
@@ -521,15 +520,15 @@ impl Painter<'_, '_> {
         let look = self.look();
         // A dragged block moves every frame: its routes are not kept.
         let routes = match &moved {
-            Some(dragged) => Rc::new(dragged.routes()),
-            None => self.routes.of(diagram),
+            Some(dragged) => Rc::new(drawn_routes(dragged, look)),
+            None => self.routes.of(diagram, look),
         };
         // The marks of the check's change list: a remove draws in place of
         // its connection (#3227).
         let changes = &self.canvas.editor.tab.sync.changes;
         let marks = match &moved {
-            Some(dragged) => Rc::new(PendingMarks::of(dragged, changes)),
-            None => self.pending.of(diagram, changes),
+            Some(dragged) => Rc::new(drawn_marks(dragged, changes, look)),
+            None => self.pending.of(diagram, changes, look),
         };
         for link in diagram.connections.iter().filter(|l| look.shows(l)) {
             if marks.removes(link.id) {
@@ -661,11 +660,11 @@ impl Painter<'_, '_> {
             frame.fill(&arrow_head(*before, *last, self.look().slop * 0.8), color);
         }
         let at = self.fit.to_screen(routed.label);
-        let above = Point::new(at.x, at.y - self.look().text_size * 0.7);
+        let beside = label_anchor(at, routed.label_side, self.look().text_size * 0.7);
         self.text(
             frame,
             &link.label,
-            above,
+            beside,
             color,
             self.look().text_size * 0.85,
         );

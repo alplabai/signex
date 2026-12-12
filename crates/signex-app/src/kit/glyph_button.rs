@@ -57,7 +57,9 @@ pub fn glyph_button<'a, M: Clone + 'a>(
     }
     face = face.push(text(label).size(TS.body).color(ink).boxed());
     let size = look::size(kind == GlyphButtonKind::Small);
-    let base = button(face).height(size.height).padding(size.padding);
+    let base = button(look::centred(face))
+        .height(size.height)
+        .padding(size.padding);
     let base = match kind {
         GlyphButtonKind::Regular => base.style(look::secondary(tokens)),
         GlyphButtonKind::Small => base.style(look::small(tokens)),
@@ -98,6 +100,48 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// #3844: a regular glyph button's label is drawn centred in its 26 px
+    /// beside its glyph, not against the top edge, in both themes (the ink
+    /// of "Clear", which has no descender).
+    #[test]
+    fn a_regular_glyph_buttons_label_is_centred_in_it() {
+        use crate::kit::metrics::BUTTON_HEIGHT;
+        use crate::layout_probe::{draw_pixels, find, ink_offset, lay_out_frames, lay_out_texts};
+        let glyph = svg::Handle::from_memory(
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>"#
+                .as_slice(),
+        );
+        let window = iced::Size::new(600.0, 100.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let el = || {
+                glyph_button(
+                    &t,
+                    GlyphButtonKind::Regular,
+                    Some(glyph.clone()),
+                    UserText::new("Clear"),
+                    Some(()),
+                )
+            };
+            let label = find(&lay_out_texts(el(), window), "Clear").bounds;
+            // The button is the widest frame around the label: the face's
+            // own box starts at the glyph, whose ink would be read as paper.
+            let frame = lay_out_frames(el(), window)
+                .into_iter()
+                .filter(|f| f.x <= label.x && f.x + f.width >= label.x + label.width)
+                .max_by(|a, b| a.width.total_cmp(&b.width))
+                .expect("a frame around the label");
+            assert!(
+                (frame.height - BUTTON_HEIGHT).abs() < 0.5,
+                "{id:?} {frame:?}"
+            );
+            let pixels = draw_pixels(el(), window);
+            let cols = label.x.ceil() as usize..(label.x + label.width) as usize;
+            let off = ink_offset(&pixels, window.width as usize, frame, cols);
+            assert!(off.abs() <= 1.0, "{id:?}: {off} px off centre");
         }
     }
 }

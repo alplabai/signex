@@ -149,16 +149,12 @@ fn tool_frame<'a>(
     let (selected, selected_ink) = (r.selected, r.selected_ink);
     let size = crate::kit::button::size(true);
     let frame = crate::kit::small(tokens);
-    button(
-        container(content)
-            .height(Length::Fill)
-            .align_y(iced::alignment::Vertical::Center),
-    )
-    .height(size.height)
-    .padding(size.padding)
-    .on_press(msg(pressed))
-    .style(crate::kit::button::lit(frame, on, selected, selected_ink))
-    .boxed()
+    button(crate::kit::button::centred(content))
+        .height(size.height)
+        .padding(size.padding)
+        .on_press(msg(pressed))
+        .style(crate::kit::button::lit(frame, on, selected, selected_ink))
+        .boxed()
 }
 
 /// Everything under the search field: the open popover, the group bar,
