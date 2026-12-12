@@ -907,6 +907,27 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   `with_extensions`, then both `dispatch_command_headless` and
   `run_command_request(RequestSurface::Headless, request)` answer `Ran`.
 
+## Card-style actions
+
+An extension panel that shows a card-style action draws it with
+`signex_widgets::cards::card_button(content, face, on_press, metrics)`
+(#3888), the helper every card button of `signex_widgets::cards` is built
+with, so its buttons look like the cards' own and do not drift.
+
+- `face` is the variant, a `ButtonFace` the panel takes from the app's
+  button kit: the `primary` face for the one main action, `secondary` for
+  every other, `danger` for a stop or other destructive action (the three
+  fields of `ButtonFaces`).
+- `metrics` is `CardMetrics::from_text_size(body)`: the button is
+  `CardMetrics::button_height` tall with `CardMetrics::button_pad_h` at
+  each side, and `content` is centred upright in it.
+- `on_press` is the message a press sends, as for any widget in the
+  panel's view.
+
+It is a widget, not an extension point: it registers nothing and does not
+change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
+pin its size and press.
+
 ## Versioning
 
 `signex_app::extension::API_VERSION` is the version of this API. It goes up by
