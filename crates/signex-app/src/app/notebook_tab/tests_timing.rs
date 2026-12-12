@@ -592,3 +592,50 @@ fn the_export_takes_the_tabs_drawings_and_lists_a_broken_block() {
     assert_eq!(broken[0]["line"], 8, "{value}");
     assert!(out.exists());
 }
+
+/// ADR-0006 N12 (2026-12-12): `signex-cli run a/a.snxprj` opening a project
+/// `b` inside `a`. A timing SVG `path` the caller names may land in the
+/// run's folder `a` outside `b`, the set `signex-cli` checks, and nowhere
+/// else.
+#[test]
+fn a_headless_named_timing_svg_path_reaches_the_run_folder_and_nothing_else() {
+    let run_folder = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(run_folder.path()).unwrap();
+    let (mut app, _id) = app_with_notebook(dir.path(), &notebook("label: \"rd\"", GOOD));
+    // The rule the headless boot builds for a run in `run_folder`.
+    let rule = signex_commands::admission::ConfineRule::project_only([])
+        .with_run_folder(run_folder.path().to_path_buf());
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        signex_commands::admission::unrestricted().0,
+        rule,
+    )
+    .0;
+    app.configure_headless(Default::default());
+
+    let kept = run_folder.path().join("rd.svg");
+    let path = format!("path={}", kept.display());
+    let written = answer(
+        &mut app,
+        "notebook_timing_svg",
+        &["label=rd", path.as_str()],
+    );
+    assert_eq!(written["path"], kept.display().to_string());
+    assert!(
+        kept.is_file(),
+        "written in the run folder outside the project"
+    );
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let barred = elsewhere.path().join("rd.svg");
+    let path = format!("path={}", barred.display());
+    let refused = run(
+        &mut app,
+        "notebook_timing_svg",
+        &["label=rd", path.as_str()],
+    );
+    assert!(
+        matches!(&refused, CommandOutcome::Disabled { .. }),
+        "refused: {refused:?}"
+    );
+    assert!(!barred.exists(), "nothing written outside");
+}

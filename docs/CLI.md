@@ -3801,6 +3801,15 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
   (a page or library it references) reaches only the project folder and
   the `--allow-path` folders, never the run's folder.
 
+  The commands whose named write target the app confines this way, in one
+  list: `export_board_pdf`, `export_board_report`, `fabrication_outputs`,
+  the checklist CSV export, `export_notebook_pdf` (`--out`; its default
+  file stays in the project folder), `export_notebook_timeline` and
+  `notebook_timing_svg`. Only `notebook_timing_svg` behaves differently
+  for `signex-cli`: before 2026-12-12 the app kept its `path` in the
+  project folder, so a `path` in the run's folder outside the project was
+  refused; it is now written.
+
 ## Fabrication outputs
 
 `fabrication_outputs` writes what File ▸ Fabrication Outputs' Generate

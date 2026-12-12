@@ -80,6 +80,11 @@ pub(crate) struct Job {
     /// The project folder a headless or agent run reads only inside
     /// (#2172, #3020); `None` for a person.
     pub(crate) confine: Option<crate::app::document_ids::ConfineRoots>,
+    /// Where a `path` the caller named (the timeline CSV, a timing SVG) may
+    /// be written in a headless or agent run: the project folder, the run's
+    /// folder and the allowed ones, the set `signex-cli` checks
+    /// (`Signex::named_write_confinement`); `None` for a person.
+    pub(crate) named_write: Option<crate::app::document_ids::ConfineRoots>,
 }
 
 /// What a job did: the answer, and the edit of the notebook file that goes
@@ -173,6 +178,8 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             path,
         } => {
             let report = timeline_report(&sources, &reference, quantity.as_deref());
+            crate::app::notebook_project::confined_write(job.named_write.as_ref(), &path)
+                .map_err(because)?;
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| {
                     because(format!("the folder {} was not made: {e}", parent.display()))
@@ -213,7 +220,7 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             &sources,
             &label,
             path.as_deref(),
-            place.confine,
+            job.named_write.as_ref(),
         )?,
     };
     answer["notebook"] = json!(notebook);

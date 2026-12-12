@@ -243,6 +243,7 @@ impl Signex {
             design,
             held: self.notebook_tab_file_text(project_id),
             confine,
+            named_write: self.named_write_confinement(project.dir()),
         };
         Ok((project.path.clone(), project_id, job))
     }

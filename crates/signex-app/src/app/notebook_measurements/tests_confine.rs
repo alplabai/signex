@@ -171,3 +171,46 @@ fn an_open_sheet_linked_out_gives_a_confined_read_no_values() {
         "the linked sheet is not taken"
     );
 }
+
+/// ADR-0006 N12 (2026-12-12): `signex-cli run a/a.snxprj` opening a project
+/// `b` inside `a`. The timeline CSV `path` the caller names may land in the
+/// run's folder `a` outside `b`, the set `signex-cli` checks, and nowhere
+/// else.
+#[test]
+fn a_headless_named_timeline_csv_path_reaches_the_run_folder_and_nothing_else() {
+    let run_folder = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(run_folder.path()).unwrap();
+    let (mut app, project) = project(&dir);
+    // The rule the headless boot builds for a run in `run_folder`.
+    let rule = signex_commands::admission::ConfineRule::project_only([])
+        .with_run_folder(run_folder.path().to_path_buf());
+    app.document_state.admission = crate::app::core::ports::admission::Admission::new(
+        signex_commands::admission::unrestricted().0,
+        rule,
+    )
+    .0;
+    app.configure_headless(Default::default());
+    let export = |app: &mut Signex, csv: &std::path::Path| {
+        let path = format!("path={}", csv.display());
+        run(
+            app,
+            &project,
+            "export_notebook_timeline",
+            &["net=+3V3", path.as_str()],
+        )
+    };
+
+    let kept = run_folder.path().join("ripple.csv");
+    let done = answer(export(&mut app, &kept));
+    assert_eq!(done["path"], kept.display().to_string());
+    assert!(
+        kept.is_file(),
+        "written in the run folder outside the project"
+    );
+
+    let elsewhere = tempfile::tempdir().unwrap();
+    let barred = elsewhere.path().join("ripple.csv");
+    let reason = refusal(export(&mut app, &barred));
+    assert!(reason.contains("so it is not written"), "{reason}");
+    assert!(!barred.exists(), "nothing written outside");
+}
