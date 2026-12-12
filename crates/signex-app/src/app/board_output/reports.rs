@@ -57,7 +57,7 @@ pub fn shown_rows(report: &BoardReport, filter: &str, sort: Option<ReportSort>) 
             needle.is_empty()
                 || report.rows[i]
                     .iter()
-                    .any(|cell| cell.csv_text().to_lowercase().contains(&needle))
+                    .any(|cell| cell_text(cell).to_lowercase().contains(&needle))
         })
         .collect();
     let Some(sort) = sort else {
@@ -96,10 +96,23 @@ fn compare_cells(a: Option<&ReportCell>, b: Option<&ReportCell>) -> Ordering {
     match (number(a), number(b)) {
         (Some(x), Some(y)) => x.total_cmp(&y),
         _ => compare_references(
-            &a.map(ReportCell::csv_text).unwrap_or_default(),
-            &b.map(ReportCell::csv_text).unwrap_or_default(),
+            &a.map(cell_text).unwrap_or_default(),
+            &b.map(cell_text).unwrap_or_default(),
         ),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many cell texts this thread made for the table.
+    pub(crate) static CELL_TEXTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The text of `cell` the filter and the sort read: one new `String`.
+fn cell_text(cell: &ReportCell) -> String {
+    #[cfg(test)]
+    CELL_TEXTS.with(|texts| texts.set(texts.get() + 1));
+    cell.csv_text()
 }
 
 impl Signex {
