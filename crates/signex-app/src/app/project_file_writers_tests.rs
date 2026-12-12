@@ -162,6 +162,9 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
+    // A library rename's re-point of the owning project file, and its undo
+    // (#3829): the rename was asked about that project before the job ran.
+    ("io_ports/saved_project.rs", "write", Asked(ON_RENAME)),
     ("persist/project_save.rs", "run_project_write", SAVE),
 ];
 

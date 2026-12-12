@@ -9,6 +9,8 @@ use signex_types::project::{
 
 /// The saved project file on the local disk. The write follows a link to a
 /// regular file, so a linked project file stays a link, as a save keeps it.
+/// The document lease hook is asked before the job that writes it starts
+/// (`handle_rename_submit`, listed in the project-file writers test).
 pub(crate) struct LocalSavedProject;
 
 impl SavedProjectFile for LocalSavedProject {
