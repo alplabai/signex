@@ -237,3 +237,7 @@ fn recent_row<'a>(path: &'a Path, ctx: &'a PanelContext) -> Element<'a, PanelMsg
         .width(Length::Fill)
         .boxed()
 }
+
+#[cfg(test)]
+#[path = "empty_tests.rs"]
+mod tests;

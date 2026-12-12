@@ -323,3 +323,7 @@ mod tests {
         assert_eq!(caption("All Layers"), Some(None));
     }
 }
+
+#[cfg(test)]
+#[path = "layer_set_look_tests.rs"]
+mod look_tests;
