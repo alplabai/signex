@@ -89,6 +89,14 @@ pub struct LibraryInitOptions {
     pub use_lfs: bool,
 }
 
+/// What a library's version-control setup left undone, for the app to say.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct InitReport {
+    /// Git LFS was asked for, but `.gitattributes` is not a regular file
+    /// (a link, say), so its rules were not added (#3830).
+    pub lfs_rules_skipped: bool,
+}
+
 /// Adapter over a `.snxlib`-file-rooted directory + git repo.
 #[derive(Debug)]
 pub struct LocalGitAdapter {
@@ -158,6 +166,16 @@ impl LocalGitAdapter {
         snx_manifest: SnxlibManifest,
         opts: LibraryInitOptions,
     ) -> Result<Self, LibraryError> {
+        Self::init_reporting(file_path, snx_manifest, opts).map(|(adapter, _)| adapter)
+    }
+
+    /// [`Self::init`], with what its version-control setup left undone.
+    pub fn init_reporting(
+        file_path: impl AsRef<Path>,
+        snx_manifest: SnxlibManifest,
+        opts: LibraryInitOptions,
+    ) -> Result<(Self, InitReport), LibraryError> {
+        let mut report = InitReport::default();
         let file_path = file_path.as_ref().to_path_buf();
         Self::validate_file_path(&file_path)?;
         if file_path.exists() {
@@ -195,7 +213,7 @@ impl LocalGitAdapter {
             if opts.use_lfs {
                 // Keep a `.gitattributes` the folder already has: only the
                 // missing LFS rules are added (#1740).
-                ensure_lfs_attributes(&root_dir)?;
+                report.lfs_rules_skipped = add_lfs_rules(&root_dir)? == LfsRules::Skipped;
             }
 
             let repo = git2::Repository::init(&root_dir)
@@ -204,7 +222,7 @@ impl LocalGitAdapter {
         }
 
         let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        let adapter = Self {
             file_path,
             root_dir,
             library_file: RwLock::new(library_file),
@@ -220,7 +238,8 @@ impl LocalGitAdapter {
             row_lines: Mutex::default(),
             uncommitted: Mutex::default(),
             row_reads: Default::default(),
-        })
+        };
+        Ok((adapter, report))
     }
 
     /// Finish the version-control scaffolding a failed [`Self::init`] left
@@ -236,22 +255,32 @@ impl LocalGitAdapter {
     pub fn complete_init(
         file_path: impl AsRef<Path>,
         opts: LibraryInitOptions,
-    ) -> Result<(), LibraryError> {
+    ) -> Result<InitReport, LibraryError> {
         let file_path = file_path.as_ref().to_path_buf();
         Self::validate_file_path(&file_path)?;
         if !opts.enable_git {
-            return Ok(());
+            return Ok(InitReport::default());
         }
         let root_dir = parent_dir(&file_path)?;
         let repo = git2::Repository::init(&root_dir)
             .map_err(|e| LibraryError::Backend(format!("git init: {e}")))?;
         let head = reinit_tree::refuse_foreign_history(&repo, &file_path, &root_dir)?;
-        let wrote_attributes = opts.use_lfs && ensure_lfs_attributes(&root_dir)?;
+        let rules = if opts.use_lfs {
+            Some(add_lfs_rules(&root_dir)?)
+        } else {
+            None
+        };
+        let report = InitReport {
+            lfs_rules_skipped: rules == Some(LfsRules::Skipped),
+        };
         match &head {
-            None => commit_initial(&repo, &file_path, None),
-            Some(head) if wrote_attributes => commit_initial(&repo, &file_path, Some(head)),
-            Some(_) => Ok(()),
+            None => commit_initial(&repo, &file_path, None)?,
+            Some(head) if rules == Some(LfsRules::Added) => {
+                commit_initial(&repo, &file_path, Some(head))?;
+            }
+            Some(_) => {}
         }
+        Ok(report)
     }
 
     /// Open an existing library by `.snxlib` file path. The file's
@@ -582,6 +611,8 @@ pub(crate) use helpers::library_row_to_component;
 pub use helpers::slugify;
 pub(crate) use repo_settings::prepare_existing_repo as prepare_library_repo_settings;
 pub(crate) use write_lock::lock_library_file;
+#[cfg(test)]
+mod init_report_tests;
 #[cfg(test)]
 mod ledger_hygiene_tests;
 pub(crate) mod lfs;

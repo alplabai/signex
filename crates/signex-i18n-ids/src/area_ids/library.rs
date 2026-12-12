@@ -679,4 +679,7 @@ define_ids! {
     LIBRARY_SERVER_NO_VERSION_CONTROL = "library-server-no-version-control";
     LIBRARY_SERVER_NO_PRIMITIVE_FILES = "library-server-no-primitive-files";
     LIBRARY_SERVER_NO_GIT_REPAIR = "library-server-no-git-repair";
+    // gitattributes-skipped (#3830)
+    LIBRARY_VCS_LFS_RULES_SKIPPED = "library-vcs-lfs-rules-skipped";
+    LIBRARY_IMPORT_ATTRIBUTES_SKIPPED = "library-import-attributes-skipped";
 }

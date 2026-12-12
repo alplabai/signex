@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::adapters::local_git::LibraryInitOptions;
+use signex_library::adapters::local_git::{InitReport, LibraryInitOptions};
 use signex_library::{
     ComponentClass, ComponentRow, DatasheetRef, FORMAT_TOKEN, InternalPn, LibraryError,
     LibrarySection, LifecycleState, LocalGitAdapter, ManufacturerPart, ParamMap, PlmReserved,
@@ -231,11 +231,14 @@ pub fn register_pending_library(
 /// library this creates is empty and was not mounted before, the prepared
 /// mount primes its caches, and a refresh could only recompute them empty
 /// again (`tests/integration/library_open_cache.rs` pins this).
+///
+/// The report says what the version-control setup left undone, for
+/// `update` to tell the person (#3830).
 pub fn create_pending_library(
     library_id: Uuid,
     spec: &PendingLibrarySpec,
     defaults: &super::state::NewLibraryDefaults,
-) -> Result<(), LibraryError> {
+) -> Result<InitReport, LibraryError> {
     if spec.lib_path.exists() {
         // A failed or interrupted init leaves this exact library behind.
         // Adopt it only once its version control is what was asked for:
@@ -264,7 +267,7 @@ pub fn create_pending_library(
         return Err(LibraryError::VersionControlRefused(reason));
     }
     let manifest = seed_manifest(library_id, spec.display_name.clone(), defaults);
-    LocalGitAdapter::init(
+    let (_, report) = LocalGitAdapter::init_reporting(
         &spec.lib_path,
         manifest,
         LibraryInitOptions {
@@ -272,7 +275,7 @@ pub fn create_pending_library(
             use_lfs: spec.enable_git && spec.use_lfs,
         },
     )?;
-    Ok(())
+    Ok(report)
 }
 
 /// The `library_id` of the library file already at `path`, if it parses as

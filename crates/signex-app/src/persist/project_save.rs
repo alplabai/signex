@@ -36,7 +36,8 @@ pub struct ProjectWritePlan {
 pub struct LibraryCreated {
     pub library_id: Uuid,
     pub spec: PendingLibrarySpec,
-    pub result: Result<(), String>,
+    /// On success, what the version-control setup left undone (#3830).
+    pub result: Result<signex_library::adapters::local_git::InitReport, String>,
 }
 
 /// Outcome of one `.snxprj` write, carried back to `update`.

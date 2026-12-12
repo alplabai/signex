@@ -659,19 +659,45 @@ pub(super) fn write_lfs_attributes(root_dir: &Path) -> Result<(), LibraryError> 
     Ok(())
 }
 
-/// Make `.gitattributes` carry the LFS rules, adding only the missing ones
-/// to a file that exists. True when the file changed.
-pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryError> {
-    ensure_lfs_attributes_with(&crate::io_ports::LocalAttributesFile, root_dir)
+/// What making `.gitattributes` carry the LFS rules did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LfsRules {
+    /// The file was written with the rules it lacked.
+    Added,
+    /// The file already had every rule.
+    Present,
+    /// The file is not a regular file and was left as it is (#3830).
+    Skipped,
 }
 
-/// [`ensure_lfs_attributes`] on the given disk. Anything but a regular file
-/// is left alone, a link above all: it is never followed, wherever it ends.
-/// Nothing is added then, and the answer is false.
+/// Make `.gitattributes` carry the LFS rules, adding only the missing ones
+/// to a file that exists. True when the file changed.
+#[cfg(test)]
+pub(super) fn ensure_lfs_attributes(root_dir: &Path) -> Result<bool, LibraryError> {
+    Ok(add_lfs_rules(root_dir)? == LfsRules::Added)
+}
+
+/// [`ensure_lfs_attributes`], saying whether the rules were skipped.
+pub(super) fn add_lfs_rules(root_dir: &Path) -> Result<LfsRules, LibraryError> {
+    add_lfs_rules_with(&crate::io_ports::LocalAttributesFile, root_dir)
+}
+
+/// [`ensure_lfs_attributes`] on the given disk.
+#[cfg(test)]
 pub(super) fn ensure_lfs_attributes_with(
     disk: &impl crate::io_ports::AttributesFile,
     root_dir: &Path,
 ) -> Result<bool, LibraryError> {
+    Ok(add_lfs_rules_with(disk, root_dir)? == LfsRules::Added)
+}
+
+/// [`add_lfs_rules`] on the given disk. Anything but a regular file is left
+/// alone, a link above all: it is never followed, wherever it ends. Nothing
+/// is added then, and the answer is [`LfsRules::Skipped`].
+pub(super) fn add_lfs_rules_with(
+    disk: &impl crate::io_ports::AttributesFile,
+    root_dir: &Path,
+) -> Result<LfsRules, LibraryError> {
     use crate::io_ports::Place;
     let path = root_dir.join(GITATTRIBUTES_FILE);
     let place = disk.place(&path)?;
@@ -681,11 +707,11 @@ pub(super) fn ensure_lfs_attributes_with(
             "LFS rules not added: {} is not a regular file (a link or special file)",
             path.display()
         );
-        return Ok(false);
+        return Ok(LfsRules::Skipped);
     }
     if place == Place::Absent {
         write_lfs_attributes(root_dir)?;
-        return Ok(true);
+        return Ok(LfsRules::Added);
     }
     let mut text = disk.read_to_string(&path)?;
     let mut changed = false;
@@ -700,11 +726,15 @@ pub(super) fn ensure_lfs_attributes_with(
             changed = true;
         }
     }
-    if changed {
-        // Looked at again at write time.
-        return Ok(disk.write_regular(&path, text.as_bytes())?);
+    if !changed {
+        return Ok(LfsRules::Present);
     }
-    Ok(changed)
+    // Looked at again at write time.
+    if disk.write_regular(&path, text.as_bytes())? {
+        Ok(LfsRules::Added)
+    } else {
+        Ok(LfsRules::Skipped)
+    }
 }
 
 /// Record the library's own commit: `parent`'s tree (empty without one) plus
