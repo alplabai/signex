@@ -17,6 +17,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app::CaseFold;
+
 use super::keys::{self, KeyForm};
 use super::pending_move;
 
@@ -73,10 +75,11 @@ fn adopt_legacy_with(
 /// Log each recovery file named for `document` up to case that no key form of
 /// it matches, so a copy stranded by an unknown spelling can be found by hand.
 pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
-    let Some(name) = document
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-    else {
+    // The fold of the merging key forms (#3819), not `str::to_lowercase`.
+    let fold = |n: &std::ffi::OsStr| {
+        signex_types::path_key::fold_name(&n.to_string_lossy(), CaseFold::from_probe(true))
+    };
+    let Some(name) = document.file_name().map(fold) else {
         return;
     };
     let Ok(entries) = std::fs::read_dir(recovery_dir) else {
@@ -85,7 +88,7 @@ pub(super) fn log_unmatched_spellings(recovery_dir: &Path, document: &Path) {
     let known = keys::all_keys(recovery_dir, document, keys::stable_ignores_case(document));
     let suffix = format!(".{SIDECAR_EXTENSION}");
     for path in entries.flatten().map(|e| e.path()) {
-        let file = path.file_name().map(|n| n.to_string_lossy().to_lowercase());
+        let file = path.file_name().map(fold);
         let stem = file
             .as_deref()
             .and_then(|f| f.strip_suffix(suffix.as_str()))

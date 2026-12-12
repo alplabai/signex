@@ -154,7 +154,7 @@ pub(crate) struct SheetRefInputs {
 /// path is kept.
 ///
 /// The missing tail has no real spelling to collapse onto, so when its
-/// ancestor sits on a case-insensitive volume the tail is lowercased: `N` and
+/// ancestor sits on a case-insensitive volume the tail is case-folded: `N` and
 /// `n` are then one never-saved file (#771). A case-sensitive volume keeps
 /// the tail verbatim, so two names that differ only by case stay two files.
 fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
@@ -165,8 +165,7 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
         // never reach CreateFile either (#999): fold the path lexically from
         // here, exactly as when nothing canonicalises.
         if names_windows_device(current) {
-            let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-            return join_tail(folded, tail, true);
+            return join_tail(fold_text(current.as_os_str()).into(), tail, true);
         }
         if let Ok(real) = std::fs::canonicalize(current) {
             let fold = !tail.is_empty() && volume.ignores_case(&real);
@@ -184,18 +183,23 @@ fn real_path(path: &Path, volume: &mut VolumeCase) -> PathBuf {
             // two spellings keeps a sheet open, under-merging could let Discard
             // All drop a sheet another project shares.
             _ => {
-                let folded = PathBuf::from(current.to_string_lossy().to_lowercase());
-                return join_tail(folded, tail, true);
+                return join_tail(fold_text(current.as_os_str()).into(), tail, true);
             }
         }
     }
 }
 
-/// `base` followed by `tail` (collected leaf-first), lowercased when `fold`.
+/// `text` case-folded as the path key folds it on a case-insensitive volume
+/// (`path_key::fold_name`, #3819), so the tail key and the path key agree.
+fn fold_text(text: &std::ffi::OsStr) -> String {
+    signex_types::path_key::fold_name(&text.to_string_lossy(), CaseFold::from_probe(true))
+}
+
+/// `base` followed by `tail` (collected leaf-first), case-folded when `fold`.
 fn join_tail(mut base: PathBuf, tail: Vec<&std::ffi::OsStr>, fold: bool) -> PathBuf {
     for name in tail.into_iter().rev() {
         if fold {
-            base.push(name.to_string_lossy().to_lowercase());
+            base.push(fold_text(name));
         } else {
             base.push(name);
         }
