@@ -67,6 +67,9 @@ mod net_index;
 mod root_order;
 mod saved_naming;
 mod sheet_numbers;
+mod stitch_graph;
+
+use stitch_graph::StitchGraph;
 
 pub use channels::{ChannelDesignators, EntryBuses, channel_uuid};
 pub(crate) use channels::{CompiledOccurrence, compiled_occurrences};
@@ -378,16 +381,15 @@ fn stitch_project(graph: &ProjectGraph, want: Want) -> Stitched {
 
 fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Stitched {
     let masked = crate::directives::masked_sheets(graph.sheets);
-    let graph = &masked
-        .as_ref()
-        .map_or(*graph, |sheets| ProjectGraph { sheets, ..*graph });
+    let walked = StitchGraph::new(graph, masked.as_ref());
     let want_names = want == Want::Names;
     let want_members = want == Want::Members;
     let mut issues: Vec<StitchIssue> = Vec::new();
 
+    // A masked copy keeps its sheet's uuid, so the caller's map answers this.
     detect_duplicate_uuids(graph.sheets, &mut issues);
 
-    let (occs, edges) = walk_occurrences(graph, &mut issues);
+    let (occs, edges) = walk_graph(&walked, &mut issues);
 
     detect_shared_references(&occs, naming, &mut issues);
 
@@ -597,7 +599,7 @@ fn stitch_named(graph: &ProjectGraph, want: Want, naming: &ChannelNaming) -> Sti
             }),
     );
 
-    crate::project_classes::apply_project_classes(graph.sheets, &mut nets);
+    crate::project_classes::apply_project_classes(walked.sheets, &mut nets);
     let reports = names::collect_reports(multi, pinless, &nets);
     Stitched {
         netlist: ProjectNetlist {
@@ -830,11 +832,20 @@ fn analyze<'a>(
     }
 }
 
+/// [`walk_graph`] over the sheets as the caller handed them, masks not
+/// applied.
+fn walk_occurrences<'a>(
+    graph: &ProjectGraph<'a>,
+    issues: &mut Vec<StitchIssue>,
+) -> (Vec<Occ<'a>>, Vec<(usize, usize, usize)>) {
+    walk_graph(&StitchGraph::new(graph, None), issues)
+}
+
 /// Walk every root top-level, recording the occurrence tree (pre-order,
 /// document order) and its parent→child edges `(parent occ, cs index, child
 /// occ)`. Structural issues (missing children, cycles) go to `issues`.
-fn walk_occurrences<'a>(
-    graph: &ProjectGraph<'a>,
+fn walk_graph<'a>(
+    graph: &StitchGraph<'a>,
     issues: &mut Vec<StitchIssue>,
 ) -> (Vec<Occ<'a>>, Vec<(usize, usize, usize)>) {
     // Every root is walked as its own top-level page (#430). `visited`
@@ -895,7 +906,7 @@ fn walk_occurrences<'a>(
 /// tell which of its remaining roots are already covered (#430). A repeated
 /// placement (#1279) is walked once per channel.
 fn visit<'a>(
-    graph: &ProjectGraph<'a>,
+    graph: &StitchGraph<'a>,
     occ: Occ<'a>,
     path: &mut Vec<SheetKey>,
     occs: &mut Vec<Occ<'a>>,

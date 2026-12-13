@@ -13,7 +13,7 @@ use signex_types::schematic::{SchDirective, SchematicSheet};
 use uuid::Uuid;
 
 use crate::directives::{
-    BlanketCatch, ClassAssignment, SheetItems, catch_of, masked_sheets, power_names,
+    BlanketCatch, ClassAssignment, MaskedSheets, SheetItems, catch_of, masked_sheets, power_names,
     split_overridden,
 };
 use crate::net_class::wire_at_point;
@@ -74,7 +74,7 @@ fn ranked_assignments(
 
 /// The sheets that hold a directive, in key order, so no answer depends on
 /// the map's order.
-fn keyed_sheets(sheets: &HashMap<SheetKey, SchematicSheet>) -> Vec<(&SheetKey, &SchematicSheet)> {
+fn keyed_sheets(sheets: MaskedSheets<'_>) -> Vec<(&SheetKey, &SchematicSheet)> {
     let mut keyed: Vec<(&SheetKey, &SchematicSheet)> = sheets
         .iter()
         .filter(|(_, s)| !s.directives.is_empty())
@@ -86,7 +86,7 @@ fn keyed_sheets(sheets: &HashMap<SheetKey, SchematicSheet>) -> Vec<(&SheetKey, &
 /// The ranked assignments of every net of `nets`, in `nets` order; a net no
 /// directive classes has an empty list.
 fn project_class_assignments(
-    sheets: &HashMap<SheetKey, SchematicSheet>,
+    sheets: MaskedSheets<'_>,
     nets: &[Net],
 ) -> Vec<Vec<SheetClassAssignment>> {
     let keyed = keyed_sheets(sheets);
@@ -104,7 +104,7 @@ fn project_class_assignments(
 
 /// Set each net of the stitched project netlist to the first of its
 /// [`project_class_assignments`].
-pub(crate) fn apply_project_classes(sheets: &HashMap<SheetKey, SchematicSheet>, nets: &mut [Net]) {
+pub(crate) fn apply_project_classes(sheets: MaskedSheets<'_>, nets: &mut [Net]) {
     let ranked = project_class_assignments(sheets, nets);
     for (net, list) in nets.iter_mut().zip(ranked) {
         if let Some(first) = list.into_iter().next() {
@@ -162,7 +162,7 @@ pub fn project_net_class_conflicts(
         .netlist
         .nets;
     let masked = masked_sheets(graph.sheets);
-    let sheets = masked.as_ref().unwrap_or(graph.sheets);
+    let sheets = MaskedSheets::new(graph.sheets, masked.as_ref());
     let mut out = ProjectClassConflicts {
         carried: carried_sheet_nets(graph.sheets, &nets),
         ..Default::default()
@@ -199,11 +199,7 @@ pub fn project_net_class_conflicts(
 /// directives see it. The same sheet placed twice gives two project nets
 /// with these same wires, so its conflict folds into one; two nets on one
 /// sheet keep different wires and stay apart.
-fn wires_on(
-    sheets: &HashMap<SheetKey, SchematicSheet>,
-    pairs: &[(SheetKey, Uuid)],
-    net: &Net,
-) -> Vec<Uuid> {
+fn wires_on(sheets: MaskedSheets<'_>, pairs: &[(SheetKey, Uuid)], net: &Net) -> Vec<Uuid> {
     let on_sheets: HashSet<Uuid> = pairs
         .iter()
         .filter_map(|(key, _)| sheets.get(key))
