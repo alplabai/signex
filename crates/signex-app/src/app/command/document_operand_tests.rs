@@ -70,6 +70,18 @@ fn app_at_work() -> Signex {
     app
 }
 
+/// #3822: the fixture's wire in progress is the one a first click begins.
+#[test]
+fn the_fixtures_wire_is_the_one_a_first_click_begins() {
+    let app = app_at_work();
+    let state = &app.interaction_state;
+    assert!(state.wire_drawing, "a wire is begun");
+    assert_eq!(state.wire_window, state.acting_window, "in the main window");
+    assert!(state.active_canvas().drawing_mode);
+    assert_eq!(state.wire_points, state.active_canvas().wire_preview);
+    assert_eq!(state.wire_points.len(), 1, "the first click's point");
+}
+
 #[test]
 fn color_net_by_id_colours_that_sheet_and_leaves_the_person_alone() {
     let mut app = app_at_work();

@@ -160,6 +160,25 @@ fn app_idle() -> Signex {
     app
 }
 
+/// #3822: the fixtures' person is as real input leaves them. The wire in
+/// progress is the one a first click begins; the idle person has none.
+#[test]
+fn the_fixtures_wire_is_the_one_a_first_click_begins() {
+    let app = app_at_work();
+    let state = &app.interaction_state;
+    assert!(state.wire_drawing, "a wire is begun");
+    assert_eq!(state.wire_window, state.acting_window, "in the main window");
+    assert_eq!(state.wire_points, state.active_canvas().wire_preview);
+    assert_eq!(state.wire_points.len(), 1, "the first click's point");
+
+    let app = app_idle();
+    let state = &app.interaction_state;
+    assert!(!state.wire_drawing, "no wire is begun");
+    assert!(state.wire_points.is_empty());
+    assert!(state.active_canvas().wire_preview.is_empty());
+    assert!(!state.active_canvas().drawing_mode);
+}
+
 /// A sheet holding R1 at `x`, 10: pins 1 and 2 at x - 3.81 and x + 3.81.
 fn r1_sheet(id: u128, x: f64) -> signex_types::schematic::SchematicSheet {
     use signex_types::schematic::{LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Symbol};
