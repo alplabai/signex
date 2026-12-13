@@ -6,7 +6,7 @@
 //! never guessed. The rule set and its order are written down in
 //! `docs/USER_GUIDE.md`, "The component editor".
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::component::PinPadOverride;
 
@@ -169,27 +169,26 @@ pub fn match_pins_by_name(
     overrides: &[PinPadOverride],
     replace_overrides: bool,
 ) -> NameMatch {
-    let pad_ids = distinct_pads(pads);
+    let pads = PadKeys::of(distinct_pads(pads));
+    let pin_keys: Vec<Option<String>> = pins.iter().map(|(_, name)| name_key(name)).collect();
+    let mut pins_per_key: HashMap<&str, usize> = HashMap::new();
+    for key in pin_keys.iter().flatten() {
+        *pins_per_key.entry(key.as_str()).or_default() += 1;
+    }
     let mut out = NameMatch::default();
-    let mut shared: Vec<AmbiguousName> = Vec::new();
+    let mut shared = SharedNames::default();
     // The pad each pin is on after the run, and the pins still open for a
     // near match.
     let mut after: Vec<(&str, String)> = Vec::new();
     let mut open: Vec<Open<'_>> = Vec::new();
     let mut proposed: Vec<Proposal<'_>> = Vec::new();
-    for &(number, name) in pins {
+    for (&(number, name), key) in pins.iter().zip(&pin_keys) {
         let (current, is_override) = PinPadOverride::pad_for_pin(overrides, number);
-        let key = name_key(name);
-        let exact: Vec<&str> = key.as_ref().map_or_else(Vec::new, |k| {
-            pad_ids
-                .iter()
-                .copied()
-                .filter(|p| name_key(p).as_ref() == Some(k))
-                .collect()
-        });
-        let named_alike =
-            key.is_some() && pins.iter().filter(|(_, n)| name_key(n) == key).count() > 1;
-        let unique = match exact.as_slice() {
+        let exact: &[&str] = key.as_deref().map_or(&[], |k| pads.named(k));
+        let named_alike = key
+            .as_deref()
+            .is_some_and(|k| pins_per_key.get(k).is_some_and(|&n| n > 1));
+        let unique = match exact {
             [pad] if !named_alike => Some(*pad),
             _ => None,
         };
@@ -217,12 +216,12 @@ pub fn match_pins_by_name(
         after.push((number, current.to_string()));
         if exact.is_empty() {
             if let Some(key) = key
-                && !pad_ids.contains(&current)
+                && !pads.contains(current)
             {
-                open.push((number, name, key));
+                open.push((number, name, key.clone()));
             }
-        } else if named_alike {
-            add_shared(&mut shared, name, number, &exact);
+        } else if let (true, Some(key)) = (named_alike, key) {
+            shared.add(key, name, number, exact);
         } else {
             out.ambiguous.push(AmbiguousName {
                 name: name.to_string(),
@@ -232,10 +231,11 @@ pub fn match_pins_by_name(
             });
         }
     }
-    shared.append(&mut out.ambiguous);
-    out.ambiguous = shared;
+    let mut ambiguous = shared.names;
+    ambiguous.append(&mut out.ambiguous);
+    out.ambiguous = ambiguous;
     apply_untaken(&mut out, proposed, &mut after);
-    settle(&mut out, &pad_ids, &after, &open);
+    settle(&mut out, &pads, &after, &open);
     out
 }
 
@@ -288,17 +288,18 @@ fn others_on(after: &[(&str, String)], slot: usize, pad: &str) -> Vec<String> {
 
 /// Offer the open pins the pads nobody is on, and list the pins that land
 /// on no pad. `after` is each pin's pad once the exact matches are applied.
-fn settle(out: &mut NameMatch, pad_ids: &[&str], after: &[(&str, String)], open: &[Open<'_>]) {
-    let taken: BTreeSet<&str> = after.iter().map(|(_, pad)| pad.as_str()).collect();
-    let free: Vec<&str> = pad_ids
+fn settle(out: &mut NameMatch, pads: &PadKeys<'_>, after: &[(&str, String)], open: &[Open<'_>]) {
+    let taken: HashSet<&str> = after.iter().map(|(_, pad)| pad.as_str()).collect();
+    let free: Vec<(&str, &str)> = pads
+        .keyed
         .iter()
-        .copied()
-        .filter(|p| !taken.contains(p))
+        .filter(|(pad, _)| !taken.contains(pad))
+        .map(|(pad, key)| (*pad, key.as_str()))
         .collect();
     suggest(out, open, &free);
     out.left = after
         .iter()
-        .filter(|(_, pad)| !pad_ids.contains(&pad.as_str()))
+        .filter(|(_, pad)| !pads.contains(pad))
         .map(|(pin, _)| pin.to_string())
         .collect();
 }
@@ -315,33 +316,76 @@ fn distinct_pads<'p>(pads: &[&'p str]) -> Vec<&'p str> {
         .collect()
 }
 
-/// Add pin `number` to the shared-name report of `name`.
-fn add_shared(shared: &mut Vec<AmbiguousName>, name: &str, number: &str, pads: &[&str]) {
-    let key = name_key(name);
-    if let Some(entry) = shared.iter_mut().find(|a| name_key(&a.name) == key) {
-        entry.pins.push(number.to_string());
-        return;
+/// The run's pads with each [`name_key`] taken once.
+struct PadKeys<'p> {
+    ids: HashSet<&'p str>,
+    /// The pads that have a key, in first-seen order.
+    keyed: Vec<(&'p str, String)>,
+    /// The pads of each key, in first-seen order.
+    by_key: HashMap<String, Vec<&'p str>>,
+}
+
+impl<'p> PadKeys<'p> {
+    fn of(pad_ids: Vec<&'p str>) -> Self {
+        let keyed: Vec<(&'p str, String)> = pad_ids
+            .iter()
+            .filter_map(|pad| name_key(pad).map(|key| (*pad, key)))
+            .collect();
+        let mut by_key: HashMap<String, Vec<&'p str>> = HashMap::new();
+        for (pad, key) in &keyed {
+            by_key.entry(key.clone()).or_default().push(*pad);
+        }
+        Self {
+            ids: pad_ids.into_iter().collect(),
+            keyed,
+            by_key,
+        }
     }
-    shared.push(AmbiguousName {
-        name: name.to_string(),
-        pins: vec![number.to_string()],
-        pads: pads.iter().map(|p| p.to_string()).collect(),
-        why: Ambiguity::SharedPinName,
-    });
+
+    fn contains(&self, pad: &str) -> bool {
+        self.ids.contains(pad)
+    }
+
+    /// The pads whose key is `key`.
+    fn named(&self, key: &str) -> &[&'p str] {
+        self.by_key.get(key).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The shared-name reports, in the order their names were first seen.
+#[derive(Default)]
+struct SharedNames {
+    names: Vec<AmbiguousName>,
+    /// Where each name's key sits in `names`.
+    at: HashMap<String, usize>,
+}
+
+impl SharedNames {
+    /// Add pin `number` to the report of `name` (whose key is `key`).
+    fn add(&mut self, key: &str, name: &str, number: &str, pads: &[&str]) {
+        if let Some(&at) = self.at.get(key) {
+            self.names[at].pins.push(number.to_string());
+            return;
+        }
+        self.at.insert(key.to_string(), self.names.len());
+        self.names.push(AmbiguousName {
+            name: name.to_string(),
+            pins: vec![number.to_string()],
+            pads: pads.iter().map(|p| p.to_string()).collect(),
+            why: Ambiguity::SharedPinName,
+        });
+    }
 }
 
 /// Offer each open pin the free pad nearest its name: the strongest rule
 /// that finds any pad must find exactly one, and that pad must be no other
-/// pin's near match.
-fn suggest(out: &mut NameMatch, open: &[Open<'_>], free: &[&str]) {
+/// pin's near match. `free` holds each free pad with its key.
+fn suggest(out: &mut NameMatch, open: &[Open<'_>], free: &[(&str, &str)]) {
     let mut offered: Vec<PinPadSuggestion> = Vec::new();
     for (number, name, key) in open {
         let near: Vec<(NearMatch, &str)> = free
             .iter()
-            .filter_map(|pad| {
-                let pad_key = name_key(pad)?;
-                near_rule(key, &pad_key).map(|why| (why, *pad))
-            })
+            .filter_map(|(pad, pad_key)| near_rule(key, pad_key).map(|why| (why, *pad)))
             .collect();
         let Some(best) = near.iter().map(|(why, _)| *why).min() else {
             continue;
@@ -390,12 +434,25 @@ fn suggest(out: &mut NameMatch, open: &[Open<'_>], free: &[&str]) {
 /// A name as the matcher compares it: whitespace dropped, upper case.
 /// `None` for no name (blank, or the `~` placeholder).
 fn name_key(name: &str) -> Option<String> {
+    #[cfg(test)]
+    NAME_KEY_CALLS.with(|calls| calls.set(calls.get() + 1));
     let key: String = name
         .chars()
         .filter(|c| !c.is_whitespace())
         .flat_map(char::to_uppercase)
         .collect();
     (!key.is_empty() && key != "~").then_some(key)
+}
+
+#[cfg(test)]
+thread_local! {
+    static NAME_KEY_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many names this thread has turned into keys (tests only).
+#[cfg(test)]
+fn name_key_calls() -> usize {
+    NAME_KEY_CALLS.with(std::cell::Cell::get)
 }
 
 /// The strongest rule that finds `pad` near `pin` (both [`name_key`]s), if
