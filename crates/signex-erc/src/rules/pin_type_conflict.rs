@@ -39,6 +39,7 @@ pub(crate) fn pin_type_conflict(ctx: &ErcContext, matrix: &PinMatrix, out: &mut 
 }
 
 /// One conflicting pair of pins on a net, with the matrix cell's verdict.
+#[derive(Clone, Copy)]
 struct PinPair<'a> {
     a: &'a ErcNetPin,
     axis_a: PinAxis,
@@ -72,7 +73,10 @@ fn is_power_flag_pair(p: &PinPair<'_>) -> bool {
 fn conflicts_on_net(ctx: &ErcContext, net: &ErcNet, matrix: &PinMatrix, out: &mut Vec<Diagnostic>) {
     let rule_id = crate::RuleId::builtin(RuleKind::PinTypeConflict);
     let rule = rule_id.as_str();
-    let mut pairs: Vec<PinPair<'_>> = Vec::new();
+    // At most one of the first eleven pairs will be the primary.
+    let mut sample = Vec::new();
+    let mut count = 0_u64;
+    let mut worst: Option<(u64, PinPair<'_>)> = None;
     // Canonical pin order (symbol uuid, anchor): which pin of a pair is the
     // primary, and which pair wins a tie, never depend on document order.
     let mut pins: Vec<&ErcNetPin> = net.pins.iter().collect();
@@ -118,19 +122,28 @@ fn conflicts_on_net(ctx: &ErcContext, net: &ErcNet, matrix: &PinMatrix, out: &mu
                 severity,
             };
             if !is_power_flag_pair(&pair) {
-                pairs.push(pair);
+                if sample.len() <= MAX_LISTED_PAIRS {
+                    sample.push(pair);
+                }
+                if worst
+                    .as_ref()
+                    .is_none_or(|(_, current)| badness(severity) < badness(current.severity))
+                {
+                    worst = Some((count, pair));
+                }
+                count += 1;
             }
         }
     }
-    // `min_by_key` keeps the first of equal keys, so ties resolve to the
-    // first pair found.
-    let Some(worst) = pairs.iter().min_by_key(|p| badness(p.severity)) else {
-        return;
-    };
-    out.push(conflict(net, worst, &pairs));
+    if let Some((index, pair)) = worst {
+        if index < sample.len() as u64 {
+            sample.remove(index as usize);
+        }
+        out.push(conflict(net, &pair, &sample, count - 1));
+    }
 }
 
-fn conflict(net: &ErcNet, worst: &PinPair<'_>, all: &[PinPair<'_>]) -> Diagnostic {
+fn conflict(net: &ErcNet, worst: &PinPair<'_>, sample: &[PinPair<'_>], others: u64) -> Diagnostic {
     let on_net = if net.name.is_empty() {
         String::new()
     } else {
@@ -143,11 +156,11 @@ fn conflict(net: &ErcNet, worst: &PinPair<'_>, all: &[PinPair<'_>]) -> Diagnosti
         worst.axis_b.label(),
         display_reference(worst.b),
     );
-    if all.len() > 1 {
+    if others > 0 {
         message.push_str(&format!(
             "; {} more conflicting pair(s): {}",
-            all.len() - 1,
-            other_pairs(worst, all),
+            others,
+            other_pairs(sample, others),
         ));
     }
     Diagnostic::new(RuleKind::PinTypeConflict, message, worst.a.position)
@@ -162,11 +175,9 @@ fn conflict(net: &ErcNet, worst: &PinPair<'_>, all: &[PinPair<'_>]) -> Diagnosti
 /// are only counted, so a net of many drivers keeps a readable message.
 const MAX_LISTED_PAIRS: usize = 10;
 
-fn other_pairs(worst: &PinPair<'_>, all: &[PinPair<'_>]) -> String {
-    let others = all.len().saturating_sub(1);
-    let mut listed = all
+fn other_pairs(sample: &[PinPair<'_>], others: u64) -> String {
+    let mut listed = sample
         .iter()
-        .filter(|p| !std::ptr::eq(*p, worst))
         .take(MAX_LISTED_PAIRS)
         .map(|p| {
             format!(
@@ -179,8 +190,8 @@ fn other_pairs(worst: &PinPair<'_>, all: &[PinPair<'_>]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    if others > MAX_LISTED_PAIRS {
-        listed.push_str(&format!(", and {} more", others - MAX_LISTED_PAIRS));
+    if others > MAX_LISTED_PAIRS as u64 {
+        listed.push_str(&format!(", and {} more", others - MAX_LISTED_PAIRS as u64));
     }
     listed
 }
@@ -266,5 +277,60 @@ mod tests {
         let sym = Uuid::from_u128(7);
         let a = InstancePath::from_chain(vec![Uuid::from_u128(1)]);
         assert_eq!(findings(&net_of(vec![pin(sym, a.clone()), pin(sym, a)])), 0);
+    }
+
+    #[test]
+    fn audit_conflict_counts() {
+        let ctx = ErcContext::from_snapshot(&SchematicSheet::default());
+        for n in [16usize, 128, 512, 1024] {
+            let pins = (1..=n)
+                .map(|i| pin(Uuid::from_u128(i as u128), InstancePath::default()))
+                .collect();
+            let net = net_of(pins);
+            let mut out = Vec::new();
+            conflicts_on_net(&ctx, &net, &PinMatrix::baseline(), &mut out);
+            let count = n * (n - 1) / 2;
+            assert_eq!(out.len(), 1);
+            assert!(
+                out[0]
+                    .message
+                    .contains(&format!("; {} more conflicting", count - 1))
+            );
+            assert_eq!(out[0].message.matches(" / ").count(), 10);
+        }
+    }
+
+    #[test]
+    fn audit_worst_pair_after_display_limit() {
+        let ctx = ErcContext::from_snapshot(&SchematicSheet::default());
+        let mut pins = (1..=18u128)
+            .map(|i| {
+                let mut p = pin(Uuid::from_u128(i), InstancePath::default());
+                p.reference = format!("U{i}");
+                if i <= 16 {
+                    p.direction = PinDirection::Input;
+                }
+                p
+            })
+            .collect::<Vec<_>>();
+        let matrix = PinMatrix::with_overrides(&std::collections::HashMap::from([
+            ((0, 0), Severity::Warning),
+            ((0, 1), Severity::Off),
+            ((1, 1), Severity::Error),
+        ]));
+        for _ in 0..2 {
+            let mut out = Vec::new();
+            conflicts_on_net(&ctx, &net_of(pins.clone()), &matrix, &mut out);
+            assert_eq!(out.len(), 1);
+            assert_eq!(out[0].severity, Severity::Error);
+            assert!(
+                out[0]
+                    .message
+                    .starts_with("Output pin of U17 conflicts with Output pin of U18")
+            );
+            assert!(out[0].message.contains("120 more conflicting pair(s)"));
+            assert!(out[0].message.ends_with("and 110 more"));
+            pins.reverse();
+        }
     }
 }
