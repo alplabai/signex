@@ -1713,7 +1713,8 @@ fn a_duplicate_library_completion_is_ignored() {
 /// rollback task is held. In that window a project save is refused while the
 /// rename's slot is held, but a footprint draft save in the library's folder
 /// is not: it writes and the draft reads clean. The rollback then puts the
-/// file and the project back.
+/// file and the project back. Contradicts `rename_guard.rs:39-41` ("saving
+/// stays refused during both"); see the ignored partner below.
 #[test]
 fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() {
     let _ = diagnostics::init_logging();
@@ -1780,6 +1781,44 @@ fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() 
     assert_rolled_back(&f, &renamed);
     assert_eq!(parse_project(&f.prj).unwrap().description, None);
     assert!(f.app.document_state.is_document_dirty(&f.prj));
+}
+
+#[test]
+#[ignore = "decision 1 Stage A: suspected bug, a library draft save lands while a library rename's rollback is pending; see ADR-0006 port design decision 1 (Stage A)"]
+fn before_a_library_rollback_a_draft_save_is_refused() {
+    let _ = diagnostics::init_logging();
+    let _records = rollback_records_lock();
+    let mut f = fixture();
+    let task = submit_rename_task(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+    f.app
+        .library
+        .pending_mounts
+        .insert(f.alpha.clone(), MountIntent::Silent);
+    let rollbacks: Vec<iced::Task<Message>> = run_task_messages(task)
+        .into_iter()
+        .map(|message| f.app.update(message))
+        .collect();
+    let (draft, draft_bytes) = open_dirty_footprint_in_alpha(&mut f);
+
+    let draft_save = f
+        .app
+        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: draft.clone(),
+            msg: PrimitiveEdit::Save,
+        }));
+    for message in run_task_messages(draft_save) {
+        let _ = f.app.update(message);
+    }
+    let written = fs::read(&draft).unwrap() != draft_bytes;
+    for rollback in rollbacks {
+        settle_task(&mut f.app, rollback);
+    }
+
+    assert!(
+        !written,
+        "the draft save wrote during the rename's rollback window"
+    );
+    assert!(f.app.document_state.is_document_dirty(&draft));
 }
 
 /// An existing footprint of `alpha`, open with an unsaved edit behind its
