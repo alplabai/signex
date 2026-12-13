@@ -12,6 +12,8 @@ pub(crate) mod active_bar;
 #[cfg(test)]
 mod agent_edit_cross_sheet_tests;
 #[cfg(test)]
+mod agent_edit_revert_older_tests;
+#[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
 mod args;

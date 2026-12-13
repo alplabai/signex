@@ -206,11 +206,45 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
     on any slot showing the sheet: a move armed from an undocked window is
     armed on that window's slot, the app-wide flag is not read);
   - the group is not one an agent made in this session.
-  A reverted step does not land on the redo stack.
+  A reverted step does not land on the redo stack. With `allow_older=true`
+  an older step is taken back as described in "Reverting an older step".
 - The headless `undo document=..` of #2172 still exists; on an agent's step it
   now says to use `revert`. It and `redo document=..` wait on the same
   `Signex::person_busy_on` check as `revert` (#2548); the person's own Ctrl+Z
   does not.
+
+## Reverting an older step (#3895)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": 7, "allow_older": true}}
+```
+
+- Without `allow_older` nothing changes: `revert` takes back only the newest
+  step and refuses an older one, as above. With it, and the group still the
+  newest step on every sheet it spans, the revert is the same as without it.
+- When the group has a later step on top on any of its sheets, it is taken
+  back on its own (`Engine::sheet_without_step`): the objects it added go,
+  the objects it changed or removed come back as it found them, and every
+  later step is kept. The take-back is one new step under a new group on
+  every sheet of the group (`agent_edits/land.rs`), recorded as an agent step
+  labelled "Agent: revert of <label>": one Ctrl+Z undoes it everywhere, and
+  `revert` with the new group, the answer's `step`, takes it back. The answer
+  says `reverted`, the old `group`, the new `step`, the call's sheet's
+  `revision` and, across sheets, `sheets` as above.
+- A later step depends on the group when it touches an object the group
+  touched, an object being a sheet object by uuid as `query_provenance` lists
+  them. Then the revert is refused, nothing changes, and the reason says
+  "a later step sits on top" and names the blocking step: its revision, its
+  command and group, and the first objects both touch. Two steps on different
+  objects are independent even when one is electrically joined to the other
+  (a junction placed on a wire the group drew).
+- It is refused, too, when the group changed the sheet's settings (paper,
+  title block, net colours, drawing places), which are not objects to take
+  back one by one; when it is more than one step on a sheet; when the person
+  can redo a step (the new step would drop it); when the person is busy on
+  the sheet; and when a lease refuses the undo. Embedded library symbols the
+  group dropped come back with the symbols that use them.
+- A net-class pick on top does not block it: a pick changes no sheet object.
 
 ## Origin (#2253)
 
