@@ -299,9 +299,17 @@ nothing applied, the project is read, and the edit runs again on it.
   refusal at request time, it is a `refused` line of the access journal and
   has no edit line. An export whose worker already wrote its files
   (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
-  PDF, an output-job PNG) is never refused this way (#3700): its reply is the
-  real result, and its `reason` adds "the agent session ended while this ran:"
-  and the gate's reason.
+  PDF, an output-job PNG, `export_board_report`, `export_board_pdf`, and
+  `generate_design_notebook` with `save=true`) is never refused this way
+  (#3700, #3814): its reply is the real result, and its `reason` adds "the
+  agent session ended while this ran:" and the gate's reason. A run that
+  wrote nothing (a failed write, a report not saved) only answers and is
+  refused as before. The other finishes that write files (the Export Job
+  edits and saves, `save_snippet`, the checklist template and CSV,
+  `generate_block_diagram` / `regenerate_block_diagram`) are not on the
+  channel (`allow.rs`: a file path, no required `document`, or the person's
+  config), so no socket request waits on them; a window's or a headless
+  run's finish meets no gate.
 - No read: a loose sheet, or a project whose sheets are all open, is checked
   from memory and the edit runs at once. A `place_component` that names an
   open library and one row of it reads that row, so it waits; one whose
