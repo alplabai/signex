@@ -55,6 +55,36 @@ fn a_report_with_only_warnings_is_not_failing() {
     assert!(outcome.failing.is_empty());
 }
 
+/// #3887: what a check could not do (a sheet it did not read) fails it,
+/// one error and one line a warning, alongside a not-loaded finding that
+/// is only a warning.
+#[test]
+fn a_report_warning_is_an_error_and_fails_its_check() {
+    let mut outcome = ValidateOutcome::default();
+    let report = CheckReport::new(
+        "erc",
+        vec![finding(Severity::Warning, "sheet pin not loaded", "a")],
+        Vec::new(),
+        Vec::new(),
+        vec![
+            "ERC: sheet /p/child.snxsch is not read: outside the folder".to_string(),
+            "the rule set could not be read".to_string(),
+        ],
+    );
+    outcome.add("erc", "ERC", report);
+    assert_eq!(outcome.failing, vec!["erc"]);
+    assert_eq!((outcome.errors, outcome.warnings), (2, 1));
+    assert_eq!(
+        outcome.lines,
+        vec![
+            "ERC: sheet /p/child.snxsch is not read: outside the folder",
+            "ERC: the rule set could not be read",
+            "ERC: sheet pin not loaded",
+        ]
+    );
+    assert_eq!(outcome.summary(), "ERC found 2 error(s) and 1 warning(s)");
+}
+
 #[test]
 fn a_check_that_could_not_run_is_one_error() {
     let mut outcome = ValidateOutcome::default();
