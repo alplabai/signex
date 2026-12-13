@@ -299,7 +299,12 @@ the documents of `revisions`, the one the request is about.
   document moved when a step it still holds left a newer revision, which the
   reason gives as `<now>`. A key that is not a document of `revisions`, or
   one named twice, is refused as a usage error; a document of `revisions`
-  with no expected revision is put back as before.
+  with no expected revision is put back as before. A key is a document id or
+  an absolute path, as in `revisions`: the `id` and `path` `query_provenance`
+  answers, and the keys of a restore's answered `revisions`, go in unchanged.
+  An undo the person makes after the confirm refuses the call too: on a sheet
+  the undo moves its revision, so the call is refused as stale; on a library
+  document the undone step is one the person can redo, which refuses it.
 - Every document is judged first: all of them are put back, or none.
 - The answer: `restored` (whether anything changed), `group` (the sheets'
   step; `null` otherwise) and `revisions`, each document's revision now

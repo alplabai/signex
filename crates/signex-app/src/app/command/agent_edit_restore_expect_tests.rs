@@ -170,6 +170,55 @@ fn allow_dirty_does_not_lift_the_expected_revision() {
     assert_eq!((engine.revision(), engine.undo_position()), (now, position));
 }
 
+/// The person undoes the newest step after the confirm read the sheet: the
+/// undo moves the sheet's revision, so the restore is refused as stale and
+/// the undone step stays redoable.
+#[test]
+fn an_undo_after_the_confirm_refuses_the_restore_of_a_sheet() {
+    let mut app = app();
+    let sheet = path(SHEET);
+    let before = revision(&app, &sheet);
+    junction_on(&mut app, &sheet, 20);
+    junction_on(&mut app, &sheet, 30);
+    let seen = revision(&app, &sheet);
+    assert!(app.apply_engine_undo(false), "the person undoes");
+    let now = revision(&app, &sheet);
+    assert_eq!(junctions(&app, &sheet), 1);
+    let outcome = restore(
+        &mut app,
+        &[named(&sheet, before)],
+        &[named(&sheet, seen)],
+        true,
+    );
+    let reason = refusal(outcome);
+    assert!(names_stale(&reason, "a", seen, now), "{reason}");
+    assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
+    let engine = &app.document_state.engines[&sheet];
+    assert_eq!(engine.revision(), now);
+    assert!(engine.can_redo(), "the undone step is still redoable");
+}
+
+/// The same on a library document, which has no revision of its own: the
+/// undone step is one the person can redo, which refuses the restore.
+#[test]
+fn an_undo_after_the_confirm_refuses_the_restore_of_a_library_document() {
+    let (mut app, address, original, before) = edited_row();
+    let seen = signex_engine::latest_revision();
+    assert!(app.row_editor_mut(&address).unwrap().step_history(true));
+    let state = |app: &Signex| app.document_state.row_drafts[&address].row.state;
+    assert_eq!(state(&app), original, "the person undid the edit");
+    let id = row_id(&address);
+    let outcome = restore(&mut app, &[(id.clone(), before)], &[(id, seen)], true);
+    let reason = refusal(outcome);
+    assert!(reason.contains("a step the person undid"), "{reason}");
+    assert_eq!(state(&app), original, "nothing changed");
+    let draft = &app.document_state.row_drafts[&address];
+    assert!(
+        draft.history.can_redo(),
+        "the undone step is still redoable"
+    );
+}
+
 /// One stale sheet of two refuses the call: neither is put back.
 #[test]
 fn one_stale_document_among_several_refuses_them_all() {
@@ -259,6 +308,82 @@ fn a_library_document_seen_after_its_last_step_is_put_back() {
     assert_eq!(answer["restored"], true, "{answer}");
     let state = app.document_state.row_drafts[&address].row.state;
     assert_eq!(state, original, "back to the revision");
+}
+
+/// What `query_provenance` hands back for `sheet`, the read a caller makes
+/// before the confirm: the document's id and path, and its revision.
+fn provenance(app: &mut Signex, sheet: &Path) -> (String, String, u64) {
+    let document = format!("document={}", sheet.display());
+    let answer = answered(run(app, "query_provenance", &[document]));
+    let entry = &answer["document"];
+    let text = |key: &str| entry[key].as_str().expect("an id and a path").to_string();
+    let revision = answer["revision"].as_u64().expect("a revision");
+    (text("id"), text("path"), revision)
+}
+
+/// `restore_revisions` of the document keyed `key` back to `before`, with
+/// `expected` (a JSON object) given as `expect_revisions` unchanged.
+fn restore_expecting(app: &mut Signex, key: &str, before: u64, expected: &Value) -> CommandOutcome {
+    let operands = [
+        format!("document={key}"),
+        format!("revisions={}", json!({ key: before })),
+        format!("expect_revisions={expected}"),
+        "allow_dirty=true".to_string(),
+    ];
+    run(app, "restore_revisions", &operands)
+}
+
+/// The id and the path `query_provenance` names a sheet by, and its
+/// `revision`, go into `revisions` and `expect_revisions` unchanged: the
+/// call goes ahead while the sheet is still at that revision, and is refused
+/// once it moved.
+#[test]
+fn the_keys_query_provenance_hands_back_are_accepted_unchanged() {
+    let mut app = app();
+    let sheet = path(SHEET);
+    for (round, by_id) in [(0, true), (1, false)] {
+        let before = revision(&app, &sheet);
+        junction_on(&mut app, &sheet, 20 + round);
+        let (id, path_key, seen) = provenance(&mut app, &sheet);
+        let key = if by_id { id } else { path_key };
+        let expected = json!({ key.as_str(): seen });
+        let answer = answered(restore_expecting(&mut app, &key, before, &expected));
+        assert_eq!(answer["restored"], true, "{answer}");
+        assert_eq!(junctions(&app, &sheet), 0, "back to the revision");
+        junction_on(&mut app, &sheet, 40 + round);
+        let now = revision(&app, &sheet);
+        let reason = refusal(restore_expecting(&mut app, &key, before, &expected));
+        assert!(names_stale(&reason, "a", seen, now), "{reason}");
+        assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
+        // Back to no junction of the agent's for the next round.
+        junction_on(&mut app, &sheet, 60 + round);
+        let at = json!({ key.as_str(): revision(&app, &sheet) });
+        answered(restore_expecting(&mut app, &key, before, &at));
+    }
+}
+
+/// The `revisions` a restore answers, each document's revision now under the
+/// name the call gave it, go back into `expect_revisions` unchanged: the next
+/// call goes ahead while nothing moved, and is refused once the sheet moved.
+#[test]
+fn the_revisions_a_restore_answers_are_accepted_unchanged() {
+    let mut app = app();
+    let sheet = path(SHEET);
+    let key = sheet.display().to_string();
+    let before = revision(&app, &sheet);
+    junction_on(&mut app, &sheet, 20);
+    let first = answered(restore(&mut app, &[(key.clone(), before)], &[], true));
+    let returned = first["revisions"].clone();
+    let seen = returned[key.as_str()].as_u64().expect("a revision");
+    assert_eq!(seen, revision(&app, &sheet), "{first}");
+    // Nothing moved: the call goes ahead (to the revision it is at, a no-op).
+    let second = answered(restore_expecting(&mut app, &key, seen, &returned));
+    assert_eq!(second["revisions"], returned, "{second}");
+    junction_on(&mut app, &sheet, 30);
+    let now = revision(&app, &sheet);
+    let reason = refusal(restore_expecting(&mut app, &key, before, &returned));
+    assert!(names_stale(&reason, "a", seen, now), "{reason}");
+    assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
 }
 
 #[test]

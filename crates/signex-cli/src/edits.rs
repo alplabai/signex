@@ -246,6 +246,55 @@ mod tests {
         assert_eq!(named, [a.clone(), a]);
     }
 
+    /// A restore of sheet A whose `expect_revisions` names `expected`, as the
+    /// run approves it.
+    fn restore_expecting(
+        policy: &Policy,
+        roots: &[PathBuf],
+        a: &Path,
+        expected: &Path,
+    ) -> Approved {
+        let args: Vec<String> = vec![
+            format!("document={}", a.display()),
+            format!("revisions={}", json!({ a.display().to_string(): 1 })),
+            format!(
+                "expect_revisions={}",
+                json!({ expected.display().to_string(): 1 })
+            ),
+        ];
+        let request = request_from_args("restore_revisions", &args).unwrap();
+        policy
+            .authorize(&request, &roots[0], roots)
+            .expect("the request is well formed")
+    }
+
+    /// #3931: the keys of a restore's `expect_revisions` are confined as its
+    /// `revisions` keys are: a sheet outside the run's folders is refused
+    /// without being named.
+    #[test]
+    fn every_document_a_restore_expects_is_confined_to_the_runs_folders() {
+        let (inside, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = canonical(inside.path()).unwrap();
+        let a = root.join("a.snxsch");
+        let b = canonical(outside.path()).unwrap().join("b.snxsch");
+        for file in [&a, &b] {
+            std::fs::write(file, "x").unwrap();
+        }
+        let roots = vec![root];
+        let policy = policy();
+        let resolve = |text: &str| Ok(PathBuf::from(text));
+
+        let outside_key = restore_expecting(&policy, &roots, &a, &b);
+        let refused =
+            named_document_paths(&policy, &roots, &outside_key, true, resolve).unwrap_err();
+        assert!(refused.contains("operand `expect_revisions`"), "{refused}");
+        assert!(!refused.contains("b.snxsch"), "{refused}");
+
+        let inside_key = restore_expecting(&policy, &roots, &a, &a);
+        let named = named_document_paths(&policy, &roots, &inside_key, true, resolve).unwrap();
+        assert_eq!(named, [a.clone(), a.clone(), a]);
+    }
+
     /// The answer never lists a sheet the call did not name itself.
     #[test]
     fn the_sheets_of_an_answer_keep_only_the_documents_the_call_named() {
