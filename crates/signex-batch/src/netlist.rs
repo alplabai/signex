@@ -20,18 +20,23 @@ use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
 use crate::outcome::Outcome;
-use crate::scope::{build_scope, channel_naming_refusal, refused, stitch_notes};
+use crate::project::ProjectRead;
+use crate::scope::{channel_naming_refusal, refused, scope_from, stitch_notes};
 
 #[cfg(test)]
 mod tests;
 
-/// Run `netlist` over the project `args.project` names.
-pub(crate) fn run_netlist(args: &NetlistArgs, files: &dyn ProjectFiles) -> Outcome {
+/// Run `netlist` over the project `args.project` names, as `read` read it.
+pub(crate) fn run_netlist(
+    args: &NetlistArgs,
+    files: &dyn ProjectFiles,
+    read: ProjectRead,
+) -> Outcome {
     if args.variant.is_some() {
         return Outcome::usage("netlist has no variants".to_string());
     }
     let facts = document_facts(files.unix_seconds());
-    let scope = match build_scope(files, &args.project, "Netlist", false, facts) {
+    let scope = match scope_from(files, read, "Netlist", false, facts) {
         Ok(scope) => scope,
         Err(outcome) => return outcome,
     };

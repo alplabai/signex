@@ -41,8 +41,8 @@ use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
 use crate::images::{read_job_images, read_placed_images};
 use crate::outcome::Outcome;
-use crate::project::Project;
-use crate::scope::{Scope, build_scope, channel_naming_refusal, refused, stitch_notes};
+use crate::project::{Project, ProjectRead};
+use crate::scope::{Scope, channel_naming_refusal, refused, scope_from, stitch_notes};
 use crate::variant::resolve_variant;
 
 #[cfg(test)]
@@ -51,8 +51,8 @@ mod tests;
 /// The most characters named in the warning for glyphs no font covers.
 const SHOWN_CHARS: usize = 20;
 
-/// Run `pdf` over the project `args.project` names.
-pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles) -> Outcome {
+/// Run `pdf` over the project `args.project` names, as `read` read it.
+pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRead) -> Outcome {
     let Some(out) = args.out.as_deref() else {
         return Outcome::usage("`pdf` writes a binary file; give `--out FILE`".into());
     };
@@ -61,7 +61,7 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles) -> Outcome {
         Err(reason) => return Outcome::usage(reason),
     };
     let facts = document_facts(files.unix_seconds());
-    let scope = match build_scope(files, &args.project, "PDF", true, facts) {
+    let scope = match scope_from(files, read, "PDF", true, facts) {
         Ok(scope) => scope,
         Err(outcome) => return outcome,
     };

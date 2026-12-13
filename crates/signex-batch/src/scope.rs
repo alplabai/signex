@@ -15,7 +15,7 @@ use crate::erc::{push_refusal, sheet_notes, unusable_sheets};
 use crate::files::ProjectFiles;
 use crate::frames::read_project_frames;
 use crate::outcome::Outcome;
-use crate::project::{Project, load_project, load_sheets};
+use crate::project::{Project, ProjectRead, read_project};
 
 /// What an export subcommand needs of the project.
 pub(crate) struct Scope {
@@ -44,9 +44,21 @@ pub(crate) fn build_scope(
     wants_frames: bool,
     facts: DocumentFacts,
 ) -> Result<Scope, Outcome> {
-    let project = load_project(files, path)
-        .map_err(|error| Outcome::usage(format!("cannot read the project: {error}")))?;
-    let set = load_sheets(files, &project);
+    let read = read_project(files, path);
+    scope_from(files, read, label, wants_frames, facts)
+}
+
+/// [`build_scope`] over the project and sheets `read` already holds: the run
+/// reads its project once (#3767).
+pub(crate) fn scope_from(
+    files: &dyn ProjectFiles,
+    read: ProjectRead,
+    label: &str,
+    wants_frames: bool,
+    facts: DocumentFacts,
+) -> Result<Scope, Outcome> {
+    let (project, set) =
+        read.map_err(|error| Outcome::usage(format!("cannot read the project: {error}")))?;
     let mut notes = sheet_notes(&set, label);
     if let Some(refusal) = unusable_sheets(&project, &set) {
         notes.push(refusal);

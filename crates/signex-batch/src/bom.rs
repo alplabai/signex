@@ -29,7 +29,8 @@ use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
 use crate::library_columns::read_library_columns;
 use crate::outcome::Outcome;
-use crate::scope::{Scope, build_scope, channel_naming_refusal, refused, stitch_notes};
+use crate::project::ProjectRead;
+use crate::scope::{Scope, channel_naming_refusal, refused, scope_from, stitch_notes};
 use crate::variant::{named_variant, resolve_variant};
 
 #[cfg(test)]
@@ -39,8 +40,8 @@ mod tests;
 /// card shows.
 const SHOWN_ISSUES: usize = 8;
 
-/// Run `bom` over the project `args.project` names.
-pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
+/// Run `bom` over the project `args.project` names, as `read` read it.
+pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles, read: ProjectRead) -> Outcome {
     // A workbook is binary: standard output is no place for it.
     if args.format == BomFormat::Xlsx && args.out.is_none() {
         return Outcome::usage(
@@ -48,7 +49,7 @@ pub(crate) fn run_bom(args: &BomArgs, files: &dyn ProjectFiles) -> Outcome {
         );
     }
     let facts = document_facts(files.unix_seconds());
-    let scope = match build_scope(files, &args.project, "BOM", false, facts) {
+    let scope = match scope_from(files, read, "BOM", false, facts) {
         Ok(scope) => scope,
         Err(outcome) => return outcome,
     };
