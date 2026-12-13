@@ -1,7 +1,7 @@
 //! The banner after a badge click (mockup row 197): "Opened from the
-//! schematic at <part>: block 1 of N (<id>)", Next block (when the badge has more
-//! than one) and Back to schematic. It closes on Back to schematic, Esc or
-//! the first edit (decision Q12).
+//! schematic at <part>: block 1 of N (<id>)", Next block (when the badge
+//! has more than one) and Back to schematic. It closes on Back to
+//! schematic, Esc or the first edit (decision Q12).
 
 use iced::widget::{column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
