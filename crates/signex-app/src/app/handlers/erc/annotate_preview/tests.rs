@@ -440,6 +440,29 @@ fn the_fingerprint_follows_the_declared_pages() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// The fingerprint reads each sheet's revision, not its symbols (#3734): an
+/// edit that touches no symbol moves it too, as every edit moves the revision.
+#[test]
+fn the_fingerprint_follows_the_sheets_revision() {
+    let (mut app, dir) = fixture();
+    let root = dir.join("a_root.snxsch");
+    let before = super::fingerprint(&app.document_state);
+    let engine = app.document_state.engines.get_mut(&root).expect("engine");
+    let mut document = engine.document().clone();
+    assert_ne!(
+        document.paper_size, "A0",
+        "the edit below changes the paper"
+    );
+    document.paper_size = "A0".to_string();
+    engine
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
+        .expect("replace");
+    assert_ne!(before, super::fingerprint(&app.document_state));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn a_failed_load_says_so_and_is_retried() {
     let (mut app, dir) = fixture();

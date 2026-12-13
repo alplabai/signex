@@ -161,18 +161,39 @@ impl Signex {
         path: &Path,
         bytes: Result<Vec<u8>, String>,
     ) -> Option<Task<Message>> {
-        let bytes = match bytes {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                let reason = format!("could not encode {} for autosave: {error}", path.display());
-                self.report_autosave_failure(&reason);
-                return None;
-            }
-        };
+        let bytes = self.autosave_encoded(path, bytes)?;
         let stamp = DocStamp::of_bytes(&bytes);
         if !self.document_state.autosave.needs_write(path, stamp) {
             return None;
         }
+        self.autosave_write_task(dir, path, stamp, bytes)
+    }
+
+    /// The encoded bytes of `path`'s recovery copy; an encode failure is
+    /// reported and gives `None`.
+    pub(super) fn autosave_encoded(
+        &mut self,
+        path: &Path,
+        bytes: Result<Vec<u8>, String>,
+    ) -> Option<Vec<u8>> {
+        match bytes {
+            Ok(bytes) => Some(bytes),
+            Err(error) => {
+                let reason = format!("could not encode {} for autosave: {error}", path.display());
+                self.report_autosave_failure(&reason);
+                None
+            }
+        }
+    }
+
+    /// Write `bytes`, taken at `stamp`, as the recovery copy of `path`.
+    pub(super) fn autosave_write_task(
+        &mut self,
+        dir: &Path,
+        path: &Path,
+        stamp: DocStamp,
+        bytes: Vec<u8>,
+    ) -> Option<Task<Message>> {
         let superseded = self.document_state.autosave.begin(path);
         let guard = self.document_state.autosave.track_job();
         Some(write_task(
