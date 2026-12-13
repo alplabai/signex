@@ -184,7 +184,7 @@ pub fn match_pins_by_name(
     let mut proposed: Vec<Proposal<'_>> = Vec::new();
     for (&(number, name), key) in pins.iter().zip(&pin_keys) {
         let (current, is_override) = PinPadOverride::pad_for_pin(overrides, number);
-        let exact: &[&str] = key.as_deref().map_or(&[], |k| pads.named(k));
+        let exact: &[&str] = key.as_deref().map(|k| pads.named(k)).unwrap_or_default();
         let named_alike = key
             .as_deref()
             .is_some_and(|k| pins_per_key.get(k).is_some_and(|&n| n > 1));
@@ -348,7 +348,7 @@ impl<'p> PadKeys<'p> {
 
     /// The pads whose key is `key`.
     fn named(&self, key: &str) -> &[&'p str] {
-        self.by_key.get(key).map_or(&[], Vec::as_slice)
+        self.by_key.get(key).map(Vec::as_slice).unwrap_or_default()
     }
 }
 
