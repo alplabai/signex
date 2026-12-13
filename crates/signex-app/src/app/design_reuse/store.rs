@@ -260,8 +260,9 @@ impl Made {
     }
 
     /// Blocking: make `dir` and any missing folder above it through the
-    /// file-system port, recording each level this call made, also when a
-    /// deeper level then fails.
+    /// interim io_ports helper (not yet an ADR-0006 port; #3581 stays open
+    /// for it), recording each level this call made, also when a deeper
+    /// level then fails.
     pub(crate) fn make_folder(&mut self, dir: &Path) -> std::io::Result<()> {
         crate::io_ports::create_folders(dir, &mut self.dirs)
     }
