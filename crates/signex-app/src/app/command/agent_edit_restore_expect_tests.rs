@@ -313,8 +313,9 @@ fn a_library_document_seen_after_its_last_step_is_put_back() {
 /// What `query_provenance` hands back for `sheet`, the read a caller makes
 /// before the confirm: the document's id and path, and its revision.
 fn provenance(app: &mut Signex, sheet: &Path) -> (String, String, u64) {
+    // A query: answered the way the agent's provenance tests ask it.
     let document = format!("document={}", sheet.display());
-    let answer = answered(run(app, "query_provenance", &[document]));
+    let answer = super::queries::tests::answer(app, "query_provenance", &[&document]);
     let entry = &answer["document"];
     let text = |key: &str| entry[key].as_str().expect("an id and a path").to_string();
     let revision = answer["revision"].as_u64().expect("a revision");
