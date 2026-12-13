@@ -5,10 +5,13 @@
 
 use super::*;
 
+use std::rc::Rc;
+
 use super::items::{dd_disabled, text};
 use crate::app::contracts::LAYER_SET_NAME_INPUT_ID;
 use crate::app::{LayerSetCard, LayerSetMenuMsg, PcbMsg};
 use crate::layer_strip_prefs::LayerStripPrefs;
+use crate::styles::LINE_HEIGHT;
 use crate::styles::tokens::resolve;
 use iced::Length;
 use iced::widget::{Space, row};
@@ -16,6 +19,7 @@ use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_renderer::pcb::{BuiltinLayerSet, LayerSetId};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, RowPaint};
+use signex_widgets::cards::{ButtonFace, CardMetrics};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -91,7 +95,9 @@ pub(super) fn layer_set_entries(
     entries
 }
 
-/// A small button of the card: `primary` fills it with the primary colour.
+/// A small button of the card, the shared card button at the menu's size:
+/// one label line with `SP.xs` above and below it and `SP.s` at its sides.
+/// `primary` fills it with the primary colour.
 fn card_button(
     label: Localized,
     message: Message,
@@ -105,15 +111,18 @@ fn card_button(
     } else {
         crate::styles::ti(tokens.text)
     };
-    signex_widgets::button(signex_widgets::text(label).size(TS.body).color(ink))
-        .padding([SP.xs, SP.s])
-        .style(crate::kit::view_faces::set_button(
-            primary.then_some(r.primary),
-            hover,
-            r.line_soft,
-        ))
-        .on_press(message)
-        .boxed()
+    let face: ButtonFace = Rc::new(crate::kit::view_faces::set_button(
+        primary.then_some(r.primary),
+        hover,
+        r.line_soft,
+    ));
+    let metrics = CardMetrics {
+        button_height: TS.body * LINE_HEIGHT + 2.0 * SP.xs,
+        button_pad_h: SP.s,
+        ..CardMetrics::from_text_size(TS.body)
+    };
+    let label = signex_widgets::text(label).size(TS.body).color(ink).boxed();
+    signex_widgets::cards::card_button(label, &face, message, metrics)
 }
 
 /// Save current as set...: the name field and Save.
@@ -323,3 +332,7 @@ mod tests {
         assert_eq!(caption("All Layers"), Some(None));
     }
 }
+
+#[cfg(test)]
+#[path = "layer_set_look_tests.rs"]
+mod look_tests;
