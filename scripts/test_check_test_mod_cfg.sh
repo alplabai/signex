@@ -89,6 +89,37 @@ pub(crate) mod test_support;
 #[cfg(any(test, feature = "__internal_tests"))]
 pub mod test_adapter;'
 run_case binary_with_a_plain_name pass "$SRC/bin/probe.rs" 'fn main() {}' "$SRC/bin/tool/main.rs" 'fn main() {}'
+# #3882: a cfg_attr path, an include! or a macro mod with a plain name, or
+# under a test cfg, stays allowed.
+run_case cfg_attr_path_plain_name pass "$SRC/run.rs" '#[cfg_attr(windows, path = "run_win.rs")]
+mod platform;'
+run_case cfg_attr_path_under_test_cfg pass "$SRC/run.rs" '#[cfg(test)]
+#[cfg_attr(unix, path = "run_tests.rs")]
+mod cases;'
+run_case include_plain_name pass "$SRC/run.rs" 'include!("command_ids.rs");'
+run_case include_under_a_test_mod pass "$SRC/run.rs" '#[cfg(test)]
+mod checks {
+    include!("checks_tests.rs");
+}'
+run_case include_in_a_test_fn pass "$SRC/run.rs" '#[cfg(test)]
+fn probe() {
+    include!("probe_tests.rs");
+}'
+run_case macro_mod_plain_name pass "$SRC/run.rs" 'macro_rules! decl {
+    () => {
+        mod contests;
+        fn run_tests() {}
+    };
+}'
+run_case macro_mod_under_test_cfg pass "$SRC/run.rs" '#[cfg(test)]
+macro_rules! decl {
+    () => {
+        mod run_tests;
+    };
+}'
+run_case skipped_name_in_a_message pass "$SRC/run.rs" 'fn hint() {
+    println!("rename run_tests.rs");
+}'
 
 # --- must fail --------------------------------------------------------------
 
@@ -155,6 +186,50 @@ run_case path_into_a_test_adapter_folder fail "$SRC/run.rs" '#[path = "test_adap
 mod board;'
 run_case binary_named_test_support fail "$SRC/bin/test_support.rs" 'fn main() {}'
 run_case binary_in_a_test_adapter_folder fail "$SRC/bin/test_adapter/main.rs" 'fn main() {}'
+# The repro of #3882: a skipped file loaded through cfg_attr, include! or a
+# macro.
+run_case cfg_attr_path_to_test_support fail "$SRC/run.rs" '#[cfg_attr(unix, path = "test_support.rs")]
+mod helpers;'
+run_case cfg_attr_path_to_a_tests_file fail "$SRC/run.rs" '#[cfg_attr(unix, path = "x_tests.rs")]
+mod x;'
+run_case cfg_attr_path_multi_line fail "$SRC/run.rs" '#[cfg_attr(
+    all(unix, feature = "path"),
+    path = "probe/tests/mod.rs"
+)]
+mod probe;'
+run_case cfg_attr_path_into_a_test_adapter_folder fail "$SRC/run.rs" '#[cfg_attr(windows, path = "test_adapter/board.rs")]
+mod board;'
+run_case include_a_tests_file fail "$SRC/run.rs" 'include!("x_tests.rs");'
+run_case include_a_test_support_file fail "$SRC/run.rs" 'pub fn probe() {
+    std::include!("helpers/test_support.rs");
+}'
+run_case include_through_concat fail "$SRC/run.rs" 'include!(concat!(env!("OUT_DIR"), "/gen_tests.rs"));'
+run_case include_cfg_unix_only fail "$SRC/run.rs" '#[cfg(unix)]
+mod checks {
+    include!("checks_tests.rs");
+}'
+run_case macro_declares_a_tests_mod fail "$SRC/run.rs" 'macro_rules! decl {
+    () => {
+        mod x_tests;
+    };
+}
+decl!();'
+run_case macro_invocation_declares_a_tests_mod fail "$SRC/run.rs" 'cfg_if::cfg_if! {
+    if #[cfg(unix)] {
+        mod /* unix */ run_tests;
+    }
+}'
+run_case macro_path_to_a_tests_file fail "$SRC/run.rs" 'macro_rules! decl {
+    () => {
+        #[path = "probe_tests.rs"]
+        mod probe;
+    };
+}'
+run_case macro_include_of_a_tests_file fail "$SRC/run.rs" 'macro_rules! decl {
+    () => {
+        include!("probe_tests.rs");
+    };
+}'
 
 if (( failures )); then
   echo "test_check_test_mod_cfg: $failures control(s) failed"

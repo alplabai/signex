@@ -4,7 +4,9 @@
 #
 # A `mod` that can load a test-named file (named `tests`, `tests_<x>`,
 # `<x>_tests`, `test_support` or `test_adapter`, or with a `#[path]` to a test
-# file or folder) with no test cfg above it or above an item around it. A test
+# file or folder, also through `cfg_attr`), an `include!` of a test file, or a
+# `mod`/`#[path]` written in a macro body (#3882), with no test cfg above it
+# or above an item around it. A test
 # cfg is `cfg(test)`, `cfg(all(.., test, ..))` with `test` a bare top-level
 # operand of the `all` (the others may nest, #3854), or `cfg(any(test, feature
 # = "__internal_tests"))` (DECISIONS, 2026-12-01).
@@ -45,21 +47,63 @@ utils:
             - kind: line_comment
             - kind: block_comment
       matches: test-cfg
+  # A string literal naming a skipped file or folder.
+  skipped-file-literal:
+    kind: string_literal
+    regex: '^"(([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support)\.rs|([^"]*[/_])?tests/[^"]*|([^"]*/)?test_adapter/[^"]*)"$'
+  # `path = "<skipped>"` inside a token tree: a `cfg_attr` or a macro body.
+  skipped-path-token:
+    matches: skipped-file-literal
+    follows:
+      regex: '^=$'
+      follows: {regex: '^path$'}
 rule:
-  kind: mod_item
   any:
-    - has:
-        field: name
-        regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support|test_adapter)$'
-    - follows:
+    - kind: mod_item
+      any:
+        - has:
+            field: name
+            regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support|test_adapter)$'
+        - follows:
+            stopBy:
+              not:
+                any:
+                  - kind: attribute_item
+                  - kind: line_comment
+                  - kind: block_comment
+            kind: attribute_item
+            any:
+              - regex: '^#\[\s*path\s*=\s*"([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support)\.rs"|^#\[\s*path\s*=\s*"([^"]*[/_])?tests/|^#\[\s*path\s*=\s*"([^"]*/)?test_adapter/'
+              # `#[cfg_attr(<pred>, path = "<skipped>")]` (#3882).
+              - regex: '^#\[\s*cfg_attr\b'
+                has: {stopBy: end, matches: skipped-path-token}
+    # A skipped file pulled in by `include!`, also through `concat!` or from a
+    # macro body (#3882).
+    - matches: skipped-file-literal
+      inside:
+        stopBy: end
+        kind: token_tree
+        follows:
+          regex: '^!$'
+          follows: {regex: '(^|::)include$'}
+    # A `#[path]` to a skipped file in a macro body or invocation (#3882).
+    - matches: skipped-path-token
+      inside:
+        stopBy: end
+        any:
+          - kind: macro_invocation
+          - kind: macro_definition
+    # `mod <skipped name>` written in a macro body or invocation (#3882).
+    - kind: identifier
+      regex: '^(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support|test_adapter)$'
+      inside: {kind: token_tree}
+      follows:
         stopBy:
           not:
             any:
-              - kind: attribute_item
               - kind: line_comment
               - kind: block_comment
-        kind: attribute_item
-        regex: '^#\[\s*path\s*=\s*"([^"]*/)?(tests(_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests|test_support)\.rs"|^#\[\s*path\s*=\s*"([^"]*[/_])?tests/|^#\[\s*path\s*=\s*"([^"]*/)?test_adapter/'
+        regex: '^mod$'
   not:
     any:
       - matches: test-cfg-above
@@ -69,4 +113,6 @@ rule:
             - kind: mod_item
             - kind: function_item
             - kind: impl_item
+            - kind: macro_definition
+            - kind: macro_invocation
           matches: test-cfg-above
