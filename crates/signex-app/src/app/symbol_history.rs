@@ -233,6 +233,15 @@ impl SymbolDocument {
             .gui
             .selection_history
             .stepped(back, current, before, after);
+        self.settle_unit_after_step(previous_idx);
+        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
+        true
+    }
+
+    /// After a step that showed `previous_idx`: the same symbol keeps its
+    /// unit, clamped to the units it has; another symbol resets the unit and
+    /// viewport as a symbol switch does.
+    fn settle_unit_after_step(&mut self, previous_idx: usize) {
         if self.draft.active_idx == previous_idx {
             let max = crate::library::editor::symbol::state::max_part_number(self.primitive());
             self.draft.active_part = self.draft.active_part.clamp(1, max);
@@ -240,8 +249,6 @@ impl SymbolDocument {
         } else {
             self.reset_view_for_symbol_switch();
         }
-        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
-        true
     }
 
     /// Put the file back to the state it held at `revision` (#3894), as one
@@ -266,13 +273,7 @@ impl SymbolDocument {
         self.commit_history(snap);
         self.gui.selected = None;
         self.draft.sync_dirty_to_history();
-        if self.draft.active_idx == previous_idx {
-            let max = crate::library::editor::symbol::state::max_part_number(self.primitive());
-            self.draft.active_part = self.draft.active_part.clamp(1, max);
-            self.gui.canvas_cache.clear();
-        } else {
-            self.reset_view_for_symbol_switch();
-        }
+        self.settle_unit_after_step(previous_idx);
         Ok(true)
     }
 }

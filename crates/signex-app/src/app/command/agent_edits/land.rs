@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use signex_engine::{DocumentPatch, Engine, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
 
-use super::group_run::{commit_all, rollback_all};
+use super::group_run::{commit_all, record_served_step, rollback_all};
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 
 /// The group a landing made, and each sheet with the revision it left.
@@ -49,8 +49,7 @@ pub(super) fn land_sheets(
         app.set_undo_group_sheets(group, sheets);
     }
     if !changed.is_empty() {
-        let origin = app.agent.origin.clone();
-        app.document_state.record_agent_step(group, label, &origin);
+        record_served_step(app, group, label);
     }
     for path in &changed {
         app.after_sheet_change(path, DocumentPatch::FULL);

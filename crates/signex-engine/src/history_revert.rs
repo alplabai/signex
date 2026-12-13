@@ -99,14 +99,13 @@ impl Engine {
         };
         let ours = changes_of(at);
         let mine: HashSet<&ObjectRef> = touched(&ours).collect();
-        for later in at + 1..edits.len() {
+        for (later, entry) in edits.iter().enumerate().skip(at + 1) {
             let theirs = changes_of(later);
             let shared: Vec<ObjectRef> = (touched(&theirs))
                 .filter(|object| mine.contains(object))
                 .cloned()
                 .collect();
             if !shared.is_empty() {
-                let entry = edits[later];
                 return Err(StepRevertRefusal::DependedOn(BlockingStep {
                     revision: entry.stamp.applied_at(),
                     command: entry.stamp.provenance().map(|p| p.command.clone()),

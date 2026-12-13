@@ -188,11 +188,14 @@ mod tests {
         scene.send(Message::Window(WindowMsg::WindowGeometrySettled(main)));
     }
 
-    /// An undock asks for focus only; its step passes with the check on.
+    /// An undock asks for focus only; its step passes with the check on. A
+    /// second sheet stays for the main window to show, as in every undock
+    /// scenario.
     #[test]
     fn an_undock_step_drops_only_allowed_actions() {
         let mut scene = Scene::new();
         let path = scene.open_empty_sheet("a.snxsch");
+        scene.open_empty_sheet("b.snxsch");
         let before = scene.driver.dropped_window_action_names().len();
         scene.undock(&path);
         let step = &scene.driver.dropped_window_action_names()[before..];

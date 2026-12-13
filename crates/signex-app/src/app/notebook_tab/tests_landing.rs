@@ -283,11 +283,15 @@ fn the_banner_names_the_part_and_its_buttons_send_their_messages() {
 }
 
 /// #3470 (row 197): the banner names the id of the block it opened at; a
-/// block with no id is counted only.
+/// block with no id is counted only. The decision is written as a typed
+/// `#decision(...)` block: the generic `#annotation(kind: ...)` form keeps
+/// no id.
 #[test]
 fn the_banner_names_the_block_id_it_opened_at() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    let typed = FILE.replace("#annotation(kind: \"decision\", ", "#decision(");
+    assert_ne!(typed, FILE, "the decision is typed");
+    let (mut app, id) = closed_tab(dir.path(), &typed, &typed);
     click_badge(&mut app);
     let window = iced::Size::new(1600.0, 1000.0);
     let banner = |app: &Signex| -> Vec<String> {
