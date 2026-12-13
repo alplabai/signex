@@ -408,8 +408,12 @@ impl PcbSelectionState {
             return BTreeSet::new();
         };
         // In the order a click picks (#2722): a pad over the body it sits
-        // on, the part on the active side over one on the other side.
-        let parts = |item| matches!(item, ItemRef::Pad { .. } | ItemRef::Footprint(_));
+        // on, the part on the active side over one on the other side. Only
+        // a kind the selection filter lets a click pick (#2725).
+        let filter = &self.filter;
+        let parts = |item| {
+            matches!(item, ItemRef::Pad { .. } | ItemRef::Footprint(_)) && filter.allows(item)
+        };
         let under: Vec<Uuid> = pcb_geom::pick_stack(index, p, tol, &self.layers, parts)
             .into_iter()
             .filter_map(|i| match i.item {
@@ -449,8 +453,8 @@ impl PcbSelectionState {
     /// The vias a press at `at` grabs to drag: the via a click there picks,
     /// with the other selected vias when the selection is only vias and holds
     /// it; otherwise it becomes the selection. `None` off a via, and on a via
-    /// over a footprint unless a click has already picked that via: the
-    /// press then carries the footprint (#2358).
+    /// over a footprint the selection filter picks unless a click has
+    /// already picked that via: the press then carries the footprint (#2358).
     pub fn grab_vias_for_drag(
         &mut self,
         board: &PcbBoard,
@@ -463,12 +467,14 @@ impl PcbSelectionState {
         };
         let p = PointNm::from_mm(at, "press").ok()?;
         let selected = self.selection.footprints();
-        // Exactly under the press: a via merely near a part is not on it.
+        // Exactly under the press: a via merely near a part is not on it. A
+        // part the selection filter does not pick does not count (#2725).
         let under: Vec<Uuid> = self
             .index
             .as_ref()?
             .items_at(p, 0)
             .iter()
+            .filter(|i| self.filter.allows(i.item))
             .filter_map(|i| match i.item {
                 ItemRef::Footprint(fp) | ItemRef::Pad { footprint: fp, .. } => Some(fp),
                 _ => None,
