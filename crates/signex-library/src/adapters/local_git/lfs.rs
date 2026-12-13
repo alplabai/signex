@@ -147,6 +147,7 @@ pub(crate) fn blob_for_path(
     workdir: &Path,
     rel_path: &Path,
 ) -> Result<git2::Oid, git2::Error> {
+    crate::io_ports::note_hashed(rel_path);
     if !is_lfs_path(repo, rel_path)? {
         return repo.blob_path(&workdir.join(rel_path));
     }

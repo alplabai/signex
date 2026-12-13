@@ -591,6 +591,7 @@ pub(crate) mod lfs;
 #[cfg(test)]
 mod lfs_attributes_tests;
 mod pinned_assets;
+mod prepared_file;
 mod primitives;
 mod provenance;
 mod read_cache;
@@ -604,6 +605,7 @@ mod walk_error;
 mod write_lock;
 
 use helpers::*;
+use crate::io_ports::PreparedFile;
 use row_edit::RowChange;
 
 #[cfg(test)]

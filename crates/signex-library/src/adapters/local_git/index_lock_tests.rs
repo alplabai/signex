@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::helpers::{stage_and_commit, stage_and_commit_with};
+use super::helpers::{stage_and_commit, stage_and_commit_paths, stage_and_commit_with};
 use super::index_lock::{LockHook, set_index_update_hook};
 use super::{LibraryInitOptions, LocalGitAdapter};
 
@@ -248,7 +248,7 @@ fn with_ignorecase_a_case_variant_save_keeps_one_entry_in_its_original_case() {
     fs::write(dir.path().join("foo.txt"), "two\n").unwrap();
 
     let sig = signature();
-    stage_and_commit_with(
+    stage_and_commit_paths(
         &repo,
         &[],
         None,
@@ -322,7 +322,7 @@ fn with_filemode_off_a_save_keeps_the_executable_mode() {
         .unwrap();
     fs::write(dir.path().join("run.sh"), "two\n").unwrap();
 
-    stage_and_commit_with(&repo, &[], None, None, &[Path::new("run.sh")], &sig, "save")
+    stage_and_commit_paths(&repo, &[], None, None, &[Path::new("run.sh")], &sig, "save")
         .unwrap()
         .expect("a commit");
 
@@ -382,7 +382,7 @@ fn the_published_index_writes_the_committed_tree() {
     fs::write(dir.path().join("dir/c.txt"), "c\n").unwrap();
 
     let sig = signature();
-    stage_and_commit_with(
+    stage_and_commit_paths(
         &repo,
         &[Path::new("top.txt")],
         Some(Path::new("dir/a.txt")),
@@ -432,7 +432,7 @@ fn a_save_of_conflicted_paths_leaves_no_unmerged_stages() {
 
     fs::write(dir.path().join("a.txt"), "resolved a\n").unwrap();
     fs::write(dir.path().join("b.txt"), "resolved b\n").unwrap();
-    stage_and_commit_with(
+    stage_and_commit_paths(
         &repo,
         &[],
         Some(Path::new("a.txt")),

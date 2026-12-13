@@ -20,6 +20,7 @@ use std::collections::{BTreeSet, HashSet};
 use super::helpers::*;
 use super::*;
 use crate::adapter::{HeldBackFile, UncommittedChanges};
+use crate::io_ports::{LocalWorkingFiles, WorkingFiles};
 
 /// Files saved but not committed, and what was already reported about them.
 #[derive(Debug, Default)]
@@ -46,14 +47,20 @@ struct Landed {
 /// The ledger files a commit records besides the caller's own.
 #[derive(Default)]
 struct Sweep {
-    extras: Vec<String>,
+    /// Each pending file with its hash, taken once for the whole commit.
+    extras: Vec<(String, PreparedFile)>,
     removed: Vec<String>,
     held: Vec<HeldBackFile>,
 }
 
 impl Sweep {
     fn names(&self) -> Vec<String> {
-        self.extras.iter().chain(&self.removed).cloned().collect()
+        self.extras
+            .iter()
+            .map(|(name, _)| name)
+            .chain(&self.removed)
+            .cloned()
+            .collect()
     }
 }
 
@@ -291,9 +298,7 @@ impl LocalGitAdapter {
     /// HEAD does not track it); a file the commit could not hash (unreadable,
     /// a directory, an LFS read error) is held back and stays pending.
     fn plan_sweep(&self, repo: &git2::Repository, own: &Own<'_>) -> Result<Sweep, git2::Error> {
-        let workdir = repo
-            .workdir()
-            .ok_or_else(|| git2::Error::from_str("repository has no working tree"))?;
+        let files: &dyn WorkingFiles = &LocalWorkingFiles;
         let head = match repo.head() {
             Ok(head) => Some(head.peel_to_tree()?),
             Err(e) if e.code() == git2::ErrorCode::UnbornBranch => None,
@@ -304,6 +309,7 @@ impl LocalGitAdapter {
                 .is_some_and(|t| t.get_path(Path::new(rel)).is_ok())
         };
         let mut sweep = Sweep::default();
+        let mut present: Vec<String> = Vec::new();
         for pending in self.ledger().paths.iter() {
             if own.holds(pending)
                 || (super::ignore_rules::is_managed_clutter(pending) && !tracked(pending))
@@ -314,10 +320,15 @@ impl LocalGitAdapter {
                 sweep.removed.push(pending.clone());
                 continue;
             }
-            match super::lfs::blob_for_path(repo, workdir, Path::new(pending)) {
-                Ok(_) => sweep.extras.push(pending.clone()),
+            present.push(pending.clone());
+        }
+        let paths: Vec<&Path> = present.iter().map(Path::new).collect();
+        let prepared = files.prepare(repo, &paths)?;
+        for (pending, hashed) in present.into_iter().zip(prepared) {
+            match hashed {
+                Ok(file) => sweep.extras.push((pending, file)),
                 Err(e) => sweep.held.push(HeldBackFile {
-                    path: pending.clone(),
+                    path: pending,
                     reason: e.message().to_owned(),
                 }),
             }
@@ -398,11 +409,12 @@ impl Own<'_> {
             .chain(&sweep.removed)
             .map(Path::new)
             .collect();
-        let extras: Vec<&Path> = self
-            .extras
+        let files: &dyn WorkingFiles = &LocalWorkingFiles;
+        let own_extras: Vec<&Path> = self.extras.iter().map(Path::new).collect();
+        let own_extras = files.prepare_all(repo, &own_extras)?;
+        let extras: Vec<&PreparedFile> = own_extras
             .iter()
-            .chain(&sweep.extras)
-            .map(Path::new)
+            .chain(sweep.extras.iter().map(|(_, file)| file))
             .collect();
         retry_on_git_lock(repo.path(), || {
             stage_and_commit_with(
