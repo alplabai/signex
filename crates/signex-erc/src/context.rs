@@ -669,22 +669,59 @@ fn project_symbol(
 /// junction T-merge); the logical same-name label merge, which also anchors a
 /// label dropped mid-span to its wire (issues #396, #404); then power-port
 /// symbols, which are implicit global name carriers (issue #675). Shared by
-/// [`summarize_nets`] and the `NetMultipleNames` rule so neither re-derives it.
+/// [`summarize_nets`] and the rule run's `SheetNets`, so neither re-derives
+/// it.
 pub(crate) fn merged_connectivity<'a>(
     wires: &[ErcWire],
     labels: &[ErcLabel],
     junctions: &[ErcJunction],
     symbols: &'a [ErcSymbol],
 ) -> (SheetConnectivity, Vec<(Point, &'a str)>) {
+    let mut conn = label_merged_connectivity(wires, labels, junctions);
+    let power_pins = merge_power_ports(&mut conn, wires, labels, junctions, symbols);
+    (conn, power_pins)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many label-merged connectivities this thread built.
+    pub(crate) static LABEL_MERGES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The first two layers of [`merged_connectivity`]: wires and junctions, then
+/// the same-name label merge. It anchors every label, so a plain `root_of`
+/// reads a label's final net.
+pub(crate) fn label_merged_connectivity(
+    wires: &[ErcWire],
+    labels: &[ErcLabel],
+    junctions: &[ErcJunction],
+) -> SheetConnectivity {
+    #[cfg(test)]
+    LABEL_MERGES.with(|n| n.set(n.get() + 1));
     let segments: Vec<(Point, Point)> = wires.iter().map(|w| (w.start, w.end)).collect();
     let junction_pts: Vec<Point> = junctions.iter().map(|j| j.position).collect();
     let mut conn = SheetConnectivity::from_segments(&segments, &junction_pts);
-    let label_iter = || {
+    conn.merge_named_labels(
         labels
             .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str()))
-    };
-    conn.merge_named_labels(label_iter(), &segments);
+            .map(|l| (l.position, l.label_type, l.text.as_str())),
+        &segments,
+    );
+    conn
+}
+
+/// The last layer of [`merged_connectivity`]: join `conn`, the
+/// [`label_merged_connectivity`] of the same sheet, by power-port name, and
+/// return the power-port pins `(position, value)` that name nets.
+pub(crate) fn merge_power_ports<'a>(
+    conn: &mut SheetConnectivity,
+    wires: &[ErcWire],
+    labels: &[ErcLabel],
+    junctions: &[ErcJunction],
+    symbols: &'a [ErcSymbol],
+) -> Vec<(Point, &'a str)> {
+    let segments: Vec<(Point, Point)> = wires.iter().map(|w| (w.start, w.end)).collect();
+    let junction_pts: Vec<Point> = junctions.iter().map(|j| j.position).collect();
     let power_pins: Vec<(Point, &str)> = symbols
         .iter()
         .filter(|s| s.names_net())
@@ -692,11 +729,13 @@ pub(crate) fn merged_connectivity<'a>(
         .collect();
     conn.merge_power_ports(
         power_pins.iter().copied(),
-        label_iter(),
+        labels
+            .iter()
+            .map(|l| (l.position, l.label_type, l.text.as_str())),
         &segments,
         &junction_pts,
     );
-    (conn, power_pins)
+    power_pins
 }
 
 /// Summarise each geometric net into the flat [`ErcNet`] the ERC DSL reads:

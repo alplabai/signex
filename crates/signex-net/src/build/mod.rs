@@ -329,6 +329,7 @@ pub(crate) fn port_carriers(
 /// so they can never disagree on which points sit on the same net. The app
 /// previously hand-rolled its own coarser copy (0.01 mm buckets, no interior
 /// T-merge) — the "D4 leak" that let a highlight bleed across nets.
+#[derive(Clone)]
 pub struct SheetConnectivity {
     parent: HashMap<Key, Key>,
 }

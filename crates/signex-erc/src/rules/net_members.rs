@@ -1,14 +1,15 @@
 //! What each net on a sheet is made of, for the net completeness rules
 //! (#1286). Membership comes from the shared `merged_connectivity` (wires,
 //! junctions, same-name labels, power ports), the one `summarize_nets` uses,
-//! so these rules and the netlist agree on what a net is.
+//! so these rules and the netlist agree on what a net is. The rule run hands
+//! it in as [`SheetNets::full`](super::SheetNets::full).
 
 use std::collections::{BTreeMap, HashSet};
 
-use signex_net::pt_key;
+use signex_net::{SheetConnectivity, pt_key};
 use signex_types::schematic::{LabelType, net_label_name};
 
-use crate::context::{ErcContext, ErcLabel, ErcPin, ErcSymbol, merged_connectivity};
+use crate::context::{ErcContext, ErcLabel, ErcPin, ErcSymbol};
 
 const UNNAMED: &str = "(unnamed)";
 
@@ -74,8 +75,10 @@ impl NetMembers<'_> {
 }
 
 /// Every net on the sheet that has at least one member, ordered by root.
-pub(super) fn net_members(ctx: &ErcContext) -> Vec<NetMembers<'_>> {
-    let (mut conn, _) = merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
+pub(super) fn net_members<'a>(
+    ctx: &'a ErcContext,
+    conn: &mut SheetConnectivity,
+) -> Vec<NetMembers<'a>> {
     let no_connects: HashSet<(i64, i64)> = ctx
         .no_connects
         .iter()
