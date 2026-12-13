@@ -62,6 +62,10 @@ fn the_library_clock_is_the_instant_the_cli_reads() {
 /// zone-only failure too. Unix only: chrono reads `TZ` there.
 #[cfg(unix)]
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test re-runs its own binary as a child process with its own TZ"
+)]
 fn the_library_parity_holds_at_utc_plus_three() {
     let module = module_path!()
         .split_once("::")
