@@ -34,10 +34,8 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// `mirror_card` is the editor's open Mirror card (mockup row 191). The
 /// chrome under the Active Bar starts below a bar drawn at `bar_size`.
 /// `grid_visible` is the app's grid toggle the canvas obeys (#2801).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "8 arguments: the tab view reads independent slices of app state and owns none of them"
-)]
+// The tab view reads independent slices of app state and owns none of them.
+#[allow(clippy::too_many_arguments)]
 pub fn view_footprint<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
