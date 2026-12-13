@@ -23,7 +23,7 @@ use signex_net::{MultiNamedNet, NetNameSource, ProjectGraph, SheetKey, pt_key};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
-use crate::context::ErcContext;
+use crate::context::{ErcContext, label_merged_connectivity};
 use crate::diagnostic::Diagnostic;
 use crate::rules::label_conflict_groups;
 use crate::{RuleId, RuleKind, Violation, sel};
@@ -93,7 +93,8 @@ fn load_facts(graph: &ProjectGraph, net: &MultiNamedNet, facts: &mut Facts) {
         };
         facts.entry(s.sheet.clone()).or_insert_with(|| {
             let ctx = ErcContext::project(sheet, HashMap::new());
-            let conflicted = label_conflict_groups(&ctx)
+            let mut labelled = label_merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions);
+            let conflicted = label_conflict_groups(&ctx, &mut labelled)
                 .iter()
                 .flatten()
                 .map(|l| pt_key(&l.position))

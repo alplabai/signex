@@ -7,14 +7,19 @@
 
 use signex_types::schematic::{PinDirection, SelectedKind};
 
+use super::SheetNets;
 use super::net_members::{NetMembers, net_members};
 use crate::context::{ErcContext, ErcPin, ErcSymbol};
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
 /// Run the four net completeness rules over one shared membership pass.
-pub(crate) fn net_completeness(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
-    let nets = net_members(ctx);
+pub(crate) fn net_completeness_with(
+    ctx: &ErcContext,
+    sheet_nets: &mut SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
+    let nets = net_members(ctx, sheet_nets.full());
     single_pin_net(&nets, out);
     net_with_no_driver(&nets, out);
     power_input_not_driven(&nets, out);

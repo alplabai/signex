@@ -26,14 +26,18 @@ pub(crate) use completeness::{
 mod local_label_other_sheets;
 pub(crate) use local_label_other_sheets::local_label_name_on_other_sheets;
 mod multiple_names;
-pub(crate) use multiple_names::net_multiple_names;
+pub(crate) use multiple_names::net_multiple_names_with;
 mod net_completeness;
 mod net_members;
-pub(crate) use net_completeness::net_completeness;
+pub(crate) use net_completeness::net_completeness_with;
 mod off_grid;
 pub(crate) use off_grid::off_grid;
+mod sheet_nets;
+pub(crate) use sheet_nets::SheetNets;
 mod sheet_pins;
-pub(crate) use sheet_pins::{sheet_pin_direction_conflict, sheet_pin_unconnected};
+#[cfg(test)]
+pub(crate) use sheet_pins::sheet_pin_direction_conflict;
+pub(crate) use sheet_pins::{sheet_pin_direction_conflict_with, sheet_pin_unconnected};
 mod units_not_placed;
 pub(crate) use units_not_placed::{
     PlacedUnit, finding as units_finding, missing_units, units_not_placed,
@@ -84,16 +88,6 @@ use crate::{RuleKind, Severity, sel};
 /// against [`SheetConnectivity::root_of_anchored`] / [`on_any_wire`].
 pub(super) fn wire_pairs(ctx: &ErcContext) -> Vec<(Point, Point)> {
     ctx.wires.iter().map(|w| (w.start, w.end)).collect()
-}
-
-/// Wire + junction net connectivity for the rules that need net roots — the
-/// same [`SheetConnectivity`] (wire-endpoint union plus junction T-merge)
-/// `build_netlist` derives, so a rule's notion of "same net" matches the
-/// netlist's. Replaces the per-rule hand-rolled union-find, which also missed
-/// the junction T-merge (its junction loop only `find`-ed, never `union`-ed).
-fn wire_connectivity(ctx: &ErcContext) -> SheetConnectivity {
-    let junctions: Vec<Point> = ctx.junctions.iter().map(|j| j.position).collect();
-    SheetConnectivity::from_segments(&wire_pairs(ctx), &junctions)
 }
 
 /// True when `pos` sits on any wire's segment — endpoint **or interior** —
@@ -397,32 +391,20 @@ pub(crate) fn dangling_wire(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
 // Rule: NetLabelConflict
 // ---------------------------------------------------------------------------
 
-/// The label groups [`net_label_conflict`] reports: each is the Net / Global /
+/// The label groups [`net_label_conflict_with`] reports: each is the Net / Global /
 /// Power labels of one net that carry at least two different texts, Net labels
 /// first. `net_multiple_names` uses it to leave these nets to this rule.
-pub(crate) fn label_conflict_groups(ctx: &ErcContext) -> Vec<Vec<&crate::context::ErcLabel>> {
-    let mut conn = wire_connectivity(ctx);
-    let wires = wire_pairs(ctx);
-
-    // Merge on ALL labels, not just the Net ones we then group by. A Global or
-    // Power label joins two nets whose Net labels share no text at all — wire A
-    // holding `SIG1` + `VCC`, wire B holding `SIG2` + `VCC` is ONE net to
-    // `build_netlist`, which silently drops both signal names in favour of the
-    // higher-priority `VCC`. Grouping only the Net-filtered subset through the
-    // merge never sees that join and reports nothing (issue #404).
-    //
-    // This also satisfies `merged_sheet_parent`'s invariant: every union —
-    // anchoring and same-name merging alike — completes before any root is
-    // sampled. Interleaving anchor-then-sample per label made the result
-    // order-dependent, because an earlier label's cached root goes stale once a
-    // later union re-roots its class (issue #388 follow-up).
-    conn.merge_named_labels(
-        ctx.labels
-            .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str())),
-        &wires,
-    );
-
+///
+/// `conn` is the sheet's [`SheetNets::labelled`] layer. It merges ALL labels,
+/// not just the Net ones grouped here: a Global or Power label joins two nets
+/// whose Net labels share no text at all — wire A holding `SIG1` + `VCC`, wire
+/// B holding `SIG2` + `VCC` is ONE net to `build_netlist`, which silently
+/// drops both signal names in favour of the higher-priority `VCC` (issue
+/// #404). Every union completes before a root is read here (issue #388).
+pub(crate) fn label_conflict_groups<'a>(
+    ctx: &'a ErcContext,
+    conn: &mut SheetConnectivity,
+) -> Vec<Vec<&'a crate::context::ErcLabel>> {
     let mut by_root: HashMap<(i64, i64), Vec<&crate::context::ErcLabel>> = HashMap::new();
     // A blank label names nothing, so it is no second name (#3676).
     for lbl in ctx.labels.iter().filter(|l| {
@@ -453,8 +435,12 @@ pub(crate) fn label_conflict_groups(ctx: &ErcContext) -> Vec<Vec<&crate::context
     groups
 }
 
-pub(crate) fn net_label_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
-    for labels in label_conflict_groups(ctx) {
+pub(crate) fn net_label_conflict_with(
+    ctx: &ErcContext,
+    nets: &mut SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
+    for labels in label_conflict_groups(ctx, nets.labelled()) {
         let first = labels[0];
         let Some(conflicting) = labels.iter().find(|l| l.text != first.text) else {
             continue;
@@ -667,45 +653,36 @@ pub(crate) fn bad_hier_sheet_pin(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
 // Rule: MissingPowerFlag
 // ---------------------------------------------------------------------------
 
-pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+pub(crate) fn missing_power_flag_with(
+    ctx: &ErcContext,
+    nets: &mut SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
     // MD-12: verify the power port shares a NET with a same-text label, not just
     // that the text exists somewhere on the sheet (a port `+3V3` floating on its
     // own net must not be suppressed by ANY other `+3V3` label). Connectivity is
     // the shared [`SheetConnectivity`] — the same topology `build_netlist`
     // derives — which also honors T-junctions the old inline pass silently
     // dropped (its junction loop only `find`-ed, never `union`-ed).
+    //
+    // The labelled layer anchors every label to its wire interior (issue #388)
+    // and merges the same-name ones before any root is read here. The
+    // same-name merge is what makes the "shares a net" claim below mean what
+    // `build_netlist` means by it: without it, a port whose fragment is joined
+    // to the labelled fragment by a third same-name label false-positived
+    // (issue #404). A blank label still anchors its point, as in the netlist
+    // (#3692).
     use std::collections::HashMap;
-    let mut conn = wire_connectivity(ctx);
-    let wires = wire_pairs(ctx);
-    let named_labels: Vec<&crate::context::ErcLabel> = ctx
+    let conn = nets.labelled();
+    let named_labels = ctx
         .labels
         .iter()
-        .filter(|l| net_label_name(&l.text).is_some())
-        .collect();
-
-    // Two passes, matching `merged_sheet_parent`'s invariant: every union
-    // completes before any root is sampled. Anchor every label to its wire
-    // interior first (issue #388) and merge the same-name ones, THEN read
-    // roots — sampling interleaved with anchoring made an earlier label's
-    // cached root go stale once a later label's union re-rooted its class (a
-    // label at a junction-less T point), which could both miss a real conflict
-    // and false-flag a port that IS cross-referenced. The same-name merge is
-    // what makes the "shares a net" claim below mean what `build_netlist`
-    // means by it: without it, a port whose fragment is joined to the labelled
-    // fragment by a third same-name label false-positived (issue #404). A
-    // blank label still anchors its point, as in the netlist (#3692).
-    conn.merge_named_labels(
-        ctx.labels
-            .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str())),
-        &wires,
-    );
+        .filter(|l| net_label_name(&l.text).is_some());
 
     // Map each label text → set of net roots its labels sit on.
     let mut label_nets: HashMap<&str, std::collections::HashSet<(i64, i64)>> = HashMap::new();
-    let wire_index = SegmentIndex::new(&wires);
     for lbl in named_labels {
-        let root = conn.root_of_anchored_in(&lbl.position, &wire_index);
+        let root = conn.root_of(&lbl.position);
         label_nets
             .entry(lbl.text.as_str())
             .or_default()
@@ -757,18 +734,15 @@ fn port_tips(symbol: &crate::context::ErcSymbol) -> Vec<Point> {
     }
 }
 
-pub(crate) fn power_port_short(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+pub(crate) fn power_port_short_with(
+    ctx: &ErcContext,
+    nets: &mut SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
     // Same net model as `label_conflict_groups`: wires, junctions and every
     // same-name label merge first, then roots are read, so a wire (or a
     // Global/Power label) joining two rails is one net here as in the netlist.
-    let mut conn = wire_connectivity(ctx);
-    let wires = wire_pairs(ctx);
-    conn.merge_named_labels(
-        ctx.labels
-            .iter()
-            .map(|l| (l.position, l.label_type, l.text.as_str())),
-        &wires,
-    );
+    let conn = nets.labelled();
 
     // Net root -> the first port seen for each distinct value on it, with
     // the tip that put it there. Insertion order keeps the report stable.
@@ -863,6 +837,28 @@ pub(crate) fn symbol_outside_sheet(ctx: &ErcContext, out: &mut Vec<Diagnostic>) 
             );
         }
     }
+}
+
+// One rule on its own, with the sheet's nets built for it alone.
+
+#[cfg(test)]
+pub(crate) fn net_label_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    net_label_conflict_with(ctx, &mut SheetNets::new(ctx), out);
+}
+
+#[cfg(test)]
+pub(crate) fn missing_power_flag(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    missing_power_flag_with(ctx, &mut SheetNets::new(ctx), out);
+}
+
+#[cfg(test)]
+pub(crate) fn power_port_short(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    power_port_short_with(ctx, &mut SheetNets::new(ctx), out);
+}
+
+#[cfg(test)]
+pub(crate) fn net_multiple_names(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    net_multiple_names_with(ctx, &mut SheetNets::new(ctx), out);
 }
 
 #[cfg(test)]
