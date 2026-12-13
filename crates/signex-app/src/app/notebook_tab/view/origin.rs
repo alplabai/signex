@@ -1,5 +1,5 @@
 //! The banner after a badge click (mockup row 197): "Opened from the
-//! schematic at <part>: block 1 of N", Next block (when the badge has more
+//! schematic at <part>: block 1 of N (<id>)", Next block (when the badge has more
 //! than one) and Back to schematic. It closes on Back to schematic, Esc or
 //! the first edit (decision Q12).
 
@@ -34,12 +34,25 @@ pub(super) fn banner<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element
     let origin = tab.from_schematic.origin.as_ref()?;
     let id = look.id;
     let count = origin.blocks.len();
-    let line = t!(
-        look.i18n, ids::NOTEBOOK_TAB_FROM_SCHEMATIC,
-        "part" => origin.part.as_str(),
-        "block" => origin.at + 1,
-        "count" => count
-    );
+    let block_id = origin
+        .blocks
+        .get(origin.at)
+        .and_then(|block| block.id.as_ref());
+    let line = match block_id {
+        Some(block_id) => t!(
+            look.i18n, ids::NOTEBOOK_TAB_FROM_SCHEMATIC_ID,
+            "part" => origin.part.as_str(),
+            "block" => origin.at + 1,
+            "count" => count,
+            "id" => block_id.to_string()
+        ),
+        None => t!(
+            look.i18n, ids::NOTEBOOK_TAB_FROM_SCHEMATIC,
+            "part" => origin.part.as_str(),
+            "block" => origin.at + 1,
+            "count" => count
+        ),
+    };
     let (fill, ink) = crate::styles::pill_colors(look.tokens, crate::styles::PillTone::Info);
     let mut content = row![text(line).size(TS.caption).color(ink).boxed()]
         .spacing(SP.s)

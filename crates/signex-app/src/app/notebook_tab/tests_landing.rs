@@ -282,6 +282,33 @@ fn the_banner_names_the_part_and_its_buttons_send_their_messages() {
     );
 }
 
+/// #3470 (row 197): the banner names the id of the block it opened at; a
+/// block with no id is counted only.
+#[test]
+fn the_banner_names_the_block_id_it_opened_at() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = closed_tab(dir.path(), FILE, FILE);
+    click_badge(&mut app);
+    let window = iced::Size::new(1600.0, 1000.0);
+    let banner = |app: &Signex| -> Vec<String> {
+        lay_out_texts(app.view_notebook_tab(id), window)
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .filter(|t| t.starts_with("Opened from the schematic"))
+            .collect()
+    };
+    assert_eq!(
+        banner(&app),
+        ["Opened from the schematic at L1: block 1 of 2 (DEC-001)"]
+    );
+
+    send(&mut app, NotebookMsg::OriginNextPressed { project_id: id });
+    assert_eq!(
+        banner(&app),
+        ["Opened from the schematic at L1: block 2 of 2"]
+    );
+}
+
 #[test]
 fn the_banner_closes_on_esc_and_on_the_first_edit() {
     let dir = tempfile::tempdir().unwrap();
