@@ -17,7 +17,7 @@ use iced::Task;
 use iced::widget::operation::Animation;
 use iced::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
 use signex_i18n::{ids, t};
-use signex_notebook::{BlockLines, BlockMention, BlockSought, find_block};
+use signex_notebook::{BlockLines, BlockMention, BlockSought, Reference, find_block};
 
 use super::open::MAIN_FILE;
 use super::{Load, NotebookMsg};
@@ -321,16 +321,22 @@ impl Signex {
         }
     }
 
-    /// A cross-probe leaves `id`'s tab: keep the cursor line, the page and
-    /// the preview scroll for Back to notebook. The title of the section
-    /// the cursor is in, for the strip over the sheet.
-    pub(crate) fn note_notebook_left(&mut self, id: ProjectId) -> Option<String> {
+    /// A cross-probe of `reference` leaves `id`'s tab: keep the cursor
+    /// line, the page and the preview scroll for Back to notebook. The
+    /// title of the section that holds the reference, for the strip over
+    /// the sheet (#3470).
+    pub(crate) fn note_notebook_left(
+        &mut self,
+        id: ProjectId,
+        reference: &Reference,
+    ) -> Option<String> {
         let (doc, tab) = self.notebook_parts_mut(id)?;
         let text = tab.text.as_ref()?;
         let line = doc.file_line(text.cursor().0);
+        let uses = super::card_actions::use_lines(doc, reference);
         let section = text
             .outline
-            .section_at(MAIN_FILE, line)
+            .section_of_uses(MAIN_FILE, line, &uses)
             .map(|section| section.title.clone());
         tab.from_schematic.left_at = Some(LeftAt {
             line,

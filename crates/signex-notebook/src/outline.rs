@@ -97,6 +97,19 @@ impl Outline {
             .find(|section| section.at.file == file && section.at.line <= line)
     }
 
+    /// The section that holds a reference used on lines `uses` of `file`:
+    /// the cursor's own when one of the uses sits in it, else the section
+    /// of the first use. `None` when it has no use there.
+    pub fn section_of_uses(&self, file: &str, cursor: u32, uses: &[u32]) -> Option<&Section> {
+        let of = |line: u32| self.section_at(file, line);
+        if let Some(here) = of(cursor)
+            && uses.iter().any(|&line| of(line) == Some(here))
+        {
+            return Some(here);
+        }
+        uses.first().and_then(|&line| of(line))
+    }
+
     /// Every block id the notebook already uses, for the next free one.
     pub fn block_ids(&self) -> impl Iterator<Item = &BlockId> {
         self.blocks.iter().filter_map(|block| block.id.as_ref())
@@ -579,6 +592,27 @@ mod tests {
         assert_eq!(at(4), Some("1.1"));
         assert_eq!(at(7), Some("2.1"));
         assert_eq!(outline.section_at("other.snxnbk", 7), None);
+    }
+
+    /// #3470 (row 197): a cross-probe names the section of the reference,
+    /// not the cursor's when the reference is not in it.
+    #[test]
+    fn the_section_of_a_reference_is_the_cursors_only_when_it_uses_it_there() {
+        let outline = outline_of_text("design.snxnbk", REPORT);
+        let of = |cursor, uses: &[u32]| {
+            outline
+                .section_of_uses("design.snxnbk", cursor, uses)
+                .map(|s| s.number.as_str())
+        };
+        assert_eq!(of(4, &[7, 4]), Some("1.1"), "used where the cursor is");
+        assert_eq!(of(4, &[7, 9]), Some("2.1"), "the first use's section");
+        assert_eq!(of(1, &[3]), Some("1.1"), "a cursor above every heading");
+        assert_eq!(of(7, &[]), None, "no use, no section");
+        assert_eq!(
+            outline.section_of_uses("other.snxnbk", 7, &[7]),
+            None,
+            "only the file's own headings"
+        );
     }
 
     #[test]

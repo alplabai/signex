@@ -16,12 +16,22 @@ use crate::app::{Message, Signex};
 /// The 1-based file line of `reference`'s first use in the notebook file
 /// as typed now.
 pub(super) fn first_use(doc: &NotebookDocument, reference: &Reference) -> Option<u32> {
+    use_lines(doc, reference).first().copied()
+}
+
+/// The 1-based file lines of every use of `reference` in the notebook file
+/// as typed now, in source order.
+pub(super) fn use_lines(doc: &NotebookDocument, reference: &Reference) -> Vec<u32> {
     let sources = doc.compile_sources();
-    let text = String::from_utf8_lossy(sources.get(MAIN_FILE)?).into_owned();
+    let Some(main) = sources.get(MAIN_FILE) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(main).into_owned();
     references(&text)
         .into_iter()
-        .find(|at| &at.reference == reference)
+        .filter(|at| &at.reference == reference)
         .map(|at| at.line)
+        .collect()
 }
 
 impl Signex {
