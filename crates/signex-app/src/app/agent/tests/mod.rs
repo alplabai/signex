@@ -103,6 +103,20 @@ pub(in crate::app) fn end_the_wire(app: &mut Signex) {
     canvas.drawing_mode = false;
 }
 
+/// The person begins a wire at `start` as its first click does
+/// (`start_wire_drawing`, #3399, #3822).
+pub(in crate::app) fn start_the_wire(app: &mut Signex, start: Point) {
+    let start_style = app.wire_style_at(start);
+    let state = &mut app.interaction_state;
+    state.wire_drawing = true;
+    state.wire_window = state.acting_window;
+    state.wire_points = vec![start];
+    state.wire_start_style = start_style;
+    let canvas = state.active_canvas_mut();
+    canvas.wire_preview = vec![start];
+    canvas.drawing_mode = true;
+}
+
 /// [`app_at_work`] with the project's folder `dir`: a test that writes files
 /// gives it a folder of its own.
 pub(super) fn app_in(dir: &std::path::Path) -> Signex {
@@ -160,18 +174,9 @@ pub(super) fn app_in(dir: &std::path::Path) -> Signex {
     // As the window the person works in: it lists its open projects.
     app.agent.lists_projects = true;
     fixture::activate(&mut app, &dir.join("b.snxsch"));
-    // The wire as its first click begins it (`start_wire_drawing`, #3399).
-    let start = Point::new(1.0, 2.0);
-    let start_style = app.wire_style_at(start);
-    let state = &mut app.interaction_state;
-    state.wire_drawing = true;
-    state.wire_window = state.acting_window;
-    state.wire_points = vec![start];
-    state.wire_start_style = start_style;
-    let canvas = state.active_canvas_mut();
+    start_the_wire(&mut app, Point::new(1.0, 2.0));
+    let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
-    canvas.wire_preview = vec![start];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     let _ = app.update(Message::CommandPalette(
         crate::app::CommandPaletteMsg::QueryChanged("wire".into()),

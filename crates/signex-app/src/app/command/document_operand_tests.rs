@@ -9,6 +9,7 @@ use super::interaction_snapshot_tests::interaction_snapshot;
 use super::queries::tests::{WIRE_A, answer, app_with, path, sheet, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
+use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
 use crate::keymap::AppCommandId;
@@ -59,13 +60,12 @@ fn app_at_work() -> Signex {
     let mut app = app_with(&[("a.snxsch", A), ("b.snxsch", B)]);
     app.ui_state.snap_enabled = false;
     fixture::activate(&mut app, &path("b.snxsch"));
+    start_the_wire(&mut app, signex_types::schematic::Point::new(1.0, 2.0));
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![signex_types::schematic::SelectedItem::new(
         uid(WIRE_A),
         signex_types::schematic::SelectedKind::Wire,
     )];
-    canvas.wire_preview = vec![signex_types::schematic::Point::new(1.0, 2.0)];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     app
 }
@@ -923,8 +923,6 @@ fn undo_by_id_is_refused_while_the_person_draws_on_that_sheet() {
         "color_net",
         &["at=5,0", "color=#336699", &by_id(B)],
     );
-    app.interaction_state.wire_drawing = true;
-    app.interaction_state.wire_points = vec![signex_types::schematic::Point::new(1.0, 2.0)];
     let drawing = interaction_snapshot(&app);
     let before = colours(&app, "b.snxsch");
 
@@ -948,13 +946,8 @@ fn undo_by_id_is_refused_while_the_person_draws_on_that_sheet() {
         &["at=5,0", "color=#336699", &by_id(A)],
     );
     assert_eq!(run(&mut app, "undo", &[&by_id(A)]), CommandOutcome::Ran);
-    // Done drawing: the sheet takes its step. The canvas's own wire in
-    // progress (`app_at_work`) ends too; the busy check reads it (#2548).
-    app.interaction_state.wire_drawing = false;
-    app.interaction_state.wire_points.clear();
-    let canvas = app.interaction_state.active_canvas_mut();
-    canvas.drawing_mode = false;
-    canvas.wire_preview.clear();
+    // Done drawing: the person ends the wire, and the sheet takes its step.
+    end_the_wire(&mut app);
     assert_eq!(run(&mut app, "undo", &[&by_id(B)]), CommandOutcome::Ran);
     assert_eq!(colours(&app, "b.snxsch"), 0);
 }
@@ -978,6 +971,8 @@ fn undo_and_redo_by_id_wait_while_the_person_draws_undocked_or_types_on_that_she
     );
     assert_eq!(run(&mut app, "undo", &[&by_id(A)]), CommandOutcome::Ran);
     let before = app.document_state.engines[&a].document().net_colors.clone();
+    // The person ends their wire on b in the main window first.
+    end_the_wire(&mut app);
 
     let window = iced::window::Id::unique();
     app.ui_state.windows.insert(

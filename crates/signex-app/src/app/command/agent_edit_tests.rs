@@ -11,6 +11,7 @@ use super::interaction_snapshot_tests::interaction_snapshot;
 use super::queries::tests::{WIRE_A, app_with, app_with_grid, path, uid};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
+use crate::app::agent::tests::{end_the_wire, start_the_wire};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::keymap::AppCommandId;
 
@@ -138,10 +139,9 @@ fn app_at_work() -> Signex {
     let mut app = app_with_grid(&[("a.snxsch", A), ("b.snxsch", B)], 1.0);
     app.ui_state.snap_enabled = false;
     fixture::activate(&mut app, &path("b.snxsch"));
+    start_the_wire(&mut app, Point::new(1.0, 2.0));
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.selected = vec![SelectedItem::new(uid(WIRE_A), SelectedKind::Wire)];
-    canvas.wire_preview = vec![Point::new(1.0, 2.0)];
-    canvas.drawing_mode = true;
     app.interaction_state.current_tool = crate::app::Tool::Wire;
     app.ui_state.move_pick = Some(crate::canvas::MovePick::Selection);
     app.interaction_state.canvas.move_pick = Some(crate::canvas::MovePick::Selection);
@@ -149,12 +149,11 @@ fn app_at_work() -> Signex {
 }
 
 /// [`app_at_work`] with nothing in the middle: a wire selected and the wire
-/// tool, no drawing and no move armed.
+/// tool, the wire ended and no move armed.
 fn app_idle() -> Signex {
     let mut app = app_at_work();
+    end_the_wire(&mut app);
     let canvas = app.interaction_state.active_canvas_mut();
-    canvas.wire_preview.clear();
-    canvas.drawing_mode = false;
     canvas.move_pick = None;
     app.ui_state.move_pick = None;
     app
