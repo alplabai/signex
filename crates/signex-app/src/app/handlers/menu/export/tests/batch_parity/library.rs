@@ -47,6 +47,50 @@ fn the_bom_of_library_parts_is_the_same_file_as_csv_html_and_xlsx() {
     }
 }
 
+/// #3723: the GUI's library clock is the instant the CLI's clock reads, noon
+/// UTC, so a price's age is the same on both sides in every time zone (local
+/// noon is a different instant anywhere but UTC).
+#[test]
+fn the_library_clock_is_the_instant_the_cli_reads() {
+    let app = gui::open(Fixture::BomLib);
+    assert_eq!(app.library.clock.timestamp(), cli::noon());
+}
+
+/// #3723 in a zone east of UTC: the price-age parity test and the clock test
+/// above, rerun in this test binary at UTC+3 (the POSIX `TZ` string `UTC-3`,
+/// the zone the issue was found in), so CI, which runs at UTC, sees the
+/// zone-only failure too. Unix only: chrono reads `TZ` there.
+#[cfg(unix)]
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test re-runs its own binary as a child process with its own TZ"
+)]
+fn the_library_parity_holds_at_utc_plus_three() {
+    let module = module_path!()
+        .split_once("::")
+        .map(|(_, rest)| rest)
+        .expect("a module path");
+    for test in [
+        "the_price_and_lifecycle_cells_are_the_same_on_both_sides",
+        "the_library_clock_is_the_instant_the_cli_reads",
+    ] {
+        let name = format!("{module}::{test}");
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([name.as_str(), "--exact", "--nocapture", "--test-threads=1"])
+            .env("TZ", "UTC-3")
+            .output()
+            .expect("rerun the test");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{name} at UTC+3:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(stdout.contains("1 passed"), "{name} ran:\n{stdout}");
+    }
+}
+
 /// What the BOM is priced, ranked and named from is equal, book for book and
 /// name for name: the GUI's from its open libraries, the CLI's from the
 /// project's declaration.

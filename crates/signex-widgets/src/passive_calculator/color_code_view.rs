@@ -5,7 +5,7 @@ use iced::widget::{Column, Row, Space, container};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, ids, t};
 
-use super::color_code::ComponentColorCode;
+use super::color_code::ResistorColorCode;
 use super::domain::ComponentKind;
 use super::look::CalculatorPalette;
 use super::widgets::{RADII, SP, TS, data};
@@ -18,7 +18,7 @@ const BAND_H_EM: f32 = 2.0;
 
 pub fn color_code_representations<'a, Message: 'a>(
     i18n: &I18n,
-    representations: Vec<ComponentColorCode>,
+    representations: Vec<ResistorColorCode>,
     kind: ComponentKind,
     palette: CalculatorPalette,
 ) -> Element<'a, Message> {
@@ -56,7 +56,7 @@ pub fn color_code_representations<'a, Message: 'a>(
 }
 
 fn color_code_line<'a, Message: 'a>(
-    code: ComponentColorCode,
+    code: ResistorColorCode,
     palette: CalculatorPalette,
 ) -> Element<'a, Message> {
     let description = code.accessible_label();

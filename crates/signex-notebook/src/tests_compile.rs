@@ -335,3 +335,22 @@ fn math_compiles_with_the_bundled_fonts() {
         assert!(families.contains(family), "{family}");
     }
 }
+
+/// #3080: a notebook compile that panicked names the panic in its error, so
+/// a person with no console sees what failed, not only stderr.
+#[test]
+fn a_panicked_notebook_compile_names_the_panic() {
+    let compiled = crate::compile::panicked("index out of bounds");
+    assert!(compiled.notebook.is_none());
+    let error = &compiled.diagnostics[0];
+    assert_eq!(error.severity, DiagnosticSeverity::Error);
+    assert_eq!(error.message, crate::compile::PANICKED_NOTEBOOK);
+    assert!(
+        error
+            .hints
+            .iter()
+            .any(|hint| hint.contains("index out of bounds")),
+        "{:?}",
+        error.hints
+    );
+}

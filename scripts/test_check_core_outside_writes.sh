@@ -314,6 +314,14 @@ mounted_case test_cfg_any_internal_tests 0 'mod handlers;' '#[cfg(any(test, feat
 mounted_case test_cfg_any_stacked 1 'mod handlers;' '#[cfg(any(test, feature = "x"))]' '#[allow(dead_code)]' 'mod fixture;'
 mounted_case test_cfg_not_test 1 'mod handlers;' '#[cfg(not(test))]' 'mod fixture;'
 mounted_case test_cfg_stale_above 1 'mod handlers;' '#[cfg(test)]' 'mod other;' '#[allow(dead_code)]' 'mod fixture;'
+# The test cfg is the test-module guard's (scripts/test-mod-cfg.yml, #3883):
+# `test` a bare operand of `all`, the others may nest (#3854).
+mounted_case test_cfg_all_test_not_windows 0 'mod handlers;' '#[cfg(all(test, not(windows)))]' 'mod fixture;'
+mounted_case test_cfg_all_nested_then_test 0 'mod handlers;' '#[cfg(all(not(windows), any(unix, wasm), test))]' 'mod fixture;'
+mounted_case test_cfg_all_any_test 1 'mod handlers;' '#[cfg(all(any(test, unix), windows))]' 'mod fixture;'
+mounted_case test_cfg_all_test_key_value 1 'mod handlers;' '#[cfg(all(unix, test = "1"))]' 'mod fixture;'
+mounted_case test_cfg_in_a_comment 1 'mod handlers;' '// #[cfg(test)]' 'mod fixture;'
+mounted_case test_cfg_inline_mod 1 'mod handlers;' '#[cfg(test)]' 'mod fixture {}'
 
 # --no-growth (review #3): the base commit holds <base groups>, the work tree
 # <groups>; the body sets the counts.

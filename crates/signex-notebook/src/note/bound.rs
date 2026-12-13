@@ -204,8 +204,20 @@ impl NoteCompiler {
             ),
             Bounded::Stopped => self.stopped(),
             // A panic ran to its end: an error, not an unfinished compile.
-            Bounded::Panicked => super::failed(PANICKED_NOTE.to_string()),
+            Bounded::Panicked(detail) => panicked(&detail),
         }
+    }
+}
+
+/// What a note compile that panicked with `detail` answers: the error, and
+/// the panic's own text as its hint (#3080).
+fn panicked(detail: &str) -> NoteCompilation {
+    let mut error = error_at_top(PANICKED_NOTE.to_string());
+    error.hints = vec![crate::bounded::panic_hint(detail)];
+    NoteCompilation {
+        drawing: None,
+        diagnostics: vec![error],
+        unfinished: None,
     }
 }
 

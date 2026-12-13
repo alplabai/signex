@@ -9,7 +9,7 @@ use iced::widget::{Column, Row, container, pick_list, responsive};
 use iced::{Background, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, ids, t};
 
-use super::color_code::ComponentColorCode;
+use super::color_code::ResistorColorCode;
 use super::color_code_view::color_code_representations;
 use super::control::TARGET_UNAVAILABLE;
 use super::domain::{ComponentKind, SiPrefix, Tolerance};
@@ -91,7 +91,7 @@ impl RkmEncoder {
         }
         page.push(color_code_representations(
             i18n,
-            ComponentColorCode::representations_for_kind_with_temperature_coefficient(
+            ResistorColorCode::representations_for_kind_with_temperature_coefficient(
                 self.kind,
                 self.component(),
                 self.tolerance,

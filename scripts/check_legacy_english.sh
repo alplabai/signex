@@ -15,9 +15,11 @@
 #                                and the same text through the
 #                                `untranslated(..)` wrapper or through
 #                                `let t: Translatable = UserText::new(..)
-#                                .into()` (#3852); UserText of a value stays
-#                                allowed, and this key skips a `mod` right
-#                                after `#[cfg(test)]`
+#                                .into()` (#3852), or shown through
+#                                `Label::from(..)` / `Text::from(..)`
+#                                (#3883); UserText of a value stays allowed
+#
+# Every key skips a call inside a `mod` right after `#[cfg(test)]` (#3883).
 #
 # Each count, over production code under crates/ (files named `tests.rs`,
 # `tests_*.rs`, `*_tests.rs` or under a `tests/` folder are left out), is
@@ -27,9 +29,7 @@
 # Calls are found with ast-grep (scripts/legacy-english-call.yml), so a
 # qualified path counts and a comment does not.
 #
-# Blind spots: an inline `#[cfg(test)] mod tests` in a production file is
-# still counted for the first three keys (a follow-up makes all four skip
-# it); a `#[cfg(test)]` parted from its `mod` by another attribute or a
+# Blind spots: a `#[cfg(test)]` parted from its `mod` by another attribute or a
 # comment is not skipped either (over-counts, which is safe); a call through
 # an area's own wrapper (`refused(reason)`) counts once, at the wrapper; a
 # literal reaches UserText through a `let` or a closure's parameter

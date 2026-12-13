@@ -159,7 +159,10 @@ impl Signex {
         p: PathBuf,
         result: Result<signex_engine::Engine, signex_engine::EngineError>,
     ) -> bool {
-        logged_active_install(self.document_state.install_active(p, result))
+        logged_active_install(
+            &self.ui_state.i18n,
+            self.document_state.install_active(p, result),
+        )
     }
 
     /// The engine at `path` holds what was just read from disk: its history
@@ -553,6 +556,7 @@ impl Signex {
                 // its bodies from the open project that owns it (#2212).
                 self.hydrate_from_owning_project(&mut schematic);
                 logged_active_install(
+                    &self.ui_state.i18n,
                     self.document_state
                         .sync_engine_from_schematic(Some(schematic)),
                 )
@@ -656,10 +660,11 @@ fn warn_if_read_only(product_name: &str, path: &std::path::Path, newer_minor_sou
     }
 }
 
-/// An install at the active tab with its notices sent to Messages; returns
-/// whether it went in. The test seam `install_active_engine` shares it.
-fn logged_active_install(install: super::state::SheetInstall) -> bool {
-    super::projector::log_notices(&install.notices);
+/// An install at the active tab with its notices sent to Messages in
+/// `i18n`'s language; returns whether it went in. The test seam
+/// `install_active_engine` shares it.
+fn logged_active_install(i18n: &signex_i18n::I18n, install: super::state::SheetInstall) -> bool {
+    super::projector::log_notices(i18n, &install.notices);
     install.installed
 }
 

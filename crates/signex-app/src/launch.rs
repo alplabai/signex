@@ -152,6 +152,8 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
 
     // Read the persisted UI font preference (defaults to "Inter").
     let ui_font = signex_widgets::ui_font::set_launch_family(&fonts::read_ui_font_pref());
+    // `Font::MONOSPACE` draws the bundled mono face, not the platform's.
+    signex_widgets::ui_font::map_generic_monospace_for_launch();
 
     iced::daemon(
         move || {

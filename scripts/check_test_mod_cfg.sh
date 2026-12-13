@@ -19,6 +19,9 @@
 #         2026-12-01). The `mod` lines inside a `tests`-named file (TEST_FILE)
 #         are not read: that file is reached only through a `mod` checked
 #         here. Those in `test_support.rs` and under `test_adapter/` are read.
+#         The same holds for a `#[cfg_attr(.., path = ..)]` to such a file,
+#         an `include!` of one (also through `concat!`), and a `mod <name>`
+#         or `#[path]` written in a macro body or invocation (#3882).
 #   bins  No binary target cargo finds by itself (`src/bin/<x>.rs`,
 #         `src/bin/<x>/main.rs`) has a name a path guard skips (SKIPPED_FILE).
 #
@@ -27,9 +30,9 @@
 #
 # Blind spots: a test cfg as an inner attribute (`#![cfg(test)]` at the top of
 # the file) is not read, so its `mod` line still needs the outer one; a
-# `#[path]` in a raw string or with `\` separators is not read; a module a
-# macro declares, a file pulled in by `include!`, and a target whose path
-# Cargo.toml sets (`[lib]`, `[[bin]]`) are not seen.
+# `#[path]` or `include!` in a raw string or with `\` separators is not read;
+# a module name or path a macro builds from its arguments (`mod $name;`), and
+# a target whose path Cargo.toml sets (`[lib]`, `[[bin]]`) are not seen.
 #
 # Usage: scripts/check_test_mod_cfg.sh   (TEST_MOD_CFG_ROOT overrides the
 # tree, for scripts/test_check_test_mod_cfg.sh)
@@ -64,7 +67,7 @@ bins="$(printf '%s\n' crates/*/src/bin/*.rs crates/*/src/bin/*/main.rs | grep -E
 
 fail=0
 if [[ -n "$mods" ]]; then
-  echo "Test-module guard: FAIL — a mod loads a test-named file without a test cfg:"
+  echo "Test-module guard: FAIL — a mod, cfg_attr path, include! or macro loads a test-named file without a test cfg:"
   printf '%s\n' "$mods" | awk '{ print "  " $0 }'
   echo "  Put #[cfg(test)] above it, or #[cfg(all(test, ..))] with test a bare operand of that all (e.g. #[cfg(all(test, not(windows)))]), or rename the file: the path guards skip test-named files (#2708)."
   fail=1

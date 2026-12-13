@@ -92,9 +92,6 @@ impl Engine {
         if name.is_empty() {
             return Err(UnionRefusal::NameEmpty.into());
         }
-        if self.document.unions.iter().any(|u| u.uuid == union.uuid) {
-            return Err(UnionRefusal::IdInUse(union.uuid).into());
-        }
         let members = self.checked_members(union.uuid, union.members)?;
         if members.is_empty() {
             return Err(UnionRefusal::NoMembers.into());

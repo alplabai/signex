@@ -66,6 +66,7 @@ fn canvas_of<'a>(editor: &'a FootprintDocument, cache: &'a canvas::Cache) -> Foo
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     }
 }
 
@@ -561,6 +562,7 @@ fn the_canvas_snaps_to_the_footprints_3d_body() {
     let cache = canvas::Cache::new();
     let fpc = FootprintCanvas {
         body_3d: Some(body),
+        grid_visible: true,
         ..canvas_of(&s.editor, &cache)
     };
     let world_cursor = mouse::Cursor::Available(s.cstate.world_to_screen(cursor));

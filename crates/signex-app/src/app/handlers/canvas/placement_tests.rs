@@ -526,3 +526,101 @@ fn a_font_set_before_placing_is_the_placed_texts_font() {
         assert_eq!(family, None, "{tool:?}");
     }
 }
+
+/// The Tab form's Font row, as the panel sends it.
+fn pick_form_font(app: &mut Signex, family: &str) {
+    let _task = app.update(Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::SetPrePlacementFont(family.into()),
+    )));
+}
+
+/// #3482: a font picked in a port's form is the font its name is placed
+/// in, for each port kind; a power port names its net with its value.
+#[test]
+fn a_font_picked_in_the_form_reaches_every_port_kind() {
+    let ports = [
+        (PrePlacementKind::GlobalPort, LabelType::Global),
+        (PrePlacementKind::HierPort, LabelType::Hierarchical),
+    ];
+    for (kind, label_type) in ports {
+        let mut app = app_with_tool(Tool::Label);
+        app.interaction_state.pending_port = Some((label_type, "input".into()));
+        app.document_view.panel_ctx.pre_placement = Some(form(kind, "P"));
+        pick_form_font(&mut app, "Roboto");
+        click(&mut app, OFF_GRID);
+        let label = &doc(&app).labels[0];
+        assert_eq!(label.font_family.as_deref(), Some("Roboto"), "{kind:?}");
+    }
+
+    let mut app = app_with_tool(Tool::Component);
+    app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
+    app.document_view.panel_ctx.pre_placement = Some(form(PrePlacementKind::PowerPort, "GND"));
+    pick_form_font(&mut app, "Roboto");
+    click(&mut app, OFF_GRID);
+    let port = doc(&app)
+        .symbols
+        .iter()
+        .find(|s| s.is_power)
+        .expect("a power port");
+    let name = port.val_text.as_ref().expect("the port's net name");
+    assert_eq!(name.font_family.as_deref(), Some("Roboto"));
+}
+
+/// A part on the cursor of the sheet `app` edits, its designator and value
+/// in `family`, armed as a library pick arms it.
+fn arm_part_in(app: &mut Signex, family: Option<&str>) {
+    let text = |dy: f64| signex_types::schematic::TextProp {
+        position: Point::new(0.0, dy),
+        rotation: 0.0,
+        font_size: SCHEMATIC_TEXT_MM,
+        font_family: family.map(str::to_string),
+        justify_h: HAlign::Center,
+        justify_v: VAlign::default(),
+        hidden: false,
+    };
+    let part = signex_types::schematic::Symbol {
+        lib_id: "lib:r".into(),
+        reference: "R?".into(),
+        value: "10k".into(),
+        unit: 1,
+        ref_text: Some(text(-2.54)),
+        val_text: Some(text(2.54)),
+        ..Default::default()
+    };
+    let fragment = SchematicSheet {
+        symbols: vec![part],
+        ..SchematicSheet::default()
+    };
+    let path = app.document_state.active_path.clone().expect("a sheet");
+    app.arm_placement_session(
+        signex_engine::PlacementPayload::new(fragment),
+        &path,
+        crate::app::state::PlacementKind::Part { prefix: "R".into() },
+    );
+}
+
+/// The fonts of the placed part's designator and value.
+fn part_fonts(app: &Signex) -> [Option<String>; 2] {
+    let part = &doc(app).symbols[0];
+    [&part.ref_text, &part.val_text].map(|t| t.as_ref().and_then(|t| t.font_family.clone()))
+}
+
+/// #3482: a font picked in a part's Tab form is the font its designator
+/// and value are placed in; a form left on the default keeps the part's own.
+#[test]
+fn a_font_picked_in_the_form_reaches_a_part() {
+    let mut app = app_with_tool(Tool::Select);
+    arm_part_in(&mut app, None);
+    app.document_view.panel_ctx.pre_placement = Some(form(PrePlacementKind::Component, "10k"));
+    pick_form_font(&mut app, "Roboto");
+    click(&mut app, OFF_GRID);
+    let roboto = Some("Roboto".to_string());
+    assert_eq!(part_fonts(&app), [roboto.clone(), roboto]);
+
+    let mut app = app_with_tool(Tool::Select);
+    arm_part_in(&mut app, Some("Inter"));
+    app.document_view.panel_ctx.pre_placement = Some(form(PrePlacementKind::Component, "10k"));
+    click(&mut app, OFF_GRID);
+    let inter = Some("Inter".to_string());
+    assert_eq!(part_fonts(&app), [inter.clone(), inter]);
+}

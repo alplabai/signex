@@ -612,6 +612,7 @@ mod tests {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let mut cstate = FootprintCanvasState::with_view(20.0, Point::new(400.0, 300.0));
         let bounds = Rectangle::new(Point::new(5.0, 7.0), Size::new(800.0, 600.0));

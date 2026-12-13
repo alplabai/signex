@@ -284,8 +284,12 @@ size an Export Job reads, and never written: the run keeps no history record.
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
   the `erc` subcommand's run), DRC when the run makes a board output (as the
   app does) and the BOM checks of the BOM outputs, read by `validate_decision`
-  as a run that cannot ask: `ask` stops. A stopped run prints `stopped at
-  validate: ...` on standard error, exits 1 and writes nothing. The DRC is the
+  as a run that cannot ask: `ask` stops. As in the app, each warning of a
+  check report (a sheet the walk did not read, `ERC: sheet <path> was not
+  found`, a note the check gives) is an error of that check (#3887). A
+  sheet that waits for symbol bodies was read, so it stays a note on
+  standard error and is not an error, as in the app. A stopped run prints `stopped at validate: ...` on standard error, exits 1
+  and writes nothing. The DRC is the
   hermetic run of `signex_drc_dsl::hermetic`: the project's stored rules, else
   the built-in defaults (never this machine's), the project's net classes and
   the board's own waivers. A DRC rule that measures part bodies (a component
@@ -448,7 +452,8 @@ is given the command line's inputs, so the comparison covers the shared code:
 
 - **Clock.** The app prints local time and the command line UTC; both are
   pinned to noon on the same day, which prints the same date and `12:00` in
-  every zone.
+  every zone. The app's library clock, which ages prices, is the command
+  line's instant (noon UTC), so ages agree in every zone too.
 - **BOM library columns.** Price, lifecycle and library name come from the
   libraries the project declares. The app side mounts the fixture project's
   declared library (read-only, from the fixture's folder) and runs its own drift

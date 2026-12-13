@@ -334,6 +334,9 @@ pub struct FootprintCanvas<'a> {
     /// The footprint's 3D body, a snap target (#2726); `None` where the
     /// canvas edits no footprint body.
     pub body_3d: Option<crate::library::editor::footprint::snap_objects::BodyBox>,
+    /// The app's grid visibility (View ▸ Toggle Grid, the status bar's Grid
+    /// read-out); hidden, the backdrop paints no grid (#2801).
+    pub grid_visible: bool,
 }
 
 impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {

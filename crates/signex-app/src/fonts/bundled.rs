@@ -117,3 +117,78 @@ mod weight_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod monospace_tests {
+    use iced::advanced::graphics::text::cosmic_text::fontdb::{Family, Query};
+    use signex_widgets::ui_font::{FontDatabase, map_generic_monospace};
+
+    fn monospace_family(db: &FontDatabase) -> Option<String> {
+        let query = Query {
+            families: &[Family::Monospace],
+            ..Query::default()
+        };
+        let id = db.query(&query)?;
+        let face = db.face(id)?;
+        face.families.first().map(|(name, _)| name.clone())
+    }
+
+    /// #3869 — the generic monospace family, which `Font::MONOSPACE` names,
+    /// resolves to the bundled mono face, the one `ui_font::mono` names, and
+    /// not to whatever monospace the platform has.
+    #[test]
+    fn the_generic_monospace_family_resolves_to_the_bundled_mono_face() {
+        let mut db = FontDatabase::new();
+        for face in super::BUNDLED_FONTS {
+            db.load_font_data(face.to_vec());
+        }
+        assert_ne!(
+            monospace_family(&db).as_deref(),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY),
+            "unmapped, the generic family names another face"
+        );
+
+        map_generic_monospace(&mut db);
+
+        assert_eq!(
+            monospace_family(&db).as_deref(),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+        assert_eq!(
+            signex_widgets::ui_font::mono().family,
+            iced::font::Family::Name(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+    }
+
+    /// #3869 — on the renderer's global font system, after iced's own per-OS
+    /// monospace pick and the start-up mapping the launch also runs, text set
+    /// in `Font::MONOSPACE` shapes with the bundled mono face.
+    #[test]
+    fn font_monospace_text_shapes_with_the_bundled_mono_face() {
+        use iced::advanced::graphics::text::{
+            cosmic_text::{Buffer, Metrics, Shaping},
+            font_system, to_attributes,
+        };
+
+        crate::layout_probe::load_app_fonts();
+        let mut fonts = font_system()
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let raw = fonts.raw();
+        let mut buffer = Buffer::new(raw, Metrics::new(16.0, 20.0));
+        buffer.set_text(
+            "0x1F",
+            &to_attributes(iced::Font::MONOSPACE),
+            Shaping::Advanced,
+            None,
+        );
+        buffer.shape_until_scroll(raw, false);
+        let font_id = buffer.layout_runs().next().expect("one run").glyphs[0].font_id;
+        let face = raw.db().face(font_id).expect("shaped face");
+
+        assert_eq!(
+            face.families.first().map(|(name, _)| name.as_str()),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+    }
+}

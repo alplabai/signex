@@ -129,6 +129,7 @@ impl BandColor {
     }
 }
 
+/// Color-code result for any supported passive component.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResistorColorCode {
     pub bands: Vec<BandColor>,
@@ -137,10 +138,6 @@ pub struct ResistorColorCode {
     pub tolerance_note: Option<&'static str>,
     pub temperature_coefficient_note: Option<&'static str>,
 }
-
-/// Color-code result for any supported passive component. The legacy
-/// `ResistorColorCode` name remains available for API compatibility.
-pub type ComponentColorCode = ResistorColorCode;
 
 impl ResistorColorCode {
     pub fn for_component(component: PreferredComponent, tolerance: Tolerance) -> Option<Self> {

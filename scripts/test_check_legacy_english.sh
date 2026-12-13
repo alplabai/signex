@@ -119,6 +119,32 @@ fn helper() {}
 mod real { fn f() { let _ = untranslated("x"); } }'
 expect a_mod_after_a_cfg_test_fn fail "$t"
 
+# #3883: the skip reaches only a `mod` right after `#[cfg(test)]` for every
+# key.
+t="$(new_tree a_disabled_call_in_a_mod_after_a_cfg_test_fn)"
+put "$t" crates/b/src/lib.rs '#[cfg(test)]
+fn helper() {}
+mod real { fn f() { let _ = CommandOutcome::disabled("x"); } }'
+expect a_disabled_call_in_a_mod_after_a_cfg_test_fn fail "$t"
+
+t="$(new_tree a_notice_call_in_a_cfg_unix_mod)"
+put "$t" crates/b/src/lib.rs '#[cfg(unix)]
+mod real { fn f() { let _ = Notice::legacy_english(level, "x"); } }'
+expect a_notice_call_in_a_cfg_unix_mod fail "$t"
+
+# #3883: app English shown through a Label built from UserText of a literal.
+t="$(new_tree a_label_from_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() -> Label<'"'"'static> { Label::from(UserText::new("New English")) }'
+expect a_label_from_literal fail "$t"
+
+t="$(new_tree a_qualified_text_from_format)"
+put "$t" crates/b/src/lib.rs 'fn c(n: usize) { let _ = primitive::Text::from(signex_i18n_ids::UserText::new(format!("{n} parts placed"))); }'
+expect a_qualified_text_from_format fail "$t"
+
+t="$(new_tree a_label_from_converted_literal)"
+put "$t" crates/b/src/lib.rs 'fn c() { let _ = signex_widgets::Label::from(UserText::new("New".to_owned())); }'
+expect a_label_from_converted_literal fail "$t"
+
 t="$(new_tree a_paid_verbatim_debt_not_locked_in)"
 put "$t" crates/a/src/lib.rs 'fn a() { let _ = CommandOutcome::disabled("no"); }
 fn b() { let _ = Translatable::legacy_english("no"); }
@@ -176,6 +202,32 @@ mod tests {
     fn t() { let _ = UserText::new("Width").into(); let _ = untranslated(format!("{n} t")); }
 }'
 expect user_text_of_a_value_through_untranslated_and_into pass "$t"
+
+# #3883: every key skips an inline `#[cfg(test)] mod`.
+t="$(new_tree each_key_in_an_inline_test_mod)"
+put "$t" crates/b/src/lib.rs 'fn shown() {}
+
+#[cfg(test)]
+mod tests {
+    fn t() {
+        let _ = CommandOutcome::disabled("t");
+        let _ = Translatable::legacy_english("t");
+        let _ = Notice::legacy_english(NoticeLevel::Warning, "t");
+        let _ = Translatable::verbatim(UserText::new("t"));
+        let _ = Label::from(UserText::new("t"));
+    }
+}'
+expect each_key_in_an_inline_test_mod pass "$t"
+
+# #3883: a Label of a value (the user's own text, a name) stays allowed.
+t="$(new_tree a_label_from_user_text_of_a_value)"
+put "$t" crates/b/src/lib.rs 'fn c(row: &Row, s: &str) {
+    let _ = Label::from(UserText::new(row.label.clone()));
+    let _ = Label::from(UserText::new(String::new()));
+    let _ = Text::from(UserText::new(s.to_owned()));
+    let _ = Label::from("a str");
+}'
+expect a_label_from_user_text_of_a_value pass "$t"
 
 # #3852: `.into()` with no `Translatable` written as its target may be a
 # Label, the way verbatim text is shown; a number there is not counted.

@@ -50,7 +50,7 @@ impl Signex {
         let mut repainted = false;
         for event in events {
             match event {
-                CoreEvent::Notice(notice) => log_notice(&notice),
+                CoreEvent::Notice(notice) => log_notice(&self.ui_state.i18n, &notice),
                 CoreEvent::DocumentChanged(changed) => {
                     repainted |= self.project_document_changed(&changed, scope);
                 }

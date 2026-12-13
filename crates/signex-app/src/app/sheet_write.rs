@@ -143,7 +143,7 @@ impl Signex {
             if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
                 let discarded = engine.discard_undo_group_top(group);
                 // A discard can leave a notice (typed drawing edit dropped).
-                Signex::report_engine_warnings(engine);
+                Signex::report_engine_warnings(engine, &self.ui_state.i18n);
                 if let Err(error) = discarded {
                     crate::diagnostics::log_error(
                         &format!("{label}: could not put back '{}'", done.path.display()),

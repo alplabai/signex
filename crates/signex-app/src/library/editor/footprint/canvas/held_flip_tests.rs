@@ -37,6 +37,7 @@ fn pressed(key: Key, code: Code, repeat: bool) -> (bool, Option<FootprintEditorM
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     };
     let Some(action) = fpc.on_key_pressed(
         &key,

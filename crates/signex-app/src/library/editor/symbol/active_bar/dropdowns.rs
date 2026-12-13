@@ -134,7 +134,7 @@ pub fn entries(
         facts,
     } = state;
     match menu {
-        SymActiveBarMenu::Filter => filter_entries(selection_filter, path, tokens),
+        SymActiveBarMenu::Filter => filter_entries(selection_filter, path, tokens, i18n),
         SymActiveBarMenu::Snap => snap_entries(snap_targets, path, tokens, i18n),
         SymActiveBarMenu::Place => place_entries(path, tid, facts, i18n),
         SymActiveBarMenu::Select => select_entries(path, tid, i18n),
@@ -152,16 +152,19 @@ fn filter_entries(
     f: SymbolSelectionFilter,
     path: PathBuf,
     tokens: &ThemeTokens,
+    i18n: &I18n,
 ) -> Vec<DropdownEntry<LibraryMessage>> {
-    vec![filter_menu_entry(tokens, filter_menu(f, path))]
+    vec![filter_menu_entry(tokens, filter_menu(f, path, i18n))]
 }
 
-/// What the Selection Filter menu shows and sends for the filter `f`.
-fn filter_menu(f: SymbolSelectionFilter, path: PathBuf) -> FilterMenu<LibraryMessage> {
+/// What the Selection Filter menu shows and sends for the filter `f`. A
+/// chip's name comes from the catalog, as the trigger's tooltip does.
+fn filter_menu(f: SymbolSelectionFilter, path: PathBuf, i18n: &I18n) -> FilterMenu<LibraryMessage> {
     let chips = SymbolFilterKind::ALTIUM_PILLS
         .iter()
         .map(|&kind| FilterChip {
-            label: kind.label().to_string(),
+            label: t!(i18n, ids::EDITORS_SYMBOL_BAR_FILTER_KIND, "kind" => kind.label())
+                .into_string(),
             on: f.get(kind),
             msg: Some(sym(
                 path.clone(),
@@ -661,7 +664,12 @@ mod tests {
         editor: &SymbolDocument,
         tokens: &ThemeTokens,
     ) -> iced::Element<'static, LibraryMessage> {
-        let mut entries = filter_entries(editor.gui.selection_filter, editor.path.clone(), tokens);
+        let mut entries = filter_entries(
+            editor.gui.selection_filter,
+            editor.path.clone(),
+            tokens,
+            I18n::en_us_ref(),
+        );
         assert_eq!(entries.len(), 1, "the filter menu is one entry");
         match entries.pop() {
             Some(DropdownEntry::Custom(grid)) => grid,
@@ -682,7 +690,11 @@ mod tests {
             let mut editor = filter_editor();
             // A mixed set: neither cell is lit.
             editor.gui.selection_filter.toggle(SymbolFilterKind::Pins);
-            let menu = filter_menu(editor.gui.selection_filter, editor.path.clone());
+            let menu = filter_menu(
+                editor.gui.selection_filter,
+                editor.path.clone(),
+                I18n::en_us_ref(),
+            );
             assert_eq!(menu.on, SymbolFilterKind::ALTIUM_PILLS.len() - 1);
 
             for (cell, all) in [
@@ -715,7 +727,11 @@ mod tests {
                         "{tid:?} {cell}: {kind:?}"
                     );
                 }
-                let menu = filter_menu(editor.gui.selection_filter, editor.path.clone());
+                let menu = filter_menu(
+                    editor.gui.selection_filter,
+                    editor.path.clone(),
+                    I18n::en_us_ref(),
+                );
                 let expected_on = if all { menu.chips.len() } else { 0 };
                 assert_eq!(menu.on, expected_on, "{tid:?} {cell}: the lit cell");
                 assert!(menu.chips.iter().all(|chip| chip.on == all), "{cell}");
@@ -778,6 +794,26 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// #3549 nit 25: a Selection Filter chip is named from the catalog, as
+    /// the board's filter and the trigger's tooltip are, so a translation
+    /// reaches it.
+    #[test]
+    fn the_filter_chips_are_named_from_the_catalog() {
+        let xa = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
+        let editor = filter_editor();
+        let menu = filter_menu(editor.gui.selection_filter, editor.path.clone(), &xa);
+        assert_eq!(menu.chips.len(), SymbolFilterKind::ALTIUM_PILLS.len());
+        for (chip, &kind) in menu.chips.iter().zip(SymbolFilterKind::ALTIUM_PILLS) {
+            let named = t!(xa, ids::EDITORS_SYMBOL_BAR_FILTER_KIND, "kind" => kind.label());
+            assert_eq!(chip.label, named.into_string(), "{kind:?}");
+            assert_ne!(
+                chip.label,
+                kind.label(),
+                "{kind:?}: the pseudo-locale rewrites it"
+            );
         }
     }
 

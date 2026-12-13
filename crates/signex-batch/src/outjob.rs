@@ -104,7 +104,8 @@ fn execute(
         false => None,
     };
     if let Some(found) = &checks {
-        notes.extend(found.lines.iter().cloned());
+        let unsaid = validate::unsaid_lines(&found.lines, &notes);
+        notes.extend(unsaid);
         let decision = validate_decision(
             job.run.on_errors,
             job.run.on_warnings,

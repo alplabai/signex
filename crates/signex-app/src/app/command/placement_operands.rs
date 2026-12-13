@@ -22,6 +22,7 @@
 use iced::Task;
 use signex_engine::DocumentPatch;
 use signex_net::NameChange;
+use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{
     DEFAULT_SHEET_GRID_MM, LabelType, NoErcDirective, Point, hotspot_capture_radius,
     snap_to_hotspot,
@@ -448,7 +449,7 @@ impl Signex {
                 let net_name = text(args, "net_name")?;
                 self.refuse_unconnected_pin(args, at, "power port")?;
                 // A power flag never names a net, so the check finds no rename.
-                let commands = power_commands(at, &net_name, &lib_id);
+                let commands = power_commands(at, &net_name, &lib_id, &mut UuidV7Ids);
                 self.check_placement(args, at, &commands, "power port")?;
                 placed(self.place_power_at(at, &net_name, &lib_id))
             }

@@ -17,13 +17,15 @@ use crate::library::messages::LibraryMessage;
 /// on the dark board ground, with the Mirror card (mockup row 191) while
 /// Mirror is armed; `mirror_card` is the editor's open card. The chrome row
 /// starts under an Active Bar drawn at `bar_size`. The parameters table
-/// docks under this and the mode bar (`app::view::board_sketch`).
+/// docks under this and the mode bar (`app::view::board_sketch`). The
+/// sketch grid hides with the board's when `grid_visible` is off (#2801).
 pub fn view_board_sketch<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
     mirror_card: Option<&MirrorCard>,
     bar_size: crate::active_bar::ActiveBarSize,
+    grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     let look = crate::library::editor::footprint::graphite_look_for(tokens);
     Stack::new()
@@ -32,6 +34,7 @@ pub fn view_board_sketch<'a>(
             tokens,
             (look.bg, look.dot),
             mirror_card,
+            grid_visible,
         ))
         .push(super::dof_chip::chrome_row(
             editor,
