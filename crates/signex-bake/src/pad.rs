@@ -35,7 +35,7 @@
 //!   invokes those modules separately.
 //! - `construction = true` entities are skipped silently.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use signex_expr::ExprNode;
 use signex_expr::{LiteralContext, UnitFamily, parse};
@@ -57,13 +57,17 @@ use signex_types::pcb::Point;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_shape::trapezoid_corners;
 
+use crate::array::ArrayPass;
 use crate::eval_util::{eval_length, opt_eval_length, parse_in, strip_eq_prefix};
 use crate::layer_label::layer_id;
 use crate::pad_profile::{BakesAs, PadProfile, PadProfiles, refuses_profile};
 use crate::warning::BakeWarning;
 
 /// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds a
-/// warning to `warnings` for what a pad ignores or falls back on.
+/// warning to `warnings` for what a pad ignores or falls back on. The
+/// sources the arrays claim are left to [`crate::bake_arrays`]; a caller
+/// that wants both bakes [`bake_pads_and_arrays`], which bakes each array
+/// once.
 pub fn bake_pads(
     sketch: &SketchData,
     solve: &FullSolveOutput,
@@ -71,26 +75,72 @@ pub fn bake_pads(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    // Build the params AST and its EvalContext once; every direct
-    // (non-array) pad bake shares it, with no array_index.
+    lone_pads_after_arrays(sketch, solve, params_canonical, out, warnings).map(drop)
+}
+
+/// [`bake_pads`] and then [`crate::bake_arrays`], with each array baked
+/// once: the pass that tells which sources the arrays claim is the one
+/// whose pads and warnings are appended (#3763).
+pub fn bake_pads_and_arrays(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_canonical: &HashMap<String, f64>,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<(), SketchError> {
+    lone_pads_after_arrays(sketch, solve, params_canonical, out, warnings)?.emit(out, warnings)
+}
+
+/// Bake every array, held back, then the lone pads into `out`; the arrays
+/// are handed back for the caller to append or drop.
+fn lone_pads_after_arrays(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_canonical: &HashMap<String, f64>,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<ArrayPass, SketchError> {
     let params_ast = crate::params::params_ast(sketch, params_canonical);
+    let mut profiles = PadProfiles::default();
+    let arrays = ArrayPass::run(sketch, solve, &params_ast, &mut profiles);
+    let claimed = arrays.claimed_sources();
+    bake_lone_pads(
+        sketch,
+        solve,
+        &params_ast,
+        &claimed,
+        &mut profiles,
+        out,
+        warnings,
+    )?;
+    Ok(arrays)
+}
+
+/// Bake every pad but the array sources in `claimed`.
+fn bake_lone_pads(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    params_ast: &BTreeMap<String, ExprNode>,
+    claimed: &HashSet<SketchEntityId>,
+    profiles: &mut PadProfiles,
+    out: &mut Vec<LibPad>,
+    warnings: &mut Vec<BakeWarning>,
+) -> Result<(), SketchError> {
+    // Every lone pad shares one EvalContext, with no array_index.
     let ctx = EvalContext {
         params: params_ast.clone(),
         array_index: None,
     };
 
-    // An array source is baked by `bake_arrays` as instance 0, numbered by the
+    // An array source is baked by its array as instance 0, numbered by the
     // array's scheme (and possibly depopulated). Baking it here as well would
     // stack a second pad, with the source's own number, on top of instance 0.
     // Skipping the source here, rather than instance 0 there, keeps the
     // array's numbering and depopulation indices intact. An array that is
     // skipped with a warning (zero count, over the cap, ...) produces no
     // instance 0, so its source is baked here like any other pad.
-    let mut profiles = PadProfiles::default();
-    let array_sources = claimed_array_sources(sketch, solve, &params_ast, &mut profiles);
-
     for entity in &sketch.entities {
-        if entity.bake_skipped() || array_sources.contains(&entity.id) {
+        if entity.bake_skipped() || claimed.contains(&entity.id) {
             continue;
         }
         let pad_attr = match entity.pad.as_ref() {
@@ -115,36 +165,6 @@ pub fn bake_pads(
     // `bake_pads`; no per-attr warning is needed in this loop anymore.
 
     Ok(())
-}
-
-/// The sources of the arrays that actually place pads. An array that bakes
-/// nothing without a warning (every instance depopulated) still owns its
-/// source.
-fn claimed_array_sources(
-    sketch: &SketchData,
-    solve: &FullSolveOutput,
-    params_ast: &BTreeMap<String, ExprNode>,
-    profiles: &mut PadProfiles,
-) -> std::collections::HashSet<SketchEntityId> {
-    sketch
-        .arrays
-        .iter()
-        .filter(|array| {
-            let mut placed = Vec::new();
-            let mut skipped = Vec::new();
-            let baked = crate::array::bake_pattern(
-                array.id,
-                sketch,
-                solve,
-                params_ast,
-                profiles,
-                &mut placed,
-                &mut skipped,
-            );
-            baked.is_ok() && (!placed.is_empty() || skipped.is_empty())
-        })
-        .map(|array| array.kind.source())
-        .collect()
 }
 
 /// Per-pad bake — exposed `pub(crate)` so `array::bake_arrays` can

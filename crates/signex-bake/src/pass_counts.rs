@@ -10,9 +10,11 @@ use std::cell::Cell;
 pub(crate) enum Pass {
     /// A walk of one closed profile's edges (`trace_closed_profile_entities`).
     ProfileTrace,
+    /// A bake of one pattern's instances (`array::bake_pattern`).
+    PatternBake,
 }
 
-const PASSES: usize = 1;
+const PASSES: usize = 2;
 
 thread_local! {
     static COUNTS: Cell<[usize; PASSES]> = const { Cell::new([0; PASSES]) };

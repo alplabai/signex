@@ -298,6 +298,7 @@ pub(crate) fn bake_pattern(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
+    crate::pass_counts::note(crate::pass_counts::Pass::PatternBake);
     let Some(source) = sketch.innermost_source(id) else {
         warnings.push(BakeWarning::PatternChainBroken { pattern: id });
         return Ok(());

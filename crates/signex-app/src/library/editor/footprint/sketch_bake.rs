@@ -70,15 +70,13 @@ pub(super) fn bake_solution_with(
     // into the editor's working footprint (#2234).
     let footprint_bake = state.sketch_host() == signex_types::sketch::SketchHost::Footprint;
     if footprint_bake && !sketch.entities.is_empty() {
-        // Pads + array expansions.
+        // Pads + array expansions, each array baked once.
         let mut baked: Vec<signex_library::primitive::footprint::Pad> = Vec::new();
         let mut warnings = BakeWarnings::new(&mut state.solve_warnings);
-        let pads = signex_bake::bake_pads(sketch, &out, resolved, &mut baked, warnings.bake());
+        let pads =
+            signex_bake::bake_pads_and_arrays(sketch, &out, resolved, &mut baked, warnings.bake());
         warnings.settle();
         pads?;
-        let arrays = signex_bake::bake_arrays(sketch, &out, resolved, &mut baked, warnings.bake());
-        warnings.settle();
-        arrays?;
         let pads_baked = !baked.is_empty();
         footprint.pads = baked;
         // Recorded before the fallible field bake: the pads above are the

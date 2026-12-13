@@ -44,6 +44,9 @@ mod numbering;
 #[cfg(test)]
 mod one_walk_tests;
 mod overrides;
+mod pass;
+#[cfg(test)]
+mod pass_tests;
 mod place;
 mod placements;
 #[cfg(test)]
@@ -63,6 +66,7 @@ pub use kind_switch::{
     remove_unused_point, switch_pattern_kind,
 };
 pub use number_mask::{MaskPlaces, NumberMask, NumberMaskRefusal, number_mask_entries};
+pub(crate) use pass::ArrayPass;
 pub(crate) use placements::{
     InstanceBudget, PlacesRefused, SourcePlace, is_patterned, source_places,
 };

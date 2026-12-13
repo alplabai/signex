@@ -46,7 +46,7 @@ pub use cutout::bake_cutouts;
 pub use generated::{bake_generated, body_extent, pin_one_dot_is_missing};
 pub use keepout::bake_keepouts;
 pub use mask::{bake_mask_excludes, bake_mask_openings, bake_paste_apertures};
-pub use pad::bake_pads;
+pub use pad::{bake_pads, bake_pads_and_arrays};
 pub use pad_profile::{BakesAs, bakes_as};
 pub use pour::bake_pours;
 pub use profile::{ARC_SAMPLES, TraceError, TraceResult, trace_closed_profile};

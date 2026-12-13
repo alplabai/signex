@@ -228,10 +228,8 @@ impl BakePreview {
 fn baked_pads(sketch: &SketchData, solve: &FullSolveOutput) -> Vec<Pad> {
     let mut pads = Vec::new();
     let mut warnings = Vec::new();
-    let baked = signex_bake::bake_pads(sketch, solve, &solve.params, &mut pads, &mut warnings)
-        .and_then(|()| {
-            signex_bake::bake_arrays(sketch, solve, &solve.params, &mut pads, &mut warnings)
-        });
+    let baked =
+        signex_bake::bake_pads_and_arrays(sketch, solve, &solve.params, &mut pads, &mut warnings);
     if baked.is_err() {
         return Vec::new();
     }
