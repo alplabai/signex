@@ -1,6 +1,6 @@
 # ADR-0009 — Run-time plugins: sandboxed components on the extension points
 
-- **Status:** Proposed, waiting for maintainer review. It records maintainer decisions of 2026-12-12 (Hakan) from the extension roadmap #3867 (decisions 1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 15 and 17, and the principles of 14) and on the first review of this record (D4 write-class refusal and agent modes, D13 licence, and when the pointers land), marked *decided 2026-12-12*. Items marked *this record's choice* are not maintainer decisions; review settles them. Items marked *open* are not decided; "Open items" lists them.
+- **Status:** Proposed, waiting for maintainer review. It records maintainer decisions of 2026-12-12 (Hakan) from the extension roadmap #3867 (decisions 1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 15 and 17, and the principles of 14) and on the first review of this record (D4 write-class refusal and agent modes, D13 licence, and when the pointers land), marked *decided 2026-12-12*, and one of 2026-12-13 on the second review (D8, built-in rows that write no file), marked *decided 2026-12-13*. Items marked *this record's choice* are not maintainer decisions; review settles them. Items marked *open* are not decided; "Open items" lists them.
 - **Scope:** slice S-P of ADR-0006 ("Slices", the S-IO, S-P row): untrusted code, sandboxed, loaded while the app runs, that registers through the same extension points as a compiled extension (`docs/EXTENSION_API.md`, "What it is, and what it is not"). It covers:
   - what a plugin is and what the plugin host is;
   - the runtime and its sandbox;
@@ -145,7 +145,8 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 
 - **Ask, not Deny.** An extension row outside the person's approved capabilities, inside the bound of manifest ceiling, configurator lowering and the caller's rights, yields Ask on the desktop, through the line above the status bar, with no dialog (ADR-0008 D13; `docs/DECISIONS.md`, the 2026-11-27 row "Agent permission modes, the implementation choices", #2274). Today Ask is defined for agents only (ADR-0008 D7 and D8), so this is a new D7 rule with a new `RuleId` (`crates/signex-commands/src/admission/rule.rs:11`) and golden rows.
 - **The Ask waits like an agent's.** An extension Ask waits 60 s and is then refused with its reason, as the agent Ask does (`docs/DECISIONS.md`, the same 2026-11-27 row).
-- **Own rows only.** This rule covers an extension's own rows. A plugin's request for a built-in row in the disk-write class never reaches Ask; it is refused (D4). How a plugin's request for a built-in Read, Edit or `NetworkRead` row is admitted is open ("Open items", item 7).
+- **Own rows only.** This rule covers an extension's own rows. A plugin's request for a built-in row in the disk-write class never reaches Ask; it is refused (D4).
+- **Built-in rows that write no file follow the same rule.** *Decided 2026-12-13 (Hakan).* A plugin declares in its manifest the built-in Read, Edit and `NetworkRead` rows it may request. The person's approval of the plugin covers the declared rows; a request for a row it did not declare yields Ask, as for its own rows above. A built-in Edit runs as one undo step that records `Extension { id }` (D4), and a built-in `NetworkRead` reaches only the listed hosts (D6). No other rule applies.
 - **The allowance key includes the extension id.** Today a session allowance is kept per acting user, connection and permission class (ADR-0008 D7), so one answer would let a second extension through.
 - **Two reasons, two answers.** When an agent in `manual` calls an unapproved extension, the line names both reasons, and one answer does not cover both.
 - **Wider reach needs re-approval, not Ask.** Only rows outside the approved capabilities ask. Reach cannot ask, because the adapter refuses a key outside the stamped confine (ADR-0006, "Admission and confine (N12)").
@@ -208,6 +209,7 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 - The `signex:plugin` WIT package and the plugin SDK are licensed Apache-2.0, not the repository's FSL-1.1-ALv2. Plugin authors compile against bindings generated from that WIT, so under FSL the Competing Use clause would leave them exposed.
 - Both live in a directory of their own, with their own licence file. The SDK crate declares `license = "Apache-2.0"`, which the `deny.toml` allowlist already admits; it gets no FSL exception entry. The WIT package is not a cargo crate.
 - A plugin is a separate work. It reaches the host only through the WIT interface and is not part of Signex.
+- **So the FSL does not bind plugin authors.** A plugin author compiles only against the `signex:plugin` WIT package and the plugin SDK, both Apache-2.0 under their own licence file; Signex itself stays FSL-1.1-ALv2. The FSL's Competing Use clause covers Signex, not a plugin built against the Apache-2.0 interface, so an author may ship a plugin under any licence, open or closed.
 - P1 (#3872) creates the directory and its licence file. This record changes no file outside `docs/`.
 
 ## Not in S-P v1
@@ -239,8 +241,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 4. **Approval scope.** Whether a person's approval is kept per project or per machine (#3867 E1).
 5. **The manifest format.** The serialised manifest format inside the custom section (#3678).
 6. **Hosted approvals.** What a missing approval yields on a hosted shell (#3867 decision 10 covers the desktop).
-7. **Built-in rows that write no file.** How a plugin's request for a built-in Read, Edit or `NetworkRead` row is admitted: whether the person's approval of the plugin (D8) covers it, or it asks. D8 covers only the extension's own rows, and D4 only the disk-write class.
-8. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
+7. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
 
 ## Changes to other records
 
