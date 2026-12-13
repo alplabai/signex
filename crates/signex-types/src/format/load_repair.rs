@@ -135,7 +135,16 @@ pub enum SheetLoadRepair {
         uuid: Uuid,
         /// The footprint the pad is on.
         owner: Option<String>,
+        /// The pad that kept `uuid`, which read the same row (#3800).
+        kept_by: Option<KeptPad>,
     },
+}
+
+/// A footprint pad named by its footprint reference and pad number.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptPad {
+    pub footprint: String,
+    pub number: String,
 }
 
 impl RepairedObject {
@@ -241,11 +250,22 @@ impl SheetLoadRepair {
                 object,
                 uuid,
                 owner,
+                kept_by,
             } => {
                 let on = owner
                     .as_ref()
                     .map(|o| format!(" on {} {o}", kind::FOOTPRINT))
                     .unwrap_or_default();
+                if let Some(KeptPad { footprint, number }) = kept_by {
+                    return format!(
+                        "{}{on} shared uuid {uuid} with {} {number} on {} {footprint}, which kept it, \
+                         so the file was already damaged; the drill shape and extra pad data of \
+                         each may be the other pad's: check both",
+                        object.label(),
+                        kind::PAD,
+                        kind::FOOTPRINT
+                    );
+                }
                 format!(
                     "{}{on} shared uuid {uuid} with another pad, so the file was already damaged; \
                      its drill shape and extra pad data may be the other pad's: check them",

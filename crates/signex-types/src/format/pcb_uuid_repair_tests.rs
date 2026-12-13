@@ -373,6 +373,29 @@ fn a_reminted_pad_that_took_a_shared_pad_row_is_noted() {
     assert!(notes[1].contains("already damaged"), "{notes:?}");
 }
 
+/// #3800: the pad that kept the shared uuid read the same row, so the note
+/// names it too.
+#[test]
+fn a_shared_pad_row_note_names_the_pad_that_kept_the_uuid() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "7", "round")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
+    let notes: Vec<String> = loaded
+        .take_load_repairs()
+        .iter()
+        .map(SheetLoadRepair::describe)
+        .collect();
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(
+        notes[1].contains("on footprint R2 shared uuid"),
+        "{notes:?}"
+    );
+    assert!(notes[1].contains("with pad 7 on footprint R1"), "{notes:?}");
+}
+
 /// A re-minted pad with no `[extras.pads]` row took nothing: no note.
 #[test]
 fn a_reminted_pad_without_a_pad_row_has_no_note() {
