@@ -222,7 +222,9 @@ impl Signex {
         let Some(text) = read.text.as_deref() else {
             return kept("the file is no longer on disk".to_string());
         };
-        if let Err(error) = NotebookDocument::reading(path.clone()).open_text(text) {
+        // The document the check opens is the one that lands: parsed once.
+        let mut opened = NotebookDocument::reading(path.clone());
+        if let Err(error) = super::open::open_notebook_text(&mut opened, text) {
             return kept(format!("the file does not open as a notebook ({error})"));
         }
         crate::diagnostics::log_info(format!(
@@ -233,6 +235,6 @@ impl Signex {
             tab.disk.reported = None;
         }
         self.document_state.clear_document_dirty(&path);
-        self.land_notebook_read(id, Ok(read))
+        self.land_opened_notebook_read(id, read, opened)
     }
 }

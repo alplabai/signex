@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use iced::Task;
 use signex_notebook::{
-    DEFAULT_NOTEBOOK_FILE, LoadProblem, NotebookDocument, NotebookSources, notebook_path,
+    DEFAULT_NOTEBOOK_FILE, LoadProblem, NotebookDocument, NotebookFileError, NotebookSources,
+    notebook_path,
 };
 
 use super::{Load, NotebookMsg};
@@ -27,6 +28,22 @@ pub struct NotebookRead {
     pub sources: NotebookSources,
     /// The chapters that could not be read.
     pub problems: Vec<LoadProblem>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many read notebook texts this thread opened.
+    pub(super) static TEXTS_OPENED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Open the read `text` into `doc`: where the app parses a notebook file.
+pub(super) fn open_notebook_text(
+    doc: &mut NotebookDocument,
+    text: &str,
+) -> Result<(), NotebookFileError> {
+    #[cfg(test)]
+    TEXTS_OPENED.with(|opened| opened.set(opened.get() + 1));
+    doc.open_text(text)
 }
 
 /// Blocking: read the notebook in `folder` (the project's `notebook/`) and
@@ -196,6 +213,27 @@ impl Signex {
         id: ProjectId,
         result: Result<Arc<NotebookRead>, String>,
     ) -> Task<Message> {
+        self.land_read(id, result, None)
+    }
+
+    /// [`Self::land_notebook_read`] of a read whose text the caller already
+    /// opened into `opened` (a document of the same path), so it is not
+    /// parsed again.
+    pub(super) fn land_opened_notebook_read(
+        &mut self,
+        id: ProjectId,
+        read: Arc<NotebookRead>,
+        opened: NotebookDocument,
+    ) -> Task<Message> {
+        self.land_read(id, Ok(read), Some(opened))
+    }
+
+    fn land_read(
+        &mut self,
+        id: ProjectId,
+        result: Result<Arc<NotebookRead>, String>,
+        opened: Option<NotebookDocument>,
+    ) -> Task<Message> {
         let reading =
             (self.document_state.notebooks.get(&id)).filter(|doc| doc.load == Load::Reading);
         if let Some(path) = reading.map(|doc| doc.path.clone()) {
@@ -222,12 +260,20 @@ impl Signex {
                 problem.file, problem.line, problem.path
             ));
         }
-        doc.sources = read.sources.clone();
         let Some(text) = read.text.as_deref() else {
+            doc.sources = read.sources.clone();
             doc.load = Load::Missing;
             return Task::none();
         };
-        match doc.open_text(text) {
+        let landed = match opened {
+            Some(opened) => {
+                *doc = opened;
+                Ok(())
+            }
+            None => open_notebook_text(doc, text),
+        };
+        doc.sources = read.sources.clone();
+        match landed {
             Ok(()) => {
                 tab.show_body(doc);
                 let compile = self.request_notebook_compile(id);
