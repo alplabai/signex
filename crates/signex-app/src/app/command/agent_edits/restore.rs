@@ -65,14 +65,16 @@ fn named_documents(app: &Signex, text: &str) -> Result<Vec<Named>, String> {
     Ok(named)
 }
 
-/// The file of `key`, when it has one a lease can hold.
+/// The file a lease on which holds `key`: a row lives in its library, so
+/// the library's lease holds it, as for the row's own Undo (#3076).
 fn path_of(key: &DocumentKey) -> Option<&PathBuf> {
     match key {
         DocumentKey::Schematic(path)
         | DocumentKey::Symbol(path)
         | DocumentKey::Footprint(path)
         | DocumentKey::BlockDiagram(path) => Some(path),
-        DocumentKey::Pcb(_) | DocumentKey::Row(_) | DocumentKey::Project(_) => None,
+        DocumentKey::Row(address) => Some(&address.library_path),
+        DocumentKey::Pcb(_) | DocumentKey::Project(_) => None,
     }
 }
 
@@ -101,9 +103,11 @@ fn can_redo(app: &Signex, key: &DocumentKey) -> bool {
 fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
     let name = &named.name;
     let dirty = match &named.key {
+        // No board command replaces the whole board as one step yet
+        // (`signex_engine::pcb::BoardCommand`): see docs/AGENT_EDITS.md.
         DocumentKey::Pcb(_) => {
             return Some(format!(
-                "{name} is a board: its history holds the commands that undo each step, not board states, so it cannot be put back to a revision; nothing was changed"
+                "{name} is a board: restoring a board to a revision is not supported yet; nothing was changed"
             ));
         }
         DocumentKey::Project(_) => {

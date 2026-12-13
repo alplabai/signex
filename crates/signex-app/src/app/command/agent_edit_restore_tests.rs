@@ -310,3 +310,44 @@ fn a_component_row_is_put_back_to_a_revision_as_one_undo_step() {
     assert!(app.row_editor_mut(&address).unwrap().step_history(true));
     assert_eq!(state(&app), LifecycleState::Released, "undo reverses it");
 }
+
+/// A row lives in its library: a lease on the library refuses the row's
+/// restore, even with `allow_dirty`, as it refuses the row's own Undo.
+#[test]
+fn a_component_row_restore_is_refused_while_its_library_is_leased() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    use crate::library::component_preview::{apply_inline_edit, test_row};
+    use crate::library::messages::EditorMsg;
+    use crate::library::state::{ComponentPreviewState, EditorAddress};
+    use signex_library::LifecycleState;
+    use signex_types::document_id::DocumentId;
+    let (host, book) = holder_host();
+    let mut app = app_with(&[]).with_extensions(host);
+    let row = test_row();
+    let library = PathBuf::from("/lib/t.snxlib");
+    let address = EditorAddress::new(
+        library.clone(),
+        "t".into(),
+        signex_library::RowId::from_uuid(row.row_id),
+    );
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(row));
+    let before = signex_engine::latest_revision();
+    let mut editor = app.row_editor_mut(&address).unwrap();
+    apply_inline_edit(
+        &mut editor,
+        EditorMsg::SetLifecycle(LifecycleState::Released),
+    );
+    hold(&book, &library);
+    let id = DocumentId::from_uuid(address.row_id.0).expect("a row id");
+    let mut revisions = Map::new();
+    revisions.insert(id.to_string(), json!(before));
+    let operands = [
+        format!("document={id}"),
+        format!("revisions={}", Value::Object(revisions)),
+        "allow_dirty=true".to_string(),
+    ];
+    let why = refusal(run(&mut app, "restore_revisions", &operands));
+    assert!(why.contains(HELD_REASON), "{why}");
+    let state = app.document_state.row_drafts[&address].row.state;
+    assert_eq!(state, LifecycleState::Released, "nothing changed");
+}
