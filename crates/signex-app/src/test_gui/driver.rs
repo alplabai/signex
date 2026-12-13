@@ -177,6 +177,17 @@ mod tests {
         assert_drops_allowed(&["GainFocus", "GetPosition"]);
     }
 
+    /// The same through a real step: the main window's settle timer fires,
+    /// the app reads the window's position, the headless run drops that
+    /// query, and `send` fails the step.
+    #[test]
+    #[should_panic(expected = "GetPosition")]
+    fn a_step_whose_window_read_is_dropped_fails() {
+        let mut scene = Scene::new();
+        let main = scene.main_window();
+        scene.send(Message::Window(WindowMsg::WindowGeometrySettled(main)));
+    }
+
     /// An undock asks for focus only; its step passes with the check on.
     #[test]
     fn an_undock_step_drops_only_allowed_actions() {
