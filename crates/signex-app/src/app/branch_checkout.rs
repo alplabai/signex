@@ -466,14 +466,18 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     }
 }
 
-/// The write of saved preferences is held; opening, closing, navigating and
-/// every change to the preferences are refused (the change sub-enum is large,
-/// so it defaults to refuse).
+/// The write of saved preferences and the file probes' results are held;
+/// opening, closing, navigating and every change to the preferences are
+/// refused (the change sub-enum is large, so it defaults to refuse).
 fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCheckout {
     use crate::app::PreferencesMsg as M;
     use crate::preferences::PrefMsg;
     match message {
-        M::Inner(PrefMsg::SaveWritesFinished) => DuringCheckout::Hold,
+        M::Inner(
+            PrefMsg::SaveWritesFinished
+            | PrefMsg::PrefsFileProbed(_)
+            | PrefMsg::KeymapBackupProbed(_),
+        ) => DuringCheckout::Hold,
         M::Open | M::Close | M::Nav(_) | M::Inner(_) => DuringCheckout::Refuse,
     }
 }

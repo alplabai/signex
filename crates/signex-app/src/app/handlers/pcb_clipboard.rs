@@ -180,7 +180,7 @@ impl Signex {
         };
         let Some(load) = self
             .live_carry(CarryKind::Paste)
-            .and_then(|carry| carry.paste)
+            .and_then(|carry| carry.paste.clone())
         else {
             return;
         };
@@ -199,7 +199,7 @@ impl Signex {
     pub(crate) fn pcb_paste_clicked(&mut self, at: Point) -> bool {
         let Some(load) = self
             .live_carry(CarryKind::Paste)
-            .and_then(|carry| carry.paste)
+            .and_then(|carry| carry.paste.clone())
         else {
             return false;
         };

@@ -33,7 +33,8 @@ impl Signex {
     /// The check of `board`, in `project` (`None`: a loose board), ready to
     /// run off the UI thread. Captured here from memory: no file is read. A
     /// closed board is read by the job; a headless run or an agent reads only
-    /// what a headless query may (`document_ids::confined_read`).
+    /// what a headless query may (`document_ids::confined_read`), and each
+    /// library's files only inside its own folder.
     pub(crate) fn drc_check_job(
         &self,
         board: &Path,
@@ -81,6 +82,13 @@ impl Signex {
             let board = match open {
                 Some(board) => board,
                 None => read_board(&path, confine.as_deref())?,
+            };
+            // A confined run reads each library's files only inside its
+            // own folder, as `check_drc` does (`drc_library_roots`).
+            let libraries = if confined {
+                libraries.kept_to_their_folders()
+            } else {
+                libraries
             };
             let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
             let name = path.display().to_string();

@@ -75,11 +75,13 @@ fn app() -> Signex {
 }
 
 /// One view pass: the title bar's subtitle and the table laid out at two
-/// widths, as `responsive` lays it out per size.
+/// widths, as `responsive` lays it out per size, on the closed pages the
+/// view build took once (#3736).
 fn view_pass(app: &Signex) {
     let _ = app.parameter_manager_subtitle();
-    let _ = app.view_parameter_table_area(800.0);
-    let _ = app.view_parameter_table_area(1200.0);
+    let pages = app.shown_closed_pages();
+    let _ = app.view_parameter_table_area(&pages, 800.0);
+    let _ = app.view_parameter_table_area(&pages, 1200.0);
 }
 
 #[test]

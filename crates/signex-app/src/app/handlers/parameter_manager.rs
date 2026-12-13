@@ -140,6 +140,12 @@ impl Signex {
     /// one), by path, then the closed sheets of the project read for it, by
     /// path. Empty without an active schematic.
     pub(crate) fn parameter_sheets(&self) -> Vec<PathBuf> {
+        self.parameter_sheets_listing(&self.listed_closed_sheets())
+    }
+
+    /// [`Self::parameter_sheets`] with `listed`, the closed sheets read for
+    /// All sheets the caller took.
+    fn parameter_sheets_listing(&self, listed: &[(&Path, &SchematicSheet)]) -> Vec<PathBuf> {
         let docs = &self.document_state;
         let Some(active) = docs.active_path.clone() else {
             return Vec::new();
@@ -150,7 +156,7 @@ impl Signex {
         if self.ui_state.parameter_table.scope == ParameterScope::ActiveSheet {
             return vec![active];
         }
-        let closed: Vec<PathBuf> = (self.listed_closed_sheets().into_iter())
+        let closed: Vec<PathBuf> = (listed.iter())
             .map(|(path, _)| path.to_path_buf())
             .collect();
         let mut sheets = self.open_project_sheets(&active);
@@ -180,7 +186,15 @@ impl Signex {
     /// [`Self::parameter_sheets`] with each sheet's live document, its name
     /// and how its canvas draws designators.
     pub(crate) fn parameter_documents(&self) -> Vec<ParameterSheet<'_>> {
-        self.parameter_documents_of(&self.parameter_sheets())
+        self.parameter_documents_in(&self.shown_closed_pages())
+    }
+
+    /// [`Self::parameter_documents`] for the
+    /// [`Self::shown_closed_pages`] the caller took (#3736).
+    pub(crate) fn parameter_documents_in(&self, pages: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
+        let listed = self.listed_closed_sheets_among(pages);
+        let sheets = self.parameter_sheets_listing(&listed);
+        self.parameter_documents_listing(&sheets, &listed)
     }
 
     /// The sheets of `paths` as the table lists them, named among
@@ -188,8 +202,17 @@ impl Signex {
     /// file name. An open sheet's live document, else the closed copy read
     /// for All sheets; a path with neither is left out.
     pub(crate) fn parameter_documents_of(&self, paths: &[PathBuf]) -> Vec<ParameterSheet<'_>> {
+        self.parameter_documents_listing(paths, &self.listed_closed_sheets())
+    }
+
+    /// [`Self::parameter_documents_of`] with `closed`, the closed sheets
+    /// read for All sheets the caller took.
+    fn parameter_documents_listing<'a>(
+        &'a self,
+        paths: &[PathBuf],
+        closed: &[(&'a Path, &'a SchematicSheet)],
+    ) -> Vec<ParameterSheet<'a>> {
         let docs = &self.document_state;
-        let closed = self.listed_closed_sheets();
         let held: Vec<(&Path, &SchematicSheet, bool)> = (paths.iter())
             .filter_map(|path| match docs.engines.get_key_value(path) {
                 Some((path, engine)) => Some((path.as_path(), engine.document(), false)),
@@ -218,16 +241,13 @@ impl Signex {
     /// With All sheets, how many sheets the active sheet's project lists
     /// that no open document holds and no read of the closed sheets brought
     /// in (not read yet, or unreadable): the table cannot show them, and the
-    /// scope bar says so. 0 with Active sheet. Reads no file.
+    /// scope bar says so. 0 with Active sheet. Reads no file. The scope bar
+    /// counts them from the pages its view build took.
+    #[cfg(test)]
     pub(crate) fn closed_parameter_sheets(&self) -> usize {
-        if self.ui_state.parameter_table.scope != ParameterScope::AllSheets {
-            return 0;
-        }
-        let read = self.listed_closed_sheets();
-        self.closed_project_pages()
-            .iter()
-            .filter(|page| !read.iter().any(|(path, _)| path == page))
-            .count()
+        let pages = self.shown_closed_pages();
+        let listed = self.listed_closed_sheets_among(&pages);
+        super::parameter_closed_sheets::unlisted_closed_pages(&pages, &listed)
     }
 
     /// Write one parameter value now. An empty value empties the parameter,

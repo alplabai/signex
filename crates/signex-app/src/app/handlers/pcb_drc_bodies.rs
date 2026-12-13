@@ -58,13 +58,7 @@ impl Signex {
             let Some(_) = confine else {
                 return Ok(session);
             };
-            // An open library's files stay in its own folder; one whose
-            // file no longer resolves is not read at all (fail closed).
-            let mut confined = DrcLibraries::confined();
-            for root in session.roots.into_iter().filter_map(confined_open) {
-                confined.push(root.0, root.1);
-            }
-            return Ok(confined);
+            return Ok(session.kept_to_their_folders());
         };
         let Some(confine) = confine else {
             return Ok(DrcLibraries::open(roots));
@@ -159,6 +153,21 @@ impl DrcLibraries {
             folders.insert(root.file.clone(), folder);
         }
         self.roots.push(root);
+    }
+
+    /// These libraries for a confined run: an open library's files stay in
+    /// its own folder, and one whose file no longer resolves is not read at
+    /// all (fail closed). Libraries already confined are kept as they are.
+    /// Blocking IO: each library file is resolved.
+    pub(crate) fn kept_to_their_folders(self) -> Self {
+        if self.folders.is_some() {
+            return self;
+        }
+        let mut confined = Self::confined();
+        for (root, folder) in self.roots.into_iter().filter_map(confined_open) {
+            confined.push(root, folder);
+        }
+        confined
     }
 
     pub(crate) fn is_empty(&self) -> bool {
