@@ -119,8 +119,8 @@ pub(crate) fn copy_project(file: &Path, into: &Path) -> Result<(), String> {
         let bytes =
             std::fs::read(&source).map_err(|error| format!("{}: {error}", source.display()))?;
         if let Some(dir) = target.parent() {
-            made.asked_for(dir);
-            std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+            made.make_folder(dir)
+                .map_err(|error| format!("{}: {error}", dir.display()))?;
         }
         create_noclobber(&target, |out| out.write_all(&bytes))
             .map_err(|error| format!("{}: {error}", target.display()))?;

@@ -220,17 +220,18 @@ fn holds_a_project(dir: &Path) -> Result<bool> {
 struct Created {
     /// This call made the project folder.
     folder: bool,
-    /// The files this call wrote and the subfolders it asked for them.
+    /// The files this call wrote and the subfolders it made for them.
     files: crate::app::design_reuse::Made,
 }
 
 impl Created {
-    /// Remove what this call created: its own files, then the subfolders it
-    /// asked for or wrote into (a template's sheets, #3519), deepest first,
-    /// whether or not the project folder was already there (#3580), and the
-    /// folder when this call made it. Each goes with a non-recursive
-    /// `remove_dir` (it fails safely if something else landed there). Best
-    /// effort; a leftover would make a retry refuse.
+    /// Remove what this call created: its own files, then its subfolders (a
+    /// template's sheets, #3519), deepest first, and the folder when this
+    /// call made it. In a folder that was already there only the subfolders
+    /// this call made go, never one the user made earlier (#3580, #3581).
+    /// Each goes with a non-recursive `remove_dir` (it fails safely if
+    /// something else landed there). Best effort; a leftover would make a
+    /// retry refuse.
     fn roll_back(&self, root: &Path) {
         for file in self.files.files() {
             if let Err(e) = std::fs::remove_file(file) {
@@ -240,7 +241,11 @@ impl Created {
                 ));
             }
         }
-        let subfolders = self.files.subfolders_within(root);
+        let subfolders = if self.folder {
+            self.files.subfolders_within(root)
+        } else {
+            self.files.made_within(root)
+        };
         for dir in subfolders.iter().map(PathBuf::as_path).chain([root]) {
             if self.made(dir, root)
                 && let Err(e) = std::fs::remove_dir(dir)
@@ -254,7 +259,7 @@ impl Created {
     }
 
     /// Whether `dir` is this call's to take back: every subfolder of `root`
-    /// it lists, and `root` itself only when this call made it.
+    /// picked above, and `root` itself only when this call made it.
     fn made(&self, dir: &Path, root: &Path) -> bool {
         self.folder || dir != root
     }
@@ -741,13 +746,13 @@ mod tests {
         let dir = tmp.path().join("P");
         let sub = dir.join("sheets").join("power");
         let failed = dir.join("fresh");
-        std::fs::create_dir_all(&sub).unwrap();
-        std::fs::create_dir(&failed).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        let mut files = crate::app::design_reuse::Made::default();
+        files.make_folder(&sub).unwrap();
+        files.make_folder(&failed).unwrap();
         let sheet = sub.join("Power.snxsch");
         std::fs::write(&sheet, b"").unwrap();
-        let mut files = written(vec![sheet]);
-        files.asked_for(&sub);
-        files.asked_for(&failed);
+        files.push(sheet);
         let created = Created {
             folder: false,
             files,
@@ -759,6 +764,30 @@ mod tests {
             0,
             "no subfolder left"
         );
+    }
+
+    /// #3581: in a folder the user made, an empty subfolder the user made
+    /// earlier stays even when this call's file went into it; only the
+    /// level this call made below it goes.
+    #[test]
+    fn a_rollback_in_the_users_folder_keeps_the_users_empty_subfolder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("P");
+        let theirs = dir.join("sheets");
+        std::fs::create_dir_all(&theirs).unwrap();
+        let mut files = crate::app::design_reuse::Made::default();
+        let ours = theirs.join("power");
+        files.make_folder(&ours).unwrap();
+        let sheet = ours.join("Power.snxsch");
+        std::fs::write(&sheet, b"").unwrap();
+        files.push(sheet);
+        let created = Created {
+            folder: false,
+            files,
+        };
+        created.roll_back(&dir);
+        assert!(!ours.exists(), "the subfolder this call made goes");
+        assert!(theirs.is_dir(), "the user's empty subfolder stays");
     }
 
     #[test]
