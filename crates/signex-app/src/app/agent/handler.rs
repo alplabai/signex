@@ -328,15 +328,16 @@ impl Signex {
         // A project that got open some way that did not claim it (the open
         // handler does) is claimed now; a claim that failed is not tried again
         // here before the retry tick, nor a path that did not resolve before
-        // the retry time has passed.
+        // the retry time has passed (a clock set back makes it due).
+        let now = self.ui_state.io.clock.now();
         for project in &projects {
             if self.agent.project_locks.contains_key(project)
                 || self.agent.lock_failed.contains(project)
-                || self
-                    .agent
-                    .unresolved
-                    .get(project)
-                    .is_some_and(|tried| tried.elapsed() < REGISTRY_RETRY)
+                || self.agent.unresolved.get(project).is_some_and(|tried| {
+                    (now - *tried)
+                        .to_std()
+                        .is_ok_and(|waited| waited < REGISTRY_RETRY)
+                })
             {
                 continue;
             }
@@ -480,7 +481,7 @@ impl Signex {
         let Ok(canonical) = canonical else {
             self.agent
                 .unresolved
-                .insert(project.to_path_buf(), std::time::Instant::now());
+                .insert(project.to_path_buf(), self.ui_state.io.clock.now());
             return Ok(());
         };
         self.agent.unresolved.remove(project);

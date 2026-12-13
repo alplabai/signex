@@ -98,9 +98,7 @@ impl Signex {
     /// One Layer Stack event; reading or writing the user material library
     /// comes back as a task.
     pub(crate) fn handle_layer_stack(&mut self, msg: &LayerStackMsg) -> Task<Message> {
-        if let Some(task) = self.type_stack_draft(msg) {
-            return task;
-        }
+        let typed = self.types_into_shown_stack(msg);
         let task = match msg {
             LayerStackMsg::Materials(m) => self.handle_stack_materials(m),
             LayerStackMsg::Finish(f) => {
@@ -116,34 +114,41 @@ impl Signex {
                 self.read_user_library_when_shown()
             }
         };
-        self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
+        if typed {
+            self.patch_shown_stack_draft();
+        } else {
+            self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
+        }
         task
     }
 
-    /// A keystroke in a cell or the stackup name changes only what the
-    /// manager shows as typed (#3736): it is patched into the facts shown
-    /// for that board instead of rebuilding them, a board scan per copper
-    /// layer. `None` for any other event, or when the facts or the panel are
-    /// not that board's yet; the caller then rebuilds.
-    fn type_stack_draft(&mut self, msg: &LayerStackMsg) -> Option<Task<Message>> {
+    /// Whether `msg` is a keystroke in a cell or the stackup name of the
+    /// board whose facts are shown (#3736): its draft is then patched into
+    /// those facts instead of rebuilding them, a board scan per copper
+    /// layer. `false` for any other event, or when the facts or the panel
+    /// are not that board's yet; the caller then rebuilds.
+    fn types_into_shown_stack(&self, msg: &LayerStackMsg) -> bool {
         let (LayerStackMsg::FieldTyped { board, .. }
         | LayerStackMsg::StackupNameTyped { board, .. }) = msg
         else {
-            return None;
+            return false;
         };
-        let shown = self.document_view.panel_ctx.layer_stack.as_ref()?;
-        if shown.board != *board || !self.interaction_state.pcb_layer_stack.is_for(board) {
-            return None;
-        }
-        self.handle_stack_table(msg);
-        let task = self.read_user_library_when_shown();
+        self.document_view
+            .panel_ctx
+            .layer_stack
+            .as_ref()
+            .is_some_and(|shown| shown.board == *board)
+            && self.interaction_state.pcb_layer_stack.is_for(board)
+    }
+
+    /// The panel's typed drafts, copied into the facts shown.
+    fn patch_shown_stack_draft(&mut self) {
         let panel = &self.interaction_state.pcb_layer_stack;
         if let Some(facts) = self.document_view.panel_ctx.layer_stack.as_mut() {
             facts.drafts = panel.drafts.clone();
             facts.name_draft = panel.name_draft.clone();
             facts.materials = materials_facts(panel, true);
         }
-        Some(task)
     }
 
     fn handle_stack_table(&mut self, msg: &LayerStackMsg) {

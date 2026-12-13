@@ -144,8 +144,9 @@ impl Signex {
             }
             Ok((report, net_names)) => {
                 // The clock is read here, once: the status bar and its DRC
-                // popover say how long ago this was (#2460).
-                let now = std::time::SystemTime::now();
+                // popover say how long ago this was (#2460). Read through the
+                // app's clock port, so this handler does no IO (ADR-0006).
+                let now = std::time::SystemTime::from(self.ui_state.io.clock.now());
                 if self
                     .document_state
                     .finish_pcb_drc(generation, report, net_names, now)

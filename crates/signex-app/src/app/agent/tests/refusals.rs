@@ -123,14 +123,15 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
 
 /// Make the retry of `project`'s path, which did not resolve, due now.
 fn retry_due(app: &mut Signex, project: &std::path::Path) {
+    let retry = chrono::TimeDelta::from_std(super::super::handler::REGISTRY_RETRY)
+        .expect("the retry time fits a time delta");
+    let now = app.ui_state.io.clock.now();
     let tried = app
         .agent
         .unresolved
         .get_mut(project)
         .expect("the path that did not resolve is kept");
-    *tried = std::time::Instant::now()
-        .checked_sub(super::super::handler::REGISTRY_RETRY)
-        .expect("an instant one retry ago");
+    *tried = now - retry;
 }
 
 /// With the setting off a project whose path does not resolve starts no retry

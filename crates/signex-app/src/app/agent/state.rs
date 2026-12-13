@@ -90,9 +90,10 @@ pub(crate) struct AgentState {
     /// Of those, the ones already said in Messages, so it is said once.
     pub(super) lock_warned: std::collections::BTreeSet<PathBuf>,
     /// The open projects whose path did not resolve, with when it was last
-    /// tried: tried again at an update once the registry retry time has
-    /// passed, so no timer runs for them and no update asks every time.
-    pub(super) unresolved: std::collections::BTreeMap<PathBuf, std::time::Instant>,
+    /// tried by the app's clock: tried again at an update once the registry
+    /// retry time has passed, so no timer runs for them and no update asks
+    /// every time.
+    pub(super) unresolved: std::collections::BTreeMap<PathBuf, chrono::DateTime<chrono::Local>>,
     /// The boot ids whose files this app may have made, for the quit path.
     pub(super) touched: Vec<String>,
     /// The last registry write failed or left a project to another instance;

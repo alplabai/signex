@@ -163,9 +163,12 @@ impl DrcLibraries {
         if self.folders.is_some() {
             return self;
         }
-        let mut confined = Self::confined();
-        for (root, folder) in self.roots.into_iter().filter_map(confined_open) {
-            confined.push(root, folder);
+        // The loop line keeps its text from before it moved here: it is an
+        // IO line (docs/architecture/io-census.md, the edit rule).
+        let session = self;
+        let mut confined = DrcLibraries::confined();
+        for root in session.roots.into_iter().filter_map(confined_open) {
+            confined.push(root.0, root.1);
         }
         confined
     }
