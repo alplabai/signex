@@ -191,6 +191,12 @@ impl StartScreenState {
         }
     }
 
+    /// [`Self::at_boot`] at the time `clock` reads, so a test pins it with
+    /// [`crate::io_ports::Clock::Fixed`].
+    pub fn at_boot_on(clock: &crate::io_ports::Clock) -> Self {
+        Self::at_boot(clock.now().with_timezone(&Utc))
+    }
+
     /// Whether the screen is on Home with no filter or scope set.
     pub fn is_home(&self) -> bool {
         self.page == StartPage::Home

@@ -340,9 +340,11 @@ impl Signex {
         // timer adapter takes the service handle yet.
         let (membership, configured_person) = signex_commands::admission::unrestricted();
         let (admission, _service) = crate::app::core::ports::admission::Admission::new(membership);
+        let io = crate::io_ports::IoPorts::default();
+        let boot_clock = io.clock;
         let mut app = Box::new(Self {
             ui_state: UiState {
-                io: crate::io_ports::IoPorts::default(),
+                io,
                 // Persisted user-toggleable state (UX §1.5). Reads
                 // fall back to defaults when the prefs file is absent
                 // or the key missing — same as a fresh install.
@@ -643,8 +645,8 @@ impl Signex {
                 lasso_polygon: None,
                 net_color_custom: crate::app::state::NetColorCustomState::default(),
                 command_palette: crate::app::command_palette::CommandPaletteState::default(),
-                start_screen: Box::new(crate::start_screen::StartScreenState::at_boot(
-                    chrono::Utc::now(),
+                start_screen: Box::new(crate::start_screen::StartScreenState::at_boot_on(
+                    &boot_clock,
                 )),
                 tab_overflow_menu_open: false,
                 tab_find: Box::default(),
