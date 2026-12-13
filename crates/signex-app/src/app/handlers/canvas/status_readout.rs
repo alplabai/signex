@@ -188,12 +188,13 @@ impl Signex {
 
     /// The grid was shown or hidden: every footprint canvas, the board
     /// sketch's included, repaints its cached backdrop so it agrees with
-    /// the Grid read-out (#2801).
-    pub(crate) fn repaint_footprint_backdrops(&mut self) {
-        for editor in self.document_state.footprint_editors.values_mut() {
+    /// the Grid read-out (#2801). Clearing a canvas cache writes no
+    /// document, so the editors are only read.
+    pub(crate) fn repaint_footprint_backdrops(&self) {
+        for editor in self.document_state.footprint_editors.values() {
             editor.gui.canvas_cache.clear();
         }
-        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
+        if let Some(session) = self.interaction_state.board_sketch.as_ref() {
             session.editor.gui.canvas_cache.clear();
         }
     }
