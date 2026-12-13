@@ -6,8 +6,10 @@
 
 mod attributes_file;
 mod library_locks;
+mod new_file;
 mod skip_stamp;
 
 pub(crate) use attributes_file::{AttributesFile, LocalAttributesFile, Place};
 pub(crate) use library_locks::{LibraryLocks, LocalLibraryLocks};
+pub(crate) use new_file::{LocalNewFile, NewFile};
 pub(crate) use skip_stamp::{LocalSkipStamp, SkipStamp};

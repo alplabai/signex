@@ -181,7 +181,17 @@ impl LocalGitAdapter {
             tables: std::collections::BTreeMap::new(),
         };
         let text = library_file.write()?;
-        signex_types::atomic_io::atomic_write(&file_path, text.as_bytes())?;
+        // Never written over: a file or link that appeared since the check
+        // above is a conflict too (#3750).
+        let disk: &dyn crate::io_ports::NewFile = &crate::io_ports::LocalNewFile;
+        disk.write_new(&file_path, text.as_bytes())
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::AlreadyExists => LibraryError::Conflict(format!(
+                    "library file already exists at {}",
+                    file_path.display()
+                )),
+                _ => LibraryError::from(error),
+            })?;
         let disk_stamp = disk_sync::DiskStamp::of(&file_path)?;
 
         // Git scaffolding — only when the user opted in. Without
@@ -583,6 +593,8 @@ pub(crate) use helpers::library_row_to_component;
 pub use helpers::slugify;
 pub(crate) use repo_settings::prepare_existing_repo as prepare_library_repo_settings;
 pub(crate) use write_lock::lock_library_file;
+#[cfg(test)]
+mod init_new_file_tests;
 #[cfg(test)]
 mod init_report_tests;
 #[cfg(test)]
