@@ -139,7 +139,7 @@ impl Signex {
         let target = path.to_path_buf();
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _in_flight = guard;
                     write.run()
                 })

@@ -109,7 +109,7 @@ impl Signex {
         let guard = self.document_state.autosave.track_job();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _guard = guard;
                     recovery::sweep_stranded_temp_files(
                         &dir,
@@ -405,7 +405,7 @@ fn check_task(dir: PathBuf, path: PathBuf, finish_owed: bool, guard: InFlight) -
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 recovery::reconcile_with(&dir, &target, SystemTime::now(), finish_owed)
             })
@@ -431,7 +431,7 @@ fn row_check_task(
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 recovery::reconcile_snapshot(&dir, &target, &baseline, SystemTime::now())
             })
@@ -453,7 +453,7 @@ fn restore_task(dir: PathBuf, offer: RecoveryOffer, guard: InFlight) -> Task<Mes
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 recovery::load_document(&dir, &target)
             })

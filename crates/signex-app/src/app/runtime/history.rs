@@ -190,9 +190,9 @@ impl Signex {
         let graph = self.load_history_repo_task(target.clone());
         let entries = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || load_history(&target))
+                crate::io_ports::worker::run_job(move || load_history(&target))
                     .await
-                    .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
+                    .unwrap_or_else(Err)
             },
             move |result| {
                 Message::Ui(UiMsg::HistoryLoaded {
@@ -333,7 +333,7 @@ fn history_target_of(
 }
 
 /// Blocking: find the repository `target` belongs to and read its history.
-/// Run from `spawn_blocking`.
+/// Run on the worker runner.
 fn load_history(target: &std::path::Path) -> Result<crate::panels::history::HistoryLoad, String> {
     use crate::panels::history::HistoryLoad;
     let full_path = tracked_file(target);

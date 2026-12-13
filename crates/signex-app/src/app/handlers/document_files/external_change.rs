@@ -463,6 +463,7 @@ impl Signex {
         self.document_state.disk_poll.begin_reload(path.clone());
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (read_for_reload does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || read_for_reload(&read_path, kind))
                     .await
                     .unwrap_or_else(|e| Err(format!("the reload worker failed: {e}")))

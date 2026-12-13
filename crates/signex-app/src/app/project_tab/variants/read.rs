@@ -118,7 +118,7 @@ impl Signex {
         let generation = tab.variant_parts_generation;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_parts(read))
+                crate::io_ports::worker::run_job(move || read_parts(read))
                     .await
                     .map_err(|error| PartsReadError::Interrupted(error.to_string()))
                     .and_then(|parts| parts)

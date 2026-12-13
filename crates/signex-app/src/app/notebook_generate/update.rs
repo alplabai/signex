@@ -180,7 +180,7 @@ impl Signex {
         let job = self.notebook_generate_job(request.clone(), project);
         Ok(Task::perform(
             async move {
-                match tokio::task::spawn_blocking(move || job::run(job)).await {
+                match crate::io_ports::worker::run_job(move || job::run(job)).await {
                     Ok((ran, outcome)) => (ran, outcome),
                     Err(error) => (Vec::new(), Err(format!("the run did not finish: {error}"))),
                 }

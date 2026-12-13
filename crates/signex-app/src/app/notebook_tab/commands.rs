@@ -89,6 +89,7 @@ pub(crate) fn notebook_compile(app: &mut Signex, args: &CommandArgs) -> Ran {
     let task = Task::perform(
         async move {
             let job_path = path.clone();
+            // ast-grep-ignore: no-raw-blocking-spawn (compile_answer reads the clock itself; census edit rule)
             let answer = tokio::task::spawn_blocking(move || compile_answer(&job_path, source))
                 .await
                 .map_err(|error| {

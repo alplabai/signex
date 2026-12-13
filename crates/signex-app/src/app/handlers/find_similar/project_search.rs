@@ -81,7 +81,7 @@ impl Signex {
         };
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || run_search(inputs))
+                crate::io_ports::worker::run_job(move || run_search(inputs))
                     .await
                     .map_err(|e| format!("Find Similar worker failed: {e}"))
             },

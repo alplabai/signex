@@ -115,7 +115,7 @@ fn write_report_task(
 ) -> Task<Message> {
     Task::future(async move {
         let result =
-            tokio::task::spawn_blocking(move || write_report(&config, &report, mount, view))
+            crate::io_ports::worker::run_job(move || write_report(&config, &report, mount, view))
                 .await
                 .unwrap_or_else(|join| Err(format!("report writer stopped: {join}")));
         Message::PanZoomBench(BenchMsg::ReportWritten(result))

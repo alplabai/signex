@@ -105,7 +105,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || run_scan(inputs))
+                crate::io_ports::worker::run_job(move || run_scan(inputs))
                     .await
                     .map_err(|e| format!("Find worker failed: {e}"))
             },

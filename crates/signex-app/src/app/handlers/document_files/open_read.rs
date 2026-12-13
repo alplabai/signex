@@ -25,9 +25,9 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job.run(&path))
+                crate::io_ports::worker::run_job(move || job.run(&path))
                     .await
-                    .unwrap_or_else(|e| Err(OpenFailure::Card(format!("spawn_blocking: {e}"))))
+                    .unwrap_or_else(|e| Err(OpenFailure::Card(e)))
             },
             move |result| Message::File(FileMsg::DocumentReadFinished { request, result }),
         )

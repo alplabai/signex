@@ -227,6 +227,7 @@ fn read_dxf(
     let reading = path.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (read_text does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || read_text(&reading))
                 .await
                 .map_err(|e| format!("the read did not finish: {e}"))

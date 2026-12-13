@@ -87,7 +87,7 @@ impl Signex {
             async move {
                 let read = path.clone();
                 let graphics =
-                    tokio::task::spawn_blocking(move || read_graphics_file(&read, width_mm))
+                    crate::io_ports::worker::run_job(move || read_graphics_file(&read, width_mm))
                         .await
                         .unwrap_or_else(|error| Err(format!("the read failed: {error}")));
                 (path, graphics)

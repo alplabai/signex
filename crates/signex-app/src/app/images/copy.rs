@@ -143,7 +143,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || write_image_copies(copies))
+                crate::io_ports::worker::run_job(move || write_image_copies(copies))
                     .await
                     .unwrap_or_else(|error| {
                         // The writer stopped: every copy waits for the next save.

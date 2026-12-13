@@ -77,7 +77,7 @@ impl Signex {
         panel.library = UserLibrary::Reading;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     read_user_materials(&path).map_err(|e| e.to_string())
                 })
                 .await
@@ -106,7 +106,7 @@ impl Signex {
         panel.library_write.running = true;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     write_user_materials(&path, &entries).map_err(|e| e.to_string())
                 })
                 .await

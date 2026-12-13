@@ -524,7 +524,7 @@ impl Signex {
         let generation = source.generation;
         let read = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_project_rows(read))
+                crate::io_ports::worker::run_job(move || read_project_rows(read))
                     .await
                     .map(Arc::new)
                     .map_err(|e| format!("Object List: the project read failed: {e}"))

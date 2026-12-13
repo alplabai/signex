@@ -83,7 +83,7 @@ impl Signex {
         let asked = plan.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || scan_closed_sheets(&plan, target))
+                crate::io_ports::worker::run_job(move || scan_closed_sheets(&plan, target))
                     .await
                     .unwrap_or_else(|e| {
                         crate::diagnostics::log_error(
@@ -143,11 +143,12 @@ impl Signex {
             self.refresh_panel_ctx();
             return Task::perform(
                 async move {
-                    let changed = tokio::task::spawn_blocking(move || changed_since_read(&stamps))
-                        .await
-                        .unwrap_or_else(|e| {
-                            vec![format!("closed sheets could not be re-checked ({e})")]
-                        });
+                    let changed =
+                        crate::io_ports::worker::run_job(move || changed_since_read(&stamps))
+                            .await
+                            .unwrap_or_else(|e| {
+                                vec![format!("closed sheets could not be re-checked ({e})")]
+                            });
                     ClosedSheetsVerdict { serial, changed }
                 },
                 |verdict| {

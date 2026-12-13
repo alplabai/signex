@@ -295,7 +295,7 @@ impl Signex {
     ) -> Task<Message> {
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || scan.run())
+                crate::io_ports::worker::run_job(move || scan.run())
                     .await
                     .map_err(|error| error.to_string())
             },

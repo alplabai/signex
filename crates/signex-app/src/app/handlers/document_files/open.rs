@@ -228,7 +228,7 @@ impl Signex {
         };
         iced::Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::sample_project::ensure_extracted(&root)
                         .map(|_| root)
                         .map_err(|error| format!("{error:#}"))
@@ -698,6 +698,7 @@ impl Signex {
             companion_mounts,
             iced::Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_schematic does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_and_parse_schematic(&read_path))
                         .await
                         .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))
@@ -777,6 +778,7 @@ impl Signex {
             companion_mounts,
             iced::Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_and_parse_pcb does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_and_parse_pcb(&read_path))
                         .await
                         .unwrap_or_else(|e| Err(format!("spawn_blocking: {e}")))

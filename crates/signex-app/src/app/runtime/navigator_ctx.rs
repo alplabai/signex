@@ -75,7 +75,7 @@ impl Signex {
         let open = open_sheets_snapshot(&self.document_state);
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || assemble_navigator(&open, request))
+                crate::io_ports::worker::run_job(move || assemble_navigator(&open, request))
                     .await
                     .map_err(|error| error.to_string())
             },

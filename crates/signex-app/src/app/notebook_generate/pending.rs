@@ -74,6 +74,7 @@ impl Signex {
         Ok(Task::perform(
             async move {
                 let written = text.clone();
+                // ast-grep-ignore: no-raw-blocking-spawn (write_report does file IO itself; census edit rule)
                 let result = tokio::task::spawn_blocking(move || write_report(&target, &text))
                     .await
                     .map_err(|error| format!("the save did not finish: {error}"))

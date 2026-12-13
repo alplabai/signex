@@ -115,7 +115,7 @@ impl Signex {
         }
         Task::perform(
             async {
-                tokio::task::spawn_blocking(detect)
+                crate::io_ports::worker::run_job(detect)
                     .await
                     .map_err(|error| error.to_string())
                     .and_then(|probe| {

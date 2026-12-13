@@ -57,7 +57,7 @@ impl Signex {
         let reply_path = path.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _done = SetOnDrop(finished);
                     run_job(&path, &enabled, &cancel)
                 })

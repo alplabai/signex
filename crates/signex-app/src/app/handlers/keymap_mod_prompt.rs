@@ -130,7 +130,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || write_migration(source, moved))
+                crate::io_ports::worker::run_job(move || write_migration(source, moved))
                     .await
                     .map_err(|error| format!("the write task failed ({error})"))
                     .and_then(|result| result)
@@ -223,10 +223,12 @@ impl Signex {
                 };
                 Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || resave_live(&path, &written, &live))
-                            .await
-                            .map_err(|error| format!("the write task failed ({error})"))
-                            .and_then(|result| result)
+                        crate::io_ports::worker::run_job(move || {
+                            resave_live(&path, &written, &live)
+                        })
+                        .await
+                        .map_err(|error| format!("the write task failed ({error})"))
+                        .and_then(|result| result)
                     },
                     |result| Message::Ui(UiMsg::KeymapModStaleResaved(result)),
                 )

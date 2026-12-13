@@ -26,7 +26,7 @@ impl Signex {
         let generation = picker.selection.highlight(choice.clone());
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_drawing(kind, &choice, &libraries))
+                crate::io_ports::worker::run_job(move || read_drawing(kind, &choice, &libraries))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
             },

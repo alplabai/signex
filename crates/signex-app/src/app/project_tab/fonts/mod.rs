@@ -331,6 +331,7 @@ impl Signex {
         let reading = source.clone();
         Ok(Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (store_font_file does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir, &listed))
                     .await
                     .unwrap_or_else(|error| {

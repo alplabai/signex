@@ -58,7 +58,7 @@ impl Signex {
             .collect();
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     resolve_board_part(&library_path, &table, row_id, footprint, &open_libraries)
                 })
                 .await

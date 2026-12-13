@@ -139,7 +139,7 @@ pub fn refresh_task_from(
     let turn = state.writes.read_turn(root);
     iced::Task::perform(
         async move {
-            let result = tokio::task::spawn_blocking(move || {
+            let result = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 match source {
                     RefreshSource::Mounted => {
@@ -149,7 +149,7 @@ pub fn refresh_task_from(
                 }
             })
             .await
-            .unwrap_or_else(|e| Err(LibraryError::Backend(format!("spawn_blocking: {e}"))));
+            .unwrap_or_else(|e| Err(LibraryError::Backend(e)));
             RefreshSnapshotCell::new(result)
         },
         move |snapshot| {

@@ -70,7 +70,7 @@ impl Signex {
                 let (open, root) = (open.clone(), request.root.clone());
                 Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || assemble_navigator(&open, request))
+                        crate::io_ports::worker::run_job(move || assemble_navigator(&open, request))
                             .await
                             .map_err(|error| error.to_string())
                     },

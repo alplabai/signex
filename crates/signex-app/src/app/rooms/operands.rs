@@ -301,9 +301,11 @@ fn read_sheets_for(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || super::update::sheet_members(plan, &project_dir))
-                .await
-                .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            crate::io_ports::worker::run_job(move || {
+                super::update::sheet_members(plan, &project_dir)
+            })
+            .await
+            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },
         move |result| {
             Message::from(CreateRoomsMsg::SheetsReadFor {

@@ -283,7 +283,7 @@ impl Signex {
         let barrier = self.document_state.autosave.barrier();
         let wait = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     if !barrier.wait_timeout(QUIT_WAIT_LIMIT) {
                         crate::diagnostics::log_error(
                             "Autosave cleanup did not finish before exit",
@@ -529,7 +529,7 @@ pub(super) fn write_task(
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 sidecar::write(&dir, &target, &bytes)?;
                 // Superseded while writing (saved, closed, or a discarding
@@ -565,7 +565,7 @@ fn move_task(dir: PathBuf, owed: SidecarMove, guard: InFlight) -> Task<Message> 
     let sidecar = owed.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 let moved = sidecar::rename_landing(&dir, &owed.old, &owed.new);
                 // A save or a discarding quit arrived while this ran: the copy
@@ -604,7 +604,7 @@ fn clear_journal_task(
     Task::perform(
         async move {
             // A failed join leaves the entry; the next start retries it.
-            if let Err(e) = tokio::task::spawn_blocking(move || {
+            if let Err(e) = crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 crate::autosave::pending_move::clear_if(&dir, &old, &targets);
             })
@@ -621,7 +621,7 @@ fn remove_task(dir: PathBuf, path: PathBuf, guard: InFlight) -> Task<Message> {
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _guard = guard;
                 sidecar::remove(&dir, &path)
             })

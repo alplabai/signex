@@ -332,7 +332,7 @@ pub(crate) fn list_templates_task(
     let kind = target.kind();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || read_templates(&roots, kind))
+            crate::io_ports::worker::run_job(move || read_templates(&roots, kind))
                 .await
                 .unwrap_or_else(|error| TemplateRead {
                     listing: ReuseListing {

@@ -76,7 +76,7 @@ impl Signex {
         let libraries = self.session_library_roots();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     run_check_with(&board, &classes, &layers, &libraries)
                 })
                 .await

@@ -27,7 +27,7 @@ pub fn release_task(released: Vec<Held>) -> Task<Message> {
         Task::perform(
             async move {
                 let row = held.label();
-                let result = tokio::task::spawn_blocking(move || held.release())
+                let result = crate::io_ports::worker::run_job(move || held.release())
                     .await
                     .map_err(|join_error| join_error.to_string())
                     .and_then(|result| result.map_err(|error| error.to_string()));
@@ -48,7 +48,7 @@ pub fn release_all_then(released: Vec<Held>, next: Task<Message>) -> Task<Messag
     }
     Task::perform(
         async move {
-            let release = tokio::task::spawn_blocking(move || {
+            let release = crate::io_ports::worker::run_job(move || {
                 for held in &released {
                     if let Err(error) = held.release() {
                         tracing::warn!(target: "signex::library", row = %held.label(), %error, "row lock release at quit failed; it lapses on the server");

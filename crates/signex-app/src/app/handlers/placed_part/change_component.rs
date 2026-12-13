@@ -86,7 +86,7 @@ impl Signex {
         let row_id = signex_library::RowId::from_uuid(picked_row);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     resolve_placement(&path, &table, row_id, &open_libraries)
                 })
                 .await

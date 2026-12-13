@@ -200,7 +200,7 @@ impl Signex {
         };
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || signex_types::reuse::list(&roots, &kinds))
+                crate::io_ports::worker::run_job(move || signex_types::reuse::list(&roots, &kinds))
                     .await
                     .unwrap_or_else(|error| ReuseListing {
                         unreadable: vec![format!("the listing did not finish: {error}")],

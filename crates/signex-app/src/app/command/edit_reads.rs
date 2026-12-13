@@ -80,7 +80,7 @@ pub struct EditReads {
 }
 
 /// The reads as they landed: a reader that panicked leaves none and says so.
-pub(super) fn landed(result: Result<EditReads, tokio::task::JoinError>) -> EditReads {
+pub(super) fn landed(result: Result<EditReads, impl std::fmt::Display>) -> EditReads {
     result.unwrap_or_else(|error| EditReads {
         failed: Some(error.to_string()),
         ..EditReads::default()
@@ -533,7 +533,7 @@ impl Signex {
             reads: Arc::new(EditReads::default()),
         };
         let task = Task::perform(
-            async move { landed(tokio::task::spawn_blocking(move || plan.read()).await) },
+            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
             move |reads| {
                 let loaded = ReadsLoaded {
                     reads: Arc::new(reads),
@@ -649,7 +649,8 @@ impl Signex {
         self.plan_symbol_sheet_read(&file.to_string_lossy(), &mut plan);
         self.plan_project_read(target, &mut plan);
         let revisions = self.watched_revisions(target);
-        let read = async move { landed(tokio::task::spawn_blocking(move || plan.read()).await) };
+        let read =
+            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) };
         (revisions, read)
     }
 

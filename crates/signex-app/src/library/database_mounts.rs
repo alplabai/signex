@@ -265,7 +265,7 @@ pub(crate) fn with_production_env<T>(body: impl FnOnce(&DatabaseOpenEnv<'_>) -> 
 /// Save `origin` as confirmed in the user's settings, off the UI thread.
 /// Returns whether it was saved.
 pub async fn persist_confirmed_origin(origin: String) -> bool {
-    tokio::task::spawn_blocking(move || crate::fonts::confirm_library_origin(&origin))
+    crate::io_ports::worker::run_job(move || crate::fonts::confirm_library_origin(&origin))
         .await
         .unwrap_or(false)
 }

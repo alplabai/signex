@@ -165,7 +165,7 @@ impl Signex {
             Some(path) => Task::perform(
                 async move {
                     let to = path.clone();
-                    let error = tokio::task::spawn_blocking(move || write_png(&to, &shot))
+                    let error = crate::io_ports::worker::run_job(move || write_png(&to, &shot))
                         .await
                         .unwrap_or_else(|e| Err(e.to_string()))
                         .err();

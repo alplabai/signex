@@ -231,7 +231,7 @@ impl Signex {
         Task::perform(
             async move {
                 let written = text.clone();
-                let result = tokio::task::spawn_blocking(move || {
+                let result = crate::io_ports::worker::run_job(move || {
                     write_file(&path, &text, appeared.as_deref(), changed.as_ref())
                 })
                 .await

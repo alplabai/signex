@@ -288,7 +288,7 @@ impl Signex {
         let file = library_path.clone();
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let _in_flight = in_flight;
                     store_assets(&file, &staged)
                 })
@@ -420,7 +420,7 @@ async fn pick_pdf(dialog: crate::io_ports::FileDialog) -> Option<Result<PickedFi
         Ok(bytes) => bytes,
         Err(error) => return Some(Err(format!("{filename} could not be read: {error}"))),
     };
-    let checked = tokio::task::spawn_blocking(move || picked_file(bytes, filename))
+    let checked = crate::io_ports::worker::run_job(move || picked_file(bytes, filename))
         .await
         .unwrap_or_else(|join_error| Err(format!("the PDF check failed: {join_error}")));
     Some(checked)

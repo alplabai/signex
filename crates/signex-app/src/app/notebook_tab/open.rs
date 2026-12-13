@@ -140,7 +140,7 @@ impl Signex {
         Task::perform(
             async move {
                 // The tab's read is a person's: it opens the notebook they asked for.
-                tokio::task::spawn_blocking(move || read_notebook(&folder, None))
+                crate::io_ports::worker::run_job(move || read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)

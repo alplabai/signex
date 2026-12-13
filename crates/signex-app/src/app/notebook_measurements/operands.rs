@@ -190,6 +190,7 @@ fn start(
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (job::run does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || run(job))
                 .await
                 .map_err(|e| {

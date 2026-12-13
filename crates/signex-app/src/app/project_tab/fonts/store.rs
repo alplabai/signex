@@ -141,6 +141,7 @@ pub(super) fn remove_unlisted_copy(
     i18n: Arc<I18n>,
 ) -> Task<Message> {
     Task::future(async move {
+        // ast-grep-ignore: no-raw-blocking-spawn (remove_copy_now does file IO itself; census edit rule)
         tokio::task::spawn_blocking(move || remove_copy_now(&project_dir, &path, &i18n))
             .await
             .ignore("the removal says its own failure");

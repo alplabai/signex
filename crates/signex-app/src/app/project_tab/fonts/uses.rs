@@ -50,7 +50,7 @@ impl Signex {
         }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let set = assemble_project_sheets_quiet_from(&open, &pages, &root, fold);
                     let mut uses = FontUses::default();
                     for sheet in set.sheets.values() {

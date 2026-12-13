@@ -77,7 +77,7 @@ impl Signex {
         };
         iced::Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || scope.note())
+                crate::io_ports::worker::run_job(move || scope.note())
                     .await
                     .map_err(|error| error.to_string())
             },

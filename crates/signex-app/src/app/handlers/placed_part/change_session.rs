@@ -273,7 +273,7 @@ impl Signex {
         let mounted = mounted_readers(&self.library.set, roots.iter().cloned());
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_pin_counts(reads, roots, mounted))
+                crate::io_ports::worker::run_job(move || read_pin_counts(reads, roots, mounted))
                     .await
                     .map_err(|e| e.to_string())
             },
