@@ -526,3 +526,42 @@ fn a_font_set_before_placing_is_the_placed_texts_font() {
         assert_eq!(family, None, "{tool:?}");
     }
 }
+
+/// The Tab form's Font row, as the panel sends it.
+fn pick_form_font(app: &mut Signex, family: &str) {
+    let _task = app.update(Message::Dock(crate::dock::DockMessage::Panel(
+        crate::panels::PanelMsg::SetPrePlacementFont(family.into()),
+    )));
+}
+
+/// #3482: a font picked in a port's form is the font its name is placed
+/// in, for each port kind; a power port names its net with its value.
+#[test]
+fn a_font_picked_in_the_form_reaches_every_port_kind() {
+    let ports = [
+        (PrePlacementKind::GlobalPort, LabelType::Global),
+        (PrePlacementKind::HierPort, LabelType::Hierarchical),
+    ];
+    for (kind, label_type) in ports {
+        let mut app = app_with_tool(Tool::Label);
+        app.interaction_state.pending_port = Some((label_type, "input".into()));
+        app.document_view.panel_ctx.pre_placement = Some(form(kind, "P"));
+        pick_form_font(&mut app, "Roboto");
+        click(&mut app, OFF_GRID);
+        let label = &doc(&app).labels[0];
+        assert_eq!(label.font_family.as_deref(), Some("Roboto"), "{kind:?}");
+    }
+
+    let mut app = app_with_tool(Tool::Component);
+    app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
+    app.document_view.panel_ctx.pre_placement = Some(form(PrePlacementKind::PowerPort, "GND"));
+    pick_form_font(&mut app, "Roboto");
+    click(&mut app, OFF_GRID);
+    let port = doc(&app)
+        .symbols
+        .iter()
+        .find(|s| s.is_power)
+        .expect("a power port");
+    let name = port.val_text.as_ref().expect("the port's net name");
+    assert_eq!(name.font_family.as_deref(), Some("Roboto"));
+}
