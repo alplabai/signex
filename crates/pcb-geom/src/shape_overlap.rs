@@ -177,10 +177,10 @@ fn flat_to_stadium(poly: Vec<PointNm>, radius: i64) -> Core {
 /// Whether segments `a`-`b` and `c`-`d` come within `limit` of each other.
 fn segment_gap_within(a: PointNm, b: PointNm, c: PointNm, d: PointNm, limit: i64) -> bool {
     segments_intersect(a, b, c, d)
-        || within(segment_distance_bounds(c, d, a).1, limit)
-        || within(segment_distance_bounds(c, d, b).1, limit)
-        || within(segment_distance_bounds(a, b, c).1, limit)
-        || within(segment_distance_bounds(a, b, d).1, limit)
+        || within(segment_distance_bounds(c, d, a).ceil, limit)
+        || within(segment_distance_bounds(c, d, b).ceil, limit)
+        || within(segment_distance_bounds(a, b, c).ceil, limit)
+        || within(segment_distance_bounds(a, b, d).ceil, limit)
 }
 
 fn stadium_meets_polygon(a: PointNm, b: PointNm, radius: i64, poly: &[PointNm]) -> bool {

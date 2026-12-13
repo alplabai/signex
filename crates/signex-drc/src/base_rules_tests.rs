@@ -309,3 +309,27 @@ fn a_via_is_checked_against_the_near_pads_of_its_net() {
     assert_eq!(gaps[1].0, pad_ref(2));
     assert!((99_000..=101_000).contains(&gaps[1].1), "{gaps:?}");
 }
+
+#[test]
+fn a_positive_sub_nm_mask_strip_is_a_sliver_but_contact_is_not() {
+    use super::tests::track;
+    for (y, expected) in [(2.15, false), (2.150001, true), (2.150002, true)] {
+        let mut tracks = vec![
+            track(1, (0.0, 0.0), (3.0, 4.0), 1, "TopCopper"),
+            track(2, (1.3, y), (1.3, y + 1.0), 1, "TopCopper"),
+        ];
+        for t in &mut tracks {
+            t.attributes.solder_mask = MaskExpansion::Manual { mm: 0.0 };
+        }
+        let b = board(vec![], tracks, vec![]);
+        let result = report(&b, vec![rule("mask", vec![Limit::MinMaskSliver(100_000)])]);
+        assert_eq!(
+            result
+                .violations
+                .iter()
+                .any(|v| v.kind == ViolationKind::MaskSliver),
+            expected,
+            "y = {y}"
+        );
+    }
+}

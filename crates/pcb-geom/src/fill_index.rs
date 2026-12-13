@@ -214,7 +214,7 @@ impl FillIndex {
             .into_iter()
             .map(|((a, b), (gap, (edge, other)))| {
                 // Two edges of no width share a point exactly at 0 nm.
-                let touches = gap.is_under(1);
+                let touches = gap.touches();
                 let found = FillGap {
                     fill: b,
                     touches,

@@ -89,8 +89,14 @@ A gap equal to the rule passes; one nm under fails. The comparison is exact
 
 | Pad shape | Read as | Effect on the check |
 |---|---|---|
-| Rect, round pad, oval, track, via | itself | exact; the only rounding is the foot of a perpendicular on a diagonal, under 1 nm |
+| Rect, round pad, oval, track, via | itself | integer segment thresholds use the unrounded projection, with a rounded marker |
 | Round-rect | its inset rectangle swollen by the corner radius | exact, the same way |
+
+A positive gap below 1 nm has a reported width of 0 nm. Contact is a
+separate inclusive test using the ceiling of the squared distance. This
+distinction also applies to adjacent pours and solder mask openings.
+When several edges have the same squared floor, an exact contact takes
+precedence over a fractional gap.
 
 Pads read their real, rotated outline from `pcb_geom::pad_shape` (#680), so
 the check measures the copper as drawn. Trapezoid and custom pads are not in

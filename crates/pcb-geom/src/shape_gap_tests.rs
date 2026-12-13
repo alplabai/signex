@@ -148,10 +148,8 @@ fn audit_projection_wide_product() {
         let cross = i128::from(2 * k + 3 * off);
         let n = cross * cross;
         for (start, end) in [(a, b), (b, a)] {
-            assert_eq!(
-                crate::shape::segment_distance_bounds(start, end, point),
-                (n / 25, (n + 24) / 25)
-            );
+            let bounds = segment_distance_bounds(start, end, point);
+            assert_eq!((bounds.floor, bounds.ceil), (n / 25, (n + 24) / 25));
         }
     }
 }
@@ -177,10 +175,25 @@ fn audit_projection_cross_product() {
                     let n = i128::from(dx * y - dy * x).pow(2);
                     (n / den, (n + den - 1) / den)
                 };
-                assert_eq!(crate::shape::segment_distance_bounds(a, b, q), exact);
+                let bounds = segment_distance_bounds(a, b, q);
+                assert_eq!((bounds.floor, bounds.ceil), exact);
                 count += 1;
             }
         }
     }
     assert_eq!(count, 3125);
+}
+
+#[test]
+fn contact_precedes_a_sub_nm_gap_with_the_same_squared_floor() {
+    let disc = Shape::Disc {
+        center: p(0, 0),
+        radius: 1,
+    };
+    let edge = |a, b| Shape::Capsule { a, b, radius: 0 };
+    let tangent = disc.separation(&edge(p(-1, 1), p(1, 1)));
+    // 2x + y = 3 has squared distance 9/5 from the origin.
+    let clear = disc.separation(&edge(p(1, 1), p(2, -1)));
+    assert!(tangent.is_nearer_than(&clear));
+    assert!(!clear.is_nearer_than(&tangent));
 }

@@ -29,7 +29,7 @@ use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape};
 use crate::rect::RectNm;
 use crate::region::Polygon;
-use crate::shape::{Shape, closest_on_segment, segments_intersect};
+use crate::shape::{Shape, closest_on_segment, segment_distance_bounds, segments_intersect};
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
 use crate::zone_fill::{zone_area, zone_fills_of_nets};
@@ -419,8 +419,8 @@ fn contact_points(a: &Shape, b: &Shape) -> Option<Vec<PointNm>> {
     let reach = i128::from(ra.max(0)) + i128::from(rb.max(0));
     let mut points = Vec::new();
     for (end, (x, y)) in [(p, (r, s)), (q, (r, s)), (r, (p, q)), (s, (p, q))] {
-        let foot = closest_on_segment(x, y, end);
-        if end.distance_sq(foot) <= reach * reach {
+        if segment_distance_bounds(x, y, end).ceil <= reach * reach {
+            let foot = closest_on_segment(x, y, end);
             points.push(PointNm::new(
                 end.x + (foot.x - end.x) / 2,
                 end.y + (foot.y - end.y) / 2,

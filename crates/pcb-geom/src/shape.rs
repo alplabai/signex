@@ -155,7 +155,7 @@ impl Shape {
         match *self {
             Shape::Disc { center, radius } => within(p.distance_sq(center), radius + tol),
             Shape::Capsule { a, b, radius } => {
-                within(segment_distance_bounds(a, b, p).1, radius + tol)
+                within(segment_distance_bounds(a, b, p).ceil, radius + tol)
             }
             Shape::Rect {
                 center,
@@ -193,7 +193,7 @@ impl Shape {
                     || (reach > 0
                         && (0..n).any(|i| {
                             within(
-                                segment_distance_bounds(ring[i], ring[(i + 1) % n], p).1,
+                                segment_distance_bounds(ring[i], ring[(i + 1) % n], p).ceil,
                                 reach,
                             )
                         }))
@@ -399,18 +399,36 @@ fn to_frame(p: PointNm, center: PointNm, rotation_deg: f64) -> PointNm {
     rotate(p.minus(center), -sin, cos)
 }
 
+/// Bounds on a squared distance in nm². Compare the floor first, then the
+/// ceiling so exact contact wins a tie with a point just outside the radius.
+/// Two fractional values in the same interval are equal for integer rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SquaredBounds {
+    pub floor: i128,
+    pub ceil: i128,
+}
+
+impl SquaredBounds {
+    pub const fn exact(value: i128) -> Self {
+        Self {
+            floor: value,
+            ceil: value,
+        }
+    }
+}
+
 /// Squared distance to a segment, rounded down and up in nm².
 /// For an integer threshold k, floor(d²) < k and ceil(d²) <= k
 /// implement strict and inclusive comparisons respectively.
 /// Only the display witness needs a rounded projection point.
-pub(crate) fn segment_distance_bounds(a: PointNm, b: PointNm, p: PointNm) -> (i128, i128) {
+pub(crate) fn segment_distance_bounds(a: PointNm, b: PointNm, p: PointNm) -> SquaredBounds {
     let ab = b.minus(a);
     let ap = p.minus(a);
     let len = ab.dot(ab);
     let dot = ap.dot(ab);
     if dot <= 0 || dot >= len {
         let d = p.distance_sq(if dot <= 0 { a } else { b });
-        return (d, d);
+        return SquaredBounds::exact(d);
     }
     // |AP|² - dot² / |AB|². Interior projection implies 0 < dot < len.
     let (quotient, rem) = if let Some(square) = dot.checked_mul(dot) {
@@ -428,7 +446,10 @@ pub(crate) fn segment_distance_bounds(a: PointNm, b: PointNm, p: PointNm) -> (i1
         (q, r)
     };
     let ceil = ap.dot(ap) - quotient;
-    (ceil - i128::from(rem != 0), ceil)
+    SquaredBounds {
+        floor: ceil - i128::from(rem != 0),
+        ceil,
+    }
 }
 
 /// The point of segment `a`–`b` nearest to `p`.
@@ -464,7 +485,7 @@ fn capsule_touches_rect(a: PointNm, b: PointNm, radius: i64, rect: &RectNm) -> b
         || within(rect.clamp(b).distance_sq(b), radius)
         || corners
             .iter()
-            .any(|&c| within(segment_distance_bounds(a, b, c).1, radius))
+            .any(|&c| within(segment_distance_bounds(a, b, c).ceil, radius))
 }
 
 /// Sign of the turn `a` → `b` → `c`: 1 left, -1 right, 0 collinear.

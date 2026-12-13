@@ -6,7 +6,9 @@
 //! radius (see `shape_overlap`). Only the witness point is rounded. Integer gap
 //! comparisons use the floor of the squared distance in nm².
 
-use crate::shape::{Shape, closest_on_segment, segment_distance_bounds, segments_intersect};
+use crate::shape::{
+    Shape, SquaredBounds, closest_on_segment, segment_distance_bounds, segments_intersect, within,
+};
 use crate::shape_overlap::{Core, inside_convex, separated};
 use crate::units::PointNm;
 
@@ -14,8 +16,8 @@ use crate::units::PointNm;
 /// is compared with no rounding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Separation {
-    /// Floor of the squared distance between the shapes' cores (segments or polygons).
-    dist_sq: i128,
+    /// Bounds on the squared distance between the shapes' cores (segments or polygons).
+    dist_sq: SquaredBounds,
     /// What the cores are swollen by: the sum of the two radii.
     reach: i64,
     /// The nearest point of each shape's core. Meaningless when the cores
@@ -31,12 +33,18 @@ impl Separation {
             return false;
         }
         let reach = i128::from(limit) + i128::from(self.reach);
-        self.dist_sq < reach * reach
+        self.dist_sq.floor < reach * reach
     }
 
-    /// The gap in whole nm, rounded down; 0 when the shapes touch or overlap.
+    /// Whether the shapes touch or overlap. A positive gap below 1 nm
+    /// also displays as zero, so distance_nm alone cannot decide this.
+    pub(crate) fn touches(&self) -> bool {
+        within(self.dist_sq.ceil, self.reach)
+    }
+
+    /// The gap in whole nm, rounded down. A sub-nm gap also gives zero.
     pub fn distance_nm(&self) -> i64 {
-        (self.dist_sq.isqrt() as i64 - self.reach).max(0)
+        (self.dist_sq.floor.isqrt() as i64 - self.reach).max(0)
     }
 
     /// Whether this gap is smaller than `other`'s.
@@ -44,7 +52,7 @@ impl Separation {
         if self.reach == other.reach {
             return self.dist_sq < other.dist_sq;
         }
-        let gap = |s: &Separation| (s.dist_sq as f64).sqrt() - s.reach as f64;
+        let gap = |s: &Separation| (s.dist_sq.floor as f64).sqrt() - s.reach as f64;
         gap(self) < gap(other)
     }
 
@@ -76,7 +84,7 @@ impl Shape {
             }
         }
         nearest.unwrap_or(Separation {
-            dist_sq: 0,
+            dist_sq: SquaredBounds::exact(0),
             reach: 0,
             between: (PointNm::ORIGIN, PointNm::ORIGIN),
         })
@@ -98,12 +106,12 @@ fn outline(core: &Core) -> (Vec<PointNm>, bool) {
     }
 }
 
-fn core_distance(a: &Core, b: &Core) -> (i128, (PointNm, PointNm)) {
+fn core_distance(a: &Core, b: &Core) -> (SquaredBounds, (PointNm, PointNm)) {
     let (pa, closed_a) = outline(a);
     let (pb, closed_b) = outline(b);
     let first = |p: &[PointNm]| p.first().copied().unwrap_or(PointNm::ORIGIN);
     if cores_meet(a, b) {
-        return (0, (first(&pa), first(&pb)));
+        return (SquaredBounds::exact(0), (first(&pa), first(&pb)));
     }
     let from_a = nearest(&pa, &pb, closed_b, false);
     let from_b = nearest(&pb, &pa, closed_a, true);
@@ -138,13 +146,16 @@ fn nearest(
     edges: &[PointNm],
     closed: bool,
     swap: bool,
-) -> (i128, (PointNm, PointNm)) {
+) -> (SquaredBounds, (PointNm, PointNm)) {
     let count = if closed { edges.len() } else { 1 };
-    let mut best = (i128::MAX, (PointNm::ORIGIN, PointNm::ORIGIN));
+    let mut best = (
+        SquaredBounds::exact(i128::MAX),
+        (PointNm::ORIGIN, PointNm::ORIGIN),
+    );
     for &corner in corners {
         for i in 0..count {
             let (e0, e1) = (edges[i], edges[(i + 1) % edges.len()]);
-            let d = segment_distance_bounds(e0, e1, corner).0;
+            let d = segment_distance_bounds(e0, e1, corner);
             if d < best.0 {
                 let foot = closest_on_segment(e0, e1, corner);
                 best = (d, if swap { (foot, corner) } else { (corner, foot) });

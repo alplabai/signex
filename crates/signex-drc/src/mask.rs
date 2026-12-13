@@ -48,11 +48,12 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
             continue;
         }
         let gap = shapes[i].separation(&shapes[j]);
-        let width = gap.distance_nm();
-        if width <= 0 || !gap.is_under(*limit) {
+        if !gap.is_under(*limit) {
             continue;
         }
-        let width = width.min(limit - 1);
+        // Overlap was excluded above. A positive strip below 1 nm is
+        // still a sliver even though its reported width rounds down to 0.
+        let width = gap.distance_nm();
         let (a, b) = (&openings[i], &openings[j]);
         let mut items = vec![a.owner, b.owner];
         items.sort_unstable();
