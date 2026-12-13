@@ -17,7 +17,6 @@
 
 use std::path::Path;
 
-use iced::Task;
 use serde_json::Value;
 use signex_engine::Command;
 use signex_types::schematic::SchDrawing;
@@ -25,13 +24,13 @@ use uuid::Uuid;
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::timing::edit::{TimingEdit, timing_answer};
 use crate::app::timing::place::{SHEET_TIMING_SKELETON, template_named, unknown_template};
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The optional text operand `name`.
 fn optional_text(args: &CommandArgs, name: &str) -> Result<Option<String>, String> {

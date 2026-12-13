@@ -19,11 +19,11 @@ use uuid::Uuid;
 use super::document_operands::{named, named_sheet};
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome};
+use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::mutation_gateway::MutationOutcome;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `bring_drawings_forward document=.. ids=<drawings>`.
 pub(super) fn bring_drawings_forward(app: &mut Signex, args: &CommandArgs) -> Ran {

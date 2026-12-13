@@ -57,3 +57,8 @@ A shell toast can carry a link instead of an Undo (`ToastOpens`): Add PCB
 made from the project setup (#3475) says "`<board>` created from project
 setup: …" with **Change…**, which closes the toast and opens the project's
 Rules tab. It has no Undo.
+
+A shell toast can also be a notice alone, with no Undo and no link: an
+extension's full-window surface posts one with
+`FullWindowSurfaceKind::notice_message` (#3892, `docs/EXTENSION_API.md`,
+"Notices"). It times out and stacks like the others.

@@ -73,7 +73,7 @@ use crate::keymap::AppCommandId;
 pub(crate) use super::operand_reasons::needs_operands_reason;
 
 /// What running one command from its operands did, and any follow-up task.
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// Runs one command from its parsed operands.
 pub(crate) type OperandHandler = fn(&mut Signex, &CommandArgs) -> Ran;
@@ -811,24 +811,26 @@ fn named_board_net(app: &Signex, args: &CommandArgs) -> Result<Option<String>, R
 /// `select_board_net net=..` (#2403): what the Net Inspector row's Select
 /// sends.
 fn select_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let name = match named_board_net(app, args) {
-        Ok(name) => name,
-        Err(refusal) => return refusal,
-    };
-    let net = crate::app::BoardNetMsg::SelectRequested(name);
-    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(net)));
-    (CommandOutcome::Ran, task)
+    board_net_request(app, args, crate::app::BoardNetMsg::SelectRequested)
 }
 
 /// `highlight_board_net net=..` (#2403): what the Net Inspector row's
 /// Highlight sends.
 fn highlight_board_net(app: &mut Signex, args: &CommandArgs) -> Ran {
+    board_net_request(app, args, crate::app::BoardNetMsg::HighlightRequested)
+}
+
+/// Send the Net Inspector request `request` makes for the net `args` names.
+fn board_net_request(
+    app: &mut Signex,
+    args: &CommandArgs,
+    request: impl FnOnce(Option<String>) -> crate::app::BoardNetMsg,
+) -> Ran {
     let name = match named_board_net(app, args) {
         Ok(name) => name,
         Err(refusal) => return refusal,
     };
-    let net = crate::app::BoardNetMsg::HighlightRequested(name);
-    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(net)));
+    let task = app.update(Message::Pcb(crate::app::PcbMsg::Net(request(name))));
     (CommandOutcome::Ran, task)
 }
 

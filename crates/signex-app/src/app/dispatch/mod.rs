@@ -250,6 +250,7 @@ impl Signex {
                 let mut quit_answer = Task::none();
                 let mut dialog_cleanup = Task::none();
                 let mut annotate_close = Task::none();
+                let mut prefs_probe = Task::none();
                 // Drop the entry and dismiss the backing modal state so
                 // closing the OS window fully exits the modal instead of
                 // reattaching a phantom copy to the main window on the
@@ -284,6 +285,7 @@ impl Signex {
                                 // hitch on a large board) for a no-op.
                                 if self.ui_state.preferences_dirty {
                                     self.revert_preferences_drafts();
+                                    prefs_probe = self.probe_preferences_files();
                                 }
                                 self.ui_state.preferences_open = false;
                             }
@@ -322,7 +324,7 @@ impl Signex {
                                     .as_ref()
                                     .is_some_and(|s| s.creating.is_none())
                                 {
-                                    self.ui_state.new_project = None;
+                                    dialog_cleanup = self.cancel_new_project_dialog();
                                 }
                             }
                             ModalId::About => self.ui_state.about_open = false,
@@ -434,7 +436,13 @@ impl Signex {
                         WindowKind::ComponentEditor { .. } => {}
                     }
                 }
-                Task::batch([layout_persist, quit_answer, annotate_close, dialog_cleanup])
+                Task::batch([
+                    layout_persist,
+                    quit_answer,
+                    annotate_close,
+                    dialog_cleanup,
+                    prefs_probe,
+                ])
             }
             WindowMsg::DetachModal(modal) => self.handle_detach_modal(modal),
             WindowMsg::DetachedModalOpened { modal, id } => {

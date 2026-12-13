@@ -196,6 +196,50 @@ if let Some(changed) = message.payload::<ContextChanged>() {
 - **Not read without extensions.** With no extension installed the context
   is never read, so the application does no work for it.
 
+## Reading open documents {#reading-open-documents}
+
+A view that shows a read-only copy of an open document reads it through
+`ViewContext::documents` (#3891), a `DocumentReader`. It is a view's read,
+not a command: it writes no Command Log row, is not attributed to an agent,
+does not need "Allow agent connections" and reads no file.
+
+```rust
+// in a full-window surface's view:
+if let Some(read) = cx.documents.read(self.document) {
+    if let DocumentContent::Sheet(sheet) = read.content {
+        // draw `sheet`, e.g. with `document_viewer::view`, passing `read.revision`
+    }
+}
+```
+
+| Item | What it is |
+|---|---|
+| `DocumentReader::read(id) -> Option<DocumentSnapshot>` | The open document with that `DocumentId`, as it is now. `None` when no open document has the id, or it holds no data to read: a component row, a block diagram, or a board a project names that is not open (the reader does no file IO). |
+| `DocumentReader::revision(id) -> Option<u64>` | The document's revision alone. |
+| `DocumentSnapshot` | `id`, `kind` (`DocumentKind`), `revision` and `content`. |
+| `DocumentSnapshot::revision` | The change counter `read_document` reports: a sheet's or a board's revision, which moves with every committed edit, undo and redo. `None` for the other kinds. A view that keeps something derived from the data (a layout, a cache) builds it again when the revision differs from the one it built from. |
+| `DocumentContent` | The data, borrowed: `Sheet(&SchematicSheet)`, `Board(&PcbBoard)`, `Symbol(&SymbolFile)`, `Footprint(&FootprintFile)` or `Project(&ProjectData)`. `#[non_exhaustive]`. `to_json()` gives the value `read_document` pages through, in the serialisation the domain types carry. |
+
+- **Read-only by construction.** The reader, a snapshot and its content are
+  `Copy` and hold shared borrows only; none has a method that changes
+  anything. An edit goes through a catalog command, as before.
+- **The same data as `read_document`.** One lookup serves both, so a view and
+  an agent reading the same document at the same revision see the same
+  content. `read_document` still pages and narrows; the reader hands the
+  whole document.
+- **Ids.** A document's id comes from the active context
+  (`FocusedDocument::id`, which a full-window view gets as well) or from
+  anything else that names one.
+- **Where it reads.** A full-window surface's view, the title bar item and
+  its popover, a New Project step and a Project Options section read the
+  open documents. A dock panel and a Start-screen section get a reader that
+  reads nothing in this version.
+- **No IO, no wait.** The data is what the application holds in memory; a
+  read never blocks the view.
+- **Cost.** Each `read` and `revision` builds the list of open documents
+  again, so a view reads the few ids it shows, not every document each
+  frame.
+
 ## Extension points
 
 `register` fills one `ExtensionPoints` per extension, kept apart from every
@@ -212,7 +256,7 @@ other extension's. Each point is a field with a file of its own under
 | Message files | `messages: Messages` | GUI adapter, outside `app/core/` | open, see "Messages an extension ships" |
 | Canvas marks | `canvas_marks: CanvasMarks` | GUI adapter, outside `app/core/` | open, see "Canvas marks" |
 | Full-window surfaces | `full_window: FullWindowSurfaces` | GUI adapter, outside `app/core/` | open, see "Full-window surfaces" |
-| Title bar item | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
+| Title bar items | `title_bar: TitleBarItems` | GUI adapter, outside `app/core/` | open, see "Title bar item" |
 | New Project steps | `new_project: NewProjectSteps` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 | Project Options sections | `project_options: ProjectOptionsSections` | GUI adapter, outside `app/core/` | open, see "New Project steps and Project Options sections" |
 
@@ -229,8 +273,9 @@ in #2495:
 - **Menu and Active Bar rows.** A row runs a command by id through the same
   path as a built-in row, so one command keeps one behaviour on every
   surface. Built-in rows keep their order.
-- **Start-screen sections.** One named slot; with no extension installed the
-  Start screen renders nothing there.
+- **Start-screen sections.** Two named slots on Home, at its top and at its
+  end; with no extension installed, or each section hidden, the Start screen
+  renders nothing there.
 - **Canvas marks.** Marks are view state only: the host keeps them, the
   canvas draws them, no document, history or file ever holds them.
 
@@ -253,6 +298,7 @@ that is the surface's state:
 |---|---|---|
 | `view(&self, cx: ViewContext) -> Element<ExtensionMsg>` | While the surface is on screen. Pure: no IO, no mutation. | none, required |
 | `update(&mut self, message: ExtensionMsg) -> Task<Message>` | For each message addressed to the surface's key. | does nothing |
+| `is_hidden(&self, cx: ViewContext) -> bool` | A Start-screen section only, each time the Start screen is drawn (#3890). Pure, like `view`. | `false`, shown |
 
 `ViewContext` carries the theme tokens and the language the window draws in,
 and the active context (`cx.context`, see "The active context"). A message the
@@ -317,10 +363,30 @@ added, every menu and dropdown is the built-in one.
 points.start_screen.add("ext.sample.welcome", heading_id, StartScreenSlot::HomeEnd, WelcomeView)?;
 ```
 
-The one slot in version 1, `StartScreenSlot::HomeEnd`, is on the Home page
-below the reference design and the project lists. Each section is drawn under
-its heading, in install order. With no section added the slot adds nothing to
-the page.
+The slot `StartScreenSlot::HomeEnd` is on the Home page below the reference
+design and the project lists. Each section is drawn under its heading, in
+install order. With no section added the slot adds nothing to the page.
+
+#### Hidden sections and the top of Home (#3890)
+
+```rust
+points.start_screen.add("ext.sample.notice", label_id, StartScreenSlot::HomeTop, NoticeRow)?;
+```
+
+A section with nothing to show reports itself hidden: its `is_hidden`
+returns `true` (see "Views: panels and sections"). A hidden section draws
+nothing, neither its heading nor its body nor the spacing around them, so a
+slot whose sections are all hidden leaves the page as it is with no
+extension. The answer is asked each time the Start screen is drawn, so a
+section shows again once its own state says so; its key still receives its
+messages while it is hidden.
+
+`StartScreenSlot::HomeTop` is at the top of Home, above the hero, for a short
+row an extension wants seen first. It takes one row per extension: a second
+`add` to it is refused with `RegisterError::SlotTaken`, naming the first row.
+The row is drawn without its heading (the `title` still names it), one row
+per extension in install order. With no row added, or each one hidden, the
+slot adds nothing to the page.
 
 ### Title bar item
 
@@ -328,10 +394,10 @@ the page.
 points.title_bar.add("ext.sample.status", label_id, StatusItem::default())?;
 ```
 
-An extension adds at most one title bar item (a second is refused with
-`RegisterError::SlotTaken`). The items sit on the right of the title bar,
-after the theme toggle and before the window controls, in install order. The
-item is a `TitleBarView`: `control` draws the inside of a fixed square the
+`add` adds an extension's first title bar item (a second `add` is refused
+with `RegisterError::SlotTaken`). The items sit on the right of the title
+bar, after the theme toggle and before the window controls, in install order.
+Each item is a `TitleBarView`: `control` draws the inside of a fixed square the
 title bar owns (an icon, a short text, a badge), clipped to it so it never
 draws over the built-in chrome; a press on the square opens the item's
 `popover` below it, and a press outside the popover, Esc or a second press
@@ -343,6 +409,24 @@ title bar holds at narrow widths. With no item added the title bar is the
 built-in one (`docs/DECISIONS.md`, 2026-11-26).
 
 The key shares the key space of panels and Start-screen sections.
+
+#### More than one item {#title-bar-items}
+
+```rust
+points.title_bar.add("ext.sample.mode", mode_label, ModeItem::default())?;
+points.title_bar.add_next("ext.sample.action", action_label, ActionItem::default())?;
+```
+
+An extension that needs more than one item, for example a mode indicator and
+an action, adds the first with `add` and each further one with
+`TitleBarItems::add_next` (#3892). Its items are drawn left to right in the
+order it added them, after the items of the extensions installed before it.
+Every item follows the rules above: its own fixed square, its own popover and
+`update`, a key under the owner's prefix that no other item, panel, section,
+mark layer or full-window surface of the extension uses. `add` after any
+item is refused with `RegisterError::SlotTaken`, as before. An extension with
+one item, added with `add`, behaves as it did. `TitleBarItems::keys` lists
+the keys in order; `TitleBarItems::key` is the first.
 
 ### New Project steps and Project Options sections
 
@@ -370,6 +454,50 @@ value lives in the application model, not in the view.
 
 With no step or section added both dialogs are the built-in ones
 (`docs/DECISIONS.md`, 2026-11-26).
+
+#### When a step shows, the draft, and how the flow ended {#new-project-step-hooks}
+
+```rust
+points.new_project.add_shown_when("ext.sample.service", title_id, ServiceStep, {
+    let signed_in = Arc::clone(&signed_in);
+    move |_draft: &NewProjectDraft| signed_in.load(Ordering::Relaxed)
+})?;
+```
+
+- **Visibility hook.** `NewProjectSteps::add_shown_when` adds a step that is
+  shown only while its hook answers `true` for the `NewProjectDraft`. The
+  application asks every hook when the dialog opens, after each message of
+  the dialog (a typed name, a picked folder, a step's new value, Next, Back)
+  and after each `Message::Extension` while the dialog is open, so a hook
+  that reads the extension's own state (shared with the extension, as above)
+  is asked again once the extension's `update` has run. A hidden step is
+  skipped by Next and Back and is not counted in the footer's "page of how
+  many". A step hidden while it is shown gives way to the shown page before
+  it. Its extension's value stays in the draft, and Create writes it as it
+  writes every value. The hook is called inside the update loop: it answers
+  from what it holds, with no IO, and never blocks. A step added with `add`
+  has no hook and is always shown, as before.
+- **The draft.** While a step is drawn, `ViewContext::new_project` is
+  `Some(&NewProjectDraft)`: `name` is the project name as typed, without
+  surrounding spaces, and `folder` is the folder the `.snxprj` goes in
+  (`None` while the name or the location cannot make a project). It is
+  `None` for every other view. The hook receives the same draft.
+- **How the flow ended.** Each extension that added a New Project step
+  receives a `Message::Extension` in its own `update` with a
+  `NewProjectClosed` payload when the dialog closes:
+  `NewProjectClosed::Cancelled` for Cancel, Esc or the dialog's window
+  closed, and `NewProjectClosed::Created { project }` once Create has
+  written the project, with the path of its `.snxprj`. A Create whose
+  writes fail keeps the dialog open and sends nothing. Only the
+  application makes a `NewProjectClosed`; an extension with no step
+  receives none.
+
+```rust
+// in Extension::update:
+if let Some(NewProjectClosed::Created { project }) = message.payload::<NewProjectClosed>() {
+    self.made = Some(project.clone());
+}
+```
 
 ### Project data
 
@@ -537,6 +665,24 @@ key space with the extension's panels and Start-screen sections.
   so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
+
+#### Notices {#full-window-notices}
+
+```rust
+// in the surface's update:
+return Task::done(review.notice_message(entering_id));
+```
+
+A surface shows a short notice ("entering the view", "expanded") through the
+application's own toasts (#3892, `docs/TOASTS.md`).
+`FullWindowSurfaceKind::notice_message(text)` takes a catalog message, the
+extension's own included (`text: impl Into<Translatable>`, so a message with
+arguments too), and posts it as a shell toast: the same card in the same place
+as every shell toast, the same six-second timeout, the same stack of at most
+three. It has no Undo and no link. It is posted whether or not the surface
+is on screen, so a notice sent with `leave_message` still shows; a kind no
+installed extension adds posts nothing and logs a warning, as entering it
+does.
 
 ### Document viewer {#document-viewer}
 
@@ -907,6 +1053,27 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   `with_extensions`, then both `dispatch_command_headless` and
   `run_command_request(RequestSurface::Headless, request)` answer `Ran`.
 
+## Card-style actions
+
+An extension panel that shows a card-style action draws it with
+`signex_widgets::cards::card_button(content, face, on_press, metrics)`
+(#3888), the helper every card button of `signex_widgets::cards` is built
+with, so its buttons look like the cards' own and do not drift.
+
+- `face` is the variant, a `ButtonFace` the panel takes from the app's
+  button kit: the `primary` face for the one main action, `secondary` for
+  every other, `danger` for a stop or other destructive action (the three
+  fields of `ButtonFaces`).
+- `metrics` is `CardMetrics::from_text_size(body)`: the button is
+  `CardMetrics::button_height` tall with `CardMetrics::button_pad_h` at
+  each side, and `content` is centred upright in it.
+- `on_press` is the message a press sends, as for any widget in the
+  panel's view.
+
+It is a widget, not an extension point: it registers nothing and does not
+change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
+pin its size and press.
+
 ## Versioning
 
 `signex_app::extension::API_VERSION` is the version of this API. It goes up by
@@ -918,9 +1085,10 @@ change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
 the enums `signex_app::extension` defines itself (`StartScreenSlot`,
-`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums), so a
-new variant is an addition: a `match` on one of them from another crate
-needs a `_` arm, and one without it does not compile. (The repository has no
+`RegisterError`, `EditKind`, `SelectedObject`, `NewProjectClosed`, the
+canvas mark enums) and `DocumentContent`, which it re-exports, so a new
+variant is an addition: a `match` on one of them from another crate needs a
+`_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
 
 The application's own enums the API re-exports or names, the root `Message`,
@@ -1025,6 +1193,26 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   `ExtensionHost::context`, and `SelectedItem`, `SelectedKind` and `ItemRef`
   re-exported, #3085), and `Message` and `PanelPosition` re-exported from
   `signex_app::extension` (#3086).
+- Added within version 1 (an addition, so the version stays 1): the New
+  Project step visibility hook (`NewProjectSteps::add_shown_when`), the
+  draft in a step's view context (`NewProjectDraft`,
+  `ViewContext::new_project`) and the `NewProjectClosed` message to the
+  steps' extensions (#3889). A step added with `add` behaves as before.
+- Added within version 1 (an addition, so the version stays 1): a
+  Start-screen section can hide itself (`ExtensionView::is_hidden`, with a
+  default that shows it), and the top-of-Home slot
+  (`StartScreenSlot::HomeTop`, one row per extension, refused with
+  `RegisterError::SlotTaken`, #3890). The text `SlotTaken` displays no longer
+  names the title bar, since two slots now refuse with it.
+- Added within version 1 (an addition, so the version stays 1): read-only
+  access to the open documents for a view (`ViewContext::documents`,
+  `DocumentReader` with `read` and `revision`, `DocumentSnapshot`,
+  `DocumentContent`, #3891).
+- Added within version 1 (an addition, so the version stays 1): a
+  full-window surface's notice (`FullWindowSurfaceKind::notice_message`,
+  #3892) and further title bar items per extension
+  (`TitleBarItems::add_next` and `TitleBarItems::keys`, #3892). `add` and
+  `key` behave as before.
 
 ## Implementation notes (version 1 defaults)
 
@@ -1061,7 +1249,8 @@ rule.
   tool group's dropdown. A group with one row of its own (Text) gets its
   dropdown once an extension adds a row, so the row is reachable; the
   schematic Active Bar and the context menus take no rows.
-- **Slots.** The Start screen has one slot, at the end of Home.
+- **Slots.** The Start screen has two slots, both on Home: one row per
+  extension at its top, above the hero, and sections at its end (#3890).
 - **Kept keys and workspace layouts.** Applying a workspace layout replaces
   the dock, so the keys the old arrangement kept are not carried over; a
   layout saved while keys were kept keeps them.

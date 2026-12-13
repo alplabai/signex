@@ -232,8 +232,9 @@ fn opening_preferences_reprobes_the_prefs_file() {
     guard.seed_broken();
     let (mut app, _t) = Signex::new();
 
-    // Act
-    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    // Act — the probe runs in the task Open returns (#3736).
+    let task = app.update(Message::Preferences(PreferencesMsg::Open));
+    crate::drive::drive(&mut app, task);
 
     // Assert
     let reported = app
@@ -250,12 +251,80 @@ fn opening_preferences_reprobes_the_prefs_file() {
     // is the fresh-install state the writer starts from) and reopen.
     std::fs::remove_file(&guard.path).expect("remove the seeded malformed prefs file");
     let _ = app.update(Message::Preferences(PreferencesMsg::Close));
-    let _ = app.update(Message::Preferences(PreferencesMsg::Open));
+    let task = app.update(Message::Preferences(PreferencesMsg::Open));
+    crate::drive::drive(&mut app, task);
 
     // Assert
     assert!(
         app.ui_state.prefs_load_error.is_none(),
         "a repaired file must clear the flag on the next open, got {:?}",
+        app.ui_state.prefs_load_error
+    );
+}
+
+/// #3736 (app-handlers-3-7): opening Preferences reads no file on the
+/// update thread. The probe runs in the task Open returns, and its result
+/// lands as a message.
+#[test]
+fn opening_preferences_probes_the_prefs_file_in_its_task() {
+    // Arrange
+    let _serial = serial();
+    let guard = PrefsPathGuard::capture();
+    guard.seed_broken();
+    let (mut app, _t) = Signex::new();
+    app.ui_state.prefs_load_error = None;
+
+    // Act
+    let task = app.update(Message::Preferences(PreferencesMsg::Open));
+
+    // Assert — nothing read yet.
+    assert!(
+        app.ui_state.prefs_load_error.is_none(),
+        "Open read prefs.json on the update thread: {:?}",
+        app.ui_state.prefs_load_error
+    );
+
+    // Act — the task's probe lands.
+    crate::drive::drive(&mut app, task);
+
+    // Assert
+    let reported = app
+        .ui_state
+        .prefs_load_error
+        .clone()
+        .expect("the probe in Open's task raises the flag");
+    assert!(
+        reported.starts_with("is not valid JSON:"),
+        "the banner must name the parse failure, got {reported}"
+    );
+}
+
+/// #3736 review: Discard & Close re-probes prefs.json as it did before the
+/// probe moved off the update thread, so a file repaired while the dialog
+/// was open does not keep its banner into the next opening's first frame.
+#[test]
+fn discard_and_close_reprobes_the_prefs_file() {
+    // Arrange
+    let _serial = serial();
+    let guard = PrefsPathGuard::capture();
+    guard.seed_broken();
+    let (mut app, _t) = Signex::new();
+    let task = app.update(Message::Preferences(PreferencesMsg::Open));
+    crate::drive::drive(&mut app, task);
+    assert!(
+        app.ui_state.prefs_load_error.is_some(),
+        "fixture precondition: the open probe raised the flag"
+    );
+    std::fs::remove_file(&guard.path).expect("remove the seeded malformed prefs file");
+
+    // Act
+    let task = app.update(inner(PrefMsg::DiscardAndClose));
+    crate::drive::drive(&mut app, task);
+
+    // Assert
+    assert!(
+        app.ui_state.prefs_load_error.is_none(),
+        "Discard & Close left a repaired file's banner up: {:?}",
         app.ui_state.prefs_load_error
     );
 }

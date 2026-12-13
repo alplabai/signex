@@ -8,7 +8,6 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 use signex_types::schematic::StampField;
@@ -17,12 +16,12 @@ use super::document_operands::named_sheet;
 use super::library_dialog_operands::{refuse, send, text};
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 use crate::library::messages::LibraryMessage;
 use crate::library::part_sync::Choice;
 use crate::library::updates_dialog::LibraryUpdatesState;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 const FIELDS: [(&str, StampField); 3] = [
     ("footprint", StampField::Footprint),

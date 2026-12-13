@@ -18,19 +18,6 @@ use crate::app::{Message, Signex};
 use crate::styles::TypeScale;
 
 impl Signex {
-    /// The project whose Project tab `window` shows. Only the main window
-    /// shows one: a Project tab is not undocked (see the module docs).
-    pub(crate) fn project_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        let document = &self.document_state;
-        if !is_main {
-            return None;
-        }
-        document
-            .tabs
-            .get(document.active_tab)
-            .and_then(|tab| tab.kind.as_project())
-    }
-
     /// The Project tab for `project_id`, in the main window or an undocked
     /// one. A tab whose project is gone renders a short note instead.
     pub(crate) fn view_project_tab(&self, project_id: ProjectId) -> Element<'_, Message> {

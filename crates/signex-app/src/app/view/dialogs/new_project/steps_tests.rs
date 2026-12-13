@@ -110,3 +110,40 @@ fn a_step_page_shows_its_view_and_its_value_reaches_the_draft() {
     assert!(shown.contains(&step_of(3)));
     assert!(shown.contains(&says(ids::DIALOG_NEW_PROJECT_CREATE, &[])));
 }
+
+/// #3889: a step reads the draft's name and folder from its view context,
+/// and the footer's count leaves out a step its hook hides.
+#[test]
+fn a_step_reads_the_draft_and_the_count_leaves_out_hidden_steps() {
+    use crate::extension::test_project_data::{
+        SHOWN_NAME, draft_folder_line, draft_name_line, gated_planners,
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, _t) = Signex::new();
+    let (host, _closings) = gated_planners();
+    let mut app = app.with_extensions(host);
+    open(&mut app, tmp.path());
+    let step_of = |step: usize, count: usize| {
+        let i18n = signex_i18n::I18n::en_us();
+        signex_i18n::t!(i18n, ids::DIALOG_NEW_PROJECT_STEP_OF, "step" => step, "count" => count)
+            .into_string()
+    };
+    assert!(
+        texts(&app).contains(&step_of(1, 3)),
+        "the gated step hidden"
+    );
+
+    let named = NewProjectMsg::NameEdited(SHOWN_NAME.into());
+    settle(&mut app, Message::from(named));
+    assert!(texts(&app).contains(&step_of(1, 4)), "the gated step shown");
+    settle(&mut app, Message::from(NewProjectMsg::SubmitRequested));
+    settle(&mut app, Message::from(NewProjectMsg::SubmitRequested));
+    let shown = texts(&app);
+    assert!(shown.contains(&step_of(3, 4)), "{shown:?}");
+    assert!(shown.contains(&draft_name_line(SHOWN_NAME)), "{shown:?}");
+    let folder = tmp.path().join(SHOWN_NAME);
+    assert!(
+        shown.contains(&draft_folder_line(Some(&folder))),
+        "{shown:?}"
+    );
+}

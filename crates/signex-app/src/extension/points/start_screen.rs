@@ -1,9 +1,10 @@
 //! Start-screen sections an extension adds. A GUI adapter: it stays out of
 //! `app/core/` (ADR-0006).
 //!
-//! The Start screen has one named slot for extension sections,
-//! [`StartScreenSlot::HomeEnd`]: on the Home page, below the project lists.
-//! With no section added it renders nothing there.
+//! The Start screen has two named slots for extension sections, both on the
+//! Home page: [`StartScreenSlot::HomeTop`], one row per extension above the
+//! hero, and [`StartScreenSlot::HomeEnd`], below the project lists. With no
+//! section added, or each one hidden, a slot renders nothing.
 
 use std::fmt;
 
@@ -12,12 +13,16 @@ use signex_i18n::MessageId;
 use super::{RegisterError, claim};
 use crate::extension::{ExtensionId, ExtensionView};
 
-/// Where on the Start screen a section goes. One slot in this version.
+/// Where on the Start screen a section goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum StartScreenSlot {
     /// The Home page, below the reference design and the project lists.
     HomeEnd,
+    /// The top of the Home page, above the hero (#3890): one row per
+    /// extension, drawn without its heading, for a short line to be seen
+    /// first.
+    HomeTop,
 }
 
 /// One registered section: its key, its heading and its view hooks.
@@ -57,7 +62,9 @@ impl StartScreenSections {
     /// Add the section `key` (`ext.<name>.<local>`) to `slot`, under the
     /// heading `title` (a catalog message), drawn and updated by `view`.
     /// Refused, and recorded so install refuses the set, when the key is not
-    /// under the owner's prefix or was added already.
+    /// under the owner's prefix or was added already, or when the slot is
+    /// [`StartScreenSlot::HomeTop`] and the extension already added a row
+    /// there (`RegisterError::SlotTaken`, naming that row).
     pub fn add(
         &mut self,
         key: &'static str,
@@ -67,6 +74,18 @@ impl StartScreenSections {
     ) -> Result<(), RegisterError> {
         let taken = self.keys().any(|taken| taken == key);
         claim(&self.owner, key, taken, &mut self.errors)?;
+        let top_row = self
+            .entries
+            .iter()
+            .find(|entry| entry.slot == StartScreenSlot::HomeTop)
+            .map(|entry| entry.key);
+        if slot == StartScreenSlot::HomeTop
+            && let Some(top) = top_row
+        {
+            let error = RegisterError::SlotTaken(top.to_owned());
+            self.errors.push(error.clone());
+            return Err(error);
+        }
         self.entries.push(SectionEntry {
             key,
             title,

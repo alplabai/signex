@@ -16,10 +16,10 @@ use signex_types::pcb_teardrop_rule::TeardropRule;
 use uuid::Uuid;
 
 use super::board_edit_operands::{answered, board, named_board, refused, text, uuids};
-use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use super::{CommandArgs, OperandValue};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, iced::Task<Message>);
+use super::Ran;
 
 fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
     match args.operand(name) {

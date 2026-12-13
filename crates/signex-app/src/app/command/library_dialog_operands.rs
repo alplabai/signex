@@ -22,7 +22,7 @@ use crate::library::stock_copy::job::StockCopyOutcome;
 use crate::library::stock_copy::{StockCopyMsg, StockCopyState, StockPrimitiveKind};
 use crate::panels::SheetColor;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// A refusal in the catalog's words.
 pub(super) fn refuse(reason: Translatable) -> Ran {

@@ -242,6 +242,9 @@ use signex_i18n::RenderTranslatable;
 
 use super::*;
 
+/// What a command's handler returns: its outcome and the work it started.
+pub(crate) type Ran = (CommandOutcome, Task<Message>);
+
 impl Signex {
     /// The Command Registry's dispatch entry point — resolve a stable
     /// [`crate::keymap::AppCommandId`] and run it exactly as if the

@@ -451,6 +451,8 @@ pub(crate) fn strip_centre_from_hero(hero_left: f32) -> f32 {
 #[cfg(test)]
 mod counts_hint_tests;
 #[cfg(test)]
+mod extension_slot_tests;
+#[cfg(test)]
 mod library_tests;
 #[cfg(test)]
 mod page_tests;

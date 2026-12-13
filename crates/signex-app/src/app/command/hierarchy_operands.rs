@@ -9,7 +9,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use serde_json::json;
 use signex_engine::Command;
 use signex_types::object_id::UuidV7Ids;
@@ -17,12 +16,12 @@ use signex_types::schematic::{ChildSheet, normalize_port_name};
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::handlers::canvas::{reference_from, resolve_new_sheet_path};
 use crate::app::mutation_gateway::MutationOutcome as Applied;
 use crate::app::sheet_hierarchy::CaseFold;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `place_sheet_symbol start=x,y end=x,y name=.. file=.. [allow_merge=..]
 /// [document=..]`.

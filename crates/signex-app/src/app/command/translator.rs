@@ -16,11 +16,11 @@ use signex_i18n::{Translatable, ids};
 
 use super::args::{InvocationContext, Operands};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::document_ids::DocumentTarget;
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The ids whose GUI route translates: the handler of the message it sends
 /// reads the selection and calls [`run`]. The parity table names a bridge

@@ -70,6 +70,71 @@ pub enum DistributorSource {
     Other,
 }
 
+signex_types::token_enum! {
+    fn source_token / source_from_token for DistributorSource,
+    strict {
+        DigiKey => "digikey",
+        Mouser => "mouser",
+        Lcsc => "lcsc",
+        Jlcpcb => "jlcpcb",
+        Octopart => "octopart",
+        Oemsecrets => "oemsecrets",
+        Other => "other",
+    }
+}
+
+impl DistributorSource {
+    /// Every source, in the order a picker lists them.
+    pub const ALL: [Self; 7] = [
+        Self::DigiKey,
+        Self::Mouser,
+        Self::Lcsc,
+        Self::Jlcpcb,
+        Self::Octopart,
+        Self::Oemsecrets,
+        Self::Other,
+    ];
+
+    /// The token a settings file stores for this source.
+    pub fn as_token(self) -> &'static str {
+        source_token(self)
+    }
+
+    /// The source a stored token names; `None` for text that is no token.
+    pub fn from_token(text: &str) -> Option<Self> {
+        source_from_token(text)
+    }
+
+    /// The distributor's product name, the same in every language; `None`
+    /// for [`Self::Other`], which a view words through its catalogue.
+    pub fn product_name(self) -> Option<&'static str> {
+        match self {
+            Self::DigiKey => Some("DigiKey"),
+            Self::Mouser => Some("Mouser"),
+            Self::Lcsc => Some("LCSC"),
+            Self::Jlcpcb => Some("JLCPCB"),
+            Self::Octopart => Some("Octopart"),
+            Self::Oemsecrets => Some("OEMsecrets"),
+            Self::Other => None,
+        }
+    }
+
+    /// The text a [`crate::DistributorListing`] stores for a picked source.
+    /// Not the token: this text becomes the pricing-cache key and the BOM
+    /// offer's distributor, which a project's fixed BOM cells match byte
+    /// for byte, so it keeps the spelling existing listings hold.
+    pub fn listing_name(self) -> &'static str {
+        self.product_name().unwrap_or("Other")
+    }
+
+    /// The source a listing's free-text distributor names, matched as
+    /// [`crate::pricing::distributor_key`] matches it ("Digi-Key",
+    /// "digikey "); [`Self::Other`] when it names none.
+    pub fn from_listing_name(name: &str) -> Self {
+        Self::from_token(&crate::pricing::distributor_key(name)).unwrap_or(Self::Other)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DistributorPart {
     pub mpn: String,
@@ -110,6 +175,69 @@ pub trait DistributorAdapter: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The settings file's tokens, as `distributors.toml` has always held them.
+    #[test]
+    fn every_source_has_its_stored_token() {
+        let tokens: Vec<&str> = DistributorSource::ALL
+            .map(DistributorSource::as_token)
+            .to_vec();
+        assert_eq!(
+            tokens,
+            [
+                "digikey",
+                "mouser",
+                "lcsc",
+                "jlcpcb",
+                "octopart",
+                "oemsecrets",
+                "other"
+            ]
+        );
+        for source in DistributorSource::ALL {
+            assert_eq!(
+                DistributorSource::from_token(source.as_token()),
+                Some(source)
+            );
+        }
+        assert_eq!(DistributorSource::from_token("DigiKey"), None);
+    }
+
+    /// The label is not the stored text: the token, the product name and
+    /// the listing text are three columns of one table.
+    #[test]
+    fn a_listing_keeps_its_product_name_and_reads_back_any_spelling() {
+        let names: Vec<&str> = DistributorSource::ALL
+            .map(DistributorSource::listing_name)
+            .to_vec();
+        assert_eq!(
+            names,
+            [
+                "DigiKey",
+                "Mouser",
+                "LCSC",
+                "JLCPCB",
+                "Octopart",
+                "OEMsecrets",
+                "Other"
+            ]
+        );
+        assert_eq!(DistributorSource::Other.product_name(), None);
+        for source in DistributorSource::ALL {
+            assert_eq!(
+                DistributorSource::from_listing_name(source.listing_name()),
+                source
+            );
+        }
+        assert_eq!(
+            DistributorSource::from_listing_name("Digi-Key "),
+            DistributorSource::DigiKey
+        );
+        assert_eq!(
+            DistributorSource::from_listing_name("ExampleDistributor"),
+            DistributorSource::Other
+        );
+    }
 
     #[test]
     fn distributor_adapter_is_object_safe() {

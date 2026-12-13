@@ -2,13 +2,12 @@
 //! run or an agent, as the key or palette row does. Without `enabled` it
 //! flips the preference. Answers with the preference as it is after.
 
-use iced::Task;
 use serde_json::json;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::{Message, Signex};
+use crate::app::Signex;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// `toggle_live_erc [enabled=true|false]`: the `live_erc` preference, saved.
 /// Answers `{"enabled": <after>, "changed": <whether it moved>}`.

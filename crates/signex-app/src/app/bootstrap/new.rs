@@ -908,6 +908,7 @@ impl Signex {
                 tab_placements: Default::default(),
                 net_nav: Default::default(),
                 off_sheet: Default::default(),
+                stand_in_texts: Default::default(),
                 raster_queue: Default::default(),
                 error_notice: None,
                 queued_notices: Default::default(),

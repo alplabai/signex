@@ -23,7 +23,7 @@ use crate::app::document_ids::DocumentKind;
 use crate::app::{Message, PcbMsg, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The models of a board's parts, read for a waiting `query_part_heights`.
 #[derive(Debug, Clone, PartialEq)]

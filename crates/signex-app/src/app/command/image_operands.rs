@@ -26,10 +26,10 @@ use uuid::Uuid;
 use super::placement_extras_operands::path_operand;
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::images::RelinkScope;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The optional `width` operand: a length in mm above zero.
 fn width_operand(args: &CommandArgs) -> Result<Option<f64>, String> {

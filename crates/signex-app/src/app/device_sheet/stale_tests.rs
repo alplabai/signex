@@ -213,6 +213,19 @@ fn a_changed_library_sheet_is_flagged_and_said_once_and_never_applied() {
     assert_eq!(facts.update_blocked, None, "Update from Library is live");
 }
 
+/// The canvas marks are read in `view`: they draw the link and the pill
+/// without working out Update from Library's port diff (#3739).
+#[test]
+fn the_canvas_marks_work_out_no_library_update() {
+    let mut rig = rig("USB_MARKS", &["VBUS", "GND"], &["VBUS", "CC1"], true);
+    send(&mut rig.app, Message::noop());
+    let checks = &super::update::LIBRARY_UPDATE_CHECKS;
+    checks.with(|n| n.set(0));
+    let marks = marks(&rig);
+    assert_eq!(marks.len(), 2, "the link and the pill: {marks:?}");
+    assert_eq!(checks.with(std::cell::Cell::get), 0);
+}
+
 #[test]
 fn a_closed_library_keeps_the_symbol_and_says_its_sheet_cannot_be_read() {
     let ports = ["VBUS", "CC1", "GND"];

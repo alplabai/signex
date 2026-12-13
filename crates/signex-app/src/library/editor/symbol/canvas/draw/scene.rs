@@ -27,8 +27,10 @@ impl SymbolCanvas<'_> {
         // midpoint handles (squares, half=2 px) so the user can tell them
         // apart at a glance.
         if self.tool == SymbolTool::Select {
-            for idx in 0..self.symbol.graphics.len() {
-                if !is_graphic_selected(&self.selected, idx) {
+            let graphic_count = self.symbol.graphics.len();
+            let mask = state::SelectionMask::build(&self.selected, 0, graphic_count);
+            for idx in 0..graphic_count {
+                if !mask.graphic(idx) {
                     continue;
                 }
                 if !state::graphic_on_part(&self.symbol.graphics[idx], self.view) {

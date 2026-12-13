@@ -16,12 +16,12 @@ use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics, text_fro
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
-use crate::app::{Message, Signex};
 use crate::panels::pcb_primitive_properties::parse_number;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The fields `set_board_graphic` takes, in the order its error lists them.
 const FIELDS: [&str; 11] = [
@@ -38,9 +38,7 @@ const FIELDS: [&str; 11] = [
     "text_height",
 ];
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::operand_handlers::refused;
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     match args.operand(name) {

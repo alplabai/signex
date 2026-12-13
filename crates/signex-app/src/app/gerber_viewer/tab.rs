@@ -109,16 +109,6 @@ impl Signex {
         self.check_recent_gerber_packages()
     }
 
-    /// Whether the main window shows the Gerber Viewer tab.
-    pub(crate) fn gerber_viewer_tab_in_window(&self, is_main: bool) -> bool {
-        let docs = &self.document_state;
-        is_main
-            && docs
-                .tabs
-                .get(docs.active_tab)
-                .is_some_and(|tab| tab.kind.is_gerber_viewer())
-    }
-
     /// Ctrl+O (Cmd+O) on the tab opens its Open menu, as on the empty state
     /// (mockup rows 193 and 193f), in place of File ▸ Open. Esc closes the
     /// menu, lets go of a held row or clears the selection (mockup row

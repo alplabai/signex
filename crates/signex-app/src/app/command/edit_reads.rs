@@ -41,7 +41,7 @@ use crate::keymap::AppCommandId;
 use crate::library::messages::ResolvedPlacement;
 use crate::library::place::resolve_library_footprint;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// One edit of a call and the sheet it acts on.
 type ListedEdit = (AppCommandId, CommandArgs, PathBuf);
@@ -300,13 +300,8 @@ impl Signex {
             .as_ref()
             .and_then(|r| r.project.as_ref())
         {
-            let mut set = read.clone();
-            for (path, kept) in &mut set.sheets {
-                if let Some(engine) = docs.engines.get(path) {
-                    *kept = engine.document().clone();
-                }
-            }
-            return Ok(set);
+            return Ok(read
+                .with_live_sheets(|path| docs.engines.get(path).map(|engine| engine.document())));
         }
         let fold = crate::app::state::project_case::fold_of(Some(project));
         let (pages, root) = (

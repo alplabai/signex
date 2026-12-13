@@ -140,6 +140,8 @@ pub struct SketchDxfDialog {
     /// layer can take.
     pub host: SketchHost,
     source: Arc<DxfSource>,
+    /// Changes whenever `pieces` changes, so the preview redraws only then.
+    pieces_stamp: u64,
 }
 
 impl SketchDxfDialog {
@@ -190,9 +192,16 @@ impl SketchDxfDialog {
             origin,
             host,
             source,
+            pieces_stamp: 0,
         };
         dialog.refresh_check();
         dialog
+    }
+
+    /// Changes whenever [`Self::pieces`] changes: the same stamp means the
+    /// same pieces.
+    pub fn pieces_stamp(&self) -> u64 {
+        self.pieces_stamp
     }
 
     /// The targets a layer can take on this dialog's sketch, in list order.
@@ -234,6 +243,7 @@ impl SketchDxfDialog {
     }
 
     fn refresh_check(&mut self) {
+        self.pieces_stamp = signex_engine::next_revision();
         match self.pieces() {
             Ok(pieces) => {
                 self.report = check_profiles(&pieces);
@@ -290,6 +300,7 @@ impl SketchDxfDialog {
     pub fn land(&mut self, result: SketchDxfResult) {
         if result.mode == DxfImportMode::HealAndMerge {
             self.pieces = merge_overlaps(&self.pieces).0;
+            self.pieces_stamp = signex_engine::next_revision();
         }
         self.step = SketchDxfStep::Imported(result);
     }

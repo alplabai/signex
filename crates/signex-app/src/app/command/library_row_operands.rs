@@ -4,20 +4,19 @@
 //! browser's own (`dispatch::library::row_command`), answered when it lands
 //! with the row it left. See docs/CLI.md, "Library rows".
 
-use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_library::{LifecycleState, RowId};
 
+use super::CommandArgs;
 use super::library_dialog_operands::{needs, refuse};
 use super::operand_handlers::refused;
 use super::operand_str;
 use super::part_operands::library_row;
-use super::{CommandArgs, CommandOutcome};
+use crate::app::Signex;
 use crate::app::dispatch::library::row_command::{RowCommand, RowRequest};
-use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The library and row a command names, resolved against the open libraries.
 struct Target {

@@ -27,11 +27,27 @@ impl Signex {
             crate::diagnostics::log_info("DRC: no PCB is open");
             return Task::none();
         };
-        let Some(board) = self.active_pcb().cloned() else {
+        let Some(board) = self.active_pcb() else {
             crate::diagnostics::log_info("DRC: the active document is not a PCB");
             return Task::none();
         };
+        // Asked before the board is copied for the run.
+        if self.pcb_drc_running(&path) {
+            return Task::none();
+        }
+        let board = board.clone();
         self.start_pcb_drc(path, board)
+    }
+
+    /// Whether a check of the board at `path` is in flight; said in
+    /// Messages, since a run asked for now starts nothing.
+    pub(crate) fn pcb_drc_running(&self, path: &std::path::Path) -> bool {
+        let running = self.document_state.pcb_drc.is_running_for(path);
+        if running {
+            // One run per board at a time: its result is what the panel will show.
+            crate::diagnostics::log_info("DRC: a check of this board is already running");
+        }
+        running
     }
 
     /// Check `board`, the board at `path`, whether or not its tab is in
@@ -47,9 +63,7 @@ impl Signex {
             .get(&path)
             .copied()
             .unwrap_or(0);
-        if self.document_state.pcb_drc.is_running_for(&path) {
-            // One run per board at a time: its result is what the panel will show.
-            crate::diagnostics::log_info("DRC: a check of this board is already running");
+        if self.pcb_drc_running(&path) {
             return Task::none();
         }
         let (loose, classes, layers) = self.drc_inputs(&path);
@@ -114,14 +128,15 @@ impl Signex {
     }
 
     /// Apply a finished run, unless a newer one superseded it. A `loose`
-    /// board's run says first that it was in no open project.
+    /// board's run says first that it was in no open project. The report
+    /// is moved out of the message, copied only if something else holds it.
     pub(crate) fn handle_pcb_drc_finished(
         &mut self,
         generation: u64,
         loose: bool,
-        result: &DrcRunResult,
+        result: Arc<DrcRunResult>,
     ) {
-        match result {
+        match Arc::unwrap_or_clone(result) {
             Err(reason) => {
                 if self.document_state.abandon_pcb_drc(generation) {
                     crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
@@ -129,26 +144,23 @@ impl Signex {
             }
             Ok((report, net_names)) => {
                 // The clock is read here, once: the status bar and its DRC
-                // popover say how long ago this was (#2460).
-                let now = std::time::SystemTime::now();
-                if self.document_state.finish_pcb_drc(
-                    generation,
-                    report.clone(),
-                    net_names.clone(),
-                    now,
-                ) {
+                // popover say how long ago this was (#2460). Read through the
+                // app's clock port, so this handler does no IO (ADR-0006).
+                let now = std::time::SystemTime::from(self.ui_state.io.clock.now());
+                if self
+                    .document_state
+                    .finish_pcb_drc(generation, report, net_names, now)
+                {
                     self.ui_state.board_status.now = Some(now);
                     if loose {
                         // As `check_drc` words it in its report's warnings.
                         crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);
                     }
                     // The board names a room finding's part and room (#3058).
-                    let board = self
-                        .document_state
-                        .pcb_drc
-                        .last()
-                        .and_then(|done| self.document_state.pcb_board(&done.path));
-                    log_report(report, board, net_names);
+                    if let Some(done) = self.document_state.pcb_drc.last() {
+                        let board = self.document_state.pcb_board(&done.path);
+                        log_report(&done.report, board, &done.net_names);
+                    }
                     self.log_lapsed_drc_waivers();
                 }
             }

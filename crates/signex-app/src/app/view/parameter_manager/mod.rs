@@ -12,7 +12,7 @@
 mod table;
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::*;
 use iced::widget::{Space, column};
@@ -169,10 +169,15 @@ impl Signex {
 
     pub(super) fn view_parameter_manager_body(&self) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
+        // The closed project pages, listed once for the scope bar and the
+        // table (#3736).
+        let pages = self.shown_closed_pages();
+        let scope_bar = self.view_parameter_scope_bar(&pages);
         let area: Element<'_, Message> = if self.document_state.active_engine().is_some() {
             // The column widths share the free width, so the table is laid
             // out per size.
-            iced::widget::responsive(move |size| self.view_parameter_table_area(size.width)).boxed()
+            iced::widget::responsive(move |size| self.view_parameter_table_area(&pages, size.width))
+                .boxed()
         } else {
             let card = crate::panels::empty_state_card(
                 tokens,
@@ -190,7 +195,7 @@ impl Signex {
         };
         container(
             column![
-                self.view_parameter_scope_bar(),
+                scope_bar,
                 self.view_parameter_toolbar(),
                 container(area).width(Length::Fill).height(Length::Fill),
                 self.view_parameter_footer(),
@@ -206,11 +211,11 @@ impl Signex {
     }
 
     /// The table, or the no-match card when the filter hides every part.
-    fn view_parameter_table_area(&self, width: f32) -> Element<'_, Message> {
+    fn view_parameter_table_area(&self, pages: &[PathBuf], width: f32) -> Element<'_, Message> {
         if self.document_state.active_engine().is_none() {
             return Space::new().boxed();
         }
-        let sheets = self.parameter_documents();
+        let sheets = self.parameter_documents_in(pages);
         let i18n = &self.ui_state.i18n;
         let filter = &self.ui_state.parameter_table.filter;
         let show_sheet = self.is_all_parameter_sheets();
@@ -255,7 +260,7 @@ impl Signex {
     /// The header's Active sheet / All sheets switch (Caner 2026-11-25),
     /// with All sheets a note counting the project's sheets left out
     /// because they are not open.
-    fn view_parameter_scope_bar(&self) -> Element<'_, Message> {
+    fn view_parameter_scope_bar(&self, pages: &[PathBuf]) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let r = resolve(tokens);
@@ -275,7 +280,7 @@ impl Signex {
             |scope| Message::ParameterManager(ParameterManagerMsg::ScopePicked(scope)),
         );
         let mut content = row![switch].spacing(SP.l).align_y(Alignment::Center);
-        for note in self.parameter_scope_notes() {
+        for note in self.parameter_scope_notes_in(pages) {
             content = content.push(text(note).size(TS.caption).color(r.ink3).boxed());
         }
         let bar = container(content).padding([SP.m, SP.l]).width(Length::Fill);

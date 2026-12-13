@@ -643,6 +643,9 @@ pub fn subscription(enabled: bool, moves_owed: bool) -> Subscription<AutosaveMsg
 }
 
 #[cfg(test)]
+mod fold_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

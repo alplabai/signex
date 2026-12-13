@@ -18,7 +18,7 @@ use crate::app::handlers::pcb_layer_strip::BoardViewTarget;
 use crate::app::{LayerSetMsg, LayerStripMsg, Message, PcbMsg, PcbViewMsg, Signex};
 use crate::layer_strip_prefs::LayerNameStyle;
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// The text of operand `name`, trimmed; empty when it is not given.
 pub(super) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> &'a str {
@@ -28,9 +28,7 @@ pub(super) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> &'a str {
     }
 }
 
-fn refused(reason: impl Into<String>) -> Ran {
-    (CommandOutcome::disabled(reason), Task::none())
-}
+use super::operand_handlers::refused;
 
 fn ran(task: Task<Message>) -> Ran {
     (CommandOutcome::Ran, task)

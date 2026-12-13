@@ -11,16 +11,15 @@
 mod text;
 pub(super) use text::set_object_text;
 
-use iced::Task;
 use serde_json::{Value, json};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, TextNoteFormat};
 
 use super::placement_operands::{run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::mutation_gateway::MutationOutcome as Applied;
-use crate::app::{Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// Why an edit did not happen. `logged` is set when the gateway already put
 /// the reason in Messages, so a Properties row does not say it twice.

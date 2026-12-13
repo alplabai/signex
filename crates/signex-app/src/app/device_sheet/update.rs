@@ -52,6 +52,22 @@ pub(crate) fn stale_pill(i18n: &I18n, changes: &DevicePortChanges) -> String {
     line.into_string()
 }
 
+/// What a device sheet symbol's canvas marks show: its link, the library
+/// sheet's name and how its ports differ, borrowed from the Model.
+pub(crate) struct DeviceSheetMark<'a> {
+    pub link: &'a LibrarySheetLink,
+    pub sheet_name: String,
+    pub changes: Option<&'a DevicePortChanges>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many times this thread worked out Update from
+    /// Library for a symbol.
+    pub(crate) static LIBRARY_UPDATE_CHECKS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 impl Signex {
     /// Whether the library named `name` is open.
     pub(crate) fn device_library_is_open(&self, name: &str) -> bool {
@@ -62,6 +78,8 @@ impl Signex {
     /// The command Update from Library runs on `symbol`, or the reason it
     /// is greyed. A symbol that is no device sheet symbol has no update.
     pub(crate) fn library_update_of(&self, symbol: &ChildSheet) -> Result<Command, MessageId> {
+        #[cfg(test)]
+        LIBRARY_UPDATE_CHECKS.with(|n| n.set(n.get() + 1));
         let Some(link) = symbol.library_sheet.as_ref() else {
             return Err(ids::SHEET_SYNC_DEVICE_WHY_CURRENT);
         };
@@ -85,21 +103,38 @@ impl Signex {
     ) -> Option<DeviceSheetFacts> {
         let document = self.document_state.engines.get(sheet)?.document();
         let found = document.child_sheets.iter().find(|s| s.uuid == symbol)?;
-        let link = found.library_sheet.clone()?;
+        let mark = self.device_sheet_mark(sheet, found)?;
+        Some(DeviceSheetFacts {
+            symbol,
+            link: mark.link.clone(),
+            sheet_name: mark.sheet_name,
+            update_blocked: self.library_update_of(found).err(),
+            changes: mark.changes.cloned(),
+        })
+    }
+
+    /// What the canvas marks of the device sheet symbol `symbol` on the
+    /// sheet at `sheet` show; `None` when it is not one. Unlike
+    /// `device_sheet_facts` it works out no Update from Library, as the
+    /// view reads it on every frame.
+    pub(crate) fn device_sheet_mark<'a>(
+        &'a self,
+        sheet: &Path,
+        symbol: &'a ChildSheet,
+    ) -> Option<DeviceSheetMark<'a>> {
+        let link = symbol.library_sheet.as_ref()?;
         let checks = &self.ui_state.device_sheet.checks;
-        let changes = match checks.check(sheet, symbol).map(|check| &check.status) {
-            Some(DeviceSymbolStatus::Differs(changes)) => Some(changes.clone()),
+        let changes = match checks.check(sheet, symbol.uuid).map(|check| &check.status) {
+            Some(DeviceSymbolStatus::Differs(changes)) => Some(changes),
             _ => None,
         };
         let read = checks
-            .library_sheet(&link)
+            .library_sheet(link)
             .and_then(|read| read.as_ref().ok());
-        Some(DeviceSheetFacts {
-            symbol,
-            sheet_name: super::listing::sheet_name(read.map(|sheet| &**sheet), &link.path),
-            update_blocked: self.library_update_of(found).err(),
-            changes,
+        Some(DeviceSheetMark {
             link,
+            sheet_name: super::listing::sheet_name(read.map(|sheet| &**sheet), &link.path),
+            changes,
         })
     }
 

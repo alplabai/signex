@@ -66,18 +66,6 @@ impl Signex {
         }
     }
 
-    /// The project whose Variant Manager tab the main window shows. Like the
-    /// Project tab, it is not undocked.
-    pub(crate) fn variant_manager_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_variant_manager())
-    }
-
     /// The Variant Manager tab of `project_id`. A tab whose project is gone
     /// renders a short note instead.
     pub(crate) fn view_variant_manager_tab(&self, project_id: ProjectId) -> Element<'_, Message> {

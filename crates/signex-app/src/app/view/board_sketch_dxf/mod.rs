@@ -177,7 +177,15 @@ fn scale_input<'a>(dialog: &SketchDxfDialog, tokens: &ThemeTokens, i18n: &I18n) 
     .boxed()
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many target labels this thread worded.
+    static TARGET_LABELS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn target_label(target: DxfLayerTarget, host: SketchHost, i18n: &I18n) -> String {
+    #[cfg(test)]
+    TARGET_LABELS.with(|n| n.set(n.get() + 1));
     match target {
         None => t!(i18n, ids::BOARD_SKETCH_DXF_SKIP).into_string(),
         Some(SketchRole::Unassigned) => t!(i18n, ids::BOARD_SKETCH_DXF_SKETCH_ONLY).into_string(),
@@ -187,12 +195,14 @@ fn target_label(target: DxfLayerTarget, host: SketchHost, i18n: &I18n) -> String
 
 fn layer_rows<'a>(dialog: &'a SketchDxfDialog, tokens: &ThemeTokens, i18n: &I18n) -> Card<'a> {
     let mut list: Column<Card<'a>> = Column::new().spacing(SP.xs);
+    let choices = dialog.target_choices();
+    // Worded once; every row's picker shares them.
+    let labels: std::rc::Rc<[(DxfLayerTarget, String)]> = choices
+        .iter()
+        .map(|&target| (target, target_label(target, dialog.host, i18n)))
+        .collect();
     for (index, layer) in dialog.rows.iter().enumerate() {
-        let choices = dialog.target_choices();
-        let labels: Vec<(DxfLayerTarget, String)> = choices
-            .iter()
-            .map(|&target| (target, target_label(target, dialog.host, i18n)))
-            .collect();
+        let labels = labels.clone();
         let label_of = move |target: &DxfLayerTarget| {
             labels
                 .iter()

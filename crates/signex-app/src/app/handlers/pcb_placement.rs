@@ -137,7 +137,7 @@ impl Signex {
             return false;
         };
         let Some(anchor) = carry.anchor else {
-            let mut footprints = carry.footprints;
+            let mut footprints = carry.footprints.clone();
             if footprints.is_empty() {
                 // The click picks, and selects, the part it lands on; a
                 // designator or comment stands for nothing here (#2368).
@@ -388,9 +388,9 @@ impl Signex {
 
     /// The carry of `kind`, if it belongs to the board in view in this
     /// window.
-    pub(crate) fn live_carry(&self, kind: CarryKind) -> Option<PcbCarry> {
+    pub(crate) fn live_carry(&self, kind: CarryKind) -> Option<&PcbCarry> {
         let carry = self.interaction_state.pcb_carry.as_ref()?;
-        (carry.kind == kind && self.has_own_pcb_carry()).then(|| carry.clone())
+        (carry.kind == kind && self.has_own_pcb_carry()).then_some(carry)
     }
 
     /// `at` on the grid for `what`, or as it is with the status bar's Snap

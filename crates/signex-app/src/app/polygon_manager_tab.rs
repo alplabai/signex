@@ -12,16 +12,6 @@ use crate::app::{Message, Signex};
 use crate::dock::DockMessage;
 
 impl Signex {
-    /// Whether the main window shows a Polygon Manager tab.
-    pub(crate) fn polygon_manager_tab_in_window(&self, is_main: bool) -> bool {
-        let docs = &self.document_state;
-        is_main
-            && docs
-                .tabs
-                .get(docs.active_tab)
-                .is_some_and(|tab| tab.kind.is_polygon_manager())
-    }
-
     pub(crate) fn view_polygon_manager_tab(&self) -> Element<'_, Message> {
         crate::panels::polygons::view(&self.document_view.panel_ctx)
             .map(|msg| Message::Dock(DockMessage::Panel(msg)))

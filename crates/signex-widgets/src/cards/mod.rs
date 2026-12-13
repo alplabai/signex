@@ -228,8 +228,21 @@ impl std::fmt::Debug for ButtonFaces {
     }
 }
 
-/// A card button of `face` with `content`, as tall as `.btn.sm`.
-fn card_button<'a, M: Clone + 'a>(
+/// A card-style action button: `content` centred upright in a button as
+/// tall as `.btn.sm`, with the card's side padding. Every button of the
+/// cards here is one; a panel that shows a card-style action outside these
+/// cards calls it too, so its buttons keep the same look.
+///
+/// - `content`: what the button shows, usually a `text` at
+///   [`CardMetrics::body_size`].
+/// - `face`: the variant, one of the caller's [`ButtonFaces`]:
+///   `primary` for the one main action, `secondary` for every other,
+///   `danger` for a stop or other destructive action.
+/// - `on_press`: the message a press sends.
+/// - `metrics`: sizes from the body text size; the height is
+///   [`CardMetrics::button_height`], the side padding
+///   [`CardMetrics::button_pad_h`].
+pub fn card_button<'a, M: Clone + 'a>(
     content: Element<'a, M>,
     face: &ButtonFace,
     on_press: M,

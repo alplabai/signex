@@ -9,7 +9,7 @@ use signex_widgets::{button, text};
 
 use super::FullWindowMsg;
 use crate::app::{Message, Signex, WindowMsg};
-use crate::extension::ViewContext;
+use crate::extension::{DocumentReader, ViewContext};
 use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -44,7 +44,8 @@ impl Signex {
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
             .style(crate::kit::surface::fill(Some(strip_bg)));
-        let cx = ViewContext::new(tokens, i18n);
+        // The surface reads the open documents read-only (#3891).
+        let cx = ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self));
         let body = container(
             self.extensions
                 .view_full_window(kind, cx)

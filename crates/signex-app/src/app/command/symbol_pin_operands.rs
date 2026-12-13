@@ -16,15 +16,15 @@ use signex_library::{Symbol, SymbolPin};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::Signex;
 use crate::app::document::DocumentKey;
-use crate::app::{Message, Signex};
 use crate::library::editor::symbol::{
     PartView, PasteMode, apply_paste, apply_rows, drop_pin_selection, electrical_id,
     orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, paste_preview,
     read_mapped, unescape_paste,
 };
 
-type Ran = (CommandOutcome, Task<Message>);
+use super::Ran;
 
 /// A refusal with a catalog reason.
 fn refused_with(reason: signex_i18n::Translatable) -> Ran {

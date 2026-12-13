@@ -13,7 +13,7 @@ use signex_types::pcb_origin::BoardOrigin;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::overlay;
-use super::preview::{layer_caption, marks};
+use super::preview::{EXTENT_WALKS, PreviewCache, drawing, layer_caption, marks};
 use crate::app::state::{DxfImportMode, DxfSketchTarget, SketchDxfDialog, SketchDxfMsg};
 use crate::app::{DxfImportMsg, Message, PcbMsg};
 use crate::layout_probe::{lay_out_inputs, lay_out_texts, messages_on_click};
@@ -204,4 +204,48 @@ fn the_preview_rings_the_gap_and_the_overlap_and_names_the_layers() {
         caption,
         "layer BOARD → Board outline · HOLES → Mounting hole · TEXT ignored"
     );
+}
+
+/// A frame that changes nothing in the preview reuses its drawing, and a
+/// drawing takes the bounds of its pieces once (#3739).
+#[test]
+fn the_preview_draws_again_only_when_what_it_shows_changes() {
+    use iced::widget::canvas::Program;
+    let i18n = I18n::en_us();
+    let renderer = crate::layout_probe::headless_renderer();
+    let state = PreviewCache::default();
+    let draw = |dialog: &SketchDxfDialog| {
+        let picture = drawing(dialog, 400.0, &i18n);
+        let _ = Program::<Message>::draw(
+            &picture,
+            &state,
+            &renderer,
+            &iced::Theme::Dark,
+            iced::Rectangle::with_size(WINDOW),
+            iced::mouse::Cursor::Unavailable,
+        );
+    };
+    let walks = || EXTENT_WALKS.with(std::cell::Cell::get);
+    EXTENT_WALKS.with(|n| n.set(0));
+    let shown = checking();
+    for _ in 0..3 {
+        draw(&shown);
+    }
+    assert_eq!(walks(), 1, "drawn once, its bounds taken once");
+    draw(&lid());
+    assert_eq!(walks(), 2, "the mapping's drawing is drawn anew");
+}
+
+/// The layer pickers share one wording of the targets, not one per layer
+/// (#3739).
+#[test]
+fn the_layer_pickers_word_each_target_once() {
+    let dialog = lid();
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let i18n = I18n::en_us();
+    assert!(dialog.rows.len() > 1, "{:?}", dialog.rows);
+    super::TARGET_LABELS.with(|n| n.set(0));
+    let _ = super::layer_rows(&dialog, &tokens, &i18n);
+    let worded = super::TARGET_LABELS.with(std::cell::Cell::get);
+    assert_eq!(worded, dialog.target_choices().len());
 }

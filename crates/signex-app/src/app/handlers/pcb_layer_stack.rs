@@ -98,6 +98,7 @@ impl Signex {
     /// One Layer Stack event; reading or writing the user material library
     /// comes back as a task.
     pub(crate) fn handle_layer_stack(&mut self, msg: &LayerStackMsg) -> Task<Message> {
+        let typed = self.types_into_shown_stack(msg);
         let task = match msg {
             LayerStackMsg::Materials(m) => self.handle_stack_materials(m),
             LayerStackMsg::Finish(f) => {
@@ -113,8 +114,41 @@ impl Signex {
                 self.read_user_library_when_shown()
             }
         };
-        self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
+        if typed {
+            self.patch_shown_stack_draft();
+        } else {
+            self.document_view.panel_ctx.layer_stack = self.layer_stack_facts();
+        }
         task
+    }
+
+    /// Whether `msg` is a keystroke in a cell or the stackup name of the
+    /// board whose facts are shown (#3736): its draft is then patched into
+    /// those facts instead of rebuilding them, a board scan per copper
+    /// layer. `false` for any other event, or when the facts or the panel
+    /// are not that board's yet; the caller then rebuilds.
+    fn types_into_shown_stack(&self, msg: &LayerStackMsg) -> bool {
+        let (LayerStackMsg::FieldTyped { board, .. }
+        | LayerStackMsg::StackupNameTyped { board, .. }) = msg
+        else {
+            return false;
+        };
+        self.document_view
+            .panel_ctx
+            .layer_stack
+            .as_ref()
+            .is_some_and(|shown| shown.board == *board)
+            && self.interaction_state.pcb_layer_stack.is_for(board)
+    }
+
+    /// The panel's typed drafts, copied into the facts shown.
+    fn patch_shown_stack_draft(&mut self) {
+        let panel = &self.interaction_state.pcb_layer_stack;
+        if let Some(facts) = self.document_view.panel_ctx.layer_stack.as_mut() {
+            facts.drafts = panel.drafts.clone();
+            facts.name_draft = panel.name_draft.clone();
+            facts.materials = materials_facts(panel, true);
+        }
     }
 
     fn handle_stack_table(&mut self, msg: &LayerStackMsg) {
@@ -344,6 +378,8 @@ impl Signex {
     /// The manager's facts for the board in view, on its PCB tab or its
     /// Layer Stack tab; `None` without one.
     pub(crate) fn layer_stack_facts(&self) -> Option<LayerStackFacts> {
+        #[cfg(test)]
+        FACTS_BUILDS.with(|builds| builds.set(builds.get() + 1));
         let docs = &self.document_state;
         let tab = docs.tabs.get(docs.active_tab)?;
         if !matches!(tab.kind, TabKind::Pcb | TabKind::LayerStack) {
@@ -550,6 +586,12 @@ pub(crate) fn shown_stack(board: &PcbBoard) -> LayerStack {
         .stackup
         .clone()
         .unwrap_or_else(|| LayerStack::derived(&board.layers, board.thickness))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this test thread built the manager's facts.
+    pub(crate) static FACTS_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]

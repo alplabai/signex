@@ -11,6 +11,7 @@
 mod context;
 mod context_read;
 mod dispatch;
+mod documents;
 mod host;
 mod id;
 mod lease;
@@ -25,11 +26,15 @@ mod view;
 pub use context::{
     ActiveProject, ContextChanged, DocumentKind, ExtensionContext, FocusedDocument, SelectedObject,
 };
+pub use documents::{DocumentContent, DocumentReader, DocumentSnapshot};
 pub use host::{ExtensionHost, InstallError};
 pub use id::{ExtensionId, InvalidExtensionName};
 pub use lease::{EditKind, EditRequest, LeaseRefused};
 pub use message::ExtensionMsg;
-pub use points::{ExtensionCommand, ExtensionPoints, PreferenceValues, RegisterError};
+pub use points::{
+    ExtensionCommand, ExtensionPoints, NewProjectClosed, NewProjectDraft, PreferenceValues,
+    RegisterError,
+};
 pub use prefs::PreferenceSaved;
 pub use signex_i18n::{ExtensionMessages, MessageId};
 pub(crate) use slots::TitleBarItem;

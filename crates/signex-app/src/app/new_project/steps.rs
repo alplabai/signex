@@ -7,13 +7,21 @@
 //! the step was entered and moves on. Create, on the last page, writes each
 //! value into the new project (`extensions.<name>`, #3074). With no step
 //! the dialog never leaves page 0, and Create is where it always was.
+//!
+//! A step with a visibility hook (#3889) is shown while the hook says so:
+//! the hooks are asked when the dialog opens, after each of its messages
+//! and after each message to an extension, and a hidden step is skipped by
+//! Next and Back and not counted. A step without a hook is always shown.
+//! Cancel and Create tell the steps' extensions how the flow ended.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use iced::Task;
 
 use super::NewProjectMsg;
 use crate::app::{Message, Signex};
+use crate::extension::{NewProjectClosed, NewProjectDraft};
 
 /// The extensions' part of the New Project draft.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -25,6 +33,11 @@ pub struct ExtensionSteps {
     /// The shown step's extension and its value when the step was entered:
     /// what Skip puts back.
     entered: Option<(String, Option<serde_json::Value>)>,
+    /// Whether each step is shown, by step, as the hooks last answered. A
+    /// step past its end is shown.
+    shown: Vec<bool>,
+    /// The name and folder the hooks and the step views read.
+    pub(crate) draft: NewProjectDraft,
 }
 
 /// What happened on a step page of the New Project dialog.
@@ -67,12 +80,87 @@ impl ExtensionSteps {
             None => self.values.remove(&name),
         };
     }
+
+    /// Is page `page` shown? The dialog's own page always is.
+    fn is_page_shown(&self, page: usize) -> bool {
+        page.checked_sub(1)
+            .is_none_or(|step| self.shown.get(step).copied().unwrap_or(true))
+    }
+
+    /// The first shown page after the one shown, of `pages` in all.
+    fn next_page(&self, pages: usize) -> Option<usize> {
+        (self.page + 1..pages).find(|&page| self.is_page_shown(page))
+    }
+
+    /// The last shown page before the one shown; 0 from the dialog's page.
+    fn previous_page(&self) -> usize {
+        (0..self.page)
+            .rev()
+            .find(|&page| self.is_page_shown(page))
+            .unwrap_or(0)
+    }
+
+    /// The shown page's place among the shown pages, from 1.
+    pub(crate) fn position(&self) -> usize {
+        (0..=self.page)
+            .filter(|&page| self.is_page_shown(page))
+            .count()
+    }
 }
 
 impl Signex {
-    /// The number of pages: the dialog's own and one per extension step.
-    pub(crate) fn new_project_pages(&self) -> usize {
+    /// Every page, hidden or not: the dialog's own and one per step.
+    fn new_project_page_total(&self) -> usize {
         1 + self.extensions.new_project_steps().len()
+    }
+
+    /// The number of shown pages: the dialog's own and one per step its
+    /// hook does not hide.
+    pub(crate) fn new_project_pages(&self) -> usize {
+        let total = self.new_project_page_total();
+        match self.ui_state.new_project.as_ref() {
+            Some(state) => (0..total)
+                .filter(|&page| state.steps.is_page_shown(page))
+                .count(),
+            None => total,
+        }
+    }
+
+    /// Ask the step hooks again with the draft as it is now (#3889). A step
+    /// hidden while it is shown gives way to the shown page before it.
+    pub(crate) fn refresh_new_project_steps(&mut self) {
+        if self.extensions.is_empty() {
+            return;
+        }
+        let Some(state) = self.ui_state.new_project.as_mut() else {
+            return;
+        };
+        let folder = state
+            .project_file()
+            .and_then(|file| file.parent().map(Path::to_path_buf));
+        let draft = NewProjectDraft::new(state.folder_label_name().to_owned(), folder);
+        let steps = self.extensions.new_project_steps();
+        state.steps.shown = steps.iter().map(|step| step.is_shown(&draft)).collect();
+        state.steps.draft = draft;
+        if state.steps.is_page_shown(state.steps.page) {
+            return;
+        }
+        let back = state.steps.previous_page();
+        let extension = back
+            .checked_sub(1)
+            .and_then(|index| steps.get(index))
+            .map(|step| step.extension);
+        state.steps.show(back, extension);
+    }
+
+    /// Close the dialog without a project and tell the steps' extensions.
+    /// Nothing is told when no dialog was open.
+    pub(crate) fn cancel_new_project_dialog(&mut self) -> Task<Message> {
+        if self.ui_state.new_project.take().is_none() {
+            return Task::none();
+        }
+        self.extensions
+            .new_project_closed(&NewProjectClosed::Cancelled)
     }
 
     /// The extension of page `page`'s step.
@@ -91,27 +179,29 @@ impl Signex {
         }
     }
 
-    /// Is a page after the one shown? Then Next stands where Create does.
+    /// Is a shown page after the one shown? Then Next stands where Create
+    /// does.
     pub(crate) fn new_project_has_next_page(&self) -> bool {
+        let total = self.new_project_page_total();
         self.ui_state
             .new_project
             .as_ref()
-            .is_some_and(|state| state.steps.page + 1 < self.new_project_pages())
+            .is_some_and(|state| state.steps.next_page(total).is_some())
     }
 
-    /// Next, or Enter: the following page when there is one, else Create.
-    /// Leaving the dialog's own page needs what Create needs.
+    /// Next, or Enter: the following shown page when there is one, else
+    /// Create. Leaving the dialog's own page needs what Create needs.
     pub(super) fn advance_new_project(&mut self) -> Task<Message> {
+        let total = self.new_project_page_total();
         let Some(state) = self.ui_state.new_project.as_ref() else {
             return Task::none();
         };
-        if !self.new_project_has_next_page() {
+        let Some(next) = state.steps.next_page(total) else {
             return self.create_project_from_dialog();
-        }
+        };
         if !state.can_create() {
             return Task::none();
         }
-        let next = state.steps.page + 1;
         self.show_new_project_page(next);
         Task::none()
     }
@@ -130,7 +220,7 @@ impl Signex {
                     .ui_state
                     .new_project
                     .as_ref()
-                    .map_or(0, |state| state.steps.page.saturating_sub(1));
+                    .map_or(0, |state| state.steps.previous_page());
                 self.show_new_project_page(page);
                 Task::none()
             }

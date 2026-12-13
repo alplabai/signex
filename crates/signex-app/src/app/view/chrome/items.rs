@@ -1,5 +1,6 @@
-//! The title bar's trailing items (#3072): one fixed square per installed
-//! extension that added one, after the theme toggle and before the window
+//! The title bar's trailing items (#3072): one fixed square per item an
+//! installed extension added, in install order and then each extension's
+//! own order (#3892), after the theme toggle and before the window
 //! controls, and the popover the open one shows below it. With no item the
 //! title bar is the built-in one: no square, no width, no layer.
 
@@ -11,7 +12,7 @@ use signex_widgets::button;
 use super::SP;
 use super::graphite::{CLUSTER_PAD, THEME_W, chrome_tooltip};
 use crate::app::{Message, Signex, UiMsg};
-use crate::extension::{TitleBarItem, ViewContext};
+use crate::extension::{DocumentReader, TitleBarItem, ViewContext};
 use crate::styles::{ChromeMetrics, Radii, ti};
 
 /// Side of an item's square: the theme toggle's width.
@@ -33,8 +34,8 @@ pub(super) fn item_right_inset(index: usize, count: usize, trailing_w: f32) -> f
 }
 
 impl Signex {
-    /// The items' squares, each after a gap, in install order; `None` with
-    /// no item.
+    /// The items' squares, each after a gap, in their order; `None` with no
+    /// item.
     pub(super) fn title_bar_items_row(&self, ink: Color) -> Option<Element<'_, Message>> {
         let items = self.extensions.title_bar_items();
         if items.is_empty() {
@@ -65,7 +66,7 @@ impl Signex {
         let border = ti(tokens.border);
         // The control's own presses are not delivered (`TitleBarView`).
         let face = item
-            .control(ViewContext::new(tokens, i18n))
+            .control(ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self)))
             .map(|_| Message::Ui(UiMsg::Noop));
         let square = button(
             container(face)
@@ -120,9 +121,9 @@ impl Signex {
         let fullscreen = self.ui_state.main_window_is_fullscreen();
         let (_, trailing_w) =
             super::buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
-        let body = item
-            .popover(ViewContext::new(tokens, self.ui_state.i18n.as_ref()))
-            .map(Message::Extension);
+        let cx = ViewContext::new(tokens, self.ui_state.i18n.as_ref())
+            .with_documents(DocumentReader::of(self));
+        let body = item.popover(cx).map(Message::Extension);
         let card = container(body)
             .padding(SP.m)
             .style(crate::styles::modal_card(tokens));
