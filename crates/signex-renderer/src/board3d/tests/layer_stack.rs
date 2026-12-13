@@ -313,3 +313,5 @@ fn the_explode_keeps_every_layer_in_stack_order() {
     );
     assert!(bottom.windows(2).all(|p| p[0].0 > p[1].1), "{bottom:?}");
 }
+
+mod layer_sizes;
