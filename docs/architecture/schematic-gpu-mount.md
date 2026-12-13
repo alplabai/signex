@@ -155,10 +155,12 @@ windows; while nothing redraws, nothing changes.
 antialiasing, still through `render` for the paint order, and it is not tried
 again for 600 frames. The error ends in our own error scope, not in iced.
 
-**Desktop only.** Sharing and the no-memory fallback both read an error
-scope's result at once. On wasm32 (WebGPU) that result is still pending in the
-browser, so there every layer gets a target of its own (`is_same_device` is
-never sure) and a failed allocation is taken as made. No GPU mount runs on
+**Desktop only.** Sharing, the no-memory fallback and the pipeline check
+("Pipelines a driver refuses") all read an error scope's result at once. On
+wasm32 (WebGPU) that result is still pending in the browser, so there every
+layer gets a target of its own (`is_same_device` is never sure), a failed
+allocation is taken as made, and a refused pipeline is reported as built. No
+GPU mount runs on
 wasm32 today; one that does must handle the pending case first (#3714).
 
 ## The move-drag

@@ -121,7 +121,7 @@ fn filter_entries(
 
     // All-On / All-Off toggle: click flips every kind. Domain must
     // match `FootprintToggleAllFilters`'s handler (SelectionFilterKind::ALL,
-    // 12 kinds — set_all's full domain), not the 10-kind ALTIUM_PILLS
+    // 12 kinds — set_all's full domain), not the 10-kind FILTER_CHIPS
     // chip-row subset, or the label can lie (e.g. "All - On" while
     // Pours/Cutouts are off) and a click flips the wrong direction.
     let all_on = K::ALL.iter().all(|k| f.get(*k));

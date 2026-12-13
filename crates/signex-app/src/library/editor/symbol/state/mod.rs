@@ -211,7 +211,7 @@ pub enum SymbolFilterKind {
 }
 
 impl SymbolFilterKind {
-    pub const ALTIUM_PILLS: &'static [SymbolFilterKind] = &[
+    pub const FILTER_CHIPS: &'static [SymbolFilterKind] = &[
         Self::Pins,
         Self::Drawings,
         Self::Texts,
@@ -261,9 +261,9 @@ impl SymbolSelectionFilter {
         }
     }
 
-    /// How many kinds of [`SymbolFilterKind::ALTIUM_PILLS`] are on.
+    /// How many kinds of [`SymbolFilterKind::FILTER_CHIPS`] are on.
     pub fn on_count(&self) -> usize {
-        SymbolFilterKind::ALTIUM_PILLS
+        SymbolFilterKind::FILTER_CHIPS
             .iter()
             .filter(|kind| self.get(**kind))
             .count()
