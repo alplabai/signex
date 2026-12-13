@@ -160,6 +160,27 @@ fn a_refusal_sends_a_board_to_the_cpu_and_is_said_once() {
     assert_eq!(logged_count(BOARD_LINE), before);
 }
 
+/// Sheets kept on the CPU by a software driver while boards draw on the GPU:
+/// a board refusal says the board line, and not the sheets' startup line a
+/// second time (#3724).
+#[test]
+fn a_board_refusal_does_not_repeat_the_sheets_startup_line() {
+    // Only this test's sheet line names this adapter.
+    let adapter = "llvmpipe (pipeline_check_tests #3724)";
+    let mut app = launched(true, true);
+    let before = logged_count(adapter);
+    let software = Graphics {
+        adapter: adapter.to_owned(),
+        ..report(GraphicsDevice::Software)
+    };
+    reported(&mut app, software);
+    assert_eq!(logged_count(adapter), before + 1, "said at startup");
+    assert!(board_on_gpu(&app));
+    checked(&mut app, refused());
+    assert!(!board_on_gpu(&app));
+    assert_eq!(logged_count(adapter), before + 1, "said once per run");
+}
+
 /// The listener never ends, so a headless run, which waits for its tasks to
 /// end, starts none, and keeps the receiver should it be launched after all.
 #[test]
