@@ -269,16 +269,20 @@ the documents of `revisions`, the one the request is about.
   back. A symbol or footprint file, a block diagram or a component row is
   put back on its own, as one step of its own history that Undo reverses.
   One call puts back sheets only, or one other document: an undo step does
-  not span a sheet and a library document. A board is refused: its history
-  holds the commands that undo each step, not board states. A project file
-  is refused too; its sheets are named instead.
+  not span a sheet and a library document. A board is refused for now: its
+  state at a revision could be had by running the inverse commands of the
+  newer steps on a copy, but no `BoardCommand` replaces the whole board as
+  one undo step to land it with, and adding one waits for the end of the
+  Community feature freeze (open for the maintainer). A project file is
+  refused too; its sheets are named instead.
 - **Unsaved work is never replaced without asking.** A document with unsaved
   changes is refused, nothing changed, and the reason says to ask the person
   and call again with `allow_dirty=true`; the replaced state stays on the
   undo stack, so Undo brings it back. A step the person undid and could redo
   refuses the call even with `allow_dirty` (the new step would drop it), and
   so do the person being busy on a sheet (`Signex::person_busy_on`), text
-  typed into a row and not entered, a read-only document and a lease.
+  typed into a row and not entered, a read-only document and a lease. A
+  component row is held by its library's lease, as for the row's own Undo.
 - Every document is judged first: all of them are put back, or none.
 - The answer: `restored` (whether anything changed), `group` (the sheets'
   step; `null` otherwise) and `revisions`, each document's revision now

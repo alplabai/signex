@@ -100,8 +100,8 @@ of their steps carries the revision it left (`signex_engine::revision_point`):
 - A state the history no longer holds cannot be named: a step undone and then
   replaced by a new edit is gone, and a revision taken while it was applied
   names the state the newest step still applied left.
-- A board is refused: its history holds the commands that undo each step,
-  not board states.
+- A board is refused for now: no board command replaces the whole board as
+  one undo step (AGENT_EDITS.md, "Restoring revisions").
 
 ## What the query lists
 
