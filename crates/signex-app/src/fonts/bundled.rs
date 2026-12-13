@@ -159,4 +159,36 @@ mod monospace_tests {
             iced::font::Family::Name(signex_widgets::active_bar::dropdown::MONO_FAMILY)
         );
     }
+
+    /// #3869 — on the renderer's global font system, after iced's own per-OS
+    /// monospace pick and the start-up mapping the launch also runs, text set
+    /// in `Font::MONOSPACE` shapes with the bundled mono face.
+    #[test]
+    fn font_monospace_text_shapes_with_the_bundled_mono_face() {
+        use iced::advanced::graphics::text::{
+            cosmic_text::{Buffer, Metrics, Shaping},
+            font_system, to_attributes,
+        };
+
+        crate::layout_probe::load_app_fonts();
+        let mut fonts = font_system()
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let raw = fonts.raw();
+        let mut buffer = Buffer::new(raw, Metrics::new(16.0, 20.0));
+        buffer.set_text(
+            "0x1F",
+            &to_attributes(iced::Font::MONOSPACE),
+            Shaping::Advanced,
+            None,
+        );
+        buffer.shape_until_scroll(raw, false);
+        let font_id = buffer.layout_runs().next().expect("one run").glyphs[0].font_id;
+        let face = raw.db().face(font_id).expect("shaped face");
+
+        assert_eq!(
+            face.families.first().map(|(name, _)| name.as_str()),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+    }
 }
