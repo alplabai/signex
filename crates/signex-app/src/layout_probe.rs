@@ -582,6 +582,26 @@ impl<'a, M> Capture<'a, M> {
         self.deliver(events)
     }
 
+    /// The texts of the overlays open now: the tooltip of what the pointer
+    /// rests on after [`Self::move_to`], an open drop-down's list.
+    pub(crate) fn overlay_texts(&mut self) -> Vec<LaidOutText> {
+        let viewport = Rectangle::with_size(self.window);
+        let mut texts = CollectTexts(Vec::new());
+        let layout = Layout::new(self.tree.size);
+        let overlays = self.element.overlay(
+            &mut self.tree,
+            layout,
+            &self.renderer,
+            &viewport,
+            iced::Vector::ZERO,
+            self.window,
+        );
+        for mut overlay in overlays {
+            overlay.as_overlay_mut().operate(&self.renderer, &mut texts);
+        }
+        texts.0
+    }
+
     fn deliver(&mut self, events: &[iced::Event]) -> Vec<M> {
         deliver_with(
             &mut self.element,
