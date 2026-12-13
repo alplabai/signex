@@ -123,6 +123,32 @@ fn save_as_of_a_child_sheet_re_points_the_open_parent_on_disk_and_in_memory() {
     assert!(fx.child.exists(), "old file stays on disk");
 }
 
+/// Decision 1 Stage A (B6, paired with the sheet rename): the saved project
+/// does not list the child, so the patch is `NotListed`; the open parent is
+/// re-pointed in memory only and left unsaved.
+#[test]
+fn save_as_of_a_child_the_saved_project_does_not_list_re_points_the_parent_in_memory_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut fx = fixture(dir.path());
+    let mut saved = fx.app.document_state.projects[0].data.clone();
+    saved.sheets.retain(|s| s.filename != "child.snxsch");
+    let bytes = signex_types::project::encode_project(&saved).expect("encode project");
+    std::fs::write(&fx.project, bytes).expect("write project");
+    let top_bytes = std::fs::read(&fx.top).unwrap();
+    fx.app.open_or_focus_sheet_path(fx.child.clone());
+
+    save_as(
+        &mut fx.app,
+        &fx.child.clone(),
+        dir.path().join("kid.snxsch"),
+    );
+
+    assert_eq!(std::fs::read(&fx.top).unwrap(), top_bytes, "parent on disk");
+    let parent = fx.app.document_state.engines[&fx.top].document();
+    assert_eq!(parent.child_sheets[0].filename, "kid.snxsch");
+    assert!(fx.app.document_state.is_document_dirty(&fx.top));
+}
+
 #[test]
 fn save_as_of_a_child_sheet_re_points_an_unopened_parent_on_disk() {
     let dir = tempfile::tempdir().unwrap();
