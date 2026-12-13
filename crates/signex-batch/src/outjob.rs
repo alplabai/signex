@@ -96,6 +96,7 @@ fn execute(
         true => Some(validate::run(
             files,
             &scope.project,
+            &scope.sheets,
             drc_board,
             (bom_errors, bom_warnings),
             &mut notes,

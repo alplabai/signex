@@ -15,7 +15,7 @@ use crate::erc::{push_refusal, sheet_notes, unusable_sheets};
 use crate::files::ProjectFiles;
 use crate::frames::read_project_frames;
 use crate::outcome::Outcome;
-use crate::project::{Project, ProjectRead, read_project};
+use crate::project::{Project, ProjectRead, SheetSet, read_project};
 
 /// What an export subcommand needs of the project.
 pub(crate) struct Scope {
@@ -26,6 +26,9 @@ pub(crate) struct Scope {
     pub(crate) frames: FrameSet,
     /// What reading the project said: lines for standard error.
     pub(crate) notes: Vec<String>,
+    /// The sheets the scope was built from: an Export Job's Validate checks
+    /// these, not a second read of the files (#3767).
+    pub(crate) sheets: SheetSet,
 }
 
 /// Read the project at `path` and build its export scope. `label` leads the
@@ -104,6 +107,7 @@ pub(crate) fn scope_from(
         issues,
         frames,
         notes,
+        sheets: set,
     })
 }
 
