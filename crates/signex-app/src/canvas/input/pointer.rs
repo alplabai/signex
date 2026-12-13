@@ -426,15 +426,7 @@ impl SchematicCanvas<'_> {
             if pos.y < crate::active_bar::bar_zone_height_for(&metrics) {
                 // Calculate which Active Bar button was right-clicked
                 let tool = self.prefs.current_tool;
-                let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
-                // The bar sits where the overlay draws it, in window space;
-                // `bounds.x` is this canvas's window-space left edge.
-                let bar_x =
-                    crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics)
-                        - bounds.x;
-                let rel_x = pos.x - bar_x;
-                if rel_x >= 0.0
-                    && rel_x < bar_width
+                if let Some(rel_x) = self.active_bar_x(pos, bounds)
                     && let Some(menu) = crate::active_bar::menu_at(tool, rel_x, &metrics)
                 {
                     // Read as a drag, so this press's release leaves the tool.
@@ -451,6 +443,23 @@ impl SchematicCanvas<'_> {
             state.last_pan_pos = Some(pos);
         }
         Some(canvas::Action::capture())
+    }
+
+    /// `pos` (canvas space) measured from the Active Bar's left edge, when
+    /// `pos` is on the bar's row and within its width.
+    fn active_bar_x(&self, pos: iced::Point, bounds: Rectangle) -> Option<f32> {
+        let metrics = self.prefs.active_bar_size.metrics();
+        if pos.y >= crate::active_bar::bar_zone_height_for(&metrics) {
+            return None;
+        }
+        let tool = self.prefs.current_tool;
+        let bar_width = crate::active_bar::bar_width_for(tool, &metrics);
+        // The bar sits where the overlay draws it, in window space;
+        // `bounds.x` is this canvas's window-space left edge.
+        let bar_x =
+            crate::active_bar::bar_left_in(tool, self.prefs.active_bar_span, &metrics) - bounds.x;
+        let rel_x = pos.x - bar_x;
+        (rel_x >= 0.0 && rel_x < bar_width).then_some(rel_x)
     }
 
     /// `action` for a right press on the canvas while a release is held back:
@@ -478,7 +487,13 @@ impl SchematicCanvas<'_> {
         state.panning = false;
         state.pan_moved = false;
         state.last_pan_pos = None;
-        if self.prefs.swallow_right_release {
+        // The bar took the press; in one event batch its hold is not set
+        // yet when the release gets here, so the bar's area holds it too.
+        let on_bar = cursor
+            .land()
+            .position_in(bounds)
+            .is_some_and(|pos| self.active_bar_x(pos, bounds).is_some());
+        if self.prefs.swallow_right_release || (!did_pan && on_bar) {
             return Some(
                 canvas::Action::publish(Message::ActiveBar(
                     crate::active_bar::ActiveBarMsg::RightReleaseSwallowed,
@@ -487,7 +502,9 @@ impl SchematicCanvas<'_> {
             );
         }
         if !did_pan {
-            if self.drawing_mode {
+            // A release over a layer drawn above the canvas (a flyout) is
+            // not the canvas's: it ends no drawing, as it opens no menu.
+            if self.drawing_mode && cursor.position_in(bounds).is_some() {
                 // Right-click cancels wire drawing (Altium behavior)
                 return Some(canvas::Action::publish(Message::Tool(
                     ToolMessage::CancelDrawing,
