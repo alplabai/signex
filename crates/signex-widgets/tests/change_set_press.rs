@@ -4,7 +4,6 @@
 
 use std::rc::Rc;
 
-use iced::Widget as _;
 use iced::advanced::Widget as _;
 use iced::advanced::layout::Limits;
 use iced::advanced::shell::{Bus, Waker};
