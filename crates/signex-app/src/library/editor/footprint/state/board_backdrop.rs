@@ -180,12 +180,33 @@ impl super::FootprintEditorState {
     /// The turn of the arc the Arc tool commits now. A positive sweep typed
     /// on a board runs counter-clockwise on screen, clockwise in the model.
     pub fn arc_tool_sweeps_ccw(&self) -> bool {
-        let typed = self
-            .placement_input
+        let typed = self.arc_tool_typed_sweep_deg();
+        !(self.board_backdrop.is_some() && typed.is_some_and(|deg| deg > 0.0))
+    }
+
+    /// The sweep typed for the Arc tool, degrees as the user reads them.
+    fn arc_tool_typed_sweep_deg(&self) -> Option<f64> {
+        self.placement_input
             .as_ref()
             .filter(|input| input.kind == PlacementInputKind::ArcSweep)
-            .and_then(|input| crate::numeric_field::parse_field_f64(&input.buffer));
-        !(self.board_backdrop.is_some() && typed.is_some_and(|deg| deg > 0.0))
+            .and_then(|input| crate::numeric_field::parse_field_f64(&input.buffer))
+    }
+
+    /// The model sweep, radians, of the arc the Arc tool commits from
+    /// `start_rad` with the cursor at `cursor_rad`, both about the centre:
+    /// a typed sweep places the end, else the cursor does, and the turn is
+    /// the commit's, so the live preview draws the arc a click makes.
+    pub fn arc_tool_preview_sweep_rad(&self, start_rad: f64, cursor_rad: f64) -> f64 {
+        let end_rad = match self.arc_tool_typed_sweep_deg() {
+            Some(deg) => start_rad + self.angle_deg_mirrored(deg).to_radians(),
+            None => cursor_rad,
+        };
+        let ccw = (end_rad - start_rad).rem_euclid(std::f64::consts::TAU);
+        if self.arc_tool_sweeps_ccw() || ccw == 0.0 {
+            ccw
+        } else {
+            ccw - std::f64::consts::TAU
+        }
     }
 }
 
@@ -400,6 +421,45 @@ mod tests {
         let ccw = with_outline(&[(5.0, 5.0), (15.0, 5.0), (15.0, 10.0), (5.0, 10.0)]);
         assert_eq!(ccw.outline_size_mm(), Some((10.0, 5.0)));
         assert_eq!(ccw.outline_area_mm2(), Some(50.0));
+    }
+
+    /// An Arc tool after its start click, on a board or a footprint, with
+    /// `typed` in its sweep field.
+    fn arc_tool(board: bool, typed: Option<&str>) -> super::super::FootprintEditorState {
+        let mut state = super::super::FootprintEditorState::empty();
+        if board {
+            state.board_backdrop = Some(std::sync::Arc::new(BoardBackdrop::default()));
+        }
+        state.placement_input = typed.map(|buffer| super::super::PlacementInput {
+            buffer: buffer.into(),
+            kind: PlacementInputKind::ArcSweep,
+        });
+        state
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    /// #2727: the Arc tool's live preview draws the typed sweep, in the
+    /// turn the commit gives it, not the arc to the cursor.
+    #[test]
+    fn the_arc_preview_follows_a_typed_sweep() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        // The cursor sits half a turn from the start; the typed sweep wins.
+        let cursor = std::f64::consts::PI;
+        // A board reads Y up: +90 typed is clockwise in the model.
+        let sweep = arc_tool(true, Some("90")).arc_tool_preview_sweep_rad(0.0, cursor);
+        assert!(near(sweep, -quarter), "board +90: {sweep}");
+        let sweep = arc_tool(true, Some("-90")).arc_tool_preview_sweep_rad(0.0, cursor);
+        assert!(near(sweep, quarter), "board -90: {sweep}");
+        let sweep = arc_tool(false, Some("90")).arc_tool_preview_sweep_rad(0.0, cursor);
+        assert!(near(sweep, quarter), "footprint 90: {sweep}");
+        // Nothing typed: the arc runs to the cursor, as before.
+        let sweep = arc_tool(true, None).arc_tool_preview_sweep_rad(0.0, cursor);
+        assert!(near(sweep, cursor), "to the cursor: {sweep}");
+        let sweep = arc_tool(false, None).arc_tool_preview_sweep_rad(quarter, 0.0);
+        assert!(near(sweep, 3.0 * quarter), "ccw to the cursor: {sweep}");
     }
 
     #[test]

@@ -160,7 +160,7 @@ fn filter_entries(
 /// What the Selection Filter menu shows and sends for the filter `f`. A
 /// chip's name comes from the catalog, as the trigger's tooltip does.
 fn filter_menu(f: SymbolSelectionFilter, path: PathBuf, i18n: &I18n) -> FilterMenu<LibraryMessage> {
-    let chips = SymbolFilterKind::ALTIUM_PILLS
+    let chips = SymbolFilterKind::FILTER_CHIPS
         .iter()
         .map(|&kind| FilterChip {
             label: t!(i18n, ids::EDITORS_SYMBOL_BAR_FILTER_KIND, "kind" => kind.label())
@@ -695,7 +695,7 @@ mod tests {
                 editor.path.clone(),
                 I18n::en_us_ref(),
             );
-            assert_eq!(menu.on, SymbolFilterKind::ALTIUM_PILLS.len() - 1);
+            assert_eq!(menu.on, SymbolFilterKind::FILTER_CHIPS.len() - 1);
 
             for (cell, all) in [
                 ("All", true),
@@ -720,7 +720,7 @@ mod tests {
                 assert_eq!(path, &editor.path, "{cell} routes the tab path");
                 apply_symbol_primitive_edit(&mut editor, msg.clone());
 
-                for &kind in SymbolFilterKind::ALTIUM_PILLS {
+                for &kind in SymbolFilterKind::FILTER_CHIPS {
                     assert_eq!(
                         editor.gui.selection_filter.get(kind),
                         all,
@@ -758,7 +758,7 @@ mod tests {
             let texts = crate::layout_probe::lay_out_texts(filter_grid(&editor, &tokens), WINDOW);
             let labels: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
             let mut expected = vec!["All", "None"];
-            expected.extend(SymbolFilterKind::ALTIUM_PILLS.iter().map(|k| k.label()));
+            expected.extend(SymbolFilterKind::FILTER_CHIPS.iter().map(|k| k.label()));
             assert_eq!(labels, expected, "{tid:?}");
 
             let all = crate::layout_probe::find(&texts, "All").bounds;
@@ -805,8 +805,8 @@ mod tests {
         let xa = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
         let editor = filter_editor();
         let menu = filter_menu(editor.gui.selection_filter, editor.path.clone(), &xa);
-        assert_eq!(menu.chips.len(), SymbolFilterKind::ALTIUM_PILLS.len());
-        for (chip, &kind) in menu.chips.iter().zip(SymbolFilterKind::ALTIUM_PILLS) {
+        assert_eq!(menu.chips.len(), SymbolFilterKind::FILTER_CHIPS.len());
+        for (chip, &kind) in menu.chips.iter().zip(SymbolFilterKind::FILTER_CHIPS) {
             let named = t!(xa, ids::EDITORS_SYMBOL_BAR_FILTER_KIND, "kind" => kind.label());
             assert_eq!(chip.label, named.into_string(), "{kind:?}");
             assert_ne!(

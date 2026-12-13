@@ -180,13 +180,13 @@ impl PcbCarry {
         ends
     }
 
-    /// The copper arc ends on the carried vias, which move with them; none
-    /// with Ctrl held, nor for an arc carried whole.
+    /// The copper arc ends on the carried vias and pads (#2725), which move
+    /// with them; none with Ctrl held, nor for an arc carried whole.
     pub fn following_arcs(&self, board: &PcbBoard) -> Vec<ArcEnds> {
         if self.leaves_tracks {
             return Vec::new();
         }
-        let mut ends = pcb_geom::arcs_on_vias(board, &self.vias);
+        let mut ends = pcb_geom::arcs_on_moved(board, &self.footprints, &self.vias);
         ends.retain(|e| !self.items.contains(&e.arc));
         ends
     }

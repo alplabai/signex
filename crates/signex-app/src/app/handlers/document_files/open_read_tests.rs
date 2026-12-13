@@ -285,6 +285,30 @@ fn a_tree_footprint_opens_on_completion() {
     ));
 }
 
+/// #3791: opening a symbol or footprint draft from its file is no change
+/// (ADR-0008 D7): neither gets a revision a consent ticket would hash.
+#[test]
+fn a_tree_draft_open_moves_no_revision() {
+    use signex_library::{Footprint, FootprintFile};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let symbol = dir.path().join("g.snxsym");
+    write_symbol(&symbol);
+    let footprint = dir.path().join("f.snxfpt");
+    let text = FootprintFile::from_footprint(Footprint::empty("f"))
+        .to_toml_string()
+        .expect("encode");
+    std::fs::write(&footprint, text).expect("write");
+    let mut app = workspace(dir.path());
+    for (name, path) in [("g.snxsym", &symbol), ("f.snxfpt", &footprint)] {
+        let task = open_from_tree(&mut app, name);
+        run_task(&mut app, task);
+        assert!(app.document_state.holds_document(path), "{name} open");
+        app.document_state.track_document_revisions();
+        let revision = app.document_state.dirty_docs.revisions.get(path);
+        assert_eq!(revision, None, "{name}");
+    }
+}
+
 #[test]
 fn file_open_then_close_all_then_file_open_again_makes_one_tab() {
     use crate::app::FileMsg;

@@ -101,8 +101,8 @@ pub enum SelectionFilterKind {
 }
 
 impl SelectionFilterKind {
-    /// Altium's 10 user-visible pill kinds in display order.
-    pub const ALTIUM_PILLS: &'static [SelectionFilterKind] = &[
+    /// The 10 kinds the Selection Filter shows as chips, in display order.
+    pub const FILTER_CHIPS: &'static [SelectionFilterKind] = &[
         Self::Bodies3d,
         Self::Keepouts,
         Self::Tracks,
@@ -252,11 +252,11 @@ mod tests {
     fn set_all_off_then_on() {
         let mut f = SelectionFilter::default();
         f.set_all(false);
-        for k in SelectionFilterKind::ALTIUM_PILLS {
+        for k in SelectionFilterKind::FILTER_CHIPS {
             assert!(!f.get(*k), "{:?} should be off", k);
         }
         f.set_all(true);
-        for k in SelectionFilterKind::ALTIUM_PILLS {
+        for k in SelectionFilterKind::FILTER_CHIPS {
             assert!(f.get(*k), "{:?} should be on", k);
         }
     }

@@ -86,6 +86,42 @@ If the binary is built from a vendored or unpacked copy that has no
 point `windows` at that folder; they are plain files under the repository's
 Apache-2.0 licence.
 
+## Packages
+
+The scripts under `installer/` can package your binary under its own name, so
+it installs beside Signex instead of over it. With nothing set they build
+Signex.
+
+The Linux and macOS scripts read the environment; `installer/product.sh` lists
+every variable:
+
+```sh
+PRODUCT_NAME="My Board Tool" PRODUCT_BIN=my-board PRODUCT_ID=com.example.my-board \
+  installer/linux/build-deb.sh target/release/my-board 1.2.3 amd64
+```
+
+The Windows script takes the same as defines, listed at its top. `ProductId` is
+a GUID of your own and `ProductProgId` the prefix of your file type ids:
+
+```
+ISCC.exe /DVersion=1.2.3 /DArch=x64 /DBinary=C:\build\my-board.exe ^
+  "/DProductName=My Board Tool" /DProductBin=my-board ^
+  /DProductId=<your GUID> /DProductProgId=MyBoard installer\windows\signex.iss
+```
+
+- The binary name and the identifiers go together: the scripts refuse a new
+  binary name with Signex's identifier, and Signex's binary name with a new
+  identifier.
+- The Debian package lives in `/opt/<binary name>` with a link in `/usr/bin`,
+  because two packages may not hold the same file and the app looks for its
+  stock library next to itself.
+- Each package registers the `.snx*` file types. On Windows the one installed
+  last opens them; removing it leaves the types without a program until the
+  other is installed again. On Linux and macOS the system and the person
+  choose.
+- Signex's licence and notices ship with every package. Add your own with
+  `PRODUCT_LICENSE_DIR`, or `ProductLicenses` on Windows.
+
 ## Using signex-cli's confinement and attached runner
 
 A binary that sends catalog commands to a running Signex on its own behalf can

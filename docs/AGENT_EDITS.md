@@ -206,11 +206,91 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
     on any slot showing the sheet: a move armed from an undocked window is
     armed on that window's slot, the app-wide flag is not read);
   - the group is not one an agent made in this session.
-  A reverted step does not land on the redo stack.
+  A reverted step does not land on the redo stack. With `allow_older=true`
+  an older step is taken back as described in "Reverting an older step".
 - The headless `undo document=..` of #2172 still exists; on an agent's step it
   now says to use `revert`. It and `redo document=..` wait on the same
   `Signex::person_busy_on` check as `revert` (#2548); the person's own Ctrl+Z
   does not.
+
+## Reverting an older step (#3895)
+
+```
+{"id": "revert", "args": {"document": "main.snxsch", "group": 7, "allow_older": true}}
+```
+
+- Without `allow_older` nothing changes: `revert` takes back only the newest
+  step and refuses an older one, as above. With it, and the group still the
+  newest step on every sheet it spans, the revert is the same as without it.
+- When the group has a later step on top on any of its sheets, it is taken
+  back on its own (`Engine::sheet_without_step`): the objects it added go,
+  the objects it changed or removed come back as it found them, and every
+  later step is kept. The take-back is one new step under a new group on
+  every sheet of the group (`agent_edits/land.rs`), recorded as an agent step
+  labelled "Agent: revert of <label>": one Ctrl+Z undoes it everywhere, and
+  `revert` with the new group, the answer's `step`, takes it back. The answer
+  says `reverted`, the old `group`, the new `step`, the call's sheet's
+  `revision` and, across sheets, `sheets` as above.
+- A later step depends on the group when it touches an object the group
+  touched, an object being a sheet object by uuid as `query_provenance` lists
+  them. Then the revert is refused, nothing changes, and the reason says
+  "a later step sits on top" and names the blocking step: its revision, its
+  command and group, and the first objects both touch. Two steps on different
+  objects are independent even when one is electrically joined to the other
+  (a junction placed on a wire the group drew).
+- It is refused, too, when the group changed the sheet's settings (paper,
+  title block, net colours, drawing places), which are not objects to take
+  back one by one; when it is more than one step on a sheet; when the person
+  can redo a step (the new step would drop it); when the person is busy on
+  the sheet; and when a lease refuses the undo. Embedded library symbols the
+  group dropped come back with the symbols that use them.
+- A net-class pick on top does not block it: a pick changes no sheet object.
+
+## Restoring revisions (#3894)
+
+```
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790, "power.snxsch": 412}}}
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790}, "allow_dirty": true}}
+```
+
+For a tool that reviews a set of changes and offers "restore to before these
+changes": each document of `revisions` goes back to the state it held at its
+revision, a `revision` that `query_provenance` answered for it or for one of
+its steps. Which state a revision names is in
+[PROVENANCE.md](PROVENANCE.md), "Restoring a revision". `document` is one of
+the documents of `revisions`, the one the request is about.
+
+- **One undo step, reversed whole.** The sheets of a call are put back as one
+  new step under one group (`agent_edits/land.rs`), recorded as an agent
+  step labelled "Agent: restore_revisions on <files>": one Ctrl+Z on any of
+  them undoes it on all, and `revert` with the answered `group` takes it
+  back. A symbol or footprint file, a block diagram or a component row is
+  put back on its own, as one step of its own history that Undo reverses.
+  One call puts back sheets only, or one other document: an undo step does
+  not span a sheet and a library document. A board is refused for now: its
+  state at a revision could be had by running the inverse commands of the
+  newer steps on a copy, but no `BoardCommand` replaces the whole board as
+  one undo step to land it with, and adding one waits for the end of the
+  Community feature freeze (open for the maintainer). A project file is
+  refused too; its sheets are named instead.
+- **Unsaved work is never replaced without asking.** A document with unsaved
+  changes is refused, nothing changed, and the reason says to ask the person
+  and call again with `allow_dirty=true`; the replaced state stays on the
+  undo stack, so Undo brings it back. A step the person undid and could redo
+  refuses the call even with `allow_dirty` (the new step would drop it), and
+  so do the person being busy on a sheet (`Signex::person_busy_on`), text
+  typed into a row and not entered, a read-only document and a lease. A
+  component row is held by its library's lease, as for the row's own Undo.
+- Every document is judged first: all of them are put back, or none.
+- The answer: `restored` (whether anything changed), `group` (the sheets'
+  step; `null` otherwise) and `revisions`, each document's revision now
+  under the name the call gave it. A document already at its revision is left
+  alone; when all are, `restored` is `false` and nothing is recorded.
+- `signex-cli` confines every document of `revisions` like a `document`
+  operand. It is not an edit of an `apply_edits` list: like `revert` it steps
+  the history.
 
 ## Origin (#2253)
 
@@ -299,9 +379,17 @@ nothing applied, the project is read, and the edit runs again on it.
   refusal at request time, it is a `refused` line of the access journal and
   has no edit line. An export whose worker already wrote its files
   (`fabrication_outputs`, `run_output_job`, `export_block_diagram`, a notebook
-  PDF, an output-job PNG) is never refused this way (#3700): its reply is the
-  real result, and its `reason` adds "the agent session ended while this ran:"
-  and the gate's reason.
+  PDF, an output-job PNG, `export_board_report`, `export_board_pdf`, and
+  `generate_design_notebook` with `save=true`) is never refused this way
+  (#3700, #3814): its reply is the real result, and its `reason` adds "the
+  agent session ended while this ran:" and the gate's reason. A run that
+  wrote nothing (a failed write, a report not saved) only answers and is
+  refused as before. The other finishes that write files (the Export Job
+  edits and saves, `save_snippet`, the checklist template and CSV,
+  `generate_block_diagram` / `regenerate_block_diagram`) are not on the
+  channel (`allow.rs`: a file path, no required `document`, or the person's
+  config), so no socket request waits on them; a window's or a headless
+  run's finish meets no gate.
 - No read: a loose sheet, or a project whose sheets are all open, is checked
   from memory and the edit runs at once. A `place_component` that names an
   open library and one row of it reads that row, so it waits; one whose

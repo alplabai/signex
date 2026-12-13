@@ -9,7 +9,8 @@ use std::fmt;
 /// "Admission").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RuleId {
-    /// No ceiling and membership were handed in: deny everything (D6).
+    /// No ceiling and membership were handed in: deny everything but the
+    /// core's own `Service` row "apply a policy snapshot" (D6, D21).
     NoCeiling,
     /// A membership of more than one member before the gate opens (D19).
     MultiMemberNotReady,

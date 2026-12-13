@@ -332,6 +332,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `reset_local_coordinates` | Reset local coordinates | view | — | `Space` |
 | `reset_workspace_layout` | Reset the edited built-in workspace layout | window | — | — |
 | `resolve` | Resolve id | file | — | — |
+| `restore_revisions` | Restore documents to a revision | edit | — | — |
 | `restore_workspace_snapshot` | Restore the saved workspace snapshot | window | — | — |
 | `revert` | Revert an agent's edit step | edit | — | — |
 | `rotate_clockwise` | Rotate clockwise by 90 degrees | modify | `Shift+Space` | `Shift+R` |

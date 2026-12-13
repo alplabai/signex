@@ -11,14 +11,15 @@ use std::path::Path;
 
 use signex_engine::pcb::item_move::move_items;
 use signex_engine::pcb::placement::{self, PlacementRefusal};
-use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardItem, BoardItemId};
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardItemId};
+use signex_types::object_id::IdSource;
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::command_log::BoardDrop;
 use super::pcb_placement::refuse;
 use crate::app::Signex;
+use crate::app::engine_ids::app_ids;
 use crate::pcb_canvas::{
     CarryKind, DraggedItems, DraggedSelection, PcbCarry, carried_item_ids, carry_delta,
     item_carry_delta, item_points, via_carry_delta,
@@ -89,7 +90,9 @@ fn selection_refusal(board: &PcbBoard, all: &DraggedSelection) -> Option<Placeme
 }
 
 /// The commands that move everything `carry` holds by `delta`: footprints
-/// and vias with the track ends on them (none with Ctrl), then the other
+/// and vias, then the track and arc ends on them as one follow per track or
+/// arc (`PcbCarry::following`, `following_arcs`; none with Ctrl), so one
+/// from a moved pad to a moved via follows by both ends, then the other
 /// objects and rooms. A track or arc carried whole moves whole, not again
 /// by an end. One undo step.
 fn mixed_commands(
@@ -99,39 +102,19 @@ fn mixed_commands(
     new_ids: &mut dyn IdSource,
 ) -> Result<Vec<BoardCommand>, PlacementRefusal> {
     let mut commands = Vec::new();
-    let corner = carry.stretch_corner;
     if !carry.footprints.is_empty() {
-        commands.extend(if carry.leaves_tracks {
-            placement::move_footprints_only(board, &carry.footprints, delta)?
-        } else {
-            placement::move_commands(board, &carry.footprints, delta, corner, new_ids)?
-        });
+        commands.extend(placement::move_footprints_only(
+            board,
+            &carry.footprints,
+            delta,
+        )?);
     }
     if !carry.vias.is_empty() {
-        commands.extend(if carry.leaves_tracks {
-            placement::move_vias_only(board, &carry.vias, delta)?
-        } else {
-            placement::move_vias(board, &carry.vias, delta, corner, new_ids)?
-        });
+        commands.extend(placement::move_vias_only(board, &carry.vias, delta)?);
     }
-    // The track ends the part and via moves shifted each on its own, and
-    // the corner legs they added, are put back as one follow per track
-    // (`PcbCarry::following`): both ends of a track from a moved pad to a
-    // moved via, none of one carried whole. An arc carried whole is not
-    // also followed by an end.
-    let whole_arc =
-        |item: &BoardItem| matches!(item, BoardItem::Arc(a) if carry.items.contains(&a.uuid));
-    for command in &mut commands {
-        if let BoardCommand::ReplaceItems { items } = command {
-            items.retain(|item| !matches!(item, BoardItem::Segment(_)) && !whole_arc(item));
-        }
-    }
-    commands.retain(|c| match c {
-        BoardCommand::ReplaceItems { items } => !items.is_empty(),
-        BoardCommand::AddItems { .. } => false,
-        _ => true,
-    });
+    let arcs = follow_arc_command(board, carry, delta)?;
     commands.extend(follow_commands(board, carry, delta, new_ids));
+    commands.extend(arcs);
     let (items, rooms) = (&carry.items, &carry.rooms);
     commands.extend(move_commands(
         board,
@@ -158,6 +141,22 @@ fn follow_commands(
     }
     let following = carry.following(board);
     placement::stretch_commands(board, &following, delta, carry.stretch_corner, new_ids)
+}
+
+/// The arc ends that follow what `carry` holds (`PcbCarry::following_arcs`,
+/// #2725), moved by `delta`, refused as `placement::followed_arc_items`
+/// refuses; none for a zero offset or when no arc follows. It takes no new
+/// ids, so a refusal comes before the track legs take any.
+fn follow_arc_command(
+    board: &PcbBoard,
+    carry: &PcbCarry,
+    delta: Point,
+) -> Result<Option<BoardCommand>, PlacementRefusal> {
+    if delta.x == 0.0 && delta.y == 0.0 {
+        return Ok(None);
+    }
+    let items = placement::followed_arc_items(board, &carry.following_arcs(board), delta)?;
+    Ok((!items.is_empty()).then_some(BoardCommand::ReplaceItems { items }))
 }
 
 /// The commands that move what a drag carries by `delta`, one undo step: a
@@ -191,7 +190,9 @@ pub(crate) fn drag_commands(
     }
     let (items, rooms) = (&carry.items, &carry.rooms);
     let mut commands = move_commands(board, items, rooms, &carry.footprints, delta)?;
+    let arcs = follow_arc_command(board, carry, delta)?;
     commands.extend(follow_commands(board, carry, delta, new_ids));
+    commands.extend(arcs);
     Ok(commands)
 }
 
@@ -366,7 +367,7 @@ impl Signex {
     pub(super) fn drop_dragged(&mut self, carry: &PcbCarry, delta: Option<Point>) {
         let built = delta.and_then(|delta| {
             let board = self.active_pcb()?;
-            Some((delta, drag_commands(board, carry, delta, &mut UuidV7Ids)))
+            Some((delta, drag_commands(board, carry, delta, &mut app_ids())))
         });
         self.end_pcb_carry();
         if let Some((delta, built)) = built {

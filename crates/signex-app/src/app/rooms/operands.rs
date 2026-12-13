@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::json;
 use signex_engine::pcb::BoardCommand;
@@ -15,7 +16,6 @@ use signex_engine::pcb::rooms::{
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::format::mm_as_stored_nm;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::room::{PLACED_ROOM_PREFIX, next_room_name, palette_colour};
 use signex_types::pcb::{PcbBoard, Point, Room, RoomLayer, RoomOutline, RoomSource};
 use signex_types::schematic::InstancePath;
@@ -353,7 +353,7 @@ impl Signex {
         };
         let not_open = || Translatable::new(ids::ROOMS_REFUSED).arg("why", "the board is not open");
         let board = self.document_state.pcb_board(path).ok_or_else(not_open)?;
-        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut UuidV7Ids);
+        let mut plan = plan_rooms_from_sheets(board, &sheets, &request.options, &mut app_ids());
         if let Some(only) = &request.only {
             plan.retain_rooms(|name| only.iter().any(|n| n == name));
         }

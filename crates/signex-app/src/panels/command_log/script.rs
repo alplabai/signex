@@ -88,7 +88,10 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
         Some(LeftOut::Failed)
     } else if row.undone_at.is_some() {
         Some(LeftOut::Undone)
-    } else if matches!(row.command.as_str(), "undo" | "redo" | "revert") {
+    } else if matches!(
+        row.command.as_str(),
+        "undo" | "redo" | "revert" | "restore_revisions"
+    ) {
         Some(LeftOut::UndoStep)
     } else if matches!(row.source, LogSource::Extension { .. }) {
         Some(LeftOut::Extension)

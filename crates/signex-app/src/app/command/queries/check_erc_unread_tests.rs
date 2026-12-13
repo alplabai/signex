@@ -52,6 +52,22 @@ fn check_erc_names_a_child_sheet_it_cannot_read_among_its_warnings() {
     );
 }
 
+/// #3887 (Caner, 2026-12-13): the answer of a check that skipped a child
+/// sheet is `incomplete`; the same project with a readable child is not.
+#[test]
+fn check_erc_is_incomplete_only_when_it_skips_a_child_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let top = dir.path().join("top.snxsch");
+    let full = check_erc(&mut app, &top);
+    assert_eq!(full["incomplete"], Value::Bool(false), "{full}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, top, _child) = unreadable_child(&dir);
+    let skipped = check_erc(&mut app, &top);
+    assert_eq!(skipped["incomplete"], Value::Bool(true), "{skipped}");
+}
+
 /// The check's warnings are errors of Validate: `erc` is failing however
 /// many errors its findings hold, and each warning adds one error and one
 /// line ahead of the findings'.

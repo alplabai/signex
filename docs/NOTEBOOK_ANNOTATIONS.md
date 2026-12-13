@@ -522,7 +522,8 @@ found it on (#3090, mockup row 197).
   a ring is drawn round it on the preview page, which moves to the block's
   page; the editor scrolls so the block is in view (decision Q11).
 - After a badge click a banner over the tab says "Opened from the schematic
-  at R7: block 1 of 2", with Next block (when the badge has more than one
+  at R7: block 1 of 2 (MEAS-009)", the id left out for a block without one
+  (#3470), with Next block (when the badge has more than one
   block; after the last it goes back to the first) and Back to schematic,
   which brings the sheet the badge was clicked on forward. The banner closes
   on Back to schematic, on Esc and on the first edit (decision Q12).
@@ -554,8 +555,10 @@ as from any card, and more (#3092, mockup row 197):
   while a cross-probe dim shows together with one of them, everything
   dimmed is at the preference amount.
 - A strip over the sheet says "From Design Notebook · <section> · Back to
-  notebook (Alt+←)", the section being the one the cursor was in. It stays
-  while the sheet is in front, after the dim ends.
+  notebook (Alt+←)", the section being the one that holds the probed
+  reference: the cursor's section when the reference is used there, else
+  the section of its first use (#3470). It stays while the sheet is in
+  front, after the dim ends.
 - The notebook goes on the sheet back history, so Back to notebook and
   `sheet_navigation_back` (Alt+Left in both built-in profiles) return to
   it, and Forward goes to the sheet again (decision Q9). The tab comes back

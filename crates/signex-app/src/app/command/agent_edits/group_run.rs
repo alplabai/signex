@@ -53,6 +53,13 @@ fn begin_all(app: &mut Signex, sheets: &[PathBuf]) -> Result<(), String> {
     Ok(())
 }
 
+/// Record `group` as the agent's step labelled `label`, made under the
+/// origin the call is served for: `revert` can take it back, and Messages
+/// names it.
+pub(super) fn record_served_step(app: &mut Signex, group: UndoGroupId, label: String) {
+    (app.document_state).record_agent_step(group, label, &app.agent.origin);
+}
+
 pub(super) fn rollback_all(app: &mut Signex, sheets: &[PathBuf]) {
     for path in sheets {
         if let Some(engine) = app.document_state.engines.get_mut(path) {
@@ -278,9 +285,7 @@ fn finish(
     let mut answer = if changed.is_empty() {
         json!({"changed": false, "revision": revision, "group": null, "edits": count, "results": ran.results})
     } else {
-        app.document_state
-            .agent_edits
-            .record_step(group, label.clone(), &app.agent.origin);
+        record_served_step(app, group, label.clone());
         for path in &changed {
             let owed = ran.owed.get(path).copied().unwrap_or_default();
             let patch = if owed == DocumentPatch::NONE {

@@ -124,6 +124,7 @@ define_ids! {
         CMD_REPORT_MANAGER_BOM = "cmd-report-manager-bom";
         CMD_RESET_LOCAL_COORDINATES = "cmd-reset-local-coordinates";
         CMD_RESOLVE = "cmd-resolve";
+        CMD_RESTORE_REVISIONS = "cmd-restore-revisions";
         CMD_REVERT = "cmd-revert";
         CMD_ROTATE_CLOCKWISE = "cmd-rotate-clockwise";
         CMD_MENU_ROTATE_CLOCKWISE = "cmd-menu-rotate-clockwise";

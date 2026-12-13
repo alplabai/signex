@@ -9,6 +9,7 @@ use signex_i18n::{ids, t};
 use crate::app::state::Signex;
 use crate::app::{Message, WindowMsg};
 use crate::gpu_check::Verdict;
+use crate::schematic_gpu::SheetDrawing;
 
 impl Signex {
     /// The app in a window of its own, with the tester switch on or off.
@@ -82,8 +83,12 @@ impl Signex {
             return Task::none();
         }
         if self.ui_state.schematic_gpu.pipelines_refused() {
+            // Only a refusal that moved the sheets has a line to say; any
+            // other drawing's line was said with the graphics report (#3724).
             let drawing = self.ui_state.schematic_gpu.drawing();
-            if let Some(line) = drawing.message_line(&self.ui_state.i18n) {
+            let is_sheet_moved = drawing == SheetDrawing::PipelinesRefused;
+            let i18n = &self.ui_state.i18n;
+            if let Some(line) = drawing.message_line(i18n).filter(|_| is_sheet_moved) {
                 crate::diagnostics::log_worded_info(line.into_string());
             }
             self.say_pcb_fallback_once();

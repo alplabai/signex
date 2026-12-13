@@ -107,7 +107,6 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
         }
     };
 
-    gpu_backend::prefer_dx12_on_windows();
     let schematic_gpu_switch = gpu_backend::schematic_gpu_switch();
 
     // The pan/zoom frame bench, a dev/QA mode (#2472, docs/PERFORMANCE.md):
@@ -132,6 +131,9 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
     if let Err(error) = diagnostics::init_logging_as(&branding.product_name) {
         eprintln!("[{binary}] failed to initialize logging: {error:#}");
     }
+
+    // After logging, so what wgpu reports while probing the adapters is kept.
+    gpu_backend::prefer_dx12_on_windows();
 
     // Installed after logging (so a preference read logs) and before any
     // window, so a bad set refuses the launch the way a bad argument does.

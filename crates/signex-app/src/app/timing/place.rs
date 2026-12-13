@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::PlacementPayload;
 use signex_i18n::{MessageId, ids, t};
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicSheet};
 use signex_wavedrom::{Template, TemplateGroup, templates};
 
 use crate::app::Signex;
+use crate::app::engine_ids::app_ids;
 use crate::app::state::PlacementKind;
 
 /// What a diagram placed on a sheet starts with: the notebook's skeleton,
@@ -102,7 +103,7 @@ impl Signex {
         let size = size_of(&source)
             .or_else(|_| size_of(SHEET_TIMING_SKELETON))
             .unwrap_or([0.0, 0.0]);
-        SchTimingDiagram::new(UuidV7Ids.next_id(), at, source, size)
+        SchTimingDiagram::new(app_ids().next_id(), at, source, size)
     }
 
     /// The sheet a new diagram lands on: the active schematic, when it
@@ -130,7 +131,7 @@ impl Signex {
         let at = Point::new(0.0, 0.0);
         let diagram = self.new_timing_diagram(&target, at, SHEET_TIMING_SKELETON.to_string());
         let fragment = SchematicSheet {
-            uuid: UuidV7Ids.next_id(),
+            uuid: app_ids().next_id(),
             drawings: vec![SchDrawing::TimingDiagram(diagram)],
             ..SchematicSheet::default()
         };

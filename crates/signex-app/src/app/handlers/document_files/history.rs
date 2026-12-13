@@ -314,6 +314,10 @@ impl Signex {
                 self.document_state.forget_board_save_point(&path);
                 self.document_state.mark_document_dirty(&path);
             }
+            // Held or not, the rewritten file is a change (ADR-0008 D7).
+            if wrote {
+                self.document_state.note_document_changed(&path);
+            }
             self.report_restore_without_tab(&path, sha, &result, has_edits);
             return Task::none();
         };

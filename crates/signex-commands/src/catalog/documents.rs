@@ -231,6 +231,20 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: operands::REVERT,
         ..CommandMetadata::DEFAULT
     },
+    // #3894: documents put back to a revision as one undo step, for a tool
+    // that offers "restore to before these changes". Like `revert` it steps
+    // the history, so it is no edit of a list.
+    CommandMetadata {
+        id: "restore_revisions",
+        category: "edit",
+        label: command_ids::CMD_RESTORE_REVISIONS,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES_NOT_UNDOABLE,
+        operands: operands::RESTORE_REVISIONS,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "close_active_document",
         category: "file",

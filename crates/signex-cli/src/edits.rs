@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use signex_app::command::catalog::OperandKind;
 use signex_app::headless::{
-    edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions,
+    edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
 
 use crate::policy::{Approved, Policy};
@@ -51,6 +51,14 @@ pub fn named_document_paths(
             // confined like the `document` operand (#2178).
             let list = parse_documents(text)?;
             named.extend(list.into_iter().map(|document| (name.as_str(), document)));
+        } else if name == "revisions" && approved.command.as_str() == "restore_revisions" {
+            // Every document a restore puts back is named and confined like
+            // the `document` operand (#3894).
+            let keys = parse_revisions(text)?;
+            named.extend(
+                keys.into_iter()
+                    .map(|(document, _)| (name.as_str(), document)),
+            );
         }
     }
     for (name, text) in &named {
@@ -185,6 +193,49 @@ mod tests {
         assert!(!refused.contains("b.snxsch"), "{refused}");
 
         let only_a = revert(&policy, &roots, &[&a]);
+        let named = named_document_paths(&policy, &roots, &only_a, true, resolve).unwrap();
+        assert_eq!(named, [a.clone(), a]);
+    }
+
+    /// A restore as the run approves it: `document` and every document of
+    /// `revisions`, each at revision 1.
+    fn restore(policy: &Policy, roots: &[PathBuf], documents: &[&Path]) -> Approved {
+        let revisions: serde_json::Map<String, Value> = documents
+            .iter()
+            .map(|p| (p.display().to_string(), json!(1)))
+            .collect();
+        let args: Vec<String> = vec![
+            format!("document={}", documents[0].display()),
+            format!("revisions={}", Value::Object(revisions)),
+        ];
+        let request = request_from_args("restore_revisions", &args).unwrap();
+        policy
+            .authorize(&request, &roots[0], roots)
+            .expect("the request is well formed")
+    }
+
+    /// #3894: a restore puts back every document of `revisions`, so each is
+    /// confined like the `document` operand: a run whose folders exclude
+    /// sheet B cannot name it, and so cannot put it back.
+    #[test]
+    fn every_document_a_restore_names_is_confined_to_the_runs_folders() {
+        let (inside, outside) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let root = canonical(inside.path()).unwrap();
+        let a = root.join("a.snxsch");
+        let b = canonical(outside.path()).unwrap().join("b.snxsch");
+        for file in [&a, &b] {
+            std::fs::write(file, "x").unwrap();
+        }
+        let roots = vec![root];
+        let policy = policy();
+        let resolve = |text: &str| Ok(PathBuf::from(text));
+
+        let both = restore(&policy, &roots, &[&a, &b]);
+        let refused = named_document_paths(&policy, &roots, &both, true, resolve).unwrap_err();
+        assert!(refused.contains("operand `revisions`"), "{refused}");
+        assert!(!refused.contains("b.snxsch"), "{refused}");
+
+        let only_a = restore(&policy, &roots, &[&a]);
         let named = named_document_paths(&policy, &roots, &only_a, true, resolve).unwrap();
         assert_eq!(named, [a.clone(), a]);
     }

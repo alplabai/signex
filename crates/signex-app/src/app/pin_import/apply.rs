@@ -7,11 +7,12 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_engine::{Command, pin_label};
 use signex_output::pin_assign::{self, PinPlan, PinPlanError, PinPlanRow};
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{LabelType, SchematicSheet, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use super::PinRowKey;
+use crate::app::engine_ids::app_ids;
 use crate::app::state::ModalId;
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -142,7 +143,7 @@ impl Signex {
         if rows.is_empty() {
             return Task::none();
         }
-        let by_sheet = label_commands(&rows, &plan.paths, &mut UuidV7Ids);
+        let by_sheet = label_commands(&rows, &plan.paths, &mut app_ids());
         // An open typing run would fold the import into the last cell's step.
         self.end_parameter_edit_runs();
         if !self.apply_sheet_commands(by_sheet, "Pin import", UndoGroupKind::PinImport) {

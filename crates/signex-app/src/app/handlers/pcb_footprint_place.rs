@@ -171,7 +171,7 @@ fn footprint_part(address: &PrimitiveRef, footprint: &Footprint) -> Result<PartT
     let resolved = resolve_named_footprint(
         address,
         |_, _| Some(footprint.clone()),
-        &mut signex_types::object_id::UuidV7Ids,
+        &mut crate::app::engine_ids::app_ids(),
     )
     .map_err(|why| why.to_string())?;
     let prefix = placement_prefix(&footprint.default_designator);

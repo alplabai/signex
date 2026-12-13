@@ -285,7 +285,10 @@ fn the_catalog_lists_both_commands_with_the_edit_capability() {
             ]
             .as_slice(),
         ),
-        ("revert", ["document", "group", "documents"].as_slice()),
+        (
+            "revert",
+            ["document", "group", "documents", "allow_older"].as_slice(),
+        ),
     ] {
         let entry = commands
             .iter()

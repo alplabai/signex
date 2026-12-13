@@ -1,7 +1,7 @@
 //! What happened in the in-place edits of a BOM Studio tab; carried by
 //! `TabEvent::Edit`.
 
-use super::state::{AddMode, EditField};
+use super::state::{AddMode, AddMpn, EditField, Proposal};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditEvent {
@@ -52,5 +52,18 @@ pub enum EditEvent {
     ListMoved {
         from: String,
         to: String,
+    },
+    /// An Add MPN search off the update thread answered with the card to
+    /// show, or with why the search failed (#3908). The card is boxed so
+    /// the root `Message` does not grow by a whole card.
+    AddAnswered {
+        generation: u64,
+        card: Result<Box<AddMpn>, String>,
+    },
+    /// A Find alternates search off the update thread answered with the
+    /// review to show, or with why the search failed.
+    ReviewAnswered {
+        generation: u64,
+        review: Result<Vec<Proposal>, String>,
     },
 }

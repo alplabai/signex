@@ -7,12 +7,16 @@
 //! `docs/PROVENANCE.md`.
 
 mod engine_steps;
+mod revision_point;
 mod sheet_changes;
 mod stamped;
 
 use std::sync::Arc;
 
-pub(crate) use sheet_changes::{SheetCollections, sheet_changes};
+pub use revision_point::{RevisionDropped, RevisionPoint, revision_point, revision_point_of};
+pub(crate) use sheet_changes::{
+    SheetCollections, same_objects, sheet_changes, take_back_objects, without_objects,
+};
 pub use stamped::{
     Stamped, StampedStep, applied_steps, applied_steps_in, diff_by_key, field_changes,
     stamp_history_after,
@@ -41,14 +45,18 @@ impl StepOrigin {
 }
 
 /// The catalog command that made a step: its id, its operands as
-/// `name`/`value` texts, where it came from, and the id of the admission
-/// rule the request went on by (ADR-0008 D7: a person's Allow is kept here,
-/// not journaled).
+/// `name`/`value` texts, where it came from, the name its client gave
+/// (#3894), and the id of the admission rule the request went on by
+/// (ADR-0008 D7: a person's Allow is kept here, not journaled).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProvenance {
     pub command: String,
     pub operands: Vec<(String, String)>,
     pub origin: StepOrigin,
+    /// The name an agent-socket client gave itself; `None` for the window, a
+    /// headless run and a client that gave none. A label only: the origin
+    /// decides (#3685).
+    pub client: Option<String>,
     pub rule: &'static str,
 }
 

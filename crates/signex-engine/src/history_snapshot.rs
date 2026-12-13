@@ -43,6 +43,13 @@ macro_rules! shared_collections {
                 crate::provenance::SheetCollections { $($field: &self.$field,)+ }
             }
 
+            /// A copy of the sheet as captured, the snapshot kept (#3894).
+            pub(super) fn to_sheet(&self) -> SchematicSheet {
+                let mut sheet = self.rest.clone();
+                $(sheet.$field = (*self.$field).clone();)+
+                sheet
+            }
+
             /// The sheet exactly as captured.
             pub(super) fn into_sheet(self) -> SchematicSheet {
                 let mut sheet = self.rest;

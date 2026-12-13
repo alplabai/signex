@@ -7,6 +7,52 @@
 ; /DArch     — "x64" or "arm64" — picks the right binary source path
 ; /DBinary   — absolute path to the compiled signex.exe; overrides the
 ;              target-default when testing locally.
+;
+; Another product on signex-app sets these to install beside Signex
+; (docs/BUILDING_ON_SIGNEX_APP.md, "Packages"); without them this is Signex:
+; /DProductName     — name people see
+; /DProductBin      — binary and file name, without ".exe"
+; /DProductId       — its own AppId, a GUID with no braces
+; /DProductProgId   — prefix of its file type ids, letters and digits
+; /DProductIcon     — absolute path to its .ico
+; /DProductUrl, /DProductSupportUrl, /DProductUpdatesUrl
+; /DProductLicenses — folder of more licence files to install
+
+#ifndef ProductName
+  #define ProductName "Signex"
+#endif
+#ifndef ProductBin
+  #define ProductBin "signex"
+#endif
+#ifndef ProductId
+  #define ProductId "C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC"
+#endif
+#ifndef ProductProgId
+  #define ProductProgId "Signex"
+#endif
+#ifndef ProductIcon
+  #define ProductIcon "signex.ico"
+#endif
+#ifndef ProductUrl
+  #define ProductUrl "https://github.com/alplabai/signex"
+#endif
+#ifndef ProductSupportUrl
+  #define ProductSupportUrl "https://github.com/alplabai/signex/issues"
+#endif
+#ifndef ProductUpdatesUrl
+  #define ProductUpdatesUrl "https://github.com/alplabai/signex/releases"
+#endif
+; Two products with one AppId replace each other, and with one ProgId take
+; each other's file types away.
+#if ProductBin != "signex"
+  #if ProductId == "C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC" || ProductProgId == "Signex" || ProductName == "Signex"
+    #error Set ProductName, ProductId and ProductProgId together with ProductBin
+  #endif
+#else
+  #if ProductId != "C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC" || ProductProgId != "Signex"
+    #error Set ProductBin together with ProductId and ProductProgId
+  #endif
+#endif
 
 #ifndef Version
   #define Version "0.0.0"
@@ -29,31 +75,31 @@
 #endif
 
 #ifndef Binary
-  #define Binary "..\..\target\" + TargetTriple + "\release\signex.exe"
+  #define Binary "..\..\target\" + TargetTriple + "\release\" + ProductBin + ".exe"
 #endif
 
 [Setup]
-AppId={{C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC}
-AppName=Signex
+AppId={{{#ProductId}}
+AppName={#ProductName}
 AppVersion={#Version}
-AppVerName=Signex {#Version}
+AppVerName={#ProductName} {#Version}
 AppPublisher=alpCaner
-AppPublisherURL=https://github.com/alplabai/signex
-AppSupportURL=https://github.com/alplabai/signex/issues
-AppUpdatesURL=https://github.com/alplabai/signex/releases
-DefaultDirName={autopf}\Signex
-DefaultGroupName=Signex
+AppPublisherURL={#ProductUrl}
+AppSupportURL={#ProductSupportUrl}
+AppUpdatesURL={#ProductUpdatesUrl}
+DefaultDirName={autopf}\{#ProductName}
+DefaultGroupName={#ProductName}
 AllowNoIcons=yes
 LicenseFile=
 OutputDir=.
-OutputBaseFilename=signex-setup-{#ArchSuffix}-{#Version}
+OutputBaseFilename={#ProductBin}-setup-{#ArchSuffix}-{#Version}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 ; The .ico is produced by installer/build-icons.sh and lives next to this script.
 ; Silently skipped if the file is absent (e.g. a first clone before running the script).
-#if FileExists("signex.ico")
-  SetupIconFile=signex.ico
+#if FileExists(ProductIcon)
+  SetupIconFile={#ProductIcon}
 #endif
 #ifdef Sign
 ; Sign the installer AND the uninstaller stub. `signex` is defined on the
@@ -66,8 +112,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed={#ArchAllowed}
 ArchitecturesInstallIn64BitMode={#ArchInstallIn64Bit}
-UninstallDisplayIcon={app}\signex.exe
-UninstallDisplayName=Signex {#Version}
+UninstallDisplayIcon={app}\{#ProductBin}.exe
+UninstallDisplayName={#ProductName} {#Version}
 DisableProgramGroupPage=auto
 
 [Languages]
@@ -87,8 +133,11 @@ Source: "..\..\LICENSE"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\LICENSES\Apache-2.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\NOTICE"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}\licenses"; Flags: ignoreversion
-#if FileExists("signex.ico")
-Source: "signex.ico"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef ProductLicenses
+Source: "{#ProductLicenses}\*"; DestDir: "{app}\licenses\{#ProductBin}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+#if FileExists(ProductIcon)
+Source: "{#ProductIcon}"; DestDir: "{app}"; DestName: "{#ProductBin}.ico"; Flags: ignoreversion
 #endif
 ; Per-file-type .ico files for Signex's native .snx*** extensions.
 ; Produced by installer/build-file-icons.sh into installer/windows/files/.
@@ -139,14 +188,14 @@ Source: "..\..\assets\stock-library\*"; DestDir: "{app}\library"; Excludes: ".gi
 #endif
 
 [Icons]
-#if FileExists("signex.ico")
-  #define IconOpt "; IconFilename: ""{app}\signex.ico"""
+#if FileExists(ProductIcon)
+  #define IconOpt "; IconFilename: ""{app}\" + ProductBin + ".ico"""
 #else
   #define IconOpt ""
 #endif
-Name: "{group}\Signex"; Filename: "{app}\signex.exe"{#IconOpt}
-Name: "{group}\{cm:UninstallProgram,Signex}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Signex"; Filename: "{app}\signex.exe"; Tasks: desktopicon{#IconOpt}
+Name: "{group}\{#ProductName}"; Filename: "{app}\{#ProductBin}.exe"{#IconOpt}
+Name: "{group}\{cm:UninstallProgram,{#ProductName}}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\{#ProductBin}.exe"; Tasks: desktopicon{#IconOpt}
 
 [Registry]
 ; File associations for Signex's native .snx*** extensions.
@@ -155,69 +204,69 @@ Name: "{autodesktop}\Signex"; Filename: "{app}\signex.exe"; Tasks: desktopicon{#
 ; per-type .ico shipped in {app}\files\, and an `open` verb that passes
 ; the clicked file path to signex.exe via "%1".
 ; Covers: snxprj, snxsch, snxpcb, snxfpt, snxsim, snxlib, snxsym, snxblk.
-Root: HKCU; Subkey: "Software\Classes\.snxprj"; ValueType: string; ValueData: "Signex.snxprj"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxprj"; ValueType: string; ValueData: "Signex Project"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxprj\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxprj.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxprj\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxprj"; ValueType: string; ValueData: "{#ProductProgId}.snxprj"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxprj"; ValueType: string; ValueData: "Signex Project"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxprj\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxprj.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxprj\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxsch"; ValueType: string; ValueData: "Signex.snxsch"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsch"; ValueType: string; ValueData: "Signex Schematic"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsch\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsch.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsch\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxsch"; ValueType: string; ValueData: "{#ProductProgId}.snxsch"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsch"; ValueType: string; ValueData: "Signex Schematic"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsch\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsch.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsch\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxpcb"; ValueType: string; ValueData: "Signex.snxpcb"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpcb"; ValueType: string; ValueData: "Signex PCB"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpcb\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxpcb.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpcb\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxpcb"; ValueType: string; ValueData: "{#ProductProgId}.snxpcb"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpcb"; ValueType: string; ValueData: "Signex PCB"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpcb\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxpcb.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpcb\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxfpt"; ValueType: string; ValueData: "Signex.snxfpt"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxfpt"; ValueType: string; ValueData: "Signex Footprint"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxfpt\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxfpt.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxfpt\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxfpt"; ValueType: string; ValueData: "{#ProductProgId}.snxfpt"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxfpt"; ValueType: string; ValueData: "Signex Footprint"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxfpt\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxfpt.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxfpt\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxsim"; ValueType: string; ValueData: "Signex.snxsim"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsim"; ValueType: string; ValueData: "Signex Simulation"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsim\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsim.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsim\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxsim"; ValueType: string; ValueData: "{#ProductProgId}.snxsim"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsim"; ValueType: string; ValueData: "Signex Simulation"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsim\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsim.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsim\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxlib"; ValueType: string; ValueData: "Signex.snxlib"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxlib"; ValueType: string; ValueData: "Signex Library"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxlib\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxlib.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxlib\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxlib"; ValueType: string; ValueData: "{#ProductProgId}.snxlib"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxlib"; ValueType: string; ValueData: "Signex Library"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxlib\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxlib.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxlib\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxsym"; ValueType: string; ValueData: "Signex.snxsym"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsym"; ValueType: string; ValueData: "Signex Symbol"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsym\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsym.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxsym\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxsym"; ValueType: string; ValueData: "{#ProductProgId}.snxsym"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsym"; ValueType: string; ValueData: "Signex Symbol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsym\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxsym.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxsym\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxblk"; ValueType: string; ValueData: "Signex.snxblk"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxblk"; ValueType: string; ValueData: "Signex Block Diagram"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxblk\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxblk.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxblk\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxblk"; ValueType: string; ValueData: "{#ProductProgId}.snxblk"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxblk"; ValueType: string; ValueData: "Signex Block Diagram"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxblk\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxblk.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxblk\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxpkg"; ValueType: string; ValueData: "Signex.snxpkg"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpkg"; ValueType: string; ValueData: "Signex Package"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpkg\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxpkg.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxpkg\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxpkg"; ValueType: string; ValueData: "{#ProductProgId}.snxpkg"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpkg"; ValueType: string; ValueData: "Signex Package"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpkg\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxpkg.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxpkg\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxmat"; ValueType: string; ValueData: "Signex.snxmat"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmat"; ValueType: string; ValueData: "Signex PCB Material"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmat\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxmat.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmat\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxmat"; ValueType: string; ValueData: "{#ProductProgId}.snxmat"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmat"; ValueType: string; ValueData: "Signex PCB Material"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmat\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxmat.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmat\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxcfg"; ValueType: string; ValueData: "Signex.snxcfg"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxcfg"; ValueType: string; ValueData: "Signex Config"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxcfg\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxcfg.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxcfg\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxcfg"; ValueType: string; ValueData: "{#ProductProgId}.snxcfg"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxcfg"; ValueType: string; ValueData: "Signex Config"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxcfg\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxcfg.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxcfg\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
-Root: HKCU; Subkey: "Software\Classes\.snxmod"; ValueType: string; ValueData: "Signex.snxmod"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmod"; ValueType: string; ValueData: "Signex SPICE Model"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmod\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxmod.ico"
-Root: HKCU; Subkey: "Software\Classes\Signex.snxmod\shell\open\command"; ValueType: string; ValueData: """{app}\signex.exe"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\.snxmod"; ValueType: string; ValueData: "{#ProductProgId}.snxmod"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmod"; ValueType: string; ValueData: "Signex SPICE Model"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmod\DefaultIcon"; ValueType: string; ValueData: "{app}\files\snxmod.ico"
+Root: HKCU; Subkey: "Software\Classes\{#ProductProgId}.snxmod\shell\open\command"; ValueType: string; ValueData: """{app}\{#ProductBin}.exe"" ""%1"""
 
 [UninstallDelete]
 ; Leave no orphaned library\ directory behind.
 Type: filesandordirs; Name: "{app}\library"
 
 [Run]
-Filename: "{app}\signex.exe"; Description: "{cm:LaunchProgram,Signex}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#ProductBin}.exe"; Description: "{cm:LaunchProgram,{#ProductName}}"; Flags: nowait postinstall skipifsilent

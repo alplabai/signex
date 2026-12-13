@@ -79,7 +79,7 @@ impl Signex {
             .document_state
             .edit_engine()
             .ok_or("no schematic is open")?;
-        let mut ids = signex_types::object_id::UuidV7Ids;
+        let mut ids = crate::app::engine_ids::app_ids();
         let repairs = signex_engine::pin_junction_repairs(engine.document(), &mut ids);
         if repairs.is_empty() {
             crate::diagnostics::log_info("No pin touches a wire without a junction");

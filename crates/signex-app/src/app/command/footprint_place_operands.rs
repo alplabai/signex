@@ -260,7 +260,7 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
         move |_, board, ids| {
             let corner = pcb_geom::stretch_rule(rule);
             let places = places(board, ids, args)?;
-            let mut new_ids = signex_types::object_id::UuidV7Ids;
+            let mut new_ids = crate::app::engine_ids::app_ids();
             footprint_place::position_commands(board, &places, corner, &mut new_ids)
                 .map_err(|refusal| refusal.to_string())
         },

@@ -44,6 +44,12 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("summary", OperandKind::Text),
     ("group", OperandKind::Text),
     ("documents", OperandKind::Text),
+    // #3895: `revert` takes back an older step nothing later depends on.
+    ("allow_older", OperandKind::Bool),
+    // #3894: `restore_revisions`, document to revision, and its consent to
+    // put back a document with unsaved changes.
+    ("revisions", OperandKind::Text),
+    ("allow_dirty", OperandKind::Bool),
     ("location", OperandKind::Path),
     ("make_folder", OperandKind::Bool),
     ("profile", OperandKind::Text),

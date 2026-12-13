@@ -14,7 +14,7 @@ use signex_types::block_diagram::{
     BlockDiagram, BlockDiagramError, BlockFields, BlockPatch, Endpoint, Interface, PortDirection,
     PortSide,
 };
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::theme::Color;
 use uuid::Uuid;
 
@@ -22,6 +22,7 @@ use super::file_name;
 use super::refusal::Refusal;
 use super::state::{DiagramItem, has_item};
 use crate::app::Signex;
+use crate::app::engine_ids::app_ids;
 use crate::app::state::DocumentState;
 use crate::extension::EditKind;
 
@@ -224,7 +225,7 @@ impl Signex {
             });
         }
         let mut next = editor.diagram.clone();
-        let answer = apply(&mut next, &mut UuidV7Ids, edit)?;
+        let answer = apply(&mut next, &mut app_ids(), edit)?;
         let changed = next != editor.diagram;
         // A held diagram keeps what it has (#3174); the line is in Messages.
         if changed && let Some(line) = self.refuse_if_leased(path, EditKind::Edit) {

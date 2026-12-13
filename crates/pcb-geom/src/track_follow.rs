@@ -153,17 +153,23 @@ impl ArcEnds {
     }
 
     /// [`Self::follow`], refused when one end moving would collapse the arc
-    /// (two of its points on one nanometre) or scale it past
-    /// [`ARC_FOLLOW_MAX_GROWTH`]. An arc shifted whole is never refused.
+    /// (two of its points on one nanometre), flatten it (its three
+    /// nanometre points on one line, so it reloads as a straight chord),
+    /// scale it past [`ARC_FOLLOW_MAX_GROWTH`] or put a point out of the
+    /// nanometre range. An arc already collapsed or flat on load is not
+    /// refused for staying so (#2725). An arc shifted whole is never refused.
     pub fn checked_follow(&self, arc: &TrackArc, delta: Point) -> Result<TrackArc, ArcFollowFault> {
         let moved = self.follow(arc, delta);
         if self.start == self.end {
             return Ok(moved);
         }
-        let nm = |p: Point| PointNm::from_mm(p, "arc point").map_err(|_| ArcFollowFault::Collapses);
-        let (start, mid, end) = (nm(moved.start)?, nm(moved.mid)?, nm(moved.end)?);
-        if start == end || mid == start || mid == end {
+        let after = ArcPointsNm::of(&moved).ok_or(ArcFollowFault::OutOfRange)?;
+        let before = ArcPointsNm::of(arc);
+        if after.is_collapsed() && !before.is_some_and(ArcPointsNm::is_collapsed) {
             return Err(ArcFollowFault::Collapses);
+        }
+        if after.is_flat() && !before.is_some_and(ArcPointsNm::is_flat) {
+            return Err(ArcFollowFault::Flattens);
         }
         // Turning and scaling about one end scales the radius as the chord.
         let chord = |a: &TrackArc| (a.end.x - a.start.x).hypot(a.end.y - a.start.y);
@@ -174,16 +180,58 @@ impl ArcEnds {
     }
 }
 
-/// How many times its radius an arc may grow when one end follows a via.
+/// How many times its radius an arc may grow when one end follows a via or
+/// pad, in one move.
 pub const ARC_FOLLOW_MAX_GROWTH: f64 = 3.0;
 
-/// Why an arc cannot follow a moved via.
+/// Why an arc cannot follow a moved via or pad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcFollowFault {
     /// Its moved end would land on its fixed end, or its middle on an end.
     Collapses,
+    /// Its three points would round onto one nanometre line.
+    Flattens,
     /// It would grow past [`ARC_FOLLOW_MAX_GROWTH`] times its radius.
     GrowsTooMuch,
+    /// A moved point would leave the nanometre coordinate range.
+    OutOfRange,
+}
+
+/// An arc's start, middle and end in nanometres, as the board file keeps them.
+#[derive(Debug, Clone, Copy)]
+struct ArcPointsNm {
+    start: PointNm,
+    mid: PointNm,
+    end: PointNm,
+}
+
+impl ArcPointsNm {
+    /// `arc`'s points, or `None` when one does not convert.
+    fn of(arc: &TrackArc) -> Option<Self> {
+        let nm = |p: Point| PointNm::from_mm(p, "arc point").ok();
+        Some(Self {
+            start: nm(arc.start)?,
+            mid: nm(arc.mid)?,
+            end: nm(arc.end)?,
+        })
+    }
+
+    /// Two of the points on one nanometre.
+    fn is_collapsed(self) -> bool {
+        self.start == self.end || self.mid == self.start || self.mid == self.end
+    }
+
+    /// The three points on one line; a collapsed arc is flat too.
+    fn is_flat(self) -> bool {
+        let d = |a: PointNm, b: PointNm| {
+            (
+                i128::from(b.x) - i128::from(a.x),
+                i128::from(b.y) - i128::from(a.y),
+            )
+        };
+        let ((ax, ay), (bx, by)) = (d(self.start, self.mid), d(self.start, self.end));
+        ax * by - ay * bx == 0
+    }
 }
 
 /// A pad of a moved footprint: its copper, layers and net.
@@ -283,6 +331,50 @@ pub fn arcs_on_vias(board: &PcbBoard, vias: &BTreeSet<Uuid>) -> Vec<ArcEnds> {
     if spots.is_empty() {
         return Vec::new();
     }
+    arc_ends_where(board, |net, layers, p| at_spot(&spots, net, layers, p))
+}
+
+/// The copper arcs of `board` with an end on a pad of one of `footprints`,
+/// by the rule of [`tracks_on_pads`], in board order (#2725). A locked arc
+/// is left out and stays where it is, as a locked track does.
+pub fn arcs_on_pads(board: &PcbBoard, footprints: &BTreeSet<Uuid>) -> Vec<ArcEnds> {
+    let pads = moved_pads(board, footprints);
+    if pads.is_empty() {
+        return Vec::new();
+    }
+    let mut ends = arc_ends_where(board, |net, layers, p| {
+        pads.iter()
+            .any(|pad| pad.net == net && pad.layers & layers != 0 && pad.shape.contains(p, 0))
+    });
+    ends.retain(|e| !board.free.arcs[e.index].locked);
+    ends
+}
+
+/// The copper arcs of `board` with an end on a pad of one of `footprints`
+/// ([`arcs_on_pads`]) or at one of `vias` ([`arcs_on_vias`]), in board
+/// order: an arc from a moved pad to a moved via follows by both ends.
+pub fn arcs_on_moved(
+    board: &PcbBoard,
+    footprints: &BTreeSet<Uuid>,
+    vias: &BTreeSet<Uuid>,
+) -> Vec<ArcEnds> {
+    let mut ends = arcs_on_vias(board, vias);
+    for on_pad in arcs_on_pads(board, footprints) {
+        match ends.iter_mut().find(|e| e.arc == on_pad.arc) {
+            Some(e) => {
+                e.start |= on_pad.start;
+                e.end |= on_pad.end;
+            }
+            None => ends.push(on_pad),
+        }
+    }
+    ends.sort_by_key(|e| e.index);
+    ends
+}
+
+/// The copper arcs with an end `touches` accepts, given the arc's net, its
+/// layer mask and the end.
+fn arc_ends_where(board: &PcbBoard, touches: impl Fn(u32, u32, PointNm) -> bool) -> Vec<ArcEnds> {
     board
         .free
         .arcs
@@ -292,7 +384,7 @@ pub fn arcs_on_vias(board: &PcbBoard, vias: &BTreeSet<Uuid>) -> Vec<ArcEnds> {
         .filter_map(|(index, arc)| {
             let layers = layer_mask(std::iter::once(arc.layer.as_str()));
             let on = |p: Point| {
-                PointNm::from_mm(p, "arc end").is_ok_and(|p| at_spot(&spots, arc.net, layers, p))
+                PointNm::from_mm(p, "arc end").is_ok_and(|p| touches(arc.net, layers, p))
             };
             let (start, end) = (on(arc.start), on(arc.end));
             (start || end).then_some(ArcEnds {

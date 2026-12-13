@@ -144,6 +144,7 @@ signex_standard	hint	-	-	save_project_as
 signex_standard	hint	-	-	import_library
 signex_standard	hint	-	-	import_pin_assignments
 signex_standard	hint	-	-	revert
+signex_standard	hint	-	-	restore_revisions
 signex_standard	hint	-	Ctrl+F4	close_active_document
 signex_standard	hint	-	-	close_all_documents
 signex_standard	hint	-	Ctrl+P	print
@@ -929,6 +930,7 @@ classic	hint	-	-	save_project_as
 classic	hint	-	-	import_library
 classic	hint	-	-	import_pin_assignments
 classic	hint	-	-	revert
+classic	hint	-	-	restore_revisions
 classic	hint	-	-	close_active_document
 classic	hint	-	-	close_all_documents
 classic	hint	-	Ctrl+P	print

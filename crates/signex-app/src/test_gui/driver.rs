@@ -22,17 +22,38 @@ use crate::tab_bar::TabMessage;
 /// How far from a board item a click still hits it, in mm.
 const CLICK_TOLERANCE_MM: f64 = 0.05;
 
+/// The window actions a scenario step may leave unanswered: focus, placement
+/// (a tiled window is un-maximized, resized and moved) and chrome (the
+/// rounded-corner hook runs on the native window). None of them answers the
+/// step anything.
+const ALLOWED_WINDOW_DROPS: &[&str] = &["GainFocus", "Maximize", "Resize", "Move", "Run"];
+
+/// Fail when a step's dropped window actions include one outside
+/// [`ALLOWED_WINDOW_DROPS`].
+fn assert_drops_allowed(step_drops: &[&'static str]) {
+    let unexpected: Vec<&str> = (step_drops.iter().copied())
+        .filter(|name| !ALLOWED_WINDOW_DROPS.contains(name))
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "the step depends on window actions a headless run drops: {unexpected:?}"
+    );
+}
+
 impl Scene {
     /// Send `message` and run what it starts until nothing is left.
     ///
-    /// Limit: "settled" is not "answered". `TaskDriver` drops the window
-    /// actions it has no headless answer for (focus, move, chrome) and
-    /// counts them without saying which, and opening a window always asks
-    /// for some, so a step that depends on one of them passes here.
+    /// `TaskDriver` drops the window actions it has no headless answer for
+    /// and names each one. Opening a window always asks for focus, placement
+    /// or chrome, so those may drop; any other drop (a query whose answer
+    /// the step waits for) fails the step, which would pass here but not in
+    /// a real window (#3416).
     fn send(&mut self, message: Message) {
+        let before = self.driver.dropped_window_action_names().len();
         self.driver
             .send(&mut self.app, message)
             .expect("the scenario step settles");
+        assert_drops_allowed(&self.driver.dropped_window_action_names()[before..]);
     }
 
     /// Run the boot task `Signex::new` returned, as the runtime does at
@@ -135,5 +156,52 @@ impl Scene {
     /// delivers it.
     pub(super) fn send_key(&mut self, window: Id, event: keyboard::Event) {
         self.send(Message::Input(InputMsg::KeyInput { window, event }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focus_placement_and_chrome_drops_pass_a_step() {
+        assert_drops_allowed(&["GainFocus", "Maximize", "Resize", "Move", "Run"]);
+        assert_drops_allowed(&[]);
+    }
+
+    /// A dropped query leaves the step waiting for an answer a real window
+    /// gives, so the step fails headless too (#3416).
+    #[test]
+    #[should_panic(expected = "GetPosition")]
+    fn a_dropped_query_fails_the_step() {
+        assert_drops_allowed(&["GainFocus", "GetPosition"]);
+    }
+
+    /// The same through a real step: the main window's settle timer fires,
+    /// the app reads the window's position, the headless run drops that
+    /// query, and `send` fails the step.
+    #[test]
+    #[should_panic(expected = "GetPosition")]
+    fn a_step_whose_window_read_is_dropped_fails() {
+        let mut scene = Scene::new();
+        let main = scene.main_window();
+        scene.send(Message::Window(WindowMsg::WindowGeometrySettled(main)));
+    }
+
+    /// An undock asks for focus only; its step passes with the check on. A
+    /// second sheet stays for the main window to show, as in every undock
+    /// scenario.
+    #[test]
+    fn an_undock_step_drops_only_allowed_actions() {
+        let mut scene = Scene::new();
+        let path = scene.open_empty_sheet("a.snxsch");
+        scene.open_empty_sheet("b.snxsch");
+        let before = scene.driver.dropped_window_action_names().len();
+        scene.undock(&path);
+        let step = &scene.driver.dropped_window_action_names()[before..];
+        assert!(
+            step.contains(&"GainFocus"),
+            "the undock asked for focus: {step:?}"
+        );
     }
 }

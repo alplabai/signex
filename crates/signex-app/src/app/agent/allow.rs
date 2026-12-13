@@ -468,6 +468,9 @@ mod tests {
                 "reset_layer_colors",
                 "resolve",
                 "restore_pad_shapes",
+                // #3894 (Caner 2026-12-13): the named documents put back to
+                // a revision as one undo step.
+                "restore_revisions",
                 "revert",
                 // #2719: the routing options on the named board.
                 "route_options",
