@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_engine::{AppliedStep, ObjectChanges, Stamped, StepMark, StepProvenance};
+use signex_engine::{
+    AppliedStep, ObjectChanges, RevisionDropped, RevisionPoint, Stamped, StepMark, StepProvenance,
+    revision_point_of,
+};
 use signex_types::block_diagram::{BlockDiagram, BlockPort, ReadBlockDiagram, SNXBLK_VERSION};
 use signex_types::document_id::DocumentId;
 use uuid::Uuid;
@@ -112,6 +115,26 @@ impl BlockDiagramEditor {
         let extra = self.undo.len().saturating_sub(depth.max(1));
         self.undo.drain(..extra);
         self.redo.clear();
+    }
+
+    /// Put the diagram back to the state it held at `revision` (#3894), as
+    /// one undo step kept within `depth`. `Ok(false)` when it still holds
+    /// it. A full undo stack may have dropped older steps, so a revision
+    /// older than all of it is refused then (`docs/PROVENANCE.md`,
+    /// "Restoring a revision").
+    pub fn restore_revision(
+        &mut self,
+        revision: u64,
+        depth: usize,
+    ) -> Result<bool, RevisionDropped> {
+        let trimmed = self.undo.len() >= depth.max(1);
+        let target = match revision_point_of(&self.undo, trimmed, revision)? {
+            RevisionPoint::Now => return Ok(false),
+            RevisionPoint::Before(at) => self.undo[at].state.clone(),
+        };
+        let before = std::mem::replace(&mut self.diagram, target);
+        self.record(before, depth);
+        Ok(true)
     }
 
     /// Whether there is an undo (or redo) step to take.

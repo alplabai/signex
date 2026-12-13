@@ -81,6 +81,28 @@ one to pass as `since` next time:
 - a project answers the newest revision any of its three histories left it
   at.
 
+## Restoring a revision
+
+`restore_revisions` (#3894, [AGENT_EDITS.md](AGENT_EDITS.md), "Restoring
+revisions") puts a document back to the state it held at a revision. The
+revisions are the ones this query answers, for a sheet and for a symbol file,
+a footprint file, a block diagram and a component row alike, since every one
+of their steps carries the revision it left (`signex_engine::revision_point`):
+
+- The state at revision R is the one the newest applied step at or below R
+  left. When no applied step is newer than R the document is still in it,
+  and nothing is put back. When every applied step is newer, it is the state
+  before the oldest kept step, so the `revision` read before a set of
+  changes puts all of them back.
+- When the undo depth has dropped older steps, a revision older than every
+  kept step is refused: the state it names is gone. A block diagram keeps no
+  count of dropped steps, so there a full undo stack refuses it too.
+- A state the history no longer holds cannot be named: a step undone and then
+  replaced by a new edit is gone, and a revision taken while it was applied
+  names the state the newest step still applied left.
+- A board is refused: its history holds the commands that undo each step,
+  not board states.
+
 ## What the query lists
 
 - The applied steps (the undo stack), oldest first. With `since` only the

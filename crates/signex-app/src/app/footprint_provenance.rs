@@ -1,10 +1,12 @@
 //! The provenance of a footprint editor's history (#3067): each step's
-//! stamp, and the footprints each applied step added, changed and removed.
+//! stamp, the footprints each applied step added, changed and removed, and
+//! the file put back to a revision (#3894).
 
 use std::sync::Arc;
 
 use signex_engine::{
-    AppliedStep, ObjectChanges, ObjectRef, StampedStep, StepMark, StepProvenance, StepStamp,
+    AppliedStep, ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, StampedStep, StepMark,
+    StepProvenance, StepStamp, revision_point_of,
 };
 
 use super::documents::{FootprintDocument, FootprintHistorySnapshot};
@@ -51,5 +53,27 @@ impl FootprintDocument {
             }
             changes
         })
+    }
+
+    /// Put the file back to the state it held at `revision` (#3894), as one
+    /// undo step. `Ok(false)` when it still holds it. See
+    /// `docs/PROVENANCE.md`, "Restoring a revision".
+    pub(crate) fn restore_revision(&mut self, revision: u64) -> Result<bool, RevisionDropped> {
+        // A drag's owed solve lands first, as before an undo.
+        self.settle_pending_solve();
+        let history = &self.draft.history;
+        let trimmed = history.position() > history.undo_len();
+        let steps = history.undo_steps();
+        let target = match revision_point_of(steps, trimmed, revision)? {
+            RevisionPoint::Now => return Ok(false),
+            RevisionPoint::Before(at) => steps[at].clone(),
+        };
+        let snap = self.snapshot();
+        self.draft.last_edit_key = None;
+        self.restore(target);
+        self.commit_history(snap);
+        self.draft.sync_dirty_to_history();
+        crate::library::editor::footprint::sketch_mode::exit::settle_outcome(self);
+        Ok(true)
     }
 }

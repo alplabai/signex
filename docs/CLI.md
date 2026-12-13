@@ -327,8 +327,12 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
-applies them to one sheet as one undo step, and `revert` takes that step back;
-both answer in `data`. See [AGENT_EDITS.md](AGENT_EDITS.md).
+applies them to one sheet as one undo step, and `revert` takes that step back
+(an older one too with `allow_older=true`, #3895);
+`restore_revisions` puts the documents of its `revisions` object (document to
+revision) back to those revisions as one undo step, refusing a document with
+unsaved changes unless `allow_dirty=true` (#3894). All three answer in `data`.
+See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",

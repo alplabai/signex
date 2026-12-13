@@ -24,6 +24,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "`revert` needs the operands `document` and `group` — \
              Undo is the person's way back",
         ),
+        "restore_revisions" => Some(
+            "`restore_revisions` needs the operands `document` and `revisions` — \
+             Undo is the person's way back",
+        ),
         // #2394: a person picks these on the layer strip under the board.
         "show_layer_set" | "save_layer_set" => Some(
             "this command needs the operands `name` and `document` — \

@@ -34,7 +34,7 @@ pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
     CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
     RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
-    parse_documents, parse_edit_list, parse_expect_revisions,
+    parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;

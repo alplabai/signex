@@ -246,6 +246,48 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   group dropped come back with the symbols that use them.
 - A net-class pick on top does not block it: a pick changes no sheet object.
 
+## Restoring revisions (#3894)
+
+```
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790, "power.snxsch": 412}}}
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790}, "allow_dirty": true}}
+```
+
+For a tool that reviews a set of changes and offers "restore to before these
+changes": each document of `revisions` goes back to the state it held at its
+revision, a `revision` that `query_provenance` answered for it or for one of
+its steps. Which state a revision names is in
+[PROVENANCE.md](PROVENANCE.md), "Restoring a revision". `document` is one of
+the documents of `revisions`, the one the request is about.
+
+- **One undo step, reversed whole.** The sheets of a call are put back as one
+  new step under one group (`agent_edits/land.rs`), recorded as an agent
+  step labelled "Agent: restore_revisions on <files>": one Ctrl+Z on any of
+  them undoes it on all, and `revert` with the answered `group` takes it
+  back. A symbol or footprint file, a block diagram or a component row is
+  put back on its own, as one step of its own history that Undo reverses.
+  One call puts back sheets only, or one other document: an undo step does
+  not span a sheet and a library document. A board is refused: its history
+  holds the commands that undo each step, not board states. A project file
+  is refused too; its sheets are named instead.
+- **Unsaved work is never replaced without asking.** A document with unsaved
+  changes is refused, nothing changed, and the reason says to ask the person
+  and call again with `allow_dirty=true`; the replaced state stays on the
+  undo stack, so Undo brings it back. A step the person undid and could redo
+  refuses the call even with `allow_dirty` (the new step would drop it), and
+  so do the person being busy on a sheet (`Signex::person_busy_on`), text
+  typed into a row and not entered, a read-only document and a lease.
+- Every document is judged first: all of them are put back, or none.
+- The answer: `restored` (whether anything changed), `group` (the sheets'
+  step; `null` otherwise) and `revisions`, each document's revision now
+  under the name the call gave it. A document already at its revision is left
+  alone; when all are, `restored` is `false` and nothing is recorded.
+- `signex-cli` confines every document of `revisions` like a `document`
+  operand. It is not an edit of an `apply_edits` list: like `revert` it steps
+  the history.
+
 ## Origin (#2253)
 
 The app knows, at dispatch, who a command comes from: `Origin::Person` (a
