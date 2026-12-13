@@ -57,6 +57,7 @@ impl Rig {
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let cursor = mouse::Cursor::Available(at);
         let action = canvas::Program::update(&fpc, &mut self.cstate, &event, BOUNDS, cursor);

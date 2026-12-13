@@ -43,6 +43,7 @@ fn rendered(app: &Signex, at_mm: (f64, f64)) -> Vec<u8> {
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     };
     let middle = Point::new(WIDTH as f32 / 2.0, HEIGHT as f32 / 2.0);
     let cstate = FootprintCanvasState::with_view(

@@ -97,6 +97,7 @@ fn the_canvas_cursor_follows_the_pointer() {
             &app.ui_state.i18n,
             None,
             app.ui_state.active_bar_size,
+            app.ui_state.grid_visible,
         )
         .map(Message::Library)
         .boxed();

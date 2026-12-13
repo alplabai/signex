@@ -45,6 +45,7 @@ fn published_on(
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     };
     let action = fpc.on_key_pressed(
         &Key::Character(logical.into()),

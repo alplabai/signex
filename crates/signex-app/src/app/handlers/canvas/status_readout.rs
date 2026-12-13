@@ -186,6 +186,18 @@ impl Signex {
         }
     }
 
+    /// The grid was shown or hidden: every footprint canvas, the board
+    /// sketch's included, repaints its cached backdrop so it agrees with
+    /// the Grid read-out (#2801).
+    pub(crate) fn repaint_footprint_backdrops(&mut self) {
+        for editor in self.document_state.footprint_editors.values_mut() {
+            editor.gui.canvas_cache.clear();
+        }
+        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
+            session.editor.gui.canvas_cache.clear();
+        }
+    }
+
     /// The tool the status bar of `window_id` names.
     pub fn status_tool(&self, window_id: iced::window::Id) -> String {
         match self.status_surface(window_id) {

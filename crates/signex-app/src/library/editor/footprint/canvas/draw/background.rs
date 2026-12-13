@@ -36,6 +36,17 @@ pub(crate) struct BackdropLook<'a> {
     pub grids: &'a [GridDef],
     /// The model point a board sketch's grids step from; `None` is (0, 0).
     pub grid_origin: Option<(f64, f64)>,
+    /// Whether the grid shows: off when View ▸ Toggle Grid or the status
+    /// bar's Grid read-out hid it, so the canvas agrees with "Grid OFF".
+    pub grid_shown: bool,
+}
+
+/// The grids `look` paints; none while the grid is hidden.
+fn shown_grid_paints(look: &BackdropLook<'_>) -> Vec<GridPaint> {
+    if !look.grid_shown {
+        return Vec::new();
+    }
+    grid_paints(look.grids, look.snap, look.grid_origin)
 }
 
 /// The canvas pixel a grid's lattice is laid from.
@@ -54,7 +65,7 @@ pub(crate) fn draw_backdrop(
     bounds: Rectangle,
     look: BackdropLook<'_>,
 ) {
-    let paints = grid_paints(look.grids, look.snap, look.grid_origin);
+    let paints = shown_grid_paints(&look);
     if let Some(g) = look_from_bg(look.bg).or_else(|| look.sketch.then(board_look)) {
         frame.fill_rectangle(Point::ORIGIN, bounds.size(), g.bg);
         for paint in &paints {
@@ -179,6 +190,7 @@ impl FootprintCanvas<'_> {
             snap: &self.state.snap_options,
             grids: &self.state.grids,
             grid_origin: self.state.grid_origin_mm(),
+            grid_shown: self.grid_visible,
         };
         draw_backdrop(frame, cstate, bounds, look);
     }
@@ -272,5 +284,24 @@ mod tests {
             cam.world_to_screen(origin)
         );
         assert_eq!(grid_screen_origin(&cam, (0.0, 0.0)), cam.offset);
+    }
+
+    /// #2801: with the grid hidden (View ▸ Toggle Grid, the status bar's
+    /// Grid read-out) the footprint canvas paints no grid, so it agrees with
+    /// the bar's "Grid OFF"; shown, it paints the snap options' grid.
+    #[test]
+    fn a_hidden_grid_paints_nothing() {
+        let snap = SnapOptions::default();
+        let look = |grid_shown| BackdropLook {
+            bg: BACKDROP_BG,
+            grid: Color::WHITE,
+            sketch: false,
+            snap: &snap,
+            grids: &[],
+            grid_origin: None,
+            grid_shown,
+        };
+        assert!(shown_grid_paints(&look(false)).is_empty());
+        assert_eq!(shown_grid_paints(&look(true)).len(), 1);
     }
 }
