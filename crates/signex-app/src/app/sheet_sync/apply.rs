@@ -240,7 +240,7 @@ impl Signex {
                 document,
                 symbol,
                 preview,
-                &mut signex_types::object_id::UuidV7Ids,
+                &mut crate::app::engine_ids::app_ids(),
             )
         });
         match result {

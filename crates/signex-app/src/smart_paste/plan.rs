@@ -4,8 +4,8 @@
 
 use std::collections::HashSet;
 
+use crate::app::engine_ids::app_ids;
 use signex_engine::PlacementPayload;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{LabelType, SchematicSheet};
 
 /// Grid the preview drag snaps the first copy to, in mm.
@@ -198,7 +198,7 @@ pub fn copies_payload(payload: &PlacementPayload, input: &PasteInput) -> Placeme
         input.copies,
         input.dx,
         input.dy,
-        &mut UuidV7Ids,
+        &mut app_ids(),
         |k, label| {
             let (pattern, start) = input.rewrite.as_ref()?;
             (!is_power_label(label.label_type))

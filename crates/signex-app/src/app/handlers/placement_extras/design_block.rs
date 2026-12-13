@@ -212,7 +212,7 @@ impl Signex {
         let block = DesignBlock::from_sheet(
             &sheet,
             self.fragment_grid_mm(),
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map_err(|error| format!("{} could not be placed ({error})", path.display()))?
         .ok_or_else(|| format!("{} holds nothing to place", path.display()))?;

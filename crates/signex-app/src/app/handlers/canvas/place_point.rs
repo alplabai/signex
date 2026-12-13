@@ -3,9 +3,10 @@
 //! point and says whether it placed anything.
 //! A No-ERC directive's rule list is edited here too (#1699).
 
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point};
 
+use crate::app::engine_ids::app_ids;
 use crate::panels::NoErcRuleEdit;
 
 use super::super::super::*;
@@ -87,7 +88,7 @@ pub(crate) fn junction_command(at: Point) -> signex_engine::Command {
 impl Signex {
     /// Place the power port `net_name` drawn as library symbol `lib_id`.
     pub(crate) fn place_power_at(&mut self, at: Point, net_name: &str, lib_id: &str) -> bool {
-        let commands = power_commands(at, net_name, lib_id, &mut UuidV7Ids);
+        let commands = power_commands(at, net_name, lib_id, &mut app_ids());
         self.apply_engine_commands(commands, false, false)
     }
 
@@ -100,7 +101,7 @@ impl Signex {
         net_name: &str,
         lib_id: &str,
     ) -> bool {
-        let mut commands = power_commands(at, net_name, lib_id, &mut UuidV7Ids);
+        let mut commands = power_commands(at, net_name, lib_id, &mut app_ids());
         if let Some(pp) = self.document_view.panel_ctx.pre_placement.as_ref() {
             let family = self.document_state.placed_font_family_from_form(&pp.font);
             for command in &mut commands {

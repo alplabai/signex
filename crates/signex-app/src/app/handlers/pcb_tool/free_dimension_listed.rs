@@ -11,7 +11,7 @@
 //! datum points are free points: they follow nothing.
 
 use signex_engine::pcb::draw;
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::pcb::Point;
 use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
@@ -20,6 +20,7 @@ use signex_types::pcb_layer::PcbLayer;
 
 use super::BoardToolDefaults;
 use crate::app::Signex;
+use crate::app::engine_ids::app_ids;
 use crate::app::pcb_tools::BoardPlaceTool;
 
 /// Whether `kind` is placed from a list of clicks finished by Esc.
@@ -77,7 +78,7 @@ impl Signex {
         };
         let base = self.tool_dimension_defaults();
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        let made = defaults.listed_dimension(kind, &base, &mut UuidV7Ids, &session.points, layer);
+        let made = defaults.listed_dimension(kind, &base, &mut app_ids(), &session.points, layer);
         let Some(dimension) = made else {
             return false;
         };
