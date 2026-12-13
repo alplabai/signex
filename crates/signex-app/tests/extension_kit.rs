@@ -14,6 +14,7 @@ use signex_app::extension::kit::row_button;
 use signex_app::extension::kit::segmented::Segment;
 use signex_app::extension::project_thumbnail::sheet_canvas;
 use signex_app::extension::styles::{DialogIcon, PillTone};
+use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 
 /// Both arguments are the same type: a re-export, not a copy.
@@ -22,14 +23,14 @@ fn same<T>(_: T, _: T) {}
 #[test]
 fn the_list_box_and_its_status_pill_build_from_the_public_path() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let pill: Element<'_, ()> = status_pill(&tokens, "Ready");
+    let pill: Element<'_, ()> = status_pill(&tokens, UserText::new("Ready"));
     let _list: Element<'_, ()> = list_box(&tokens, vec![pill]);
 }
 
 #[test]
 fn the_callout_builds_with_a_public_dialog_icon() {
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let _note: Element<'_, ()> = callout(&tokens, DialogIcon::Info, "Saved");
+    let _note: Element<'_, ()> = callout(&tokens, DialogIcon::Info, UserText::new("Saved"));
     same(DialogIcon::Warn, signex_app::styles::DialogIcon::Warn);
 }
 
@@ -66,11 +67,11 @@ fn the_button_faces_are_the_apps() {
 
 #[test]
 fn the_segment_check_pip_mark_and_pill_tone_are_the_apps_types() {
-    let segment = Segment::new(3_u8, "Three");
+    let segment = Segment::new(3_u8, UserText::new("Three"));
     assert_eq!(segment.value, 3);
     same(
         segment,
-        signex_app::kit::segmented::Segment::new(4_u8, "Four"),
+        signex_app::kit::segmented::Segment::new(4_u8, UserText::new("Four")),
     );
     same(PipMark::Mixed, signex_app::kit::check_pip::PipMark::On);
     same(PillTone::Info, signex_app::styles::PillTone::Ok);
