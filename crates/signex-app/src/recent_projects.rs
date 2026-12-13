@@ -108,18 +108,20 @@ impl RecentProjects {
 
     /// [`Self::record`] with the time it was opened, in Unix seconds.
     pub fn record_at(&mut self, path: &Path, opened_at: i64) {
-        self.list_first(canonical(path), opened_at);
+        let path = canonical(path);
+        self.list_first(path, opened_at);
         self.entries.truncate(MAX_RECENT_PROJECTS);
         self.forget_unlisted_times();
     }
 
     /// [`Self::record`] without reading the disk, for the update thread:
-    /// `path` is listed as given, opened now, until [`Self::respell`] puts
+    /// `path` is listed as given, opened at `opened_at` (Unix seconds, read
+    /// by the caller from the app's clock), until [`Self::respell`] puts
     /// the list's spelling in its place. The cap waits for `respell` too,
     /// so an entry listed under another spelling of `path` does not push
     /// the last one off.
-    pub fn record_as_given(&mut self, path: &Path) {
-        self.list_first(path.to_path_buf(), chrono::Utc::now().timestamp());
+    pub fn record_as_given(&mut self, path: &Path, opened_at: i64) {
+        self.list_first(path.to_path_buf(), opened_at);
     }
 
     /// The entry `given` (listed by [`Self::record_as_given`]) takes the
@@ -182,7 +184,8 @@ impl RecentProjects {
         if !self.entries.iter().any(|entry| entry == old) {
             return false;
         }
-        self.replace_spelled(old, canonical(new))
+        let new = canonical(new);
+        self.replace_spelled(old, new)
     }
 
     /// [`Self::replace`] with `new` already spelled as the list spells it
@@ -383,10 +386,11 @@ mod tests {
         recent.record_at(&b, 200);
         let given = dir.path().join("sub").join("..").join("a.snxprj");
         let before = CANONICALISED.with(std::cell::Cell::get);
-        recent.record_as_given(&given);
+        recent.record_as_given(&given, 300);
         assert_eq!(CANONICALISED.with(std::cell::Cell::get), before);
         assert_eq!(recent.entries()[0], given);
         let opened = recent.opened_at(&given).expect("stamped");
+        assert_eq!(opened, 300);
 
         assert!(recent.respell(&given, canonical(&given)));
         assert_eq!(recent.entries(), [canonical(&a), canonical(&b)]);
@@ -397,7 +401,7 @@ mod tests {
             recent.record_at(&project_in(dir.path(), &format!("p{i}.snxprj")), 400);
         }
         let c = project_in(dir.path(), "c.snxprj");
-        recent.record_as_given(&c);
+        recent.record_as_given(&c, 500);
         assert_eq!(recent.entries().len(), MAX_RECENT_PROJECTS + 1);
         assert!(recent.respell(&c, canonical(&c)));
         assert_eq!(recent.entries().len(), MAX_RECENT_PROJECTS);

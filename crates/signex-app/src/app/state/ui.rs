@@ -862,6 +862,9 @@ pub struct UiState {
     /// The pictures of placed images the canvas draws (#1116). Boxed: the
     /// size budget (#2412).
     pub(crate) image_cache: Box<crate::app::images::ImageCache>,
+    /// View data derived per document revision (#3740),
+    /// `state/document_memos.rs`. Boxed: the size budget (#2412).
+    pub(crate) document_memos: Box<super::document_memos::DocumentMemos>,
 }
 
 impl UiState {

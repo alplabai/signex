@@ -163,7 +163,7 @@ impl Signex {
     pub(crate) fn parameter_listing(&self, sheets: &[ParameterSheet<'_>]) -> Arc<ParameterListing> {
         let key = self.parameter_listing_key(sheets);
         let filter = &self.ui_state.parameter_table.filter;
-        (self.document_state.memos)
+        (self.ui_state.document_memos)
             .parameter_listing(key, || derive_listing(&self.ui_state.i18n, filter, sheets))
     }
 }

@@ -12,7 +12,11 @@ impl Signex {
     /// a worker (#3749) and [`Self::finish_recent_project_spelled`] puts it
     /// in place and persists the list.
     pub(super) fn record_recent_project(&mut self, path: &Path) -> iced::Task<Message> {
-        self.ui_state.recent_projects.record_as_given(path);
+        // Opened now, by the app's clock port (ADR-0006).
+        let opened_at = self.ui_state.io.clock.now().timestamp();
+        self.ui_state
+            .recent_projects
+            .record_as_given(path, opened_at);
         self.ui_state.start_screen.missing_recent.remove(path);
         let given = path.to_path_buf();
         iced::Task::perform(

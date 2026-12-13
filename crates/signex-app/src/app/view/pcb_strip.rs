@@ -149,7 +149,7 @@ impl Signex {
         Some(match docs.board_engine(path) {
             // Only the engine's own board is named by its revision.
             Some(engine) if std::ptr::eq(engine.board(), board) => {
-                docs.memos.used_layers(path, engine.revision(), board)
+                (self.ui_state.document_memos).used_layers(path, engine.revision(), board)
             }
             _ => Arc::new(used_layers(board)),
         })

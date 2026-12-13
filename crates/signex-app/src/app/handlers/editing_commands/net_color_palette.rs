@@ -216,12 +216,8 @@ impl Signex {
     /// revision of the sheet and shared by the palette's list, its title
     /// bar count, its window size and the custom picker (#3740).
     fn palette_sheet_rows(&self) -> Option<Arc<[PaletteRow]>> {
-        let docs = &self.document_state;
-        let engine = docs.active_engine()?;
-        Some(
-            docs.memos
-                .palette_rows(engine.revision(), engine.document()),
-        )
+        let engine = self.document_state.active_engine()?;
+        Some((self.ui_state.document_memos).palette_rows(engine.revision(), engine.document()))
     }
 
     /// The colour `net` shows on the active sheet: the colour of a wire

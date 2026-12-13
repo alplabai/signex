@@ -3,7 +3,8 @@
 //! Filled on demand from `&self`, like `DocumentState::ownership`. A
 //! revision names one content of its document, so an entry is never stale:
 //! an edit, an undo or a reload moves the revision and the next read
-//! derives afresh.
+//! derives afresh. `UiState` holds them, not `DocumentState`: they are view
+//! data (a locale, a filter, palette rows), not document state.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -33,12 +34,15 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
+/// The layers a board uses, with the board revision they were read at.
+type UsedLayersAt = (u64, Arc<HashSet<PcbLayer>>);
+
 /// The memos, one per kind of derived data.
 #[derive(Default)]
 pub(crate) struct DocumentMemos {
     /// The layers each board uses (Used On), by path, with the board
     /// revision they were read at. Board revisions are unique per path.
-    used_layers: RefCell<HashMap<PathBuf, (u64, Arc<HashSet<PcbLayer>>)>>,
+    used_layers: RefCell<HashMap<PathBuf, UsedLayersAt>>,
     /// The net colour palette's rows of the sheet it last listed, with that
     /// sheet's revision. Sheet revisions are unique across sheets.
     palette: RefCell<Option<(u64, Arc<[PaletteRow]>)>>,

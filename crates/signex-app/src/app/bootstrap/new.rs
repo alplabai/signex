@@ -653,6 +653,7 @@ impl Signex {
                 workspace_layouts: Box::new(workspace_layouts),
                 full_window: None,
                 image_cache: Default::default(),
+                document_memos: Default::default(),
             },
             document_state: DocumentState {
                 admission,
@@ -666,7 +667,6 @@ impl Signex {
                 project_fs: Default::default(),
                 disk_poll: Default::default(),
                 ownership: Default::default(),
-                memos: Default::default(),
                 open_library_files: Vec::new(),
                 erc_fallback_noted: Default::default(),
                 profile_drift_noted: Default::default(),
