@@ -94,8 +94,9 @@ documents are not affected. The card's choices run the sheet card's handlers
 - **Cancel** changes nothing; the next save asks again.
 
 A Save As to another file replaces that file whole and never stops for a
-conflict. The blocking save (the Exclude prompt's Save) fails with the same
-reason instead of writing.
+conflict. The Exclude prompt's Save writes through Save All (#3734): a changed
+container stays unsaved with the same reason, and the prompt comes back
+instead of excluding it.
 
 ## Closing a library (#1728)
 
