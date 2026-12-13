@@ -491,7 +491,7 @@ flowchart LR
 |---|---|---|---|---|
 | `DocumentStore` | storing and reading design documents | `signex-io` | yes | 5a |
 | `RecoveryStore` | keeping recovery copies | `signex-io` | yes | 5a |
-| `JournalSink` | the agent edit journal: append under a lock, no links followed, rotation | `signex-io` | yes | 5a |
+| `JournalSink` | the agent's three journals (edit, access and admission): append under a lock, no links followed, rotation | `signex-io` | yes | 5a |
 | `PersonalStore` | a person's settings, grants and reusable data | `signex-io` | yes | 5e |
 | `DerivedCache` | pricing, 3D and other derived caches, keyed by owner with a budget per owner (*amended by [ADR-0008](adr-0008-shared-sessions.md), "Changes to other records", ADR-0006 item 6:* credential-derived data is keyed by the credential's owner) | `signex-io` | no | 5e |
 | `ProjectLease` | holding a project for writing | `signex-io` | no | S-A |
