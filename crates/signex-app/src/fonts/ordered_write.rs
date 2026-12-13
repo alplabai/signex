@@ -91,11 +91,25 @@ pub(crate) fn pref_slots_taken_on_this_thread() -> usize {
     SLOTS_TAKEN_HERE.with(std::cell::Cell::get)
 }
 
+// Test hook: how many times the quit wait on this thread checked for writes
+// still in flight. Per thread, so parallel tests cannot move each other's.
+#[cfg(test)]
+thread_local! {
+    static WAIT_PASSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_wait_pass() {
+    WAIT_PASSES.with(|passes| passes.set(passes.get() + 1));
+}
+
 /// Block until every ordered write started so far has finished, or `limit`
 /// passes. Returns whether none are left. Call from a blocking worker.
 pub fn wait_for_pref_writes(limit: Duration) -> bool {
     let deadline = Instant::now() + limit;
     while IN_FLIGHT.load(Ordering::SeqCst) != 0 {
+        #[cfg(test)]
+        note_wait_pass();
         if Instant::now() >= deadline {
             return false;
         }
@@ -271,5 +285,31 @@ mod dropped_write_tests {
             .outputs(write)
             .expect("ran");
         assert_eq!(crate::diagnostics::logged_count(needle), before);
+    }
+}
+
+#[cfg(test)]
+mod quit_wait_tests {
+    use super::*;
+
+    /// The quit wait sleeps until the last write ends rather than polling
+    /// (#3742): one write held for half a second wakes it a few times, not
+    /// once per poll interval.
+    #[test]
+    fn the_quit_wait_wakes_when_the_last_write_ends_not_on_a_poll() {
+        let slot = InFlightSlot::take("zq-held-write");
+        slot.has_run.store(true, Ordering::SeqCst);
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            drop(slot);
+        });
+        WAIT_PASSES.with(|passes| passes.set(0));
+        wait_for_pref_writes(Duration::from_secs(30));
+        let passes = WAIT_PASSES.with(std::cell::Cell::get);
+        releaser.join().expect("the releaser ran");
+        assert!(
+            passes <= 5,
+            "the wait checked {passes} times while one write was held"
+        );
     }
 }
