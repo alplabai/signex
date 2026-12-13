@@ -7,6 +7,7 @@ use iced::advanced::renderer::{self, Headless as _};
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, Widget as _, layout};
 use iced::{Pixels, Rectangle, Size, mouse};
+use signex_i18n::UserText;
 
 const W: u32 = 400;
 const H: u32 = 60;
@@ -22,7 +23,7 @@ const SWITCHES: [[&str; 2]; 4] = [
 ];
 
 fn sample(text: &str) -> Label<'static> {
-    crate::raw(text.to_owned())
+    UserText::new(text).into()
 }
 
 fn load_app_fonts() {
@@ -64,15 +65,14 @@ fn ink(mut element: Element<'_, usize>) -> f32 {
         &Theme::Light,
         &renderer::Style {
             text_color: Color::BLACK,
-            ..renderer::Style::default()
         },
         Layout::new(tree.size),
         mouse::Cursor::Unavailable,
         &viewport,
     );
     let pixels = renderer.screenshot(Size::new(W, H), 1.0, Color::WHITE);
-    let dark = |pixel: &[u8]| f32::from(255 - pixel[0]) / 255.0;
-    pixels.chunks_exact(4).map(dark).sum()
+    let dark = |pixel: &[u8; 4]| f32::from(255 - pixel[0]) / 255.0;
+    pixels.as_chunks().0.iter().map(dark).sum()
 }
 
 /// A control that leaves ink only where its selected label is drawn.
