@@ -14,11 +14,16 @@ pub(crate) use super::core::mutation_outcome::MutationOutcome;
 impl Signex {
     /// Surface the notices a command raised (a rubber-band pin that could
     /// not be kept connected) in the Messages panel, each a typed engine
-    /// notice worded through the catalog (`app::engine_notices`). A GUI log
-    /// helper for engine calls outside the edit tails, not a tail wrapper.
-    pub(crate) fn report_engine_warnings(engine: &mut signex_engine::Engine) {
+    /// notice worded through the catalog (`app::engine_notices`) in `i18n`'s
+    /// language: callers pass `ui_state.i18n`, a field the engine borrow
+    /// leaves free. A GUI log helper for engine calls outside the edit
+    /// tails, not a tail wrapper.
+    pub(crate) fn report_engine_warnings(
+        engine: &mut signex_engine::Engine,
+        i18n: &signex_i18n::I18n,
+    ) {
         for notice in core::event::engine_notices(engine) {
-            super::projector::log_notice(&notice);
+            super::projector::log_notice(i18n, &notice);
         }
     }
 

@@ -166,7 +166,7 @@ fn undo_landed(app: &mut Signex, landed: &[(PathBuf, bool)], group: UndoGroupId)
         };
         let discarded = engine.discard_undo_group_top(group);
         // A discard can leave a notice (typed drawing edit dropped).
-        Signex::report_engine_warnings(engine);
+        Signex::report_engine_warnings(engine, &app.ui_state.i18n);
         if let Err(error) = discarded {
             let error = anyhow::Error::new(error);
             crate::diagnostics::log_error(
@@ -253,7 +253,7 @@ fn finish(
     // The notices the edits raised were held until now: they are real.
     for (path, _) in landed {
         if let Some(engine) = app.document_state.engines.get_mut(path) {
-            Signex::report_engine_warnings(engine);
+            Signex::report_engine_warnings(engine, &app.ui_state.i18n);
         }
     }
     let changed: Vec<PathBuf> = landed

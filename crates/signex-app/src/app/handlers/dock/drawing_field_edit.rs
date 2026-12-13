@@ -89,7 +89,7 @@ impl Signex {
             return;
         };
         let previewed = engine.preview_drawing(next);
-        Self::report_engine_warnings(engine);
+        Self::report_engine_warnings(engine, &self.ui_state.i18n);
         match previewed {
             Ok(result) => {
                 let Some(pair) = result.patch_pair else {

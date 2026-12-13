@@ -198,7 +198,7 @@ impl Signex {
             return;
         };
         let result = engine.execute(command);
-        Self::report_engine_warnings(engine);
+        Self::report_engine_warnings(engine, &self.ui_state.i18n);
         match result {
             Ok(result) if result.changed => {
                 // Recorded in the sheet's history: undo back to the save

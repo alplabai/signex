@@ -305,7 +305,7 @@ impl Signex {
             left_alone += dropped;
             crate::diagnostics::log_locked_skips(&skipped);
             let outcome = engine.execute_batch_grouped(commands, Some(group));
-            crate::app::Signex::report_engine_warnings(engine);
+            crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
             match outcome {
                 Ok(result) if result.changed => applied.push(Applied {
                     path,
@@ -356,7 +356,7 @@ impl Signex {
             if let Some(engine) = self.document_state.engines.get_mut(&done.path) {
                 let discarded = engine.discard_undo_group_top(group);
                 // A discard can leave a notice (typed drawing edit dropped).
-                crate::app::Signex::report_engine_warnings(engine);
+                crate::app::Signex::report_engine_warnings(engine, &self.ui_state.i18n);
                 if let Err(error) = discarded {
                     crate::diagnostics::log_error(
                         &format!("Replace: could not put back '{}'", done.path.display()),
