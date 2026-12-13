@@ -172,7 +172,7 @@ futures = "0.3"
 winres = "0.1"
 # Links the resource winres writes to the `signex` binary only, not to every
 # executable that links signex-app (build.rs, #3928). MIT.
-embed-resource = "3.0.12"
+embed-resource = "3"
 
 [target.'cfg(unix)'.dependencies]
 # O_NONBLOCK for opening an untrusted sheet file (`app/state/sheet_read.rs`):

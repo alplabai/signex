@@ -13,6 +13,8 @@
 //!   (#3797).
 
 use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -113,9 +115,8 @@ fn embed_windows_exe_icon() {
 
     // The .rc file is compiled from OUT_DIR, so it names the files by their
     // full path.
-    let crate_dir = std::path::PathBuf::from(
-        std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"),
-    );
+    let crate_dir =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let mut res = winres::WindowsResource::new();
     if has_ico {
         let ico = crate_dir.join(ico);
@@ -136,18 +137,18 @@ fn embed_windows_exe_icon() {
     // fails with a duplicate VERSION resource (#3928). `embed-resource` links
     // it to the `signex` binary only, as `reserve_windows_main_stack` does
     // with `/STACK`.
-    let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR"));
     let rc = out_dir.join("signex.rc");
     if let Err(e) = res.write_resource_file(&rc) {
-        eprintln!("cargo:warning=winres failed to write the resource file: {e}");
+        println!("cargo:warning=winres failed to write the resource file: {e}");
         return;
     }
-    if let Err(e) =
-        embed_resource::compile_for(&rc, ["signex"], embed_resource::NONE).manifest_optional()
-    {
-        // Don't fail the build over this — the app still runs, just without
-        // an embedded Explorer/taskbar icon or DPI manifest.
-        eprintln!("cargo:warning=failed to embed Windows resources: {e}");
+    // Don't fail the build over this — the app still runs, just without an
+    // embedded Explorer/taskbar icon or DPI manifest — but say so, also when
+    // no resource compiler was found.
+    match embed_resource::compile_for(&rc, ["signex"], embed_resource::NONE) {
+        embed_resource::CompilationResult::Ok | embed_resource::CompilationResult::NotWindows => {}
+        failed => println!("cargo:warning=failed to embed Windows resources: {failed}"),
     }
 }
 
