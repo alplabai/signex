@@ -355,16 +355,19 @@ fn paper_on_disk(path: &Path) -> String {
         .unwrap_or_else(|_| format!("unparsable: {text}"))
 }
 
-/// Decision 1 Stage A (B9): the Exclude prompt's Save is the one route into
-/// `save_held_path`; it blocks the update thread on the save barrier until
-/// the gated write lands, so its newer content is what stays on disk.
+/// Decision 1 Stage A (B9): the Exclude prompt's Save goes through the async
+/// Save All since #3734; the synchronous `save_held_path` has no production
+/// caller. With a gated write in flight the Save returns without writing, the
+/// gated write lands, then the prompt's newer write, and only then is the
+/// sheet excluded.
 #[test]
-fn the_exclude_prompt_save_waits_for_the_gated_write_and_its_newer_content_stays() {
+fn the_exclude_prompt_save_writes_after_the_gated_write_and_excludes_only_once_it_landed() {
     let _ = signex_app::diagnostics::init_logging();
     let tmp = TempDir::new().unwrap();
     let path: PathBuf = tmp.path().join("Power.snxsch");
     std::fs::write(&path, b"on disk").unwrap();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
+    list_the_sheet_in_the_project(&mut app);
     let save = app.update(Message::File(signex_app::app::FileMsg::Save));
     let driver = std::thread::spawn(move || run(save));
     entered
@@ -399,21 +402,67 @@ fn the_exclude_prompt_save_waits_for_the_gated_write_and_its_newer_content_stays
             .is_some_and(|d| d.unsaved_prompt),
         "the unsaved prompt is up"
     );
-    // Released on its own clock, not by the save returning: a save that did
-    // not wait would write A2 first and the gated A3 would land over it.
-    let releaser = std::thread::spawn(move || {
-        let (_never, idle) = mpsc::channel::<()>();
-        let _ = idle.recv_timeout(Duration::from_millis(150));
-        proceed.send(()).unwrap();
-    });
+    let releaser = release_after_bound(proceed.clone(), Duration::from_secs(5));
 
-    let _save = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+    let prompt_save = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
         signex_app::app::ExcludeDirtyChoice::Save,
     )));
-    releaser.join().unwrap();
-    for message in driver.join().unwrap() {
-        let _ = app.update(message);
-    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        b"on disk",
+        "returned without writing"
+    );
+    assert!(listed(&app), "not excluded before any write landed");
 
-    assert_eq!(paper_on_disk(&path), "A2", "the gated A3 write landed last");
+    proceed.send(()).unwrap();
+    let gated = driver.join().unwrap();
+    assert_eq!(paper_on_disk(&path), "A3", "the gated write landed");
+    assert!(
+        listed(&app),
+        "not excluded before the prompt's write landed"
+    );
+
+    proceed.send(()).unwrap();
+    crate::settle_support::settle_task(&mut app, prompt_save);
+    assert_eq!(
+        paper_on_disk(&path),
+        "A2",
+        "the prompt's newer write landed last"
+    );
+    assert!(!listed(&app), "excluded once the write landed");
+
+    for message in gated {
+        let follow_up = app.update(message);
+        crate::settle_support::settle_task(&mut app, follow_up);
+    }
+    drop(releaser);
+    assert_eq!(
+        paper_on_disk(&path),
+        "A2",
+        "the late completion wrote nothing"
+    );
+    assert!(!app.document_state.is_document_dirty(&path));
+    assert!(app.ui_state.remove_dialog.is_none());
+}
+
+/// List `Power.snxsch` in the gated app's project and tie its tab to it.
+fn list_the_sheet_in_the_project(app: &mut Signex) {
+    let project = app.document_state.projects[0].id;
+    app.document_state.tabs[0].project_id = Some(project);
+    app.document_state.projects[0].data.sheets = vec![
+        serde_json::from_value(serde_json::json!({
+            "name": "Power", "filename": "Power.snxsch",
+            "symbols_count": 0, "wires_count": 0, "labels_count": 0,
+        }))
+        .unwrap(),
+    ];
+}
+
+/// Whether the project still lists `Power.snxsch`.
+fn listed(app: &Signex) -> bool {
+    app.document_state.projects[0]
+        .data
+        .sheets
+        .iter()
+        .any(|s| s.filename == "Power.snxsch")
 }
