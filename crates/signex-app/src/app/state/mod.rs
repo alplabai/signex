@@ -30,6 +30,7 @@ mod erc_run;
 mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
+mod exclude_saves;
 mod fast_grids;
 mod footprint_owner;
 mod interaction;
@@ -107,6 +108,7 @@ pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResize
 pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
+pub use exclude_saves::ExcludeSaves;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;

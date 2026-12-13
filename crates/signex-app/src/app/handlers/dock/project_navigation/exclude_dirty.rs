@@ -263,14 +263,9 @@ impl Signex {
             self.ui_state.remove_dialog = Some(taken);
             return iced::Task::none();
         }
-        let Some(state) = self.repointed_dialog(&taken) else {
-            self.refresh_panel_ctx();
+        let Some(state) = self.exclude_still_allowed(&taken) else {
             return iced::Task::none();
         };
-        if self.refuse_remove(&state, crate::app::RemoveChoice::ExcludeFromProject) {
-            self.refresh_panel_ctx();
-            return iced::Task::none();
-        }
         // `docs` is listed under the project's fold (the host default while it
         // is undecided) but each save below decides its own spelling. That is
         // safe: a spelling the save keeps stays dirty, so the quit gate still
@@ -287,11 +282,12 @@ impl Signex {
                 // The writes run off the UI thread as Save All's do, and the
                 // exclusion follows once every one of them landed (#3734).
                 let paths = self.exclude_save_paths(&docs);
+                let ticket = self.ui_state.exclude_saves.hold(state);
                 self.begin_save_all(
                     "Exclude from Project",
                     &paths,
                     &[],
-                    crate::app::contracts::SaveAllNext::ExcludeFromProject(Box::new(state)),
+                    crate::app::contracts::SaveAllNext::ExcludeFromProject(ticket),
                 )
             }
             ExcludeDirtyChoice::Discard => {
@@ -341,19 +337,32 @@ impl Signex {
         paths
     }
 
-    /// Every write of the prompt's Save landed: exclude the target, after
-    /// the checks the prompt made, since its project and its documents may
-    /// have changed while the writes ran.
-    pub(crate) fn exclude_after_save(&mut self, dialog: RemoveDialogState) -> iced::Task<Message> {
-        use crate::app::RemoveChoice;
-        let Some(state) = self.repointed_dialog(&dialog) else {
+    /// `taken` re-pointed at its project, or `None` when that project closed
+    /// or the Exclude is refused now (both said in Messages). The prompt's
+    /// choice and the tail of its Save both ask this.
+    fn exclude_still_allowed(&mut self, taken: &RemoveDialogState) -> Option<RemoveDialogState> {
+        let Some(state) = self.repointed_dialog(taken) else {
             self.refresh_panel_ctx();
+            return None;
+        };
+        if self.refuse_remove(&state, crate::app::RemoveChoice::ExcludeFromProject) {
+            self.refresh_panel_ctx();
+            return None;
+        }
+        Some(state)
+    }
+
+    /// Every write of the prompt's Save under `ticket` landed: exclude the
+    /// target, after the checks the prompt made, since its project and its
+    /// documents may have changed while the writes ran.
+    pub(crate) fn exclude_after_save(&mut self, ticket: u64) -> iced::Task<Message> {
+        use crate::app::RemoveChoice;
+        let Some(dialog) = self.ui_state.exclude_saves.take(ticket) else {
             return iced::Task::none();
         };
-        if self.refuse_remove(&state, RemoveChoice::ExcludeFromProject) {
-            self.refresh_panel_ctx();
+        let Some(state) = self.exclude_still_allowed(&dialog) else {
             return iced::Task::none();
-        }
+        };
         // Edited while the writes ran: ask again rather than lose the edit.
         let fold = self.dialog_fold(&state);
         if !self.unsaved_documents(&state.target_path, fold).is_empty() {
@@ -361,17 +370,26 @@ impl Signex {
                 "Exclude from Project: {} was edited while it was saved, so it was not excluded",
                 state.display_name
             ));
-            self.reopen_exclude_prompt(&state);
+            self.reopen_exclude_prompt(state);
             return iced::Task::none();
         }
         self.apply_remove(&state, RemoveChoice::ExcludeFromProject)
     }
 
+    /// A write of the prompt's Save under `ticket` failed: show the prompt
+    /// again for a retry or Cancel, and return the name it excludes.
+    pub(crate) fn reopen_held_exclude_prompt(&mut self, ticket: u64) -> Option<String> {
+        let dialog = self.ui_state.exclude_saves.take(ticket)?;
+        let name = dialog.display_name.clone();
+        self.reopen_exclude_prompt(dialog);
+        Some(name)
+    }
+
     /// Show the unsaved-edits prompt of `dialog` again, unless another
     /// Remove dialog opened meanwhile.
-    pub(crate) fn reopen_exclude_prompt(&mut self, dialog: &RemoveDialogState) {
+    fn reopen_exclude_prompt(&mut self, dialog: RemoveDialogState) {
         if self.ui_state.remove_dialog.is_none() {
-            self.ui_state.remove_dialog = Some(dialog.clone());
+            self.ui_state.remove_dialog = Some(dialog);
         }
         self.refresh_panel_ctx();
     }

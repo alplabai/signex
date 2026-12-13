@@ -531,6 +531,7 @@ impl Signex {
                 preferences_dirty: false,
                 rename_dialog: None,
                 remove_dialog: None,
+                exclude_saves: Box::default(),
                 project_close_confirm: None,
                 create_child_sheet_confirm: None,
                 pending_create_sheet: None,

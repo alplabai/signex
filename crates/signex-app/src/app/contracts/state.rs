@@ -340,8 +340,9 @@ pub enum SaveAllNext {
     /// request under this ticket (`ProjectGitState::take_saving`).
     SwitchBranch(u64),
     /// Exclude a document from its project: the tail of the Exclude prompt's
-    /// Save, with the prompt as it stood when Save was chosen.
-    ExcludeFromProject(Box<RemoveDialogState>),
+    /// Save: the GUI holds the prompt as it stood when Save was chosen under
+    /// this ticket (`ExcludeSaves::take`).
+    ExcludeFromProject(u64),
 }
 
 /// A Save All whose loose documents' volumes have been probed off-thread;
