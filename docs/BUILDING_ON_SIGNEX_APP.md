@@ -2,9 +2,11 @@
 
 A binary of your own that depends on `signex-app` (see
 [EXTENSION_API.md](EXTENSION_API.md)) is a separate executable, so it carries
-its own Windows resources. `signex.exe` gets its Explorer and taskbar icon and
-its per-monitor v2 DPI setting from two files in this repository, which
-`crates/signex-app/build.rs` embeds through `winres`:
+its own Windows resources: signex-app links its own to `signex.exe` only, so
+your binary starts with none (#3928). `signex.exe` gets its Explorer and
+taskbar icon and its per-monitor v2 DPI setting from two files in this
+repository, which `crates/signex-app/build.rs` embeds: `winres` writes the
+resource file and `embed-resource` links it to that one binary.
 
 | File | What it is |
 |---|---|
@@ -79,7 +81,9 @@ fn main() {
 
 `winres` needs the Windows resource compiler (`rc.exe`, or `windres` on a GNU
 toolchain) when it builds for Windows; a build for another target skips the
-whole step.
+whole step. `compile()` links the resource as a link library, which reaches
+every executable that links your package's library target too; if your
+package has one, link it to your binary only, as signex-app's `build.rs` does.
 
 If the binary is built from a vendored or unpacked copy that has no
 `installer/` folder, copy the two files into your own repository instead and
