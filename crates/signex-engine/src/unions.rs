@@ -24,8 +24,6 @@ pub enum UnionRefusal {
     MemberInAnotherUnion { objects: usize, unions: Vec<String> },
     #[error("no union {0} is on this sheet")]
     NotFound(Uuid),
-    #[error("a union with id {0} is already on this sheet")]
-    IdInUse(Uuid),
     #[error(
         "the union {name} is locked and cannot be {action}; unlock it in the Unions panel first"
     )]
