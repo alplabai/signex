@@ -2,7 +2,9 @@
 //! ticket's state and an effect that exceeds its row's capability. The
 //! golden table and the monotonicity test cover `decide` only. Person-only
 //! commands are refused by the socket allowlist before admission runs
-//! (`agent::tests::refusals`, `undo` and `redo`).
+//! (`agent::tests::refusals`, `undo` and `redo`). The CLI policy has no
+//! person-only refusal: its default policy admits `undo`
+//! (`signex-cli` `policy::tests`, `an_edit_passes_the_default_policy_*`).
 
 use std::path::PathBuf;
 
