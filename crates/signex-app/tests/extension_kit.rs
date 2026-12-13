@@ -39,7 +39,8 @@ fn the_row_button_face_is_the_apps() {
     let theme = Theme::Light;
     for selected in [false, true] {
         let public = row_button::style(&tokens, selected)(&theme, button::Status::Active);
-        let app = signex_app::kit::row_button::style(&tokens, selected)(&theme, button::Status::Active);
+        let app =
+            signex_app::kit::row_button::style(&tokens, selected)(&theme, button::Status::Active);
         assert_eq!(public.background, app.background, "selected {selected}");
     }
 }
@@ -67,7 +68,10 @@ fn the_button_faces_are_the_apps() {
 fn the_segment_check_pip_mark_and_pill_tone_are_the_apps_types() {
     let segment = Segment::new(3_u8, "Three");
     assert_eq!(segment.value, 3);
-    same(segment, signex_app::kit::segmented::Segment::new(4_u8, "Four"));
+    same(
+        segment,
+        signex_app::kit::segmented::Segment::new(4_u8, "Four"),
+    );
     same(PipMark::Mixed, signex_app::kit::check_pip::PipMark::On);
     same(PillTone::Info, signex_app::styles::PillTone::Ok);
 }
