@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use iced::clipboard::Error as ClipboardError;
 use iced::{Rectangle, Task};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, MessageId, ids, t};
 
 use super::board_3d::board_3d_message;
 use crate::app::state::{Board3dSession, CaptureResult};
@@ -51,13 +51,20 @@ impl Signex {
     /// `None`, else written there, over a transparent backdrop while the
     /// menu's Transparent background is on (#2624). One under way runs to
     /// its end; a save asked for meanwhile is not written, and Messages
-    /// says why.
+    /// says why. Without a graphics card the view shows only the card that
+    /// says so, so nothing is captured and Messages says why (#3724).
     pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>) {
         if self.board_3d_is_capturing() {
             if let Some(path) = save_to.as_deref() {
                 let why = t!(self.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
                 self.report_board_3d_save(path, Some(why.as_str()));
             }
+            return;
+        }
+        let is_in_view = self.board_3d_in_view().is_some();
+        if is_in_view && !self.ui_state.schematic_gpu.draws_3d() {
+            let why = ids::PCB_3D_SHOT_NO_GRAPHICS_CARD;
+            self.report_board_3d_not_taken(save_to.as_deref(), why);
             return;
         }
         let Some(session) = self.board_3d_in_view_mut() else {
@@ -78,12 +85,11 @@ impl Signex {
             .is_some_and(Board3dSession::is_capturing)
     }
 
-    /// A pass came back for a capture that ended, as when the view was left
-    /// between its frames: nothing is copied or written, and Messages says
-    /// why.
-    fn report_board_3d_interrupted(&self, save_to: Option<&Path>) {
+    /// No screenshot is copied, or written to `save_to`, for the reason
+    /// `why` names: Messages says so.
+    fn report_board_3d_not_taken(&self, save_to: Option<&Path>, why: MessageId) {
         let i18n = &self.ui_state.i18n;
-        let why = t!(i18n, ids::PCB_3D_SHOT_INTERRUPTED).into_string();
+        let why = t!(i18n, why).into_string();
         match save_to {
             Some(path) => self.report_board_3d_save(path, Some(why.as_str())),
             None => crate::diagnostics::log_warning(
@@ -131,7 +137,10 @@ impl Signex {
             .as_ref()
             .is_some_and(|session| session.awaits_pass(save_to.as_deref()));
         let Some(session) = self.interaction_state.board_3d.as_mut().filter(|_| awaited) else {
-            self.report_board_3d_interrupted(save_to.as_deref());
+            // A pass came back for a capture that ended, as when the view
+            // was left between its frames.
+            let why = ids::PCB_3D_SHOT_INTERRUPTED;
+            self.report_board_3d_not_taken(save_to.as_deref(), why);
             return Task::none();
         };
         let shot = match session.finish_pass(shot) {
@@ -766,6 +775,34 @@ mod tests {
         pass(&mut app, &target, &[[0, 0, 0, 255]]);
         assert!(!target.exists(), "the pass over black is not written");
         assert_eq!(crate::diagnostics::logged_count(&interrupted), dropped + 1);
+    }
+
+    /// #3724: on the software renderer the view shows the "needs a graphics
+    /// card" card, not the board, so Copy and Save PNG… capture nothing and
+    /// Messages says why.
+    #[test]
+    fn no_screenshot_is_taken_without_a_graphics_card() {
+        use crate::app::WindowMsg;
+
+        let no_card = reason(ids::PCB_3D_SHOT_NO_GRAPHICS_CARD);
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut app = app_in_3d(dir.path());
+        let software = crate::schematic_gpu::tests::fallen_back();
+        let _ = app.update(Message::Window(WindowMsg::GraphicsReported(software)));
+        assert!(!app.ui_state.schematic_gpu.draws_3d());
+
+        let before = crate::diagnostics::logged_count(&no_card);
+        let _ = view_3d(&mut app, Board3dMsg::ScreenshotCopyRequested);
+        assert!(!session(&app).is_capturing(), "no copy is captured");
+        let target = dir.path().join("board-3d.png");
+        let _ = view_3d(
+            &mut app,
+            Board3dMsg::ScreenshotSavePicked(Some(target.clone())),
+        );
+        assert!(!session(&app).is_capturing(), "no save is captured");
+        frame(&mut app);
+        assert!(!target.exists());
+        assert_eq!(crate::diagnostics::logged_count(&no_card), before + 2);
     }
 
     /// A drag over the view between the two passes of a transparent save

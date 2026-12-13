@@ -68,8 +68,9 @@ The 3D view always draws with a shader and has no CPU drawing to fall back to.
 Entering it asks what draws the windows, if no one has yet. Where the answer
 is the software renderer, the view says "The 3D view needs a graphics card."
 in place of the scene (`SchematicGpu::draws_3d`, #3711); its toolbar stays, so
-the board can go back to 2D. Until the answer arrives, and on every renderer
-that draws shaders, the scene draws as before.
+the board can go back to 2D. Copy and Save PNG… take no screenshot there, and
+Messages says the 3D view needs a graphics card (#3724). Until the answer
+arrives, and on every renderer that draws shaders, the scene draws as before.
 
 ## Tester switch
 
