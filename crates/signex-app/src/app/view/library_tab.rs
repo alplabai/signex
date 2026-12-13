@@ -100,6 +100,7 @@ impl Signex {
                 self.shows_footprint_layer_strip(window_id),
                 &self.document_view.panel_ctx.ui_font_name,
                 self.library.mirror_cards.get(path),
+                self.ui_state.grid_visible,
             )
             .map(Message::Library)
             .boxed();

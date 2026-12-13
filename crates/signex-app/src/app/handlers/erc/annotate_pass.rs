@@ -391,7 +391,7 @@ impl Signex {
                     None => engine.discard_undo_top(),
                 };
                 // A discard can leave a notice (typed drawing edit dropped).
-                Self::report_engine_warnings(engine);
+                Self::report_engine_warnings(engine, &self.ui_state.i18n);
                 match discarded {
                     Ok(Some(_)) => {}
                     // The run is still in the sheet: it must stay dirty.

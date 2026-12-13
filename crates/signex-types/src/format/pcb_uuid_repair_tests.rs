@@ -257,6 +257,28 @@ fn a_footprint_carrying_the_board_id_is_not_silently_kept() {
     assert_eq!(reopen(&loaded).footprints[0].pads.len(), 1);
 }
 
+/// #3801: the `[extras.footprints]` row of a footprint re-minted off the
+/// board's id is that footprint's own (no other footprint may hold the id),
+/// is read into it at load, and is saved under its new uuid next time.
+#[test]
+fn a_footprint_reminted_off_the_board_id_keeps_its_extras_row() {
+    let mut b = board();
+    let mut part = footprint(1, "R1", vec![pad(30, "1")]);
+    part.locked = true;
+    b.footprints = vec![part];
+    let mut loaded = reopen(&b);
+    assert!(loaded.footprints[0].locked, "the row was read at load");
+    let new = loaded.footprints[0].uuid;
+    assert_eq!(loaded.take_load_repairs().len(), 1, "one re-mint note");
+    let text = SnxPcb::new(loaded).write_string().unwrap();
+    // The old id is left only on the board itself; the row moved.
+    assert_eq!(text.matches(&id(1).to_string()).count(), 1, "{text}");
+    let again = SnxPcb::parse(&text).unwrap().board;
+    assert_eq!(again.footprints[0].uuid, new);
+    assert!(again.footprints[0].locked, "the row follows the new uuid");
+    assert!(again.unknown.load_repairs.is_empty());
+}
+
 fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
     crate::pcb::BoardGraphic {
         uuid: id(n),
@@ -371,6 +393,29 @@ fn a_reminted_pad_that_took_a_shared_pad_row_is_noted() {
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes[1].contains("on footprint R2"), "{notes:?}");
     assert!(notes[1].contains("already damaged"), "{notes:?}");
+}
+
+/// #3800: the pad that kept the shared uuid read the same row, so the note
+/// names it too.
+#[test]
+fn a_shared_pad_row_note_names_the_pad_that_kept_the_uuid() {
+    let mut b = board();
+    b.footprints = vec![
+        footprint(20, "R1", vec![drilled(30, "7", "round")]),
+        footprint(21, "R2", vec![drilled(31, "1", "")]),
+    ];
+    let mut loaded = reopen_with_id_repeated(&b, 31, 30);
+    let notes: Vec<String> = loaded
+        .take_load_repairs()
+        .iter()
+        .map(SheetLoadRepair::describe)
+        .collect();
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(
+        notes[1].contains("on footprint R2 shared uuid"),
+        "{notes:?}"
+    );
+    assert!(notes[1].contains("with pad 7 on footprint R1"), "{notes:?}");
 }
 
 /// A re-minted pad with no `[extras.pads]` row took nothing: no note.

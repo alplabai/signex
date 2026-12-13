@@ -46,6 +46,7 @@ fn canvas_for<'a>(
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     }
 }
 

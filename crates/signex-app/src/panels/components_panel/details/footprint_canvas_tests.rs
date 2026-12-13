@@ -183,6 +183,7 @@ fn draw_editor_state(editor: &FootprintEditorState, fp: &Footprint, at: &Preview
         wheel_mode: Default::default(),
         mirror_card: None,
         body_3d: None,
+        grid_visible: true,
     };
     let camera = FootprintCanvasState::with_view(at.scale(), at.offset());
     let renderer = headless_renderer();

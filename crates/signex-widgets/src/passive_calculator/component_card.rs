@@ -7,7 +7,7 @@ use iced::widget::{Column, Row, container, pick_list};
 use iced::{Background, Border, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 
-use super::color_code::ComponentColorCode;
+use super::color_code::ResistorColorCode;
 use super::color_code_view::color_code_representations;
 use super::domain::{ComponentKind, PreferredComponent, Tolerance};
 use super::look::CalculatorPalette;
@@ -107,7 +107,7 @@ impl ComponentCard {
 
         let color_codes = color_code_representations(
             i18n,
-            ComponentColorCode::representations_for_kind(kind, component, tolerance),
+            ResistorColorCode::representations_for_kind(kind, component, tolerance),
             kind,
             palette,
         );

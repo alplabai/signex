@@ -26,7 +26,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
 use crate::board::LoadedBoard;
-use crate::erc::project_report;
+use crate::erc::{project_report, unread_sheet_notes};
 use crate::files::ProjectFiles;
 use crate::library_columns::declared_libraries;
 use crate::project::{Project, SheetSet};
@@ -54,7 +54,12 @@ pub(super) fn run(
         );
     }
     notes.extend(erc_notes.iter().cloned());
-    let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), erc_notes);
+    // The sheets the walk did not read are what this ERC could not check, as
+    // in the app's report (#3887); the run's notes say them already. A sheet
+    // waiting for symbol bodies was read, so it stays a run note only.
+    let mut warnings = unread_sheet_notes(set, "ERC");
+    warnings.extend(erc_notes);
+    let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), warnings);
     let mut outcome = ValidateOutcome::default();
     outcome.add("erc", "ERC", check);
     if let Some(board) = board {
@@ -63,6 +68,24 @@ pub(super) fn run(
     outcome.add_bom(bom.0, bom.1);
     outcome.finish();
     outcome
+}
+
+/// The Validate `lines` the run's `notes` did not say already. A check's
+/// warning is both a run note and a Validate line (#3887), so standard error
+/// would say it twice; each note stands for one equal line.
+pub(super) fn unsaid_lines(lines: &[String], notes: &[String]) -> Vec<String> {
+    let mut said: Vec<&String> = notes.iter().collect();
+    lines
+        .iter()
+        .filter(|line| match said.iter().position(|note| note == line) {
+            Some(at) => {
+                said.swap_remove(at);
+                false
+            }
+            None => true,
+        })
+        .cloned()
+        .collect()
 }
 
 /// Run the board's DRC into `outcome`: a report is added as a check, a run

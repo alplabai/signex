@@ -38,14 +38,32 @@ pub fn at(weight: Weight) -> Font {
 }
 
 /// The chrome's monospace face (tags, badges, shortcuts): the bundled
-/// [`MONO_FAMILY`](crate::active_bar::dropdown::MONO_FAMILY). Never
-/// `Font::MONOSPACE`, which names the platform's monospace, so a tag would
-/// change typeface, and its ink its place, from one system to the next.
+/// [`MONO_FAMILY`](crate::active_bar::dropdown::MONO_FAMILY). Prefer it to
+/// `Font::MONOSPACE`, which draws the same face only once
+/// [`map_generic_monospace_for_launch`] has run.
 pub fn mono() -> Font {
     in_family(
         Family::Name(crate::active_bar::dropdown::MONO_FAMILY),
         Weight::Normal,
     )
+}
+
+/// The font database the renderer shapes with.
+pub type FontDatabase = iced::advanced::graphics::text::cosmic_text::fontdb::Database;
+
+/// Point the generic monospace family of `db` at the bundled mono face, so
+/// `Font::MONOSPACE` draws in the face [`mono`] names on every system (#3869).
+pub fn map_generic_monospace(db: &mut FontDatabase) {
+    db.set_monospace_family(crate::active_bar::dropdown::MONO_FAMILY);
+}
+
+/// [`map_generic_monospace`] on the renderer's global font system. Call once,
+/// before the UI runs.
+pub fn map_generic_monospace_for_launch() {
+    let mut fonts = iced::advanced::graphics::text::font_system()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    map_generic_monospace(fonts.raw().db_mut());
 }
 
 fn in_family(family: Family, weight: Weight) -> Font {

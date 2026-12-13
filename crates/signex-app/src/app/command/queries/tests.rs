@@ -124,14 +124,29 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
 }
 
 /// A path in a real temp dir, so it is absolute on every host. The folder is
-/// this test process's own (#3836): a file another test or an earlier run
-/// left behind is never in it. nextest runs each test in its own process;
-/// under plain `cargo test` the tests of one process share the folder. It is
-/// not removed when the process ends.
+/// this test's own (#3836): a file another test or an earlier run left
+/// behind is never in it, and it is removed when the test ends. The test
+/// harness runs each test on a thread of its own (nextest too), so the
+/// folder belongs to the calling thread. Two apps made in one test share it
+/// on purpose: comparison tests such as `color_net_by_path_does_the_same`
+/// key both apps' engines by the same `path()`, and none of them writes files.
 pub(in crate::app) fn path(name: &str) -> PathBuf {
-    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    DIR.get_or_init(|| std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())))
-        .join(name)
+    thread_local! {
+        static DIR: FixtureDir =
+            FixtureDir(std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())));
+    }
+    DIR.with(|dir| dir.0.join(name))
+}
+
+/// One test's fixture folder; removed, with whatever the test wrote in it,
+/// when the test's thread ends.
+struct FixtureDir(PathBuf);
+
+impl Drop for FixtureDir {
+    fn drop(&mut self) {
+        // Most tests write nothing, so there is often no folder to remove.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// An app with one clean sheet open per `(file name, sheet id)`; the last one
@@ -212,6 +227,25 @@ fn the_fixture_folder_is_this_processs_own() {
     assert_ne!(dir, shared, "the folder every test process shares");
     assert!(dir.starts_with(std::env::temp_dir()), "{dir:?}");
     assert_eq!(path("P.snxprj").parent(), Some(dir.as_path()));
+}
+
+/// #3836: two tests of one process (plain `cargo test`) do not share the
+/// fixture folder, and what a test wrote there is gone once it ends.
+#[test]
+fn each_test_has_its_own_fixture_folder_and_it_is_removed_when_the_test_ends() {
+    let mine = path("P.snxprj").parent().expect("a folder").to_path_buf();
+    // Another test, as the harness runs it: on a thread of its own.
+    let other = std::thread::spawn(|| {
+        let project = path("P.snxprj");
+        let dir = project.parent().expect("a folder").to_path_buf();
+        std::fs::create_dir_all(&dir).expect("the folder");
+        std::fs::write(&project, "{}").expect("the project file");
+        dir
+    })
+    .join()
+    .expect("the other test ran");
+    assert_ne!(other, mine, "the other test's folder is not this one's");
+    assert!(!other.exists(), "{other:?} outlived its test");
 }
 
 #[test]

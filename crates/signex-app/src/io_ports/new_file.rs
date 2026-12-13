@@ -3,7 +3,9 @@
 //! checks a path and then writes or renames over it. A file, a folder or a
 //! link at the name (a dangling one included) refuses the step with
 //! [`io::ErrorKind::AlreadyExists`], also when it appeared after any earlier
-//! check. A new file lands whole or not at all.
+//! check. A new file lands whole or not at all. A folder path is made level
+//! by level and reports the levels this call made ([`create_folders`],
+//! #3581), so a failed creation takes back only its own folders.
 
 use std::fs::File;
 use std::io;
@@ -18,6 +20,27 @@ pub(crate) fn write_new(path: &Path, bytes: &[u8], create_parents: bool) -> io::
         return signex_types::atomic_io::atomic_write_new(path, bytes);
     }
     create_noclobber(path, |file| io::Write::write_all(file, bytes))
+}
+
+/// Blocking: make the folder `dir` and every missing folder above it, one
+/// level at a time, and push each folder this call made onto `made`,
+/// shallowest first, as soon as it is made (#3581). A level that is already
+/// a folder, or that another writer makes meanwhile, is not this call's and
+/// is not pushed. A failure stops at its level; the folders made before it
+/// stay in `made`, so the caller can take them back.
+pub(crate) fn create_folders(dir: &Path, made: &mut Vec<PathBuf>) -> io::Result<()> {
+    let missing: Vec<&Path> = dir
+        .ancestors()
+        .take_while(|level| !level.as_os_str().is_empty() && !level.is_dir())
+        .collect();
+    for level in missing.into_iter().rev() {
+        match std::fs::create_dir(level) {
+            Ok(()) => made.push(level.to_path_buf()),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && level.is_dir() => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 /// Blocking: fill a temp file next to `dest` through `fill`, flush it to
@@ -241,6 +264,38 @@ mod tests {
             let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, expected, "{}", path.display());
         }
+    }
+
+    /// #3581: only the levels this call made are reported, shallowest first;
+    /// a folder that was there is not.
+    #[test]
+    fn create_folders_reports_only_the_levels_it_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let theirs = dir.path().join("sheets");
+        std::fs::create_dir(&theirs).unwrap();
+        let deep = theirs.join("power").join("rails");
+        let mut made = Vec::new();
+
+        create_folders(&deep, &mut made).unwrap();
+
+        assert!(deep.is_dir());
+        assert_eq!(made, vec![theirs.join("power"), deep.clone()]);
+        let mut again = Vec::new();
+        create_folders(&deep, &mut again).unwrap();
+        assert!(again.is_empty(), "nothing new was made: {again:?}");
+    }
+
+    /// A file on the path stops the create with an error and reports nothing.
+    #[test]
+    fn create_folders_stops_at_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("blocked"), b"a file").unwrap();
+        let mut made = Vec::new();
+
+        let refused = create_folders(&dir.path().join("blocked").join("inner"), &mut made);
+
+        assert!(refused.is_err());
+        assert!(made.is_empty(), "{made:?}");
     }
 
     /// Without `create_parents` a missing folder is refused, not made.

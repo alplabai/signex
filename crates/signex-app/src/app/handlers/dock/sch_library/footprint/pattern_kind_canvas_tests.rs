@@ -114,6 +114,7 @@ fn deliver(
             wheel_mode: Default::default(),
             mirror_card: None,
             body_3d: None,
+            grid_visible: true,
         };
         let cursor = mouse::Cursor::Available(at);
         canvas::Program::update(&fpc, cstate, &Event::Mouse(event), BOUNDS, cursor)

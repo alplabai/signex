@@ -229,12 +229,13 @@ fn encode(sheet: SchematicSheet, path: &Path) -> Result<String, String> {
 }
 
 /// Write `bytes` as the new file `path`, its folder made when missing;
-/// refused when a file is there. The folder is recorded in `created` before
-/// it is made, so a write that fails after making it still takes it back.
+/// refused when a file is there. Each folder level made for it is recorded
+/// in `created` as it is made, so a write that fails after making it still
+/// takes it back, and a folder that was there is never taken (#3581).
 fn write_new(path: &Path, bytes: &[u8], created: &mut Made) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        created.asked_for(parent);
-        std::fs::create_dir_all(parent)
+        created
+            .make_folder(parent)
             .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
     create_noclobber(path, |out| out.write_all(bytes))
@@ -244,8 +245,8 @@ fn write_new(path: &Path, bytes: &[u8], created: &mut Made) -> Result<(), String
 }
 
 /// What a creation put on disk, so a failure can take it back: the files it
-/// wrote, and the folders it asked for them, each recorded before it is made
-/// (#3580). Pure bookkeeping: nothing here touches the disk.
+/// wrote, and the folders it made for them, each recorded as it is made
+/// (#3580, #3581).
 #[derive(Debug, Default)]
 pub(crate) struct Made {
     files: Vec<PathBuf>,
@@ -258,21 +259,39 @@ impl Made {
         self.files.push(file);
     }
 
-    /// A folder this creation is about to make if it is missing.
-    pub(crate) fn asked_for(&mut self, dir: &Path) {
-        self.dirs.push(dir.to_path_buf());
+    /// Blocking: make `dir` and any missing folder above it through the
+    /// interim io_ports helper (not yet an ADR-0006 port; #3581 stays open
+    /// for it), recording each level this call made, also when a deeper
+    /// level then fails.
+    pub(crate) fn make_folder(&mut self, dir: &Path) -> std::io::Result<()> {
+        crate::io_ports::create_folders(dir, &mut self.dirs)
     }
 
     pub(crate) fn files(&self) -> &[PathBuf] {
         &self.files
     }
 
-    /// The folders strictly inside `root` this creation may have made,
-    /// deepest first: those it asked for and those its files are in.
+    /// The folders strictly inside the new folder `root`, deepest first:
+    /// those it made and those its files are in. Only for a `root` this
+    /// creation made, where every folder inside is its own.
     pub(crate) fn subfolders_within(&self, root: &Path) -> Vec<PathBuf> {
         let parents = self.files.iter().filter_map(|file| file.parent());
-        let asked = self.dirs.iter().map(PathBuf::as_path);
-        subfolders_within(parents.chain(asked), root)
+        let made = self.dirs.iter().map(PathBuf::as_path);
+        subfolders_within(parents.chain(made), root)
+    }
+
+    /// The folders strictly inside `root` this creation made, deepest first:
+    /// what it takes back in a folder that was already there, where a
+    /// subfolder it did not make is never its own (#3581). Pure.
+    pub(crate) fn made_within(&self, root: &Path) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = self
+            .dirs
+            .iter()
+            .filter(|dir| dir.starts_with(root) && dir.as_path() != root)
+            .cloned()
+            .collect();
+        sort_deepest_first(&mut found);
+        found
     }
 }
 
@@ -290,8 +309,13 @@ pub(crate) fn subfolders_within<'a>(
         .filter(|dir| dir.starts_with(root) && *dir != root)
         .map(Path::to_path_buf)
         .collect();
-    let depth = |dir: &PathBuf| dir.components().count();
-    found.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.cmp(b)));
-    found.dedup();
+    sort_deepest_first(&mut found);
     found
+}
+
+/// Deepest first, each folder once.
+fn sort_deepest_first(dirs: &mut Vec<PathBuf>) {
+    let depth = |dir: &PathBuf| dir.components().count();
+    dirs.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.cmp(b)));
+    dirs.dedup();
 }

@@ -369,6 +369,8 @@ pub(crate) mod check_drc_tests;
 #[cfg(test)]
 mod check_erc_tests;
 #[cfg(test)]
+mod check_erc_unread_tests;
+#[cfg(test)]
 mod check_requirements_tests;
 #[cfg(test)]
 mod library_tests;

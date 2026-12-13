@@ -52,7 +52,7 @@ fn capture<'a>(
     tokens: &'a ThemeTokens,
 ) -> (Capture<'a, LibraryMessage>, FootprintCanvasState) {
     let look = graphite_look_for(tokens);
-    let canvas = view_footprint_canvas(editor, tokens, (look.bg, look.dot), None);
+    let canvas = view_footprint_canvas(editor, tokens, (look.bg, look.dot), None, true);
     let mut capture = Capture::new(canvas, WINDOW);
     let published = capture.redraw();
     let camera = published

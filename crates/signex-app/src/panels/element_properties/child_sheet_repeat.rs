@@ -6,7 +6,7 @@
 use iced::Widget as _;
 use iced::widget::{Column, Space, column, container, mouse_area, row};
 use iced::{Alignment, Element, Length, Point, Rectangle, Size};
-use signex_i18n::{UserText, ids, t};
+use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::schematic::ChannelRepeat;
 use signex_widgets::enable_section::EnableSection;
 use signex_widgets::property_illustration::{
@@ -59,13 +59,28 @@ pub(super) fn caption<'a>(
         .boxed()
 }
 
-/// The transparent line-art drawing: the sheet (a stack with a ×N badge
-/// when repeated), its entries, and Designator / Width / Height callouts.
+/// The transparent line-art drawing under the header.
 pub(super) fn illustration<'a>(
     ctx: &'a PanelContext,
     view: &'a SheetSymbolRepeatView,
 ) -> Element<'a, PanelMsg> {
-    let i18n = &*ctx.i18n;
+    container(
+        property_illustration(
+            sheet_drawing(&ctx.i18n, view),
+            &view.hover,
+            &ctx.tokens,
+            TS.caption,
+        )
+        .map(|m| msg(CompiledDesignMsg::IllustrationHovered(m))),
+    )
+    .padding([SP.xs, SP.m])
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// The drawing as data: the sheet (a stack with a ×N badge when repeated),
+/// its entries, and Designator / Width / Height callouts.
+pub(super) fn sheet_drawing(i18n: &I18n, view: &SheetSymbolRepeatView) -> Illustration {
     let count = view.repeat.as_ref().map_or(1, ChannelRepeat::count);
     let (w_mm, h_mm) = (
         view.size_mm.0.max(1.0) as f32,
@@ -173,7 +188,7 @@ pub(super) fn illustration<'a>(
         .linked(FIELD_WIDTH),
     );
     let xr = x0 + bw + stack + 12.0;
-    ill = ill.part(
+    ill.part(
         Part::callout(
             Callout::new(Point::new(xr, y0), Point::new(xr, y0 + bh))
                 .label(t!(i18n, ids::PROPERTIES_SHEET_SYMBOL_HEIGHT))
@@ -185,14 +200,7 @@ pub(super) fn illustration<'a>(
                 ),
         )
         .linked(FIELD_HEIGHT),
-    );
-    container(
-        property_illustration(ill, &view.hover, &ctx.tokens, TS.caption)
-            .map(|m| msg(CompiledDesignMsg::IllustrationHovered(m))),
     )
-    .padding([SP.xs, SP.m])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// A field row that lights its callout while hovered.

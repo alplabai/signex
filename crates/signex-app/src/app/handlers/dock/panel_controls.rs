@@ -198,7 +198,7 @@ impl Signex {
             return;
         };
         let result = engine.execute(command);
-        Self::report_engine_warnings(engine);
+        Self::report_engine_warnings(engine, &self.ui_state.i18n);
         match result {
             Ok(result) if result.changed => {
                 // Recorded in the sheet's history: undo back to the save
@@ -356,6 +356,7 @@ impl Signex {
                 self.ui_state.grid_visible = !self.ui_state.grid_visible;
                 self.interaction_state.active_canvas_mut().clear_bg_cache();
                 self.interaction_state.pcb_canvas.clear_bg_cache();
+                self.repaint_footprint_backdrops();
             }
             crate::panels::PanelMsg::ToggleSnap => {
                 self.ui_state.snap_enabled = !self.ui_state.snap_enabled;

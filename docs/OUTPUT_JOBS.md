@@ -169,9 +169,13 @@ are variant-free.
 - **Validate** (a profile with `validate`): ERC over the project, DRC over
   its board when the run makes a board output, and the BOM checks of a BOM
   output, run off the UI thread with the checks `check_erc` and `check_drc`
-  run. Errors: `stop` stops the run; `ask` asks the person (Continue anyway
-  or Stop). Warnings: `continue`, `ask` or `stop`. A run nobody is there to
-  ask (a trigger, the CLI, an agent) stops where it would ask.
+  run. Each entry of a check report's `warnings` (what the check could not
+  do, such as a sheet it did not read) is an error of Validate, with its
+  line, and that check is failing (#3887): a check that did not cover the
+  whole design does not pass. Errors: `stop` stops the run; `ask` asks the
+  person (Continue anyway or Stop). Warnings: `continue`, `ask` or `stop`.
+  A run nobody is there to ask (a trigger, the CLI, an agent) stops where
+  it would ask.
 - **Generate**: each output is made off the UI thread in turn, so the flow
   lights node by node. Nothing is written yet. An output that cannot be made
   stops the run.
