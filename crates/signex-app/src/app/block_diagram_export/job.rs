@@ -4,7 +4,7 @@
 //! Plain data in and out, no `Signex` state, run on the blocking pool; the
 //! result goes back to `update` as a message.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use signex_output::{
     BlockDiagramFormat, BlockDiagramLook, BlockDiagramPage, BlockDiagramPdfOptions,
@@ -134,13 +134,4 @@ pub fn run(
         read_only: read.is_read_only(),
         page_count,
     })
-}
-
-/// Whether `path` names a block diagram file by its extension, any case.
-pub fn is_block_diagram(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.eq_ignore_ascii_case(signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION)
-        })
 }

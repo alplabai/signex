@@ -147,6 +147,12 @@ pub enum FileMsg {
     /// The off-thread patch of the saved `.snxprj` after a sheet Save As
     /// finished (#1824).
     SaveAsProjectPatched(Box<SaveAsProjectPatched>),
+    /// A project that opened was listed in Open Recent as `given`; the
+    /// worker read how the list spells it (#3749), or why it could not.
+    RecentProjectSpelled {
+        given: PathBuf,
+        spelled: Result<PathBuf, String>,
+    },
 }
 
 /// What a sheet Save As did to the saved project file.

@@ -23,12 +23,20 @@ pub struct RecentProjects {
     opened: BTreeMap<PathBuf, i64>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many paths this thread canonicalised for the lists.
+    pub(crate) static CANONICALISED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Canonical spelling of `path`, used both to store and to compare.
 ///
 /// A path that cannot be canonicalised (the project vanished, or the
 /// volume is offline) keeps its given spelling so it can still be listed
 /// and later dropped by [`RecentProjects::remove`].
 fn canonical(path: &Path) -> PathBuf {
+    #[cfg(test)]
+    CANONICALISED.with(|count| count.set(count.get() + 1));
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     strip_verbatim_prefix(resolved)
 }
@@ -100,12 +108,49 @@ impl RecentProjects {
 
     /// [`Self::record`] with the time it was opened, in Unix seconds.
     pub fn record_at(&mut self, path: &Path, opened_at: i64) {
-        let path = canonical(path);
+        self.list_first(canonical(path), opened_at);
+        self.entries.truncate(MAX_RECENT_PROJECTS);
+        self.forget_unlisted_times();
+    }
+
+    /// [`Self::record`] without reading the disk, for the update thread:
+    /// `path` is listed as given, opened now, until [`Self::respell`] puts
+    /// the list's spelling in its place. The cap waits for `respell` too,
+    /// so an entry listed under another spelling of `path` does not push
+    /// the last one off.
+    pub fn record_as_given(&mut self, path: &Path) {
+        self.list_first(path.to_path_buf(), chrono::Utc::now().timestamp());
+    }
+
+    /// The entry `given` (listed by [`Self::record_as_given`]) takes the
+    /// list's spelling of it, `spelled` ([`Self::spelling_of`], read off the
+    /// update thread), in place and with its time; another entry with that
+    /// spelling is dropped and the cap applies. Returns whether `given` was
+    /// still listed.
+    pub fn respell(&mut self, given: &Path, spelled: PathBuf) -> bool {
+        let Some(at) = self.entries.iter().position(|entry| entry == given) else {
+            return false;
+        };
+        self.entries.remove(at);
+        let shift = self.entries[..at]
+            .iter()
+            .filter(|entry| **entry == spelled)
+            .count();
+        self.entries.retain(|entry| *entry != spelled);
+        self.entries.insert(at - shift, spelled.clone());
+        if let Some(time) = self.opened.remove(given) {
+            self.opened.insert(spelled, time);
+        }
+        self.entries.truncate(MAX_RECENT_PROJECTS);
+        self.forget_unlisted_times();
+        true
+    }
+
+    /// `path`, as spelled, goes first, opened at `opened_at`.
+    fn list_first(&mut self, path: PathBuf, opened_at: i64) {
         self.entries.retain(|entry| *entry != path);
         self.entries.insert(0, path.clone());
-        self.entries.truncate(MAX_RECENT_PROJECTS);
         self.opened.insert(path, opened_at);
-        self.forget_unlisted_times();
     }
 
     /// Drop `path` (as spelled in the list). Returns whether it was there.
@@ -134,10 +179,19 @@ impl RecentProjects {
     /// `old` is dropped instead of leaving a duplicate. Returns whether the
     /// list changed.
     pub fn replace(&mut self, old: &Path, new: &Path) -> bool {
+        if !self.entries.iter().any(|entry| entry == old) {
+            return false;
+        }
+        self.replace_spelled(old, canonical(new))
+    }
+
+    /// [`Self::replace`] with `new` already spelled as the list spells it
+    /// ([`Self::spelling_of`]), so a caller that needs the spelling too
+    /// reads the disk once.
+    pub fn replace_spelled(&mut self, old: &Path, new: PathBuf) -> bool {
         let Some(at) = self.entries.iter().position(|entry| entry == old) else {
             return false;
         };
-        let new = canonical(new);
         if self.entries[at] == new {
             return false;
         }
@@ -313,6 +367,42 @@ mod tests {
         assert_eq!(recent.opened_at(&canonical(&a)), Some(42));
         assert_eq!(recent.opened_at(&canonical(&b)), None);
         assert_eq!(recent.opened_times().len(), 1);
+    }
+
+    /// #3749 (app-rest-3): an entry listed as given reads no disk; its
+    /// spelling then takes its place and time, merging an entry already
+    /// listed under that spelling, and the cap applies.
+    #[test]
+    fn an_entry_listed_as_given_takes_its_spelling_in_place() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let a = project_in(dir.path(), "a.snxprj");
+        let b = project_in(dir.path(), "b.snxprj");
+        std::fs::create_dir(dir.path().join("sub")).expect("sub folder");
+        let mut recent = RecentProjects::default();
+        recent.record_at(&a, 100);
+        recent.record_at(&b, 200);
+        let given = dir.path().join("sub").join("..").join("a.snxprj");
+        let before = CANONICALISED.with(std::cell::Cell::get);
+        recent.record_as_given(&given);
+        assert_eq!(CANONICALISED.with(std::cell::Cell::get), before);
+        assert_eq!(recent.entries()[0], given);
+        let opened = recent.opened_at(&given).expect("stamped");
+
+        assert!(recent.respell(&given, canonical(&given)));
+        assert_eq!(recent.entries(), [canonical(&a), canonical(&b)]);
+        assert_eq!(recent.opened_at(&canonical(&a)), Some(opened));
+        assert!(!recent.respell(&given, canonical(&a)), "no longer listed");
+
+        for i in 0..MAX_RECENT_PROJECTS {
+            recent.record_at(&project_in(dir.path(), &format!("p{i}.snxprj")), 400);
+        }
+        let c = project_in(dir.path(), "c.snxprj");
+        recent.record_as_given(&c);
+        assert_eq!(recent.entries().len(), MAX_RECENT_PROJECTS + 1);
+        assert!(recent.respell(&c, canonical(&c)));
+        assert_eq!(recent.entries().len(), MAX_RECENT_PROJECTS);
+        assert_eq!(recent.entries()[0], canonical(&c));
+        assert_eq!(recent.opened_times().len(), MAX_RECENT_PROJECTS);
     }
 
     #[test]

@@ -650,7 +650,8 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::DirCaseProbed { .. }
         | FileMsg::SaveAllSettled(_)
         | FileMsg::DocumentSaveWaitFailed(_)
-        | FileMsg::SaveAsProjectPatched(_) => DuringCheckout::Hold,
+        | FileMsg::SaveAsProjectPatched(_)
+        | FileMsg::RecentProjectSpelled { .. } => DuringCheckout::Hold,
         FileMsg::Opened(_)
         | FileMsg::NewProject(_)
         | FileMsg::AltiumImportPicked(_)
