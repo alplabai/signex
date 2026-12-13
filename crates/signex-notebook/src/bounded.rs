@@ -102,8 +102,9 @@ pub(crate) enum Bounded<T> {
     Done(T),
     /// The limit passed first; the thread was left behind.
     Stopped,
-    /// The work panicked: its thread ended without an answer (#3080).
-    Panicked,
+    /// The work panicked: its thread ended without an answer. Carries the
+    /// panic's message, so the report can say it (#3080).
+    Panicked(String),
     /// Every slot stayed taken: nothing was started.
     Busy,
     /// No thread could be started.
@@ -152,21 +153,43 @@ pub(crate) fn run_bounded<T: Send + 'static>(
         .stack_size(COMPILE_STACK)
         .spawn(move || {
             let _held = held;
-            let _gone = sent.send(work());
+            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+            let _gone = sent.send(ran.map_err(|payload| panic_message(payload.as_ref())));
         });
     if spawned.is_err() {
         return Bounded::NoThread;
     }
     match received.recv_timeout(limit) {
-        Ok(done) => Bounded::Done(done),
-        // The sender is dropped unsent only when `work` panics.
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Bounded::Panicked,
+        Ok(Ok(done)) => Bounded::Done(done),
+        Ok(Err(message)) => Bounded::Panicked(message),
+        // A thread that ends unsent is a panic the catch above did not see.
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Bounded::Panicked(String::from("no message"))
+        }
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
             if let Some(slots) = &slots {
                 slots.left_behind(&state);
             }
             Bounded::Stopped
         }
+    }
+}
+
+/// The hint a report of a panicked compile carries: the panic's text, so a
+/// person with no console sees it, not only stderr (#3080).
+pub(crate) fn panic_hint(message: &str) -> String {
+    format!("the compiler stopped with: {message}")
+}
+
+/// The text a panic was raised with: a `panic!` with a literal or a
+/// formatted message; anything else has none.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        (*text).to_owned()
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.clone()
+    } else {
+        String::from("no message")
     }
 }
 
@@ -215,7 +238,7 @@ mod tests {
             Some(slots.clone()),
             || -> u8 { panic!("probe panic") },
         );
-        assert!(matches!(run, Bounded::Panicked));
+        assert!(matches!(run, Bounded::Panicked(_)));
         assert!(
             started.elapsed() < Duration::from_secs(20),
             "not waited out"
@@ -223,6 +246,20 @@ mod tests {
         settle(&slots);
         let count = slots.count();
         assert_eq!((count.running, count.overdue, count.ended), (0, 0, 1));
+    }
+
+    /// A panic's message comes back with it, literal or formatted, so the
+    /// report names it rather than only stderr (#3080).
+    #[test]
+    fn a_panicking_run_carries_its_message() {
+        let literal = run_bounded("probe", Duration::from_secs(30), None, || -> u8 {
+            panic!("probe panic")
+        });
+        assert!(matches!(&literal, Bounded::Panicked(m) if m == "probe panic"));
+        let formatted = run_bounded("probe", Duration::from_secs(30), None, || -> u8 {
+            panic!("probe {}", 7)
+        });
+        assert!(matches!(&formatted, Bounded::Panicked(m) if m == "probe 7"));
     }
 
     /// Many callers at once on two slots: two threads start, the others are
