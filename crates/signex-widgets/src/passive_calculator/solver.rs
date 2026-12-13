@@ -110,7 +110,12 @@ pub fn solve(options: SolveOptions) -> Vec<Network> {
         return Vec::new();
     }
 
-    vec![find_closest_network(&leaves, options.kind, options.target, max_parts)]
+    vec![find_closest_network(
+        &leaves,
+        options.kind,
+        options.target,
+        max_parts,
+    )]
 }
 
 fn find_closest_network(
