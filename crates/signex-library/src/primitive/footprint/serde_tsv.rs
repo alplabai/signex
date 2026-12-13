@@ -394,6 +394,14 @@ pub enum FootprintFileError {
     /// `index` (another string spells its placeholder); nothing is written.
     #[error("embedded 3D model {index}: its data could not be placed; nothing was saved")]
     ModelDataPlacement { index: usize },
+    /// A multi-line text of the file spells the whole `pads_tsv` line of
+    /// footprint `footprint_index`, so its pad table could not be placed;
+    /// nothing is written.
+    #[error(
+        "footprint {footprint_index}: a text in the file spells the line that holds its pad \
+         table; change that text to save"
+    )]
+    PadsTsvPlacement { footprint_index: usize },
 }
 
 impl From<signex_types::numeric::TomlFiniteError> for FootprintFileError {

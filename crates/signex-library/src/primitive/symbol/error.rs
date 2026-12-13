@@ -80,6 +80,14 @@ pub enum SymbolFileError {
     /// Mirrors `SimFileError::InvalidBody` — output corruption guard.
     #[error("symbol {symbol_index} pin TSV contains the placeholder sentinel")]
     InvalidPinsTsv { symbol_index: usize },
+    /// A multi-line text of the file spells the whole `pins_tsv` line of
+    /// symbol `symbol_index`, so its pin table could not be placed; nothing
+    /// is written.
+    #[error(
+        "symbol {symbol_index}: a text in the file spells the line that holds its pin table; \
+         change that text to save"
+    )]
+    PinsTsvPlacement { symbol_index: usize },
 }
 
 impl From<signex_types::numeric::TomlFiniteError> for SymbolFileError {
