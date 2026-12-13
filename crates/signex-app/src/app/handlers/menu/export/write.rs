@@ -46,7 +46,7 @@ fn write_export_task(
     Task::perform(
         async move {
             let target = path.clone();
-            let result = tokio::task::spawn_blocking(move || {
+            let result = crate::io_ports::worker::run_job(move || {
                 crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
                 // A folder, a device or a pipe is never replaced (#3250).
                 if std::fs::metadata(&path).is_ok_and(|meta| !meta.is_file()) {
@@ -113,7 +113,7 @@ fn export_pdf_task(
     let failed_source = source.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 // The placed images' files are read here, off the UI thread
                 // (#1116); a file left out is said, not hidden (#3249).
                 let (options, image_warnings) = images.into_options(options);

@@ -46,7 +46,7 @@ pub(super) fn read_sketch_dxf(target: DxfSketchTarget, path: PathBuf) -> Task<Me
     let reading = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let text = read_text(&reading)?;
                 DxfSource::read(&text)
                     .map(Arc::new)

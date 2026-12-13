@@ -378,7 +378,7 @@ impl Signex {
         let boot_id = owner.boot_id.clone();
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     registry::sync_in_order(&dir, &owner, &projects, seq, &lock)
                 })
                 .await
@@ -427,7 +427,7 @@ impl Signex {
         let lock = self.agent.registry_lock.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     for id in &ids {
                         listener::cleanup(&dir, id, &lock, true);
                     }

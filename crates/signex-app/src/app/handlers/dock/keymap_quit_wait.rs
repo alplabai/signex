@@ -45,7 +45,7 @@ pub(super) fn wait_for_keymap_write(
     };
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 if !ended.wait(limit) {
                     crate::diagnostics::log_error_line(not_saved_line(limit));
                 }

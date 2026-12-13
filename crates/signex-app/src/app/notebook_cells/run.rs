@@ -380,7 +380,7 @@ impl Signex {
         shared.runtime = RuntimeState::Checking;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(|| {
+                crate::io_ports::worker::run_job(|| {
                     super::jobs::check_runtime(runtime_data_dir().as_deref())
                 })
                 .await

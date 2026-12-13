@@ -216,7 +216,7 @@ impl Signex {
         Task::perform(
             async move {
                 let target = path.clone();
-                let written = tokio::task::spawn_blocking(move || {
+                let written = crate::io_ports::worker::run_job(move || {
                     signex_types::atomic_io::atomic_write(&target, csv.as_bytes())
                         .map_err(|error| error.to_string())
                 })

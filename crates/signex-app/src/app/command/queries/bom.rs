@@ -140,7 +140,7 @@ impl Signex {
         };
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(work)
+                crate::io_ports::worker::run_job(work)
                     .await
                     .map_err(|error| format!("the BOM did not finish: {error}"))
                     .and_then(|answer| answer)

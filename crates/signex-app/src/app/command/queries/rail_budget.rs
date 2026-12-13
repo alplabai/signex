@@ -45,7 +45,7 @@ impl Signex {
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(job)
+                crate::io_ports::worker::run_job(job)
                     .await
                     .map_err(|error| format!("the rail budget did not finish: {error}"))
                     .and_then(|answer| answer)

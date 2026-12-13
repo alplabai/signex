@@ -675,7 +675,7 @@ impl Signex {
                 let Some(path) = dialog.save_file().await else {
                     return Ok(None);
                 };
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     signex_types::atomic_io::atomic_write(&path, text.as_bytes())
                         .map(|()| Some(path.clone()))
                         .map_err(|error| format!("{}: {error}", path.display()))

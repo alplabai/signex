@@ -228,7 +228,7 @@ impl Signex {
         };
         iced::Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::sample_project::ensure_extracted(&root)
                         .map(|_| root)
                         .map_err(|error| format!("{error:#}"))

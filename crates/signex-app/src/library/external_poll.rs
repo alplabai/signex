@@ -112,7 +112,7 @@ pub(crate) async fn run_bounded(
 ) -> PollOutcome {
     stat_running.store(true, Ordering::SeqCst);
     let guard = StatRunning(stat_running);
-    let task = tokio::task::spawn_blocking(move || {
+    let task = crate::io_ports::worker::run_job(move || {
         let _guard = guard;
         pass()
     });

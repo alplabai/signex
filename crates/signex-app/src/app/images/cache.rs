@@ -161,7 +161,7 @@ impl Signex {
             tasks.push(Task::perform(
                 async move {
                     let (file, hash) = (key.file.clone(), key.hash.clone());
-                    let read = tokio::task::spawn_blocking(move || {
+                    let read = crate::io_ports::worker::run_job(move || {
                         super::read::read_placed_image(&root, &file, &hash)
                     })
                     .await

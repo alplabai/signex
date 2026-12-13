@@ -126,7 +126,7 @@ impl Signex {
         let inputs = self.document_state.sheet_ref_inputs();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     Box::new(inputs.resolve(directory_ignores_case))
                 })
                 .await

@@ -98,7 +98,7 @@ fn read_first(app: &mut Signex, args: &CommandArgs, id: &str) -> Result<Read, Ra
     let inputs = app.capture_annotation_inputs(project, &dir);
     let task = Task::perform(
         async move {
-            let read = tokio::task::spawn_blocking(move || {
+            let read = crate::io_ports::worker::run_job(move || {
                 crate::app::handlers::annotations::scan_notebooks(&inputs)
             });
             match read.await {

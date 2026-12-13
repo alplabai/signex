@@ -136,7 +136,7 @@ pub(super) fn inspect_task(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || -> Result<NotebookInspection, String> {
+            crate::io_ports::worker::run_job(move || -> Result<NotebookInspection, String> {
                 let sources = read_sources(&project_dir, &notebook, None)?;
                 let names = design
                     .as_ref()

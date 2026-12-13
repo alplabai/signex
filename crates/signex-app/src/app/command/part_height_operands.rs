@@ -71,7 +71,7 @@ pub(crate) fn query_part_heights(app: &mut Signex, args: &CommandArgs) -> Ran {
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 crate::app::handlers::pcb_drc_bodies::body_models(&board, &libraries)
             })
             .await
