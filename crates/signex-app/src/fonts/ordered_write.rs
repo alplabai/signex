@@ -8,9 +8,9 @@
 //! newer ticket already applied for the same key skips its write.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use iced::Task;
 
@@ -21,7 +21,18 @@ static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 /// Writes handed out by `background_pref_write` that have not finished (or
 /// been dropped unrun). The quit path waits for this to reach zero so the
 /// last preference change is never lost to `iced::exit()` (#1351).
-static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
+static IN_FLIGHT: Mutex<usize> = Mutex::new(0);
+
+/// Signalled when `IN_FLIGHT` drops to zero, so the quit wait sleeps until
+/// then instead of polling (the `AutosaveBarrier` pattern, #3742).
+static DRAINED: Condvar = Condvar::new();
+
+fn in_flight() -> MutexGuard<'static, usize> {
+    // A plain counter: a panicked holder cannot leave it half-updated.
+    IN_FLIGHT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 // Test hook: the next quit-path wait built on this thread sets its probe when
 // it starts waiting. Per thread, so parallel tests cannot see each other's.
@@ -55,7 +66,7 @@ struct InFlightSlot {
 
 impl InFlightSlot {
     fn take(key: &'static str) -> Self {
-        IN_FLIGHT.fetch_add(1, Ordering::SeqCst);
+        *in_flight() += 1;
         #[cfg(test)]
         SLOTS_TAKEN_HERE.with(|n| n.set(n.get() + 1));
         Self {
@@ -67,7 +78,12 @@ impl InFlightSlot {
 
 impl Drop for InFlightSlot {
     fn drop(&mut self) {
-        IN_FLIGHT.fetch_sub(1, Ordering::SeqCst);
+        let mut in_flight = in_flight();
+        *in_flight -= 1;
+        if *in_flight == 0 {
+            DRAINED.notify_all();
+        }
+        drop(in_flight);
         if !self.has_run.load(Ordering::SeqCst) {
             crate::diagnostics::log_warning(format!(
                 "The {} preference may not have been saved: its write was dropped before it ran",
@@ -106,16 +122,14 @@ fn note_wait_pass() {
 /// Block until every ordered write started so far has finished, or `limit`
 /// passes. Returns whether none are left. Call from a blocking worker.
 pub fn wait_for_pref_writes(limit: Duration) -> bool {
-    let deadline = Instant::now() + limit;
-    while IN_FLIGHT.load(Ordering::SeqCst) != 0 {
-        #[cfg(test)]
-        note_wait_pass();
-        if Instant::now() >= deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    true
+    let (in_flight, _) = DRAINED
+        .wait_timeout_while(in_flight(), limit, |in_flight| {
+            #[cfg(test)]
+            note_wait_pass();
+            *in_flight != 0
+        })
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    *in_flight == 0
 }
 
 /// Newest ticket applied per key. Guards ordering only, holds no app state.
