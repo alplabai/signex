@@ -10,6 +10,7 @@
 //! either side asks the person before an edit. Nothing is
 //! written to disk from here: what an edit changes stays unsaved in the app.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -103,26 +104,28 @@ impl Attached {
         // another open project is not this run's to touch.
         // The files the call names, each confined: an answer lists no other.
         let mut named_by_call: Vec<PathBuf> = Vec::new();
+        let mut answers = Answers::new();
         authorize_edits(policy, &self.project_dir, roots, &mut approved, |checked| {
             named_by_call.extend(named_document_paths(
                 policy,
                 roots,
                 checked,
                 true,
-                |text| resolve(connection, text),
+                |text| resolve(connection, &mut answers, text),
             )?);
             Ok(())
         })
         .map_err(refused)?;
         policy.recheck(&approved, roots).map_err(refused)?;
         let named = named_document_paths(policy, roots, &approved, true, |text| {
-            resolve(connection, text)
+            resolve(connection, &mut answers, text)
         })
         .map_err(refused)?;
         named_by_call.extend(named.iter().cloned());
         if capability_of(approved.meta).is_some_and(|capability| capability.writes_files()) {
             policy.check_write_targets(&named, roots).map_err(refused)?;
-            check_side_writes(policy, roots, connection, &approved).map_err(refused)?;
+            check_side_writes(policy, roots, connection, &mut answers, &approved)
+                .map_err(refused)?;
         }
         let mut reply = connection
             .ask(approved.command.as_str(), &approved.operands)
@@ -232,11 +235,13 @@ fn names_its_document(approved: &Approved) -> Result<(), String> {
 /// `save_writes` of its `document_info` answer for a project, and each is
 /// confined the same way; a sheet's plain save writes nothing else. A project
 /// whose answer lacks the list is refused (fail closed). Any other
-/// file-writing command is not on the agent channel.
+/// file-writing command is not on the agent channel. The answer read is the
+/// one the document's confinement checked (`answers`), not a second lookup.
 fn check_side_writes(
     policy: &Policy,
     roots: &[PathBuf],
     connection: &mut Connection,
+    answers: &mut Answers,
     approved: &Approved,
 ) -> Result<(), String> {
     for (name, text) in &approved.operands {
@@ -248,15 +253,11 @@ fn check_side_writes(
         if !is_document {
             continue;
         }
-        let reply = connection.ask(
-            "document_info",
-            &[("document".to_string(), text.to_string())],
-        )?;
-        let data = reply.data.as_ref();
-        match data.and_then(|data| data["kind"].as_str()) {
+        let data = answer(connection, answers, text)?;
+        match data["kind"].as_str() {
             Some("project") => {
-                let writes = data
-                    .and_then(|data| data["save_writes"].as_array())
+                let writes = data["save_writes"]
+                    .as_array()
                     .ok_or_else(|| {
                         format!(
                             "`{}`: the running Signex did not say what saving the project writes",
@@ -293,24 +294,47 @@ fn check_side_writes(
     Ok(())
 }
 
+/// The running app's `document_info` answers of one call, by the operand text
+/// asked about: each document is asked about once per call, so every check of
+/// it reads the same answer (#3767).
+type Answers = HashMap<String, Value>;
+
 /// The file the running app holds the document `text` (an id or a path) as,
 /// from its `document_info` answer; the app's reason when it holds none.
-fn resolve(connection: &mut Connection, text: &str) -> Result<PathBuf, String> {
-    let reply = connection.ask(
-        "document_info",
-        &[("document".to_string(), text.to_string())],
-    )?;
-    if reply.status != Status::Answered {
-        return Err(reply
-            .reason
-            .unwrap_or_else(|| "the running Signex does not know it".to_string()));
-    }
-    reply
-        .data
-        .as_ref()
-        .and_then(|data| data["path"].as_str())
+fn resolve(
+    connection: &mut Connection,
+    answers: &mut Answers,
+    text: &str,
+) -> Result<PathBuf, String> {
+    answer(connection, answers, text)?["path"]
+        .as_str()
         .map(PathBuf::from)
         .ok_or_else(|| "it has no file".to_string())
+}
+
+/// The data of the running app's `document_info` answer for `text` (null when
+/// the answer has none), asked only when `answers` does not hold it yet; the
+/// app's reason when it holds no such document.
+fn answer<'a>(
+    connection: &mut Connection,
+    answers: &'a mut Answers,
+    text: &str,
+) -> Result<&'a Value, String> {
+    if !answers.contains_key(text) {
+        let reply = connection.ask(
+            "document_info",
+            &[("document".to_string(), text.to_string())],
+        )?;
+        if reply.status != Status::Answered {
+            return Err(reply
+                .reason
+                .unwrap_or_else(|| "the running Signex does not know it".to_string()));
+        }
+        answers.insert(text.to_string(), reply.data.unwrap_or(Value::Null));
+    }
+    answers
+        .get(text)
+        .ok_or_else(|| "the running Signex does not know it".to_string())
 }
 
 #[cfg(test)]
