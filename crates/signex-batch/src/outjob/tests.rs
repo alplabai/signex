@@ -580,6 +580,24 @@ fn validate_checks_the_sheets_the_outputs_are_made_from() {
     assert_eq!(reads, 1, "{asked:?}");
 }
 
+/// #3767: Package resolves the project folder once, however many files it
+/// checks and writes.
+#[test]
+fn package_resolves_the_project_folder_once() {
+    let files = flat_with(&job_text("", &[PDF, PNG, BOM, NET], None));
+
+    let outcome = run_flat(&files, None);
+
+    json(&outcome);
+    assert!(files.written().len() >= 4, "{:?}", files.written());
+    let asked = files.asked_to_resolve();
+    let resolves = asked
+        .iter()
+        .filter(|path| path.as_path() == std::path::Path::new("/work/p"))
+        .count();
+    assert_eq!(resolves, 1, "{asked:?}");
+}
+
 #[test]
 fn a_release_folder_is_named_with_the_date_and_takes_the_next_free_suffix() {
     let text = job_text(
