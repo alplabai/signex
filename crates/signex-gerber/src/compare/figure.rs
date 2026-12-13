@@ -103,7 +103,7 @@ mod tests {
             aperture: Some(10),
             attributes: ObjectAttributes::default(),
             at: SourceLine {
-                file: "t-L1.gbr".to_string(),
+                file: "t-L1.gbr".into(),
                 line: 1,
             },
             shapes,

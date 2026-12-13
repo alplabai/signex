@@ -224,7 +224,7 @@ fn not_read(file: &str, kind: ProblemKind) -> ReadFile {
         file: file.to_string(),
         problem: ReadProblem {
             at: SourceLine {
-                file: file.to_string(),
+                file: file.into(),
                 line: 1,
             },
             kind,
@@ -265,7 +265,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(package.not_read[0].at.file, "huge.gbr");
+        assert_eq!(&*package.not_read[0].at.file, "huge.gbr");
         assert_eq!(package.not_read[0].at.line, 1);
     }
 
