@@ -424,3 +424,44 @@ fn an_untouched_editor_reports_no_change() {
     grid.update(GridMessage::CellPressed(cell), &rules, mil);
     assert_eq!(grid.update(GridMessage::EditSubmitted, &rules, mil), None);
 }
+
+/// Every visible row's name is looked up on each view, so rows are found
+/// through an index map, not a scan. Ids run against insertion order so a
+/// position can never be mistaken for an id.
+#[test]
+fn rows_are_found_through_the_index_map() {
+    let mut grid = ConstraintGrid::new(Vec::new());
+    let count = 300_u32;
+    let root = RowId(count);
+    grid.push_row(GridRow {
+        id: root,
+        parent: None,
+        kind: RowKind::All,
+        name: "All".into(),
+    })
+    .expect("a root needs no parent");
+    for n in (0..count).rev() {
+        grid.push_row(GridRow {
+            id: RowId(n),
+            parent: Some(root),
+            kind: RowKind::Net,
+            name: format!("N{n}"),
+        })
+        .expect("the parent is in");
+    }
+    assert_eq!(grid.row_position(root), Some(0));
+    for (position, row) in grid.rows().iter().enumerate() {
+        assert_eq!(grid.row_position(row.id), Some(position));
+    }
+    assert_eq!(grid.row(RowId(0)).map(|r| r.name.as_str()), Some("N0"));
+    assert_eq!(grid.row_position(RowId(count + 1)), None);
+    let twin = GridRow {
+        id: RowId(7),
+        parent: None,
+        kind: RowKind::Net,
+        name: "again".into(),
+    };
+    assert_eq!(grid.push_row(twin), Err(GridError::DuplicateRow(RowId(7))));
+    assert_eq!(grid.row(RowId(7)).map(|r| r.name.as_str()), Some("N7"));
+    assert_eq!(grid.rows().len(), count as usize + 1);
+}
