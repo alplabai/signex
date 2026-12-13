@@ -6,7 +6,7 @@
 //! plus that radius, so the test is exact integer nm and agrees with
 //! [`Shape::contains`]. A polygon pad (#2242) is its convex pieces.
 
-use crate::shape::{Shape, closest_on_segment, orientation, segments_intersect, within};
+use crate::shape::{Shape, orientation, segment_distance_bounds, segments_intersect, within};
 use crate::shape_polygon::convex_pieces;
 use crate::units::PointNm;
 
@@ -177,10 +177,10 @@ fn flat_to_stadium(poly: Vec<PointNm>, radius: i64) -> Core {
 /// Whether segments `a`-`b` and `c`-`d` come within `limit` of each other.
 fn segment_gap_within(a: PointNm, b: PointNm, c: PointNm, d: PointNm, limit: i64) -> bool {
     segments_intersect(a, b, c, d)
-        || within(a.distance_sq(closest_on_segment(c, d, a)), limit)
-        || within(b.distance_sq(closest_on_segment(c, d, b)), limit)
-        || within(c.distance_sq(closest_on_segment(a, b, c)), limit)
-        || within(d.distance_sq(closest_on_segment(a, b, d)), limit)
+        || within(segment_distance_bounds(c, d, a).ceil, limit)
+        || within(segment_distance_bounds(c, d, b).ceil, limit)
+        || within(segment_distance_bounds(a, b, c).ceil, limit)
+        || within(segment_distance_bounds(a, b, d).ceil, limit)
 }
 
 fn stadium_meets_polygon(a: PointNm, b: PointNm, radius: i64, poly: &[PointNm]) -> bool {

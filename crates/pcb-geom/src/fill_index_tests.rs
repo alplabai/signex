@@ -89,3 +89,31 @@ fn pairs_of_fills_report_overlap_containment_and_gaps() {
     let apart_gap = pairs[2].1.separation.expect("a gap");
     assert_eq!(apart_gap.distance_nm(), MM);
 }
+
+/// The second fill starts 0.8 nm above the first fill's diagonal.
+/// Its displayed gap is 0 nm, but the edges have no point in common.
+#[test]
+fn a_positive_sub_nm_fill_gap_is_not_contact() {
+    let p = PointNm::new;
+    let a = [Polygon::new(
+        vec![p(0, 0), p(3 * MM, 0), p(3 * MM, 4 * MM)],
+        vec![],
+    )];
+    for (dx, touches) in [(-1, false), (0, true), (1, true)] {
+        let b = [Polygon::new(
+            vec![
+                p(1_500_000 + dx, 2 * MM),
+                p(1_500_000, 3 * MM),
+                p(MM, 3 * MM),
+            ],
+            vec![],
+        )];
+        for (one, two) in [(&a, &b), (&b, &a)] {
+            let index = FillIndex::new([(1, one.as_slice()), (1, two.as_slice())]);
+            let pairs = index.near_pairs(10, |_, _| true);
+            assert_eq!(pairs.len(), 1);
+            assert_eq!(pairs[0].1.touches, touches, "dx = {dx}");
+            assert!(pairs[0].1.separation.unwrap().is_under(1));
+        }
+    }
+}

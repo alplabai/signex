@@ -276,3 +276,20 @@ fn islands_match_takes_a_lone_pour_piece_split_in_two() {
     assert!(islands_match(&whole, &cut, &one), "a lone piece split");
     assert!(islands_match(&cut, &whole, &one), "two lone pieces joined");
 }
+
+#[test]
+fn a_sub_nm_overlap_has_a_contact_point_even_if_the_marker_rounds_away() {
+    // Squared distance 841/5 < 13², but the rounded foot (1, 0)
+    // is 180 nm² from the centre of the disc.
+    let a = Shape::Capsule {
+        a: PointNm::new(-2, -1),
+        b: PointNm::new(2, 1),
+        radius: 7,
+    };
+    let b = Shape::Disc {
+        center: PointNm::new(-5, 12),
+        radius: 6,
+    };
+    assert!(a.overlaps(&b));
+    assert!(!contact_points(&a, &b).unwrap().is_empty());
+}
