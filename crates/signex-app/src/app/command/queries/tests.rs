@@ -124,14 +124,27 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
 }
 
 /// A path in a real temp dir, so it is absolute on every host. The folder is
-/// this test process's own (#3836): a file another test or an earlier run
-/// left behind is never in it. nextest runs each test in its own process;
-/// under plain `cargo test` the tests of one process share the folder. It is
-/// not removed when the process ends.
+/// this test's own (#3836): a file another test or an earlier run left
+/// behind is never in it, and it is removed when the test ends. The test
+/// harness runs each test on a thread of its own (nextest too), so the
+/// folder belongs to the calling thread.
 pub(in crate::app) fn path(name: &str) -> PathBuf {
-    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    DIR.get_or_init(|| std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())))
-        .join(name)
+    thread_local! {
+        static DIR: FixtureDir =
+            FixtureDir(std::env::temp_dir().join(format!("snx-2172-{}", Uuid::now_v7())));
+    }
+    DIR.with(|dir| dir.0.join(name))
+}
+
+/// One test's fixture folder; removed, with whatever the test wrote in it,
+/// when the test's thread ends.
+struct FixtureDir(PathBuf);
+
+impl Drop for FixtureDir {
+    fn drop(&mut self) {
+        // Most tests write nothing, so there is often no folder to remove.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// An app with one clean sheet open per `(file name, sheet id)`; the last one
