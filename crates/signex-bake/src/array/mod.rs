@@ -189,9 +189,18 @@ pub fn bake_arrays(
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     let params_ast = crate::params::params_ast(sketch, params_canonical);
+    let mut profiles = crate::pad_profile::PadProfiles::default();
     for array in &sketch.arrays {
-        bake_pattern(array.id, sketch, solve, &params_ast, out, warnings)?;
+        bake_pattern(
+            array.id,
+            sketch,
+            solve,
+            &params_ast,
+            &mut profiles,
+            out,
+            warnings,
+        )?;
     }
-    links::bake_mirrors(sketch, solve, &params_ast, out, warnings)?;
+    links::bake_mirrors(sketch, solve, &params_ast, &mut profiles, out, warnings)?;
     Ok(())
 }

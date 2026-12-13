@@ -133,6 +133,7 @@ pub fn trace_closed_profile_entities(
     sketch: &SketchData,
     start: SketchEntityId,
 ) -> Result<ProfileEntities, TraceError> {
+    crate::pass_counts::note(crate::pass_counts::Pass::ProfileTrace);
     let start_entity = sketch
         .entities
         .iter()

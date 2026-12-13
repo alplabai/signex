@@ -59,7 +59,7 @@ use signex_types::pcb_pad_shape::trapezoid_corners;
 
 use crate::eval_util::{eval_length, opt_eval_length, parse_in, strip_eq_prefix};
 use crate::layer_label::layer_id;
-use crate::pad_profile::{BakesAs, refuses_profile, standard_pad};
+use crate::pad_profile::{BakesAs, PadProfile, PadProfiles, refuses_profile};
 use crate::warning::BakeWarning;
 
 /// Bake every entity tagged with [`PadAttr`] into a [`LibPad`]. Adds a
@@ -86,7 +86,8 @@ pub fn bake_pads(
     // array's numbering and depopulation indices intact. An array that is
     // skipped with a warning (zero count, over the cap, ...) produces no
     // instance 0, so its source is baked here like any other pad.
-    let array_sources = claimed_array_sources(sketch, solve, &params_ast);
+    let mut profiles = PadProfiles::default();
+    let array_sources = claimed_array_sources(sketch, solve, &params_ast, &mut profiles);
 
     for entity in &sketch.entities {
         if entity.bake_skipped() || array_sources.contains(&entity.id) {
@@ -98,11 +99,12 @@ pub fn bake_pads(
         };
 
         // An open or self-crossing profile bakes no pad (mockup row 219).
-        if refuses_profile(pad_attr, &pad_attr.number, sketch, solve, warnings) {
+        let profile = profiles.of(pad_attr, sketch, solve);
+        if refuses_profile(pad_attr, &pad_attr.number, profile, sketch, solve, warnings) {
             continue;
         }
         let pad = bake_one_pad(
-            entity.id, pad_attr, &ctx, 0.0, 0.0, None, sketch, solve, warnings,
+            entity.id, pad_attr, profile, &ctx, 0.0, 0.0, None, sketch, solve, warnings,
         )?;
         out.push(pad);
     }
@@ -122,6 +124,7 @@ fn claimed_array_sources(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
+    profiles: &mut PadProfiles,
 ) -> std::collections::HashSet<SketchEntityId> {
     sketch
         .arrays
@@ -134,6 +137,7 @@ fn claimed_array_sources(
                 sketch,
                 solve,
                 params_ast,
+                profiles,
                 &mut placed,
                 &mut skipped,
             );
@@ -150,6 +154,7 @@ fn claimed_array_sources(
 /// the pad's own `offset_x_expr` / `offset_y_expr`.
 /// `extra_pad_number`, when `Some`, overrides `pad_attr.number`
 /// (LinearArray numbering scheme).
+/// `profile` is the one [`PadProfiles::of`] gave for `pad_attr`.
 #[expect(
     clippy::too_many_arguments,
     reason = "10 arguments: the full pad geometry is passed positionally rather than boxed into a struct the callers do not otherwise need"
@@ -157,6 +162,7 @@ fn claimed_array_sources(
 pub(crate) fn bake_one_pad(
     sketch_point_id: SketchEntityId,
     pad_attr: &PadAttr,
+    profile: Option<&PadProfile>,
     ctx: &EvalContext,
     extra_dx: f64,
     extra_dy: f64,
@@ -184,7 +190,7 @@ pub(crate) fn bake_one_pad(
     let standard = if pad_attr.kind == PadKind::Fiducial {
         None
     } else {
-        standard_pad(pad_attr, sketch, solve)
+        profile.and_then(|profile| profile.standard)
     };
     let position = match &standard {
         Some(s) => [s.centre[0] + extra_dx, s.centre[1] + extra_dy],
@@ -253,8 +259,7 @@ pub(crate) fn bake_one_pad(
             ctx,
             warnings,
             &pad_number,
-            sketch,
-            solve,
+            profile,
             source_position,
         )?
     };
@@ -454,8 +459,7 @@ fn bake_shape(
     ctx: &EvalContext,
     warnings: &mut Vec<BakeWarning>,
     pad_number: &str,
-    sketch: &SketchData,
-    solve: &FullSolveOutput,
+    profile: Option<&PadProfile>,
     pad_position: [f64; 2],
 ) -> Result<LibPadShape, SketchError> {
     Ok(match s {
@@ -505,34 +509,31 @@ fn bake_shape(
                 points: points.clone(),
             })
         }
-        PadShape::Custom(CustomPadShape::SketchProfile { source }) => {
-            // v0.14.1: trace the closed profile from source[0] through
-            // the walker, translate vertices into pad-local mm
-            // (subtract the pad's footprint position), and emit
-            // LibPadShape::Custom. On any trace failure, fall back to
-            // bbox Rect with a warning so the bake doesn't poison the
-            // whole pad.
-            let seed = match source.first() {
-                Some(id) => *id,
-                None => {
-                    warnings.push(BakeWarning::CustomProfileEmpty {
-                        pad: pad_number.to_owned(),
-                    });
-                    return Ok(LibPadShape::Rect);
-                }
+        PadShape::Custom(CustomPadShape::SketchProfile { .. }) => {
+            // v0.14.1: the closed profile traced from source[0] (`profile`,
+            // `None` when the source list is empty), its vertices
+            // translated into pad-local mm (less the pad's footprint
+            // position), as LibPadShape::Custom. On any trace failure,
+            // fall back to bbox Rect with a warning so the bake doesn't
+            // poison the whole pad.
+            let Some(profile) = profile else {
+                warnings.push(BakeWarning::CustomProfileEmpty {
+                    pad: pad_number.to_owned(),
+                });
+                return Ok(LibPadShape::Rect);
             };
-            match crate::profile::trace_closed_profile(sketch, solve, seed) {
+            match &profile.traced {
                 Ok(world_pts) => {
                     let local_pts: Vec<[f64; 2]> = world_pts
-                        .into_iter()
-                        .map(|[x, y]| [x - pad_position[0], y - pad_position[1]])
+                        .iter()
+                        .map(|&[x, y]| [x - pad_position[0], y - pad_position[1]])
                         .collect();
                     LibPadShape::Custom(LibPolygon { points: local_pts })
                 }
                 Err(error) => {
                     warnings.push(BakeWarning::CustomProfileTraceFailed {
                         pad: pad_number.to_owned(),
-                        error,
+                        error: error.clone(),
                     });
                     LibPadShape::Rect
                 }
