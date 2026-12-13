@@ -341,11 +341,13 @@ fn a_restore_against_a_stale_expected_revision_is_refused() {
     let applied = agent.apply(before, edits());
     assert_eq!(applied["status"], "answered", "{applied}");
     let now = agent.revision();
+    // Map keys are an id or an absolute path, as in `revisions` (#3894).
+    let key = fx.sheet.to_str().expect("a UTF-8 path");
     let restore = |expected: u64| {
         json!({"id": "restore_revisions", "args": {
             "document": "main.snxsch",
-            "revisions": {"main.snxsch": before},
-            "expect_revisions": {"main.snxsch": expected},
+            "revisions": {key: before},
+            "expect_revisions": {key: expected},
             "allow_dirty": true}})
     };
     let refused = agent.live.send(&restore(before));
