@@ -434,7 +434,7 @@ fn select_ids(
     let unknown: Vec<&str> = picked
         .iter()
         .copied()
-        .filter(|id| !known.iter().any(|k| k == id))
+        .filter(|id| !known.contains(id))
         .collect();
     if !unknown.is_empty() {
         return Err(format!("unknown capture id(s): {}", unknown.join(", ")));
