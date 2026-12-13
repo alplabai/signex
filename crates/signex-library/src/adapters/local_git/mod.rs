@@ -181,7 +181,17 @@ impl LocalGitAdapter {
             tables: std::collections::BTreeMap::new(),
         };
         let text = library_file.write()?;
-        signex_types::atomic_io::atomic_write(&file_path, text.as_bytes())?;
+        // Never written over: a file or link that appeared since the check
+        // above is a conflict too (#3750).
+        let disk: &dyn crate::io_ports::NewFile = &crate::io_ports::LocalNewFile;
+        disk.write_new(&file_path, text.as_bytes())
+            .map_err(|error| match error.kind() {
+                std::io::ErrorKind::AlreadyExists => LibraryError::Conflict(format!(
+                    "library file already exists at {}",
+                    file_path.display()
+                )),
+                _ => LibraryError::from(error),
+            })?;
         let disk_stamp = disk_sync::DiskStamp::of(&file_path)?;
 
         // Git scaffolding — only when the user opted in. Without
@@ -203,8 +213,26 @@ impl LocalGitAdapter {
             commit_initial(&repo, &file_path, None)?;
         }
 
+        Ok(Self::assemble(
+            file_path,
+            root_dir,
+            library_file,
+            disk_stamp,
+            &text,
+        ))
+    }
+
+    /// The adapter over `library_file`, parsed from (or just written as)
+    /// `text`, whose file had `disk_stamp` when it was read.
+    fn assemble(
+        file_path: PathBuf,
+        root_dir: PathBuf,
+        library_file: LibraryFile,
+        disk_stamp: disk_sync::DiskStamp,
+        text: &str,
+    ) -> Self {
         let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Self {
             file_path,
             root_dir,
             library_file: RwLock::new(library_file),
@@ -213,14 +241,14 @@ impl LocalGitAdapter {
             symbol_problems: Mutex::default(),
             symbol_index: Default::default(),
             skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
+            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, text))),
             warned_state: Mutex::new(None),
             write_lock_warned: Default::default(),
             plain_token_warnings: Default::default(),
             row_lines: Mutex::default(),
             uncommitted: Mutex::default(),
             row_reads: Default::default(),
-        })
+        }
     }
 
     /// Finish the version-control scaffolding a failed [`Self::init`] left
@@ -321,24 +349,13 @@ impl LocalGitAdapter {
         let library_file =
             LibraryFile::parse_with(&text, &crate::tables::repair_short_component_row)?;
         let root_dir = parent_dir(&file_path)?;
-        let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Ok(Self::assemble(
             file_path,
             root_dir,
-            library_file: RwLock::new(library_file),
-            manifest_synth,
-            git_lock: Mutex::new(()),
-            symbol_problems: Mutex::default(),
-            symbol_index: Default::default(),
-            skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
-            warned_state: Mutex::new(None),
-            write_lock_warned: Default::default(),
-            plain_token_warnings: Default::default(),
-            row_lines: Mutex::default(),
-            uncommitted: Mutex::default(),
-            row_reads: Default::default(),
-        })
+            library_file,
+            disk_stamp,
+            &text,
+        ))
     }
 
     /// The commit of [`Self::recover_init`]: HEAD's tree plus the library's
@@ -486,24 +503,13 @@ impl LocalGitAdapter {
         let text = fs::read_to_string(&file_path)?;
         let library_file =
             LibraryFile::parse_with(&text, &crate::tables::repair_short_component_row)?;
-        let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Ok(Self::assemble(
             file_path,
             root_dir,
-            library_file: RwLock::new(library_file),
-            manifest_synth,
-            git_lock: Mutex::new(()),
-            symbol_problems: Mutex::default(),
-            symbol_index: Default::default(),
-            skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
-            warned_state: Mutex::new(None),
-            write_lock_warned: Default::default(),
-            plain_token_warnings: Default::default(),
-            row_lines: Mutex::default(),
-            uncommitted: Mutex::default(),
-            row_reads: Default::default(),
-        })
+            library_file,
+            disk_stamp,
+            &text,
+        ))
     }
 
     /// Fail with [`LibraryError::LibraryFileMissing`] only when the filesystem
@@ -584,6 +590,8 @@ pub use helpers::slugify;
 pub(crate) use repo_settings::prepare_existing_repo as prepare_library_repo_settings;
 pub(crate) use write_lock::lock_library_file;
 #[cfg(test)]
+mod init_new_file_tests;
+#[cfg(test)]
 mod init_report_tests;
 #[cfg(test)]
 mod ledger_hygiene_tests;
@@ -591,6 +599,7 @@ pub(crate) mod lfs;
 #[cfg(test)]
 mod lfs_attributes_tests;
 mod pinned_assets;
+mod prepared_file;
 mod primitives;
 mod provenance;
 mod read_cache;
@@ -603,6 +612,7 @@ mod uncommitted_tests;
 mod walk_error;
 mod write_lock;
 
+use crate::io_ports::PreparedFile;
 use helpers::*;
 use row_edit::RowChange;
 

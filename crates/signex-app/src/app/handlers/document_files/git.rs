@@ -283,7 +283,7 @@ impl Signex {
                 let response_rel = rel_path.clone();
                 iced::Task::perform(
                     async move {
-                        tokio::task::spawn_blocking(move || {
+                        crate::io_ports::worker::run_job(move || {
                             let adapter = signex_library::adapters::local_git_project::LocalGitProjectAdapter::open_or_init(
                                 project_root.clone(),
                             )
@@ -327,11 +327,7 @@ impl Signex {
                                 })
                         })
                         .await
-                        .unwrap_or_else(|e| {
-                            Err(crate::app::GitCommitFailure::Failed(format!(
-                                "spawn_blocking: {e}"
-                            )))
-                        })
+                        .unwrap_or_else(|e| Err(crate::app::GitCommitFailure::Failed(e)))
                     },
                     move |result| {
                         crate::app::Message::Project(crate::app::ProjectMsg::GitCommitDone {

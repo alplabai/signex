@@ -52,12 +52,12 @@ impl ReportSort {
 /// that tie keep the report's order.
 pub fn shown_rows(report: &BoardReport, filter: &str, sort: Option<ReportSort>) -> Vec<usize> {
     let needle = filter.trim().to_lowercase();
-    let mut rows: Vec<usize> = (0..report.rows.len())
+    let rows: Vec<usize> = (0..report.rows.len())
         .filter(|&i| {
             needle.is_empty()
                 || report.rows[i]
                     .iter()
-                    .any(|cell| cell.csv_text().to_lowercase().contains(&needle))
+                    .any(|cell| cell_text(cell).to_lowercase().contains(&needle))
         })
         .collect();
     let Some(sort) = sort else {
@@ -66,40 +66,57 @@ pub fn shown_rows(report: &BoardReport, filter: &str, sort: Option<ReportSort>) 
     let Some(at) = report.columns.iter().position(|c| *c == sort.column) else {
         return rows;
     };
-    rows.sort_by(|&a, &b| {
-        let (x, y) = (report.rows[a].get(at), report.rows[b].get(at));
+    // Each row's sort cell is read once, not once per comparison (#3749).
+    let mut keyed: Vec<(usize, SortKey)> = rows
+        .into_iter()
+        .map(|i| (i, sort_key(report.rows[i].get(at))))
+        .collect();
+    keyed.sort_by(|(_, x), (_, y)| match (x, y) {
         // A missing value goes last either way round.
-        match (is_missing(x), is_missing(y)) {
-            (true, true) => Ordering::Equal,
-            (true, false) => Ordering::Greater,
-            (false, true) => Ordering::Less,
-            (false, false) if sort.descending => compare_cells(x, y).reverse(),
-            (false, false) => compare_cells(x, y),
-        }
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(x), Some(y)) if sort.descending => compare_present(x, y).reverse(),
+        (Some(x), Some(y)) => compare_present(x, y),
     });
-    rows
+    keyed.into_iter().map(|(i, _)| i).collect()
 }
 
-fn is_missing(cell: Option<&ReportCell>) -> bool {
-    matches!(cell, None | Some(ReportCell::Missing))
+/// A row's sort cell: `None` when missing, else its number (when it is
+/// one) and its text.
+type SortKey = Option<(Option<f64>, String)>;
+
+fn sort_key(cell: Option<&ReportCell>) -> SortKey {
+    use ReportCell as C;
+    let cell = cell.filter(|cell| !matches!(cell, C::Missing))?;
+    let number = match cell {
+        C::Count(n) => Some(*n as f64),
+        C::Millimetres(v) | C::Degrees(v) => Some(*v),
+        _ => None,
+    };
+    Some((number, cell_text(cell)))
 }
 
 /// Two present cells of one column: numbers by value, text in designator
 /// order (`R2` before `R10`).
-fn compare_cells(a: Option<&ReportCell>, b: Option<&ReportCell>) -> Ordering {
-    use ReportCell as C;
-    let number = |cell: Option<&ReportCell>| match cell {
-        Some(C::Count(n)) => Some(*n as f64),
-        Some(C::Millimetres(v) | C::Degrees(v)) => Some(*v),
-        _ => None,
-    };
-    match (number(a), number(b)) {
+fn compare_present(a: &(Option<f64>, String), b: &(Option<f64>, String)) -> Ordering {
+    match (a.0, b.0) {
         (Some(x), Some(y)) => x.total_cmp(&y),
-        _ => compare_references(
-            &a.map(ReportCell::csv_text).unwrap_or_default(),
-            &b.map(ReportCell::csv_text).unwrap_or_default(),
-        ),
+        _ => compare_references(&a.1, &b.1),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many cell texts this thread made for the table.
+    pub(crate) static CELL_TEXTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The text of `cell` the filter and the sort read: one new `String`.
+fn cell_text(cell: &ReportCell) -> String {
+    #[cfg(test)]
+    CELL_TEXTS.with(|texts| texts.set(texts.get() + 1));
+    cell.csv_text()
 }
 
 impl Signex {

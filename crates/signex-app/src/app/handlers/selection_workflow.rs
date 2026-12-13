@@ -242,12 +242,12 @@ impl Signex {
                     return Task::none();
                 }
                 if let Some(snapshot) = self.active_render_snapshot() {
-                    let hit = crate::schematic_runtime::hit_test::hit_test_styled(
-                        snapshot,
-                        &self.interaction_state.active_canvas().designators,
+                    // The hover hit index: a click reuses it (#3744).
+                    let hit = self.interaction_state.active_canvas().hit_item_at(
                         world_x,
                         world_y,
                         self.active_wire_widths(),
+                        self.active_class_revision(),
                     );
                     let filters = &self.interaction_state.selection_filters;
                     let hit = hit.filter(|h| passes_filter(h, snapshot, filters));

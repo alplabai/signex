@@ -216,7 +216,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job.run())
+                crate::io_ports::worker::run_job(move || job.run())
                     .await
                     .unwrap_or(failed)
             },

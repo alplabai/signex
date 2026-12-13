@@ -12,16 +12,18 @@ use crate::error::FsError;
 /// The bytes of the regular file at `path`, refusing one larger than
 /// `max_bytes`.
 ///
-/// A folder, a device or a pipe is refused before it is opened, so a pipe
-/// named like a sheet cannot block the read. The cap is enforced on the bytes
-/// actually read, not on the size the file system reported first, so a file
-/// that grows between the two checks is still refused.
+/// The path is opened once, without blocking on Unix, and the kind is read
+/// from the opened handle: a folder, a device or a pipe is refused, also one
+/// swapped in after any earlier check, so a pipe named like a sheet cannot
+/// block the read. The cap is enforced on the bytes actually read, not on the
+/// size the file system reported, so a file that grows meanwhile is still
+/// refused.
 pub fn read_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, FsError> {
-    let meta = std::fs::metadata(path).map_err(|e| FsError::from_io(path, e))?;
+    let file = open_nonblocking(path).map_err(|e| refused_open(path, e))?;
+    let meta = file.metadata().map_err(|e| FsError::from_io(path, e))?;
     if !meta.is_file() {
         return Err(FsError::NotAFile(path.to_path_buf()));
     }
-    let file = File::open(path).map_err(|e| FsError::from_io(path, e))?;
     let mut bytes = Vec::new();
     // One byte past the cap: reading it proves the file is over.
     file.take(max_bytes.saturating_add(1))
@@ -34,6 +36,28 @@ pub fn read_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, FsError> {
         });
     }
     Ok(bytes)
+}
+
+/// Open `path` for reading; on Unix with `O_NONBLOCK`, so opening a FIFO
+/// with no writer returns at once instead of waiting for one.
+fn open_nonblocking(path: &Path) -> std::io::Result<File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    options.open(path)
+}
+
+/// Why the open of `path` failed: a folder (Windows refuses to open one for
+/// reading) or another non-file is [`FsError::NotAFile`], not an IO failure.
+fn refused_open(path: &Path, error: std::io::Error) -> FsError {
+    match std::fs::metadata(path) {
+        Ok(meta) if !meta.is_file() => FsError::NotAFile(path.to_path_buf()),
+        _ => FsError::from_io(path, error),
+    }
 }
 
 /// The entries of the folder `dir` (files and folders alike) as full paths,

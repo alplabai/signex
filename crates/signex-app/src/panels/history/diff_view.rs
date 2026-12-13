@@ -317,7 +317,8 @@ mod tests {
             file(FileStatus::Modified, "power.snxsch"),
             file(FileStatus::Modified, "dcdc-buck.snxpcb"),
             file(FileStatus::Added, "assets/Q2.step"),
-        ];
+        ]
+        .into();
         history.ui.diff = diff;
         ctx
     }

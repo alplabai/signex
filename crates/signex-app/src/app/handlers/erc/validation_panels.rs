@@ -98,7 +98,7 @@ impl Signex {
         }
         self.ui_state.validation_panels.identity = UserIdentity::Asking;
         Task::future(async {
-            let name = tokio::task::spawn_blocking(user_identity_name)
+            let name = crate::io_ports::worker::run_job(user_identity_name)
                 .await
                 .ok()
                 .flatten();

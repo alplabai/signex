@@ -122,7 +122,7 @@ fn object_facts(
             t!(
                 look.i18n,
                 ids::GERBER_VIEWER_PROP_FILE_LINE,
-                "file" => object.at.file.as_str(),
+                "file" => &*object.at.file,
                 "line" => object.at.line.to_string()
             )
             .into(),

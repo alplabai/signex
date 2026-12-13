@@ -532,7 +532,7 @@ impl Signex {
         let fallback = input.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::library::drift::read_symbols(input, &libs)
                 })
                 .await

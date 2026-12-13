@@ -40,6 +40,17 @@ pub enum SameFile {
 pub trait DocumentSink: Send + Sync {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
 
+    /// Write `bytes` as a new file at `path`: anything there, a dangling
+    /// link included, is left as it is and the write fails with
+    /// [`io::ErrorKind::AlreadyExists`] (#3750). The folder must exist. A
+    /// sink that cannot promise that refuses every new file.
+    fn write_new(&self, path: &Path, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("this sink writes no new files: {}", path.display()),
+        ))
+    }
+
     /// Whether `a` and `b` name one file on disk (same device and inode, or
     /// the platform's file index). The ledger asks only when two different
     /// spellings share a key: aliases of one file must be ordered, distinct
@@ -64,6 +75,10 @@ impl DocumentSink for AtomicFileSink {
         // A document lives in a folder the project already has; a missing one
         // means it moved, and re-creating it would scatter the sheets (#1828).
         signex_types::atomic_io::atomic_write_existing_dir(path, bytes)
+    }
+
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        crate::io_ports::write_new(path, bytes, false)
     }
 }
 
@@ -267,6 +282,22 @@ impl DocumentSaveJob {
     /// reached the sink: that one holds more recent content, so this one
     /// reports [`SaveOutcome::Superseded`] and can never clobber it.
     pub fn run(self) -> Result<SaveOutcome, String> {
+        let path = self.path.clone();
+        self.run_landing(false)?
+            .ok_or_else(|| format!("write {}: something is there already", path.display()))
+    }
+
+    /// [`Self::run`] for a document that has no file yet: the snapshot lands
+    /// only where nothing is, a dangling link included, through
+    /// [`DocumentSink::write_new`] (#3750). `Ok(None)` when something is
+    /// at the path; it is left as it is.
+    pub fn run_as_new_file(self) -> Result<Option<SaveOutcome>, String> {
+        self.run_landing(true)
+    }
+
+    /// The write of [`Self::run`]; `new_file` lands it without replacing
+    /// anything, and `Ok(None)` says something was there.
+    fn run_landing(self, new_file: bool) -> Result<Option<SaveOutcome>, String> {
         let slot = Arc::clone(
             relock(&self.ledger.newest_written)
                 .entry(self.key.clone())
@@ -287,7 +318,7 @@ impl DocumentSaveJob {
             .map(|(newest, _)| newest.sequence)
             .max();
         if newest_match.is_some_and(|newest| self.sequence <= newest) {
-            return Ok(SaveOutcome::Superseded);
+            return Ok(Some(SaveOutcome::Superseded));
         }
         if let Some(expected) = self.expected {
             // A sibling write of this process that already landed is not drift.
@@ -304,17 +335,26 @@ impl DocumentSaveJob {
             if drift == Some(super::DiskDrift::Changed)
                 && let Some(own) = self.separate_own_file()
             {
-                return self.own_file_drift(own, expected, &files);
+                return self.own_file_drift(own, expected, &files).map(Some);
             }
             let written_anyway =
                 self.writes_a_missing_file && drift == Some(super::DiskDrift::Missing);
             if let Some(drift) = drift.filter(|_| !written_anyway) {
-                return Ok(SaveOutcome::DiskChanged(drift));
+                return Ok(Some(SaveOutcome::DiskChanged(drift)));
             }
         }
-        self.sink
-            .write(&self.path, &self.bytes)
-            .map_err(|error| format!("write {}: {error}", self.path.display()))?;
+        let landed = if new_file {
+            self.sink.write_new(&self.path, &self.bytes)
+        } else {
+            self.sink.write(&self.path, &self.bytes)
+        };
+        match landed {
+            Ok(()) => {}
+            Err(error) if new_file && error.kind() == io::ErrorKind::AlreadyExists => {
+                return Ok(None);
+            }
+            Err(error) => return Err(format!("write {}: {error}", self.path.display())),
+        }
         let hash = super::ContentHash::of(&self.bytes);
         // Only a confirmed match is this file's record; an Unknown one may
         // belong to another file and must keep its sequence.
@@ -333,7 +373,7 @@ impl DocumentSaveJob {
                 hash: Some(hash),
             }),
         }
-        Ok(SaveOutcome::Written)
+        Ok(Some(SaveOutcome::Written))
     }
 
     /// The sheet's own file, when this path is another spelling of it that

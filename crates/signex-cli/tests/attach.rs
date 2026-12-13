@@ -240,6 +240,14 @@ impl FakeApp {
             .filter(|request| request["id"] != "document_info")
             .collect()
     }
+
+    /// The `document_info` lookups it was sent so far, in order.
+    fn lookups(&self) -> Vec<Value> {
+        let sent = self.requests.lock().unwrap().clone();
+        sent.into_iter()
+            .filter(|request| request["id"] == "document_info")
+            .collect()
+    }
 }
 
 fn answered(data: Value, changed: &[&str]) -> Value {
@@ -802,6 +810,34 @@ fn an_attached_project_save_goes_through_when_every_file_it_writes_is_inside() {
     let sent = app.finish();
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0]["args"]["document"], PROJECT_DOC);
+}
+
+/// #3767: an attached save asks the app about its document once; what the
+/// save writes is checked on the same answer the confinement checked.
+#[test]
+fn an_attached_save_asks_about_its_document_once() {
+    let w = world();
+    let done = json!({"id": "save_document", "status": "ran", "messages": [], "changed": []});
+    let inside = w.fx.dir.join("libs").join("mine.snxlib");
+    let app = w.app_saving(&[done], vec![inside.to_str().unwrap().into()]);
+
+    let out = w.cli(
+        &[
+            "run",
+            w.project(),
+            "save_document",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+            "--save",
+        ],
+        "",
+    );
+
+    assert_eq!(out.lines[0]["status"], "ran", "{}", out.stdout);
+    let lookups = app.lookups();
+    assert_eq!(app.finish().len(), 1);
+    assert_eq!(lookups.len(), 1, "{lookups:?}");
+    assert_eq!(lookups[0]["args"]["document"], PROJECT_DOC);
 }
 
 /// A pending library outside the run's folders refuses the whole save: nothing

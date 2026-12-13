@@ -210,3 +210,41 @@ fn a_failed_commit_on_an_unborn_head_is_recorded_by_the_first_commit() {
         fs::read(root.join("Fresh.snxlib")).unwrap()
     );
 }
+
+/// A pending file the next commit sweeps up is read and hashed once for
+/// that commit, not once to plan the sweep, again for the tree and a third
+/// time under `index.lock` (#3757); its index entry still names the blob
+/// that was committed.
+#[test]
+fn a_swept_file_is_hashed_once_per_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = adapter(&dir);
+    let root = adapter.root_dir.clone();
+    let lock = aged_ref_lock(&root);
+    adapter.add_library_class(class("res"), "add res").unwrap();
+    assert!(adapter.pending_changes().is_some());
+    fs::remove_file(lock).unwrap();
+
+    crate::io_ports::take_hashed();
+    assert_eq!(
+        adapter.commit_pending_changes("sweep"),
+        CommitOutcome::Committed
+    );
+    let hashed = crate::io_ports::take_hashed();
+
+    let swept = Path::new("Race.snxlib");
+    assert_eq!(
+        hashed.iter().filter(|p| p.as_path() == swept).count(),
+        1,
+        "hashed: {hashed:?}"
+    );
+    assert_eq!(adapter.pending_changes(), None);
+    assert_eq!(
+        head_blob(&root, "Race.snxlib").unwrap(),
+        fs::read(&adapter.file_path).unwrap()
+    );
+    assert_eq!(
+        index_blob(&root, "Race.snxlib"),
+        head_blob_id(&root, "Race.snxlib")
+    );
+}

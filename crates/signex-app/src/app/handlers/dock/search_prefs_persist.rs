@@ -158,7 +158,7 @@ impl Signex {
         let pending = prefs.flush().map(write_search_prefs_task);
         let drained = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || barrier.wait())
+                crate::io_ports::worker::run_job(move || barrier.wait())
                     .await
                     .map_err(|join_error| {
                         format!("waiting for the search prefs write failed: {join_error}")
@@ -184,7 +184,7 @@ fn wait_for_pref_writes_then(next: Task<Message>) -> Task<Message> {
     let limit = pref_write_quit_limit(false);
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 #[cfg(test)]
                 if let Some(probe) = &probe {
                     probe.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -239,7 +239,7 @@ fn search_prefs_timer(armed: Option<u64>) -> Task<Message> {
 fn write_search_prefs_task(write: SearchPrefsWrite) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || write.run())
+            crate::io_ports::worker::run_job(move || write.run())
                 .await
                 .map_err(|join_error| format!("the write task failed: {join_error}"))
                 .and_then(|result| result)

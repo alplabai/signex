@@ -132,7 +132,7 @@ pub(super) fn token_path(dir: &std::path::Path, boot_id: &str) -> PathBuf {
 /// guard is made before the first file, so a failure part way removes it.
 async fn start(config: &ListenerConfig) -> Result<(Listener, Guard), String> {
     let config = config.clone();
-    tokio::task::spawn_blocking(move || {
+    crate::io_ports::worker::run_job(move || {
         files::prepare_dir(&config.dir)?;
         let guard = Guard {
             dir: config.dir.clone(),

@@ -320,12 +320,21 @@ fn listed_board(project: &LoadedProject) -> Option<&str> {
         .filter(|file| !file.trim().is_empty())
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many ownership stamps this thread computed.
+    pub(crate) static OWNERSHIP_STAMPS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 /// Hash of everything an [`OwnershipIndex`] is built from. Engine order is
 /// random (`HashMap`), so per-engine hashes are summed, not chained.
 pub(crate) fn ownership_stamp(
     projects: &[LoadedProject],
     engines: &HashMap<PathBuf, signex_engine::Engine>,
 ) -> u64 {
+    #[cfg(test)]
+    OWNERSHIP_STAMPS.with(|stamps| stamps.set(stamps.get() + 1));
     let mut h = std::hash::DefaultHasher::new();
     projects.len().hash(&mut h);
     for p in projects {

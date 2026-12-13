@@ -12,6 +12,7 @@ mod context;
 mod context_read;
 mod dispatch;
 mod documents;
+mod graphite;
 mod host;
 mod id;
 mod lease;
@@ -67,6 +68,9 @@ pub use crate::menu_bar::MenuMessage;
 /// board item's (#3085).
 pub use pcb_geom::ItemRef;
 pub use signex_types::schematic::{SelectedItem, SelectedKind};
+
+/// The Graphite kit pieces an extension draws with (#3903).
+pub use graphite::{kit, project_thumbnail, styles};
 
 /// The version of this API. It goes up by one in the release that changes
 /// the API in a way an extension written for the previous version might not

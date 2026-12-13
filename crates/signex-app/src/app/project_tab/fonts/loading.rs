@@ -39,7 +39,7 @@ impl Signex {
             .unwrap_or_default();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     use crate::fonts::project_fonts;
                     // The scan (if it has not landed) runs here, not in
                     // `update`: a project font may not take an installed name.

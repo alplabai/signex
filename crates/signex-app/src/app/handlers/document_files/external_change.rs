@@ -202,9 +202,10 @@ impl Signex {
         self.document_state.times.set_modified(path, now);
     }
 
-    /// For the blocking save of `try_save_dirty_path_with` (Exclude from
-    /// Project on a dirty sheet), which writes the engine itself: refuse when
-    /// the file drifted. No card here; the caller reports the error.
+    /// For the blocking save of `try_save_dirty_path_with` (tests only),
+    /// which writes the engine itself: refuse when the file drifted. No card
+    /// here; the caller reports the error.
+    #[cfg(test)]
     pub(crate) fn refuse_if_disk_drifted(&self, path: &Path) -> anyhow::Result<()> {
         let drift = self
             .document_state
@@ -462,6 +463,7 @@ impl Signex {
         self.document_state.disk_poll.begin_reload(path.clone());
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (read_for_reload does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || read_for_reload(&read_path, kind))
                     .await
                     .unwrap_or_else(|e| Err(format!("the reload worker failed: {e}")))

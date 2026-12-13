@@ -1,0 +1,33 @@
+id: no-raw-blocking-spawn
+language: rust
+severity: error
+message: "Blocking work runs through io_ports::worker::run_job (or run_pure), not a raw spawn_blocking."
+note: |
+  The shared worker runner is the one effect path for blocking work
+  (ADR-0006, "One IO path"): every worker reports a panic the same way,
+  as text the caller maps into its own error. A raw spawn_blocking words
+  it per site, or loses it (#3742). The rule covers the whole app crate.
+  A site whose spawn line also calls an IO function (a callee whose own
+  body does IO, or a clock read on the line) keeps spawn_blocking, since
+  the IO census edit rule refuses a changed IO line; so does a site that
+  needs the JoinHandle itself. Each takes
+  `// ast-grep-ignore: no-raw-blocking-spawn (<the callee and its IO>)`.
+files:
+  - crates/signex-app/src/**/*.rs
+ignores:
+  - "**/*_tests.rs"
+  - "**/tests.rs"
+  - "**/tests/**"
+  - "**/io_ports/worker.rs"
+rule:
+  all:
+    - any:
+        - pattern: tokio::task::spawn_blocking($$$)
+        - pattern: task::spawn_blocking($$$)
+        - pattern: spawn_blocking($$$)
+    - not:
+        inside:
+          stopBy: end
+          follows:
+            kind: attribute_item
+            regex: 'cfg\(test\)'

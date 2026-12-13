@@ -88,7 +88,7 @@ impl Signex {
         let (generation, inputs) = self.begin_live_erc();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job::run_live_erc_job(inputs))
+                crate::io_ports::worker::run_job(move || job::run_live_erc_job(inputs))
                     .await
                     .map_err(|e| format!("Live ERC worker failed: {e}"))
             },

@@ -14,14 +14,20 @@ use signex_types::image_asset::content_hash;
 use signex_types::schematic::{ChildSheet, FillType, Point, SchDrawing, SchImage, SchematicSheet};
 use uuid::Uuid;
 
-use super::{no_context, run_erc};
+use super::no_context;
 use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
+use crate::project::read_project;
 use crate::testing::{
     MemoryFiles, one_part_project, only_part_without_value, project_file, project_file_rooted,
     reread, sheet_file, shown, valueless_part,
 };
+
+/// `erc` over the project read as `run` reads it.
+fn run_erc(args: &ErcArgs, files: &MemoryFiles) -> Outcome {
+    super::run_erc(args, files, read_project(files, &args.project))
+}
 
 fn args(format: ErcFormat, fail_on: FailOn, out: Option<&str>) -> ErcArgs {
     ErcArgs {

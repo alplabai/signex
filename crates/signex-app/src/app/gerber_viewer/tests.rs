@@ -263,7 +263,7 @@ fn a_zip_is_read_in_memory_and_lists_what_it_cannot_read() {
     let package = assemble(files);
     assert_eq!(package.layers.len(), 2);
     assert_eq!(package.not_read.len(), 1);
-    assert_eq!(package.not_read[0].at.file, "readme.txt");
+    assert_eq!(&*package.not_read[0].at.file, "readme.txt");
     assert!(
         package
             .layers

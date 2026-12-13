@@ -74,7 +74,7 @@ fn read_task(library: &mut LibraryState, path: PathBuf, read: SymbolRead) -> ice
     let asked = address.clone();
     iced::Task::perform(
         async move {
-            let pins = tokio::task::spawn_blocking(move || {
+            let pins = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 read_pins(&resolver, &symbol, &overrides)
             })

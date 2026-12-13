@@ -75,7 +75,7 @@ impl Signex {
         let generation = job.generation;
         let lookup = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job.run())
+                crate::io_ports::worker::run_job(move || job.run())
                     .await
                     .map_err(|e| format!("{LABEL}: the library lookup failed: {e}"))
             },

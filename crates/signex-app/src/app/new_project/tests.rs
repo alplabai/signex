@@ -682,3 +682,28 @@ fn a_named_folder_that_is_not_empty_refuses_create_and_writes_nothing() {
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
     assert!(!folder.join("Busy.snxprj").exists());
 }
+
+/// A rule file over the cap is the rule file's own TooLarge even when the
+/// cap falls inside a character (#3750); a read cut there used to fail as a
+/// read error.
+#[test]
+fn a_rule_file_over_the_cap_is_too_large_wherever_the_cap_falls() {
+    use signex_types::project::{MAX_RULE_FILE_BYTES, RuleFileError};
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("rules.toml");
+    // One byte under the cap, then a three-byte character across it.
+    let mut text = "#".repeat(MAX_RULE_FILE_BYTES - 1);
+    text.push('€');
+    std::fs::write(&path, text).unwrap();
+
+    let read = super::update::read_rule_file(&path);
+
+    assert!(
+        matches!(
+            read,
+            Err(super::RuleReadError::File(RuleFileError::TooLarge(max)))
+                if max == MAX_RULE_FILE_BYTES
+        ),
+        "{read:?}"
+    );
+}

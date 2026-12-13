@@ -91,7 +91,7 @@ impl Signex {
         let drift = self.check_profile_drift_task();
         let run = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || super::erc_job::run_erc_job(inputs))
+                crate::io_ports::worker::run_job(move || super::erc_job::run_erc_job(inputs))
                     .await
                     .map_err(|e| format!("ERC worker failed: {e}"))
             },

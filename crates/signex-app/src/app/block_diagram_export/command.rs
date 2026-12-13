@@ -14,9 +14,9 @@ use signex_commands::DocumentTarget;
 use signex_i18n::{Translatable, ids};
 use signex_output::{BlockDiagramFormat, BlockDiagramLook};
 
-use super::job::{ExportJob, Exported, is_block_diagram};
+use super::job::{ExportJob, Exported};
 use super::plan::ExportSettings;
-use crate::app::block_diagram::PowerTreeRun;
+use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
 use crate::app::{Message, Signex};
@@ -55,10 +55,11 @@ fn named_diagram(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Translatab
             DocumentTarget::Id(_) => None,
         },
     };
-    path.filter(|path| is_block_diagram(path)).ok_or_else(|| {
-        Translatable::new(ids::BLOCK_DIAGRAM_EXPORT_NOT_A_DIAGRAM)
-            .arg("document", named.to_string())
-    })
+    path.filter(|path| is_block_diagram_path(path))
+        .ok_or_else(|| {
+            Translatable::new(ids::BLOCK_DIAGRAM_EXPORT_NOT_A_DIAGRAM)
+                .arg("document", named.to_string())
+        })
 }
 
 /// The format `kind` names, else the one `path`'s extension names.

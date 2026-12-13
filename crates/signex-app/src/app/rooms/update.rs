@@ -358,7 +358,7 @@ impl Signex {
         let job = rooms.reads;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || sheet_members(plan, &project_dir))
+                crate::io_ports::worker::run_job(move || sheet_members(plan, &project_dir))
                     .await
                     .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },

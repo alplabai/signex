@@ -82,7 +82,7 @@ impl Signex {
         Task::perform(
             async move {
                 let read_path = path.clone();
-                let read = tokio::task::spawn_blocking(move || {
+                let read = crate::io_ports::worker::run_job(move || {
                     super::read::read_picked_image(&read_path, &root, &pending).map(Arc::new)
                 })
                 .await

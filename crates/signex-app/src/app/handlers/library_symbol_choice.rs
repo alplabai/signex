@@ -144,7 +144,7 @@ impl Signex {
             .collect();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     resolve_symbol_choice(&library_path, &table, row_id, chosen, &open_libraries)
                 })
                 .await

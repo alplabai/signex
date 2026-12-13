@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use signex_net::SegmentIndex;
 use signex_types::schematic::SelectedKind;
 
-use super::{on_any_bus_endpoint, wire_pairs};
-use crate::context::{ErcChildSheet, ErcContext, ErcSheetPin, merged_connectivity};
+use super::{SheetNets, on_any_bus_endpoint, wire_pairs};
+use crate::context::{ErcChildSheet, ErcContext, ErcSheetPin};
 use crate::diagnostic::Diagnostic;
 use crate::{RuleKind, sel};
 
@@ -50,7 +50,11 @@ fn is_output(pin: &ErcSheetPin) -> bool {
 /// Two `output` sheet pins on one net of this sheet. Nets joined by a
 /// same-name Global / local label count as one, as in the netlist. One
 /// finding per extra output, pointing back at the first.
-pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+pub(crate) fn sheet_pin_direction_conflict_with(
+    ctx: &ErcContext,
+    nets: &SheetNets,
+    out: &mut Vec<Diagnostic>,
+) {
     let outputs: Vec<(&ErcChildSheet, &ErcSheetPin)> = ctx
         .child_sheets
         .iter()
@@ -63,8 +67,8 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
     let pairs = wire_pairs(ctx);
     let index = SegmentIndex::new(&pairs);
     // Wires, junctions, same-name labels and named power ports, as the
-    // netlist joins them.
-    let (mut conn, _) = merged_connectivity(&ctx.wires, &ctx.labels, &ctx.junctions, &ctx.symbols);
+    // netlist joins them. A copy: anchoring the pins below is a union.
+    let mut conn = nets.full_copy();
     // Anchor every pin before reading any root, so a later union cannot
     // leave an earlier pin's root stale.
     for (_, pin) in &outputs {
@@ -90,4 +94,11 @@ pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagn
             .with_peer(sel(first_pin.uuid, SelectedKind::SheetPin)),
         );
     }
+}
+
+/// [`sheet_pin_direction_conflict_with`] on its own, with the sheet's nets
+/// built for it alone.
+#[cfg(test)]
+pub(crate) fn sheet_pin_direction_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    sheet_pin_direction_conflict_with(ctx, &SheetNets::new(ctx), out);
 }

@@ -459,7 +459,10 @@ impl Signex {
     /// pinned pair at the value it shows. A new subject closes the
     /// drawing's open label.
     pub(super) fn refresh_rules_drawing(&mut self, id: ProjectId) {
-        let sets = self.rules_sets(id);
+        // Borrowed: this runs on every update while the tab shows.
+        let no_sets = std::collections::BTreeMap::new();
+        let sets =
+            super::source::drc_rules_in(&self.document_state, id).map_or(&no_sets, |drc| &drc.sets);
         let i18n = &self.ui_state.i18n;
         let Some(tab) = self.document_view.project_tabs.get_mut(&id) else {
             return;
@@ -475,7 +478,7 @@ impl Signex {
             let cells = Cells {
                 grid: &state.grid,
                 table: &analysis.table,
-                sets: &sets,
+                sets,
             };
             state
                 .grid

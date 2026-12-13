@@ -59,7 +59,7 @@ pub(crate) fn read_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, 
 /// Why the open of `path` failed: a folder (Windows refuses to open one for
 /// reading) or another non-file is [`UntrustedRead::NotARegularFile`], so a
 /// caller treats it as a taken name, not as an IO failure.
-fn refused_open(path: &Path, error: std::io::Error) -> UntrustedRead {
+pub(crate) fn refused_open(path: &Path, error: std::io::Error) -> UntrustedRead {
     match std::fs::metadata(path) {
         Ok(meta) if !meta.is_file() => UntrustedRead::NotARegularFile,
         _ => UntrustedRead::Io(error),

@@ -34,18 +34,13 @@ const HALO_OUTLINE_PX: f32 = 1.5;
 /// The selection overlay: a box is a padded, rounded, dashed accent halo on a
 /// soft accent fill.
 pub(super) fn selection_overlay_inputs(
-    snapshot: &SchematicRenderSnapshot,
+    items: &ItemBoxes<'_>,
     selected: &[SelectedItem],
     transform: &ScreenTransform,
     colors: &CanvasColors,
     graphite: &crate::canvas::GraphiteCanvasInk,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) -> OverlayInputs {
-    let boxes: Vec<Aabb> = selected_aabbs(snapshot, selected, designators, widths)
-        .into_iter()
-        .flatten()
-        .collect();
+    let boxes: Vec<Aabb> = items.boxes(selected).into_iter().flatten().collect();
     overlay_inputs_for_boxes(&boxes, transform, colors, graphite)
 }
 
@@ -106,26 +101,16 @@ pub(crate) fn overlay_inputs_for_boxes(
     overlays
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Draw the halos of `selected`, boxed from `items`.
 pub fn draw_selection_overlay(
     frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
+    items: &ItemBoxes<'_>,
     selected: &[SelectedItem],
     transform: &ScreenTransform,
     colors: &CanvasColors,
     graphite: &crate::canvas::GraphiteCanvasInk,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) {
-    let overlays = selection_overlay_inputs(
-        snapshot,
-        selected,
-        transform,
-        colors,
-        graphite,
-        designators,
-        widths,
-    );
+    let overlays = selection_overlay_inputs(items, selected, transform, colors, graphite);
     draw_overlay_inputs(frame, overlays, transform, colors);
 }
 
@@ -198,15 +183,9 @@ mod tests {
             scale,
             device_px_per_logical_px: 1.0,
         };
-        selection_overlay_inputs(
-            &sheet,
-            &selected,
-            &transform,
-            colors,
-            graphite,
-            &Designators::new(),
-            WireWidths::default(),
-        )
+        let designators = Designators::new();
+        let items = ItemBoxes::new(&sheet, &designators, WireWidths::default());
+        selection_overlay_inputs(&items, &selected, &transform, colors, graphite)
     }
 
     fn ink(id: ThemeId) -> crate::canvas::GraphiteCanvasInk {

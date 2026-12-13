@@ -525,7 +525,9 @@ fn a_changed_parent_is_not_adopted_as_the_baseline_by_a_rename() {
     assert!(f.app.document_state.is_document_dirty(&root));
 }
 
-// ---- the blocking Exclude-from-Project save ---------------------------
+// ---- the Exclude-from-Project save --------------------------------------
+// The tests keep their "blocking" names from before #3734; the Save now runs
+// as a Save All and the same disk checks hold.
 
 /// A project listing `X.snxsch`, opened for real, edited, and an Exclude from
 /// Project asked for; the prompt waits for a choice.
@@ -563,9 +565,11 @@ fn ask_exclude_and_save(app: &mut Signex, path: &Path) {
     let _ = app.update(Message::Remove(RemoveMsg::Confirm(
         RemoveChoice::ExcludeFromProject,
     )));
-    let _ = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
-        ExcludeDirtyChoice::Save,
-    )));
+    // The Save runs as a Save All off the UI thread (#3734).
+    crate::settle_support::settle(
+        app,
+        Message::Remove(RemoveMsg::ExcludeDirty(ExcludeDirtyChoice::Save)),
+    );
 }
 
 #[test]

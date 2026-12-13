@@ -74,6 +74,7 @@ impl Signex {
         Ok(Task::perform(
             async move {
                 let written = text.clone();
+                // ast-grep-ignore: no-raw-blocking-spawn (write_report does file IO itself; census edit rule)
                 let result = tokio::task::spawn_blocking(move || write_report(&target, &text))
                     .await
                     .map_err(|error| format!("the save did not finish: {error}"))
@@ -117,7 +118,9 @@ impl Signex {
         }
     }
 
-    /// Write the report held at `path` now, on this thread.
+    /// Write the report held at `path` now, on this thread. For the blocking
+    /// save (`try_save_dirty_path`, tests only).
+    #[cfg(test)]
     pub(crate) fn save_generated_report_blocking(&mut self, path: &Path) -> anyhow::Result<()> {
         let id = self
             .generated_report_at(path)

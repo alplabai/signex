@@ -60,6 +60,7 @@ pub fn renew_due(state: &mut LibraryState) -> Task<Message> {
             let done = address.clone();
             Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (Instant::now on this line is a clock read; census edit rule)
                     tokio::task::spawn_blocking(move || tick_blocking(&session, Instant::now()))
                         .await
                         .unwrap_or_else(|join_error| TickOutcome::Failed(join_error.to_string()))

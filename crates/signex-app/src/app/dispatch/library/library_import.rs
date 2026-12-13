@@ -134,7 +134,7 @@ impl Signex {
         let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
             let mut progress = out.clone();
             let failed_target = target.clone();
-            let worker = tokio::task::spawn_blocking(move || {
+            let worker = crate::io_ports::worker::run_job(move || {
                 let result = job.run(&cancel, &mut |event| {
                     progress
                         .try_send(import_message(LibraryImportMsg::ProgressReported(
@@ -341,6 +341,7 @@ impl Signex {
                 // done, so quit goes on.
                 crate::app::worker_join::wait_finished(
                     "Quit: library import wait",
+                    // ast-grep-ignore: no-raw-blocking-spawn (wait_at_quit reads the clock itself; census edit rule)
                     tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
                         .await
                         .map_err(|error| error.to_string()),

@@ -499,6 +499,25 @@ fn suggestions_match_the_lines_package_and_rating() {
     assert_eq!(rating_text("Resistor thick film"), None);
 }
 
+/// #3748 (app-tabs-1-8): an approved row names its MPN and maker by the
+/// stored key alone; any other key reads as itself.
+#[test]
+fn an_approved_row_reads_as_its_mpn_and_maker_and_another_key_as_itself() {
+    let (mut app, _) = crate::app::bom_tab::tests_data::shown();
+    let library = Uuid::now_v7();
+    let part = crate::app::bom_tab::tests_refresh_data::row("RC0603", library, "M-1");
+    let key = format!("{library}/{}", part.row_id);
+    let other_row = format!("{library}/{}", Uuid::now_v7());
+    app.library = crate::app::bom_tab::tests_refresh::open_library(library, vec![part]);
+    assert_eq!(app.bom_row_label(&key), "RC0603 · Acme");
+    let upper = key.to_uppercase();
+    assert_eq!(app.bom_row_label(&upper), upper, "only the stored form");
+    assert_eq!(app.bom_row_label(&other_row), other_row);
+    let other_library = format!("{}/{}", Uuid::now_v7(), key.split_once('/').unwrap().1);
+    assert_eq!(app.bom_row_label(&other_library), other_library);
+    assert_eq!(app.bom_row_label("no-slash"), "no-slash");
+}
+
 impl Fixture {
     fn stranded(&self) -> Vec<String> {
         self.app.bom_stranded(self.id)

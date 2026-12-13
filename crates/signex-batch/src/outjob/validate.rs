@@ -29,21 +29,22 @@ use crate::board::LoadedBoard;
 use crate::erc::project_report;
 use crate::files::ProjectFiles;
 use crate::library_columns::declared_libraries;
-use crate::project::{Project, load_sheets};
+use crate::project::{Project, SheetSet};
 
-/// What the ERC, the DRC (`board`, given when the run makes a board output)
-/// and the BOM checks (`bom`: errors, warnings) found. The checks' own notes
-/// are added to `notes`.
+/// What the ERC over `set` (the sheets the outputs are made from), the DRC
+/// (`board`, given when the run makes a board output) and the BOM checks
+/// (`bom`: errors, warnings) found. The checks' own notes are added to
+/// `notes`.
 pub(super) fn run(
     files: &dyn ProjectFiles,
     project: &Project,
+    set: &SheetSet,
     board: Option<&LoadedBoard>,
     bom: (usize, usize),
     notes: &mut Vec<String>,
 ) -> ValidateOutcome {
-    let set = load_sheets(files, project);
     let mut erc_notes = Vec::new();
-    let report = project_report(files, project, &set, &mut erc_notes);
+    let report = project_report(files, project, set, &mut erc_notes);
     let mut findings = Vec::new();
     for (path, list) in &report.by_path {
         let sheet = path.display().to_string();

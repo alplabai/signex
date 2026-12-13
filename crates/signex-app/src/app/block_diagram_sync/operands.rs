@@ -270,10 +270,7 @@ fn target_path(args: &CommandArgs, project: &LoadedProject) -> Result<PathBuf, T
             project.dir().join(format!("{stem}.{SNXBLK}"))
         }
     };
-    let is_snxblk = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case(SNXBLK));
-    if !is_snxblk {
+    if !crate::app::block_diagram::is_block_diagram_path(&path) {
         return Err(Translatable::new(ids::PROJECT_BLOCK_DIAGRAM_NOT_SNXBLK)
             .arg("path", path.display().to_string()));
     }

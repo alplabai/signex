@@ -447,6 +447,7 @@ impl Signex {
         };
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (read_typ_files does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || read_typ_files(&paths))
                     .await
                     .map_err(|error| format!("the import did not finish: {error}"))

@@ -232,6 +232,8 @@ pub(crate) fn matrix_preview(
 impl Signex {
     /// The net classes of `id`, in table order.
     pub(crate) fn rules_classes(&self, id: ProjectId) -> Vec<NetClass> {
+        #[cfg(test)]
+        super::source::count_rules_copy();
         self.document_state
             .project_by_id(id)
             .map(|p| p.data.net_classes.clone())
@@ -241,18 +243,25 @@ impl Signex {
     /// Keep the matrix widget's classes the project's, in table order. A
     /// change of classes drops the widget's pin and edit.
     pub(crate) fn sync_rules_matrix(&mut self, id: ProjectId) {
-        let names: Vec<String> = self.rules_classes(id).into_iter().map(|c| c.name).collect();
-        let tab = self.rules_tab_mut(id);
+        // Borrowed: the names are copied only when they changed.
+        let project_classes: &[NetClass] = self
+            .document_state
+            .project_by_id(id)
+            .map(|p| p.data.net_classes.as_slice())
+            .unwrap_or_default();
+        let tab = &mut self.document_view.project_tabs.entry(id).or_default().rules;
         let same = tab
             .matrix
             .classes()
             .iter()
             .map(|c| c.name.as_str())
-            .eq(names.iter().map(String::as_str));
+            .eq(project_classes.iter().map(|c| c.name.as_str()));
         if !same {
-            let classes = names
-                .into_iter()
-                .map(|name| signex_widgets::constraint_grid::MatrixClass { name })
+            let classes = project_classes
+                .iter()
+                .map(|c| signex_widgets::constraint_grid::MatrixClass {
+                    name: c.name.clone(),
+                })
                 .collect();
             tab.matrix = signex_widgets::constraint_grid::ClassMatrix::new(classes);
         }

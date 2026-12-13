@@ -56,6 +56,7 @@ fn strip<'a>(
     let strip = StripBoard {
         board,
         view,
+        used: None,
         window: None,
         prefs: &prefs,
         set_menu_open,

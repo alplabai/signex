@@ -4,13 +4,18 @@
 
 use std::path::PathBuf;
 
-use super::run_bom;
 use crate::args::{BomArgs, BomFormat};
 use crate::exit::ExitStatus;
 use crate::files::FileError;
 use crate::library_columns::fixture::{LIBRARY_FILE, bom_lib_files, conformance};
 use crate::outcome::Outcome;
+use crate::project::read_project;
 use crate::testing::{MemoryFiles, flat_fixture, missing_child_project, variant_fixture};
+
+/// `bom` over the project read as `run` reads it.
+fn run_bom(args: &BomArgs, files: &MemoryFiles) -> Outcome {
+    super::run_bom(args, files, read_project(files, &args.project))
+}
 
 fn args(project: &str, format: BomFormat, variant: Option<&str>, out: Option<&str>) -> BomArgs {
     BomArgs {

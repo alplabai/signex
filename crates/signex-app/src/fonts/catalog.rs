@@ -224,7 +224,7 @@ pub async fn scan_in_background() {
     }
     // A failed join means the scan thread panicked; the catalog then stays
     // unset and every family keeps rendering in the bundled default.
-    if let Err(error) = tokio::task::spawn_blocking(|| {
+    if let Err(error) = crate::io_ports::worker::run_job(|| {
         installed_blocking();
         super::measure::install_blocking();
     })

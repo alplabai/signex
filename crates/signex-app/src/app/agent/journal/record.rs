@@ -425,7 +425,7 @@ impl Signex {
         }
         let flushed = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || flush.run())
+                crate::io_ports::worker::run_job(move || flush.run())
                     .await
                     .unwrap_or_else(|error| {
                         vec![format!("the journal flush at quit did not finish: {error}")]

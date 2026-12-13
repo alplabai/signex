@@ -50,7 +50,7 @@ impl Signex {
         let asked = missing.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     crate::panels::components_panel::thumbs::load_thumbnails(&missing, &libraries)
                 })
                 .await

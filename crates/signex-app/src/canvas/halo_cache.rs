@@ -126,7 +126,10 @@ impl SchematicCanvas<'_> {
         let cam = self.camera();
         let widths = self.wire_widths();
         let class_revision = self.prefs.wire_class_revision;
-        let now = selection_boxes(moving, &self.selected, &self.designators, widths);
+        // The moved sheet's boxes, shared with the extras drawn below (#3744).
+        let moved_items =
+            crate::schematic_runtime::ItemBoxes::new(moving, &self.designators, widths);
+        let now = moved_items.boxes(&self.selected);
 
         let mut halos = self.halo_cache.borrow_mut();
         let base_is_current = halos.base.as_ref().is_some_and(|b| {
@@ -190,7 +193,7 @@ impl SchematicCanvas<'_> {
 
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         draw_selection_boxes(&mut frame, &live, &transform, colors, graphite);
-        self.draw_selection_extras(&mut frame, moving, bounds, &transform);
+        self.draw_selection_extras(&mut frame, &moved_items, bounds, &transform);
         Some(DragSelection {
             halos: halo_geometry,
             live: frame.into_geometry(),

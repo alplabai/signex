@@ -95,10 +95,22 @@ impl Signex {
     /// The folder a sheet's image paths are relative to: its project's, or
     /// for a sheet in no project, its own.
     pub(crate) fn image_root(&self, sheet: &Path) -> PathBuf {
-        match self.document_state.document_project(sheet) {
-            Some(project) => project.dir().to_path_buf(),
-            None => sheet.parent().map(Path::to_path_buf).unwrap_or_default(),
-        }
+        root_in(self.document_state.document_project(sheet), sheet)
+    }
+
+    /// [`Self::image_root`] of every open sheet, from one read of the
+    /// ownership index: a read per sheet made a scan O(sheets²) (#3749).
+    pub(crate) fn image_roots(&self) -> HashMap<PathBuf, PathBuf> {
+        let docs = &self.document_state;
+        let index = docs.ownership_index();
+        (docs.engines.keys())
+            .map(|path| {
+                (
+                    path.clone(),
+                    root_in(index.owner(&docs.projects, path), path),
+                )
+            })
+            .collect()
     }
 
     /// What `finish_update` starts for images: the pictures the canvas lacks
@@ -161,7 +173,7 @@ impl Signex {
             tasks.push(Task::perform(
                 async move {
                     let (file, hash) = (key.file.clone(), key.hash.clone());
-                    let read = tokio::task::spawn_blocking(move || {
+                    let read = crate::io_ports::worker::run_job(move || {
                         super::read::read_placed_image(&root, &file, &hash)
                     })
                     .await
@@ -205,5 +217,13 @@ impl Signex {
                 }
             }
         }
+    }
+}
+
+/// The folder `sheet`'s image paths are relative to, `project` owning it.
+fn root_in(project: Option<&crate::app::state::LoadedProject>, sheet: &Path) -> PathBuf {
+    match project {
+        Some(project) => project.dir().to_path_buf(),
+        None => sheet.parent().map(Path::to_path_buf).unwrap_or_default(),
     }
 }

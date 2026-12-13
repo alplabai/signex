@@ -175,7 +175,12 @@ impl Signex {
                 project_id,
                 outcome,
             } => self.handle_case_probed(project_id, outcome),
-            ProjectMsg::DocumentHeadersRead { project_id, reads } => {
+            ProjectMsg::DocumentHeadersRead {
+                project_id,
+                reads,
+                refused,
+            } => {
+                self.note_refused_header_reads(refused);
                 self.handle_document_headers_read(project_id, reads)
             }
             ProjectMsg::FsFactsProbed(generation, facts) => {

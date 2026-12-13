@@ -54,7 +54,9 @@ in the file's unknown keys. No token was reused or changed.
 - **Every document an open project references is listed with its id**, opened in
   a tab or not. The id of a file that is not loaded is read from the head of the
   file on a worker when the project opens (`ProjectMsg::DocumentHeadersRead`);
-  nothing is parsed in full and no tab is made.
+  nothing is parsed in full and no tab is made. For a headless run or an agent
+  the same worker first refuses a file outside the project folder or not a
+  regular file; Messages names each one when the read lands.
 
 ## What reads them
 

@@ -19,6 +19,7 @@ use signex_sketch::solver::state::point_xy;
 
 use super::overrides::SourcePad;
 use super::place::Place;
+use crate::pad_profile::PadProfiles;
 use crate::warning::{ArrayLabel, BakeWarning, PatternLabel};
 
 /// How a pattern numbers its instances: its scheme, and the row width when
@@ -293,9 +294,11 @@ pub(crate) fn bake_pattern(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
+    profiles: &mut PadProfiles,
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
+    crate::pass_counts::note(crate::pass_counts::Pass::PatternBake);
     let Some(source) = sketch.innermost_source(id) else {
         warnings.push(BakeWarning::PatternChainBroken { pattern: id });
         return Ok(());
@@ -356,7 +359,7 @@ pub(crate) fn bake_pattern(
         at,
     };
     super::overrides::bake_instances(
-        &source, &expansion, sketch, solve, params_ast, out, warnings,
+        &source, &expansion, sketch, solve, params_ast, profiles, out, warnings,
     )
 }
 
@@ -373,11 +376,14 @@ pub(crate) fn bake_mirrors(
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
+    profiles: &mut PadProfiles,
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
     for mirror in &sketch.pattern_mirrors {
-        bake_pattern(mirror.id, sketch, solve, params_ast, out, warnings)?;
+        bake_pattern(
+            mirror.id, sketch, solve, params_ast, profiles, out, warnings,
+        )?;
     }
     Ok(())
 }

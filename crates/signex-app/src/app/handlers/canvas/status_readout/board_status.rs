@@ -174,7 +174,8 @@ impl Signex {
         let i18n = &self.ui_state.i18n;
         let active = view.shown_active();
         let order = board.copper_order();
-        let rows = crate::app::view::pcb_strip::strip_layers(board, &view)
+        let used = self.used_layers_for(path, board, &view);
+        let rows = crate::app::view::pcb_strip::strip_layers_with(board, &view, used.as_deref())
             .into_iter()
             .map(|layer| LayerChoice {
                 layer,

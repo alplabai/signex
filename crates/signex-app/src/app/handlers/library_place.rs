@@ -143,7 +143,7 @@ impl Signex {
             .collect();
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     resolve_placement_with_footprint(
                         &path,
                         &table,

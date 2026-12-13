@@ -171,3 +171,39 @@ fn the_halo_follows_a_wheel_zoom() {
     assert_ne!(camera(&app), before);
     assert_eq!(selection_draws(&app, main), 1);
 }
+
+/// The halo, a union's outline and a padlock all box non-symbol items: one
+/// drawing of the layer indexes the sheet's item boxes once, not once per
+/// overlay (#3744).
+#[test]
+fn one_selection_layer_indexes_the_item_boxes_once() {
+    use crate::schematic_runtime::item_boxes::OTHER_INDEX_BUILDS;
+    use signex_types::schematic::{Junction, SchUnion};
+    let (app, main) = graphite_app_showing(|sheet| {
+        let junction = Junction {
+            uuid: uuid::Uuid::from_u128(7),
+            position: signex_types::schematic::Point::new(40.0, 20.0),
+            ..Default::default()
+        };
+        let locked = Wire {
+            uuid: uuid::Uuid::from_u128(8),
+            start: signex_types::schematic::Point::new(20.0, 40.0),
+            end: signex_types::schematic::Point::new(60.0, 40.0),
+            locked: true,
+            ..Default::default()
+        };
+        sheet.unions.push(SchUnion {
+            uuid: uuid::Uuid::from_u128(9),
+            name: "Filter".into(),
+            tags: Vec::new(),
+            members: vec![sheet.wires[0].uuid, junction.uuid],
+            locked: false,
+        });
+        sheet.junctions.push(junction);
+        sheet.wires.push(locked);
+    });
+    let before = OTHER_INDEX_BUILDS.with(std::cell::Cell::get);
+    assert_eq!(selection_draws(&app, main), 1, "the layer was drawn");
+    let builds = OTHER_INDEX_BUILDS.with(std::cell::Cell::get) - before;
+    assert_eq!(builds, 1, "item boxes indexed {builds} times in one frame");
+}

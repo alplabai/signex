@@ -11,7 +11,7 @@ use signex_sketch::parameter_refs::{
     AttributeField, DeleteParameterError, DeletePolicy, MakeParameterError, PadField,
     ParameterNameError, ParameterUse, PatternField, PatternKind, RowValue, check_new_name,
     delete_parameter, literal_of, parameter_from_dimension, rename_parameter, resolve_rows,
-    unique_name, used_by, uses_by_parameter,
+    unique_name, used_by, uses_by_parameter, visit_expressions,
 };
 use signex_sketch::unit::Quantity;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -368,6 +368,76 @@ fn only_a_dimension_can_become_a_parameter() {
         parameter_from_dimension(&mut f.sketch.data, ConstraintId::new()),
         Err(MakeParameterError::NoConstraint)
     );
+}
+
+/// Pad 1's shape ledger as the footprint editor writes it (#3737): the
+/// `corner_r` binding names the parameter `corner_r_p1`, and the
+/// `corner_r_ne_arc` sidecar is an entity id. Returns the sidecar.
+fn bind_corner_radius(f: &mut Fixture) -> String {
+    let sidecar = f.sketch.data.entities[2].id.0.simple().to_string();
+    let data = &mut f.sketch.data;
+    data.parameters.insert("corner_r_p1", "0.2mm");
+    let pad = data.entities[0].pad.as_mut().unwrap();
+    pad.shape_params
+        .insert("corner_r".into(), "corner_r_p1".into());
+    pad.shape_params
+        .insert("corner_r_ne_arc".into(), sidecar.clone());
+    sidecar
+}
+
+#[test]
+fn a_shape_binding_is_a_use_and_a_sidecar_is_not() {
+    let mut f = fixture();
+    let sidecar = bind_corner_radius(&mut f);
+    let a = f.sketch.data.entities[0].id;
+    assert_eq!(
+        used_by(&f.sketch.data, "corner_r_p1"),
+        vec![ParameterUse::Pad {
+            entity: a,
+            number: "1".into(),
+            field: PadField::ShapeBinding
+        }]
+    );
+    let mut visited = Vec::new();
+    visit_expressions(&f.sketch.data, &mut |_, source| {
+        visited.push(source.clone())
+    });
+    assert!(visited.contains(&"corner_r_p1".to_string()));
+    assert!(!visited.contains(&sidecar), "an entity id is no expression");
+}
+
+#[test]
+fn rename_follows_a_shape_binding() {
+    let mut f = fixture();
+    let sidecar = bind_corner_radius(&mut f);
+    rename_parameter(&mut f.sketch.data, "corner_r_p1", "pad_radius").expect("renamed");
+    let pad = f.sketch.data.entities[0].pad.as_ref().unwrap();
+    assert_eq!(
+        pad.shape_params.get("corner_r").map(String::as_str),
+        Some("pad_radius")
+    );
+    assert_eq!(pad.shape_params.get("corner_r_ne_arc"), Some(&sidecar));
+    assert!(used_by(&f.sketch.data, "corner_r_p1").is_empty());
+}
+
+#[test]
+fn delete_refuses_a_shape_binding_or_unbinds_it_when_inlined() {
+    let mut f = fixture();
+    let sidecar = bind_corner_radius(&mut f);
+    let before = f.sketch.data.clone();
+    match delete_parameter(&mut f.sketch.data, "corner_r_p1", DeletePolicy::Refuse) {
+        Err(DeleteParameterError::InUse(uses)) => assert_eq!(uses.len(), 1),
+        other => panic!("expected InUse, got {other:?}"),
+    }
+    assert_eq!(f.sketch.data, before);
+    assert_eq!(
+        delete_parameter(&mut f.sketch.data, "corner_r_p1", DeletePolicy::Inline),
+        Ok(1)
+    );
+    let pad = f.sketch.data.entities[0].pad.as_ref().unwrap();
+    // A binding holds a name: no literal is written in its place.
+    assert_eq!(pad.shape_params.get("corner_r"), None);
+    assert_eq!(pad.shape_params.get("corner_r_ne_arc"), Some(&sidecar));
 }
 
 #[test]

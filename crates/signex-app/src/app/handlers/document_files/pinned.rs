@@ -263,13 +263,16 @@ impl Signex {
         self.document_state.active_project.is_none() && self.document_state.tabs.is_empty()
     }
 
-    /// A project was renamed or moved: its pin follows it, in place. The new
-    /// path is spelled as the recent list spells it (canonical), because the
-    /// recent list re-spells it the same way in this handler; pinning it
-    /// as given would let the two spellings differ and show it twice.
-    pub(super) fn replace_pinned_project(&mut self, old: &Path, new: &Path) -> iced::Task<Message> {
-        let new = crate::recent_projects::RecentProjects::spelling_of(new);
-        if self.ui_state.pinned_projects.replace(old, &new) {
+    /// A project was renamed or moved: its pin follows it, in place. `listed`
+    /// is the new path spelled as the recent list spells it
+    /// (`RecentProjects::spelling_of`), so the two lists never show it under
+    /// two spellings.
+    pub(super) fn replace_pinned_project(
+        &mut self,
+        old: &Path,
+        listed: &Path,
+    ) -> iced::Task<Message> {
+        if self.ui_state.pinned_projects.replace(old, listed) {
             self.persist_pinned_projects()
         } else {
             iced::Task::none()

@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::pad_thermal::PadThermal;
 use crate::pcb_layer::PcbLayer;
 use serde::{Deserialize, Serialize};
@@ -358,6 +360,14 @@ pub struct PadAttr {
     /// fields, which is exactly the old behaviour.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub owned: Vec<SketchEntityId>,
+    /// The editor's shape-parameter ledger for this pad, kept so it
+    /// survives save + reopen (#3737): the corner Arc sidecars
+    /// (`corner_r_ne_arc` = an entity id slug) and the parameter
+    /// bindings (`corner_r`, a per-corner `corner_r_ne`, ...). Empty for
+    /// pads written before this field existed; the editor then keeps
+    /// its session copy, the old behaviour.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shape_params: BTreeMap<String, String>,
 }
 
 fn is_false(v: &bool) -> bool {

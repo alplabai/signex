@@ -19,7 +19,7 @@ use super::links::{Basis, Expansion, Instance};
 use super::numbering::{derive_pad_number, derive_pad_number_2d, derive_swept_pad_number};
 use super::suppressed_pads::closed_up_ranks;
 use crate::pad::bake_one_pad;
-use crate::pad_profile::refuses_profile;
+use crate::pad_profile::{PadProfiles, refuses_profile};
 use signex_sketch::array::{NumberingScheme, SuppressedPads};
 
 /// The pad an instance bakes from: `source` with the instance's override,
@@ -107,13 +107,19 @@ pub(crate) struct SourcePad<'p> {
 }
 
 /// Bake every instance `expansion` places itself (its `own` ones) from the
-/// pad `source`, into `out`.
+/// pad `source`, into `out`. An instance's profile comes from `profiles`,
+/// so instances that share an outline trace it once.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "8 arguments: the bake's inputs and outputs are passed positionally, as `bake_pattern` hands them on"
+)]
 pub(crate) fn bake_instances(
     source: &SourcePad<'_>,
     expansion: &Expansion<'_>,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     params_ast: &BTreeMap<String, ExprNode>,
+    profiles: &mut PadProfiles,
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<crate::warning::BakeWarning>,
 ) -> Result<(), SketchError> {
@@ -146,7 +152,8 @@ pub(crate) fn bake_instances(
             },
         };
         // An open or self-crossing profile bakes no instance (mockup row 219).
-        if refuses_profile(&attr, &number, sketch, solve, warnings) {
+        let profile = profiles.of(&attr, sketch, solve);
+        if refuses_profile(&attr, &number, profile, sketch, solve, warnings) {
             continue;
         }
         ctx.array_index = Some(instance.index);
@@ -154,6 +161,7 @@ pub(crate) fn bake_instances(
         let mut baked = bake_one_pad(
             source.id,
             &attr,
+            profile,
             &ctx,
             dx,
             dy,

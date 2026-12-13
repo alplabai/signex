@@ -3,7 +3,10 @@
 //! The bake entry points receive parameters as canonical `f64`s (mm, rad or a
 //! plain number), which drops the unit family. A ratio, a count and an angle
 //! must reach the evaluator as such, not all as lengths, so the family is
-//! recovered from the sketch's own parameter table.
+//! recovered from the sketch's own parameter table. Resolving that table is
+//! the costly part, so it is done once per bake (#3763): a footprint bake
+//! reads the families its solve recorded (`FullSolveOutput::param_units`),
+//! a board bake the ones its context resolved.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -13,19 +16,24 @@ use signex_sketch::expr::eval::{EvalContext, eval};
 use signex_sketch::parameter::parameter_families;
 use signex_sketch::sketch::SketchData;
 
-/// One literal per canonical parameter, in the unit family the sketch's
-/// parameter table declares for it. A parameter the table does not resolve
-/// (or does not list) is a length, as it always was.
+/// The unit family of each parameter in `sketch`'s table; empty when the
+/// table does not resolve.
+pub(crate) fn table_units(sketch: &SketchData) -> HashMap<String, UnitFamily> {
+    crate::pass_counts::note(crate::pass_counts::Pass::ParameterFamilies);
+    parameter_families(&sketch.parameters).unwrap_or_default()
+}
+
+/// One literal per canonical parameter, in the unit family `units` gives
+/// it ([`table_units`] or the solve's record of them). A parameter the
+/// table does not resolve (or does not list) is a length, as it always was.
 pub(crate) fn params_ast(
-    sketch: &SketchData,
+    units: &HashMap<String, UnitFamily>,
     params_canonical: &HashMap<String, f64>,
 ) -> BTreeMap<String, ExprNode> {
-    let families = parameter_families(&sketch.parameters).unwrap_or_default();
-
     params_canonical
         .iter()
         .map(|(name, &value)| {
-            let quantity = match families.get(name) {
+            let quantity = match units.get(name) {
                 Some(UnitFamily::Angle) => Quantity::angle(value),
                 Some(UnitFamily::Count) => Quantity::count(value),
                 // A resolved sketch parameter is never derived (the sketch
@@ -39,11 +47,11 @@ pub(crate) fn params_ast(
 
 /// An evaluation context over [`params_ast`], with no array index.
 pub(crate) fn eval_context(
-    sketch: &SketchData,
+    units: &HashMap<String, UnitFamily>,
     params_canonical: &HashMap<String, f64>,
 ) -> EvalContext {
     EvalContext {
-        params: params_ast(sketch, params_canonical),
+        params: params_ast(units, params_canonical),
         array_index: None,
     }
 }
@@ -85,3 +93,7 @@ pub(crate) fn describe(error: SketchError) -> String {
         other => format!("{other:?}"),
     }
 }
+
+#[cfg(test)]
+#[path = "params_tests.rs"]
+mod tests;

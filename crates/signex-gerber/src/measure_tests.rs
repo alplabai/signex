@@ -17,7 +17,7 @@ fn object(kind: ObjectKind, shapes: Vec<Shape>) -> Object {
         aperture: Some(10),
         attributes: ObjectAttributes::default(),
         at: SourceLine {
-            file: "t.gbr".to_string(),
+            file: "t.gbr".into(),
             line: 1,
         },
         shapes,

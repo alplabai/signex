@@ -175,7 +175,10 @@ pub struct CellEdit {
 /// [`ConstraintGrid::update`](crate::constraint_grid::ConstraintGrid::update).
 #[derive(Debug, Clone, Default)]
 pub struct ConstraintGrid {
-    pub(super) rows: Vec<GridRow>,
+    rows: Vec<GridRow>,
+    /// Where each row sits in `rows`; `push_row` is the only writer of
+    /// either, so the two never disagree.
+    row_index: HashMap<RowId, usize>,
     pub(super) groups: Vec<ColumnGroup>,
     pub(super) collapsed_rows: BTreeSet<RowId>,
     pub(super) collapsed_groups: BTreeSet<GroupId>,
@@ -205,6 +208,7 @@ impl ConstraintGrid {
         {
             return Err(GridError::UnknownParent(parent));
         }
+        self.row_index.insert(row.id, self.rows.len());
         self.rows.push(row);
         Ok(())
     }
@@ -223,7 +227,13 @@ impl ConstraintGrid {
     }
 
     pub fn row(&self, id: RowId) -> Option<&GridRow> {
-        self.rows.iter().find(|r| r.id == id)
+        self.row_position(id).map(|i| &self.rows[i])
+    }
+
+    /// The index of row `id` in [`rows`](Self::rows), read from the index
+    /// map rather than found by a scan.
+    pub(super) fn row_position(&self, id: RowId) -> Option<usize> {
+        self.row_index.get(&id).copied()
     }
 
     pub fn column(&self, id: ColumnId) -> Option<&GridColumn> {

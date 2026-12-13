@@ -312,36 +312,39 @@ impl SolidWriter<'_> {
             }
             let mut ring = Vec::new();
             for (i, &(e, forward)) in uses.iter().enumerate() {
-                let (_, to, points) = self.walk(e, forward)?;
+                let (_, to) = self.walk_ends(e, forward)?;
                 let (next, next_forward) = uses[(i + 1) % uses.len()];
-                let (next_from, _, _) = self.walk(next, next_forward)?;
+                let (next_from, _) = self.walk_ends(next, next_forward)?;
                 if to != next_from {
                     return Err(refused("a face loop does not close"));
                 }
-                ring.extend_from_slice(&points[..points.len() - 1]);
+                // The samples in walking order but the last, where the next
+                // edge starts. `sample_edges` keeps at least two per edge.
+                let points = &self.samples(e)?.points;
+                if forward {
+                    ring.extend_from_slice(&points[..points.len() - 1]);
+                } else {
+                    ring.extend(points[1..].iter().rev().copied());
+                }
             }
             out.push(Loop { uses, ring });
         }
         Ok(out)
     }
 
-    /// Edge `e` walked forward or backward: its first and last vertex and
-    /// its samples in walking order.
-    fn walk(
-        &self,
-        e: EdgeId,
-        forward: bool,
-    ) -> Result<(VertexId, VertexId, Vec<[f64; 3]>), McadError> {
-        let samples = self
-            .edges
+    fn samples(&self, e: EdgeId) -> Result<&EdgeSamples, McadError> {
+        self.edges
             .get(&e)
-            .ok_or_else(|| refused("a loop uses an edge the solid does not list"))?;
-        let mut points = samples.points.clone();
+            .ok_or_else(|| refused("a loop uses an edge the solid does not list"))
+    }
+
+    /// Edge `e` walked forward or backward: its first and last vertex.
+    fn walk_ends(&self, e: EdgeId, forward: bool) -> Result<(VertexId, VertexId), McadError> {
+        let samples = self.samples(e)?;
         if forward {
-            Ok((samples.start, samples.end, points))
+            Ok((samples.start, samples.end))
         } else {
-            points.reverse();
-            Ok((samples.end, samples.start, points))
+            Ok((samples.end, samples.start))
         }
     }
 
@@ -610,3 +613,7 @@ fn face_label(names: &[FaceName]) -> String {
         .collect();
     parts.join("; ")
 }
+
+#[cfg(test)]
+#[path = "brep_tests.rs"]
+mod tests;

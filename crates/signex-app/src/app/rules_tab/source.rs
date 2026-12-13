@@ -14,8 +14,8 @@ use signex_types::project::DrcRuleSet;
 use super::RulesText;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
-use crate::app::state::ProjectId;
 use crate::app::state::rules_history::RuleState;
+use crate::app::state::{DocumentState, ProjectId};
 use crate::app::{Message, Signex, TabKind};
 
 /// Why an undo, redo or a switch to the table waits: the text view holds
@@ -49,6 +49,28 @@ pub(crate) fn rule_name(rule: &str) -> &str {
     rule.strip_prefix(table::RULE_ID_PREFIX).unwrap_or(rule)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many times this thread copied a project's rule text,
+    /// DRC rules or net classes out of the Model.
+    pub(crate) static RULES_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn count_rules_copy() {
+    RULES_COPIES.with(|copies| copies.set(copies.get() + 1));
+}
+
+/// `id`'s DRC rules, borrowed: the project's, else this machine's (what
+/// Run DRC reads while the project stores none).
+pub(crate) fn drc_rules_in(docs: &DocumentState, id: ProjectId) -> Option<&DrcRuleSet> {
+    let project = docs.project_by_id(id)?;
+    Some(match &project.data.rules {
+        Some(rules) => &rules.drc,
+        None => &docs.machine_rules.drc,
+    })
+}
+
 /// Where the rule text shown comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RulesOrigin {
@@ -71,6 +93,8 @@ impl RulesOrigin {
 impl Signex {
     /// The DRC rule text of `id` as Run DRC reads it, and where it is from.
     pub(crate) fn rules_text_of(&self, id: ProjectId) -> Option<(String, RulesOrigin)> {
+        #[cfg(test)]
+        count_rules_copy();
         let project = self.document_state.project_by_id(id)?;
         Some(match &project.data.rules {
             Some(rules) => (
@@ -176,11 +200,9 @@ impl Signex {
     /// `id`'s DRC rules as the first edit stores them: the project's, else
     /// this machine's (what Run DRC reads while the project stores none).
     pub(crate) fn rules_drc_of(&self, id: ProjectId) -> Option<DrcRuleSet> {
-        let project = self.document_state.project_by_id(id)?;
-        Some(match &project.data.rules {
-            Some(rules) => rules.drc.clone(),
-            None => self.document_state.machine_rules.drc.clone(),
-        })
+        #[cfg(test)]
+        count_rules_copy();
+        drc_rules_in(&self.document_state, id).cloned()
     }
 
     /// Store `id`'s DRC rules as `edit` leaves them (rule text, severity

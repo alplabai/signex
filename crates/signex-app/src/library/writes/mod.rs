@@ -429,7 +429,7 @@ where
     let done_kind = kind.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 let mut cascaded_elsewhere = CascadedElsewhere::default();
                 let written = lock::run_guarded(guard.as_ref(), || {

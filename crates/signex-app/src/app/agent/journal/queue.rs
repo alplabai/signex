@@ -346,7 +346,7 @@ fn drain_task(project_dir: PathBuf, batch: Vec<Queued>, running: Running) -> Tas
     let lane = Lane::of(&batch);
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let failures = write_batch(&project_dir, &batch);
                 drop(running);
                 failures

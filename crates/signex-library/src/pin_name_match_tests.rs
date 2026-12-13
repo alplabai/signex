@@ -393,3 +393,43 @@ fn a_suggestion_whose_pad_is_still_free_is_handed_out() {
     assert!(run.suggestions.is_empty() && run.ambiguous.is_empty());
     assert_eq!(run.take_suggestion("2", &["1", "2"], &[]), None, "once");
 }
+
+/// Each pin and pad name is turned into a key once per run, not once per
+/// pin it is compared with (#3757).
+#[test]
+fn each_name_is_keyed_once_per_run() {
+    let mut owned_pins: Vec<(String, String)> = Vec::new();
+    let mut owned_pads: Vec<String> = Vec::new();
+    for i in 0..60 {
+        let (pin_name, pad) = if i % 2 == 0 {
+            (format!("SIG{i}"), format!("SIG{i}"))
+        } else {
+            (format!("VBUS{i}"), format!("V_BUS{i}"))
+        };
+        owned_pins.push(((i + 1).to_string(), pin_name));
+        owned_pads.push(pad);
+    }
+    owned_pins.push(("61".into(), "GND".into()));
+    owned_pins.push(("62".into(), "GND".into()));
+    owned_pads.push("GND".into());
+    let pins: Vec<(&str, &str)> = owned_pins
+        .iter()
+        .map(|(number, name)| (number.as_str(), name.as_str()))
+        .collect();
+    let pads: Vec<&str> = owned_pads.iter().map(String::as_str).collect();
+
+    let before = name_key_calls();
+    let outcome = match_pins_by_name(&pins, &pads, &[], false);
+    let calls = name_key_calls() - before;
+
+    assert_eq!(outcome.exact.len(), 30);
+    assert_eq!(outcome.suggestions.len(), 30);
+    assert_eq!(outcome.ambiguous.len(), 1);
+    assert_eq!(outcome.ambiguous[0].why, Ambiguity::SharedPinName);
+    assert!(
+        calls <= pins.len() + pads.len(),
+        "{calls} keys for {} pins and {} pads",
+        pins.len(),
+        pads.len()
+    );
+}

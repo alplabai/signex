@@ -1,9 +1,10 @@
 //! Close-Project + app-quit lifecycle for the project-navigation dock.
 
 use super::*;
+#[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::scope::{CaseFold, path_key_with};
+use crate::app::state::scope::{CaseFold, ReachSets, path_key_with};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
 use signex_i18n::RenderTranslatable;
@@ -126,7 +127,7 @@ impl Signex {
         let inputs = self.document_state.sheet_ref_inputs();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     Box::new(inputs.resolve(directory_ignores_case))
                 })
                 .await
@@ -193,8 +194,13 @@ impl Signex {
         };
         // Engines are re-read here (no IO), so an edit made while the Task ran
         // is seen. Evidence that no longer describes the workspace is read
-        // again instead of acted on.
-        if !self.document_state.refs_are_current(&sheet_refs) {
+        // again instead of acted on. One walk serves the check and the scan.
+        let reach = self.document_state.reach_sets(&sheet_refs);
+        if !self
+            .document_state
+            .stale_causes_with(&sheet_refs, &reach)
+            .is_empty()
+        {
             return self.spawn_close_refs_resolve(project_id);
         }
         let Some(project) = self.document_state.projects.get(project_idx) else {
@@ -209,7 +215,7 @@ impl Signex {
         // up too. Component Preview rows are keyed by row, not file, so they
         // are not among the dirty paths; the scan places them too (#666): a
         // row is the project's only when its library is the project's own.
-        let scan = self.current_close_scan(project_idx, &sheet_refs);
+        let scan = self.current_close_scan_with(project_idx, &sheet_refs, &reach);
         if let Some(line) = scan.warning(&project_name) {
             crate::diagnostics::log_warning(line);
             self.refresh_panel_ctx();
@@ -245,8 +251,21 @@ impl Signex {
         project_idx: usize,
         sheet_refs: &SheetRefs,
     ) -> crate::app::state::sheet_refs::CloseScan {
-        self.document_state.close_scan(
+        let reach = self.document_state.reach_sets(sheet_refs);
+        self.current_close_scan_with(project_idx, sheet_refs, &reach)
+    }
+
+    /// [`Self::current_close_scan`] over `reach`, the reach walk of
+    /// `sheet_refs` the caller already made for its staleness check.
+    pub(crate) fn current_close_scan_with(
+        &self,
+        project_idx: usize,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+    ) -> crate::app::state::sheet_refs::CloseScan {
+        self.document_state.close_scan_with(
             sheet_refs,
+            reach,
             project_idx,
             &self.library.dirty_editors(&self.document_state.row_drafts),
             &self.draft_library_roots(),
@@ -490,6 +509,9 @@ impl Signex {
         self.document_state.fold_for_path(path)
     }
 
+    /// The blocking save, for the tests that drive one write on this thread.
+    /// The app writes through [`Self::begin_save_all`] (#3734).
+    #[cfg(test)]
     pub(super) fn try_save_dirty_path_with(
         &mut self,
         path: &std::path::Path,
@@ -608,6 +630,7 @@ impl Signex {
 
     /// The save legs of [`Self::try_save_dirty_path`], for a path already
     /// spelled the way the document is held.
+    #[cfg(test)]
     fn save_held_path(&mut self, path: &std::path::Path) -> anyhow::Result<()> {
         use anyhow::Context as _;
         // Reported as this file's failure; the rest of the batch still saves.
@@ -700,8 +723,11 @@ impl Signex {
         }
         // A project opened since the references were read has disk-only
         // children nobody resolved; read again and re-prompt rather than act
-        // on stale ownership.
-        let stale = self.document_state.stale_causes(&state.sheet_refs);
+        // on stale ownership. One walk serves this check and the scan below.
+        let reach = self.document_state.reach_sets(&state.sheet_refs);
+        let stale = self
+            .document_state
+            .stale_causes_with(&state.sheet_refs, &reach);
         if !stale.is_empty() {
             crate::diagnostics::log_warning(format!(
                 "Close Project '{}': {}, so the sheet references were re-read; confirm again",
@@ -720,7 +746,7 @@ impl Signex {
             .iter()
             .position(|p| p.id == state.project_id)
         {
-            let scan = self.current_close_scan(idx, &state.sheet_refs);
+            let scan = self.current_close_scan_with(idx, &state.sheet_refs, &reach);
             if scan.mine != state.dirty_paths
                 || scan.kept != state.kept_paths
                 || scan.mine_rows != state.dirty_rows
@@ -1042,15 +1068,18 @@ impl Signex {
 
 /// A save wrote one spelling of a file whose other spellings, still dirty,
 /// may be separate files under an assumed fold.
+#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct SpellingsKept(String);
 
+#[cfg(test)]
 impl std::fmt::Display for SpellingsKept {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
+#[cfg(test)]
 impl std::error::Error for SpellingsKept {}
 
 #[cfg(test)]

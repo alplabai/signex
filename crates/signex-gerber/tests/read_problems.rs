@@ -42,7 +42,7 @@ fn an_unknown_macro_is_one_error_at_its_definition_and_its_flashes_stay() {
         }]
     );
     let problem = &image.problems[0];
-    assert_eq!(problem.at.file, "copper-l2-thermal.gbr");
+    assert_eq!(&*problem.at.file, "copper-l2-thermal.gbr");
     assert_eq!(problem.at.line, 25);
     assert_eq!(problem.text, "%ADD21THERMAL80,2.3X1.5X0.3*%");
     assert_eq!(problem.severity(), Severity::Error);

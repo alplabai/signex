@@ -342,7 +342,7 @@ impl Signex {
         }
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || design::compute(request))
+                crate::io_ports::worker::run_job(move || design::compute(request))
                     .await
                     .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },
@@ -434,7 +434,7 @@ impl Signex {
         state.phase = Phase::Computing;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let mut list = list;
                     refresh_nets(&mut list, &snapshot.input());
                     list

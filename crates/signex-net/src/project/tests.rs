@@ -1013,6 +1013,7 @@ fn occurrences_count_every_placement_of_a_nested_child() {
 }
 
 mod buses;
+mod compile_masks;
 mod multi_named_report;
 mod multi_root;
 mod multiple_names;

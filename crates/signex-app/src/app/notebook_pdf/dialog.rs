@@ -337,7 +337,7 @@ impl Signex {
         let opener = self.ui_state.io.opener;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     let opened = if reveal {
                         opener.reveal(&path)
                     } else {

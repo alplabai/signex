@@ -155,9 +155,19 @@ impl Signex {
     /// "MPN · Manufacturer" of the library row `key` when a library that
     /// holds it is open, else the key itself.
     pub(super) fn bom_row_label(&self, key: &str) -> String {
+        // `<library id>/<row id>`: an id holds no `/`, so the first one
+        // splits the key, and each id is compared in its stored form
+        // without building a key per row.
+        let Some((library, row_id)) = key.split_once('/') else {
+            return key.to_string();
+        };
+        let mut buffer = uuid::Uuid::encode_buffer();
         for open in &self.library.open_libraries {
+            if &*open.library_id.hyphenated().encode_lower(&mut buffer) != library {
+                continue;
+            }
             for row in open.tables.values().flatten() {
-                if format!("{}/{}", open.library_id, row.row_id) == key {
+                if &*row.row_id.hyphenated().encode_lower(&mut buffer) == row_id {
                     let mfr = row.primary_mpn.manufacturer.as_str();
                     return if mfr.is_empty() {
                         row.primary_mpn.mpn.to_string()

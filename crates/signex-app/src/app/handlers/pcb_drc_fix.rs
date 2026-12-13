@@ -144,7 +144,7 @@ impl Signex {
         let ticket = waiting.ticket;
         let task = Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     fixes_off_thread(&pcb, &rules, &libraries, &scope)
                 })
                 .await

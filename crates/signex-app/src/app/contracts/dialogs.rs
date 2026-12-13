@@ -94,11 +94,12 @@ pub enum ParameterManagerMsg {
     ColumnHeaderHovered { key: String, is_hovered: bool },
     /// The cell `key` of `symbol_uuid` on `sheet` took (`is_focused`) or
     /// lost the focus. A loss names its cell, so it never clears the cell
-    /// just focused.
+    /// just focused. Every cell holds two of these ready, so the sheet and
+    /// the key are shared copies, one per row and one per column.
     CellFocused {
-        sheet: std::path::PathBuf,
+        sheet: std::sync::Arc<std::path::Path>,
         symbol_uuid: uuid::Uuid,
-        key: String,
+        key: std::sync::Arc<str>,
         is_focused: bool,
     },
     /// One pane of the table scrolled to `x`, `y`; the others follow, so the

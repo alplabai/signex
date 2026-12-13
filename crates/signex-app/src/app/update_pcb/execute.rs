@@ -405,7 +405,7 @@ impl Signex {
         let text = report_text(list);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     signex_types::atomic_io::atomic_write(&path, text.as_bytes())
                         .map(|()| path)
                         .map_err(|e| e.to_string())

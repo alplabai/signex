@@ -5,7 +5,7 @@
 //! nothing and says where it is open. Rules: `docs/FOOTPRINT_SKETCH.md`,
 //! "Custom pads from profiles".
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use signex_sketch::attr::{CustomPadShape, PadAttr, PadShape};
 use signex_sketch::entity::EntityKind;
@@ -18,7 +18,8 @@ use signex_types::pcb_pad_shape::outline_fault;
 
 use crate::open_ends::warn_open_profiles;
 use crate::profile::{
-    TraceError, connected_edges, trace_closed_profile, trace_closed_profile_entities,
+    ProfileEntities, TraceError, TraceResult, connected_edges, profile_polygon,
+    trace_closed_profile_entities,
 };
 use crate::warning::{BakeWarning, ProfileAttr};
 
@@ -58,6 +59,16 @@ pub fn standard_profile(
     seed: SketchEntityId,
 ) -> Option<StandardProfile> {
     let traced = trace_closed_profile_entities(sketch, seed).ok()?;
+    standard_of(sketch, solve, seed, &traced)
+}
+
+/// [`standard_profile`] of the profile through `seed`, already traced.
+fn standard_of(
+    sketch: &SketchData,
+    solve: &FullSolveOutput,
+    seed: SketchEntityId,
+    traced: &ProfileEntities,
+) -> Option<StandardProfile> {
     if traced.edges.len() != 4 {
         return None;
     }
@@ -125,6 +136,54 @@ pub(crate) fn standard_pad(
     standard_profile(sketch, solve, seed)
 }
 
+/// What a profile pad's outline traces to: its polygon (or why it has
+/// none) and the standard shape it bakes as, if any.
+#[derive(Clone, Debug)]
+pub(crate) struct PadProfile {
+    pub traced: TraceResult,
+    pub standard: Option<StandardProfile>,
+}
+
+impl PadProfile {
+    fn of(sketch: &SketchData, solve: &FullSolveOutput, seed: SketchEntityId) -> Self {
+        match trace_closed_profile_entities(sketch, seed) {
+            Ok(entities) => Self {
+                traced: profile_polygon(sketch, solve, &entities),
+                standard: standard_of(sketch, solve, seed, &entities),
+            },
+            Err(error) => Self {
+                traced: Err(error),
+                standard: None,
+            },
+        }
+    }
+}
+
+/// The profiles of one pad bake, traced once per seed edge: every instance
+/// of a pattern shares its source's outline, so it is not traced again for
+/// each one (#3763).
+#[derive(Debug, Default)]
+pub(crate) struct PadProfiles {
+    by_seed: HashMap<SketchEntityId, PadProfile>,
+}
+
+impl PadProfiles {
+    /// The profile pad `attr` traces; `None` when it is no profile pad.
+    pub(crate) fn of(
+        &mut self,
+        attr: &PadAttr,
+        sketch: &SketchData,
+        solve: &FullSolveOutput,
+    ) -> Option<&PadProfile> {
+        let seed = profile_seed(attr)?;
+        Some(
+            self.by_seed
+                .entry(seed)
+                .or_insert_with(|| PadProfile::of(sketch, solve, seed)),
+        )
+    }
+}
+
 fn profile_seed(attr: &PadAttr) -> Option<SketchEntityId> {
     match &attr.shape {
         PadShape::Custom(CustomPadShape::SketchProfile { source }) => source.first().copied(),
@@ -147,14 +206,16 @@ pub fn pad_profile_edges(sketch: &SketchData) -> HashSet<SketchEntityId> {
 /// Whether pad `attr` bakes nothing because its profile is open, branches
 /// or crosses itself; pushes the warning that says where (each once). A pad
 /// that is no profile pad, or whose profile is fine, is not refused.
+/// `profile` is the one [`PadProfiles::of`] gave for `attr`.
 pub(crate) fn refuses_profile(
     attr: &PadAttr,
     pad: &str,
+    profile: Option<&PadProfile>,
     sketch: &SketchData,
     solve: &FullSolveOutput,
     warnings: &mut Vec<BakeWarning>,
 ) -> bool {
-    let Some(seed) = profile_seed(attr) else {
+    let (Some(seed), Some(profile)) = (profile_seed(attr), profile) else {
         return false;
     };
     let say = |warnings: &mut Vec<BakeWarning>, warning: BakeWarning| {
@@ -168,7 +229,7 @@ pub(crate) fn refuses_profile(
     } else {
         format!("{pad} {}", attr.name)
     };
-    match trace_closed_profile(sketch, solve, seed) {
+    match &profile.traced {
         Ok(vertices) => {
             let outline: Vec<Point> = vertices
                 .iter()
@@ -210,7 +271,7 @@ pub(crate) fn refuses_profile(
                 BakeWarning::TraceFailed {
                     entity: seed,
                     attr: ProfileAttr::Pad,
-                    error,
+                    error: error.clone(),
                 },
             );
             true

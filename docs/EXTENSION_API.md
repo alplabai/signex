@@ -1074,6 +1074,47 @@ It is a widget, not an extension point: it registers nothing and does not
 change `API_VERSION`. The tests in `crates/signex-widgets/tests/card_button.rs`
 pin its size and press.
 
+## Graphite kit pieces
+
+An extension draws its lists, notices and choices with the app's own
+Graphite kit (#3903), so it looks like the app and does not copy it. Each
+module mirrors the application path it re-exports from and holds only the
+items below; they are the application's own items, the same look and
+behaviour:
+
+- `signex_app::extension::kit::{callout, card, chip, ghost, icon_button_of,
+  key_cap, preview_frame}`: at the kit's root, as the app names them: a
+  one-line notice, a card, a chip with an optional count, the ghost button
+  face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::list_box::{list_box, status_pill,
+  tone_pill}`: a list box of rows with dividers, the neutral status pill of
+  a row, and a pill in a `PillTone`.
+- `signex_app::extension::kit::row_button::style`: the face of a selectable
+  row button (`style(tokens, selected)`).
+- `signex_app::extension::kit::callout::callout`: a one-line notice with
+  its `DialogIcon`.
+- `signex_app::extension::kit::segmented::{Segment, segmented}`: a
+  segmented control and one of its options.
+- `signex_app::extension::kit::check_pip::{PipMark, check_pip}`: a check
+  pip, and its mark: on, mixed or off.
+- `signex_app::extension::kit::button::{primary, secondary, danger}`: the
+  app's button faces, the ones `card_button` takes (see above).
+- `signex_app::extension::kit::button::{small, small_labelled}`: the small
+  button face, and a small button with a label in a given face.
+- `signex_app::extension::kit::unit_field::unit_field`: a value field with
+  its unit.
+- `signex_app::extension::kit::form_face::checkbox_face`: the face of a
+  form checkbox.
+- `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
+  and a pill's tone.
+- `signex_app::extension::project_thumbnail::sheet_canvas`: a sheet
+  canvas's colours in a theme (`signex_types::theme::CanvasColors`).
+
+They are widgets and style values, not extension points: they register
+nothing. Adding them does not change `API_VERSION`.
+`crates/signex-app/tests/extension_kit.rs` uses each one through its public
+path.
+
 ## Versioning
 
 `signex_app::extension::API_VERSION` is the version of this API. It goes up by
@@ -1093,7 +1134,8 @@ variant is an addition: a `match` on one of them from another crate needs a
 
 The application's own enums the API re-exports or names, the root `Message`,
 `PanelPosition`, `SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`,
-`PanelGroup` and `MenuMessage`, are not (#3513): the application matches
+`PanelGroup`, `MenuMessage`, and the kit's `DialogIcon`, `PillTone` and
+`PipMark` (#3903), are not (#3513): the application matches
 them exhaustively across its own crates. The application adds variants to
 them, so an extension that matches one gives the `match` a `_` arm.
 `extension_api_doc::the_versioning_section_says_which_enums_are_exhaustive`
@@ -1213,6 +1255,10 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   #3892) and further title bar items per extension
   (`TitleBarItems::add_next` and `TitleBarItems::keys`, #3892). `add` and
   `key` behave as before.
+- Added within version 1 (an addition, so the version stays 1): the
+  Graphite kit pieces an extension draws with, under
+  `signex_app::extension::{kit, styles, project_thumbnail}` (#3903; see
+  "Graphite kit pieces").
 
 ## Implementation notes (version 1 defaults)
 

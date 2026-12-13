@@ -180,7 +180,7 @@ impl Signex {
         state.pending = None;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || compute(request))
+                crate::io_ports::worker::run_job(move || compute(request))
                     .await
                     .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
             },

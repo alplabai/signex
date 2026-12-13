@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
 use uuid::Uuid;
 
+use crate::primitive::literal_splice::{literal_block, placeholder, splice_literal_blocks};
+
 const SIM_FILE_FORMAT_TOKEN: &str = "snxsim/v1";
 
 /// `.snxsim` version policy: one version, written on every save.
@@ -231,7 +233,7 @@ impl SimFile {
                 uuid: model.uuid,
                 name: model.name.clone(),
                 kind: model.kind,
-                body: format!("{BODY_PLACEHOLDER_PREFIX}{idx}__"),
+                body: placeholder(BODY_PLACEHOLDER_PREFIX, idx),
                 default_node_map: model.default_node_map.clone(),
                 version: model.version.clone(),
                 released: model.released,
@@ -247,20 +249,23 @@ impl SimFile {
             updated: self.updated,
             models: wire_models,
         };
-        let mut out = toml::to_string_pretty(&wire).map_err(SimFileError::TomlSerialize)?;
-        for (idx, model) in self.models.iter().enumerate() {
-            let needle = format!("\"{BODY_PLACEHOLDER_PREFIX}{idx}__\"");
-            // Empty body emits `body = ''''''` (six ticks); non-empty
-            // bodies get a leading newline so the opener sits on its
-            // own line. Both parse back via toml's literal-string rule.
-            let replacement = if model.body.is_empty() {
-                "''''''".to_string()
-            } else {
-                format!("'''\n{}'''", model.body)
-            };
-            out = out.replace(&needle, &replacement);
-        }
-        Ok(out)
+        let out = toml::to_string_pretty(&wire).map_err(SimFileError::TomlSerialize)?;
+        let bodies: Vec<&str> = self.models.iter().map(|m| m.body.as_str()).collect();
+        splice_literal_blocks(&out, "body", BODY_PLACEHOLDER_PREFIX, &bodies, body_block).map_err(
+            |misplaced| SimFileError::BodyPlacement {
+                model_index: misplaced.index,
+            },
+        )
+    }
+}
+
+/// An empty body as `''''''` (six ticks); any other with the opener on its
+/// own line. Both parse back via TOML's literal-string rule.
+fn body_block(filled: &mut String, body: &str) {
+    if body.is_empty() {
+        filled.push_str("''''''");
+    } else {
+        literal_block(filled, body);
     }
 }
 
@@ -290,6 +295,13 @@ pub enum SimFileError {
         code_point(.character)
     )]
     ControlCharInBody { model: String, character: char },
+    /// A multi-line text of the file spells the whole `body` line of model
+    /// `model_index`, so its body could not be placed; nothing is written.
+    #[error(
+        "model {model_index}: a text in the file spells the line that holds its body; \
+         change that text to save"
+    )]
+    BodyPlacement { model_index: usize },
 }
 
 /// `U+000D` for a message; takes the reference the error fields give.
@@ -409,6 +421,19 @@ mod tests {
             !text.contains(BODY_PLACEHOLDER_PREFIX),
             "placeholder should be fully replaced; got:\n{text}"
         );
+    }
+
+    #[test]
+    fn a_model_name_spelling_the_body_placeholder_is_kept() {
+        let name = format!("{BODY_PLACEHOLDER_PREFIX}0__");
+        let mut model = SimModel::empty(name.clone(), SimKind::Spice3);
+        model.body = ".SUBCKT FOO\n.ENDS".into();
+        let text = SimFile::from_model(model)
+            .to_toml_string()
+            .expect("serialise");
+        let back = SimFile::from_toml_str(&text).expect("parse");
+        assert_eq!(back.models[0].name, name, "got:\n{text}");
+        assert_eq!(back.models[0].body, ".SUBCKT FOO\n.ENDS");
     }
 
     #[test]

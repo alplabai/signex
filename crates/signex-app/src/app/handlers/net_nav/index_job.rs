@@ -463,7 +463,7 @@ fn index_job_task(job: NetIndexJob) -> Task<Message> {
     let (project, key) = (job.project, job.key.clone());
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || job.run())
+            crate::io_ports::worker::run_job(move || job.run())
                 .await
                 .unwrap_or_else(|e| IndexOutcome {
                     project,

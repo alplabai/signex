@@ -172,7 +172,7 @@ pub fn open_page(url: &str, part: &str, opener: Opener, i18n: &I18n) -> Result<(
 /// Run `launch` on a worker; a failure comes back as the advice line.
 fn launch_task(launch: impl FnOnce() -> Result<(), String> + Send + 'static) -> Task<Message> {
     Task::future(async move {
-        tokio::task::spawn_blocking(launch)
+        crate::io_ports::worker::run_job(launch)
             .await
             .unwrap_or_else(|e| Err(format!("The launcher did not finish: {e}")))
             .err()

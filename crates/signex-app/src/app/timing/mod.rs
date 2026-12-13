@@ -10,6 +10,8 @@ pub(crate) mod export;
 // #3623: the stored frame follows the source and the text size.
 mod frames;
 mod palette;
+// #3748: the per-diagram key and caption kept between passes.
+mod pass_memo;
 mod scale;
 mod state;
 mod sync;

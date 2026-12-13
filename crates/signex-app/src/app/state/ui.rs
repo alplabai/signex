@@ -512,6 +512,8 @@ pub struct UiState {
     pub rename_dialog: Option<Box<crate::app::RenameDialogState>>,
     /// Remove-from-project modal state (Delete / Exclude / Cancel).
     pub remove_dialog: Option<crate::app::RemoveDialogState>,
+    /// Exclude prompts whose Save is still writing (#3734).
+    pub exclude_saves: Box<super::ExcludeSaves>,
     /// "Close Project — Unsaved Edits" confirmation modal. `Some`
     /// while the user is being asked to save / discard / cancel a
     /// close request that touches a dirty document. Cleared on any
@@ -860,6 +862,9 @@ pub struct UiState {
     /// The pictures of placed images the canvas draws (#1116). Boxed: the
     /// size budget (#2412).
     pub(crate) image_cache: Box<crate::app::images::ImageCache>,
+    /// View data derived per document revision (#3740),
+    /// `state/document_memos.rs`. Boxed: the size budget (#2412).
+    pub(crate) document_memos: Box<super::document_memos::DocumentMemos>,
 }
 
 impl UiState {
