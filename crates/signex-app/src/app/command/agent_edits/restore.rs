@@ -3,8 +3,9 @@
 //! a revision, as one undo step that Undo reverses whole. The sheets of a
 //! call land under one group (`land.rs`); a symbol or footprint file, a
 //! block diagram or a component row is put back on its own. A document with
-//! unsaved changes is refused unless the call says `allow_dirty`. See
-//! `docs/AGENT_EDITS.md`, "Restoring revisions".
+//! unsaved changes is refused unless the call says `allow_dirty`, and one
+//! that moved past the revision `expect_revisions` gives for it is refused
+//! always (#3931). See `docs/AGENT_EDITS.md`, "Restoring revisions".
 
 use std::path::PathBuf;
 
@@ -15,7 +16,7 @@ use signex_types::schematic::SchematicSheet;
 
 use super::apply::file_name;
 use super::land::land_sheets;
-use super::wire::parse_revisions;
+use super::wire::{parse_expect_revisions, parse_revisions};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
@@ -63,6 +64,71 @@ fn named_documents(app: &Signex, text: &str) -> Result<Vec<Named>, String> {
         return Err("`revisions` names no document".to_string());
     }
     Ok(named)
+}
+
+/// The revision each document of `expect_revisions` was last seen at, by its
+/// place in `named`. A key that is not a document of `revisions`, or one
+/// named twice, is a usage error.
+fn expected_revisions(
+    app: &Signex,
+    named: &[Named],
+    text: &str,
+) -> Result<Vec<(usize, u64)>, String> {
+    let mut expected: Vec<(usize, u64)> = Vec::new();
+    for (document, revision) in parse_expect_revisions(text)? {
+        let entry = DocumentTarget::parse(&document)
+            .map_err(|e| e.to_string())
+            .and_then(|target| app.resolve_document_target(&target))
+            .map_err(|why| format!("`expect_revisions` key `{document}`: {why}"))?;
+        let at = entry
+            .key
+            .and_then(|key| named.iter().position(|n| n.key == key));
+        let Some(at) = at else {
+            return Err(format!(
+                "`expect_revisions` names {}, which is not in `revisions`; nothing was changed",
+                entry.name
+            ));
+        };
+        if expected.iter().any(|(other, _)| *other == at) {
+            return Err(format!(
+                "`expect_revisions` names {} twice; nothing was changed",
+                entry.name
+            ));
+        }
+        expected.push((at, revision));
+    }
+    Ok(expected)
+}
+
+/// The revision the document `key` names is at, when it is not the one the
+/// caller last saw (`seen`). A sheet or a board has a revision of its own; a
+/// symbol or footprint file, a block diagram or a component row dates its
+/// steps from the revision source, so it moved when a step it holds is newer
+/// than `seen` (docs/PROVENANCE.md, "Revisions").
+fn moved_since(app: &Signex, key: &DocumentKey, seen: u64) -> Option<u64> {
+    match key {
+        DocumentKey::Schematic(_) | DocumentKey::Pcb(_) => {
+            (app.held_document_revision(key)).filter(|now| *now != seen)
+        }
+        DocumentKey::Project(_) => None,
+        DocumentKey::Symbol(_)
+        | DocumentKey::Footprint(_)
+        | DocumentKey::BlockDiagram(_)
+        | DocumentKey::Row(_) => app.newest_step_since(key, seen),
+    }
+}
+
+/// The refusal for the first document of `expected` that moved past the
+/// revision the caller last saw, in the shape of a stale `expect_revision`.
+fn stale(app: &Signex, named: &[Named], expected: &[(usize, u64)]) -> Option<String> {
+    let (n, seen, now) = expected.iter().find_map(|&(at, seen)| {
+        let n = &named[at];
+        moved_since(app, &n.key, seen).map(|now| (n, seen, now))
+    })?;
+    Some(format!(
+        "{}: the document changed since revision {seen} (it is at {now}); read it again and retry. Nothing was changed",
+        n.name
+    ))
 }
 
 /// The file a lease on which holds `key`: a row lives in its library, so
@@ -172,6 +238,18 @@ pub(in crate::app::command) fn restore_revisions(app: &mut Signex, args: &Comman
         return refused(
             "one undo step spans sheets only: put back several sheets in one call, or one other document; nothing was changed",
         );
+    }
+    let expected = match args.operand("expect_revisions") {
+        Some(OperandValue::Text(text)) => match expected_revisions(app, &named, text) {
+            Ok(expected) => expected,
+            Err(why) => return refused(why),
+        },
+        _ => Vec::new(),
+    };
+    // A document moved since the caller read it is refused, `allow_dirty`
+    // or not: the person confirmed the restore against what it read.
+    if let Some(reason) = stale(app, &named, &expected) {
+        return refused(reason);
     }
     let allow_dirty = matches!(args.operand("allow_dirty"), Some(OperandValue::Bool(true)));
     // Every document is judged before any is touched: all of them or none.

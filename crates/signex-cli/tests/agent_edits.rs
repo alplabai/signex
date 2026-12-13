@@ -305,3 +305,60 @@ fn the_catalog_lists_both_commands_with_the_edit_capability() {
         assert_eq!(names, operands, "{id}");
     }
 }
+
+/// #3931: `restore_revisions` lists `expect_revisions` after its other
+/// operands.
+#[test]
+fn the_catalog_lists_expect_revisions_on_restore_revisions() {
+    let out = run_cli(&["commands", "--json"], "");
+    assert_eq!(out.code, Some(0));
+    let commands = out.lines[0]["commands"].as_array().unwrap();
+    let entry = commands
+        .iter()
+        .find(|c| c["id"] == "restore_revisions")
+        .expect("restore_revisions is listed");
+    let names: Vec<&str> = entry["operands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["document", "revisions", "allow_dirty", "expect_revisions"]
+    );
+}
+
+/// #3931: through the real binary, a restore whose `expect_revisions` is
+/// older than the sheet is refused and changes nothing, `allow_dirty` or
+/// not; with the revision the sheet is at it goes ahead.
+#[test]
+fn a_restore_against_a_stale_expected_revision_is_refused() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let mut agent = Agent::start(&fx, &[]);
+    let before = agent.revision();
+    let applied = agent.apply(before, edits());
+    assert_eq!(applied["status"], "answered", "{applied}");
+    let now = agent.revision();
+    let restore = |expected: u64| {
+        json!({"id": "restore_revisions", "args": {
+            "document": "main.snxsch",
+            "revisions": {"main.snxsch": before},
+            "expect_revisions": {"main.snxsch": expected},
+            "allow_dirty": true}})
+    };
+    let refused = agent.live.send(&restore(before));
+    assert_eq!(refused["status"], "refused", "{refused}");
+    let stale = format!("the document changed since revision {before} (it is at {now})");
+    assert!(
+        refused["reason"].as_str().unwrap().contains(&stale),
+        "{refused}"
+    );
+    assert_eq!(refused["changed"], json!([]));
+    assert_eq!(agent.revision(), now, "nothing changed");
+    let restored = agent.live.send(&restore(now));
+    assert_eq!(restored["status"], "answered", "{restored}");
+    assert_eq!(restored["data"]["restored"], true, "{restored}");
+    agent.live.finish();
+}

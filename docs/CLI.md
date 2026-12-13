@@ -331,7 +331,9 @@ applies them to one sheet as one undo step, and `revert` takes that step back
 (an older one too with `allow_older=true`, #3895);
 `restore_revisions` puts the documents of its `revisions` object (document to
 revision) back to those revisions as one undo step, refusing a document with
-unsaved changes unless `allow_dirty=true` (#3894). All three answer in `data`.
+unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
+document moved past the revision its `expect_revisions` object gives for it
+(#3931). All three answer in `data`.
 See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```

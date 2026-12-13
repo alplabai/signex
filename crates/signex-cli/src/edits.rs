@@ -39,8 +39,14 @@ pub fn named_document_paths(
             .any(|operand| operand.name == *name && operand.kind == OperandKind::Document);
         if is_document {
             named.push((name, text.clone()));
-        } else if name == "expect_revisions" && approved.command.as_str() == "apply_edits" {
-            // The keys of a cross-sheet call's revisions name documents too.
+        } else if name == "expect_revisions"
+            && matches!(
+                approved.command.as_str(),
+                "apply_edits" | "restore_revisions"
+            )
+        {
+            // The keys of a cross-sheet call's revisions name documents too,
+            // and so do a restore's (#3931).
             let keys = parse_expect_revisions(text)?;
             named.extend(
                 keys.into_iter()
