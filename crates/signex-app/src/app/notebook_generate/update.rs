@@ -223,7 +223,15 @@ impl Signex {
             };
             runs.keep_report(scope, numbered);
         }
+        // A report the worker wrote is reported also after the agent session
+        // ended (#3814); a run that wrote nothing only answers.
+        let written = outcome
+            .as_ref()
+            .is_ok_and(|done| done.notebook.summary.written);
         match waiting {
+            Some(waiting) if written => {
+                self.finish_written_command(waiting, &request.project, move |_| answer(outcome))
+            }
             Some(waiting) => {
                 self.finish_completed_command(waiting, &request.project, move |_| answer(outcome))
             }
