@@ -250,7 +250,8 @@ by Caner on 2026-11-27). Four modes:
   reload, a project-wide Replace into a closed sheet, a run kept in an
   export job's history and a read of a file another program wrote included)
   and never returns to an earlier value; opening, closing or saving a
-  document does not move it.
+  document does not move it. Save As and rename do: the document at the new
+  path is a change. A repair of a repeated document id is not.
   The core computes the hash and checks the ticket itself. The window's
   answer is the person's `answer` call: admission records it only from the person,
   of the request's own acting user, and with a ceiling (`person-only`,

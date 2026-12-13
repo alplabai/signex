@@ -1,10 +1,11 @@
 //! The open consent tickets of the app (ADR-0008 D7): the one consent store
 //! it holds, in `DocumentState::consents`. Only `admission` drives a store
 //! (`consent.rs`), so these operations are the way in. Rust cannot narrow
-//! them to `app::state` from here: they are visible in `crate::app`, and
-//! the `DocumentState` operations in `state/consent.rs` are their one
-//! caller. The answer takes the subject step here, so no caller records an
-//! answer admission would refuse.
+//! them to `app::state` from here: they are visible in `crate::app`. Two
+//! modules call them: `bootstrap/new.rs` makes the empty store, and the
+//! `DocumentState` operations in `state/consent.rs` drive every ticket.
+//! The answer takes the subject step here, so no caller records an answer
+//! admission would refuse.
 
 use signex_commands::admission::{RuleId, Subject};
 

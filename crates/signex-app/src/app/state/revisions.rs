@@ -10,7 +10,10 @@
 //! discard), and [`DocumentState::track_document_revisions`] turns any new
 //! state of a held sheet's engine or a library draft into a change, whatever
 //! path made it. The tracker fails closed: only an open marked by
-//! [`DocumentState::note_document_opened`] is not a change.
+//! [`DocumentState::note_document_opened`] is not a change. So Save As and
+//! rename, which move a held document to a new path, change the document at
+//! that path. An id repair (`document_ids/reconcile.rs`) is not a change:
+//! the content is the same, and the tracker does not see the new id.
 
 use std::path::{Path, PathBuf};
 
