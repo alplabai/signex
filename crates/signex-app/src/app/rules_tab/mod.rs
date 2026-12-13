@@ -25,6 +25,8 @@ mod update_pour;
 mod view;
 
 #[cfg(test)]
+mod copy_tests;
+#[cfg(test)]
 mod domain_bar_tests;
 #[cfg(test)]
 mod matrix_preview_tests;

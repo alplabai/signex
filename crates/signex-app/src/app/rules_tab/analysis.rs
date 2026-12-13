@@ -23,6 +23,28 @@ struct AnalysisKey {
     classes: Vec<NetClass>,
 }
 
+/// [`AnalysisKey`] borrowed from the Model, so a pass where nothing moved
+/// copies no rule text or classes.
+struct AnalysisKeyRef<'a> {
+    text: &'a str,
+    board: Option<(PathBuf, u64)>,
+    classes: &'a [NetClass],
+}
+
+impl AnalysisKeyRef<'_> {
+    fn is(&self, key: &AnalysisKey) -> bool {
+        self.text == key.text && self.board == key.board && self.classes == key.classes.as_slice()
+    }
+
+    fn owned(&self) -> AnalysisKey {
+        AnalysisKey {
+            text: self.text.to_string(),
+            board: self.board.clone(),
+            classes: self.classes.to_vec(),
+        }
+    }
+}
+
 /// What the run results and "Why this value?" were read from, besides
 /// [`AnalysisKey`]: the DRC run state and the selected rule.
 #[derive(Debug, Clone, PartialEq)]
@@ -84,16 +106,26 @@ impl Signex {
         else {
             return;
         };
-        let Some(key) = self.rules_analysis_key(id) else {
+        // Compared borrowed; the text and classes are copied only when they
+        // moved.
+        let Some(now) = self.rules_analysis_key(id) else {
             return;
         };
+        let kept_key = self
+            .document_view
+            .project_tabs
+            .get(&id)
+            .and_then(|tab| tab.rules.analysis.as_ref())
+            .map(|analysis| &analysis.key);
+        let text_moved = kept_key.is_some_and(|kept| kept.text != now.text);
+        let new_key = (!kept_key.is_some_and(|kept| now.is(kept))).then(|| now.owned());
+        let rebuilt = new_key.is_some();
         let shown_key = self.rules_shown_key(id);
         let kept = self.rules_tab_mut(id).analysis.take();
-        let text_moved = kept.as_ref().is_some_and(|kept| kept.key.text != key.text);
-        let rebuilt = !kept.as_ref().is_some_and(|kept| kept.key == key);
-        let mut analysis = match kept {
-            Some(analysis) if analysis.key == key => analysis,
-            _ => self.analyse_rules(id, key),
+        let mut analysis = match (kept, new_key) {
+            (_, Some(key)) => self.analyse_rules(id, key),
+            (Some(analysis), None) => analysis,
+            (None, None) => return,
         };
         // A text view nobody typed in follows the stored text (an agent's
         // edit, an ERC dialog undo); typed text is kept.
@@ -117,8 +149,9 @@ impl Signex {
         self.refresh_rules_drawing(id);
     }
 
-    fn rules_analysis_key(&self, id: ProjectId) -> Option<AnalysisKey> {
-        let (text, _) = self.rules_text_of(id)?;
+    fn rules_analysis_key(&self, id: ProjectId) -> Option<AnalysisKeyRef<'_>> {
+        let drc = super::source::drc_rules_in(&self.document_state, id)?;
+        let text = drc.dsl.as_deref().unwrap_or_default();
         let project = self.document_state.project_by_id(id)?;
         let board = self.rules_board(id).map(|(path, _)| {
             let revision = self
@@ -129,10 +162,10 @@ impl Signex {
                 .unwrap_or(0);
             (path, revision)
         });
-        Some(AnalysisKey {
+        Some(AnalysisKeyRef {
             text,
             board,
-            classes: project.data.net_classes.clone(),
+            classes: &project.data.net_classes,
         })
     }
 

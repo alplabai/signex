@@ -312,3 +312,31 @@ fn the_export_line_names_each_broken_diagram_and_its_sheet() {
         "{line}"
     );
 }
+
+/// #3748 (app-tabs-1-5): a pass where nothing moved hashes no source and
+/// renders no caption; a source edit is keyed and drawn again.
+#[test]
+fn a_pass_where_nothing_moved_hashes_no_source_and_renders_no_caption() {
+    let work = || super::pass_memo::TIMING_PASS_WORK.with(std::cell::Cell::get);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), GOOD);
+    send(&mut app, Message::noop());
+    assert_eq!(app.ui_state.timing.drawings, 1);
+
+    super::pass_memo::TIMING_PASS_WORK.with(|n| n.set(0));
+    let _ = app.sync_timing_diagrams();
+    let _ = app.sync_timing_diagrams();
+    assert_eq!(work(), 0, "nothing moved: no key, no caption");
+
+    set_source(&mut app, OTHER);
+    assert!(work() >= 2, "the moved source is keyed and captioned");
+    assert_eq!(app.ui_state.timing.drawings, 2, "and drawn again");
+    assert!(shown(&app).drawing().is_some() && !shown(&app).failed);
+    let caption = app
+        .ui_state
+        .timing
+        .renders
+        .caption(&active_sheet(&app), diagram_id())
+        .expect("a caption");
+    assert!(caption.contains("scale 100 %"), "{caption}");
+}

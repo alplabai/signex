@@ -21,6 +21,8 @@ pub use job::{RefreshOutcome, run_plan};
 pub use lines::message_lines;
 #[cfg(test)]
 pub use plan::LibraryTarget;
+#[cfg(test)]
+pub(crate) use plan::PLANS_BUILT;
 pub use plan::RefreshPlan;
 pub(super) use view::button;
 
@@ -83,12 +85,7 @@ impl Signex {
         if !can_start(tab) {
             return Task::none();
         }
-        let source = self.project_bom_source(id);
-        let alternates = source
-            .map(|source| self.bom_alternates_of(&source))
-            .unwrap_or_default();
-        let lines = tab.model().map(|model| model.lines.as_slice());
-        let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &self.library);
+        // Refused before the plan is built: a busy press reads nothing.
         if self.library.pricing_refresh.is_some() || self.library.bom_refresh.is_some() {
             self.log_bom_refresh(
                 LineLevel::Warning,
@@ -96,6 +93,15 @@ impl Signex {
             );
             return Task::none();
         }
+        let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
+            return Task::none();
+        };
+        let source = self.project_bom_source(id);
+        let alternates = source
+            .map(|source| self.bom_alternates_of(&source))
+            .unwrap_or_default();
+        let lines = tab.model().map(|model| model.lines.as_slice());
+        let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &self.library);
         // The job opens its own adapter, bypassing the mount's read-only
         // wrapper, so a library that refuses writes is left out (said in
         // Messages by the refusal).
