@@ -227,6 +227,9 @@ impl Signex {
                 self.handle_save_as_project_patched(*done);
                 self.finish_update()
             }
+            FileMsg::RecentProjectSpelled { given, spelled } => {
+                self.finish_recent_project_spelled(&given, spelled)
+            }
             FileMsg::DocumentReadFinished { request, result } => {
                 let task = self.handle_document_read_finished(request, result);
                 Task::batch([task, self.finish_update()])

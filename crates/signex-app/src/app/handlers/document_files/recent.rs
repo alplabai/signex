@@ -6,15 +6,51 @@ use std::path::{Path, PathBuf};
 use super::super::super::*;
 
 impl Signex {
-    /// Remember `path` as the most recent project and persist the list.
-    /// Called only after a project actually loaded, so a failed open
-    /// never enters the list.
+    /// Remember `path` as the most recent project. Called only after a
+    /// project actually loaded, so a failed open never enters the list.
+    /// It is listed as given at once; the list's spelling of it is read on
+    /// a worker (#3749) and [`Self::finish_recent_project_spelled`] puts it
+    /// in place and persists the list.
     pub(super) fn record_recent_project(&mut self, path: &Path) -> iced::Task<Message> {
-        self.ui_state.recent_projects.record(path);
-        // It just opened, so it is on disk: the newest entry is its spelling.
-        if let Some(opened) = self.ui_state.recent_projects.entries().first() {
-            self.ui_state.start_screen.missing_recent.remove(opened);
+        self.ui_state.recent_projects.record_as_given(path);
+        self.ui_state.start_screen.missing_recent.remove(path);
+        let given = path.to_path_buf();
+        iced::Task::perform(
+            async move {
+                let read = given.clone();
+                let spelled = crate::app::path_op_jobs::run_blocking(move || {
+                    crate::recent_projects::RecentProjects::spelling_of(&read)
+                })
+                .await;
+                (given, spelled)
+            },
+            |(given, spelled)| {
+                Message::File(crate::app::FileMsg::RecentProjectSpelled { given, spelled })
+            },
+        )
+    }
+
+    /// The worker read how the list spells the project opened as `given`.
+    /// It just opened, so it is on disk: that spelling is not missing. A
+    /// worker that died leaves the given spelling listed, as a path that
+    /// cannot be canonicalised is.
+    pub(crate) fn finish_recent_project_spelled(
+        &mut self,
+        given: &Path,
+        spelled: Result<PathBuf, String>,
+    ) -> iced::Task<Message> {
+        let spelled = spelled.unwrap_or_else(|reason| {
+            tracing::warn!(target: "signex::recent", %reason, "recent project spelling not read");
+            given.to_path_buf()
+        });
+        if !self
+            .ui_state
+            .recent_projects
+            .respell(given, spelled.clone())
+        {
+            return iced::Task::none();
         }
+        self.ui_state.start_screen.missing_recent.remove(&spelled);
         self.persist_recent_projects()
     }
 
