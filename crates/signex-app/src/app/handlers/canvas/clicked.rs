@@ -244,7 +244,7 @@ impl Signex {
             }
             Tool::Component if self.interaction_state.pending_power.is_some() => {
                 if let Some((net_name, lib_id)) = self.interaction_state.pending_power.clone() {
-                    self.place_power_at(
+                    self.place_power_from_form(
                         signex_types::schematic::Point::new(wx, wy),
                         &net_name,
                         &lib_id,

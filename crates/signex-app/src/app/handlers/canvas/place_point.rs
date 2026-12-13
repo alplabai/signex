@@ -87,6 +87,29 @@ impl Signex {
         self.apply_engine_commands(power_commands(at, net_name, lib_id), false, false)
     }
 
+    /// What a power-port click places: [`Self::place_power_at`], its name
+    /// in the font the pre-placement form picked, as a label click does
+    /// (#3482).
+    pub(crate) fn place_power_from_form(
+        &mut self,
+        at: Point,
+        net_name: &str,
+        lib_id: &str,
+    ) -> bool {
+        let mut commands = power_commands(at, net_name, lib_id);
+        if let Some(pp) = self.document_view.panel_ctx.pre_placement.as_ref() {
+            let family = self.document_state.placed_font_family_from_form(&pp.font);
+            for command in &mut commands {
+                if let signex_engine::Command::PlaceSymbol { symbol } = command
+                    && let Some(name) = symbol.val_text.as_mut()
+                {
+                    name.font_family = family.clone();
+                }
+            }
+        }
+        self.apply_engine_commands(commands, false, false)
+    }
+
     pub(crate) fn place_no_connect_at(&mut self, at: Point) -> bool {
         self.apply_engine_command(no_connect_command(at), false, false)
     }
