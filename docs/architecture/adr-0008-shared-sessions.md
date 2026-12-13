@@ -176,7 +176,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - a **ceiling per member**: project read; the writable `StoreKey` prefixes; the capability groups; the most trusting agent mode; and a session-wide flag;
   - the **membership**.
   - There is no role, plan or account type (ADR-0007 D1). The types live in `signex-commands`.
-- **No ceiling means deny everything,** with the rule id `no-ceiling`.
+- **No ceiling means deny everything,** with the rule id `no-ceiling`. The one exception is the core's own Service row "apply a policy snapshot", so a restarted instance can accept its first snapshot (D21, *decided 2026-12-11, Hakan, #3811*).
 - **`unrestricted()`.**
   - It is a named constructor next to the ceiling type. It gives project read, the store root as writable, every capability group, `full-auto` as the most trusting mode, and the session-wide flag. It always comes with the membership `{default id}`.
   - The desktop, the CLI and the test boot pass it at construction, so there is no window in which their person is denied. The CLI's `--allow` and `--mode` still narrow a run.
