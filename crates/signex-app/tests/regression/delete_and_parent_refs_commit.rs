@@ -8,9 +8,12 @@
 //! Every assertion reads the files back from disk, as a reopen would.
 
 use signex_app::app::{
-    LoadedProject, Message, ProjectId, RemoveChoice, RemoveDialogState, RemoveMsg,
-    RenameDialogState, RenameMsg, Signex,
+    CaseProbeOutcome, ContextMenuMsg, FileMsg, LoadedProject, Message, ProjectId, RemoveChoice,
+    RemoveDialogState, RemoveMsg, RenameDialogState, RenameMsg, Signex, TabContextAction,
 };
+use signex_app::library::LibraryMessage;
+use signex_app::persist::ContentHash;
+use signex_i18n::RenderTranslatable;
 use signex_types::format::SnxSchematic;
 use signex_types::project::{ProjectData, SheetEntry, parse_project, write_project};
 use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
@@ -521,4 +524,362 @@ fn a_failed_delete_restores_the_saved_project_entry() {
     assert!(names(&f.app.document_state.projects[0].data).contains(&"sub/Deep.snxsch".to_string()));
     assert!(!f.app.document_state.is_document_dirty(&f.prj));
     assert!(f.app.document_view.error_notice.is_some());
+}
+
+// ---- decision 1 Stage A: characterization -----------------------------------
+
+/// The rename's worker task, not yet run.
+fn rename_task(f: &mut Fixture, name: &str, buffer: &str) -> iced::Task<Message> {
+    f.app.ui_state.rename_dialog = Some(Box::new(RenameDialogState {
+        project_id: None,
+        target_path: f.dir.join(name),
+        tree_path: vec![0],
+        buffer: buffer.to_string(),
+        error: None,
+        is_project_rename: false,
+        placing_symbols: Vec::new(),
+        name_clash: None,
+        placing_known: true,
+    }));
+    f.app.update(Message::Rename(RenameMsg::Submit))
+}
+
+/// The delete's worker task, not yet run.
+fn delete_task(f: &mut Fixture, name: &str) -> iced::Task<Message> {
+    f.app.ui_state.remove_dialog = Some(RemoveDialogState {
+        target_path: f.dir.join(name),
+        tree_path: vec![0],
+        project_id: Some(f.project),
+        display_name: name.to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    f.app.update(Message::Remove(RemoveMsg::Confirm(
+        RemoveChoice::DeleteFile,
+    )))
+}
+
+/// Run `task` (the worker does its disk work) and return its messages
+/// without handing them to `update`.
+fn run_messages(task: iced::Task<Message>) -> Vec<Message> {
+    use futures::StreamExt as _;
+    let Some(mut stream) = iced_runtime::task::into_stream(task) else {
+        return Vec::new();
+    };
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let mut out = Vec::new();
+        while let Some(action) = stream.next().await {
+            if let iced_runtime::Action::Output(message) = action {
+                out.push(message);
+            }
+        }
+        out
+    })
+}
+
+/// Hand a worker's messages to `update` and settle what they start.
+fn deliver(app: &mut Signex, messages: Vec<Message>) {
+    for message in messages {
+        let follow_up = app.update(message);
+        crate::settle_support::settle_task(app, follow_up);
+    }
+}
+
+/// Open `name` from disk as a tab, so its saves and the poll compare with
+/// what the read took.
+fn open_sheet(f: &mut Fixture, name: &str) -> PathBuf {
+    let path = f.dir.join(name);
+    let _ = f.app.update(Message::File(FileMsg::DirCaseProbed {
+        dir: f.dir.clone(),
+        answer: CaseProbeOutcome::Decided(false),
+    }));
+    crate::settle_support::settle(
+        &mut f.app,
+        Message::File(FileMsg::Opened(Some(path.clone()))),
+    );
+    assert!(
+        f.app
+            .document_state
+            .document_saves
+            .baseline(&path)
+            .is_some(),
+        "the open recorded what it read"
+    );
+    path
+}
+
+fn poll(app: &mut Signex) {
+    crate::settle_support::settle(
+        app,
+        Message::Library(LibraryMessage::ExternalEditsPollTicked),
+    );
+}
+
+fn poll_card(app: &Signex) -> Option<String> {
+    let notice = app.document_view.error_notice.as_ref()?;
+    notice.action.is_some().then(|| notice.title.render_en_us())
+}
+
+fn set_paper(app: &mut Signex, path: &Path, paper: &str) {
+    app.document_state
+        .engines
+        .get_mut(path)
+        .expect("engine")
+        .execute(signex_engine::Command::SetPaperSize {
+            paper_size: paper.to_string(),
+        })
+        .expect("edit");
+    app.document_state.mark_document_dirty(path);
+}
+
+/// B3: a poll read after the worker moved the file but before its completion
+/// re-keys the document sees the old path gone.
+#[test]
+fn a_poll_between_a_rename_move_and_its_completion_raises_a_missing_card() {
+    let mut f = fixture();
+    let old = open_sheet(&mut f, "Other.snxsch");
+    let moved = run_messages(rename_task(&mut f, "Other.snxsch", "Else.snxsch"));
+    assert!(!old.exists() && f.dir.join("Else.snxsch").exists());
+
+    poll(&mut f.app);
+    let during = poll_card(&f.app);
+    deliver(&mut f.app, moved);
+
+    assert_eq!(during.as_deref(), Some("File Missing on Disk"));
+    assert_eq!(
+        poll_card(&f.app).as_deref(),
+        Some("File Missing on Disk"),
+        "the card outlives the re-key"
+    );
+}
+
+#[test]
+#[ignore = "decision 1 Stage A: suspected bug, a poll between a rename's move and its re-key raises a false missing card; see ADR-0006 port design decision 1 (Stage A)"]
+fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
+    let mut f = fixture();
+    open_sheet(&mut f, "Other.snxsch");
+    let moved = run_messages(rename_task(&mut f, "Other.snxsch", "Else.snxsch"));
+
+    poll(&mut f.app);
+    let during = poll_card(&f.app);
+    deliver(&mut f.app, moved);
+
+    assert_eq!(during, None, "a card for a file the app itself moved");
+    assert_eq!(poll_card(&f.app), None);
+}
+
+/// B3, other order: a poll read taken before the move and delivered after the
+/// re-key finds the old path no longer open and says nothing.
+#[test]
+fn a_poll_read_before_a_rename_and_delivered_after_it_raises_no_card() {
+    let mut f = fixture();
+    let old = open_sheet(&mut f, "Other.snxsch");
+    let polled = read_poll_now(&mut f.app, &old);
+    let rename = rename_task(&mut f, "Other.snxsch", "Else.snxsch");
+    crate::settle_support::settle_task(&mut f.app, rename);
+    assert!(f.dir.join("Else.snxsch").exists());
+
+    deliver(&mut f.app, polled);
+
+    assert_eq!(poll_card(&f.app), None);
+}
+
+/// Run a poll tick's read to completion now and hold its messages unapplied;
+/// the read must have found `path` present.
+fn read_poll_now(app: &mut Signex, path: &Path) -> Vec<Message> {
+    let polled =
+        run_messages(app.update(Message::Library(LibraryMessage::ExternalEditsPollTicked)));
+    let read_present = polled.iter().any(|m| {
+        matches!(m, Message::File(FileMsg::DocumentDiskPolled(seen))
+            if seen.iter().any(|(p, seen, _)| p == path && seen.is_ok()))
+    });
+    assert!(read_present, "the poll read the file before the operation");
+    polled
+}
+
+/// B3 for a delete: a poll after the worker binned the file but before its
+/// completion drops the document raises no card (unlike a rename).
+#[test]
+fn a_poll_between_a_delete_and_its_completion_raises_no_card() {
+    let mut f = fixture();
+    let path = open_sheet(&mut f, "Other.snxsch");
+    let binned = run_messages(delete_task(&mut f, "Other.snxsch"));
+    assert!(!path.exists());
+
+    poll(&mut f.app);
+    let during = f.app.document_view.error_notice.is_some();
+    deliver(&mut f.app, binned);
+
+    assert!(!during, "no notice while the completion is pending");
+    assert!(!f.app.document_state.engines.contains_key(&path));
+    assert!(f.app.document_view.error_notice.is_none());
+}
+
+/// B3 for a delete, other order: a poll read taken before the delete and
+/// delivered after its completion finds the path no longer open.
+#[test]
+fn a_poll_read_before_a_delete_and_delivered_after_it_raises_no_card() {
+    let mut f = fixture();
+    let path = open_sheet(&mut f, "Other.snxsch");
+    let polled = read_poll_now(&mut f.app, &path);
+    let delete = delete_task(&mut f, "Other.snxsch");
+    crate::settle_support::settle_task(&mut f.app, delete);
+    assert!(!path.exists());
+
+    deliver(&mut f.app, polled);
+
+    assert_eq!(poll_card(&f.app), None);
+}
+
+/// Open `Other.snxsch`, save an edit (an own write), then park a further
+/// edit by closing its tab: a tabless dirty engine. Returns the path, the
+/// saved bytes and the file's real path.
+fn park_saved_sheet(f: &mut Fixture) -> (PathBuf, Vec<u8>, PathBuf) {
+    let path = open_sheet(f, "Other.snxsch");
+    set_paper(&mut f.app, &path, "A3");
+    crate::settle_support::settle(&mut f.app, Message::File(FileMsg::Save));
+    let saved = std::fs::read(&path).unwrap();
+    assert_eq!(sheet_on_disk(&path).paper_size, "A3", "the save landed");
+    set_paper(&mut f.app, &path, "A2");
+    let tab = f
+        .app
+        .document_state
+        .tabs
+        .iter()
+        .position(|t| t.path == path)
+        .expect("tab");
+    let close = f.app.update(Message::ContextMenu(ContextMenuMsg::TabAction(
+        TabContextAction::Close(tab),
+    )));
+    crate::settle_support::settle_task(&mut f.app, close);
+    assert!(f.app.document_state.engines.contains_key(&path), "parked");
+    assert!(!f.app.document_state.tabs.iter().any(|t| t.path == path));
+    let real = std::fs::canonicalize(&path).unwrap();
+    (path, saved, real)
+}
+
+/// B4: deleting a parked sheet drops its engine but leaves its baseline and
+/// real path; a recreated file reopened later starts from its own read.
+#[test]
+fn deleting_a_parked_sheet_leaves_its_disk_records_until_a_reopen_reads_the_new_file() {
+    let mut f = fixture();
+    let (path, saved, real) = park_saved_sheet(&mut f);
+
+    delete(&mut f, "Other.snxsch");
+
+    assert!(!path.exists());
+    assert!(!f.app.document_state.engines.contains_key(&path));
+    let saves = &f.app.document_state.document_saves;
+    assert_eq!(
+        saves.baseline(&path),
+        Some(ContentHash::of(&saved)),
+        "the baseline is left behind"
+    );
+    assert_eq!(
+        saves.alias_of(Path::new("elsewhere"), &real, |_| true),
+        Some(path.clone()),
+        "the real path is left behind"
+    );
+
+    write_sheet(&path, sheet("A1", &[]));
+    let recreated = std::fs::read(&path).unwrap();
+    open_sheet(&mut f, "Other.snxsch");
+    let saves = &f.app.document_state.document_saves;
+    assert_eq!(saves.baseline(&path), Some(ContentHash::of(&recreated)));
+    assert!(
+        !saves.knows(&path, ContentHash::of(&saved)),
+        "the old own write is not accepted after the read"
+    );
+    set_paper(&mut f.app, &path, "A0");
+    crate::settle_support::settle(&mut f.app, Message::File(FileMsg::Save));
+
+    assert_eq!(sheet_on_disk(&path).paper_size, "A0", "the save landed");
+    assert!(f.app.document_view.error_notice.is_none());
+}
+
+#[test]
+#[ignore = "decision 1 Stage A: suspected bug, drop_documents_where never forgets the disk records of a deleted parked sheet; see ADR-0006 port design decision 1 (Stage A)"]
+fn deleting_a_parked_sheet_forgets_its_disk_records() {
+    let mut f = fixture();
+    let (path, _saved, real) = park_saved_sheet(&mut f);
+
+    delete(&mut f, "Other.snxsch");
+
+    let saves = &f.app.document_state.document_saves;
+    assert_eq!(saves.baseline(&path), None, "baseline left behind");
+    assert_eq!(
+        saves.alias_of(Path::new("elsewhere"), &real, |_| true),
+        None,
+        "real path left behind"
+    );
+}
+
+/// B6: the saved parents follow the move whatever the project entry patch
+/// found, as long as the move itself stands.
+#[test]
+fn a_rename_patches_the_saved_parent_whatever_the_project_entry_outcome() {
+    for case in ["not listed", "no project file", "unreadable"] {
+        let mut f = fixture();
+        match case {
+            "not listed" => {
+                let mut saved = reopened(&f);
+                saved.sheets.retain(|s| s.filename != "Child.snxsch");
+                write_project(&f.prj, &saved).expect("write project");
+            }
+            "no project file" => std::fs::remove_file(&f.prj).expect("remove project"),
+            _ => std::fs::write(&f.prj, b"{ broken").expect("damage project"),
+        }
+        let project_before = std::fs::read(&f.prj).ok();
+
+        rename(&mut f, "Child.snxsch", "Kid.snxsch");
+
+        assert!(f.dir.join("Kid.snxsch").exists(), "{case}: moved");
+        assert_eq!(
+            child_files(&f.dir.join("Root.snxsch")),
+            ["Kid.snxsch"],
+            "{case}: the saved parent follows"
+        );
+        assert_eq!(
+            std::fs::read(&f.prj).ok(),
+            project_before,
+            "{case}: the project file is not written"
+        );
+    }
+}
+
+/// B10: the parent turns read-only after the refusal checks in `update`. The
+/// rename and the project entry stand; that parent keeps the old name on
+/// disk and Messages says so, with no card. The permission bits bind root too
+/// (the write refuses a read-only file by its bits).
+#[cfg(unix)]
+#[test]
+fn a_parent_unwritable_after_the_move_is_reported_and_the_rename_stands() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut f = fixture();
+    let root = f.dir.join("Root.snxsch");
+    let before = std::fs::read(&root).unwrap();
+    let task = rename_task(&mut f, "Child.snxsch", "Kid.snxsch");
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o444)).unwrap();
+
+    crate::settle_support::settle_task(&mut f.app, task);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert!(f.dir.join("Kid.snxsch").exists(), "not undone");
+    assert!(!f.dir.join("Child.snxsch").exists());
+    assert!(names(&reopened(&f)).contains(&"Kid.snxsch".to_string()));
+    assert_eq!(
+        std::fs::read(&root).unwrap(),
+        before,
+        "that parent unchanged"
+    );
+    let said = format!("rename: {} could not be written", root.display());
+    assert!(
+        signex_app::diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains(&said)),
+        "Messages names the parent"
+    );
+    assert!(f.app.document_view.error_notice.is_none(), "no card");
 }
