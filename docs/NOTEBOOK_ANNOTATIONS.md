@@ -554,8 +554,10 @@ as from any card, and more (#3092, mockup row 197):
   while a cross-probe dim shows together with one of them, everything
   dimmed is at the preference amount.
 - A strip over the sheet says "From Design Notebook · <section> · Back to
-  notebook (Alt+←)", the section being the one the cursor was in. It stays
-  while the sheet is in front, after the dim ends.
+  notebook (Alt+←)", the section being the one that holds the probed
+  reference: the cursor's section when the reference is used there, else
+  the section of its first use (#3470). It stays while the sheet is in
+  front, after the dim ends.
 - The notebook goes on the sheet back history, so Back to notebook and
   `sheet_navigation_back` (Alt+Left in both built-in profiles) return to
   it, and Forward goes to the sheet again (decision Q9). The tab comes back
