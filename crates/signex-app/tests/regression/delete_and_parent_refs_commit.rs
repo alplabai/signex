@@ -656,7 +656,7 @@ fn a_poll_between_a_rename_move_and_its_completion_raises_a_missing_card() {
 }
 
 #[test]
-#[ignore = "decision 1 Stage A: suspected bug, a poll between a rename's move and its re-key raises a false missing card; see docs/architecture/path-ops.md"]
+#[ignore = "decision 1 Stage A: suspected bug, a poll between a rename's move and its re-key raises a false missing card; see ADR-0006 port design decision 1 (Stage A)"]
 fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
     let mut f = fixture();
     open_sheet(&mut f, "Other.snxsch");
@@ -789,7 +789,7 @@ fn deleting_a_parked_sheet_leaves_its_disk_records_until_a_reopen_reads_the_new_
 }
 
 #[test]
-#[ignore = "decision 1 Stage A: suspected bug, drop_documents_where never forgets the disk records of a deleted parked sheet; see docs/architecture/path-ops.md"]
+#[ignore = "decision 1 Stage A: suspected bug, drop_documents_where never forgets the disk records of a deleted parked sheet; see ADR-0006 port design decision 1 (Stage A)"]
 fn deleting_a_parked_sheet_forgets_its_disk_records() {
     let mut f = fixture();
     let (path, _saved, real) = park_saved_sheet(&mut f);

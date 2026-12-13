@@ -1236,7 +1236,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "decision 1 Stage A: suspected bug, rekey_disk_records leaves the own-write record under the old key; see docs/architecture/path-ops.md"]
+    #[ignore = "decision 1 Stage A: suspected bug, rekey_disk_records leaves the own-write record under the old key; see ADR-0006 port design decision 1 (Stage A)"]
     fn after_a_rename_a_later_file_at_the_old_name_is_not_accepted_as_an_own_write() {
         let dir = tempfile::tempdir().unwrap();
         let (old, new) = (dir.path().join("old.snxsch"), dir.path().join("new.snxsch"));
