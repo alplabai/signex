@@ -48,7 +48,6 @@ use mint::{
 
 pub use crate::app::footprint_draft::rotation_expr;
 
-pub use ownership::record_shape_params;
 pub use remint_in_place::remint_pad_geometry_in_place;
 pub use solve::{
     mirror_solve_to_chamfer_anchors, mirror_solve_to_oval_geometry, mirror_solve_to_oval_size,

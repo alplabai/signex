@@ -433,10 +433,10 @@ fn unlink_corner_radius(
         });
 
     let Some((pad_idx, corner_key)) = pad_corner else {
-        // A pad saved before #3737 has no arc sidecars on disk.
+        // The arc sidecars are session-only: a reopened footprint has none.
         crate::diagnostics::log_warning(format!(
             "Unlink corner radius: arc {arc_entity_id:?} is not tied to a pad's corner \
-             binding; nothing changed"
+             binding in this session; nothing changed"
         ));
         return;
     };
@@ -492,14 +492,10 @@ fn unlink_corner_radius(
                 .parameters
                 .insert(new_param_name.clone(), shared_value.clone());
         }
-        // Record the per-corner override on the pad, and on its centre
-        // `PadAttr` so it survives save + reopen (#3737).
+        // Record the per-corner override on the pad.
         if let Some(pad) = content.pads.get_mut(pad_idx) {
             pad.shape_params
                 .insert(corner_key.to_string(), new_param_name.clone());
-            if let Some(sketch) = primitive.sketch.as_mut() {
-                crate::library::editor::footprint::pad_to_sketch::record_shape_params(sketch, pad);
-            }
         }
         // ForceRebuild → solver re-runs, bake regenerates pad
         // geometry from the (now per-corner-aware) parameters.

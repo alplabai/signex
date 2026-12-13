@@ -408,10 +408,6 @@ pub fn mirror_pad_attrs_into_sketch(pads: &[EditorPad], sketch: &mut SketchData)
 ///
 /// A margin bound to a parameter (not a plain `mm` literal) cannot be read
 /// without a solve; the editor keeps the baked value the `Pad` carries.
-///
-/// `shape_params` (the corner Arc sidecars and parameter bindings) follow
-/// the same rule where the `PadAttr` carries any (#3737); a pad written
-/// before that keeps its session copy.
 pub fn seed_pads_from_sketch_attrs(pads: &mut [EditorPad], sketch: &SketchData) {
     for pad in pads {
         let Some(id) = pad.sketch_entity_id else {
@@ -425,13 +421,6 @@ pub fn seed_pads_from_sketch_attrs(pads: &mut [EditorPad], sketch: &SketchData) 
         else {
             continue;
         };
-        if !attr.shape_params.is_empty() {
-            pad.shape_params = attr
-                .shape_params
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect();
-        }
         pad.net = attr.net.clone();
         pad.locked = attr.locked;
         pad.electrical_type = attr.electrical_type;

@@ -72,8 +72,7 @@ impl SketchData {
     ///
     /// Only the references this type owns are walked (entity endpoints,
     /// constraints, arrays). Entity ids kept inside attribute payloads
-    /// (`PadAttr.owned` and `shape_params`, sketch-profile and custom-paste
-    /// sources) are not.
+    /// (`PadAttr.owned`, sketch-profile and custom-paste sources) are not.
     /// Anything already dangling in those walked places is stripped first
     /// and counted in [`Removed::repaired`], so a delete is also the way
     /// out of a corrupt file.
