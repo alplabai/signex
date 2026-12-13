@@ -181,6 +181,24 @@ fn a_landed_agent_list_keeps_the_typed_source_as_its_own_step() {
     assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
 }
 
+/// #3615: a list whose only edit changes nothing lands in no group. The
+/// typed text it landed first is the person's step, never reported as the
+/// agent's group, so an agent undoing "its" group cannot take it back.
+#[test]
+fn an_agent_list_that_changes_nothing_reports_no_group_for_the_typed_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = project_with_diagram(dir.path());
+    let scale = diagram_on(&app, &path).scale_percent;
+    type_source(&mut app, TYPED);
+    let same = json!({"id": "set_timing_diagram", "args": {"id": diagram_id().to_string(), "scale": scale}});
+    let outcome = agent_list(&mut app, &path, json!([same]));
+    assert!(!is_refused(&outcome), "{outcome:?}");
+    assert_eq!(outcome.undo_group(), None, "{outcome:?}");
+    assert_eq!(stored_on(&app, &path), TYPED, "the draft landed");
+    undo(&mut app);
+    assert_eq!(stored_on(&app, &path), STORED, "as its own plain step");
+}
+
 /// (c) A delete by ids in a list writes the typed text first, so the undo
 /// of the delete brings the diagram back holding it.
 #[test]

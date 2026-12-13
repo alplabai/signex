@@ -14,7 +14,9 @@
 //!    step mark, the way provenance finds them) a fresh `Command` group and
 //!    records it, so Undo moves those steps as one, in the window too. The
 //!    window surface keeps its plain steps: Ctrl+Z on the person's own edits
-//!    is unchanged, and nothing there reads the outcome.
+//!    is unchanged, and nothing there reads the outcome. The steps of the
+//!    person's typed drafts an edit list lands first are not the run's, so
+//!    they are left out (#3615).
 //!
 //! Only sheet and board histories carry groups. A run whose only effect is a
 //! net-class pick, a project setting or a library row steps another history
@@ -46,6 +48,7 @@ impl Signex {
         watch: RunWatch,
         surface: RequestSurface,
     ) -> RequestOutcome {
+        let watch = self.past_person_drafts(watch);
         // A query records no step and mints no group, so it finds none.
         match outcome {
             RequestOutcome::Ran { undo_group: None } => RequestOutcome::Ran {
@@ -59,6 +62,16 @@ impl Signex {
                 undo_group: self.landed_group(watch, surface),
             },
             other => other,
+        }
+    }
+
+    /// `watch` past the person's drafts an edit list landed in the run: those
+    /// steps are the person's own, never the run's group (#3615).
+    fn past_person_drafts(&mut self, watch: RunWatch) -> RunWatch {
+        let drafts = self.agent.drafts_landed.take();
+        RunWatch {
+            mark: drafts.map_or(watch.mark, |landed| landed.max(watch.mark)),
+            ..watch
         }
     }
 

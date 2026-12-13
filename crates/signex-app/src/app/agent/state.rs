@@ -118,6 +118,11 @@ pub(crate) struct AgentState {
         crate::app::ProjectId,
         Option<Arc<crate::panels::annotations::NotebookScan>>,
     )>,
+    /// When an agent's edit list landed the person's typed drafts, in the
+    /// request running now: those steps are the person's, so the request's
+    /// undo group is looked for only after this mark (#3615). Taken when
+    /// the request's group is read.
+    pub(crate) drafts_landed: Option<signex_engine::StepMark>,
     /// The person's permission modes, the session allowances and the
     /// requests waiting for the person's answer (#2274).
     pub(crate) permission: super::permission::PermissionState,
@@ -182,6 +187,7 @@ impl AgentState {
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
             notebook_read: None,
+            drafts_landed: None,
             permission: super::permission::PermissionState::default(),
         }
     }
