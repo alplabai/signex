@@ -29,7 +29,7 @@ pub(crate) fn create_noclobber(
     fill: impl FnOnce(&mut File) -> io::Result<()>,
 ) -> io::Result<()> {
     let dir = parent_or_here(dest);
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    let mut tmp = temp_beside(dir)?;
     fill(tmp.as_file_mut())?;
     tmp.as_file().sync_all()?;
     tmp.persist_noclobber(dest).map_err(|e| {
@@ -44,6 +44,20 @@ pub(crate) fn create_noclobber(
     })?;
     sync_dir(dir);
     Ok(())
+}
+
+/// An empty temp file in `dir`, removed when dropped. It becomes a project
+/// file, so it gets the permissions of any new file (the umask applies), not
+/// a temp file's private ones.
+fn temp_beside(dir: &Path) -> io::Result<tempfile::NamedTempFile> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".signex-").suffix(".tmp");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    builder.tempfile_in(dir)
 }
 
 /// Blocking: move `from` to `to` without replacing anything at `to`. A hard
@@ -205,6 +219,28 @@ mod tests {
         assert_eq!(std::fs::read(&slots[1]).unwrap(), b"live");
         assert!(!from.exists());
         assert_eq!(move_to_free_slot(&from, slots).unwrap(), None);
+    }
+
+    /// A new file gets the permissions any new file in the folder gets, not
+    /// a temp file's private 0600, so a teammate can read it.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_gets_the_permissions_of_any_new_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let plain = dir.path().join("plain");
+        std::fs::File::create(&plain).unwrap();
+        let expected = std::fs::metadata(&plain).unwrap().permissions().mode() & 0o777;
+        let new = dir.path().join("new.snxsch");
+        let filled = dir.path().join("filled.snxsch");
+
+        write_new(&new, b"x", false).unwrap();
+        create_noclobber(&filled, |file| io::Write::write_all(file, b"x")).unwrap();
+
+        for path in [new, filled] {
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, expected, "{}", path.display());
+        }
     }
 
     /// Without `create_parents` a missing folder is refused, not made.
