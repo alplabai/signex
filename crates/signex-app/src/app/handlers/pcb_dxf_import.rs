@@ -27,10 +27,6 @@ use crate::pcb_canvas::layer_style;
 
 type Ran = (CommandOutcome, Task<Message>);
 
-/// The largest file an import reads: far past any board drawing, and a
-/// stray pick of a huge file is refused instead of read into memory.
-const MAX_DXF_BYTES: u64 = 64 * 1024 * 1024;
-
 impl Signex {
     pub(crate) fn handle_dxf_import(&mut self, event: DxfImportMsg) -> Task<Message> {
         match event {
@@ -244,17 +240,8 @@ fn read_dxf(
     )
 }
 
-pub(super) fn read_text(path: &Path) -> Result<String, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > MAX_DXF_BYTES {
-        return Err(format!(
-            "the file is {size} bytes, more than the {MAX_DXF_BYTES} a DXF import reads"
-        ));
-    }
-    std::fs::read(path)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .map_err(|e| e.to_string())
-}
+/// The one DXF read every import shares (#3750).
+pub(super) use super::dxf_text::read_dxf_text as read_text;
 
 pub(super) use crate::app::state::sheet_refs::file_label;
 
