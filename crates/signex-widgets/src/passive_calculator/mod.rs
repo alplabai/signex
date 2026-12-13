@@ -16,7 +16,7 @@ mod rkm_encoder_view;
 pub mod solver;
 mod widgets;
 
-pub use color_code::{BandColor, ComponentColorCode, ResistorColorCode};
+pub use color_code::{BandColor, ResistorColorCode};
 pub use component_card::{ComponentCard, ComponentCardMessage};
 pub use control::{
     CalculatorControl, CalculatorMessage, CalculatorTab, OffTargetTone, TargetError, off_target,
