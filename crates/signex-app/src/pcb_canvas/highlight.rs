@@ -18,10 +18,11 @@ const MIN_BAND_PX: f32 = 3.0;
 /// The copper to paint, in board nm.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Highlight {
-    pub selected: Vec<Shape>,
+    /// Shared with the selection's mark cache, so a paint clones no shape.
+    pub selected: std::sync::Arc<[Shape]>,
     pub hover: Option<Shape>,
     /// Bodies of selected footprints, outlined with a faint fill.
-    pub bodies: Vec<Shape>,
+    pub bodies: std::sync::Arc<[Shape]>,
     pub hover_body: Option<Shape>,
     /// Where a paste would put its copy: something not on the board yet. An
     /// object already on the board moves itself and has no ghost.
@@ -70,13 +71,13 @@ impl canvas::Program<Message> for HighlightLayer<'_> {
         let mut layers = canvas.drag_preview_geometry(renderer, view, &camera);
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         canvas.paint_drag_preview_texts(&mut frame, view, &camera);
-        for shape in &canvas.highlight.selected {
+        for shape in canvas.highlight.selected.iter() {
             paint(&mut frame, shape, &camera, view, accent, 0.45, 1.5);
         }
         if let Some(shape) = &canvas.highlight.hover {
             paint(&mut frame, shape, &camera, view, accent, 0.2, 1.0);
         }
-        for shape in &canvas.highlight.bodies {
+        for shape in canvas.highlight.bodies.iter() {
             paint(&mut frame, shape, &camera, view, accent, 0.08, 1.5);
         }
         if let Some(shape) = &canvas.highlight.hover_body {
