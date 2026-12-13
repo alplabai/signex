@@ -68,6 +68,11 @@ pub struct CheckReport {
     pub lapsed: Vec<Value>,
     /// What the check could not do completely (a sheet it could not read).
     pub warnings: Vec<String>,
+    /// Whether the run skipped a part of the design (a sheet not read, a
+    /// rules file not loaded): true exactly when `warnings` is not empty, so
+    /// a script need not parse `warnings` (#3887).
+    #[serde(default)]
+    pub incomplete: bool,
     /// The rules the run used, as the check names them (for ERC: where the
     /// rule set came from, its profile and its hash).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +115,7 @@ impl CheckReport {
             findings,
             waived,
             lapsed,
+            incomplete: !warnings.is_empty(),
             warnings,
             rule_set: None,
             passed: Vec::new(),
