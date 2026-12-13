@@ -1,0 +1,219 @@
+//! Creating a file, or moving one to a new name, without ever replacing what
+//! is there (#3750): the one home of "create, never replace", so no caller
+//! checks a path and then writes or renames over it. A file, a folder or a
+//! link at the name (a dangling one included) refuses the step with
+//! [`io::ErrorKind::AlreadyExists`], also when it appeared after any earlier
+//! check. A new file lands whole or not at all.
+
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Blocking: write `bytes` to `path` unless something is there. With
+/// `create_parents` a missing folder is made first (an export into a new
+/// folder); without it a missing folder fails with `NotFound` and nothing is
+/// created (a table of contents beside a root sheet whose folder went away).
+pub(crate) fn write_new(path: &Path, bytes: &[u8], create_parents: bool) -> io::Result<()> {
+    if create_parents {
+        return signex_types::atomic_io::atomic_write_new(path, bytes);
+    }
+    create_noclobber(path, |file| io::Write::write_all(file, bytes))
+}
+
+/// Blocking: fill a temp file next to `dest` through `fill`, flush it to
+/// disk, then give it the name `dest` only if nothing is there. The folder
+/// must exist. A failed `fill` drops the temp file, so no partial `dest` is
+/// ever seen; the new name is flushed with its folder.
+pub(crate) fn create_noclobber(
+    dest: &Path,
+    fill: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
+    let dir = parent_or_here(dest);
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    fill(tmp.as_file_mut())?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(dest).map_err(|e| {
+        if e.error.kind() == io::ErrorKind::AlreadyExists {
+            io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("destination already exists: {}", dest.display()),
+            )
+        } else {
+            e.error
+        }
+    })?;
+    sync_dir(dir);
+    Ok(())
+}
+
+/// Blocking: move `from` to `to` without replacing anything at `to`. A hard
+/// link is made first (it fails when anything is at `to`), then the old name
+/// is dropped; when it cannot be, the new name is taken back and the move
+/// fails, so a refused move leaves one name. Where hard links are not to be
+/// had (a folder, a file system without them) the rename is used, refused
+/// when anything is at `to`; only that fallback keeps a window between the
+/// look and the rename.
+pub(crate) fn move_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    match std::fs::hard_link(from, to) {
+        Ok(()) => {
+            if let Err(e) = std::fs::remove_file(from) {
+                if std::fs::remove_file(to).is_ok() {
+                    return Err(e);
+                }
+                // Neither name could go: the content is under both.
+                crate::diagnostics::log_warning(format!(
+                    "{e}: {} now also exists as {}",
+                    from.display(),
+                    to.display()
+                ));
+            }
+            sync_dir(parent_or_here(to));
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(e),
+        Err(_) => {
+            match std::fs::symlink_metadata(to) {
+                Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            std::fs::rename(from, to)
+        }
+    }
+}
+
+/// Blocking: move `from` to the first of `slots` nothing holds, never
+/// replacing one; where it went, or `Ok(None)` when `from` is not there.
+/// Each slot is claimed by creating it exclusively (a slot taken meanwhile,
+/// a dangling link included, is skipped), then `from` is renamed over its
+/// own claim; a rename that fails gives the claim back. Any failure other
+/// than a taken slot stops the search with its own error; with every slot
+/// taken the error is [`io::ErrorKind::AlreadyExists`], for the caller to
+/// word.
+pub(crate) fn move_to_free_slot(
+    from: &Path,
+    slots: impl IntoIterator<Item = PathBuf>,
+) -> io::Result<Option<PathBuf>> {
+    for slot in slots {
+        let claimed = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&slot);
+        match claimed {
+            Ok(claim) => drop(claim),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return absent_or(from, e),
+            Err(e) => return Err(e),
+        }
+        let Err(e) = std::fs::rename(from, &slot) else {
+            sync_dir(parent_or_here(&slot));
+            return Ok(Some(slot));
+        };
+        if let Err(cleanup) = std::fs::remove_file(&slot) {
+            crate::diagnostics::log_warning(format!(
+                "{cleanup}: could not remove the unused claim {}",
+                slot.display()
+            ));
+        }
+        if e.kind() == io::ErrorKind::NotFound {
+            return absent_or(from, e);
+        }
+        return Err(e);
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// `Ok(None)` when `from` is not there, else `error`.
+fn absent_or(from: &Path, error: io::Error) -> io::Result<Option<PathBuf>> {
+    match std::fs::symlink_metadata(from) {
+        Err(missing) if missing.kind() == io::ErrorKind::NotFound => Ok(None),
+        _ => Err(error),
+    }
+}
+
+fn parent_or_here(path: &Path) -> &Path {
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    }
+}
+
+/// Flush the folder `dir`, so a new name in it survives a crash. Unix only:
+/// Windows cannot open a folder this way. Best effort: the bytes are on disk.
+fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use crate::ignore::IgnoreResult;
+        if let Ok(folder) = File::open(dir) {
+            folder
+                .sync_all()
+                .ignore("the bytes are on disk; flushing the folder is best effort");
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        _ = dir;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A dangling link at the new name is something there: never replaced.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_is_never_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("taken");
+        std::os::unix::fs::symlink(dir.path().join("gone"), &link).unwrap();
+        let from = dir.path().join("from");
+        std::fs::write(&from, "mine").unwrap();
+
+        let write = write_new(&link, b"x", false).unwrap_err();
+        let write_parents = write_new(&link, b"x", true).unwrap_err();
+        let moved = move_no_replace(&from, &link).unwrap_err();
+
+        for error in [write, write_parents, moved] {
+            assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
+        }
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read(&from).unwrap(), b"mine");
+    }
+
+    /// The first free slot takes the file; a taken one is skipped.
+    #[test]
+    fn a_move_takes_the_first_free_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("live");
+        std::fs::write(&from, "live").unwrap();
+        let slots: Vec<PathBuf> = (1..=3)
+            .map(|n| dir.path().join(format!("bak{n}")))
+            .collect();
+        std::fs::write(&slots[0], "older").unwrap();
+
+        let moved = move_to_free_slot(&from, slots.clone()).unwrap();
+
+        assert_eq!(moved.as_deref(), Some(slots[1].as_path()));
+        assert_eq!(std::fs::read(&slots[0]).unwrap(), b"older");
+        assert_eq!(std::fs::read(&slots[1]).unwrap(), b"live");
+        assert!(!from.exists());
+        assert_eq!(move_to_free_slot(&from, slots).unwrap(), None);
+    }
+
+    /// Without `create_parents` a missing folder is refused, not made.
+    #[test]
+    fn a_missing_folder_is_not_made_without_create_parents() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("gone").join("toc.snxsch");
+
+        assert!(write_new(&path, b"x", false).is_err());
+        assert!(!dir.path().join("gone").exists());
+    }
+}

@@ -7,11 +7,13 @@
 //! plain arguments and refuses every launch, reporting why. Delete moves files
 //! to the OS bin through a third port, [`RecycleBin`] (#2652). Pure work
 //! runs off the UI thread through the shell's effect runner, [`worker`]
-//! (#3522).
+//! (#3522). A new file, or a move to a new name, never replaces what is
+//! there ([`new_file`], #3750).
 
 mod capped_read;
 mod clock;
 mod native;
+mod new_file;
 mod picker;
 mod recycle_bin;
 mod saved_project;
@@ -19,6 +21,7 @@ pub(crate) mod worker;
 
 pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
 pub use clock::Clock;
+pub(crate) use new_file::{create_noclobber, move_no_replace, move_to_free_slot, write_new};
 pub(crate) use picker::replace_refusal;
 pub use picker::{FileDialog, HeadlessAnswers, Picker};
 #[cfg(any(test, feature = "__internal_tests"))]
