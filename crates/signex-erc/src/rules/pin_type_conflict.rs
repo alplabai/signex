@@ -341,4 +341,50 @@ mod tests {
             pins.reverse();
         }
     }
+
+    /// Four outputs on one net: every pair is an error.
+    fn four_outputs() -> ErcNet {
+        net_of(
+            (1..=4u128)
+                .map(|i| {
+                    let mut p = pin(Uuid::from_u128(i), InstancePath::default());
+                    p.reference = format!("U{i}");
+                    p.number = i.to_string();
+                    p
+                })
+                .collect(),
+        )
+    }
+
+    fn conflicts(net: &ErcNet) -> Vec<Diagnostic> {
+        let ctx = ErcContext::from_snapshot(&SchematicSheet::default());
+        let mut out = Vec::new();
+        conflicts_on_net(&ctx, net, &PinMatrix::baseline(), &mut out);
+        out
+    }
+
+    /// The worst pair heads the message and is not listed again among the
+    /// other pairs, also when it falls inside the listed sample (#3914).
+    #[test]
+    fn the_worst_pair_is_not_listed_again_among_the_other_pairs() {
+        let out = conflicts(&four_outputs());
+        assert_eq!(out.len(), 1);
+        assert_eq!(
+            out[0].message,
+            "Output pin of U1 conflicts with Output pin of U2 on net 'X'; 5 more conflicting pair(s): \
+             U1 Output / U3 Output, U1 Output / U4 Output, U2 Output / U3 Output, \
+             U2 Output / U4 Output, U3 Output / U4 Output"
+        );
+    }
+
+    /// Of several pairs equally bad, the first in canonical order is the
+    /// worst pair (#3914).
+    #[test]
+    fn a_tie_keeps_the_first_worst_pair() {
+        let out = conflicts(&four_outputs());
+        let symbol = |id| Some(sel(Uuid::from_u128(id), SelectedKind::Symbol));
+        assert_eq!(out[0].primary, symbol(1));
+        assert_eq!(out[0].peer, symbol(2));
+        assert_eq!(out[0].anchor_pin.as_deref(), Some("1@0,0/2@0,0"));
+    }
 }
