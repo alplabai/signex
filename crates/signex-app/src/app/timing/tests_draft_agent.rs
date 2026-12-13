@@ -190,7 +190,10 @@ fn an_agent_list_that_changes_nothing_reports_no_group_for_the_typed_source() {
     let (mut app, path) = project_with_diagram(dir.path());
     let scale = diagram_on(&app, &path).scale_percent;
     type_source(&mut app, TYPED);
-    let same = json!({"id": "set_timing_diagram", "args": {"id": diagram_id().to_string(), "scale": scale}});
+    let same = json!({
+        "id": "set_timing_diagram",
+        "args": {"id": diagram_id().to_string(), "scale": scale}
+    });
     let outcome = agent_list(&mut app, &path, json!([same]));
     assert!(!is_refused(&outcome), "{outcome:?}");
     assert_eq!(outcome.undo_group(), None, "{outcome:?}");
