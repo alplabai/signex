@@ -7,6 +7,12 @@ use iced::advanced::widget::{self, Tree, Widget};
 use iced::mouse::Cursor;
 use iced::{Element, Length, Rectangle, Size};
 
+/// Width a face is laid out with beyond the measured one, in px. The text
+/// layout adds the glyph widths up in another order when it looks for a cut
+/// than when it measures, so at exactly the measured width a rounding error
+/// puts an ellipsis in a label that fits (#3907). Too small to see.
+const ROUNDING_ROOM: f32 = 1.0 / 64.0;
+
 /// Draws `faces[shown]` in the width of the wider face.
 pub(crate) struct WidestFace<'a, Message, Theme = iced::Theme, Renderer = iced::Renderer>
 where
@@ -60,9 +66,10 @@ where
             widest = widest.max(child.size.width);
         }
         let width = limits.resolve_width(Length::Shrink, widest);
+        let room = width + ROUNDING_ROOM;
         let exact = Limits::with_flags(
-            Size::new(width, limits.min.height),
-            Size::new(width, limits.max.height),
+            Size::new(room, limits.min.height),
+            Size::new(room, limits.max.height),
             Size::new(false, limits.compression.height),
             Size::new(false, limits.infinite.height),
         );

@@ -281,6 +281,9 @@ where
 }
 
 #[cfg(test)]
+mod label_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
