@@ -95,17 +95,9 @@ pub fn has_unions(snapshot: &SchematicRenderSnapshot) -> bool {
 }
 
 /// The member boxes of `union` that are on the sheet.
-fn member_boxes(
-    snapshot: &SchematicRenderSnapshot,
-    union: &SchUnion,
-    designators: &Designators,
-    widths: WireWidths<'_>,
-) -> Vec<Aabb> {
-    let items = signex_engine::unions::member_items(snapshot, union);
-    selected_aabbs(snapshot, &items, designators, widths)
-        .into_iter()
-        .flatten()
-        .collect()
+fn member_boxes(items: &ItemBoxes<'_>, union: &SchUnion) -> Vec<Aabb> {
+    let members = signex_engine::unions::member_items(items.snapshot(), union);
+    items.boxes(&members).into_iter().flatten().collect()
 }
 
 /// Width of the name tab in screen px; only a locked union's tab has room
@@ -125,9 +117,16 @@ pub fn union_frame(
     widths: WireWidths<'_>,
     scale: f32,
 ) -> Option<UnionFrame> {
+    let items = ItemBoxes::new(snapshot, designators, widths);
+    frame_around(&member_boxes(&items, union), union, scale)
+}
+
+/// [`union_frame`] around the member boxes `members`.
+fn frame_around(members: &[Aabb], union: &SchUnion, scale: f32) -> Option<UnionFrame> {
     let px = |n: f32| screen_px_to_world_mm(n, scale);
-    let outline = member_boxes(snapshot, union, designators, widths)
-        .into_iter()
+    let outline = members
+        .iter()
+        .copied()
         .reduce(|a, b| a.union(&b))?
         .expand(px(PAD_PX));
     let top = outline.min_y - px(TAB_H_PX - TAB_OVERLAP_PX);
@@ -151,8 +150,9 @@ pub fn union_tab_at(
     x: f64,
     y: f64,
 ) -> Option<uuid::Uuid> {
+    let items = ItemBoxes::new(snapshot, designators, widths);
     snapshot.unions.iter().rev().find_map(|union| {
-        let frame = union_frame(snapshot, union, designators, widths, scale)?;
+        let frame = frame_around(&member_boxes(&items, union), union, scale)?;
         let tab = frame.tab;
         (x >= tab.min_x && x <= tab.max_x && y >= tab.min_y && y <= tab.max_y).then_some(union.uuid)
     })
@@ -164,31 +164,22 @@ fn screen_rect(transform: &ScreenTransform, b: &Aabb) -> (iced::Point, iced::Siz
     (a, iced::Size::new(z.x - a.x, z.y - a.y))
 }
 
-/// Draw every union of `snapshot`. `selected` decides which one is in
-/// accent: the union whose members are all selected.
+/// Draw every union of the sheet `items` boxes. `selected` decides which one
+/// is in accent: the union whose members are all selected.
 pub fn draw_unions(
     frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
+    items: &ItemBoxes<'_>,
     selected: &[SelectedItem],
     view: UnionView<'_>,
     transform: &ScreenTransform,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) {
-    for union in &snapshot.unions {
+    for union in &items.snapshot().unions {
         let hidden = view.hidden.contains(&union.uuid);
+        let members = member_boxes(items, union);
         if hidden {
-            veil_members(
-                frame,
-                snapshot,
-                union,
-                view.ink,
-                transform,
-                designators,
-                widths,
-            );
+            veil_members(frame, &members, view.ink, transform);
         }
-        let Some(at) = union_frame(snapshot, union, designators, widths, transform.scale) else {
+        let Some(at) = frame_around(&members, union, transform.scale) else {
             continue;
         };
         let is_selected = signex_engine::unions::selection_is_union(union, selected);
@@ -197,23 +188,20 @@ pub fn draw_unions(
     }
 }
 
-/// Cover each member of a hidden union with the paper colour so only
+/// Cover each member box of a hidden union with the paper colour so only
 /// [`HIDDEN_SHOWS`] of its ink is left.
 fn veil_members(
     frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
-    union: &SchUnion,
+    members: &[Aabb],
     ink: UnionInk,
     transform: &ScreenTransform,
-    designators: &Designators,
-    widths: WireWidths<'_>,
 ) {
     let veil = Color {
         a: 1.0 - HIDDEN_SHOWS,
         ..ink.paper
     };
     let grow = screen_px_to_world_mm(2.0, transform.scale);
-    for b in member_boxes(snapshot, union, designators, widths) {
+    for b in members {
         let (at, size) = screen_rect(transform, &b.expand(grow));
         frame.fill_rectangle(at, size, veil);
     }

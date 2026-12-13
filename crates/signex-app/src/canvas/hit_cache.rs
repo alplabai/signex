@@ -106,4 +106,10 @@ impl CanvasSlot {
         }
         slot.as_ref().and_then(|c| c.index.hit(x, y))
     }
+
+    /// Test-only: whether a hit index is held for the active sheet.
+    #[cfg(test)]
+    pub(crate) fn has_hit_index(&self) -> bool {
+        self.hit_cache.borrow().is_some()
+    }
 }
