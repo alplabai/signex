@@ -48,6 +48,10 @@
   #if ProductId == "C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC" || ProductProgId == "Signex" || ProductName == "Signex"
     #error Set ProductName, ProductId and ProductProgId together with ProductBin
   #endif
+#else
+  #if ProductId != "C4E84F2F-1D41-4FA9-9D8F-67D37CA0F7FC" || ProductProgId != "Signex"
+    #error Set ProductBin together with ProductId and ProductProgId
+  #endif
 #endif
 
 #ifndef Version

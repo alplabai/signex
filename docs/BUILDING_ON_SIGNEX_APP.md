@@ -110,7 +110,8 @@ ISCC.exe /DVersion=1.2.3 /DArch=x64 /DBinary=C:\build\my-board.exe ^
 ```
 
 - The binary name and the identifiers go together: the scripts refuse a new
-  binary name with Signex's identifier.
+  binary name with Signex's identifier, and Signex's binary name with a new
+  identifier.
 - The Debian package lives in `/opt/<binary name>` with a link in `/usr/bin`,
   because two packages may not hold the same file and the app looks for its
   stock library next to itself.
