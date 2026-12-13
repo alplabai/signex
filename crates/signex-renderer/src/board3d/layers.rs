@@ -547,7 +547,7 @@ mod hidden_ring_tests {
         ]
         .into();
         let ring = disc([0.0, 0.0], 1.0).expect("a disc");
-        put_on_layers(&mut out, &view, u32::MAX, &ring);
+        put_on_layers(&mut out, &view, u32::MAX, |_| Some(ring.clone()));
         assert_eq!(out[&CopperLayer::Top].len(), 1);
         assert!(out[&CopperLayer::Bottom].is_empty());
     }

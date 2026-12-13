@@ -274,7 +274,7 @@ fn side<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> {
         list = list.push(text(line).size(TS.dense).color(ink).boxed());
     }
     // In its own gutter: the page column stays clear of the scrollbar.
-    pane_scroll_embedded(look.tokens, list.padding(SP.s)).boxed()
+    pane_scroll_embedded(look.tokens, list.padding(SP.s).boxed()).boxed()
 }
 
 /// The page step over the page, or what is being drawn.
