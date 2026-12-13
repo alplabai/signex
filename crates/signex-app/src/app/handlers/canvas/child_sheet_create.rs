@@ -6,9 +6,9 @@
 //! not an edit: like Save it is not undone, and the Messages panel records it.
 //! Design: docs/HIERARCHY.md, "Creating the child sheet".
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_i18n::RenderTranslatable;
-use signex_types::object_id::UuidV7Ids;
 use uuid::Uuid;
 
 use super::super::super::*;
@@ -312,7 +312,7 @@ impl Signex {
         if let Some(project) = project_id.and_then(|id| self.document_state.project_by_id(id)) {
             project.data.apply_sheet_defaults(&mut blank);
         }
-        let document = signex_engine::child_document_for_symbol(blank, &symbol, &mut UuidV7Ids);
+        let document = signex_engine::child_document_for_symbol(blank, &symbol, &mut app_ids());
         Some(ChildSheetPlan {
             parent: confirm.parent,
             symbol: confirm.symbol,

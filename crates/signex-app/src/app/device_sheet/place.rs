@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_engine::PlacementPayload;
 use signex_i18n::{ids, t};
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{Point, SchematicSheet};
 
 use super::listing::{DeviceLibrary, DeviceSheet, DeviceSheetListing, read_device_sheets};
@@ -154,7 +154,7 @@ impl Signex {
             device.link(),
             &name,
             (at, at),
-            &mut UuidV7Ids,
+            &mut app_ids(),
         );
         let entries = child_sheet.pins.len();
         let library = device.library.clone();
@@ -183,7 +183,7 @@ fn device_sheet_ghost(sheet: &DeviceSheet) -> PlacementGhost {
         sheet.link(),
         &sheet.name,
         (origin, origin),
-        &mut UuidV7Ids,
+        &mut app_ids(),
     );
     let fragment = SchematicSheet {
         child_sheets: vec![symbol],

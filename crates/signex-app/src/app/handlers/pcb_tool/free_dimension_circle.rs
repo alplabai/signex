@@ -5,8 +5,8 @@
 //! step; it then follows the circle as it moves
 //! (`signex_engine::pcb::dimension_refit`).
 
+use crate::app::engine_ids::app_ids;
 use signex_i18n::{ids, t};
-use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::Point;
 use signex_types::pcb_dimension_kind::DimensionKind;
 
@@ -23,7 +23,7 @@ impl Signex {
         };
         let base = self.tool_dimension_defaults();
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        match defaults.circle_dimension(kind, board, &base, &mut UuidV7Ids, at, layer) {
+        match defaults.circle_dimension(kind, board, &base, &mut app_ids(), at, layer) {
             Some(dimension) => self.place_dimension(kind, dimension),
             None if kind == DimensionKind::Radial => {
                 let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_RADIAL_DIMENSION);

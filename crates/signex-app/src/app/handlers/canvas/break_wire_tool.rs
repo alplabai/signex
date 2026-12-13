@@ -1,7 +1,9 @@
 //! Break Wire tool (#1254): one click on a wire splits it in two there.
 
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::schematic::Point;
+
+use crate::app::engine_ids::app_ids;
 
 use super::super::super::*;
 
@@ -27,7 +29,7 @@ impl Signex {
             signex_engine::Command::BreakWire {
                 wire,
                 at,
-                new_wire: UuidV7Ids.next_id(),
+                new_wire: app_ids().next_id(),
             },
             true,
             true,

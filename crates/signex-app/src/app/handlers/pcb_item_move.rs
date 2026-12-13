@@ -12,13 +12,14 @@ use std::path::Path;
 use signex_engine::pcb::item_move::move_items;
 use signex_engine::pcb::placement::{self, PlacementRefusal};
 use signex_engine::pcb::{BoardCommand, BoardCommandError, BoardItemId};
-use signex_types::object_id::{IdSource, UuidV7Ids};
+use signex_types::object_id::IdSource;
 use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::command_log::BoardDrop;
 use super::pcb_placement::refuse;
 use crate::app::Signex;
+use crate::app::engine_ids::app_ids;
 use crate::pcb_canvas::{
     CarryKind, DraggedItems, DraggedSelection, PcbCarry, carried_item_ids, carry_delta,
     item_carry_delta, item_points, via_carry_delta,
@@ -366,7 +367,7 @@ impl Signex {
     pub(super) fn drop_dragged(&mut self, carry: &PcbCarry, delta: Option<Point>) {
         let built = delta.and_then(|delta| {
             let board = self.active_pcb()?;
-            Some((delta, drag_commands(board, carry, delta, &mut UuidV7Ids)))
+            Some((delta, drag_commands(board, carry, delta, &mut app_ids())))
         });
         self.end_pcb_carry();
         if let Some((delta, built)) = built {

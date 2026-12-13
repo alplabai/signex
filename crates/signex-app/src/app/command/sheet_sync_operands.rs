@@ -185,7 +185,7 @@ impl Signex {
             &reference,
             &name,
             at,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         );
         let placed = SymbolFromSheet {
             id: symbol.uuid,
@@ -331,7 +331,7 @@ impl Signex {
                 document,
                 symbol,
                 preview,
-                &mut signex_types::object_id::UuidV7Ids,
+                &mut crate::app::engine_ids::app_ids(),
             )
         })
         .map(|_| ())
@@ -364,7 +364,7 @@ impl Signex {
             engine.document(),
             symbol,
             preview,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         );
         // An error leaves the child's transaction failed: the step rolls back.
         engine
