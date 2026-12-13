@@ -284,8 +284,11 @@ size an Export Job reads, and never written: the run keeps no history record.
 - **Validate.** ERC (the project's stored rules, else the built-in defaults;
   the `erc` subcommand's run), DRC when the run makes a board output (as the
   app does) and the BOM checks of the BOM outputs, read by `validate_decision`
-  as a run that cannot ask: `ask` stops. A stopped run prints `stopped at
-  validate: ...` on standard error, exits 1 and writes nothing. The DRC is the
+  as a run that cannot ask: `ask` stops. As in the app, each warning of a
+  check report (a sheet the walk did not read, `ERC: sheet <path> was not
+  found`, a note the check gives) is an error of that check (#3887). A
+  stopped run prints `stopped at validate: ...` on standard error, exits 1
+  and writes nothing. The DRC is the
   hermetic run of `signex_drc_dsl::hermetic`: the project's stored rules, else
   the built-in defaults (never this machine's), the project's net classes and
   the board's own waivers. A DRC rule that measures part bodies (a component
