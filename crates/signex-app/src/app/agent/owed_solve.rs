@@ -1,7 +1,8 @@
 //! Owed sketch solves (SS-0b part 4, #3720; ADR-0008 D9). A
 //! `footprint_sketch_move` moves the sketch at once and owes its solve.
 //! Until the solve lands, each update first admits the move's issuer again
-//! under its own subject and current ceiling. A denial takes the footprint's
+//! under its own subject and current ceiling; an update that only reports a
+//! journal write does not (#3905). A denial takes the footprint's
 //! owed batch back to its last finished state (ADR-0003 D3) and answers the
 //! move refused; the denial's Messages line comes from the gate. A move
 //! whose solve landed is answered at the end of the update that landed it.
@@ -18,9 +19,9 @@ use signex_i18n::{MessageId, Translatable, ids};
 
 use super::deferred::{OwedWork, Waited, WaitingCommand};
 use super::reply::{keep_newest_lines, message_lines};
-use super::{ChangeSnapshot, MessageLine, RequestMessages};
-use crate::app::Signex;
+use super::{AgentMsg, ChangeSnapshot, MessageLine, RequestMessages};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::{Message, Signex};
 use crate::diagnostics::DiagnosticEntry;
 use crate::keymap::AppCommandId;
 
@@ -119,6 +120,17 @@ impl Signex {
             let origin = &owed.waiting.origin;
             owed.footprint == path && !origin.is_agent() && self.subject_of(origin) == subject
         })
+    }
+
+    /// [`Self::readmit_owed_solves`] before `message` runs, unless it reports
+    /// a journal write. That changes no rule, mode or session, and the
+    /// readmission's own admission line lands as another journal write: the
+    /// two would feed each other until the solve landed (#3905). The update
+    /// that lands the solve still admits first.
+    pub(crate) fn readmit_owed_solves_before(&mut self, message: &Message) {
+        if !matches!(message, Message::Agent(AgentMsg::JournalDrained { .. })) {
+            self.readmit_owed_solves();
+        }
     }
 
     /// Admit the issuer of every owed solve again (D9), before the update

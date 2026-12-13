@@ -13,7 +13,7 @@ use crate::app::footprint_fixture_tests::{editor, one_point_footprint, open_in, 
 use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::keymap::permission::AgentPermissionMode;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
-use crate::task_driver::TaskDriver;
+use crate::task_driver::{DriverLimits, TaskDriver};
 
 /// An agent's sketch move over the socket, as process `pid` in Full auto, on
 /// the loose footprint `name` in the project's folder: it applies at once
@@ -136,4 +136,52 @@ fn a_line_the_solve_logged_on_its_worker_reaches_the_moves_reply() {
             .any(|line| line == "reply-3687 the solver's warning"),
         "{reply}"
     );
+}
+
+fn is_sketch_solved(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchSolved { .. }),
+            ..
+        })
+    )
+}
+
+/// #3905: a journal write that lands while the move's solve is still owed
+/// meets no readmission, so it leaves no admission line that lands as one
+/// more journal write. Its chain ends, and the solve landing after it
+/// answers the move. Before, the two fed each other until the solve landed,
+/// and the test above hung whenever a journal write finished first.
+#[test]
+fn a_journal_write_landing_before_the_solve_ends_its_chain() {
+    let mut f = fixture();
+    super::owed_sketch::restore_ceiling(&mut f.app);
+    let (task, answer) = socket_move(&mut f, "f.snxfpt", 4354);
+    let mut driver = TaskDriver::new();
+    let landed = driver.outputs(task).expect("the solve answers");
+    let (solved, written): (Vec<Message>, Vec<Message>) =
+        landed.into_iter().partition(is_sketch_solved);
+    assert_eq!(solved.len(), 1, "one solve: {written:?}");
+    let drained =
+        |message: &Message| matches!(message, Message::Agent(AgentMsg::JournalDrained { .. }));
+    assert!(written.iter().any(drained), "a journal write: {written:?}");
+    // A chain that feeds itself stops at the cap, not at the time limit.
+    let capped = DriverLimits {
+        max_messages: 64,
+        ..driver.limits()
+    };
+    driver.set_limits(capped);
+
+    for message in written {
+        driver
+            .send(&mut f.app, message)
+            .expect("the journal write's chain ends");
+    }
+    for message in solved {
+        driver.send(&mut f.app, message).expect("the solve lands");
+    }
+
+    let (reply, _) = reply_lines(answer);
+    assert_ne!(reply["status"], "refused", "{reply}");
 }
