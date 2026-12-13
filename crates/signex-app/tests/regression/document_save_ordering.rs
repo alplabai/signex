@@ -271,3 +271,149 @@ fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     );
     assert!(!app.document_state.engines.contains_key(&path));
 }
+
+/// Decision 1 Stage A (B9): Close Project ▸ Save All goes through the async
+/// Save All, not `save_held_path`: with a gated write in flight it returns at
+/// once and writes nothing on the update thread; once the gate opens the
+/// newer edit lands and the project closes.
+#[test]
+fn close_project_save_all_with_a_gated_write_in_flight_returns_without_writing() {
+    let _ = signex_app::diagnostics::init_logging();
+    let tmp = TempDir::new().unwrap();
+    let path: PathBuf = tmp.path().join("Power.snxsch");
+    std::fs::write(&path, b"on disk").unwrap();
+    let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
+    let project = app.document_state.projects[0].id;
+    app.document_state.tabs[0].project_id = Some(project);
+    app.document_state.projects[0].data.sheets = vec![
+        serde_json::from_value(serde_json::json!({
+            "name": "Power", "filename": "Power.snxsch",
+            "symbols_count": 0, "wires_count": 0, "labels_count": 0,
+        }))
+        .unwrap(),
+    ];
+    let save = app.update(Message::File(signex_app::app::FileMsg::Save));
+    let driver = std::thread::spawn(move || run(save));
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the A3 write is inside the sink");
+    app.document_state
+        .engines
+        .get_mut(&path)
+        .unwrap()
+        .execute(signex_engine::Command::SetPaperSize {
+            paper_size: "A2".to_string(),
+        })
+        .unwrap();
+    app.document_state.mark_document_dirty(&path);
+    crate::close_support::close_first_project(&mut app);
+    assert!(
+        app.ui_state.project_close_confirm.is_some(),
+        "the prompt is up"
+    );
+    let releaser = release_after_bound(proceed.clone(), Duration::from_secs(5));
+
+    let close = app.update(Message::Project(signex_app::app::ProjectMsg::CloseConfirm(
+        signex_app::app::ProjectCloseChoice::SaveAll,
+    )));
+    let at_return = std::fs::read(&path).unwrap();
+    proceed.send(()).unwrap();
+    proceed.send(()).unwrap();
+    crate::settle_support::settle_task(&mut app, close);
+    for message in driver.join().unwrap() {
+        let follow_up = app.update(message);
+        crate::settle_support::settle_task(&mut app, follow_up);
+    }
+    drop(releaser);
+
+    assert_eq!(at_return, b"on disk", "Save All returned without writing");
+    assert_eq!(
+        paper_on_disk(&path),
+        "A2",
+        "the newer edit landed after the gate"
+    );
+    assert!(!app.document_state.is_document_dirty(&path));
+    assert!(app.document_state.projects.is_empty(), "the project closed");
+}
+
+/// Release one gated write after `bound` unless dropped first. Bounded only
+/// so a regression that blocks the update thread fails instead of hanging.
+fn release_after_bound(proceed: mpsc::Sender<()>, bound: Duration) -> mpsc::Sender<()> {
+    let (stop, stopped) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if stopped.recv_timeout(bound) == Err(mpsc::RecvTimeoutError::Timeout) {
+            let _ = proceed.send(());
+        }
+    });
+    stop
+}
+
+fn paper_on_disk(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).unwrap();
+    signex_types::format::SnxSchematic::parse(&text)
+        .map(|parsed| parsed.sheet.paper_size)
+        .unwrap_or_else(|_| format!("unparsable: {text}"))
+}
+
+/// Decision 1 Stage A (B9): the Exclude prompt's Save is the one route into
+/// `save_held_path`; it blocks the update thread on the save barrier until
+/// the gated write lands, so its newer content is what stays on disk.
+#[test]
+fn the_exclude_prompt_save_waits_for_the_gated_write_and_its_newer_content_stays() {
+    let _ = signex_app::diagnostics::init_logging();
+    let tmp = TempDir::new().unwrap();
+    let path: PathBuf = tmp.path().join("Power.snxsch");
+    std::fs::write(&path, b"on disk").unwrap();
+    let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
+    let save = app.update(Message::File(signex_app::app::FileMsg::Save));
+    let driver = std::thread::spawn(move || run(save));
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the A3 write is inside the sink");
+    app.document_state
+        .engines
+        .get_mut(&path)
+        .unwrap()
+        .execute(signex_engine::Command::SetPaperSize {
+            paper_size: "A2".to_string(),
+        })
+        .unwrap();
+    app.document_state.mark_document_dirty(&path);
+    app.ui_state.remove_dialog = Some(RemoveDialogState {
+        target_path: path.clone(),
+        tree_path: vec![0],
+        project_id: None,
+        display_name: "Power.snxsch".to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    let _prompt = app.update(Message::Remove(RemoveMsg::Confirm(
+        RemoveChoice::ExcludeFromProject,
+    )));
+    assert!(
+        app.ui_state
+            .remove_dialog
+            .as_ref()
+            .is_some_and(|d| d.unsaved_prompt),
+        "the unsaved prompt is up"
+    );
+    // Released on its own clock, not by the save returning: a save that did
+    // not wait would write A2 first and the gated A3 would land over it.
+    let releaser = std::thread::spawn(move || {
+        let (_never, idle) = mpsc::channel::<()>();
+        let _ = idle.recv_timeout(Duration::from_millis(150));
+        proceed.send(()).unwrap();
+    });
+
+    let _save = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+        signex_app::app::ExcludeDirtyChoice::Save,
+    )));
+    releaser.join().unwrap();
+    for message in driver.join().unwrap() {
+        let _ = app.update(message);
+    }
+
+    assert_eq!(paper_on_disk(&path), "A2", "the gated A3 write landed last");
+}
