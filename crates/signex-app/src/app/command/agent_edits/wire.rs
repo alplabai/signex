@@ -47,7 +47,8 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
             _ => Err(format!("operand `{name}` must be [x, y] when it is a list")),
         },
         // A document-to-revision object: `apply_edits`'s `expect_revisions`,
-        // `restore_revisions`'s `revisions` (#3894).
+        // `restore_revisions`'s `revisions` (#3894) and `expect_revisions`
+        // (#3931).
         Value::Object(map)
             if matches!(name, "expect_revisions" | "revisions")
                 && map.values().all(Value::is_u64) =>

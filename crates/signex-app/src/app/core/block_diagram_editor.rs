@@ -55,6 +55,10 @@ pub struct BlockDiagramEditor {
     pub undo: Vec<Stamped<BlockDiagram>>,
     /// States undone, the newest last, with their steps' stamps.
     pub redo: Vec<Stamped<BlockDiagram>>,
+    /// The revision the editor was opened at: a diagram opened again has
+    /// lost the steps before, so a restore expecting an older revision is
+    /// stale (#3931).
+    pub opened_at: u64,
 }
 
 impl BlockDiagramEditor {
@@ -75,6 +79,7 @@ impl BlockDiagramEditor {
             saved: None,
             undo: Vec::new(),
             redo: Vec::new(),
+            opened_at: signex_engine::next_revision(),
         }
     }
 

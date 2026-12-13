@@ -22,14 +22,25 @@ use super::{RowDraft, RowEditor, RowEditorMut};
 const HISTORY_DEPTH: usize = signex_history::DEFAULT_UNDO_DEPTH;
 
 /// The snapshot history and saved position of one preview's row; each step
-/// carries who made it (#3067).
+/// carries who made it (#3067). The second field is the revision the row
+/// last changed at without a step (#3931): when the history was opened,
+/// restarted or rebased.
 #[derive(Debug)]
-pub struct RowHistory(History<Stamped<ComponentRow>>);
+pub struct RowHistory(History<Stamped<ComponentRow>>, u64);
 
 impl RowHistory {
     /// A row read from the library: the empty history is the saved state.
     pub fn at_start() -> Self {
-        Self(History::at_start(HISTORY_DEPTH))
+        Self(
+            History::at_start(HISTORY_DEPTH),
+            signex_engine::next_revision(),
+        )
+    }
+
+    /// The revision the row last changed at without leaving a step: the
+    /// history opened, restarted or took a cascade (#3931).
+    pub fn changed_at(&self) -> u64 {
+        self.1
     }
 
     /// Keep `depth` undo steps from now on; lowering it drops the oldest.
@@ -70,6 +81,7 @@ impl RowHistory {
         for step in self.0.states_mut() {
             crate::library::preview_rebase::rebase_onto_cascade(&mut step.state, stored);
         }
+        self.1 = signex_engine::next_revision();
     }
 
     /// The current row is what a save is writing.
@@ -91,6 +103,7 @@ impl RowHistory {
     /// Drop every step; the current row is the saved state when `saved`.
     pub fn restart(&mut self, saved: bool) {
         self.0.restart(saved);
+        self.1 = signex_engine::next_revision();
     }
 
     /// An edit turned `before` into the current row.

@@ -211,6 +211,9 @@ fn an_undo_after_the_confirm_refuses_the_restore_of_a_library_document() {
     let outcome = restore(&mut app, &[(id.clone(), before)], &[(id, seen)], true);
     let reason = refusal(outcome);
     assert!(reason.contains("a step the person undid"), "{reason}");
+    // A row's undo moves no revision of its own: the stale check passes and
+    // the redo check refuses. A reorder of the two would show here.
+    assert!(!reason.contains("the document changed since"), "{reason}");
     assert_eq!(state(&app), original, "nothing changed");
     let draft = &app.document_state.row_drafts[&address];
     assert!(
@@ -447,4 +450,180 @@ fn an_expected_document_not_in_revisions_is_a_usage_error() {
     );
     assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
     assert_eq!(revision(&app, &sheet), held);
+}
+
+/// A usage error of `expect_revisions` on sheet a: the reason holds `want`,
+/// and the sheet keeps its junction and its revision.
+fn usage_error(expected: Value, want: &str) {
+    let mut app = app();
+    let sheet = path(SHEET);
+    let before = revision(&app, &sheet);
+    junction_on(&mut app, &sheet, 20);
+    let held = revision(&app, &sheet);
+    let key = sheet.display().to_string();
+    let reason = refusal(restore_expecting(&mut app, &key, before, &expected));
+    assert!(reason.contains(want), "{reason}");
+    assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
+    assert_eq!(revision(&app, &sheet), held);
+}
+
+/// The same sheet keyed once by its id and once by its path is named twice.
+#[test]
+fn a_sheet_expected_by_id_and_by_path_is_named_twice() {
+    let mut app = app();
+    let sheet = path(SHEET);
+    let (id, path_key, seen) = provenance(&mut app, &sheet);
+    let before = revision(&app, &sheet);
+    junction_on(&mut app, &sheet, 20);
+    let held = revision(&app, &sheet);
+    let expected = json!({ id.as_str(): seen, path_key.as_str(): seen });
+    let reason = refusal(restore_expecting(&mut app, &path_key, before, &expected));
+    assert!(
+        reason.contains("`expect_revisions` names a twice; nothing was changed"),
+        "{reason}"
+    );
+    assert_eq!(junctions(&app, &sheet), 1, "nothing changed");
+    assert_eq!(revision(&app, &sheet), held);
+}
+
+/// A relative path is no key: a document id or an absolute path only.
+#[test]
+fn a_relative_expected_key_is_a_usage_error() {
+    usage_error(
+        json!({ "a.snxsch": 1 }),
+        "`expect_revisions` key `a.snxsch`: a document id or an absolute path",
+    );
+}
+
+#[test]
+fn an_unknown_expected_id_is_a_usage_error() {
+    let id = DocumentId::new().to_string();
+    let want = format!("`expect_revisions` key `{id}`: no document has the id {id}");
+    usage_error(json!({ id.as_str(): 1 }), &want);
+}
+
+/// A row whose history restarted after the confirm (a primitive bound in
+/// the library, `RowDraft::restart_history`) has no step newer than the
+/// expected revision, but it moved: the restore is refused as stale.
+#[test]
+fn a_row_whose_history_restarted_since_the_confirm_is_stale() {
+    let (mut app, address, _, before) = edited_row();
+    let seen = signex_engine::latest_revision();
+    let draft = app.document_state.row_drafts.get_mut(&address).unwrap();
+    draft.restart_history();
+    library_restore_is_stale(&mut app, &row_id(&address), before, seen);
+    let state = app.document_state.row_drafts[&address].row.state;
+    assert_eq!(state, LifecycleState::Released, "nothing changed");
+}
+
+/// A re-bound symbol, footprint or simulation model drops the row's steps
+/// (`RowHistory::drop_steps_stay_dirty`): stale too.
+#[test]
+fn a_row_whose_steps_were_dropped_since_the_confirm_is_stale() {
+    let (mut app, address, _, before) = edited_row();
+    let seen = signex_engine::latest_revision();
+    let draft = app.document_state.row_drafts.get_mut(&address).unwrap();
+    draft.history.drop_steps_stay_dirty();
+    library_restore_is_stale(&mut app, &row_id(&address), before, seen);
+    let state = app.document_state.row_drafts[&address].row.state;
+    assert_eq!(state, LifecycleState::Released, "nothing changed");
+}
+
+/// "Reload saved version" opens the row again from the library, with a new
+/// history (`apply_editor_reload`): stale.
+#[test]
+fn a_row_reloaded_since_the_confirm_is_stale() {
+    let (mut app, address, original, before) = edited_row();
+    let seen = signex_engine::latest_revision();
+    let stored = app.document_state.row_drafts[&address].row.clone();
+    app.open_row_editor(address.clone(), ComponentPreviewState::from_row(stored));
+    library_restore_is_stale(&mut app, &row_id(&address), before, seen);
+    let state = app.document_state.row_drafts[&address].row.state;
+    assert_ne!(state, original, "nothing changed");
+}
+
+/// A block diagram closed and opened again after the confirm has lost its
+/// steps: stale.
+#[test]
+fn a_block_diagram_opened_again_since_the_confirm_is_stale() {
+    use crate::app::core::block_diagram_editor::BlockDiagramEditor;
+    use signex_types::block_diagram::BlockDiagram;
+    let mut app = app_with(&[]);
+    let path = PathBuf::from("/work/t.snxblk");
+    let editor = BlockDiagramEditor::created(BlockDiagram::new());
+    let diagrams = &mut app.document_state.block_diagrams.editors;
+    diagrams.insert(path.clone(), editor);
+    let before = signex_engine::latest_revision();
+    let editor = diagrams.get_mut(&path).unwrap();
+    editor.record(editor.diagram.clone(), 10);
+    editor.diagram.id = DocumentId::new();
+    let id = editor.diagram.id;
+    let seen = signex_engine::latest_revision();
+    let reopened = BlockDiagramEditor::created(editor.diagram.clone());
+    diagrams.insert(path.clone(), reopened);
+    library_restore_is_stale(&mut app, &id.to_string(), before, seen);
+    let editor = &app.document_state.block_diagrams.editors[&path];
+    assert_eq!(editor.diagram.id, id, "nothing changed");
+}
+
+/// A symbol file closed and opened again after the confirm: its draft is new,
+/// its steps gone, so the restore is refused as stale.
+#[test]
+fn a_symbol_file_opened_again_since_the_confirm_is_stale() {
+    use crate::app::SymbolDocument;
+    use signex_library::{Symbol, SymbolFile};
+    let mut app = app_with(&[]);
+    let path = PathBuf::from("/lib/t.snxsym");
+    let file = SymbolFile::from_symbol(Symbol::empty("T"));
+    let id = DocumentId::from_uuid(file.file_uuid).expect("a file id");
+    let editors = &mut app.document_state.symbol_editors;
+    editors.insert(path.clone(), SymbolDocument::new(path.clone(), file));
+    let before = signex_engine::latest_revision();
+    editors.get_mut(&path).unwrap().record_edit(None, |e| {
+        e.draft.file.symbols.push(Symbol::empty("U1"));
+        true
+    });
+    let seen = signex_engine::latest_revision();
+    let file = editors[&path].draft.file.clone();
+    editors.insert(path.clone(), SymbolDocument::new(path.clone(), file));
+    library_restore_is_stale(&mut app, &id.to_string(), before, seen);
+    let file = &app.document_state.symbol_editors[&path].draft.file;
+    assert_eq!(file.symbols.len(), 2, "nothing changed");
+}
+
+/// A symbol file read before the confirm and not changed since is put back:
+/// its draft revision is no newer than the revision the caller saw.
+#[test]
+fn a_symbol_file_seen_after_its_last_change_is_put_back() {
+    use crate::app::SymbolDocument;
+    use signex_library::{Symbol, SymbolFile};
+    let mut app = app_with(&[]);
+    let path = PathBuf::from("/lib/t.snxsym");
+    let file = SymbolFile::from_symbol(Symbol::empty("T"));
+    let id = DocumentId::from_uuid(file.file_uuid).expect("a file id");
+    let editors = &mut app.document_state.symbol_editors;
+    editors.insert(path.clone(), SymbolDocument::new(path.clone(), file));
+    let before = signex_engine::latest_revision();
+    editors.get_mut(&path).unwrap().record_edit(None, |e| {
+        e.draft.file.symbols.push(Symbol::empty("U1"));
+        true
+    });
+    let seen = signex_engine::latest_revision();
+    let id = id.to_string();
+    let outcome = restore(&mut app, &[(id.clone(), before)], &[(id, seen)], true);
+    let answer = answered(outcome);
+    assert_eq!(answer["restored"], true, "{answer}");
+    let file = &app.document_state.symbol_editors[&path].draft.file;
+    assert_eq!(file.symbols.len(), 1, "back to the revision");
+}
+
+/// The restore of the library document `id` back to `before`, expecting
+/// `seen`, is refused as stale: the document moved after `seen`.
+fn library_restore_is_stale(app: &mut Signex, id: &str, before: u64, seen: u64) {
+    let key = id.to_string();
+    let outcome = restore(app, &[(key.clone(), before)], &[(key, seen)], true);
+    let reason = refusal(outcome);
+    let stale = format!("the document changed since revision {seen} (it is at ");
+    assert!(reason.contains(&stale), "{reason}");
+    assert!(reason.contains("Nothing was changed"), "{reason}");
 }

@@ -330,8 +330,8 @@ fn the_catalog_lists_expect_revisions_on_restore_revisions() {
 }
 
 /// #3931: through the real binary, a restore whose `expect_revisions` is
-/// older than the sheet is refused and changes nothing, `allow_dirty` or
-/// not; with the revision the sheet is at it goes ahead.
+/// older than the sheet is refused and changes nothing; with the revision
+/// the sheet is at it goes ahead.
 #[test]
 fn a_restore_against_a_stale_expected_revision_is_refused() {
     let (_guard, root) = temp_root();

@@ -104,7 +104,8 @@ fn expected_revisions(
 /// caller last saw (`seen`). A sheet or a board has a revision of its own; a
 /// symbol or footprint file, a block diagram or a component row dates its
 /// steps from the revision source, so it moved when a step it holds is newer
-/// than `seen` (docs/PROVENANCE.md, "Revisions").
+/// than `seen`, or when it changed in a way no step shows (opened again, a
+/// history restarted) after `seen` (docs/PROVENANCE.md, "Revisions").
 fn moved_since(app: &Signex, key: &DocumentKey, seen: u64) -> Option<u64> {
     match key {
         DocumentKey::Schematic(_) | DocumentKey::Pcb(_) => {
@@ -114,7 +115,11 @@ fn moved_since(app: &Signex, key: &DocumentKey, seen: u64) -> Option<u64> {
         DocumentKey::Symbol(_)
         | DocumentKey::Footprint(_)
         | DocumentKey::BlockDiagram(_)
-        | DocumentKey::Row(_) => app.newest_step_since(key, seen),
+        | DocumentKey::Row(_) => {
+            let docs = &app.document_state;
+            let changed = docs.history_changed_at(key).filter(|at| *at > seen);
+            app.newest_step_since(key, seen).max(changed)
+        }
     }
 }
 
