@@ -105,7 +105,7 @@ pub(crate) fn run_as_one_step(
     };
     for (sheet, _) in &landed {
         if let Some(engine) = app.document_state.engines.get_mut(sheet) {
-            Signex::report_engine_warnings(engine);
+            Signex::report_engine_warnings(engine, &app.ui_state.i18n);
         }
     }
     let changed: Vec<PathBuf> = (landed.iter())

@@ -33,7 +33,7 @@ impl Signex {
         path: &std::path::Path,
         install: crate::app::state::SheetInstall,
     ) -> bool {
-        super::log_notices(&install.notices);
+        super::log_notices(&self.ui_state.i18n, &install.notices);
         if install.installed {
             self.refresh_slots_from_engine(
                 path,

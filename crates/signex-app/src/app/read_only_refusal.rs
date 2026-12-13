@@ -31,7 +31,7 @@ impl Signex {
             return self.refuse_if_leased(path, crate::extension::EditKind::Edit);
         };
         if let Some(notice) = &refusal.notice {
-            super::projector::log_notice(notice);
+            super::projector::log_notice(&self.ui_state.i18n, notice);
         }
         Some(refusal.reason)
     }
