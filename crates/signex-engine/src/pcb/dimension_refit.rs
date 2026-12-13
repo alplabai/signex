@@ -23,6 +23,7 @@ use super::command::{BoardCommand, BoardPatch};
 use super::dimension_edges::{MeasuredLine, line_by_id, refit_angular};
 use super::dimension_follow::{FollowMark, follow_object};
 use super::eco::stable_uuid;
+use super::engine::roll_back;
 use super::error::BoardCommandError;
 use super::items::BoardItem;
 
@@ -358,11 +359,7 @@ pub(super) fn follow_up(
             Ok((inverses, patches))
         }
         Err(error) => {
-            for inverse in inverses.into_iter().rev() {
-                inverse
-                    .apply(board)
-                    .map_err(|e| BoardCommandError::RollbackFailed(e.to_string()))?;
-            }
+            roll_back(board, inverses)?;
             Err(error)
         }
     }
