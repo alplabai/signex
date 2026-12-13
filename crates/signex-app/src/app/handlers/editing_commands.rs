@@ -343,6 +343,8 @@ pub(crate) mod net_color_driver;
 mod net_color_guard_tests;
 pub(crate) mod net_color_palette;
 #[cfg(test)]
+mod net_color_palette_derive_tests;
+#[cfg(test)]
 mod net_color_palette_tests;
 #[cfg(test)]
 mod net_color_persist_tests;

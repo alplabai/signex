@@ -103,8 +103,9 @@ pub struct PcbLayersPanel {
     pub origin_marker_visible: bool,
     /// The orientation tile over the canvas (mockup row 194).
     pub orientation_tile_visible: bool,
-    /// The layers the board has objects on, while Used On is on.
-    pub used: Option<HashSet<PcbLayer>>,
+    /// The layers the board has objects on, while Used On is on; shared
+    /// with the layer strip through the board's revision memo (#3740).
+    pub used: Option<Arc<HashSet<PcbLayer>>>,
     /// The board's layer colours and the view's transparencies.
     pub paint: BoardPaint,
     /// The kinds of object the view hides.
@@ -166,6 +167,18 @@ impl Default for PcbLayersPanel {
 
 impl PcbLayersPanel {
     pub fn new(board: &PcbBoard, view: &PcbLayerView, i18n: Arc<I18n>) -> Self {
+        let used = view.used_only().then(|| Arc::new(used_layers(board)));
+        Self::with_used_layers(board, view, i18n, used)
+    }
+
+    /// [`Self::new`] with the layers the board uses already read: `used` is
+    /// `Some` exactly while the view has Used On on.
+    pub fn with_used_layers(
+        board: &PcbBoard,
+        view: &PcbLayerView,
+        i18n: Arc<I18n>,
+        used: Option<Arc<HashSet<PcbLayer>>>,
+    ) -> Self {
         let layers = &board.layers;
         let planes = plane_layers(layers);
         let copper = board_copper_layers(layers)
@@ -193,7 +206,7 @@ impl PcbLayersPanel {
             ratsnest_visible: view.ratsnest_visible(),
             origin_marker_visible: view.origin_marker_visible(),
             orientation_tile_visible: view.orientation_tile_visible(),
-            used: view.used_only().then(|| used_layers(board)),
+            used,
             paint: view.paint_of(board),
             hidden_objects: BoardObject::ALL
                 .into_iter()

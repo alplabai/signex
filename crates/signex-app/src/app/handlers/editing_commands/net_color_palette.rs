@@ -7,13 +7,14 @@
 //! pick.
 
 use super::super::super::*;
-use crate::app::handlers::canvas::net_color_click::{net_elements_in, wire_at};
+use crate::app::handlers::canvas::net_color_click::{net_elements_in, wires_through};
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::state::{NetColorToast, NetColorsCleared};
 use signex_i18n::{ids, t};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet};
 use signex_types::theme::Color;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// The colours of a palette row's chooser.
 pub(crate) const CHOOSER_COLORS: [(u8, u8, u8); 10] = [
@@ -76,28 +77,11 @@ fn anchors_of<'a>(anchors: &'a BTreeMap<String, Vec<Point>>, net: &str) -> &'a [
     anchors.get(net).map(Vec::as_slice).unwrap_or_default()
 }
 
-/// The colour of the net through the first of `points` that sits on a
-/// coloured wire. A colour covers the whole net, so one wire tells.
-fn color_at(sheet: &SchematicSheet, points: &[Point]) -> Option<Color> {
-    if sheet.net_colors.is_empty() {
-        return None;
-    }
-    points
-        .iter()
-        .filter_map(|p| wire_at(sheet, p.x, p.y))
-        .find_map(|wire| sheet.net_colors.get(&wire).copied())
-}
-
 /// The net names the palette lists for `sheet`: its net label texts and its
 /// power ports' nets, each once, by name.
+#[cfg(test)]
 pub(crate) fn palette_net_names(sheet: &SchematicSheet) -> Vec<String> {
     net_name_anchors(sheet).into_keys().collect()
-}
-
-/// The colour `net` shows on `sheet`: the colour of a wire under one of its
-/// labels or power ports.
-pub(crate) fn net_color_on(sheet: &SchematicSheet, net: &str) -> Option<Color> {
-    color_at(sheet, anchors_of(&net_name_anchors(sheet), net))
 }
 
 /// The wires and junctions of every net a label or power port named `net`
@@ -117,6 +101,7 @@ pub(crate) fn net_label_elements(sheet: &SchematicSheet, net: &str) -> Vec<uuid:
 
 /// The rows the palette lists for `sheet`: names containing `filter` (any
 /// case), coloured nets first, then by name.
+#[cfg(test)]
 pub(crate) fn palette_rows(sheet: &SchematicSheet, filter: &str) -> Vec<PaletteRow> {
     palette_list(sheet, filter).rows
 }
@@ -129,16 +114,35 @@ pub(crate) struct PaletteList {
 }
 
 /// The palette's [`PaletteList`] for `sheet` under `filter`.
+#[cfg(test)]
 pub(crate) fn palette_list(sheet: &SchematicSheet, filter: &str) -> PaletteList {
-    let needle = filter.trim().to_lowercase();
+    filtered(&sheet_palette_rows(sheet), filter)
+}
+
+/// Every net the palette lists for `sheet`, coloured nets first, then by
+/// name. A net shows the colour of the wire under the first of its labels
+/// and power ports that sits on a coloured one: a colour covers the whole
+/// net, so one wire tells. The wires under every anchor are found in one
+/// pass ([`wires_through`]).
+pub(crate) fn sheet_palette_rows(sheet: &SchematicSheet) -> Vec<PaletteRow> {
     let anchors = net_name_anchors(sheet);
-    let total = anchors.len();
+    let points: Vec<Point> = anchors.values().flatten().copied().collect();
+    let through = if sheet.net_colors.is_empty() {
+        vec![None; points.len()]
+    } else {
+        wires_through(sheet, &points)
+    };
+    let mut next = 0;
     let mut rows: Vec<PaletteRow> = anchors
         .into_iter()
-        .filter(|(net, _)| needle.is_empty() || net.to_lowercase().contains(&needle))
-        .map(|(net, points)| PaletteRow {
-            color: color_at(sheet, &points),
-            net,
+        .map(|(net, own)| {
+            let wires = &through[next..next + own.len()];
+            next += own.len();
+            PaletteRow {
+                color: (wires.iter().flatten())
+                    .find_map(|wire| sheet.net_colors.get(wire).copied()),
+                net,
+            }
         })
         .collect();
     rows.sort_by(|a, b| {
@@ -147,7 +151,21 @@ pub(crate) fn palette_list(sheet: &SchematicSheet, filter: &str) -> PaletteList 
             .cmp(&a.color.is_some())
             .then_with(|| a.net.cmp(&b.net))
     });
-    PaletteList { total, rows }
+    rows
+}
+
+/// The [`PaletteList`] of `rows` (a sheet's, as [`sheet_palette_rows`] lists
+/// them) under `filter`: names containing it, in any case. Filtering keeps
+/// the rows' order.
+pub(crate) fn filtered(rows: &[PaletteRow], filter: &str) -> PaletteList {
+    let needle = filter.trim().to_lowercase();
+    PaletteList {
+        total: rows.len(),
+        rows: (rows.iter())
+            .filter(|row| needle.is_empty() || row.net.to_lowercase().contains(&needle))
+            .cloned()
+            .collect(),
+    }
 }
 
 /// Height of the palette window's content for `rows` nets: the filter, the
@@ -194,11 +212,25 @@ pub(crate) fn theme_color_of(c: iced::Color) -> Color {
 }
 
 impl Signex {
-    /// The colour `net` shows on the active sheet.
+    /// Every palette row of the active sheet, unfiltered: derived once per
+    /// revision of the sheet and shared by the palette's list, its title
+    /// bar count, its window size and the custom picker (#3740).
+    fn palette_sheet_rows(&self) -> Option<Arc<[PaletteRow]>> {
+        let docs = &self.document_state;
+        let engine = docs.active_engine()?;
+        Some(
+            docs.memos
+                .palette_rows(engine.revision(), engine.document()),
+        )
+    }
+
+    /// The colour `net` shows on the active sheet: the colour of a wire
+    /// under one of its labels or power ports.
     pub(crate) fn palette_net_color(&self, net: &str) -> Option<Color> {
-        self.document_state
-            .active_engine()
-            .and_then(|engine| net_color_on(engine.document(), net))
+        let rows = self.palette_sheet_rows()?;
+        rows.iter()
+            .find(|row| row.net == net)
+            .and_then(|row| row.color)
     }
 
     /// The palette rows of the active sheet, filtered by the palette state.
@@ -210,11 +242,10 @@ impl Signex {
             .unwrap_or_default()
     }
 
-    /// The active sheet's palette list, derived once for a view.
+    /// The active sheet's palette list under the palette's filter.
     pub(crate) fn palette_list(&self) -> PaletteList {
-        self.document_state
-            .active_engine()
-            .map(|engine| palette_list(engine.document(), &self.ui_state.net_color_palette.filter))
+        self.palette_sheet_rows()
+            .map(|rows| filtered(&rows, &self.ui_state.net_color_palette.filter))
             .unwrap_or(PaletteList {
                 total: 0,
                 rows: Vec::new(),
@@ -223,9 +254,7 @@ impl Signex {
 
     /// How many nets the active sheet lists, filter or not.
     pub(crate) fn palette_net_count(&self) -> usize {
-        self.document_state
-            .active_engine()
-            .map_or(0, |engine| palette_net_names(engine.document()).len())
+        self.palette_sheet_rows().map_or(0, |rows| rows.len())
     }
 
     /// Per-net colour override + F5-palette handler (namespaced family,
@@ -376,11 +405,8 @@ impl Signex {
     /// How many listed nets (labelled or named by a power port) show a
     /// colour on the active sheet.
     fn coloured_palette_nets(&self) -> usize {
-        self.document_state.active_engine().map_or(0, |engine| {
-            palette_rows(engine.document(), "")
-                .iter()
-                .filter(|row| row.color.is_some())
-                .count()
+        self.palette_sheet_rows().map_or(0, |rows| {
+            rows.iter().filter(|row| row.color.is_some()).count()
         })
     }
 

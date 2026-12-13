@@ -23,6 +23,7 @@ mod dirty;
 mod dirty_tests;
 mod document;
 mod document_load;
+pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
@@ -474,6 +475,8 @@ pub struct DocumentState {
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,
+    /// View data derived per document revision (#3740), `state/document_memos.rs`.
+    pub(crate) memos: document_memos::DocumentMemos,
     /// The `.snxlib` files of the libraries open in the app, a footprint's
     /// owner reads (#3803, `state/footprint_owner.rs`). Handed over by the
     /// shell at the start of each update and each headless command, and
