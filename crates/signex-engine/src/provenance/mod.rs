@@ -41,14 +41,18 @@ impl StepOrigin {
 }
 
 /// The catalog command that made a step: its id, its operands as
-/// `name`/`value` texts, where it came from, and the id of the admission
-/// rule the request went on by (ADR-0008 D7: a person's Allow is kept here,
-/// not journaled).
+/// `name`/`value` texts, where it came from, the name its client gave
+/// (#3894), and the id of the admission rule the request went on by
+/// (ADR-0008 D7: a person's Allow is kept here, not journaled).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepProvenance {
     pub command: String,
     pub operands: Vec<(String, String)>,
     pub origin: StepOrigin,
+    /// The name an agent-socket client gave itself; `None` for the window, a
+    /// headless run and a client that gave none. A label only: the origin
+    /// decides (#3685).
+    pub client: Option<String>,
     pub rule: &'static str,
 }
 

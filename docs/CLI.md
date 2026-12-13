@@ -3739,7 +3739,9 @@ document, oldest first: a sheet, a board, a symbol or footprint file, a
 block diagram (#3174), a component row, or a project (its General, rule and
 net-class histories as one timeline). For each step: the history it is
 on, the catalog command that made it, the operands it ran with, where it
-came from (`window`, `cli` or `socket`), the admission rule the request
+came from (`window`, `cli` or `socket`), the name the socket client gave
+itself (`client`, #3894; `null` for the window, a headless run and a client
+that gave none), the admission rule the request
 was allowed by (ADR-0008 D7; `null` for a step no request made) and the
 objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
@@ -3755,12 +3757,12 @@ not loaded is refused. It reads the histories only. The rules are in
   "since": 0,
   "steps": [
     { "history": "sheet", "revision": 790, "command": "delete_selection",
-      "operands": {}, "origin": "window", "rule": "ceiling-holds",
-      "added": [], "changed": [],
+      "operands": {}, "origin": "window", "client": null,
+      "rule": "ceiling-holds", "added": [], "changed": [],
       "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
     { "history": "sheet", "revision": 812, "command": "apply_edits",
       "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
-      "origin": "cli", "rule": "ceiling-holds",
+      "origin": "socket", "client": "review-bot", "rule": "ceiling-holds",
       "added": [ { "kind": "junction", "id": "<uuid>" } ],
       "changed": [], "removed": [] }
   ]

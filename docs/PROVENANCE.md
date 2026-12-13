@@ -49,6 +49,12 @@ of each history, `app::command::request::provenance` (stamping) and
   `cli`. An agent socket request is `socket`, whatever `client` name it
   gives, `signex-cli` included: the name is a label in the journals. The
   Command Log classes its rows the same way (`Signex::agent_transport`).
+- **Client** (#3894). A step a socket request made also names the client:
+  the name the connection gave itself (`"client": "review-bot"`), so steps
+  of two socket clients, or of a client and the person, can be told apart.
+  It is a label, as in the journals; the origin above is what decides. The
+  window, a headless run and a client that gave no name answer
+  `"client": null`.
 - **A step no request made** (a canvas drag, a typed field, a panel edit)
   has no command; the answer gives `"command": null` and the origin
   `window`.
