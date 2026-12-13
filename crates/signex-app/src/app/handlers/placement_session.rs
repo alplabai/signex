@@ -233,6 +233,7 @@ impl Signex {
                 .map_symbols(|s| s.reference = reference.clone()),
             None => self.numbered_paste(session),
         };
+        let payload = self.in_form_font(payload, session.kind.is_paste());
         let placed = match self.place_part_at(&payload, Point::new(x, y)) {
             Ok(placed) => placed,
             Err(detail) => {
@@ -253,6 +254,29 @@ impl Signex {
         }
         self.after_placement_commit(reference.as_deref());
         Task::none()
+    }
+
+    /// `payload` with each part's designator and value in the font the Tab
+    /// form picked, as a label click does (#3482). Pasted content, and a
+    /// part copied with its own fonts while the form is still on the sheet's
+    /// default, keep their fonts.
+    fn in_form_font(&self, payload: PlacementPayload, is_paste: bool) -> PlacementPayload {
+        let form = self.document_view.panel_ctx.pre_placement.as_ref();
+        let Some(pp) = form.filter(|_| !is_paste) else {
+            return payload;
+        };
+        let family = self.document_state.placed_font_family_from_form(&pp.font);
+        if family == self.document_state.placed_font_family() {
+            return payload;
+        }
+        payload.map_symbols(|s| {
+            for text in [s.ref_text.as_mut(), s.val_text.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                text.font_family = family.clone();
+            }
+        })
     }
 
     /// Commit `payload` with its origin at `at` on the sheet an edit acts on,
