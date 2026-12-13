@@ -1,0 +1,11 @@
+# ast-grep rule for scripts/check_port_field_writes.sh: a write to one field
+# of the IO ports (`$X.io.$F = ..`, `&mut $X.io.$F`). The whole-port write is
+# ast-grep/rules/no-port-field-write.yml, which has no baseline; this one
+# counts against scripts/port-field-writes-baseline.txt. Kept out of
+# ast-grep/rules on purpose, like scripts/ambient-origin.yml.
+id: port-field-writes
+language: rust
+rule:
+  any:
+    - pattern: $X.io.$F = $V
+    - pattern: "&mut $X.io.$F"

@@ -80,7 +80,7 @@ impl Signex {
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
         let needs = Needs::of_run(&requirements, only.as_deref());
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
         let erc: Option<Run> = needs.erc.then(|| self.requirements_erc_run(project));

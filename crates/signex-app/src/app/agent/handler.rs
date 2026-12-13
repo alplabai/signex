@@ -897,7 +897,7 @@ mod command_log_tests {
                 pid: Some(7)
             }
         );
-        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        app.configure_headless(Default::default());
         assert_eq!(
             app.agent_log_source(named("bot"), Some(8)),
             LogSource::Cli { pid: Some(8) }

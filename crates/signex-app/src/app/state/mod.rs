@@ -14,6 +14,7 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod confine;
 mod consent;
 #[cfg(test)]
 mod consent_tests;

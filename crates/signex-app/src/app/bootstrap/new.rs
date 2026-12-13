@@ -339,7 +339,8 @@ impl Signex {
         // the person goes to the transports, which stamp it. No policy or
         // timer adapter takes the service handle yet.
         let (membership, configured_person) = signex_commands::admission::unrestricted();
-        let (admission, _service) = crate::app::core::ports::admission::Admission::new(membership);
+        let (admission, _service) =
+            crate::app::core::ports::admission::Admission::desktop(membership);
         let io = crate::io_ports::IoPorts::default();
         let boot_clock = io.clock;
         let mut app = Box::new(Self {

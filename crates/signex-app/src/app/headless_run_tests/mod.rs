@@ -82,6 +82,11 @@ pub(in crate::app) fn into_headless_run(mut desktop: Signex) -> Box<Signex> {
         .settle(&mut app, boot)
         .expect("boot settled");
     std::mem::swap(&mut app.document_state, &mut desktop.document_state);
+    // The configurator's admission (its confine rule) stays with the run.
+    std::mem::swap(
+        &mut app.document_state.admission,
+        &mut desktop.document_state.admission,
+    );
     std::mem::swap(
         &mut app.ui_state.output_jobs,
         &mut desktop.ui_state.output_jobs,

@@ -11,7 +11,7 @@ use signex_app::app::{
     ContextAction, ContextMenuMsg, Message, SheetSyncMsg, Signex, TabInfo, TabKind, Tool, UiMsg,
     WindowMsg,
 };
-use signex_app::io_ports::{HeadlessAnswers, IoPorts};
+use signex_app::io_ports::HeadlessAnswers;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::test_adapter::boardless_tab;
@@ -243,7 +243,7 @@ fn create_sheet_symbol_from_an_undocked_sheets_menu_lands_on_that_sheet() {
     let app = app_with_sheet_at(&parent, SchematicSheet::default());
     let (mut app, window) = undock_beside_a_board(app, &parent);
     let answers = HeadlessAnswers::default();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), power.display().to_string())]);
 
     let task = pick_row(&mut app, window, "create_sheet_symbol_from_sheet");

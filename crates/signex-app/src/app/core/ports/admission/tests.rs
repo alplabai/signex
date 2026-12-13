@@ -22,7 +22,7 @@ fn ceiling(project_read: bool) -> Ceiling {
 
 /// A core whose policy source handed in `membership`.
 fn admitting(membership: Membership) -> Admission {
-    Admission::new(membership).0
+    Admission::desktop(membership).0
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn a_member_without_project_read_is_denied() {
 /// for a subject that is not a person; a person's Allow is not.
 #[test]
 fn only_a_persons_allow_goes_unjournaled() {
-    let (_admission, own) = Admission::new(unrestricted().0);
+    let (_admission, own) = Admission::desktop(unrestricted().0);
     let person = Subject::person(unrestricted().1);
     let agent = Subject::agent(unrestricted().1);
     let service = Subject::service(&own);
@@ -121,12 +121,12 @@ fn only_a_persons_allow_goes_unjournaled() {
 /// rows; another core's handle does not make this core's service.
 #[test]
 fn the_cores_own_service_gets_no_catalog_command_and_another_cores_is_no_member() {
-    let (admission, own) = Admission::new(unrestricted().0);
+    let (admission, own) = Admission::desktop(unrestricted().0);
     assert_eq!(
         admission.subject_refusal(&Subject::service(&own)),
         Some(RuleId::DefaultDeny)
     );
-    let (_other, foreign) = Admission::new(unrestricted().0);
+    let (_other, foreign) = Admission::desktop(unrestricted().0);
     assert_eq!(
         admission.subject_refusal(&Subject::service(&foreign)),
         Some(RuleId::NotAMember)

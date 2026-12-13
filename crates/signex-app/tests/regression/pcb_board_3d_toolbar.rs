@@ -14,7 +14,7 @@ use iced_runtime::Action;
 use iced_runtime::core::clipboard::Content;
 use pcb_geom::ItemRef;
 use signex_app::app::{Board3dMsg, Board3dShot, Message, PcbMsg};
-use signex_app::io_ports::{HeadlessAnswers, IoPorts};
+use signex_app::io_ports::HeadlessAnswers;
 use signex_app::pcb_canvas::layer_style::board_3d_colors;
 use signex_gfx::camera3d::{FLIP_DURATION_MS, LightingPreset, OrbitCamera, ViewPreset, ViewSide};
 use signex_renderer::board3d::BoardScene3d;
@@ -400,7 +400,7 @@ fn save_png_asks_for_a_path_and_writes_the_png() {
     let mut f = in_3d();
     let target = f.path.with_file_name("board-3d.png");
     let answers = HeadlessAnswers::default();
-    f.app.ui_state.io = IoPorts::headless(answers.clone());
+    f.app.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), target.display().to_string())]);
 
     f.view_3d(Board3dMsg::ScreenshotSaveRequested);

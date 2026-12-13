@@ -215,6 +215,25 @@ impl Signex {
         Self::boot_headless_inner(paths, Some(rules), None)
     }
 
+    /// The headless configurator's one step for the IO ports and the
+    /// confine rule together: dialogs answered from `answers`, launches
+    /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
+    /// confine rule narrowed so a person reaches only the project folder, as
+    /// an agent does (ADR-0006 N12).
+    pub fn configure_headless(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+        self.document_state.confine_to_project();
+    }
+
+    /// Whether the confine rule keeps every person and agent inside the
+    /// project folder, as [`Self::configure_headless`] leaves it.
+    pub fn confines_every_subject_to_project(&self) -> bool {
+        self.document_state
+            .admission
+            .confine()
+            .confines_every_subject_to_project()
+    }
+
     /// [`Self::boot_headless`] checking a project that stores no rules with
     /// the built-in defaults: no profile of the person's is read, so the same
     /// command gives the same result on every machine (#3625, reverting the
@@ -277,7 +296,7 @@ impl Signex {
             }
             app.set_undo_depth(read.depth);
         }
-        app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+        app.configure_headless(Default::default());
         // A headless run never listens, whatever the config root says.
         app.ui_state.agent_connections_enabled = false;
         app.ui_state.preferences_draft_agent_connections_enabled = false;
@@ -452,8 +471,9 @@ impl Signex {
 
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
-    /// config root override, native dialogs, launches not refused, or git
-    /// commits not skipped) nothing runs: [`CommandOutcome::NotHeadless`].
+    /// config root override, native dialogs, launches not refused, git
+    /// commits not skipped, or a confine rule that lets a person past the
+    /// project folder) nothing runs: [`CommandOutcome::NotHeadless`].
     pub fn dispatch_command_headless(
         &mut self,
         command: &AppCommandId,
@@ -463,6 +483,7 @@ impl Signex {
             || self.headless_answers().is_none()
             || self.ui_state.io.opener != crate::io_ports::Opener::Refuse
             || self.ui_state.io.git != crate::io_ports::GitCommits::Skip
+            || !self.confines_every_subject_to_project()
         {
             return (CommandOutcome::NotHeadless, Task::none());
         }
