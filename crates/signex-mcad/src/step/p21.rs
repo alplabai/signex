@@ -2,7 +2,7 @@
 //! they are added, written one per line as `#n=RECORD;`, with the
 //! exchange structure's real, string and list forms.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 /// An entity instance name, `#n`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,7 +27,8 @@ impl Data {
     pub(crate) fn add(&mut self, record: impl fmt::Display) -> Ref {
         self.count += 1;
         let name = Ref(self.count);
-        self.text.push_str(&format!("{name}={record};\n"));
+        // Writing into a String cannot fail.
+        let _ = writeln!(self.text, "{name}={record};");
         name
     }
 
@@ -154,5 +155,23 @@ mod tests {
             "#1=CARTESIAN_POINT('',(0.,0.,0.));\n#2=VERTEX_POINT('',#1);\n"
         );
         assert_eq!(refs(&[a, b]), "(#1,#2)");
+    }
+
+    /// #3769 gerber-3d-mcad-12: an instance is written straight into the
+    /// text. A temporary String per instance is 1000 allocations here; the
+    /// text growing by doubling is a few dozen at most.
+    #[test]
+    fn adding_an_instance_builds_no_temporary_string() {
+        let mut data = Data::default();
+        let before = crate::alloc_count::allocations();
+        for _ in 0..1000 {
+            data.add("CARTESIAN_POINT('',(0.,0.,0.))");
+        }
+        let made = crate::alloc_count::allocations() - before;
+        assert!(made < 100, "{made} allocations for 1000 instances");
+        assert!(
+            data.text()
+                .ends_with("#1000=CARTESIAN_POINT('',(0.,0.,0.));\n")
+        );
     }
 }
