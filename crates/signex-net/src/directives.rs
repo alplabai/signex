@@ -480,9 +480,9 @@ fn net_by_id(nets: &mut [Net], id: NetId) -> Option<&mut Net> {
     nets.iter_mut().find(|n| n.id == id)
 }
 
-/// The project's sheets with what their Compile Masks cover taken out, for
-/// the stitched netlist; `None` when no sheet has a mask, so the stitch reads
-/// the sheets as they are.
+/// The project's sheets that have a Compile Mask, with what it covers taken
+/// out, for the stitched netlist; `None` when no sheet has a mask. Only these
+/// sheets are cloned: read them over the caller's map with [`MaskedSheets`].
 pub(crate) fn masked_sheets(
     sheets: &HashMap<crate::SheetKey, SchematicSheet>,
 ) -> Option<HashMap<crate::SheetKey, SchematicSheet>> {
@@ -491,13 +491,44 @@ pub(crate) fn masked_sheets(
             .iter()
             .any(|d| matches!(d, SchDirective::CompileMask { .. }))
     };
-    if !sheets.values().any(has_mask) {
-        return None;
+    let masked: HashMap<crate::SheetKey, SchematicSheet> = sheets
+        .iter()
+        .filter(|(_, sheet)| has_mask(sheet))
+        .map(|(key, sheet)| (key.clone(), compile_masked(sheet).into_owned()))
+        .collect();
+    (!masked.is_empty()).then_some(masked)
+}
+
+/// The project's sheets as the stitched netlist reads them: a sheet with a
+/// Compile Mask from its masked copy ([`masked_sheets`]), any other from the
+/// caller's map.
+#[derive(Clone, Copy)]
+pub(crate) struct MaskedSheets<'a> {
+    sheets: &'a HashMap<crate::SheetKey, SchematicSheet>,
+    masked: Option<&'a HashMap<crate::SheetKey, SchematicSheet>>,
+}
+
+impl<'a> MaskedSheets<'a> {
+    pub(crate) fn new(
+        sheets: &'a HashMap<crate::SheetKey, SchematicSheet>,
+        masked: Option<&'a HashMap<crate::SheetKey, SchematicSheet>>,
+    ) -> Self {
+        Self { sheets, masked }
     }
-    Some(
-        sheets
+
+    pub(crate) fn get(self, key: &crate::SheetKey) -> Option<&'a SchematicSheet> {
+        self.masked
+            .and_then(|m| m.get(key))
+            .or_else(|| self.sheets.get(key))
+    }
+
+    pub(crate) fn contains_key(self, key: &crate::SheetKey) -> bool {
+        self.sheets.contains_key(key)
+    }
+
+    pub(crate) fn iter(self) -> impl Iterator<Item = (&'a crate::SheetKey, &'a SchematicSheet)> {
+        self.sheets
             .iter()
-            .map(|(key, sheet)| (key.clone(), compile_masked(sheet).into_owned()))
-            .collect(),
-    )
+            .map(move |(key, sheet)| (key, self.get(key).unwrap_or(sheet)))
+    }
 }
