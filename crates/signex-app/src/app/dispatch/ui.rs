@@ -85,6 +85,7 @@ impl Signex {
                 for canvas in self.interaction_state.all_pcb_canvases_mut() {
                     canvas.clear_bg_cache();
                 }
+                self.repaint_footprint_backdrops();
                 let visible = self.ui_state.grid_visible;
                 let save = crate::fonts::background_pref_write("grid_visible", move || {
                     crate::fonts::write_grid_visible_pref(visible)

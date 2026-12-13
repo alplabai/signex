@@ -299,6 +299,7 @@ impl FootprintPreview<'_> {
                 snap: &snap,
                 grids: &[],
                 grid_origin: None,
+                grid_shown: true,
             };
             draw_backdrop(frame, &camera, area, look);
             // The legacy yellow crosshair does not read on the paper ground.

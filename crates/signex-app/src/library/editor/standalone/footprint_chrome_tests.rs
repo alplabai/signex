@@ -77,7 +77,7 @@ fn sized_editor_texts(
     let tokens = theme_tokens(theme);
     let i18n = signex_i18n::I18n::en_us();
     lay_out_texts(
-        super::super::view_footprint(editor, &tokens, size, &i18n, false, "Inter", None),
+        super::super::view_footprint(editor, &tokens, size, &i18n, false, "Inter", None, true),
         Size::new(width, 800.0),
     )
     .into_iter()
@@ -261,6 +261,7 @@ fn editor_containers(
         false,
         "Inter",
         None,
+        true,
     );
     crate::layout_probe::lay_out_containers(view, Size::new(width, 800.0))
 }

@@ -33,6 +33,9 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Pure pad-layout standalone editing is what `.snxfpt` needs first.
 /// `mirror_card` is the editor's open Mirror card (mockup row 191). The
 /// chrome under the Active Bar starts below a bar drawn at `bar_size`.
+/// `grid_visible` is the app's grid toggle the canvas obeys (#2801).
+// The tab view reads independent slices of app state and owns none of them.
+#[allow(clippy::too_many_arguments)]
 pub fn view_footprint<'a>(
     editor: &'a FootprintDocument,
     tokens: &'a ThemeTokens,
@@ -41,6 +44,7 @@ pub fn view_footprint<'a>(
     show_layer_strip: bool,
     ui_family: &str,
     mirror_card: Option<&MirrorCard>,
+    grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     use crate::library::editor::footprint::state::EditorMode;
     // v0.16.2.2 — footprint canvas uses Altium PCB-editor colours
@@ -58,7 +62,7 @@ pub fn view_footprint<'a>(
     // The canvas fills the tab: layer visibility lives in the Layers dock
     // panel, and the cursor and pad summary in the global status bar
     // (`footprint::status`), so nothing sits under the canvas (#2262).
-    let canvas_area = view_footprint_canvas(editor, tokens, (bg, grid), mirror_card);
+    let canvas_area = view_footprint_canvas(editor, tokens, (bg, grid), mirror_card, grid_visible);
 
     // Active bar floats OVER the canvas via Stack so the canvas
     // drawing area extends edge-to-edge behind it instead of being
@@ -392,6 +396,7 @@ pub(super) fn view_footprint_canvas<'a>(
     tokens: &'a ThemeTokens,
     (bg, grid): (iced::Color, iced::Color),
     mirror_card: Option<&MirrorCard>,
+    grid_visible: bool,
 ) -> Element<'a, LibraryMessage> {
     let border = theme_ext::border_color(tokens);
 
@@ -425,6 +430,7 @@ pub(super) fn view_footprint_canvas<'a>(
         // The Mirror ghost draws what the card's OK writes (mockup row 191).
         mirror_card: shown_mirror_card(editor, mirror_card),
         body_3d: Some(BodyBox::of(editor.primitive())),
+        grid_visible,
     };
     let canvas_widget: Element<'a, LibraryMessage> = iced::widget::canvas(prog)
         .width(Length::Fill)
