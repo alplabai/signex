@@ -20,9 +20,12 @@ use super::view::menu_live;
 use crate::app::bom_tab::build::{BuildExtras, build_studio};
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
 use crate::app::bom_tab::tests_data::{built, ctrl_z_on_sheet, send, tab};
+use crate::app::bom_tab::tests_refresh::open_library;
+use crate::app::bom_tab::tests_refresh_data::row as library_row;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::task_driver::TaskDriver;
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -662,4 +665,177 @@ fn moving_into_a_key_with_a_list_keeps_its_order_and_adds_no_duplicate() {
         "its own rows first, then the ones it lacked"
     );
     assert!(f.approved("mpn:OLD").is_empty());
+}
+
+// The Add MPN and Find alternates searches run off the update thread (#3908).
+
+impl Fixture {
+    /// An open library holding one part per MPN.
+    fn with_parts(&mut self, mpns: &[&str]) {
+        let lib = Uuid::from_u128(1000);
+        let rows = mpns
+            .iter()
+            .map(|mpn| library_row(mpn, lib, "M-1"))
+            .collect();
+        let library = open_library(lib, rows);
+        self.app
+            .library
+            .open_libraries
+            .extend(library.open_libraries);
+        self.app.library.data_version += 1;
+    }
+
+    /// The messages the task of `event` sends, not fed back yet.
+    fn answers_of(&mut self, driver: &mut TaskDriver, event: EditEvent) -> Vec<Message> {
+        let task = self.app.update(Message::from(BomStudioMsg::Tab {
+            project_id: self.id,
+            event: TabEvent::Edit(event),
+        }));
+        driver.outputs(task).expect("the search answers")
+    }
+
+    fn land(&mut self, answers: Vec<Message>) {
+        for message in answers {
+            let _ = self.app.update(message);
+        }
+    }
+
+    fn found(&self) -> Vec<String> {
+        let add = tab(&self.app, self.id).edit.add.as_ref().expect("the card");
+        add.found.iter().map(|s| s.mpn.clone()).collect()
+    }
+
+    fn review_lines(&self) -> Option<Vec<String>> {
+        let review = tab(&self.app, self.id).edit.review.as_ref()?;
+        Some(review.iter().map(|p| p.line.clone()).collect())
+    }
+}
+
+#[test]
+fn add_mpn_searches_off_the_update_thread_and_drops_a_superseded_answer() {
+    let mut f = fixture();
+    f.with_parts(&["ALPHA-1", "BRAVO-2"]);
+    let line = f.line_of("10k");
+    let mut driver = TaskDriver::new();
+    let opened = f.answers_of(&mut driver, EditEvent::AddRequested(line.id.clone()));
+    assert!(
+        tab(&f.app, f.id).edit.add.is_none(),
+        "update ran no search: the card waits for the answer"
+    );
+    f.land(opened);
+    let card = tab(&f.app, f.id)
+        .edit
+        .add
+        .as_ref()
+        .expect("the card opened");
+    assert_eq!(card.line, line.id);
+    let mode = f.answers_of(&mut driver, EditEvent::AddModeChanged(AddMode::Mpn));
+    f.land(mode);
+    let bravo = f.answers_of(&mut driver, EditEvent::AddQueryEdited("BRAVO".into()));
+    f.land(bravo);
+    assert_eq!(f.found(), vec!["BRAVO-2".to_string()]);
+    // A search superseded before it answers: the words show at once, the
+    // suggestions shown stay until the newer answer lands.
+    let stale = f.answers_of(&mut driver, EditEvent::AddQueryEdited("ALPHA".into()));
+    assert_eq!(
+        f.found(),
+        vec!["BRAVO-2".to_string()],
+        "kept until an answer"
+    );
+    let fresh = f.answers_of(&mut driver, EditEvent::AddQueryEdited("BRAVO-2".into()));
+    assert_eq!(
+        tab(&f.app, f.id)
+            .edit
+            .add
+            .as_ref()
+            .map(|a| a.query.as_str()),
+        Some("BRAVO-2")
+    );
+    f.land(fresh);
+    f.land(stale);
+    assert_eq!(
+        f.found(),
+        vec!["BRAVO-2".to_string()],
+        "the superseded answer is dropped"
+    );
+    // Cancel drops a search still running: the card stays closed.
+    let late = f.answers_of(&mut driver, EditEvent::AddQueryEdited("ALPHA".into()));
+    f.edit(EditEvent::AddCancelled);
+    f.land(late);
+    assert!(
+        tab(&f.app, f.id).edit.add.is_none(),
+        "a late answer reopens nothing"
+    );
+}
+
+#[test]
+fn find_alternates_searches_off_the_update_thread_and_drops_a_superseded_answer() {
+    let mut f = fixture();
+    let (ten_k, cap) = (f.line_of("10k"), f.line_of("1uF"));
+    let mut driver = TaskDriver::new();
+    let stale = f.answers_of(
+        &mut driver,
+        EditEvent::FindRequested(Some(ten_k.id.clone())),
+    );
+    assert_eq!(
+        f.review_lines(),
+        None,
+        "update ran no search: the review waits for the answer"
+    );
+    let fresh = f.answers_of(&mut driver, EditEvent::FindRequested(Some(cap.id.clone())));
+    f.land(fresh);
+    assert_eq!(f.review_lines(), Some(vec![cap.id.clone()]));
+    f.land(stale);
+    assert_eq!(
+        f.review_lines(),
+        Some(vec![cap.id.clone()]),
+        "the superseded answer is dropped"
+    );
+    // Close drops a search still running.
+    let late = f.answers_of(
+        &mut driver,
+        EditEvent::FindRequested(Some(ten_k.id.clone())),
+    );
+    f.edit(EditEvent::ReviewClosed);
+    f.land(late);
+    assert_eq!(f.review_lines(), None, "a late answer reopens nothing");
+}
+
+#[test]
+fn a_failed_search_logs_why_and_keeps_what_is_shown() {
+    let mut f = fixture();
+    let (ten_k, cap) = (f.line_of("10k"), f.line_of("1uF"));
+    let mut driver = TaskDriver::new();
+    let opened = f.answers_of(&mut driver, EditEvent::AddRequested(ten_k.id.clone()));
+    f.land(opened);
+    let shown = tab(&f.app, f.id).edit.add.clone();
+    let _running = f.answers_of(&mut driver, EditEvent::AddQueryEdited("ALPHA".into()));
+    let generation = tab(&f.app, f.id).edit.search.add.expect("a search awaited");
+    let why = "bom-3908-add-search-failed";
+    let before = crate::diagnostics::logged_count(why);
+    f.edit(EditEvent::AddAnswered {
+        generation,
+        card: Err(why.to_string()),
+    });
+    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(tab(&f.app, f.id).edit.search.add, None, "no longer awaited");
+    let card = tab(&f.app, f.id).edit.add.clone().expect("the card stays");
+    assert_eq!(card.found, shown.expect("the card opened").found);
+    assert_eq!(card.query, "ALPHA");
+
+    let _running = f.answers_of(&mut driver, EditEvent::FindRequested(Some(cap.id.clone())));
+    let generation = tab(&f.app, f.id)
+        .edit
+        .search
+        .review
+        .expect("a search awaited");
+    let why = "bom-3908-review-search-failed";
+    let before = crate::diagnostics::logged_count(why);
+    f.edit(EditEvent::ReviewAnswered {
+        generation,
+        review: Err(why.to_string()),
+    });
+    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(tab(&f.app, f.id).edit.search.review, None);
+    assert_eq!(f.review_lines(), None, "no review opens on a failure");
 }

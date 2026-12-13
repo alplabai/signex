@@ -3,6 +3,9 @@
 //! review and the approved list shown for a line.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use crate::library::part_search::PartCatalog;
 
 /// The cells that can be typed in: each writes one parameter of every part
 /// of the line.
@@ -95,6 +98,31 @@ pub struct EditState {
     pub approved: Option<ApprovedList>,
     /// The list with no line (by its key) whose Move to line… is open.
     pub moving: Option<String>,
+    pub(crate) search: EditSearches,
+}
+
+/// The Add MPN and Find alternates searches, which run off the update
+/// thread (#3908). An answer lands only while its generation is the one
+/// awaited: a newer search, Cancel or Close drops it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct EditSearches {
+    /// Source of generations; never reused while the tab's state lives.
+    pub(crate) generation: u64,
+    /// The Add MPN search awaited, by generation.
+    pub(crate) add: Option<u64>,
+    /// The Find alternates search awaited, by generation.
+    pub(crate) review: Option<u64>,
+    /// What the searches read, with the `LibraryState::data_version` it was
+    /// taken at; taken again when the libraries change.
+    pub(crate) catalog: Option<(u64, Arc<PartCatalog>)>,
+}
+
+impl EditSearches {
+    /// A new generation, never handed out before.
+    pub(crate) fn next(&mut self) -> u64 {
+        self.generation += 1;
+        self.generation
+    }
 }
 
 impl EditState {

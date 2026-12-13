@@ -1,17 +1,22 @@
 //! The equivalents the Add MPN card and Find alternates offer for a line:
-//! `search_parts` over the open libraries' cache, asked for the line's own
-//! value, footprint and ratings (or for the words typed), minus the line's
-//! own part and what it already lists.
+//! `search_parts` over a catalog of the open libraries, run off the update
+//! thread (#3908), asked for the line's own value, footprint and ratings
+//! (or for the words typed), minus the line's own part and what it already
+//! lists.
+
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use serde_json::Value;
 use signex_i18n::I18n;
 use signex_output::bom::studio::StudioLine;
 use signex_types::project::bom_row_key;
+use uuid::Uuid;
 
 use super::state::{AddMode, Suggestion};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
-use crate::library::part_search::{PartSearch, ValueFilter, search_parts};
+use crate::library::part_search::{PartCatalog, PartSearch, ValueFilter};
 use crate::library::search_words::{SearchQuery, ValueWord};
 
 /// The most equivalents one search lists.
@@ -125,31 +130,63 @@ pub(super) fn suggestions_of(answer: &Value, own: &str, held: &[String]) -> Vec<
         .collect()
 }
 
-impl Signex {
-    /// The equivalents of `line` in the open libraries, best search first.
-    pub(super) fn bom_suggestions(
+/// What the Add MPN and Find alternates searches read, owned so they run
+/// off the update thread (#3908): the libraries' catalog and the project's
+/// own libraries on the agent channel (`None` is every open library).
+pub(super) struct SearchScope {
+    catalog: Arc<PartCatalog>,
+    allowed: Option<HashSet<Uuid>>,
+}
+
+impl SearchScope {
+    /// The equivalents of `line` in the catalog, best search first, leaving
+    /// out the rows the line already lists (`held`).
+    pub(super) fn suggestions(
         &self,
-        project: ProjectId,
         line: &StudioLine,
+        held: &[String],
         mode: AddMode,
         query: &str,
     ) -> Vec<Suggestion> {
-        let loaded = self.document_state.project_by_id(project);
-        let held: Vec<String> = loaded
-            .map(|p| p.data.bom_alternates_of(&line.id).to_vec())
-            .unwrap_or_default();
-        let scope = self.project_library_ids(loaded);
         // Words fold by the invariant rules, as `search_parts` answers.
         let invariant = I18n::en_us();
         let i18n = invariant.as_ref();
         for search in searches_for(i18n, line, mode, query) {
-            let answer = search_parts(&self.library, i18n, &search, scope.as_ref());
-            let found = suggestions_of(&answer, &line.id, &held);
+            let answer = self.catalog.search(i18n, &search, self.allowed.as_ref());
+            let found = suggestions_of(&answer, &line.id, held);
             if !found.is_empty() {
                 return found;
             }
         }
         Vec::new()
+    }
+}
+
+impl Signex {
+    /// What the searches of `project`'s tab read: the catalog taken at the
+    /// current library version (taken again when the version moved) and the
+    /// project's libraries. `None` when the tab is gone.
+    pub(super) fn bom_search_scope(&mut self, project: ProjectId) -> Option<SearchScope> {
+        let version = self.library.data_version;
+        let allowed = self.project_library_ids(self.document_state.project_by_id(project));
+        let tab = self.document_view.bom_studio_tabs.get_mut(&project)?;
+        let catalog = match &tab.edit.search.catalog {
+            Some((at, catalog)) if *at == version => Arc::clone(catalog),
+            _ => {
+                let catalog = Arc::new(PartCatalog::of(&self.library));
+                tab.edit.search.catalog = Some((version, Arc::clone(&catalog)));
+                catalog
+            }
+        };
+        Some(SearchScope { catalog, allowed })
+    }
+
+    /// The rows the approved list of `line` holds.
+    pub(super) fn bom_held(&self, project: ProjectId, line: &str) -> Vec<String> {
+        self.document_state
+            .project_by_id(project)
+            .map(|p| p.data.bom_alternates_of(line).to_vec())
+            .unwrap_or_default()
     }
 
     /// "MPN · Manufacturer" of the library row `key` when a library that
