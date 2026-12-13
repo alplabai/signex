@@ -357,11 +357,13 @@ fn paper_on_disk(path: &Path) -> String {
 
 /// Decision 1 Stage A (B9): the Exclude prompt's Save goes through the async
 /// Save All since #3734; the synchronous `save_held_path` has no production
-/// caller. With a gated write in flight the Save returns without writing, the
-/// gated write lands, then the prompt's newer write, and only then is the
-/// sheet excluded.
+/// caller. With a gated write in flight the Save returns without writing, and
+/// the sheet is excluded only once the prompt's newer write landed. The test
+/// lets the gated write finish before the prompt's write starts; which of two
+/// overlapping writes lands last is the save ledger's ordering, pinned by the
+/// other tests in this file.
 #[test]
-fn the_exclude_prompt_save_writes_after_the_gated_write_and_excludes_only_once_it_landed() {
+fn the_exclude_prompt_save_returns_without_writing_and_excludes_only_once_its_write_landed() {
     let _ = signex_app::diagnostics::init_logging();
     let tmp = TempDir::new().unwrap();
     let path: PathBuf = tmp.path().join("Power.snxsch");
