@@ -3,7 +3,7 @@
 //! dimension is shown as `mirror(stored)` and stored as `mirror(typed)`.
 //! Stored data changes only when the user commits an edit.
 
-use signex_expr::{expression_body, is_identifier};
+use signex_expr::{LiteralContext, expression_body, is_identifier, parse_quantity_with};
 
 use crate::constraint::{ConstraintKind, DimTarget};
 use crate::id::ConstraintId;
@@ -17,7 +17,8 @@ use crate::unit::Quantity;
 const SAME_VALUE_ULPS: f64 = 4.0;
 
 /// The angle read in the opposite sense: a literal negates, `name` and
-/// `-name` swap, `-(x)` and `x` swap, and any other `x` becomes `-(x)`.
+/// `-name` swap, `30deg` and `-30deg` swap, `-(x)` and `x` swap, and any
+/// other `x` becomes `-(x)`.
 pub fn mirror(target: &DimTarget) -> DimTarget {
     match target {
         DimTarget::Literal(rad) => DimTarget::Literal(0.0 - rad),
@@ -27,16 +28,27 @@ pub fn mirror(target: &DimTarget) -> DimTarget {
 
 fn mirror_source(source: &str) -> String {
     let body = expression_body(source);
-    if is_identifier(body) {
+    if is_atom(body) {
         return format!("-{body}");
     }
-    if let Some(name) = negated_name(body) {
-        return name.to_string();
+    if let Some(atom) = body.strip_prefix('-').filter(|atom| is_atom(atom)) {
+        return atom.to_string();
     }
     match negated_group(body) {
         Some(inner) => inner.to_string(),
         None => format!("-({body})"),
     }
+}
+
+/// One name or one number with its unit (`slope`, `30deg`).
+fn is_atom(body: &str) -> bool {
+    is_identifier(body) || is_quantity(body)
+}
+
+/// One number with an optional unit, nothing around it.
+fn is_quantity(body: &str) -> bool {
+    body.starts_with(|c: char| c.is_ascii_digit())
+        && parse_quantity_with(body, LiteralContext::Geometry).is_ok()
 }
 
 /// The name in `-name`.
@@ -162,6 +174,19 @@ mod tests {
         // A double negation is its name, the same value in its plain form.
         assert_eq!(mirror(&expr("-(-slope)")), expr("-slope"));
         assert_eq!(mirror(&mirror(&expr("-(-slope)"))), expr("slope"));
+    }
+
+    /// #2727: a number with its unit negates in place, so an inlined
+    /// `-30deg` reads `30deg`, not `-(-30deg)`.
+    #[test]
+    fn a_number_negates_without_brackets() {
+        assert_eq!(mirror(&expr("-30deg")), expr("30deg"));
+        assert_eq!(mirror(&expr("30deg")), expr("-30deg"));
+        assert_eq!(mirror(&expr("= 12.5deg")), expr("-12.5deg"));
+        assert_eq!(mirror(&expr("-0.5")), expr("0.5"));
+        // Not one number: the sum is negated as a whole.
+        assert_eq!(mirror(&expr("30deg+5deg")), expr("-(30deg+5deg)"));
+        assert_eq!(mirror(&expr("-30deg+5deg")), expr("-(-30deg+5deg)"));
     }
 
     #[test]
