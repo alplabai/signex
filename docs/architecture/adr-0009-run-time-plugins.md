@@ -13,10 +13,11 @@
   - [ADR-0007](adr-0007-cloud-boundary.md): D1 (no account or plan type), D5 (the read-only viewer).
   - `docs/EXTENSION_API.md`: the compile-time extension contract (#2495).
 - **Amends** (on acceptance; see "Changes to other records"):
-  - ADR-0008 D3 (the continuation ticket), D4 (a network reach in `EffectScope`) and D7 (Ask for an unapproved extension row).
+  - ADR-0008 D3 (the continuation ticket), D4 (a network reach in `EffectScope`) and D7 (Ask for an unapproved extension row) and D8 (the network read grant, per plugin for the listed hosts).
   - ADR-0006 "Admission and confine (N12)" (a network reach in `EffectScope`), "Personal settings and grants (N11)" for plugin store kinds only, and the S-P row of "Slices".
   - `docs/EXTENSION_API.md`, "What it is, and what it is not".
   - `docs/ROADMAP.md`, the Plugin System band.
+  - `docs/LICENSING.md` and the README licence section, at P1 (D13).
 - **Relates to:** #3867 (extension roadmap, E5), #3870 (run-time plugin roadmap), #3871 (this phase, P0), #3872–#3878 (phases P1–P6), #3874 (plugin UI design), #3678 (extension repository and manifest file), #3708 (extension name rule), #2495 (Extension API v1), #2326 (epic)
 - **Tracking:** #3870.
 - **Code change:** none. This record only.
@@ -101,8 +102,8 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 - **State.** `state` is opaque versioned bytes, held by the core in the plugin's state slot, with a size cap. The core keeps `state'` only inside `complete`, so a `Lost`, `TimedOut` or trapped call leaves the state unchanged. The adapter holds no guest state between calls; a cached instance is only a cache.
 - **No host calls during a run.** A synchronous host call would deadlock a boundary settle, and it would break "`perform` touches no core state" (ADR-0006, "The effect contract (N10)").
 - **Requests, not calls.** Every write or read the guest wants is a returned request by command id, and every request is admitted again.
-- **Write-class built-ins are refused in v1.** *Decided 2026-12-12 (Hakan).* A guest's returned request for a built-in row whose capability writes files (`Capability::writes_files()` in `crates/signex-commands/src/capability.rs`: save, export, delete, library write) is refused, with a Messages line that names the plugin. It is never asked, and neither "Always" nor a session allowance covers it. So a click on a plugin's surface can never write a user file. A later ADR may relax this.
-- **Plugin edits are engine commands.** An edit a plugin requests runs through the engine command path (`signex_engine::Command`) as one undo step, with Extension provenance. Every mutation stays an engine command, which shared sessions rely on (ADR-0008).
+- **Write-class built-ins are refused in v1.** *Decided 2026-12-12 (Hakan).* A guest's returned request for a built-in row whose capability is in the disk-write class (`Capability::permission_class() == PermissionClass::DiskWrite` in `crates/signex-commands/src/capability.rs`: save, export, delete, library write and run cells, since running cells writes outputs under the project; `docs/DECISIONS.md`, #2977) is refused, with a Messages line that names the plugin. The refusal keys on the permission class, not on `Capability::writes_files()`, which leaves out `RunCells`. It is never asked, and neither "Always" nor a session allowance covers it. So a click on a plugin's surface can never write a user file. A later ADR may relax this.
+- **Plugin edits are engine commands.** An edit a plugin requests runs through the engine command path (`signex_engine::Command`) as one undo step, and the undo step records the `OriginClass::Extension { id }` origin (`crates/signex-io/src/scope.rs`). Every mutation stays an engine command, which shared sessions rely on (ADR-0008).
 - **Agent permission modes do not apply to plugins.** *Decided 2026-12-12 (Hakan).* A plugin's reach comes only from its own approval (D8) and the refusal above. ADR-0006 ("Driving ports", the bullet that gives extensions their own origin) treats an extension "like an agent" for `Grants`, `Settings` and person-only commands; that still holds, so a plugin writes no `Grants` and runs no person-only row. The agent permission modes (Plan, Manual, Auto-edit, Full auto) apply to agent connections only (`docs/DECISIONS.md`, the 2026-11-27 row "Agent permission modes, the implementation choices"); they never widen or narrow what a plugin may do.
 - **Context as arguments.** The active context (front tab, selection) reaches the guest as event arguments, never as core state (H7).
 - Whether `surfaces` comes from this guest or from a shell-half guest is open (#3874, open item 1).
@@ -120,7 +121,7 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 
 ### D6. The extension port and network reach
 
-*Decided 2026-12-12 (Hakan), #3867 decision 7. `NetworkRead`, the read methods with no request body, and the approval text are this record's choice; review settles them. Amends ADR-0008 D4.*
+*Decided 2026-12-12 (Hakan), #3867 decision 7. `NetworkRead`, the read methods with no request body, and the approval text are this record's choice; review settles them. Amends ADR-0008 D4, and D8 for the network read grant.*
 
 - **One generic port.** A completion-style `ExtensionPort` in `signex-io` takes opaque versioned requests and an `EffectScope`. The installed ports hold one member per extension, keyed by extension id (ADR-0006, "Crates of the IO path"); an effect for an absent member completes `Unsupported`.
 - **Network is `NetworkRead` plus a host set.** A generic port leaves network reach outside `Confine`. A plugin row that needs the network declares the existing `NetworkRead` capability (`Capability::NetworkRead` in `crates/signex-commands/src/capability.rs`, #3065) and a host-set reach; there is no new capability. ADR-0008 makes the network-read grant a person's grant in `Grants` (ADR-0008 D8 and "Slices", SS-2), and this follows it: the person's approval of the plugin (D8) is that grant, for the listed hosts only. Admission checks each host against manifest ceiling ∩ configurator lowering ∩ the person's approval. The allowed host set travels in the stamped scope, as a network reach in `EffectScope`. The adapter enforces only the stamp; it never decides permissions (ADR-0008 D4).
@@ -144,7 +145,7 @@ The facts above were checked on 2026-12-12 against wasmtime's primary documentat
 
 - **Ask, not Deny.** An extension row outside the person's approved capabilities, inside the bound of manifest ceiling, configurator lowering and the caller's rights, yields Ask on the desktop, through the line above the status bar, with no dialog (ADR-0008 D13; `docs/DECISIONS.md`, the 2026-11-27 row "Agent permission modes, the implementation choices", #2274). Today Ask is defined for agents only (ADR-0008 D7 and D8), so this is a new D7 rule with a new `RuleId` (`crates/signex-commands/src/admission/rule.rs:11`) and golden rows.
 - **The Ask waits like an agent's.** An extension Ask waits 60 s and is then refused with its reason, as the agent Ask does (`docs/DECISIONS.md`, the same 2026-11-27 row).
-- **Own rows only.** This rule covers an extension's own rows. A plugin's request for a write-class built-in never reaches Ask; it is refused (D4).
+- **Own rows only.** This rule covers an extension's own rows. A plugin's request for a built-in row in the disk-write class never reaches Ask; it is refused (D4). How a plugin's request for a built-in Read, Edit or `NetworkRead` row is admitted is open ("Open items", item 7).
 - **The allowance key includes the extension id.** Today a session allowance is kept per acting user, connection and permission class (ADR-0008 D7), so one answer would let a second extension through.
 - **Two reasons, two answers.** When an agent in `manual` calls an unapproved extension, the line names both reasons, and one answer does not cover both.
 - **Wider reach needs re-approval, not Ask.** Only rows outside the approved capabilities ask. Reach cannot ask, because the adapter refuses a key outside the stamped confine (ADR-0006, "Admission and confine (N12)").
@@ -238,7 +239,8 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 4. **Approval scope.** Whether a person's approval is kept per project or per machine (#3867 E1).
 5. **The manifest format.** The serialised manifest format inside the custom section (#3678).
 6. **Hosted approvals.** What a missing approval yields on a hosted shell (#3867 decision 10 covers the desktop).
-7. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
+7. **Built-in rows that write no file.** How a plugin's request for a built-in Read, Edit or `NetworkRead` row is admitted: whether the person's approval of the plugin (D8) covers it, or it asks. D8 covers only the extension's own rows, and D4 only the disk-write class.
+8. Not plugin-specific and not decided here: #3867 decisions 4 (sessions with more than one member), 5 (version bumps) and 9 (the lease hook).
 
 ## Changes to other records
 
@@ -248,6 +250,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 1. **D3.** The continuation ticket is a third way to stamp a subject, next to the transport and `ServiceHandle` (D5).
 2. **D4.** `EffectScope` gains a network-reach field, the allowed host set admission stamped (D6).
 3. **D7.** An extension row outside the person's approved capabilities yields Ask on the desktop, with a new `RuleId`, golden rows and an allowance key that includes the extension id (D8).
+4. **D8 and "Slices", SS-2 (the network read grant).** ADR-0008 makes network read a single person's grant in `Grants`. For a plugin that grant is the person's approval of the plugin, for the listed hosts only (D6).
 
 **ADR-0006**
 1. **"Personal settings and grants (N11)", the bullet on each kind's schema.** Plugin store kinds are opaque bytes with a version stamp; a write that carries an older version than the stored item is refused (D10).
@@ -259,6 +262,9 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 
 **`docs/ROADMAP.md`** (changed with this record)
 1. **The Plugin System band.** Wasmtime components through WIT instead of Extism; "without restarting the app"; the five host-function categories mapped (Document and Query → read commands, Mutation → commands, UI → surfaces, Sim → later); the crate name `plugin-api` is dropped as undecided (the WS-X row of the workstream table still says `signex-plugin`, #3867 contradiction 4).
+
+**`docs/LICENSING.md` and the README licence section** (change with P1, #3872, which creates the Apache-2.0 directory)
+1. **"The Signex licence (FSL-1.1-ALv2)" and the README "License" section.** Both say the plugin interface directory (the `signex:plugin` WIT package and the plugin SDK) is Apache-2.0 under its own licence file, and the rest of the repository stays FSL-1.1-ALv2 (D13).
 
 ## Alternatives considered
 
@@ -287,7 +293,7 @@ Each phase is one or a few PRs, landed in order. A phase starts only when what i
 - **Plugin store kinds are the plugin's to migrate.** The core guarantees namespace, compare-and-swap, locality, a size cap and no downgrade overwrite, not the content.
 - **The wasmtime pin moves with LTS lines,** at most every 12 releases, each move its own PR.
 - **No plugin draws in the app's own chrome,** so a plugin cannot pass as the app.
-- **No plugin saves, exports, deletes or writes a library in v1:** a request for a write-class built-in is refused (D4).
+- **No plugin saves, exports, deletes, writes a library or runs cells in v1:** a request for a built-in row in the disk-write class is refused (D4).
 - **Plugin authors build against Apache-2.0 code,** not FSL (D13).
 
 ## References
