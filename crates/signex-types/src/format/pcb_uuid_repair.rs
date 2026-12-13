@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap};
 use uuid::Uuid;
 
 use super::extras::PadExtras;
-use super::load_repair::{SheetLoadRepair, kind};
+use super::load_repair::{KeptPad, SheetLoadRepair, kind};
 use super::uuid_repair::{IdSpace, by_field, no_name};
 use crate::pcb::PcbBoard;
 
@@ -45,14 +45,21 @@ fn with_shared_pad_rows(
         _ => None,
     };
     // How many pads held each re-minted id in the file: the re-minted ones
-    // and the one that kept it.
+    // and the one that kept it, which read the same row (#3800).
     let mut holders: HashMap<Uuid, usize> = HashMap::new();
+    let mut kept: HashMap<Uuid, KeptPad> = HashMap::new();
     for (_, old, _) in made.iter().filter_map(pad_remint) {
         *holders.entry(old).or_default() += 1;
     }
-    for pad in board.footprints.iter().flat_map(|fp| &fp.pads) {
-        if let Some(count) = holders.get_mut(&pad.uuid) {
-            *count += 1;
+    for footprint in &board.footprints {
+        for pad in &footprint.pads {
+            if let Some(count) = holders.get_mut(&pad.uuid) {
+                *count += 1;
+                kept.entry(pad.uuid).or_insert_with(|| KeptPad {
+                    footprint: footprint.reference.clone(),
+                    number: pad.number.clone(),
+                });
+            }
         }
     }
     let mut out = Vec::with_capacity(made.len());
@@ -63,6 +70,7 @@ fn with_shared_pad_rows(
                 object,
                 uuid,
                 owner,
+                kept_by: kept.get(&uuid).cloned(),
             });
         out.push(repair);
         out.extend(note);
