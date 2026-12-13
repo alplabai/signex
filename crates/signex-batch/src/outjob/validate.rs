@@ -70,6 +70,24 @@ pub(super) fn run(
     outcome
 }
 
+/// The Validate `lines` the run's `notes` did not say already. A check's
+/// warning is both a run note and a Validate line (#3887), so standard error
+/// would say it twice; each note stands for one equal line.
+pub(super) fn unsaid_lines(lines: &[String], notes: &[String]) -> Vec<String> {
+    let mut said: Vec<&String> = notes.iter().collect();
+    lines
+        .iter()
+        .filter(|line| match said.iter().position(|note| note == line) {
+            Some(at) => {
+                said.swap_remove(at);
+                false
+            }
+            None => true,
+        })
+        .cloned()
+        .collect()
+}
+
 /// Run the board's DRC into `outcome`: a report is added as a check, a run
 /// that cannot start is the app's "the check could not run" error. What the
 /// run says beside its findings goes to `notes`, in Run DRC's words (#3675).
