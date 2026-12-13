@@ -151,13 +151,12 @@ impl BakePreview {
             .collect();
         let has_pads = host == SketchHost::Footprint
             && sketch.entities.iter().any(|entity| entity.pad.is_some());
-        // `solve.params` holds bare canonical numbers, and the pad bake takes
-        // each parameter's unit family from the sketch's table, which reads
-        // none while a row fails: an angle would be read as a length. So a
-        // failing table hides the pads rather than draw them wrong. A solve
-        // that is not the sketch's now is paired with today's units the same
-        // way, so it draws its pads only when the units it recorded are the
-        // table's now (#3200).
+        // `solve.params` holds bare canonical numbers, and the pad bake reads
+        // each in the unit family the solve recorded (`param_units`, #3763).
+        // A failing table hides the pads: while a row fails the table has no
+        // units to hold them to. A solve that is not the sketch's now draws
+        // its pads only when the units it recorded are the table's now
+        // (#3200).
         let families = signex_sketch::parameter::parameter_families(&sketch.parameters);
         let units_unread = families.is_err();
         let units_match = families.is_ok_and(|now| now == solve.param_units);
@@ -228,10 +227,8 @@ impl BakePreview {
 fn baked_pads(sketch: &SketchData, solve: &FullSolveOutput) -> Vec<Pad> {
     let mut pads = Vec::new();
     let mut warnings = Vec::new();
-    let baked = signex_bake::bake_pads(sketch, solve, &solve.params, &mut pads, &mut warnings)
-        .and_then(|()| {
-            signex_bake::bake_arrays(sketch, solve, &solve.params, &mut pads, &mut warnings)
-        });
+    let baked =
+        signex_bake::bake_pads_and_arrays(sketch, solve, &solve.params, &mut pads, &mut warnings);
     if baked.is_err() {
         return Vec::new();
     }

@@ -19,7 +19,7 @@ use signex_sketch::entity::EntityKind;
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 
-use crate::eval_util::{build_ctx, opt_eval_mm, pocket_depth_mm};
+use crate::eval_util::{opt_eval_mm, pocket_depth_mm, solved_ctx};
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
@@ -32,7 +32,7 @@ pub fn bake_cutouts(
     out: &mut Vec<FpCutout>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let ctx = build_ctx(sketch, params_canonical);
+    let ctx = solved_ctx(solve, params_canonical);
     let mut open = false;
     let mut loops = TracedLoops::default();
     for entity in &sketch.entities {

@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use signex_expr::{LiteralContext, Quantity, parse, parse_with};
 use signex_sketch::SketchError;
 use signex_sketch::expr::eval::{EvalContext, eval};
+#[cfg(test)]
 use signex_sketch::sketch::SketchData;
+use signex_sketch::solver::FullSolveOutput;
 
 /// Strip the optional leading `=` and surrounding whitespace so authored
 /// expressions like `= pad_w` parse cleanly (the sketch-style rule,
@@ -36,12 +38,22 @@ pub(crate) fn parse_in(
 }
 
 /// Build an [`EvalContext`] whose parameters are the canonical values in the
-/// unit family the sketch's parameter table declares for each.
+/// unit family the solve recorded for each (`FullSolveOutput::param_units`),
+/// so a bake module does not resolve the parameter table again.
+pub(crate) fn solved_ctx(
+    solve: &FullSolveOutput,
+    params_canonical: &HashMap<String, f64>,
+) -> EvalContext {
+    crate::params::eval_context(&solve.param_units, params_canonical)
+}
+
+/// [`solved_ctx`] with the families read from `sketch`'s table.
+#[cfg(test)]
 pub(crate) fn build_ctx(
     sketch: &SketchData,
     params_canonical: &HashMap<String, f64>,
 ) -> EvalContext {
-    crate::params::eval_context(sketch, params_canonical)
+    crate::params::eval_context(&crate::params::table_units(sketch), params_canonical)
 }
 
 fn eval_quantity(expr: &str, ctx: &EvalContext) -> Result<Quantity, String> {

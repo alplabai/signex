@@ -26,7 +26,7 @@ use super::inside_corners::tight_corners;
 use super::min_slot::narrow_slots;
 use super::patterned::boundary_places;
 use super::{BoardBakeError, Context};
-use crate::eval_util::{build_ctx, eval_mm};
+use crate::eval_util::eval_mm;
 use crate::open_ends::open_ends;
 use crate::profile::{profile_polygon_edges, trace_closed_profile_entities};
 use crate::traced_loops::TracedLoops;
@@ -259,6 +259,7 @@ pub fn outline_checks_with_limits(
         sketch,
         solve,
         params,
+        units: Default::default(),
         instances: Default::default(),
     };
     let not_checked = |why| CheckState::NotChecked(why);
@@ -499,7 +500,7 @@ fn openings_outside(ctx: &Context<'_>, outline: &ClosedOutline) -> Vec<Finding> 
             });
         }
     }
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     for entity in ctx.tagged(|e| e.mounting_hole.is_some()) {
         let kind = BakedKind::MountingHoles;
         let Ok((centre, radius)) = circle(ctx, entity, kind) else {

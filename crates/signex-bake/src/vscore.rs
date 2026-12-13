@@ -21,7 +21,7 @@ use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
 
-use crate::eval_util::{build_ctx, eval_dimensionless, opt_eval_mm};
+use crate::eval_util::{eval_dimensionless, opt_eval_mm, solved_ctx};
 use crate::warning::BakeWarning;
 use std::collections::HashMap;
 
@@ -36,7 +36,7 @@ pub fn bake_v_scores(
     out: &mut Vec<FpVScore>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let ctx = build_ctx(sketch, params_canonical);
+    let ctx = solved_ctx(solve, params_canonical);
     for entity in &sketch.entities {
         if entity.bake_skipped() {
             continue;

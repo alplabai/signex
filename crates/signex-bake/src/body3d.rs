@@ -38,7 +38,7 @@ use signex_sketch::plane::{PlaneId, PlaneKind};
 use signex_sketch::sketch::SketchData;
 use signex_sketch::solver::FullSolveOutput;
 
-use crate::eval_util::{build_ctx, eval_mm};
+use crate::eval_util::{eval_mm, solved_ctx};
 use crate::profile::TraceError;
 use crate::traced_loops::TracedLoops;
 use crate::warning::BakeWarning;
@@ -123,7 +123,7 @@ pub fn bake_body3d(
     body_3d.outline = Some(Polygon::new(vertices));
     // Evaluate offset_z_expr to mm; on failure, leave whatever
     // the caller had set and warn.
-    let ctx = build_ctx(sketch, params_canonical);
+    let ctx = solved_ctx(solve, params_canonical);
     match eval_mm(&offset_z_expr, &ctx) {
         Ok(z_mm) => {
             // MD-9: guard against NaN / Inf / overflow before

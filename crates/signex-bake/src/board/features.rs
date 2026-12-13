@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::geometry::{boundary, circle, point};
 use super::patterned::{boundary_places, own_sources, places};
 use super::{BoardBakeError, Context, slot};
-use crate::eval_util::{build_ctx, eval_dimensionless, eval_mm, opt_eval_mm, pocket_depth_mm};
+use crate::eval_util::{eval_dimensionless, eval_mm, opt_eval_mm, pocket_depth_mm};
 use crate::profile::trace_closed_profile_entities;
 use crate::traced_loops::TracedLoops;
 
@@ -53,7 +53,7 @@ pub(super) type CutoutsWithSlots = (Vec<PcbCutout>, Vec<(Uuid, slot::Slot)>);
 /// The cutouts, and each one that is a slot with its uuid and size, so the
 /// bake preview lists a slot once, as a slot.
 pub(super) fn cutouts_with_slots(ctx: &Context<'_>) -> Result<CutoutsWithSlots, BoardBakeError> {
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     let mut loops = TracedLoops::default();
     let mut out = Vec::new();
     let mut slots = Vec::new();
@@ -171,7 +171,7 @@ pub(super) fn hole_places(
 /// ([`hole_places`]): its diameter or the attribute's drill, and the named
 /// net's number.
 pub(super) fn holes(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<PcbHole>, BoardBakeError> {
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     let mut out = Vec::new();
     for entity in ctx.tagged(|e| e.mounting_hole.is_some()) {
         let Some(attr) = entity.mounting_hole.as_ref() else {
@@ -213,7 +213,7 @@ pub(super) fn holes(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<PcbHole>, 
 /// A V-score along each line tagged `v_score`; depth stays a fraction of
 /// the board thickness, so a thickness change needs no re-bake.
 pub(super) fn v_scores(ctx: &Context<'_>) -> Result<Vec<PcbVScore>, BoardBakeError> {
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     let mut out = Vec::new();
     for entity in ctx.tagged(|e| e.v_score.is_some()) {
         let Some(attr) = entity.v_score.as_ref() else {

@@ -19,7 +19,7 @@ use signex_sketch::solver::FullSolveOutput;
 use signex_types::pcb::Point;
 use std::collections::HashMap;
 
-use crate::eval_util::{build_ctx, opt_eval_mm};
+use crate::eval_util::{opt_eval_mm, solved_ctx};
 use crate::layer_label::layer_id;
 use crate::open_ends::warn_open_profiles;
 use crate::profile::TraceError;
@@ -34,7 +34,7 @@ pub fn bake_pours(
     out: &mut Vec<FpPour>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let ctx = build_ctx(sketch, params_canonical);
+    let ctx = solved_ctx(solve, params_canonical);
     let mut open = false;
     let mut loops = TracedLoops::default();
     for entity in &sketch.entities {
