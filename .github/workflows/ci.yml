@@ -1077,6 +1077,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_glibc_ceiling.sh
 
+      # A package built under another product's name shares no file with
+      # Signex's (installer/product.sh).
+      - name: Installer product name controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_installer_product.sh
+
       # The footprint editor's state/ module may not import iced, I18n
       # rendering or widget types (one named exception), because the view
       # half of the footprint draft is not scanned by the UI-free ratchet
