@@ -57,12 +57,13 @@ impl TextSizePolicy {
 /// seen and a zero-size glyph run is not worth shaping.
 pub const MIN_VISIBLE_TEXT_DEVICE_PX: f32 = 0.5;
 
-// shortcut: sanity ceiling on drawn text, derived from the largest real case
-// rather than picked: the biggest text a sheet keeps on load
-// (`MAX_TEXT_SIZE_MM`), over the smallest cap-height ratio `mm_per_em` can
-// return (`MIN_MM_PER_EM`), at the canvas zoom limit and on a display scale of
-// 4, doubled for headroom. Real text can therefore never reach it; past it the
-// size is hostile data, not drawing, and the item is skipped.
+// shortcut: sanity ceiling on drawn text: the biggest text a sheet keeps on
+// load (`MAX_TEXT_SIZE_MM`), over the smallest cap-height ratio `mm_per_em` can
+// return (`MIN_MM_PER_EM`), at the schematic zoom limit (16 x 3 px/mm) on a
+// display scale of 4, doubled for headroom. It is not derived from the board
+// zoom limit (400 px/mm, logical px): there a 100 mm text in the bundled face
+// is about 54 400 px, and only a face read at the floor ratio reaches the
+// ceiling, from 96 mm. Past it the size is hostile data and the item is skipped.
 pub const MAX_DRAWN_TEXT_DEVICE_PX: f32 = 2.0
     * (signex_types::format::MAX_TEXT_SIZE_MM as f32 / signex_types::font::MIN_MM_PER_EM)
     * (signex_types::schematic::SCHEMATIC_ZOOM_100_SCALE * 16.0)
