@@ -278,3 +278,26 @@ fn a_sheet_reached_through_a_symlinked_folder_is_refused_as_out() {
     assert_eq!(outcome.status, ExitStatus::Usage);
     assert!(files.written().is_empty());
 }
+
+/// #3767: a run with `--out` reads the project file and each sheet once; the
+/// guard checks the read the run then uses.
+#[test]
+fn a_run_with_out_reads_the_project_and_its_sheets_once() {
+    for line in [
+        "erc p/p.snxprj --out p/report.txt",
+        "bom p/p.snxprj --out p/report.csv",
+    ] {
+        let files = one_part_project(None);
+
+        run(&command(line), &files);
+
+        let asked = files.asked_to_read();
+        for path in ["/work/p/p.snxprj", "/work/p/root.snxsch"] {
+            let reads = asked
+                .iter()
+                .filter(|asked| asked.as_path() == std::path::Path::new(path))
+                .count();
+            assert_eq!(reads, 1, "{line}: {path} in {asked:?}");
+        }
+    }
+}

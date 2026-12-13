@@ -10,6 +10,7 @@ use crate::netlist::run_netlist;
 use crate::out_guard::refuse_overwrite;
 use crate::outjob::run_outjob;
 use crate::pdf::run_pdf;
+use crate::project::read_project;
 
 /// The end of a run: the exit status, what goes to standard output, and the
 /// lines for standard error. The library prints nothing; the binary does.
@@ -52,7 +53,8 @@ impl Outcome {
 ///
 /// An `--out` that is the project file or one of its sheets is refused first
 /// (exit 2): the report would replace the design. For `outjob` that is the
-/// folder it would write into.
+/// folder it would write into. The project and its sheets are read once, here,
+/// and the guard and the subcommand both use that read.
 pub fn run(command: &Command, files: &dyn ProjectFiles) -> Outcome {
     let (project, out) = match command {
         Command::Erc(args) => (&args.project, &args.out),
@@ -61,14 +63,15 @@ pub fn run(command: &Command, files: &dyn ProjectFiles) -> Outcome {
         Command::Netlist(args) => (&args.project, &args.out),
         Command::Outjob(args) => (&args.project, &args.out),
     };
-    if let Some(refusal) = refuse_overwrite(project, out.as_deref(), files) {
+    let read = read_project(files, project);
+    if let Some(refusal) = refuse_overwrite(project, out.as_deref(), files, &read) {
         return refusal;
     }
     match command {
-        Command::Erc(args) => run_erc(args, files),
-        Command::Bom(args) => run_bom(args, files),
-        Command::Pdf(args) => run_pdf(args, files),
-        Command::Netlist(args) => run_netlist(args, files),
-        Command::Outjob(args) => run_outjob(args, files),
+        Command::Erc(args) => run_erc(args, files, read),
+        Command::Bom(args) => run_bom(args, files, read),
+        Command::Pdf(args) => run_pdf(args, files, read),
+        Command::Netlist(args) => run_netlist(args, files, read),
+        Command::Outjob(args) => run_outjob(args, files, read),
     }
 }

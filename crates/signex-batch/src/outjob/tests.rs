@@ -560,6 +560,44 @@ fn a_clean_validate_writes_and_reports_no_findings() {
     assert_eq!(report["checks"]["warnings"], 0);
 }
 
+/// #3767: Validate checks the sheets the outputs are made from, not a second
+/// read of the files, which a sheet saved in between would make a different
+/// design.
+#[test]
+fn validate_checks_the_sheets_the_outputs_are_made_from() {
+    let text = job_text("", &[NET], Some(("\"Nets\"", "validate = true\n")));
+    let files = one_part_with(Severity::Warning, &text);
+
+    let outcome = run_one_part(&files);
+
+    let report = json(&outcome);
+    assert_eq!(report["checks"]["warnings"], 1);
+    let asked = files.asked_to_read();
+    let reads = asked
+        .iter()
+        .filter(|path| path.as_path() == std::path::Path::new("/work/p/root.snxsch"))
+        .count();
+    assert_eq!(reads, 1, "{asked:?}");
+}
+
+/// #3767: Package resolves the project folder once, however many files it
+/// checks and writes.
+#[test]
+fn package_resolves_the_project_folder_once() {
+    let files = flat_with(&job_text("", &[PDF, PNG, BOM, NET], None));
+
+    let outcome = run_flat(&files, None);
+
+    json(&outcome);
+    assert!(files.written().len() >= 4, "{:?}", files.written());
+    let asked = files.asked_to_resolve();
+    let resolves = asked
+        .iter()
+        .filter(|path| path.as_path() == std::path::Path::new("/work/p"))
+        .count();
+    assert_eq!(resolves, 1, "{asked:?}");
+}
+
 #[test]
 fn a_release_folder_is_named_with_the_date_and_takes_the_next_free_suffix() {
     let text = job_text(

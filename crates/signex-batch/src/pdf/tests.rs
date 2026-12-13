@@ -4,10 +4,16 @@
 
 use std::path::PathBuf;
 
-use super::run_pdf;
 use crate::args::PdfArgs;
 use crate::exit::ExitStatus;
+use crate::outcome::Outcome;
+use crate::project::read_project;
 use crate::testing::{MemoryFiles, flat_fixture, hier_fixture, variant_fixture};
+
+/// `pdf` over the project read as `run` reads it.
+fn run_pdf(args: &PdfArgs, files: &MemoryFiles) -> Outcome {
+    super::run_pdf(args, files, read_project(files, &args.project))
+}
 
 fn args(project: &str, pages: Option<&str>, variant: Option<&str>, out: Option<&str>) -> PdfArgs {
     PdfArgs {

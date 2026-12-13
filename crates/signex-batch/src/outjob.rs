@@ -49,21 +49,31 @@ use crate::args::OutjobArgs;
 use crate::clock::document_facts;
 use crate::files::ProjectFiles;
 use crate::outcome::Outcome;
-use crate::scope::{build_scope, channel_naming_refusal, refused, stitch_notes};
+use crate::project::ProjectRead;
+use crate::scope::{channel_naming_refusal, refused, scope_from, stitch_notes};
 
-/// Run `outjob` over the project and job `args` name.
-pub(crate) fn run_outjob(args: &OutjobArgs, files: &dyn ProjectFiles) -> Outcome {
-    match execute(args, files) {
+/// Run `outjob` over the project and job `args` name, the project as `read`
+/// read it.
+pub(crate) fn run_outjob(
+    args: &OutjobArgs,
+    files: &dyn ProjectFiles,
+    read: ProjectRead,
+) -> Outcome {
+    match execute(args, files, read) {
         Ok(outcome) | Err(outcome) => outcome,
     }
 }
 
 /// The run: `Ok` is the finished one, `Err` the outcome of a run that wrote
 /// nothing (more).
-fn execute(args: &OutjobArgs, files: &dyn ProjectFiles) -> Result<Outcome, Outcome> {
+fn execute(
+    args: &OutjobArgs,
+    files: &dyn ProjectFiles,
+    read: ProjectRead,
+) -> Result<Outcome, Outcome> {
     let facts = document_facts(files.unix_seconds());
     let date = facts.current_date.clone();
-    let scope = build_scope(files, &args.project, "Export Job", true, facts)?;
+    let scope = scope_from(files, read, "Export Job", true, facts)?;
     let job = plan::load(files, &scope.project, args, &date)?;
     plan::refuse_unsupported(&job)?;
 
@@ -86,6 +96,7 @@ fn execute(args: &OutjobArgs, files: &dyn ProjectFiles) -> Result<Outcome, Outco
         true => Some(validate::run(
             files,
             &scope.project,
+            &scope.sheets,
             drc_board,
             (bom_errors, bom_warnings),
             &mut notes,

@@ -4,10 +4,16 @@
 
 use std::path::PathBuf;
 
-use super::run_netlist;
 use crate::args::{NetlistArgs, NetlistFormat};
 use crate::exit::ExitStatus;
+use crate::outcome::Outcome;
+use crate::project::read_project;
 use crate::testing::{MemoryFiles, flat_fixture, hier_fixture, missing_child_project};
+
+/// `netlist` over the project read as `run` reads it.
+fn run_netlist(args: &NetlistArgs, files: &MemoryFiles) -> Outcome {
+    super::run_netlist(args, files, read_project(files, &args.project))
+}
 
 fn args(
     project: &str,

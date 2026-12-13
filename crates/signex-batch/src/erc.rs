@@ -30,20 +30,19 @@ use crate::erc_report;
 use crate::exit::ExitStatus;
 use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
 use crate::outcome::Outcome;
-use crate::project::{Project, SheetSet, load_project, load_sheets};
+use crate::project::{Project, ProjectRead, SheetSet};
 
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
 mod tests;
 
-/// Run `erc` over the project `args.project` names.
-pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles) -> Outcome {
-    let project = match load_project(files, &args.project) {
-        Ok(project) => project,
+/// Run `erc` over the project `args.project` names, as `read` read it.
+pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles, read: ProjectRead) -> Outcome {
+    let (project, set) = match read {
+        Ok(read) => read,
         Err(error) => return Outcome::usage(format!("cannot read the project: {error}")),
     };
-    let set = load_sheets(files, &project);
     let mut notes = sheet_notes(&set, "ERC");
     if let Some(refusal) = unusable_sheets(&project, &set) {
         notes.push(refusal);
