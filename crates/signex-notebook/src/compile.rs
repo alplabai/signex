@@ -222,17 +222,7 @@ fn compile_within_watched(
         Bounded::Done(compilation) => compilation,
         // Without slots a run is never refused as busy.
         Bounded::NoThread | Bounded::Busy => compile_now(sources, options, inputs),
-        Bounded::Panicked => Compilation {
-            notebook: None,
-            diagnostics: vec![Diagnostic {
-                severity: DiagnosticSeverity::Error,
-                file: String::new(),
-                line: 0,
-                column: 0,
-                message: PANICKED_NOTEBOOK.to_string(),
-                hints: Vec::new(),
-            }],
-        },
+        Bounded::Panicked(detail) => panicked(&detail),
         Bounded::Stopped => Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {
@@ -249,6 +239,22 @@ fn compile_within_watched(
         },
     };
     (compilation, left_behind.then_some(overdue))
+}
+
+/// What a compile that panicked with `detail` answers: the error, and the
+/// panic's own text as its hint (#3080).
+pub(crate) fn panicked(detail: &str) -> Compilation {
+    Compilation {
+        notebook: None,
+        diagnostics: vec![Diagnostic {
+            severity: DiagnosticSeverity::Error,
+            file: String::new(),
+            line: 0,
+            column: 0,
+            message: PANICKED_NOTEBOOK.to_string(),
+            hints: vec![crate::bounded::panic_hint(detail)],
+        }],
+    }
 }
 
 /// What the timing blocks of `sources` print: the caller's drawings, or

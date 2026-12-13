@@ -183,6 +183,24 @@ fn a_panicking_note_compile_is_an_error_not_a_stopped_compile() {
     settle(&compiler);
 }
 
+/// #3080: the panic's own text reaches the report as its hint, so a person
+/// with no console sees what failed, not only a generic error.
+#[test]
+fn a_panicking_note_compile_names_the_panic() {
+    let compiler = NoteCompiler::new(Duration::from_secs(30), 1);
+    let compiled = compiler.compile_with(|| panic!("probe panic {}", 7));
+    let error = compiled.first_error().expect("an error");
+    assert!(
+        error
+            .hints
+            .iter()
+            .any(|hint| hint.contains("probe panic 7")),
+        "{:?}",
+        error.hints
+    );
+    settle(&compiler);
+}
+
 /// #3275: a source whose stopped compile still runs is answered as stopped
 /// at once with no thread, so it holds one slot and other notes compile;
 /// once its thread ends, it compiles again.

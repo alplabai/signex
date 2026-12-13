@@ -143,3 +143,32 @@ fn a_link_inside_the_project_is_still_followed() {
         b"x"
     );
 }
+
+/// #3886, decided: the path check (`confined_read`) lets through a place
+/// that does not resolve now: not there, a link to nowhere outside, a link
+/// loop. On Unix such a place cannot be opened either, by path or through
+/// the handle-checked read, so nothing outside is read through it.
+#[test]
+fn a_place_that_does_not_resolve_passes_the_path_check_and_opens_nothing() {
+    let scene = Scene::new();
+    let dir = scene.dir();
+    let missing = dir.join("notebook/missing.snxnbk");
+    let dangling = dir.join("notebook/dangling.snxnbk");
+    symlink(scene.outside.path().join("not-yet.snxnbk"), &dangling).unwrap();
+    let looped = dir.join("notebook/loop.snxnbk");
+    symlink(&looped, &looped).unwrap();
+
+    for place in [&missing, &dangling, &looped] {
+        let shown = place.display();
+        assert_eq!(
+            crate::app::document_ids::confined_read(dir, place),
+            Ok(()),
+            "{shown}"
+        );
+        assert!(std::fs::read(place).is_err(), "{shown} opens by path");
+        assert!(
+            super::read_file_in(Some(dir), place).is_err(),
+            "{shown} opens through the handle"
+        );
+    }
+}
