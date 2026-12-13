@@ -26,7 +26,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
 use crate::board::LoadedBoard;
-use crate::erc::project_report;
+use crate::erc::{project_report, sheet_notes};
 use crate::files::ProjectFiles;
 use crate::library_columns::declared_libraries;
 use crate::project::{Project, SheetSet};
@@ -54,7 +54,11 @@ pub(super) fn run(
         );
     }
     notes.extend(erc_notes.iter().cloned());
-    let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), erc_notes);
+    // The sheets the walk did not read are what this ERC could not check, as
+    // in the app's report (#3887); the run's notes say them already.
+    let mut warnings = sheet_notes(set, "ERC");
+    warnings.extend(erc_notes);
+    let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), warnings);
     let mut outcome = ValidateOutcome::default();
     outcome.add("erc", "ERC", check);
     if let Some(board) = board {
