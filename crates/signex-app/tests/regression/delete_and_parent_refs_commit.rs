@@ -675,17 +675,28 @@ fn a_poll_between_a_rename_move_and_its_completion_raises_no_card() {
 #[test]
 fn a_poll_read_before_a_rename_and_delivered_after_it_raises_no_card() {
     let mut f = fixture();
-    open_sheet(&mut f, "Other.snxsch");
-    let polling = f
-        .app
-        .update(Message::Library(LibraryMessage::ExternalEditsPollTicked));
+    let old = open_sheet(&mut f, "Other.snxsch");
+    let polled = read_poll_now(&mut f.app, &old);
     let rename = rename_task(&mut f, "Other.snxsch", "Else.snxsch");
     crate::settle_support::settle_task(&mut f.app, rename);
-
-    crate::settle_support::settle_task(&mut f.app, polling);
-
     assert!(f.dir.join("Else.snxsch").exists());
+
+    deliver(&mut f.app, polled);
+
     assert_eq!(poll_card(&f.app), None);
+}
+
+/// Run a poll tick's read to completion now and hold its messages unapplied;
+/// the read must have found `path` present.
+fn read_poll_now(app: &mut Signex, path: &Path) -> Vec<Message> {
+    let polled =
+        run_messages(app.update(Message::Library(LibraryMessage::ExternalEditsPollTicked)));
+    let read_present = polled.iter().any(|m| {
+        matches!(m, Message::File(FileMsg::DocumentDiskPolled(seen))
+            if seen.iter().any(|(p, seen, _)| p == path && seen.is_ok()))
+    });
+    assert!(read_present, "the poll read the file before the operation");
+    polled
 }
 
 /// B3 for a delete: a poll after the worker binned the file but before its
@@ -706,19 +717,19 @@ fn a_poll_between_a_delete_and_its_completion_raises_no_card() {
     assert!(f.app.document_view.error_notice.is_none());
 }
 
+/// B3 for a delete, other order: a poll read taken before the delete and
+/// delivered after its completion finds the path no longer open.
 #[test]
 fn a_poll_read_before_a_delete_and_delivered_after_it_raises_no_card() {
     let mut f = fixture();
     let path = open_sheet(&mut f, "Other.snxsch");
-    let polling = f
-        .app
-        .update(Message::Library(LibraryMessage::ExternalEditsPollTicked));
+    let polled = read_poll_now(&mut f.app, &path);
     let delete = delete_task(&mut f, "Other.snxsch");
     crate::settle_support::settle_task(&mut f.app, delete);
-
-    crate::settle_support::settle_task(&mut f.app, polling);
-
     assert!(!path.exists());
+
+    deliver(&mut f.app, polled);
+
     assert_eq!(poll_card(&f.app), None);
 }
 
