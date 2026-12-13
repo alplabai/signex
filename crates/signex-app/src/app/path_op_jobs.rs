@@ -486,6 +486,10 @@ pub(crate) fn same_path(a: &Path, b: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "path_op_jobs_tests.rs"]
+mod barrier_tests;
+
+#[cfg(test)]
 mod write_new_tests {
     use super::write_new;
 
