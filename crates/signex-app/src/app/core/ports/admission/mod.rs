@@ -25,7 +25,8 @@ pub(crate) use tickets::ConsentTickets;
 /// What admission holds for one core instance.
 pub(crate) struct Admission {
     /// The membership with each member's ceiling; `None` denies every
-    /// request with `no-ceiling` (D6).
+    /// request with `no-ceiling` (D6), except this core's own `Service` row
+    /// "apply a policy snapshot" (D21, #3811).
     membership: Option<Membership>,
     /// Accepts only the service handle this core issued (D3).
     service: ServiceCheck,
