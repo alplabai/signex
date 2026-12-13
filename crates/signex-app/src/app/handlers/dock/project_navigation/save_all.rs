@@ -423,15 +423,16 @@ impl Signex {
                         sweep
                     }
                 }
-                SaveAllNext::ExcludeFromProject(dialog) => {
-                    Task::batch([sweep, self.exclude_after_save(*dialog)])
+                SaveAllNext::ExcludeFromProject(ticket) => {
+                    Task::batch([sweep, self.exclude_after_save(ticket)])
                 }
             };
         }
         // Not excluded: the prompt comes back for a retry or Cancel.
-        if let SaveAllNext::ExcludeFromProject(dialog) = &next {
-            self.reopen_exclude_prompt(dialog);
-        }
+        let kept_name = match next {
+            SaveAllNext::ExcludeFromProject(ticket) => self.reopen_held_exclude_prompt(ticket),
+            _ => None,
+        };
         // The library stays open with its drafts: a Remove from Signex
         // waiting on this close is dropped.
         if let SaveAllNext::CloseLibrary { library_path } = &next {
@@ -454,8 +455,8 @@ impl Signex {
         let mut message = signex_i18n::Translatable::new(id)
             .arg("count", failed.len())
             .arg("listing", listing);
-        if let SaveAllNext::ExcludeFromProject(dialog) = &next {
-            message = message.arg("name", dialog.display_name.as_str());
+        if matches!(next, SaveAllNext::ExcludeFromProject(_)) {
+            message = message.arg("name", kept_name.unwrap_or_default());
         }
         crate::diagnostics::log_warning(message.render_en_us());
         self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(message));
