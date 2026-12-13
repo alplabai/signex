@@ -24,7 +24,7 @@ use super::features::{expression, finite, named_net};
 use super::geometry::{boundary, circle, point};
 use super::patterned::{boundary_places, own_sources, places, refuse_pattern};
 use super::{BoardBakeError, Context, baked, solved};
-use crate::eval_util::{build_ctx, opt_eval_mm};
+use crate::eval_util::opt_eval_mm;
 use crate::traced_loops::TracedLoops;
 
 /// Bake the pours, mechanical drawings and component anchors of `sketch`
@@ -67,7 +67,7 @@ pub(super) fn items(
 /// A pour zone for each closed profile tagged `pour`, on its copper layer
 /// and named net, with the pour's priority and thermal settings.
 fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError> {
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     let mut loops = TracedLoops::default();
     let mut out = Vec::new();
     for entity in ctx.tagged(|e| e.pour.is_some()) {

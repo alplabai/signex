@@ -100,7 +100,7 @@ fn lone_pads_after_arrays(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<ArrayPass, SketchError> {
-    let params_ast = crate::params::params_ast(sketch, params_canonical);
+    let params_ast = crate::params::params_ast(&solve.param_units, params_canonical);
     let mut profiles = PadProfiles::default();
     let arrays = ArrayPass::run(sketch, solve, &params_ast, &mut profiles);
     let claimed = arrays.claimed_sources();

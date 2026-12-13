@@ -69,7 +69,7 @@ pub(super) fn places(
             place: None,
         }]);
     }
-    let params_ast = crate::params::params_ast(ctx.sketch, ctx.params);
+    let params_ast = ctx.params_ast();
     let at: Vec<(f64, f64)> = shape.iter().map(|p| (p.x, p.y)).collect();
     let found = source_places(
         ctx.sketch,

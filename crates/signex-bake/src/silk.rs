@@ -54,7 +54,7 @@ pub fn bake_silk(
     silk_b: &mut Vec<FpGraphic>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let params_ast = crate::params::params_ast(sketch, &solve.params);
+    let params_ast = crate::params::params_ast(&solve.param_units, &solve.params);
     let budget = InstanceBudget::default();
     for entity in &sketch.entities {
         if entity.bake_skipped() {

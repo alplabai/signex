@@ -12,9 +12,12 @@ pub(crate) enum Pass {
     ProfileTrace,
     /// A bake of one pattern's instances (`array::bake_pattern`).
     PatternBake,
+    /// A resolution of the sketch's parameter table into unit families
+    /// (`params::table_units`).
+    ParameterFamilies,
 }
 
-const PASSES: usize = 2;
+const PASSES: usize = 3;
 
 thread_local! {
     static COUNTS: Cell<[usize; PASSES]> = const { Cell::new([0; PASSES]) };

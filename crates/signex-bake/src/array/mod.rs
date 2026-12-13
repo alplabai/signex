@@ -192,7 +192,7 @@ pub fn bake_arrays(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let params_ast = crate::params::params_ast(sketch, params_canonical);
+    let params_ast = crate::params::params_ast(&solve.param_units, params_canonical);
     let mut profiles = crate::pad_profile::PadProfiles::default();
     for array in &sketch.arrays {
         bake_pattern(
