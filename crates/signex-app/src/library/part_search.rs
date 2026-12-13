@@ -3,14 +3,18 @@
 //! read the same way), narrowed by value, package, tolerance, rating and
 //! stock, each with its lifecycle state and its cached supplier offers.
 //! Nothing is fetched: the offers are the cached prices the BOM prices from
-//! (`bom_prices::row_quotes`). Shape: `docs/CLI.md`, "BOM and part search".
+//! (`bom_books::row_quotes`). Shape: `docs/CLI.md`, "BOM and part search".
 
+use std::collections::{HashMap, HashSet};
+
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use signex_i18n::I18n;
-use signex_library::{ComponentRow, ParamValue};
+use signex_library::bom_books::{self, BomLibrary};
+use signex_library::{ComponentRow, ParamValue, RowPricing};
 use signex_output::bom::PriceQuote;
+use uuid::Uuid;
 
-use super::bom_prices::row_quotes;
 use super::search_words::{SearchKeys, SearchQuery, ValueWord};
 use super::state::LibraryState;
 
@@ -101,22 +105,105 @@ pub(crate) fn search_parts(
     library: &LibraryState,
     i18n: &I18n,
     search: &PartSearch,
-    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+    allowed: Option<&HashSet<Uuid>>,
+) -> Value {
+    let libraries = library.open_libraries.iter().map(|open| SearchedLibrary {
+        books: BomLibrary {
+            library_id: open.library_id,
+            tables: &open.tables,
+            pricing: &open.pricing,
+        },
+        display_name: &open.display_name,
+    });
+    search_in(libraries, library.clock, i18n, search, allowed)
+}
+
+/// One library as a search reads it: from an open library, or from a
+/// [`PartCatalog`].
+struct SearchedLibrary<'a> {
+    books: BomLibrary<'a>,
+    display_name: &'a str,
+}
+
+/// The open libraries' rows and cached prices, owned, so a search can run
+/// off the update thread (#3908). Taken at one `LibraryState::data_version`;
+/// [`PartCatalog::search`] answers as [`search_parts`] did then.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PartCatalog {
+    libraries: Vec<CatalogLibrary>,
+    /// The `LibraryState::clock` the cached offers' ages are read at.
+    clock: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct CatalogLibrary {
+    library_id: Uuid,
+    display_name: String,
+    tables: HashMap<String, Vec<ComponentRow>>,
+    pricing: HashMap<Uuid, RowPricing>,
+}
+
+impl PartCatalog {
+    /// The open libraries of `library` as they are now, in the order opened.
+    pub(crate) fn of(library: &LibraryState) -> Self {
+        let libraries = library
+            .open_libraries
+            .iter()
+            .map(|open| CatalogLibrary {
+                library_id: open.library_id,
+                display_name: open.display_name.clone(),
+                tables: open.tables.clone(),
+                pricing: open.pricing.clone(),
+            })
+            .collect();
+        Self {
+            libraries,
+            clock: library.clock,
+        }
+    }
+
+    /// [`search_parts`] over the catalog.
+    pub(crate) fn search(
+        &self,
+        i18n: &I18n,
+        search: &PartSearch,
+        allowed: Option<&HashSet<Uuid>>,
+    ) -> Value {
+        let libraries = self.libraries.iter().map(|library| SearchedLibrary {
+            books: BomLibrary {
+                library_id: library.library_id,
+                tables: &library.tables,
+                pricing: &library.pricing,
+            },
+            display_name: &library.display_name,
+        });
+        search_in(libraries, self.clock, i18n, search, allowed)
+    }
+}
+
+/// The search of [`search_parts`] over `libraries`, the offers aged at `now`.
+fn search_in<'a>(
+    libraries: impl Iterator<Item = SearchedLibrary<'a>>,
+    now: DateTime<Utc>,
+    i18n: &I18n,
+    search: &PartSearch,
+    allowed: Option<&HashSet<Uuid>>,
 ) -> Value {
     let mut matches = Vec::new();
     let mut count = 0usize;
-    for open in &library.open_libraries {
+    for open in libraries {
+        let library_id = open.books.library_id;
         // An agent's scope: only the libraries its project lists (#3571).
-        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+        if allowed.is_some_and(|ids| !ids.contains(&library_id)) {
             continue;
         }
-        let mut tables: Vec<_> = open.tables.iter().collect();
+        let mut tables: Vec<_> = open.books.tables.iter().collect();
         tables.sort_by(|a, b| a.0.cmp(b.0));
         for row in tables.into_iter().flat_map(|(_, rows)| rows) {
             if !search.matches(i18n, row) {
                 continue;
             }
-            let quotes = row_quotes(library, open, row);
+            let quotes = bom_books::row_quotes(row, open.books.pricing, now);
             let in_stock = |least: u32| quotes.iter().any(|q| q.stock.is_some_and(|s| s >= least));
             if search.min_stock.is_some_and(|least| !in_stock(least)) {
                 continue;
@@ -131,7 +218,7 @@ pub(crate) fn search_parts(
                 .map(|(name, value)| (name.clone(), json!(value.display())))
                 .collect();
             matches.push(json!({
-                "library": open.library_id,
+                "library": library_id,
                 "library_name": open.display_name,
                 "part": row.row_id,
                 "internal_pn": row.internal_pn.as_str(),

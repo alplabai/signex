@@ -12,11 +12,20 @@ use super::msg::EditEvent;
 use super::state::{
     AddMode, AddMpn, ApprovedList, CellEdit, EditField, EditState, Proposal, Verdict,
 };
+use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 /// The widget id of the cell being typed in, for the focus.
 pub(crate) const CELL_ID: &str = "bom_studio.cell_edit";
+
+/// `event` of `id`'s tab: the answer of a search off the update thread.
+fn answered(id: ProjectId, event: EditEvent) -> Message {
+    Message::from(BomStudioMsg::Tab {
+        project_id: id,
+        event: TabEvent::Edit(event),
+    })
+}
 
 impl Signex {
     fn bom_edit_state(&mut self, id: ProjectId) -> Option<&mut EditState> {
@@ -63,9 +72,9 @@ impl Signex {
                     edit.menu = None;
                 }
             }
-            EditEvent::AddRequested(line) => self.bom_open_add(id, &line),
+            EditEvent::AddRequested(line) => return self.bom_open_add(id, &line),
             EditEvent::ApprovedShown(line) => self.bom_show_approved(id, line),
-            EditEvent::FindRequested(line) => self.bom_open_review(id, line),
+            EditEvent::FindRequested(line) => return self.bom_open_review(id, line),
             EditEvent::CrossProbeRequested(line) => {
                 if let Some(edit) = self.bom_edit_state(id) {
                     edit.menu = None;
@@ -81,8 +90,8 @@ impl Signex {
                     return crate::io_ports::copy_text(mpn);
                 }
             }
-            EditEvent::AddModeChanged(mode) => self.bom_search_again(id, Some(mode), None),
-            EditEvent::AddQueryEdited(text) => self.bom_search_again(id, None, Some(text)),
+            EditEvent::AddModeChanged(mode) => return self.bom_search_again(id, Some(mode), None),
+            EditEvent::AddQueryEdited(text) => return self.bom_search_again(id, None, Some(text)),
             EditEvent::AddTicked(row) => {
                 if let Some(add) = self.bom_edit_state(id).and_then(|e| e.add.as_mut())
                     && !add.ticked.remove(&row)
@@ -93,6 +102,7 @@ impl Signex {
             EditEvent::AddCancelled => {
                 if let Some(edit) = self.bom_edit_state(id) {
                     edit.add = None;
+                    edit.search.add = None;
                 }
             }
             EditEvent::AddConfirmed => return self.bom_confirm_add(id),
@@ -102,12 +112,14 @@ impl Signex {
             EditEvent::ReviewClosed => {
                 if let Some(edit) = self.bom_edit_state(id) {
                     edit.review = None;
+                    edit.search.review = None;
                 }
             }
             EditEvent::SelectionCleared => {
                 if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
                     tab.checked.clear();
                     tab.edit.review = None;
+                    tab.edit.search.review = None;
                 }
             }
             EditEvent::MoveListRequested(key) => {
@@ -121,6 +133,26 @@ impl Signex {
                 }
             }
             EditEvent::ListMoved { from, to } => return self.bom_finish_move(id, &from, &to),
+            EditEvent::AddAnswered { generation, card } => {
+                if let Some(edit) = self.bom_edit_state(id)
+                    && edit.search.add == Some(generation)
+                {
+                    edit.search.add = None;
+                    if card.is_some() {
+                        edit.add = card;
+                    }
+                }
+            }
+            EditEvent::ReviewAnswered { generation, review } => {
+                if let Some(edit) = self.bom_edit_state(id)
+                    && edit.search.review == Some(generation)
+                {
+                    edit.search.review = None;
+                    if review.is_some() {
+                        edit.review = review;
+                    }
+                }
+            }
         }
         Task::none()
     }
@@ -145,51 +177,81 @@ impl Signex {
         iced::widget::operation::focus(iced::widget::Id::new(CELL_ID))
     }
 
-    /// Add MPN… of `line`: the card opens on the parametric suggestions.
-    fn bom_open_add(&mut self, id: ProjectId, line: &str) {
+    /// Add MPN… of `line`: the card opens on the parametric suggestions
+    /// once the search off the update thread answers.
+    fn bom_open_add(&mut self, id: ProjectId, line: &str) -> Task<Message> {
         let Some(found) = self.bom_edit_line(id, line) else {
-            return;
+            return Task::none();
         };
         if !is_keyed(&found.id) {
             let why = signex_i18n::t!(self.ui_state.i18n, signex_i18n::ids::BOM_STUDIO_ADD_NO_KEY);
             crate::diagnostics::log_warning(why.into_string());
-            return;
+            return Task::none();
         }
-        let suggestions = self.bom_suggestions(id, &found, AddMode::Parametric, "");
         if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
             tab.selected = Some(found.id.clone());
             tab.edit.menu = None;
-            tab.edit.add = Some(AddMpn {
-                line: found.id,
-                mode: AddMode::Parametric,
-                query: String::new(),
-                found: suggestions,
-                ticked: BTreeSet::new(),
-            });
+        }
+        let card = AddMpn {
+            line: found.id.clone(),
+            mode: AddMode::Parametric,
+            query: String::new(),
+            found: Vec::new(),
+            ticked: BTreeSet::new(),
+        };
+        self.bom_search_add(id, found, card)
+    }
+
+    /// The card's mode or words changed: they show at once, and the
+    /// suggestions shown stay until the new search answers, nothing ticked.
+    fn bom_search_again(
+        &mut self,
+        id: ProjectId,
+        mode: Option<AddMode>,
+        query: Option<String>,
+    ) -> Task<Message> {
+        let Some(card) = self.bom_edit_state(id).and_then(|e| e.add.as_mut()) else {
+            return Task::none();
+        };
+        if let Some(mode) = mode {
+            card.mode = mode;
+        }
+        if let Some(query) = query {
+            card.query = query;
+        }
+        let card = AddMpn {
+            ticked: BTreeSet::new(),
+            ..card.clone()
+        };
+        match self.bom_edit_line(id, &card.line) {
+            Some(line) => self.bom_search_add(id, line, card),
+            None => Task::none(),
         }
     }
 
-    /// The card's mode or words changed: search again, nothing ticked.
-    fn bom_search_again(&mut self, id: ProjectId, mode: Option<AddMode>, query: Option<String>) {
-        let Some(add) = self
-            .document_view
-            .bom_studio_tabs
-            .get(&id)
-            .and_then(|tab| tab.edit.add.clone())
-        else {
-            return;
+    /// Search for `card` of `line` off the update thread. The card, holding
+    /// what was found, takes the place of the one shown when the answer
+    /// lands; a later search, Cancel or Add selected drops this one.
+    fn bom_search_add(&mut self, id: ProjectId, line: StudioLine, card: AddMpn) -> Task<Message> {
+        let held = self.bom_held(id, &line.id);
+        let Some(scope) = self.bom_search_scope(id) else {
+            return Task::none();
         };
-        let (mode, query) = (mode.unwrap_or(add.mode), query.unwrap_or(add.query));
-        let found = match self.bom_edit_line(id, &add.line) {
-            Some(line) => self.bom_suggestions(id, &line, mode, &query),
-            None => Vec::new(),
+        let Some(edit) = self.bom_edit_state(id) else {
+            return Task::none();
         };
-        if let Some(card) = self.bom_edit_state(id).and_then(|e| e.add.as_mut()) {
-            card.mode = mode;
-            card.query = query;
-            card.found = found;
-            card.ticked.clear();
-        }
+        let generation = edit.search.next();
+        edit.search.add = Some(generation);
+        Task::perform(
+            crate::io_ports::worker::run_pure(move || {
+                let found = scope.suggestions(&line, &held, card.mode, &card.query);
+                AddMpn { found, ..card }
+            }),
+            move |result| {
+                let card = result.ok();
+                answered(id, EditEvent::AddAnswered { generation, card })
+            },
+        )
     }
 
     /// Add selected: the ticked suggestions join the end of the line's
@@ -215,6 +277,7 @@ impl Signex {
         }
         if let Some(edit) = self.bom_edit_state(id) {
             edit.add = None;
+            edit.search.add = None;
         }
         self.request_bom_studio_build(id)
     }
@@ -235,17 +298,19 @@ impl Signex {
     }
 
     /// Find alternates: for `line` alone (ticked, as the mockup does), or for
-    /// every ticked line. One proposal per line: the first equivalent.
-    fn bom_open_review(&mut self, id: ProjectId, line: Option<String>) {
+    /// every ticked line. One proposal per line: the first equivalent. The
+    /// search runs off the update thread; the review shown stays until it
+    /// answers, and a later search, Close or Clear drops this one.
+    fn bom_open_review(&mut self, id: ProjectId, line: Option<String>) -> Task<Message> {
         let lines: Vec<StudioLine> = {
             let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
-                return;
+                return Task::none();
             };
             if let Some(line) = line {
                 tab.checked = BTreeSet::from([line]);
             }
             let Some(model) = tab.model() else {
-                return;
+                return Task::none();
             };
             model
                 .lines
@@ -254,20 +319,40 @@ impl Signex {
                 .cloned()
                 .collect()
         };
-        let proposals: Vec<Proposal> = lines
-            .iter()
-            .map(|line| Proposal {
-                line: line.id.clone(),
-                found: is_keyed(&line.id)
-                    .then(|| self.bom_suggestions(id, line, AddMode::Parametric, ""))
-                    .and_then(|found| found.into_iter().next()),
-                verdict: Verdict::Pending,
+        let asked: Vec<(StudioLine, Vec<String>)> = lines
+            .into_iter()
+            .map(|line| {
+                let held = self.bom_held(id, &line.id);
+                (line, held)
             })
             .collect();
-        if let Some(edit) = self.bom_edit_state(id) {
-            edit.menu = None;
-            edit.review = Some(proposals);
-        }
+        let Some(scope) = self.bom_search_scope(id) else {
+            return Task::none();
+        };
+        let Some(edit) = self.bom_edit_state(id) else {
+            return Task::none();
+        };
+        edit.menu = None;
+        let generation = edit.search.next();
+        edit.search.review = Some(generation);
+        Task::perform(
+            crate::io_ports::worker::run_pure(move || {
+                asked
+                    .iter()
+                    .map(|(line, held)| Proposal {
+                        line: line.id.clone(),
+                        found: is_keyed(&line.id)
+                            .then(|| scope.suggestions(line, held, AddMode::Parametric, ""))
+                            .and_then(|found| found.into_iter().next()),
+                        verdict: Verdict::Pending,
+                    })
+                    .collect::<Vec<Proposal>>()
+            }),
+            move |result| {
+                let review = result.ok();
+                answered(id, EditEvent::ReviewAnswered { generation, review })
+            },
+        )
     }
 
     /// Accept (or reject) the proposal of `line`, or, with no line, accept

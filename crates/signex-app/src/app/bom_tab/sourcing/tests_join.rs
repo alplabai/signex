@@ -43,6 +43,17 @@ fn click(app: &mut Signex, id: ProjectId, label: &str) {
     }
 }
 
+/// [`click`], with the tasks the click returns run to the end: the Add MPN
+/// and Find alternates searches answer off the update thread (#3908).
+fn click_settled(app: &mut Signex, id: ProjectId, label: &str) {
+    let sent = messages_on_click(app.view_bom_studio_tab(id), WINDOW, label);
+    assert!(!sent.is_empty(), "{label} sends something");
+    let mut driver = crate::task_driver::TaskDriver::new();
+    for message in sent {
+        driver.send(app, message).expect("the click's tasks finish");
+    }
+}
+
 // The one selection bar.
 
 #[test]
@@ -87,7 +98,7 @@ fn one_selection_bar_holds_both_actions_in_the_mockups_order() {
         app.document_state.projects[0].data.bom_pick_of(LINE_1).0,
         BomPickRule::Fixed
     );
-    click(&mut app, id, "Find alternates");
+    click_settled(&mut app, id, "Find alternates");
     assert!(tab(&app, id).edit.review.is_some(), "the review opened");
     click(&mut app, id, "Clear");
     assert!(tab(&app, id).checked.is_empty());
@@ -105,7 +116,7 @@ fn one_selection_bar_holds_both_actions_in_the_mockups_order() {
 fn the_panes_add_mpn_opens_the_card_the_row_menu_opens() {
     let (mut app, id) = app_with(&[]);
     assert!(tab(&app, id).edit.add.is_none());
-    click(&mut app, id, "Add MPN");
+    click_settled(&mut app, id, "Add MPN");
     let add = tab(&app, id).edit.add.as_ref().expect("the card opened");
     assert_eq!(add.line, LINE_1);
     // The row menu's entry opens the same card for the same line.
@@ -115,13 +126,17 @@ fn the_panes_add_mpn_opens_the_card_the_row_menu_opens() {
         id,
         TabEvent::Edit(crate::app::bom_tab::edit::EditEvent::AddCancelled),
     );
-    send(
-        &mut app,
-        id,
-        TabEvent::Edit(crate::app::bom_tab::edit::EditEvent::AddRequested(
-            LINE_1.into(),
-        )),
-    );
+    crate::task_driver::TaskDriver::new()
+        .send(
+            &mut app,
+            Message::from(BomStudioMsg::Tab {
+                project_id: id,
+                event: TabEvent::Edit(crate::app::bom_tab::edit::EditEvent::AddRequested(
+                    LINE_1.into(),
+                )),
+            }),
+        )
+        .expect("the search answers");
     assert_eq!(tab(&app, id).edit.add.as_ref(), Some(&from_pane));
 }
 
