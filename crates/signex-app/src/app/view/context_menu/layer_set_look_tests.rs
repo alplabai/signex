@@ -7,7 +7,6 @@ use super::*;
 use crate::layout_probe::{natural, root_size};
 use crate::styles::LINE_HEIGHT;
 use iced::Size;
-use iced::Widget as _;
 use signex_types::theme::theme_tokens;
 
 const WINDOW: Size = Size::new(400.0, 200.0);
