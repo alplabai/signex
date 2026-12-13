@@ -233,6 +233,8 @@ pub struct Live {
     /// The agent registry the run holds its project in, when `start` made
     /// one: not the user's.
     _runtime: Option<tempfile::TempDir>,
+    /// The run's `HOME` and config folders: empty, not the user's.
+    _home: tempfile::TempDir,
 }
 
 impl Live {
@@ -243,11 +245,13 @@ impl Live {
         live
     }
 
-    /// [`Live::start`] with the agent registry under `runtime`.
+    /// [`Live::start`] with the agent registry under `runtime`. The user's
+    /// config is an empty folder of the run's own, as in [`run_cli_env`].
     pub fn start_in(runtime: &Path, args: &[&str]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-            .args(args)
-            .env("XDG_RUNTIME_DIR", runtime)
+        let home = tempfile::tempdir().expect("home dir");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
+        command.args(args).env("XDG_RUNTIME_DIR", runtime);
+        let mut child = with_empty_config(&mut command, home.path())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -258,6 +262,7 @@ impl Live {
             child,
             lines,
             _runtime: None,
+            _home: home,
         }
     }
 
@@ -338,6 +343,19 @@ pub struct Output {
     pub stderr: String,
 }
 
+/// `command` with `HOME`, `XDG_CONFIG_HOME` and the test user config root in
+/// the empty folder `home`, so the child never reads the developer's own
+/// config (such as their `User Default` rule profile, #3600, #3628).
+fn with_empty_config<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command {
+    command
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env(
+            signex_app::config_root::TEST_USER_CONFIG_ROOT_ENV,
+            home.join("user-config"),
+        )
+}
+
 /// Run `signex-cli <args>` with `stdin` and parse every output line as JSON.
 pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
     run_cli_env(args, stdin, &[])
@@ -353,17 +371,9 @@ pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
 pub fn run_cli_env(args: &[&str], stdin: impl AsRef<[u8]>, env: &[(&str, &Path)]) -> Output {
     let runtime = tempfile::tempdir().expect("runtime dir");
     let home = tempfile::tempdir().expect("home dir");
-    let config = home.path().join(".config");
-    let user_root = home.path().join("user-config");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
-        .args(args)
-        .env("XDG_RUNTIME_DIR", runtime.path())
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", &config)
-        .env(
-            signex_app::config_root::TEST_USER_CONFIG_ROOT_ENV,
-            &user_root,
-        )
+    let mut command = Command::new(env!("CARGO_BIN_EXE_signex-cli"));
+    command.args(args).env("XDG_RUNTIME_DIR", runtime.path());
+    let mut child = with_empty_config(&mut command, home.path())
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
