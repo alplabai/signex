@@ -127,7 +127,9 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
 /// this test's own (#3836): a file another test or an earlier run left
 /// behind is never in it, and it is removed when the test ends. The test
 /// harness runs each test on a thread of its own (nextest too), so the
-/// folder belongs to the calling thread.
+/// folder belongs to the calling thread. Two apps made in one test share it
+/// on purpose: comparison tests such as `color_net_by_path_does_the_same`
+/// key both apps' engines by the same `path()`, and none of them writes files.
 pub(in crate::app) fn path(name: &str) -> PathBuf {
     thread_local! {
         static DIR: FixtureDir =
