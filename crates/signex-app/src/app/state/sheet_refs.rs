@@ -642,7 +642,10 @@ impl DocumentState {
     ///
     /// A row is `mine` only when its library file is one of the project's own
     /// library entries, no other open project lists the same library, and it
-    /// does not sit inside another open project's directory.
+    /// does not sit inside another open project's directory. The production
+    /// paths share one reach walk through `close_scan_with` (#3745); this
+    /// wrapper serves the tests.
+    #[cfg(test)]
     pub(crate) fn close_scan(
         &self,
         sheet_refs: &SheetRefs,

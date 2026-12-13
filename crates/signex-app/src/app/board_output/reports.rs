@@ -52,7 +52,7 @@ impl ReportSort {
 /// that tie keep the report's order.
 pub fn shown_rows(report: &BoardReport, filter: &str, sort: Option<ReportSort>) -> Vec<usize> {
     let needle = filter.trim().to_lowercase();
-    let mut rows: Vec<usize> = (0..report.rows.len())
+    let rows: Vec<usize> = (0..report.rows.len())
         .filter(|&i| {
             needle.is_empty()
                 || report.rows[i]
