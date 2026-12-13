@@ -1,10 +1,7 @@
-use std::collections::HashSet;
-
 use super::domain::{ComponentKind, ESeries, PreferredComponent, Tolerance};
 use super::network::{BoundaryCondition, Connection, Network, is_additive, parallel_value};
 
 pub const MAX_PARTS: usize = 4;
-const FRONTIER_LIMIT: usize = 400;
 const ERROR_EQUIVALENCE: f64 = 1e-12;
 
 #[derive(Debug, Clone, Copy)]
@@ -14,6 +11,8 @@ pub struct SolveOptions {
     pub series: ESeries,
     pub max_parts: usize,
     pub default_tolerance: Tolerance,
+    /// How many networks `solve` may return: 0 asks for none, any other
+    /// value gets the closest network only.
     pub result_limit: usize,
 }
 
@@ -25,7 +24,7 @@ impl Default for SolveOptions {
             series: ESeries::E24,
             max_parts: 3,
             default_tolerance: Tolerance::Percent5,
-            result_limit: 10,
+            result_limit: 1,
         }
     }
 }
@@ -111,36 +110,7 @@ pub fn solve(options: SolveOptions) -> Vec<Network> {
         return Vec::new();
     }
 
-    let closest = find_closest_network(&leaves, options.kind, options.target, max_parts);
-    if options.result_limit == 1 {
-        return vec![closest];
-    }
-
-    let mut levels = vec![Vec::<Network>::new(); max_parts + 1];
-    levels[1] = leaves;
-
-    for part_count in 2..=max_parts {
-        let mut candidates = Vec::new();
-        for left_count in 1..=part_count / 2 {
-            let right_count = part_count - left_count;
-            candidates.extend(generate_target_brackets(
-                &levels[left_count],
-                &levels[right_count],
-                left_count == right_count,
-                options.kind,
-                options.target,
-            ));
-        }
-        levels[part_count] = retain_frontier(candidates, options.kind, options.target);
-    }
-
-    let mut results = levels.into_iter().skip(1).flatten().collect::<Vec<_>>();
-    results.push(closest);
-    sort_networks(&mut results, options.kind, options.target);
-    let mut expressions = HashSet::new();
-    results.retain(|network| expressions.insert(network.plain_expression(options.kind)));
-    results.truncate(options.result_limit);
-    results
+    vec![find_closest_network(&leaves, options.kind, options.target, max_parts)]
 }
 
 fn find_closest_network(
@@ -499,15 +469,6 @@ fn generate_leaves(options: SolveOptions) -> Vec<Network> {
     }
     sort_networks(&mut leaves, options.kind, options.target);
     leaves
-}
-
-fn retain_frontier(candidates: Vec<Network>, kind: ComponentKind, target: f64) -> Vec<Network> {
-    let mut seen_values = HashSet::new();
-    let mut candidates = candidates;
-    sort_networks(&mut candidates, kind, target);
-    candidates.retain(|network| seen_values.insert(network.nominal(kind).to_bits()));
-    candidates.truncate(FRONTIER_LIMIT);
-    candidates
 }
 
 fn sort_networks(networks: &mut [Network], kind: ComponentKind, target: f64) {
