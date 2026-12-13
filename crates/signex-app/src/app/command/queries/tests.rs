@@ -214,6 +214,25 @@ fn the_fixture_folder_is_this_processs_own() {
     assert_eq!(path("P.snxprj").parent(), Some(dir.as_path()));
 }
 
+/// #3836: two tests of one process (plain `cargo test`) do not share the
+/// fixture folder, and what a test wrote there is gone once it ends.
+#[test]
+fn each_test_has_its_own_fixture_folder_and_it_is_removed_when_the_test_ends() {
+    let mine = path("P.snxprj").parent().expect("a folder").to_path_buf();
+    // Another test, as the harness runs it: on a thread of its own.
+    let other = std::thread::spawn(|| {
+        let project = path("P.snxprj");
+        let dir = project.parent().expect("a folder").to_path_buf();
+        std::fs::create_dir_all(&dir).expect("the folder");
+        std::fs::write(&project, "{}").expect("the project file");
+        dir
+    })
+    .join()
+    .expect("the other test ran");
+    assert_ne!(other, mine, "the other test's folder is not this one's");
+    assert!(!other.exists(), "{other:?} outlived its test");
+}
+
 #[test]
 fn a_loaded_sheet_is_listed_with_its_own_uuid_as_id() {
     let mut app = app_with(&[("a.snxsch", SHEET)]);
