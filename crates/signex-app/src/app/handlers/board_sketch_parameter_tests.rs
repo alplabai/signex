@@ -480,6 +480,49 @@ fn a_negated_board_dimension_names_its_parameter() {
     assert_eq!(board_label(&app, sketch.angle), format!("-slope · {value}"));
 }
 
+/// #2727: a number typed on a board angle is stored as the plain number in
+/// the model's sense (`-30deg` typed stores `30deg`, not `-(-30deg)`), and an
+/// older stored `-(-30deg)` opens unchanged and reads as before.
+#[test]
+fn a_typed_number_on_a_board_angle_is_stored_plain() {
+    for (typed, stored, degrees) in [("-30deg", "30deg", -30.0_f64), ("30deg", "-30deg", 30.0)] {
+        let (mut app, _tmp, path, sketch) = on_board(-10.0);
+        type_on(&mut app, &path, sketch.angle, typed);
+        let saved = board_sketch_data(&app);
+        assert_eq!(
+            angle_target(&saved, sketch.angle),
+            DimTarget::Expr(stored.into()),
+            "{typed}"
+        );
+        let loaded = through_the_file(&app, &path, &saved);
+        assert_eq!(
+            angle_target(&loaded, sketch.angle),
+            DimTarget::Expr(stored.into()),
+            "{typed} through the file"
+        );
+        assert_arm_at(&app, &sketch, degrees, typed);
+    }
+
+    let (mut app, _tmp, _path, sketch) = on_board(-10.0);
+    let mut data = sketch.data.clone();
+    for constraint in &mut data.constraints {
+        if constraint.id == sketch.angle
+            && let ConstraintKind::Angle { target, .. } = &mut constraint.kind
+        {
+            *target = DimTarget::Expr("-(-30deg)".into());
+        }
+    }
+    let session = app.interaction_state.board_sketch.as_mut().expect("on");
+    install(&mut session.editor, data);
+    assert_eq!(reads(&app, sketch.angle).0, "-30deg");
+    assert_arm_at(&app, &sketch, -30.0, "older -(-30deg)");
+    assert_eq!(
+        angle_target(&board_sketch_data(&app), sketch.angle),
+        DimTarget::Expr("-(-30deg)".into()),
+        "opening does not rewrite it"
+    );
+}
+
 /// A footprint sketch stores every form exactly as typed.
 #[test]
 fn a_typed_expression_on_a_footprint_angle_is_stored_as_typed() {
