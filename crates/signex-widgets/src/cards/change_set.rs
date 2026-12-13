@@ -2,17 +2,23 @@
 //! label and the two answers (Keep / Undo, or Keep removed / Restore). A
 //! change with no evidence is Unverified: its label takes the warning ink
 //! and a `!` stands before it. The kind and the warning are told by shape as
-//! well as by colour ([`Glyph`]).
+//! well as by colour ([`Glyph`]). A row given a message
+//! ([`ChangeRow::on_press`]) can itself be pressed, as to select or jump
+//! to the change.
+
+use std::rc::Rc;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, container};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Shadow, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 
 use super::glyph::{Glyph, glyph};
-use super::{ButtonFaces, CardMetrics, CardStyle, answer_row, framed, label_button, soft_over};
+use super::{
+    ButtonFace, ButtonFaces, CardMetrics, CardStyle, answer_row, framed, label_button, soft_over,
+};
 use crate::theme_ext::HAIRLINE;
-use crate::{Label, text};
+use crate::{Label, button, text};
 
 /// Side of the glyph inside a kind mark, relative to the mark.
 const GLYPH_RATIO: f32 = 0.75;
@@ -46,6 +52,9 @@ pub struct ChangeRow<'a, M> {
     pub keep: (Label<'a>, M),
     /// "Undo" (or "Restore") and its message.
     pub undo: (Label<'a>, M),
+    /// Sent when the row itself, not one of its buttons, is pressed. Set
+    /// with [`ChangeRow::on_press`]; without it the row cannot be pressed.
+    pub on_press: Option<M>,
 }
 
 impl<'a, M> ChangeRow<'a, M> {
@@ -61,11 +70,20 @@ impl<'a, M> ChangeRow<'a, M> {
             unverified: false,
             keep,
             undo,
+            on_press: None,
         }
     }
 
     pub fn unverified(mut self, unverified: bool) -> Self {
         self.unverified = unverified;
+        self
+    }
+
+    /// Makes the row pressable: a press on it, outside its Keep and Undo
+    /// buttons, sends `message`. The row then shows the secondary button
+    /// face while hovered or pressed.
+    pub fn on_press(mut self, message: M) -> Self {
+        self.on_press = Some(message);
         self
     }
 
@@ -158,6 +176,44 @@ fn row<'a, M: Clone + 'a>(
     line.boxed()
 }
 
+/// `content` as a row of a list. With `on_press` it is a button without
+/// padding that sends it: bare at rest, like a row without one, and in
+/// `face` while hovered or pressed. A press on a button inside the row
+/// sends that button's message only, as the inner button takes the press
+/// first.
+/// Without `on_press` it is `content` itself. Generic over the renderer so
+/// a test presses it headless.
+pub(super) fn pressable_row<'a, M, R>(
+    content: Element<'a, M, Theme, R>,
+    on_press: Option<M>,
+    face: &ButtonFace,
+) -> Element<'a, M, Theme, R>
+where
+    M: Clone + 'a,
+    R: iced::advanced::Renderer + 'a,
+{
+    let Some(message) = on_press else {
+        return content;
+    };
+    let face = Rc::clone(face);
+    button(content)
+        .padding(Padding::ZERO)
+        .on_press(message)
+        .style(move |theme: &Theme, status| {
+            let look = face(theme, status);
+            match status {
+                button::Status::Hovered | button::Status::Pressed => look,
+                button::Status::Active | button::Status::Disabled => button::Style {
+                    background: None,
+                    border: Border::default(),
+                    shadow: Shadow::default(),
+                    ..look
+                },
+            }
+        })
+        .boxed()
+}
+
 /// A hairline between two rows.
 fn divider<'a, M: 'a>(color: Color) -> Element<'a, M> {
     container(Space::new())
@@ -181,15 +237,15 @@ pub fn change_set<'a, M: Clone + 'a>(
     let style = CardStyle::from_tokens(tokens);
     let metrics = CardMetrics::from_text_size(body);
     let mut list: Column<Element<'a, M>> = Column::new().width(Length::Fill);
-    for (i, change) in changes.into_iter().enumerate() {
+    for (i, mut change) in changes.into_iter().enumerate() {
         if i > 0 {
             list = list.push(divider(style.edge));
         }
-        list = list.push(
-            container(row(change, faces, style, metrics))
-                .padding(Padding::from([metrics.gap / 2.0, 0.0]))
-                .boxed(),
-        );
+        let on_press = change.on_press.take();
+        let line = container(row(change, faces, style, metrics))
+            .padding(Padding::from([metrics.gap / 2.0, 0.0]))
+            .boxed();
+        list = list.push(pressable_row(line, on_press, &faces.secondary));
     }
     framed(
         list.boxed(),
