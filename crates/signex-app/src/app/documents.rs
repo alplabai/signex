@@ -923,7 +923,7 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+    pub(super) fn snapshot(&mut self) -> FootprintHistorySnapshot {
         let step_id = std::sync::Arc::new(self.draft.next_step_id());
         self.gui.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
@@ -938,7 +938,7 @@ impl FootprintDocument {
     }
 
     /// Writes a snapshot back into the live editor state and redraws.
-    fn restore(&mut self, snap: FootprintHistorySnapshot) {
+    pub(super) fn restore(&mut self, snap: FootprintHistorySnapshot) {
         let FootprintDocument { draft, gui, .. } = self;
         let state = &mut gui.state;
         // Refused field text belongs to the state that is gone.

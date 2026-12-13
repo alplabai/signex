@@ -8,7 +8,10 @@
 
 use std::sync::Arc;
 
-use signex_engine::{AppliedStep, Stamped, StepMark, StepProvenance};
+use signex_engine::{
+    AppliedStep, RevisionDropped, RevisionPoint, Stamped, StepMark, StepProvenance,
+    revision_point_of,
+};
 use signex_history::History;
 use signex_library::ComponentRow;
 
@@ -93,6 +96,16 @@ impl RowHistory {
     /// An edit turned `before` into the current row.
     fn record(&mut self, before: ComponentRow) {
         self.0.record(Stamped::recorded_now(before));
+    }
+
+    /// The row as it was at `revision` (#3894): `None` when it still is.
+    fn state_at(&self, revision: u64) -> Result<Option<ComponentRow>, RevisionDropped> {
+        let trimmed = self.0.position() > self.0.undo_len();
+        let steps = self.0.undo_steps();
+        Ok(match revision_point_of(steps, trimmed, revision)? {
+            RevisionPoint::Now => None,
+            RevisionPoint::Before(at) => Some(steps[at].state.clone()),
+        })
     }
 
     /// Move one step: the state to show, the `current` one going to the
@@ -256,6 +269,28 @@ impl RowEditorMut<'_> {
         self.draft.note_edit();
         self.draft.sync_dirty();
         true
+    }
+
+    /// Put the row back to the state it held at `revision` (#3894), as one
+    /// undo step: as on a step, versions, pins and the base revision stay
+    /// the current row's. `Ok(false)` when it still holds it. Half-typed
+    /// text is the caller's to refuse first: this drops it.
+    pub fn restore_revision(&mut self, revision: u64) -> Result<bool, RevisionDropped> {
+        let Some(mut target) = self.draft.history.state_at(revision)? else {
+            return Ok(false);
+        };
+        crate::library::preview_rebase::rebase_onto_cascade(&mut target, &self.draft.row);
+        if target == self.draft.row {
+            return Ok(false);
+        }
+        let before = std::mem::replace(&mut self.draft.row, target);
+        self.draft.history.record(before);
+        // The buffers hold state set against the row that was replaced.
+        self.clear_edit_buffers();
+        self.draft.note_edit();
+        self.draft.sync_dirty();
+        self.draft.prune_staged_datasheets();
+        Ok(true)
     }
 }
 

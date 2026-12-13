@@ -327,8 +327,12 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
-applies them to one sheet as one undo step, and `revert` takes that step back;
-both answer in `data`. See [AGENT_EDITS.md](AGENT_EDITS.md).
+applies them to one sheet as one undo step, and `revert` takes that step back
+(an older one too with `allow_older=true`, #3895);
+`restore_revisions` puts the documents of its `revisions` object (document to
+revision) back to those revisions as one undo step, refusing a document with
+unsaved changes unless `allow_dirty=true` (#3894). All three answer in `data`.
+See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",
@@ -3746,7 +3750,9 @@ document, oldest first: a sheet, a board, a symbol or footprint file, a
 block diagram (#3174), a component row, or a project (its General, rule and
 net-class histories as one timeline). For each step: the history it is
 on, the catalog command that made it, the operands it ran with, where it
-came from (`window`, `cli` or `socket`), the admission rule the request
+came from (`window`, `cli` or `socket`), the name the socket client gave
+itself (`client`, #3894; `null` for the window, a headless run and a client
+that gave none), the admission rule the request
 was allowed by (ADR-0008 D7; `null` for a step no request made) and the
 objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
@@ -3762,12 +3768,12 @@ not loaded is refused. It reads the histories only. The rules are in
   "since": 0,
   "steps": [
     { "history": "sheet", "revision": 790, "command": "delete_selection",
-      "operands": {}, "origin": "window", "rule": "ceiling-holds",
-      "added": [], "changed": [],
+      "operands": {}, "origin": "window", "client": null,
+      "rule": "ceiling-holds", "added": [], "changed": [],
       "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
     { "history": "sheet", "revision": 812, "command": "apply_edits",
       "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
-      "origin": "cli", "rule": "ceiling-holds",
+      "origin": "socket", "client": "review-bot", "rule": "ceiling-holds",
       "added": [ { "kind": "junction", "id": "<uuid>" } ],
       "changed": [], "removed": [] }
   ]

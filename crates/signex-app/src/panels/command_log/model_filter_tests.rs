@@ -159,6 +159,26 @@ fn a_revert_marks_the_step_it_took_back_undone() {
     assert_eq!(log.row(first).and_then(|r| r.undone_at), None);
 }
 
+/// #3895: a revert with `allow_older` may take back an older step as a new
+/// one, leaving the newest in effect, so it marks no row undone.
+#[test]
+fn a_revert_of_an_older_step_marks_no_row_undone() {
+    let mut log = CommandLog::default();
+    let newest = log
+        .record(LogRow {
+            undoable: true,
+            ..row("place_junction", Some("/p/a.snxsch"))
+        })
+        .expect("logged");
+    let mut operands = serde_json::Map::new();
+    operands.insert("allow_older".to_string(), json!(true));
+    log.record(LogRow {
+        operands,
+        ..row("revert", Some("/p/a.snxsch"))
+    });
+    assert_eq!(log.row(newest).and_then(|r| r.undone_at), None);
+}
+
 /// The result line shows in the row, is searched and is saved.
 #[test]
 fn a_result_line_is_searched_and_saved() {
