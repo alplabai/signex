@@ -1208,6 +1208,56 @@ mod tests {
         assert_eq!(stale, None);
     }
 
+    /// Decision 1 Stage A: a rename moves the baseline, but the own-write
+    /// record stays in the ledger under the old order key.
+    #[test]
+    fn a_rename_moves_the_baseline_but_leaves_the_own_write_record_on_the_old_path() {
+        let mut saves = DocumentSaves::new(Arc::new(Recorder::default()));
+        let (old, new) = (PathBuf::from("old.snxsch"), PathBuf::from("new.snxsch"));
+        let mine = super::super::ContentHash::of(b"mine");
+        let other = super::super::ContentHash::of(b"other");
+        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        saves.set_baseline(old.clone(), mine);
+
+        saves.rekey_disk_records(&old, &new, None);
+
+        assert_eq!(saves.baseline(&new), Some(mine));
+        assert_eq!(saves.baseline(&old), None);
+        saves.set_baseline(new.clone(), other);
+        assert!(
+            !saves.knows(&new, mine),
+            "the record did not move to the new path"
+        );
+        saves.set_baseline(old.clone(), other);
+        assert!(
+            saves.knows(&old, mine),
+            "the record is still kept for the old path"
+        );
+    }
+
+    #[test]
+    #[ignore = "decision 1 Stage A: suspected bug, rekey_disk_records leaves the own-write record under the old key; see docs/architecture/path-ops.md"]
+    fn after_a_rename_a_later_file_at_the_old_name_is_not_accepted_as_an_own_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("old.snxsch"), dir.path().join("new.snxsch"));
+        let mut saves = DocumentSaves::default();
+        saves.begin(old.clone(), b"mine".to_vec()).run().unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        saves.rekey_disk_records(&old, &new, None);
+        // Another file appears at the old name holding the same bytes, and a
+        // document there knows a different state of it.
+        std::fs::write(&old, b"mine").unwrap();
+        let base = Some(super::super::ContentHash::of(b"base"));
+
+        let job = saves.begin(old.clone(), b"later".to_vec()).expecting(base);
+
+        assert_eq!(
+            job.run().unwrap(),
+            SaveOutcome::DiskChanged(super::super::DiskDrift::Changed),
+            "the renamed file's own write was accepted for the file now at the old name"
+        );
+    }
+
     #[test]
     fn final_sigma_long_s_and_nfd_spellings_share_one_order_slot() {
         // Each pair is one file to the identity fold (#3651).
