@@ -87,3 +87,51 @@ fn the_sheet_canvas_colours_are_the_apps() {
         );
     }
 }
+
+/// The pieces signex-ai's views draw with: each builds from its public
+/// path, and each face is the app's.
+#[test]
+fn the_further_kit_pieces_build_from_the_public_path() {
+    use signex_app::extension::kit;
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = signex_i18n::I18n::en_us();
+    let label = || UserText::new("Label");
+    let _: Element<'_, ()> = kit::callout(&tokens, DialogIcon::Warn, label());
+    let _: Element<'_, ()> = kit::card(&tokens, kit::key_cap::<()>(&tokens, label()));
+    let _: Element<'_, ()> = kit::chip(&tokens, &i18n, label(), Some(2), true, Some(()));
+    let _: Element<'_, ()> = kit::icon_button_of(
+        &tokens,
+        iced::widget::svg(iced::widget::svg::Handle::from_memory(&b"<svg/>"[..])),
+        Some(()),
+    );
+    let _: Element<'_, ()> =
+        kit::preview_frame(&tokens, label(), kit::key_cap(&tokens, label()), None);
+    let _: Element<'_, ()> = kit::list_box::tone_pill(&tokens, PillTone::Warn, label());
+    let _: Element<'_, ()> = kit::segmented::segmented(
+        &tokens,
+        vec![Segment::new(1_u8, label()), Segment::new(2_u8, label())],
+        1,
+        |_| (),
+    );
+    let _: Element<'_, ()> = kit::check_pip::check_pip(&tokens, PipMark::On);
+    let _: Element<'_, ()> =
+        kit::unit_field::unit_field(&tokens, "1.0".to_owned(), label(), false, |_| (), ());
+    let _: Element<'_, ()> =
+        kit::button::small_labelled(label().into(), kit::button::small(&tokens), Some(()));
+
+    let theme = Theme::Light;
+    let status = button::Status::Hovered;
+    assert_eq!(
+        kit::ghost(&tokens)(&theme, status).background,
+        signex_app::kit::ghost(&tokens)(&theme, status).background
+    );
+    assert_eq!(
+        kit::button::small(&tokens)(&theme, status).background,
+        signex_app::kit::button::small(&tokens)(&theme, status).background
+    );
+    let checkbox = iced::widget::checkbox::Status::Active { is_checked: true };
+    assert_eq!(
+        kit::form_face::checkbox_face(&theme, checkbox).background,
+        signex_app::kit::form_face::checkbox_face(&theme, checkbox).background
+    );
+}

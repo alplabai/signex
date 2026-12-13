@@ -1082,17 +1082,29 @@ module mirrors the application path it re-exports from and holds only the
 items below; they are the application's own items, the same look and
 behaviour:
 
-- `signex_app::extension::kit::list_box::{list_box, status_pill}`: a list
-  box of rows with dividers, and the neutral status pill of a row.
+- `signex_app::extension::kit::{callout, card, chip, ghost, icon_button_of,
+  key_cap, preview_frame}`: at the kit's root, as the app names them: a
+  one-line notice, a card, a chip with an optional count, the ghost button
+  face, an icon button, a key cap, and a captioned preview frame.
+- `signex_app::extension::kit::list_box::{list_box, status_pill,
+  tone_pill}`: a list box of rows with dividers, the neutral status pill of
+  a row, and a pill in a `PillTone`.
 - `signex_app::extension::kit::row_button::style`: the face of a selectable
   row button (`style(tokens, selected)`).
 - `signex_app::extension::kit::callout::callout`: a one-line notice with
   its `DialogIcon`.
-- `signex_app::extension::kit::segmented::Segment`: one option of a
-  segmented control.
-- `signex_app::extension::kit::check_pip::PipMark`: on, mixed or off.
+- `signex_app::extension::kit::segmented::{Segment, segmented}`: a
+  segmented control and one of its options.
+- `signex_app::extension::kit::check_pip::{PipMark, check_pip}`: a check
+  pip, and its mark: on, mixed or off.
 - `signex_app::extension::kit::button::{primary, secondary, danger}`: the
   app's button faces, the ones `card_button` takes (see above).
+- `signex_app::extension::kit::button::{small, small_labelled}`: the small
+  button face, and a small button with a label in a given face.
+- `signex_app::extension::kit::unit_field::unit_field`: a value field with
+  its unit.
+- `signex_app::extension::kit::form_face::checkbox_face`: the face of a
+  form checkbox.
 - `signex_app::extension::styles::{DialogIcon, PillTone}`: a notice's icon
   and a pill's tone.
 - `signex_app::extension::project_thumbnail::sheet_canvas`: a sheet
