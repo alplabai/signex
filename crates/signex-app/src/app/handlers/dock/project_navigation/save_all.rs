@@ -423,14 +423,7 @@ impl Signex {
                         sweep
                     }
                 }
-                SaveAllNext::ExcludeFromProject(dialog) => {
-                    Task::batch([sweep, self.exclude_after_save(*dialog)])
-                }
             };
-        }
-        // Not excluded: the prompt comes back for a retry or Cancel.
-        if let SaveAllNext::ExcludeFromProject(dialog) = &next {
-            self.reopen_exclude_prompt(dialog);
         }
         // The library stays open with its drafts: a Remove from Signex
         // waiting on this close is dropped.
@@ -449,14 +442,10 @@ impl Signex {
                 signex_i18n::ids::NOTICE_SAVE_ALL_FAILED
             }
             SaveAllNext::Quit => signex_i18n::ids::NOTICE_SAVE_ALL_QUIT_HELD,
-            SaveAllNext::ExcludeFromProject(_) => signex_i18n::ids::NOTICE_SAVE_ALL_EXCLUDE_KEPT,
         };
-        let mut message = signex_i18n::Translatable::new(id)
+        let message = signex_i18n::Translatable::new(id)
             .arg("count", failed.len())
             .arg("listing", listing);
-        if let SaveAllNext::ExcludeFromProject(dialog) = &next {
-            message = message.arg("name", dialog.display_name.as_str());
-        }
         crate::diagnostics::log_warning(message.render_en_us());
         self.document_view.error_notice = Some(crate::app::state::ErrorNotice::save(message));
         // The app stays open: a system quit request still waiting is declined.

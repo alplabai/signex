@@ -345,9 +345,7 @@ impl Signex {
     }
 
     /// Write `path`'s notebook now, on this thread. Refused while a save of
-    /// it runs, so two writes never race. For the blocking save
-    /// (`try_save_dirty_path`, tests only).
-    #[cfg(test)]
+    /// it runs, so two writes never race.
     pub(crate) fn save_notebook_blocking(&mut self, path: &Path) -> anyhow::Result<()> {
         let id = self
             .notebook_at_path(path)

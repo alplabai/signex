@@ -3,15 +3,14 @@
 //! A sidecar holds the bytes a normal save of the board would write
 //! (`SnxPcb::write_string`), so the shared sidecar writer, cleanup and
 //! recovery prompt in `autosave.rs` / `autosave_recovery.rs` apply
-//! unchanged. A draft is stamped with its board engine's revision, checked
-//! before the board is encoded: an unchanged board is not encoded again.
+//! unchanged. A draft is stamped with a hash of its serialised bytes
+//! (`DocStamp::of_bytes`): an unchanged board is not rewritten.
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 
 use crate::app::{Message, Signex, TabKind};
-use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
 
 impl Signex {
@@ -62,18 +61,8 @@ impl Signex {
         dir: &Path,
         path: &Path,
     ) -> Option<Task<Message>> {
-        // Every change of the board moves its engine's revision, and a new
-        // engine for the path never repeats one (`state/pcb_revision.rs`).
-        // A new document id moves none; its repair marks the copy due.
-        let stamp = DocStamp {
-            revision: self.document_state.board_engine(path)?.revision(),
-        };
-        if !self.document_state.autosave.needs_write(path, stamp) {
-            return None;
-        }
         let bytes = self.pcb_autosave_bytes(path)?;
-        let bytes = self.autosave_encoded(path, bytes)?;
-        self.autosave_write_task(dir, path, stamp, bytes)
+        self.autosave_bytes_task(dir, path, bytes)
     }
 
     /// Restore a PCB copy into the open tab as unsaved edits. Nothing is

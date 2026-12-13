@@ -645,9 +645,8 @@ impl Signex {
     }
 
     /// [`Self::refresh_primitive_cache_for`] on this thread, for the save
-    /// that is blocking by design (`save_primitive_tab_blocking`, tests
-    /// only), which has no task to return.
-    #[cfg(test)]
+    /// that is blocking by design (`save_primitive_tab_blocking`), which
+    /// has no task to return.
     fn refresh_primitive_cache_blocking(&mut self, path: &std::path::Path) {
         let Some(root) = self.library_root_containing(path) else {
             return;

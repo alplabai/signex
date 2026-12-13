@@ -202,10 +202,9 @@ impl Signex {
         self.document_state.times.set_modified(path, now);
     }
 
-    /// For the blocking save of `try_save_dirty_path_with` (tests only),
-    /// which writes the engine itself: refuse when the file drifted. No card
-    /// here; the caller reports the error.
-    #[cfg(test)]
+    /// For the blocking save of `try_save_dirty_path_with` (Exclude from
+    /// Project on a dirty sheet), which writes the engine itself: refuse when
+    /// the file drifted. No card here; the caller reports the error.
     pub(crate) fn refuse_if_disk_drifted(&self, path: &Path) -> anyhow::Result<()> {
         let drift = self
             .document_state

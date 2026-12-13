@@ -1,7 +1,6 @@
 //! Close-Project + app-quit lifecycle for the project-navigation dock.
 
 use super::*;
-#[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
 use crate::app::state::scope::{CaseFold, path_key_with};
@@ -491,9 +490,6 @@ impl Signex {
         self.document_state.fold_for_path(path)
     }
 
-    /// The blocking save, for the tests that drive one write on this thread.
-    /// The app writes through [`Self::begin_save_all`] (#3734).
-    #[cfg(test)]
     pub(super) fn try_save_dirty_path_with(
         &mut self,
         path: &std::path::Path,
@@ -612,7 +608,6 @@ impl Signex {
 
     /// The save legs of [`Self::try_save_dirty_path`], for a path already
     /// spelled the way the document is held.
-    #[cfg(test)]
     fn save_held_path(&mut self, path: &std::path::Path) -> anyhow::Result<()> {
         use anyhow::Context as _;
         // Reported as this file's failure; the rest of the batch still saves.
@@ -1047,18 +1042,15 @@ impl Signex {
 
 /// A save wrote one spelling of a file whose other spellings, still dirty,
 /// may be separate files under an assumed fold.
-#[cfg(test)]
 #[derive(Debug)]
 pub(crate) struct SpellingsKept(String);
 
-#[cfg(test)]
 impl std::fmt::Display for SpellingsKept {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-#[cfg(test)]
 impl std::error::Error for SpellingsKept {}
 
 #[cfg(test)]

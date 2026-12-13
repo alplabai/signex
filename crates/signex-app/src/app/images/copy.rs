@@ -185,9 +185,7 @@ impl Signex {
     }
 
     /// The copies a save of `path` makes, written now on the calling
-    /// thread: for a save that already blocks (`try_save_dirty_path`, tests
-    /// only).
-    #[cfg(test)]
+    /// thread: for a save that already blocks (Exclude from Project's Save).
     pub(crate) fn write_image_copies_blocking(&mut self, path: &Path) {
         let copies = self.image_copies_for_save(path, path);
         if !copies.is_empty() {
@@ -223,9 +221,7 @@ impl Signex {
 
     /// A write of the sheet at `path` landed: while a picture it shows
     /// still owes its copy, the sheet stays unsaved, so the close and quit
-    /// gates keep it and ask (#3249). For the blocking save (tests only); the
-    /// async save passes its picture root.
-    #[cfg(test)]
+    /// gates keep it and ask (#3249).
     pub(crate) fn keep_unsaved_while_copy_owed(&mut self, path: &Path) {
         let root = self.image_root(path);
         self.keep_unsaved_while_copy_owed_into(path, &root);

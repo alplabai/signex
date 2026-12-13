@@ -117,9 +117,7 @@ impl Signex {
         }
     }
 
-    /// Write the report held at `path` now, on this thread. For the blocking
-    /// save (`try_save_dirty_path`, tests only).
-    #[cfg(test)]
+    /// Write the report held at `path` now, on this thread.
     pub(crate) fn save_generated_report_blocking(&mut self, path: &Path) -> anyhow::Result<()> {
         let id = self
             .generated_report_at(path)

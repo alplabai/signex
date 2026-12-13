@@ -93,13 +93,11 @@ group whole_struct 36
 group accessors 8
 
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 107 on rv2/b01-i3734 (108 on #3775: two Export Job writes in
-#   output_job/document.rs became DocumentState ops, state/output_jobs.rs; the
-#   blocking Exclude save is test-only now, one write fewer). One of the 107 is
-#   in the `impl DocumentState` block of app/compiled_design/stale.rs, outside
-#   app/state/.
+# evidence: 108 on #3775: two Export Job writes in output_job/document.rs became
+#   DocumentState ops (state/output_jobs.rs). One of the 108 is in the `impl
+#   DocumentState` block of app/compiled_design/stale.rs, outside app/state/.
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 107
+group documents 108
 field documents document_ids
 field documents engines
 field documents boards
@@ -122,13 +120,12 @@ field documents ownership
 field documents reuse_blocks
 
 # what: the editor drafts: symbol, footprint and component row.
-# evidence: 109 on rv2/b01-i3734 (112 on e72fe7d47: 21 calls of the three
-#   counted-method row accessors below, row_editor_mut 18, close_row_editor 2,
-#   open_row_editor 1, the three `&mut self.document_state.row_drafts` inside
-#   them in app/row_editors.rs, and 88 field writes). The blocking primitive
-#   save and its preview refreshes are test-only now, three writes fewer.
+# evidence: 112 on e72fe7d47: 21 calls of the three counted-method row
+#   accessors below (row_editor_mut 18, close_row_editor 2, open_row_editor 1),
+#   the three `&mut self.document_state.row_drafts` inside them
+#   (app/row_editors.rs), and 88 field writes.
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 109
+group drafts 112
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -229,12 +226,12 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
-#   autosave_pcb.rs calls the shared autosave write task; the blocking Exclude
-#   and primitive saves are test-only now, three writes fewer), most through
-#   the `&mut self` methods of document_saves, autosave and pending_path_ops.
+# evidence: 181 on rv/b01-i3734 (182 on e72fe7d47; autosave_pcb.rs now calls
+#   the shared autosave bytes task, one `autosave.begin(path)` fewer), most
+#   through the `&mut self` methods of document_saves, autosave and
+#   pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 178
+group owed_work 181
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave
