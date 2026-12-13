@@ -26,12 +26,19 @@ use crate::library::mount::prepare_mount_without_history;
 /// (local noon on [`DAY`], read by every export handler), the default theme's
 /// palette, and "Cross out not-fitted parts" on (the writer's default). The
 /// libraries the project declares are mounted, as the project's open mounts
-/// them, with the library clock at the same noon the CLI's clock reads, and
-/// the library names come from the app's own drift pass (#3639). A project
-/// that declares none has none open, so its price, lifecycle and library-name
-/// BOM columns are blank, as in the CLI.
+/// them, with the library clock at [`library_noon`], and the library names
+/// come from the app's own drift pass (#3639). A project that declares none
+/// has none open, so its price, lifecycle and library-name BOM columns are
+/// blank, as in the CLI.
 pub(super) fn open(fixture: Fixture) -> Signex {
     open_at(fixture, Path::new(Fixture::DIR))
+}
+
+/// The library clock: the instant the CLI's clock reads (noon UTC on
+/// [`DAY`]), so price ages agree in every time zone (#3723). The printed date
+/// and time stay on local noon: the GUI prints local time, the CLI UTC.
+pub(super) fn library_noon() -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp(super::cli::noon(), 0).expect("noon is one instant")
 }
 
 /// [`open`] with the project held in `dir`, which is a real folder when the
@@ -41,7 +48,7 @@ pub(super) fn open_at(fixture: Fixture, dir: &Path) -> Signex {
     let noon = fixture_noon(DAY);
     app.document_state.times.now = Some(noon);
     app.ui_state.io.clock = Clock::Fixed(noon);
-    app.library.clock = noon.with_timezone(&chrono::Utc);
+    app.library.clock = library_noon();
     app.ui_state.theme_id = ThemeId::DEFAULT;
     app.ui_state.cross_out_not_fitted = true;
 

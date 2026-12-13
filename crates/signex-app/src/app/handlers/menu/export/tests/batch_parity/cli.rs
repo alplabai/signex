@@ -46,7 +46,7 @@ pub(super) struct MemFiles {
 impl MemFiles {
     /// `fixture`'s files under [`Fixture::DIR`], the clock at noon UTC on
     /// [`DAY`]: the GUI side's `fixture_noon` prints the same date and the
-    /// same `12:00` in any zone.
+    /// same `12:00` in any zone, and its library clock is this same instant.
     pub(super) fn of(fixture: Fixture) -> Self {
         let files = fixture
             .files()

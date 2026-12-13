@@ -47,6 +47,15 @@ fn the_bom_of_library_parts_is_the_same_file_as_csv_html_and_xlsx() {
     }
 }
 
+/// #3723: the GUI's library clock is the instant the CLI's clock reads, noon
+/// UTC, so a price's age is the same on both sides in every time zone (local
+/// noon is a different instant anywhere but UTC).
+#[test]
+fn the_library_clock_is_the_instant_the_cli_reads() {
+    let app = gui::open(Fixture::BomLib);
+    assert_eq!(app.library.clock.timestamp(), cli::noon());
+}
+
 /// What the BOM is priced, ranked and named from is equal, book for book and
 /// name for name: the GUI's from its open libraries, the CLI's from the
 /// project's declaration.
