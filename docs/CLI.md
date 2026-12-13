@@ -1596,6 +1596,7 @@ too):
  "lapsed": [{"kind": "finding", "rule_id": "...", "objects": ["..."], "...": "..."}],
  "warnings": ["ERC: sheet /abs/x.snxsch could not be read (<error>)",
    "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"],
+ "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "rule_source": "project"},
  "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
@@ -1632,6 +1633,11 @@ too):
   info lines (the totals, "no saved rule set") are not repeated; `rule_set`
   says which rules ran. Run ERC's rule-profile drift check ("Cannot check
   this project's rule profile for changes: ...") is not part of `check_erc`.
+- `incomplete` (every check, #3887): `true` when the run skipped a part of
+  the design (a sheet it did not read, a rules file it did not load), which
+  is exactly when `warnings` is not empty; `false` for a run that covered it
+  all. A script reads this instead of parsing `warnings`. Validate counts
+  each entry of `warnings` as an error of its check.
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
@@ -1806,6 +1812,7 @@ The answer is a check report (above), `"check": "drc"`:
    "key": "<32 hex>"}],
  "waived": [], "lapsed": [],
  "warnings": ["DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup."],
+ "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "clearance_nm": 200000, "from_default": true}}
 ```

@@ -46,10 +46,33 @@ fn a_report_serialises_to_the_shared_shape() {
             "waived": [],
             "lapsed": [],
             "warnings": [],
+            "incomplete": false,
         })
     );
     let back: CheckReport = serde_json::from_value(value).expect("reads back");
     assert_eq!(back, report);
+}
+
+/// #3887 (Caner, 2026-12-13): a run that skipped a part (a sheet it did not
+/// read, a rules file it did not load) is `incomplete`, in the report and in
+/// its JSON; a run with no such warning is not.
+#[test]
+fn a_report_with_a_skipped_part_is_incomplete_and_a_full_one_is_not() {
+    let skipped = CheckReport::new(
+        "erc",
+        vec![finding("k1")],
+        Vec::new(),
+        Vec::new(),
+        vec!["ERC: sheet /p/child.snxsch could not be read (bad)".into()],
+    );
+    assert!(skipped.incomplete);
+    let value = serde_json::to_value(&skipped).expect("serialises");
+    assert_eq!(value["incomplete"], json!(true), "{value}");
+
+    let full = report(&["k1"]);
+    assert!(!full.incomplete);
+    let value = serde_json::to_value(&full).expect("serialises");
+    assert_eq!(value["incomplete"], json!(false), "{value}");
 }
 
 #[test]
