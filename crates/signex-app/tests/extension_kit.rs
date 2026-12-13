@@ -1,0 +1,89 @@
+//! #3903: the app's Graphite kit pieces an extension draws with are public
+//! under `signex_app::extension`, so an extension looks like the app
+//! without copies. Each re-export is used here only through its public
+//! path, as an extension would, and is the app's own item: same type, same
+//! colours, same faces.
+
+use iced::widget::button;
+use iced::{Element, Theme};
+use signex_app::extension::kit::button::{danger, primary, secondary};
+use signex_app::extension::kit::callout::callout;
+use signex_app::extension::kit::check_pip::PipMark;
+use signex_app::extension::kit::list_box::{list_box, status_pill};
+use signex_app::extension::kit::row_button;
+use signex_app::extension::kit::segmented::Segment;
+use signex_app::extension::project_thumbnail::sheet_canvas;
+use signex_app::extension::styles::{DialogIcon, PillTone};
+use signex_i18n::UserText;
+use signex_types::theme::{ThemeId, theme_tokens};
+
+/// Both arguments are the same type: a re-export, not a copy.
+fn same<T>(_: T, _: T) {}
+
+#[test]
+fn the_list_box_and_its_status_pill_build_from_the_public_path() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let pill: Element<'_, ()> = status_pill(&tokens, UserText::new("Ready"));
+    let _list: Element<'_, ()> = list_box(&tokens, vec![pill]);
+}
+
+#[test]
+fn the_callout_builds_with_a_public_dialog_icon() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let _note: Element<'_, ()> = callout(&tokens, DialogIcon::Info, UserText::new("Saved"));
+    same(DialogIcon::Warn, signex_app::styles::DialogIcon::Warn);
+}
+
+#[test]
+fn the_row_button_face_is_the_apps() {
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let theme = Theme::Light;
+    for selected in [false, true] {
+        let public = row_button::style(&tokens, selected)(&theme, button::Status::Active);
+        let app =
+            signex_app::kit::row_button::style(&tokens, selected)(&theme, button::Status::Active);
+        assert_eq!(public.background, app.background, "selected {selected}");
+    }
+}
+
+#[test]
+fn the_button_faces_are_the_apps() {
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let theme = Theme::Dark;
+    let status = button::Status::Hovered;
+    assert_eq!(
+        primary(&tokens)(&theme, status).background,
+        signex_app::kit::button::primary(&tokens)(&theme, status).background
+    );
+    assert_eq!(
+        secondary(&tokens)(&theme, status).background,
+        signex_app::kit::button::secondary(&tokens)(&theme, status).background
+    );
+    assert_eq!(
+        danger(&tokens)(&theme, status).background,
+        signex_app::kit::button::danger(&tokens)(&theme, status).background
+    );
+}
+
+#[test]
+fn the_segment_check_pip_mark_and_pill_tone_are_the_apps_types() {
+    let segment = Segment::new(3_u8, UserText::new("Three"));
+    assert_eq!(segment.value, 3);
+    same(
+        segment,
+        signex_app::kit::segmented::Segment::new(4_u8, UserText::new("Four")),
+    );
+    same(PipMark::Mixed, signex_app::kit::check_pip::PipMark::On);
+    same(PillTone::Info, signex_app::styles::PillTone::Ok);
+}
+
+#[test]
+fn the_sheet_canvas_colours_are_the_apps() {
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        assert_eq!(
+            sheet_canvas(&tokens),
+            signex_app::project_thumbnail::sheet_canvas(&tokens)
+        );
+    }
+}

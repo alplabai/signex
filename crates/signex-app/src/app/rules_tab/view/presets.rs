@@ -207,7 +207,9 @@ fn tier_card<'a>(
 }
 
 /// A pickable card: the `selected` wash and a neutral `ink4` edge when
-/// picked (mockup `.tier.on`).
+/// picked (mockup `.tier.on`). A full-width card of several lines padded
+/// on every side, not a one-line card action, so not
+/// `signex_widgets::cards::card_button`.
 fn card_button<'a>(
     frame: &Frame<'a>,
     face: Element<'a, Message>,

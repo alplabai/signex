@@ -47,6 +47,13 @@ const ENUMS: &[(&str, &str)] = &[
     ("PrefNav", include_str!("../src/preferences/mod.rs")),
     ("PanelGroup", include_str!("../src/panels/panel_groups.rs")),
     ("MenuMessage", include_str!("../src/menu_bar/mod.rs")),
+    // The Graphite kit pieces (#3903).
+    ("DialogIcon", include_str!("../src/styles/dialog_shell.rs")),
+    (
+        "PillTone",
+        include_str!("../src/kit/chrome_faces/graphite.rs"),
+    ),
+    ("PipMark", include_str!("../src/kit/check_pip.rs")),
 ];
 
 /// Whether `pub enum <name>` in `source` carries `#[non_exhaustive]` among

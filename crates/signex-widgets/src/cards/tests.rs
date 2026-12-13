@@ -222,6 +222,54 @@ fn each_change_kind_takes_its_token_and_glyph_and_unverified_adds_a_bang() {
     );
 }
 
+/// A change row sends nothing when pressed until it is given a message.
+#[test]
+fn a_change_row_is_pressable_only_when_given_a_message() {
+    let row = || {
+        ChangeRow::new(
+            ChangeKind::Changed,
+            sample("U2 moved"),
+            (sample("Keep"), 4u8),
+            (sample("Undo"), 5),
+        )
+    };
+    assert_eq!(row().on_press, None);
+    assert_eq!(row().on_press(9).on_press, Some(9));
+    assert_eq!(
+        row().unverified(true).on_press(9).glyphs(),
+        [Glyph::Tilde, Glyph::Bang],
+        "a handler does not change what the row draws"
+    );
+}
+
+#[test]
+fn a_change_set_with_pressable_rows_builds_in_both_themes() {
+    let faces = faces();
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let _: Element<'_, u8> = change_set(
+            vec![
+                ChangeRow::new(
+                    ChangeKind::Changed,
+                    sample("U2 moved"),
+                    (sample("Keep"), 4),
+                    (sample("Undo"), 5),
+                )
+                .on_press(9),
+                ChangeRow::new(
+                    ChangeKind::Added,
+                    sample("C4 added"),
+                    (sample("Keep"), 6),
+                    (sample("Undo"), 7),
+                ),
+            ],
+            &faces,
+            &tokens,
+            12.0,
+        );
+    }
+}
+
 #[test]
 fn the_empty_state_centres_its_title_and_hint_alike() {
     assert_eq!(EMPTY_ALIGN, iced::alignment::Horizontal::Center);
@@ -331,5 +379,129 @@ mod layout {
     fn in_a_wide_card_the_answers_share_one_line() {
         let placed = laid_out(400.0);
         assert!(placed.iter().all(|(_, top)| *top == 0.0), "{placed:?}");
+    }
+}
+
+// iced's headless `()` renderer exists only with debug assertions.
+#[cfg(debug_assertions)]
+mod pressable {
+    use iced::Widget as _;
+    use iced::advanced::layout::Limits;
+    use iced::advanced::shell::{Bus, Waker};
+    use iced::advanced::widget::{Tree, Widget as _};
+    use iced::advanced::{Layout, Shell};
+    use iced::mouse::{self, Cursor};
+    use iced::widget::{Row, Space};
+    use iced::window::Headless;
+    use iced::{Element, Event, Length, Padding, Point, Rectangle, Size, Theme, Vector};
+
+    use super::super::change_set::pressable_row;
+    use super::faces;
+    use crate::button;
+
+    /// An element on iced's headless `()` renderer.
+    type RowElement = Element<'static, u8, Theme, ()>;
+
+    const ROOM: Size = Size::new(200.0, 100.0);
+
+    /// A change row stood in by its parts at a 12 px body: a stretch for
+    /// the mark and label, then a 40 x 24 Keep button sending 4, at the
+    /// right edge.
+    fn content() -> RowElement {
+        let keep: RowElement = button(Space::new().width(40).height(24))
+            .padding(Padding::ZERO)
+            .on_press(4)
+            .boxed();
+        Row::new()
+            .width(Length::Fill)
+            .push(Space::new().width(Length::Fill).height(24).boxed())
+            .push(keep)
+            .boxed()
+    }
+
+    /// `element` laid out headless in [`ROOM`].
+    fn lay_out(element: &mut RowElement) -> Tree {
+        let mut tree = Tree::new(&*element);
+        tree.diff(element);
+        element.layout(&mut tree, &(), &Limits::new(Size::ZERO, ROOM));
+        tree
+    }
+
+    /// Press and release the left button at `at` over the row; the
+    /// messages it sent.
+    fn click(on_press: Option<u8>, at: Point) -> Vec<u8> {
+        let mut element = pressable_row(content(), on_press, &faces().secondary);
+        let mut tree = lay_out(&mut element);
+        let layout = Layout::new(tree.size);
+        let viewport = Rectangle::with_size(ROOM);
+        let mut messages = Bus::new();
+        for event in [
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        ] {
+            // One shell per event, as the runtime does: a captured press
+            // would otherwise mask the release.
+            let mut shell = Shell::new(&Headless, Waker::noop(), &mut messages);
+            element.update(
+                &mut tree,
+                &event,
+                layout,
+                Cursor::Available(at),
+                &(),
+                &mut shell,
+                &viewport,
+            );
+        }
+        messages.drain().map(|(message, _)| message).collect()
+    }
+
+    /// Over the label, not the buttons.
+    const ON_THE_LABEL: Point = Point::new(20.0, 12.0);
+    /// Over the Keep button at the right edge.
+    const ON_KEEP: Point = Point::new(180.0, 12.0);
+
+    #[test]
+    fn a_row_with_a_handler_sends_its_message_when_clicked() {
+        assert_eq!(click(Some(9), ON_THE_LABEL), vec![9]);
+    }
+
+    #[test]
+    fn a_press_on_keep_sends_keep_only_not_the_rows_message() {
+        assert_eq!(click(Some(9), ON_KEEP), vec![4]);
+    }
+
+    #[test]
+    fn a_row_without_a_handler_sends_nothing_and_keep_still_works() {
+        assert!(click(None, ON_THE_LABEL).is_empty());
+        assert_eq!(click(None, ON_KEEP), vec![4]);
+    }
+
+    /// Without a handler the row is its content as before: the same tree
+    /// and the same layout.
+    #[test]
+    fn a_row_without_a_handler_is_laid_out_as_before() {
+        let mut before = content();
+        let before = lay_out(&mut before);
+        let mut row = pressable_row(content(), None, &faces().secondary);
+        let row = lay_out(&mut row);
+        assert_eq!(row.size, before.size);
+        assert_eq!(row.children.len(), before.children.len());
+        for (a, b) in row.children.iter().zip(&before.children) {
+            assert_eq!((a.translation, a.size), (b.translation, b.size));
+        }
+    }
+
+    /// A handler adds no padding: the row keeps its size and its content
+    /// sits where it did.
+    #[test]
+    fn a_row_with_a_handler_keeps_its_size() {
+        let mut before = content();
+        let before = lay_out(&mut before);
+        let mut row = pressable_row(content(), Some(9), &faces().secondary);
+        let row = lay_out(&mut row);
+        assert_eq!(row.size, before.size);
+        let inner = &row.children[0];
+        assert_eq!(inner.translation, Vector::ZERO);
+        assert_eq!(inner.size, before.size);
     }
 }
