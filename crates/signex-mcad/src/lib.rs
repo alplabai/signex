@@ -20,6 +20,8 @@
 //! leaves as values, so it builds for `wasm32-unknown-unknown`. See
 //! docs/ROADMAP.md, "MCAD (P3)".
 
+#[cfg(test)]
+mod alloc_count;
 mod board;
 mod error;
 mod naming;

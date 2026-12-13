@@ -148,6 +148,7 @@ impl Signex {
         d.disk_poll.in_flight = true;
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (read_all does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || read_all(work))
                     .await
                     .unwrap_or_default()

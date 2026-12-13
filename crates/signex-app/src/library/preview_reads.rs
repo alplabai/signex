@@ -512,7 +512,7 @@ fn reload_plan_task(
     let turn = state.writes.read_turn(&plan.root);
     iced::Task::perform(
         async move {
-            let outcome = tokio::task::spawn_blocking(move || {
+            let outcome = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 plan.read()
             })
@@ -549,7 +549,7 @@ pub fn tab_resolve_task(
     let turn = state.writes.read_turn(&plan.root);
     iced::Task::perform(
         async move {
-            let outcome = tokio::task::spawn_blocking(move || {
+            let outcome = crate::io_ports::worker::run_job(move || {
                 turn.wait();
                 plan.read()
             })

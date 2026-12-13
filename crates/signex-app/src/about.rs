@@ -63,7 +63,7 @@ pub fn open_link<M: Send + 'static>(
     use signex_i18n::{Translatable, ids};
     let url = link.url();
     iced::Task::future(async move {
-        let result = tokio::task::spawn_blocking({
+        let result = crate::io_ports::worker::run_job({
             let url = url.clone();
             move || opener.browse(&url)
         })

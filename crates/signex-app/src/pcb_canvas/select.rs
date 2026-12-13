@@ -19,6 +19,8 @@ use super::highlight::Highlight;
 mod drag;
 #[path = "select_layers.rs"]
 mod layers;
+#[path = "select_marks.rs"]
+mod marks;
 pub use drag::{DraggedItems, DraggedSelection};
 
 #[derive(Debug, Default)]
@@ -44,6 +46,9 @@ pub struct PcbSelectionState {
     /// What a press grabs, built once per index build and filter
     /// (`drag::GrabCache`), not on every paint.
     grab_cache: Option<drag::GrabCache>,
+    /// The selection's marks of the last paint (`marks::MarkCache`), kept
+    /// while the index, the selection and what moves stay the same.
+    marks: Option<marks::MarkCache>,
     /// Where each item is drawn under the view, built with the index: of
     /// two items of one kind a pick takes the nearer one (#2722).
     layers: pcb_geom::LayerOrder,
@@ -51,7 +56,7 @@ pub struct PcbSelectionState {
 
 /// What a drag or Move is carrying: it is drawn where it is going, so
 /// nothing of it is marked at its old place.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq)]
 struct MovingItems {
     /// Footprints, vias, and the tracks and arcs following them.
     ids: BTreeSet<Uuid>,
@@ -307,34 +312,19 @@ impl PcbSelectionState {
             return Highlight::default();
         }
         self.ensure_index(board);
-        let Some(index) = &self.index else {
+        if self.index.is_none() {
             return Highlight::default();
-        };
-        let whole: BTreeSet<Uuid> = self
-            .selection
-            .items()
-            .filter_map(|item| match item {
-                ItemRef::Footprint(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        let mut highlight = Highlight::default();
-        let is_moving = |item: ItemRef| moving.holds(item);
-        for indexed in index.items().filter(|i| !is_moving(i.item)) {
-            match indexed.item {
-                ItemRef::Footprint(id) if whole.contains(&id) => {
-                    highlight.bodies.push(indexed.shape.clone());
-                }
-                ItemRef::Pad { footprint, .. } if whole.contains(&footprint) => {
-                    highlight.selected.push(indexed.shape.clone());
-                }
-                item if self.selection.contains(item) => {
-                    highlight.selected.push(indexed.shape.clone())
-                }
-                _ => {}
-            }
         }
-        if let Some(hovered) = self.hover.filter(|h| !is_moving(*h))
+        let (selected, bodies) = self.marked_shapes(moving);
+        let mut highlight = Highlight {
+            selected,
+            bodies,
+            ..Highlight::default()
+        };
+        let Some(index) = &self.index else {
+            return highlight;
+        };
+        if let Some(hovered) = self.hover.filter(|h| !moving.holds(*h))
             && let Some(found) = index.items().find(|i| i.item == hovered)
         {
             match hovered {
@@ -1105,6 +1095,30 @@ mod tests {
         // A click in the hole is a click on empty board: it clears.
         assert!(state.click(&board, in_hole, 0.1, ClickMode::Replace));
         assert!(state.selection().is_empty());
+    }
+
+    /// A paint that changes neither the index nor the selection shares the
+    /// last paint's marks instead of cloning every selected shape (#3744).
+    #[test]
+    fn a_repaint_shares_the_selected_shapes() {
+        use marks::MARK_BUILDS;
+        let board = two_layer_board();
+        let mut state = PcbSelectionState::default();
+        state.sync(None, 1);
+        assert!(state.click(&board, Point::new(2.0, 0.0), 0.1, ClickMode::Replace));
+        let before = MARK_BUILDS.with(std::cell::Cell::get);
+        let first = state.paint(&board, None).0;
+        state.hover_at(&board, Point::new(2.0, 3.0), 0.1);
+        let second = state.paint(&board, None).0;
+        assert_eq!(first.selected.len(), 1);
+        assert!(std::sync::Arc::ptr_eq(&first.selected, &second.selected));
+        assert_eq!(MARK_BUILDS.with(std::cell::Cell::get) - before, 1);
+
+        // A selection change builds them again.
+        assert!(state.click(&board, Point::new(2.0, 3.0), 0.1, ClickMode::Add));
+        let third = state.paint(&board, None).0;
+        assert_eq!(third.selected.len(), 2);
+        assert_eq!(MARK_BUILDS.with(std::cell::Cell::get) - before, 2);
     }
 
     #[test]

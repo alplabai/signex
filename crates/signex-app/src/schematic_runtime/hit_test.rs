@@ -80,14 +80,17 @@ pub fn hit_test_polygon(
         return Vec::new();
     }
 
-    // Anchors only: neither a designator's text nor a wire's width moves one.
-    let mut out = Vec::new();
-    for item in collect_item_bounds(snapshot, &Designators::new(), WireWidths::default()) {
-        if point_in_polygon((item.anchor.x, item.anchor.y), polygon) {
-            out.push(item.item);
-        }
-    }
-    out
+    // Anchors only: neither a designator's text nor a wire's width moves one,
+    // so no symbol body is lowered, and the polygon is converted once.
+    let polygon: Vec<signex_sketch::geom::Point2> = polygon.iter().map(|&p| p.into()).collect();
+    let bodies = SymbolBodies::Anchored;
+    collect_item_bounds_with(snapshot, bodies, &Designators::new(), WireWidths::default())
+        .into_iter()
+        .filter(|item| {
+            signex_sketch::geom::point_in_polygon((item.anchor.x, item.anchor.y), &polygon)
+        })
+        .map(|item| item.item)
+        .collect()
 }
 
 pub fn hit_test_rect_mode(

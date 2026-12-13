@@ -195,7 +195,7 @@ async fn run_solve_blocking(request: SketchSolveRequest) -> FootprintEditorMsg {
             SolvePurpose::Display => run_solve_inline(request),
         })
     };
-    match tokio::task::spawn_blocking(solve).await {
+    match crate::io_ports::worker::run_job(solve).await {
         Ok(msg) => msg,
         Err(e) => solved_message(
             instance,

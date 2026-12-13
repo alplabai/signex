@@ -112,6 +112,9 @@ pub enum PadField {
     ChamferRatio,
     TrapezoidDeltaX,
     TrapezoidDeltaY,
+    /// A shape-parameter binding the footprint editor keeps
+    /// (`PadAttr::shape_params`): a bare parameter name, not an expression.
+    ShapeBinding,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,6 +370,7 @@ macro_rules! expression_walker {
                     copper_offset_y_mm: _,
                     owned: _,
                     name: _,
+                    shape_params,
                 }) = pad
                 {
                     let number = number.clone();
@@ -424,6 +428,14 @@ macro_rules! expression_walker {
                         PadShape::Trapezoid { delta_x_expr, delta_y_expr } => {
                             visit(site(PadField::TrapezoidDeltaX), delta_x_expr);
                             visit(site(PadField::TrapezoidDeltaY), delta_y_expr);
+                        }
+                    }
+                    // A binding names the parameter that drives the shape
+                    // (`corner_r` -> `corner_r_<slug>`); a sidecar is an
+                    // entity id and holds no expression.
+                    for (_, source) in shape_params {
+                        if !is_entity_id(source) {
+                            visit(site(PadField::ShapeBinding), source);
                         }
                     }
                 }
@@ -604,8 +616,9 @@ pub enum DeleteParameterError {
 
 /// Delete the parameter `name`. With [`DeletePolicy::Inline`] every
 /// reference is first replaced by the parameter's value as a literal
-/// (`0.65mm`), or by its expression in parentheses when it has no value;
-/// returns how many places changed.
+/// (`0.65mm`), or by its expression in parentheses when it has no value,
+/// and a pad's shape binding to it is removed; returns how many places
+/// changed.
 pub fn delete_parameter(
     sketch: &mut SketchData,
     name: &str,
@@ -621,13 +634,39 @@ pub fn delete_parameter(
     if !uses.is_empty() {
         let value = value_source(&sketch.parameters, name);
         visit_expressions_mut(sketch, &mut |site, source| {
-            if !is_own_row(&site, name) && reads_reference(source, name) {
+            if !is_own_row(&site, name) && !is_shape_binding(&site) && reads_reference(source, name)
+            {
                 *source = inline_reference(source, name, &value);
             }
         });
+        drop_shape_bindings(sketch, name);
     }
     sketch.parameters.0.remove(name);
     Ok(uses.len())
+}
+
+fn is_shape_binding(site: &ParameterUse) -> bool {
+    matches!(
+        site,
+        ParameterUse::Pad {
+            field: PadField::ShapeBinding,
+            ..
+        }
+    )
+}
+
+/// A shape-ledger value that is an entity id (a sidecar), not a binding.
+fn is_entity_id(value: &str) -> bool {
+    uuid::Uuid::parse_str(value).is_ok()
+}
+
+/// A binding holds a parameter name, so a literal cannot stand in for it:
+/// with the parameter gone, the pad's bindings to it go too.
+fn drop_shape_bindings(sketch: &mut SketchData, name: &str) {
+    for pad in sketch.entities.iter_mut().filter_map(|e| e.pad.as_mut()) {
+        pad.shape_params
+            .retain(|_, value| is_entity_id(value) || !reads_reference(value, name));
+    }
 }
 
 /// The text that stands in for `name` when it is inlined: its value as a

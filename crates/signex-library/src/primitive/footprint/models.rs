@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{Footprint, FootprintFile, FootprintFileError, StepAttachment};
+use crate::primitive::literal_splice;
 
 /// The one `encoding` value: raw deflate (RFC 1951), then base64.
 pub const MODEL_ENCODING: &str = "deflate+base64";
@@ -233,39 +234,25 @@ pub(super) struct ModelBlocks {
 }
 
 fn placeholder(idx: usize) -> String {
-    format!("{MODEL_DATA_PLACEHOLDER_PREFIX}{idx}__")
+    literal_splice::placeholder(MODEL_DATA_PLACEHOLDER_PREFIX, idx)
 }
 
 impl ModelBlocks {
     /// `out` with each `data = "<placeholder>"` value replaced by its `'''`
-    /// literal block. Only a whole `data = ...` line matches, and each
-    /// placeholder must match exactly once: anything else (a string that
-    /// spells one) refuses the save rather than write a wrong file.
+    /// literal block; see [`literal_splice::splice_literal_blocks`] for which
+    /// lines match and when the save is refused.
     pub fn fill(&self, out: String) -> Result<String, FootprintFileError> {
-        let mut spans = Vec::with_capacity(self.payloads.len());
-        for index in 0..self.payloads.len() {
-            let value = format!("\"{}\"", placeholder(index));
-            let line = format!("\ndata = {value}\n");
-            let found: Vec<usize> = out.match_indices(&line).map(|(at, _)| at).collect();
-            let [at] = found[..] else {
-                return Err(FootprintFileError::ModelDataPlacement { index });
-            };
-            let start = at + "\ndata = ".len();
-            spans.push((start, start + value.len(), index));
-        }
-        spans.sort_unstable();
-        let extra: usize = self.payloads.iter().map(|p| p.len() + 7).sum();
-        let mut filled = String::with_capacity(out.len() + extra);
-        let mut from = 0;
-        for (start, stop, index) in spans {
-            filled.push_str(&out[from..start]);
-            filled.push_str("'''\n");
-            filled.push_str(&self.payloads[index]);
-            filled.push_str("'''");
-            from = stop;
-        }
-        filled.push_str(&out[from..]);
-        Ok(filled)
+        let payloads: Vec<&str> = self.payloads.iter().map(String::as_str).collect();
+        literal_splice::splice_literal_blocks(
+            &out,
+            "data",
+            MODEL_DATA_PLACEHOLDER_PREFIX,
+            &payloads,
+            literal_splice::literal_block,
+        )
+        .map_err(|misplaced| FootprintFileError::ModelDataPlacement {
+            index: misplaced.index,
+        })
     }
 }
 

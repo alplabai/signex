@@ -125,8 +125,13 @@ fn exclude_at(app: &mut Signex, target: &Path, tree_path: Vec<usize>) {
     )));
 }
 
+/// Save writes off the UI thread as Save All does and excludes once the
+/// writes land (#3734), so its task chain is run to the end.
 fn choose(app: &mut Signex, choice: ExcludeDirtyChoice) {
-    let _ = app.update(Message::Remove(RemoveMsg::ExcludeDirty(choice)));
+    let task = app.update(Message::Remove(RemoveMsg::ExcludeDirty(choice)));
+    if choice == ExcludeDirtyChoice::Save {
+        crate::settle_support::settle_task(app, task);
+    }
 }
 
 fn project_lists_sheet(app: &Signex) -> bool {
@@ -169,8 +174,8 @@ fn save_writes_the_sheet_then_excludes_it() {
     assert!(app.document_state.tabs.iter().all(|t| t.path != sheet));
 }
 
-/// #2029: the blocking save behind this choice writes the stored text widths
-/// like every other save.
+/// #2029: the save behind this choice writes the stored text widths like
+/// every other save.
 #[test]
 fn save_writes_the_text_widths_of_an_installed_face() {
     signex_app::fonts::measure::install_blocking();

@@ -256,6 +256,40 @@ fn only_files_not_yet_read_are_read() {
     assert_eq!(app.read_missing_document_headers(project).units(), 0);
 }
 
+/// For an agent, the worker checks where a head read may go, not the update
+/// thread (#3745): asking for the reads says nothing yet, and the refused
+/// file is named in Messages once the read lands. Mutation: put the
+/// `may_read_referenced` filter back into `read_missing_document_headers`
+/// and the line is logged before the task runs.
+#[test]
+fn an_agents_head_read_is_confined_on_the_worker() {
+    let dir = temp_dir();
+    let mut app = app_with_project(dir.path());
+    let project = app.document_state.projects[0].id;
+    let top = dir.path().join("Top.snxsch");
+    std::fs::create_dir(&top).unwrap();
+    let named = top.display().to_string();
+    app.agent.serving = true;
+    let before = crate::diagnostics::logged_count(&named);
+
+    let task = app.read_missing_document_headers(project);
+    assert_eq!(
+        crate::diagnostics::logged_count(&named),
+        before,
+        "the update thread checks nothing"
+    );
+
+    for message in crate::persist::run_task::outputs(task) {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        crate::diagnostics::logged_count(&named),
+        before + 1,
+        "the folder named like a sheet is refused once the read lands"
+    );
+    assert!(app.document_state.document_ids.header(&top).is_none());
+}
+
 #[test]
 fn a_head_is_read_from_the_file_and_a_missing_or_idless_one_has_none() {
     let dir = temp_dir();
@@ -1263,6 +1297,46 @@ fn a_pipe_named_as_a_sheet_is_refused_without_blocking() {
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("the head read blocked on a pipe");
     assert!(answer.is_err(), "{answer:?}");
+}
+
+/// The id and the file time a worker keeps come from one read of one opened
+/// file (#3750): a file longer than the head gives its id and its own time.
+#[test]
+fn a_long_file_gives_its_id_and_its_time_from_one_read() {
+    let dir = temp_dir();
+    let big = dir.path().join("big.snxsch");
+    let id = uid(43);
+    let mut text = format!("format = \"snxsch/1\"\nschematic_id = \"{id}\"\n[extras]\n");
+    text.push_str(&"filler = 1\n".repeat(20_000));
+    std::fs::write(&big, text).unwrap();
+    let on_disk = std::fs::metadata(&big).unwrap().modified().ok();
+
+    let (read, modified) = super::headers::read_header(&big);
+
+    assert_eq!(read.map(|i| i.as_uuid()), Some(id));
+    assert_eq!(modified, on_disk);
+}
+
+/// The worker's head read with its time refuses a pipe without waiting, and
+/// keeps no time for it (#3750).
+#[cfg(unix)]
+#[test]
+fn a_pipe_named_as_a_sheet_gives_no_id_and_no_time() {
+    let dir = temp_dir();
+    let fifo = dir.path().join("Pipe.snxsch");
+    let c_path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    // SAFETY: `c_path` is a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(super::headers::read_header(&fifo));
+    });
+
+    let answer = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the head read blocked on a pipe");
+    assert_eq!(answer, (None, None));
 }
 
 /// After an external query, a head already read is judged by the time the

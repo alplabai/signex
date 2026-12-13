@@ -315,7 +315,7 @@ impl Signex {
         self.ui_state.window_geometry.writing = true;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     window_geometry::save(&record)
                         .map(|()| record)
                         .map_err(|err| err.to_string())

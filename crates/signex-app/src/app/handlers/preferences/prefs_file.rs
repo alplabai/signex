@@ -95,7 +95,7 @@ impl Signex {
         let i18n = self.ui_state.i18n.clone();
         Task::future(async move {
             let shown = folder.clone();
-            let outcome = tokio::task::spawn_blocking(move || opener.reveal(&shown)).await;
+            let outcome = crate::io_ports::worker::run_job(move || opener.reveal(&shown)).await;
             let failure = match outcome {
                 Ok(Ok(())) => None,
                 Ok(Err(error)) => Some(error.to_string()),

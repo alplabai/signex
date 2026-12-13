@@ -252,35 +252,31 @@ fn backup_slot_of(base: &str, file_name: &str) -> Option<u32> {
 /// has a problem no rename will fix.
 const MAX_ASIDE_SLOTS: u32 = 100;
 
-/// First free sibling name to move the live shortcuts file aside to
-/// before a restore overwrites it.
+/// Move the live shortcuts file aside to the first free slot before a
+/// restore overwrites it; `Ok(None)` when there is no live file.
 ///
 /// Slot 1 is the plain `.bak`; the ladder numbers from `.bak.2`, so this
 /// covers exactly [`MAX_ASIDE_SLOTS`] names and the exhaustion message
-/// below stays true. A slot counts as free only when
-/// `symlink_metadata` answers `NotFound`; any other error aborts
-/// carrying that errno rather than laddering past it, because
-/// `Path::exists()` answers `false` for a name it merely cannot stat and
-/// `std::fs::rename` silently replaces its destination — the file that
-/// vanished would be the user's earlier backup.
-fn free_aside_path(path: &Path) -> Result<PathBuf, std::io::Error> {
-    for slot in 1..=MAX_ASIDE_SLOTS {
-        let Some(candidate) = slot_path(path, slot) else {
-            return Err(std::io::Error::other(format!(
-                "shortcuts file has no file name to back up: {}",
-                path.display()
-            )));
-        };
-        match std::fs::symlink_metadata(&candidate) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(candidate),
-            Err(error) => return Err(error),
-            Ok(_) => {}
-        }
+/// below stays true. The move itself claims the slot and never replaces
+/// one, also one taken after any check (#3750); an error other than a
+/// taken slot is reported with its errno, never laddered past.
+fn move_aside(path: &Path) -> Result<Option<PathBuf>, std::io::Error> {
+    if path.file_name().is_none() {
+        return Err(std::io::Error::other(format!(
+            "shortcuts file has no file name to back up: {}",
+            path.display()
+        )));
     }
-    Err(std::io::Error::other(format!(
-        "all {MAX_ASIDE_SLOTS} .bak slots are taken beside {}",
-        path.display()
-    )))
+    let slots = (1..=MAX_ASIDE_SLOTS).filter_map(|slot| slot_path(path, slot));
+    match crate::io_ports::move_to_free_slot(path, slots) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(std::io::Error::other(format!(
+                "all {MAX_ASIDE_SLOTS} .bak slots are taken beside {}",
+                path.display()
+            )))
+        }
+        moved => moved,
+    }
 }
 
 /// Move the live shortcuts file aside to a free slot, then write `set`
@@ -309,11 +305,7 @@ fn restore_profiles_with(
     let aside = match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(ProfileLoadError::Io(error)),
-        Ok(_) => {
-            let target = free_aside_path(path).map_err(ProfileLoadError::Io)?;
-            std::fs::rename(path, &target).map_err(ProfileLoadError::Io)?;
-            Some(target)
-        }
+        Ok(_) => move_aside(path).map_err(ProfileLoadError::Io)?,
     };
     let Err(error) = write(path, set) else {
         return Ok(aside);

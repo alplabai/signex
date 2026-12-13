@@ -12,6 +12,7 @@ impl Signex {
         let (generation, request) = self.document_state.project_fs.begin_probe(force)?;
         Some(Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (project_fs::probe does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || probe(&request))
                     .await
                     .map_err(|error| error.to_string())

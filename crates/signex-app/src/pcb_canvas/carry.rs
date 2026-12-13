@@ -3,7 +3,8 @@
 //! or a library part on the cursor (#2364). Pure state; the board is
 //! untouched until a click or drop commits one batch.
 
-use std::collections::BTreeSet;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -162,34 +163,19 @@ impl PcbCarry {
         if self.leaves_tracks {
             return Vec::new();
         }
-        let mut ends: Vec<TrackEnds> = Vec::new();
-        let mut add = |found: Vec<TrackEnds>| {
-            for e in found {
-                // A track from a moved pad to a moved via follows by both
-                // ends, so it moves whole by the offset.
-                match ends.iter_mut().find(|old| old.track == e.track) {
-                    Some(old) => {
-                        old.start |= e.start;
-                        old.end |= e.end;
-                    }
-                    None => ends.push(e),
-                }
-            }
-        };
+        let mut found = Vec::new();
         if !self.footprints.is_empty() {
-            add(pcb_geom::tracks_on_pads(board, &self.footprints));
+            found.push(pcb_geom::tracks_on_pads(board, &self.footprints));
         }
         if !self.vias.is_empty() {
-            add(pcb_geom::tracks_on_vias(board, &self.vias));
+            found.push(pcb_geom::tracks_on_vias(board, &self.vias));
         }
         if !self.items.is_empty() {
             // A dragged track stretches the tracks joined to its ends (#2513).
-            add(pcb_geom::tracks_on_tracks(
-                board,
-                &self.items,
-                &self.carried(),
-            ));
+            let carried = self.carried();
+            found.push(pcb_geom::tracks_on_tracks(board, &self.items, &carried));
         }
+        let mut ends = merged_ends(found);
         ends.retain(|e| !self.items.contains(&e.track));
         ends
     }
@@ -251,6 +237,39 @@ impl PcbCarry {
     pub fn is_for(&self, path: Option<&std::path::Path>, window: Option<iced::window::Id>) -> bool {
         path == Some(self.path.as_path()) && window == self.window
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many lookups this thread's track-end merges made.
+    pub(crate) static MERGE_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Test probe: how many preview segments this thread's stretches visited.
+    pub(crate) static SEGMENTS_VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The track ends of `lists` merged by track, in the order first found. A
+/// track from a moved pad to a moved via follows by both ends, so it moves
+/// whole by the offset. One map lookup per end, not a search of the merged
+/// list (#3744).
+fn merged_ends(lists: Vec<Vec<TrackEnds>>) -> Vec<TrackEnds> {
+    let mut ends: Vec<TrackEnds> = Vec::new();
+    let mut at: HashMap<Uuid, usize> = HashMap::new();
+    for e in lists.into_iter().flatten() {
+        #[cfg(test)]
+        MERGE_LOOKUPS.with(|n| n.set(n.get() + 1));
+        match at.entry(e.track) {
+            Entry::Occupied(slot) => {
+                let old = &mut ends[*slot.get()];
+                old.start |= e.start;
+                old.end |= e.end;
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(ends.len());
+                ends.push(e);
+            }
+        }
+    }
+    ends
 }
 
 /// The offset that takes the carried footprints from `from` towards `to`.
@@ -634,13 +653,27 @@ pub fn with_stretched_tracks(
         return preview;
     }
     let (tracks, legs) = followed_tracks(board, carry, following, carry.delta, || ids.next_id());
+    // `preview` may hold only the followed tracks (`carried_board`), so
+    // `ends.index` does not locate them there: one pass finds them all.
+    let slots = segment_slots(&preview.segments);
     for track in tracks {
-        if let Some(slot) = preview.segments.iter_mut().find(|s| s.uuid == track.uuid) {
-            *slot = track;
+        if let Some(&at) = slots.get(&track.uuid) {
+            preview.segments[at] = track;
         }
     }
     preview.segments.extend(legs);
     preview
+}
+
+/// Where each of `segments` sits, by uuid; the first of a repeated uuid.
+fn segment_slots(segments: &[Segment]) -> HashMap<Uuid, usize> {
+    let mut slots = HashMap::with_capacity(segments.len());
+    for (at, segment) in segments.iter().enumerate() {
+        #[cfg(test)]
+        SEGMENTS_VISITED.with(|n| n.set(n.get() + 1));
+        slots.entry(segment.uuid).or_insert(at);
+    }
+    slots
 }
 
 /// `board` as a move of the `carried` footprints and vias by `delta` leaves
@@ -838,5 +871,89 @@ mod tests {
         };
         let delta = carry(&off, Point::new(5.1, 2.33));
         assert!((delta.x - 4.1).abs() < 1e-9, "{delta:?}");
+    }
+
+    fn ends(track: u128, index: usize, start: bool, end: bool) -> TrackEnds {
+        let track = Uuid::from_u128(track);
+        TrackEnds {
+            track,
+            index,
+            start,
+            end,
+        }
+    }
+
+    /// Ends found from the pads and again from the vias merge by track with
+    /// one lookup each, not a search of every end merged before (#3744).
+    #[test]
+    fn track_ends_merge_with_one_lookup_each() {
+        let on_pads: Vec<TrackEnds> = (0..2000)
+            .map(|n| ends(n, n as usize, true, false))
+            .collect();
+        let on_vias = vec![ends(1999, 1999, false, true), ends(5000, 5000, true, false)];
+        let before = MERGE_LOOKUPS.with(std::cell::Cell::get);
+        let merged = merged_ends(vec![on_pads, on_vias]);
+        let lookups = MERGE_LOOKUPS.with(std::cell::Cell::get) - before;
+
+        assert_eq!(lookups, 2002, "one lookup per end found");
+        assert_eq!(merged.len(), 2001);
+        assert_eq!(merged[0], ends(0, 0, true, false));
+        // A track from a moved pad to a moved via follows by both ends.
+        assert_eq!(merged[1999], ends(1999, 1999, true, true));
+        assert_eq!(merged[2000], ends(5000, 5000, true, false));
+    }
+
+    fn track(n: u128) -> Segment {
+        Segment {
+            uuid: Uuid::from_u128(n),
+            start: Point::new(0.0, n as f64),
+            end: Point::new(5.0, n as f64),
+            width: 0.25,
+            layer: "TopCopper".to_owned(),
+            net: 1,
+            locked: false,
+            attributes: Default::default(),
+            unknown_columns: Default::default(),
+        }
+    }
+
+    /// The followed tracks are put in the preview in one pass over it, on a
+    /// whole board and on a preview of the followed tracks only (#3744).
+    #[test]
+    fn stretched_tracks_are_put_in_the_preview_in_one_pass() {
+        let mut board: PcbBoard = serde_json::from_value(serde_json::json!({"uuid": Uuid::nil()}))
+            .expect("an empty board");
+        board.segments = (0..200).map(track).collect();
+        let following: Vec<TrackEnds> = (150..200)
+            .map(|n| ends(n, n as usize, true, true))
+            .collect();
+        let mut carry = PcbCarry::new(
+            CarryKind::Drag,
+            PathBuf::from("a.snxpcb"),
+            None,
+            BTreeSet::new(),
+        );
+        carry.delta = Point::new(1.0, 0.0);
+        let mut ids = signex_types::object_id::SequentialIds::default();
+
+        let before = SEGMENTS_VISITED.with(std::cell::Cell::get);
+        let whole = with_stretched_tracks(board.clone(), &board, &carry, &following, &mut ids);
+        assert_eq!(SEGMENTS_VISITED.with(std::cell::Cell::get) - before, 200);
+        assert_eq!(whole.segments.len(), 200);
+        assert_eq!(whole.segments[149].start.x, 0.0);
+        assert_eq!(whole.segments[150].start.x, 1.0);
+        assert_eq!(whole.segments[199].end.x, 6.0);
+
+        let only = PcbBoard {
+            segments: board.segments[150..].to_vec(),
+            ..board.clone()
+        };
+        let before = SEGMENTS_VISITED.with(std::cell::Cell::get);
+        let only = with_stretched_tracks(only, &board, &carry, &following, &mut ids);
+        assert_eq!(SEGMENTS_VISITED.with(std::cell::Cell::get) - before, 50);
+        assert!(
+            only.segments.iter().all(|s| s.start.x == 1.0),
+            "every followed track moved"
+        );
     }
 }

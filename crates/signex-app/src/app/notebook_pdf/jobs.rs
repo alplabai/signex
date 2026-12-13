@@ -136,7 +136,7 @@ pub(super) fn inspect_task(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || -> Result<NotebookInspection, String> {
+            crate::io_ports::worker::run_job(move || -> Result<NotebookInspection, String> {
                 let sources = read_sources(&project_dir, &notebook, None)?;
                 let names = design
                     .as_ref()
@@ -162,6 +162,7 @@ pub(super) fn build_task(request: BuildRequest, design: Option<DesignInputs>) ->
     let job = request.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (build reads the clock and files itself; census edit rule)
             tokio::task::spawn_blocking(move || build(&job, design.as_ref()))
                 .await
                 .unwrap_or_else(|e| Err(format!("the export did not finish: {e}")))

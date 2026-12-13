@@ -323,7 +323,7 @@ impl Signex {
         let turn = self.library.writes.turn(&library_path);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     turn.wait();
                     let result = copy_into_library(adapter.as_ref(), &symbol.file, symbol.uuid);
                     crate::library::held_back::report_held_back(
@@ -412,7 +412,7 @@ fn read_loose_task(files: Vec<PathBuf>, from_browse: bool) -> Task<Message> {
     }
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || read_loose_symbols(&files))
+            crate::io_ports::worker::run_job(move || read_loose_symbols(&files))
                 .await
                 .unwrap_or_else(|e| LooseRead {
                     symbols: Vec::new(),

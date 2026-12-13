@@ -526,6 +526,7 @@ pub(crate) fn read_blocks_task(folder: PathBuf, rerun: Option<Box<ReuseRerun>>) 
     let dir = folder.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (read_blocks does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || store::read_blocks(&dir))
                 .await
                 .unwrap_or_else(|error| BlocksOnDisk {
@@ -549,7 +550,7 @@ fn write_block_task((saved, text): store::BlockWrite) -> Task<Message> {
     let file = saved.file.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || store::write_block(&file, &text))
+            crate::io_ports::worker::run_job(move || store::write_block(&file, &text))
                 .await
                 .unwrap_or_else(|error| Err(format!("the write did not finish: {error}")))
         },

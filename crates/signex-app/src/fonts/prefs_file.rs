@@ -337,7 +337,7 @@ pub fn check_prefs_file() -> Result<(), PrefsLoadError> {
 /// search would spin the UI thread on a directory that refuses renames.
 const MAX_ASIDE_SLOTS: u32 = 100;
 
-/// First free sibling name to move a broken prefs file to.
+/// The sibling names a broken prefs file may move to, in order.
 ///
 /// Appended to the WHOLE file name, so `prefs.json` moves to
 /// `prefs.json.bak` rather than the `prefs.bak` that `set_extension`
@@ -350,29 +350,9 @@ const MAX_ASIDE_SLOTS: u32 = 100;
 /// stop, because there the `.bak` IS the original and the save that
 /// follows overwrites in place. Here the whole point is to get the
 /// broken file off `path`, and stopping would trap a user who has to
-/// reset a second time.
-///
-/// A slot is free only when `symlink_metadata` answers `NotFound`. An
-/// error that is anything else is not "occupied", it is "cannot tell",
-/// and it aborts the search carrying that errno rather than laddering
-/// past it. Both halves of that matter:
-///
-/// - Treating "cannot tell" as free is what `Path::exists()` does — it is
-///   `metadata().is_ok()` and answers `false` for a name it merely cannot
-///   stat, which would hand [`std::fs::rename`] a destination it then
-///   silently replaces. POSIX `rename` overwrites, so the file that
-///   vanished would be the user's earlier backup.
-/// - Treating it as occupied is safe but dishonest. On a config directory
-///   at mode 0000 every one of the [`MAX_ASIDE_SLOTS`] candidates fails
-///   the same way, and the caller would report "all 100 .bak slots are
-///   already taken" for what is really `Permission denied (os error 13)`
-///   — a false cause, on the one screen whose job is to tell the user
-///   what is actually wrong with their file.
-///
-/// `symlink_metadata` and not `metadata`, so a dangling symlink counts as
-/// occupied: `rename` operates on the link itself, and `metadata` would
-/// follow it to a missing target and call the slot free.
-fn aside_path_for(path: &Path) -> Result<PathBuf, std::io::Error> {
+/// reset a second time. Slot 1 is the unsuffixed `prefs.json.bak`, so the
+/// list holds exactly [`MAX_ASIDE_SLOTS`] names.
+fn aside_slots(path: &Path) -> Result<impl Iterator<Item = PathBuf>, std::io::Error> {
     let Some(file_name) = path.file_name() else {
         return Err(std::io::Error::other(format!(
             "no name to move {} aside to: the path has no file name",
@@ -381,26 +361,14 @@ fn aside_path_for(path: &Path) -> Result<PathBuf, std::io::Error> {
     };
     let mut base = file_name.to_os_string();
     base.push(".bak");
-    for slot in 1..=MAX_ASIDE_SLOTS {
+    let path = path.to_path_buf();
+    Ok((1..=MAX_ASIDE_SLOTS).map(move |slot| {
         let mut name = base.clone();
-        // Slot 1 is the unsuffixed `prefs.json.bak`; the ladder only
-        // starts numbering at `.2`, so the loop covers exactly
-        // MAX_ASIDE_SLOTS names and the exhaustion message stays true.
         if slot > 1 {
             name.push(format!(".{slot}"));
         }
-        let candidate = path.with_file_name(name);
-        match std::fs::symlink_metadata(&candidate) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(candidate),
-            Err(error) => return Err(error),
-            Ok(_) => {}
-        }
-    }
-    Err(std::io::Error::other(format!(
-        "no free name to move {} aside to: all {MAX_ASIDE_SLOTS} .bak slots \
-         beside it are already taken",
-        path.display()
-    )))
+        path.with_file_name(name)
+    }))
 }
 
 /// Move the `prefs.json` at `path` aside so the next write starts a
@@ -433,25 +401,24 @@ fn aside_path_for(path: &Path) -> Result<PathBuf, std::io::Error> {
 /// (`PrefMsg::ResetPrefsFile`) re-checks immediately before calling, which
 /// is what keeps that unreachable; keep that guard if you add a caller.
 pub fn move_prefs_file_aside_at(path: &Path) -> Result<Option<PathBuf>, std::io::Error> {
-    // Carries the real errno when a candidate cannot be stat'ed, rather
-    // than flattening every failure into one "the slots are taken"
-    // sentence — see [`aside_path_for`].
     let _io = prefs_io_lock();
-    let aside = aside_path_for(path)?;
-    // Let the rename itself answer whether there was a file, instead of
-    // asking `Path::exists()` first. `exists()` is `metadata().is_ok()`
-    // and swallows every errno, so it says `false` for a file that is
-    // merely unreadable — while `load_for_update` treats only `NotFound`
-    // as healthy. The two disagreeing is what let a user with a
-    // permission fault be told "there was no preferences file to move
-    // aside", watch the banner clear, and keep every write refused for
-    // the rest of the session. One syscall also closes the TOCTOU window
-    // between the check and the rename.
-    match std::fs::rename(path, &aside) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+    // The move itself answers whether there was a file and which slot is
+    // free, never replacing one taken meanwhile (#3750). Only `NotFound`
+    // is "no file"; any other errno is reported as it is, never as "the
+    // slots are taken" (a mode-0000 folder is `Permission denied`).
+    let moved = crate::io_ports::move_to_free_slot(path, aside_slots(path)?);
+    let aside = match moved {
+        Ok(Some(aside)) => aside,
+        Ok(None) => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(std::io::Error::other(format!(
+                "no free name to move {} aside to: all {MAX_ASIDE_SLOTS} .bak slots \
+                 beside it are already taken",
+                path.display()
+            )));
+        }
         Err(error) => return Err(error),
-    }
+    };
     // The rename landed, so seed a fresh empty object rather than leaving
     // `path` absent. `migrate_legacy_prefs` fires its legacy-copy branch
     // on exactly `!canonical.exists()`, and `prefs_path()` runs it inside

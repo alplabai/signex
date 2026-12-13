@@ -38,11 +38,14 @@ pub use patterned::profile_place_count;
 pub use preview::{BoardPreviewBake, bake_board_preview};
 pub use slot::{Slot, slot_size};
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 
+use signex_expr::{ExprNode, UnitFamily};
 use signex_sketch::Solver;
 use signex_sketch::baked_kinds::BakedKind;
 use signex_sketch::entity::Entity;
+use signex_sketch::expr::eval::EvalContext;
 use signex_sketch::id::SketchEntityId;
 use signex_sketch::parameter::resolve;
 use signex_sketch::sketch::SketchData;
@@ -83,6 +86,7 @@ pub(crate) fn at_solve<T>(
         sketch,
         solve,
         params,
+        units: OnceCell::new(),
         instances: InstanceBudget::default(),
     })
 }
@@ -163,11 +167,29 @@ pub(crate) struct Context<'a> {
     pub(crate) sketch: &'a SketchData,
     pub(crate) solve: &'a FullSolveOutput,
     pub(crate) params: &'a HashMap<String, f64>,
+    /// The unit family of each of `params`, resolved from the sketch's table
+    /// the first time a stage evaluates an expression, and once per bake.
+    pub(crate) units: OnceCell<HashMap<String, UnitFamily>>,
     /// The pattern instances this bake may still write, over all targets.
     pub(crate) instances: InstanceBudget,
 }
 
 impl Context<'_> {
+    fn units(&self) -> &HashMap<String, UnitFamily> {
+        self.units
+            .get_or_init(|| crate::params::table_units(self.sketch))
+    }
+
+    /// An evaluation context over `params` in their unit families.
+    pub(crate) fn eval_context(&self) -> EvalContext {
+        crate::params::eval_context(self.units(), self.params)
+    }
+
+    /// The parameters as literals in their unit families.
+    pub(crate) fn params_ast(&self) -> BTreeMap<String, ExprNode> {
+        crate::params::params_ast(self.units(), self.params)
+    }
+
     /// Entities that bake (not construction or centerline) and pass `tagged`.
     pub(crate) fn tagged<'s>(
         &'s self,

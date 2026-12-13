@@ -176,7 +176,7 @@ fn facts(
             t!(
                 look.i18n,
                 ids::GERBER_VIEWER_PROP_FILE_LINE,
-                "file" => source.file.as_str(),
+                "file" => &*source.file,
                 "line" => source.line.to_string()
             )
             .into(),

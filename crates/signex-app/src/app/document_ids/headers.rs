@@ -4,8 +4,8 @@
 //! sit at the head of each file, so a bounded read of the head is enough:
 //! nothing is parsed in full and no tab or engine is made.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use iced::Task;
 use signex_types::document_id::DocumentId;
@@ -13,6 +13,7 @@ use signex_types::document_id::DocumentId;
 use super::entries::referenced_files;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
+use crate::io_ports::FileHead;
 
 /// The most of a file's head that is read: the id is among the first lines.
 const HEAD_BYTES: u64 = 64 * 1024;
@@ -28,6 +29,7 @@ pub struct HeaderRead {
 
 /// The id at the head of the file at `path`; `None` for a file that is
 /// missing, unreadable, of a kind without an id, or holds none.
+#[cfg(test)]
 pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
     try_read_header_id(path).ok().flatten()
 }
@@ -36,69 +38,112 @@ pub(crate) fn read_header_id(path: &Path) -> Option<DocumentId> {
 /// that is missing, is not a regular file or does not read, `Ok(None)` for
 /// one that holds no id.
 pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<DocumentId>> {
-    use crate::app::state::untrusted_file::UntrustedRead;
-    use crate::io_ports::{LocalRegularFiles, RegularFileRead};
-    let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
+    let Some(extension) = id_extension(path) else {
         return Ok(None);
     };
-    let extension = extension.to_ascii_lowercase();
-    // The port opens without blocking and judges the opened handle: a pipe
-    // named like a sheet is refused, never waited on.
-    let disk: &dyn RegularFileRead = &LocalRegularFiles;
-    let mut bytes = match disk.read_capped(path, HEAD_BYTES) {
-        Ok(bytes) => bytes,
-        // A regular file longer than the head: only its head is wanted.
-        Err(UntrustedRead::TooLarge { .. }) => {
-            let mut bytes = Vec::new();
-            std::fs::File::open(path)?
-                .take(HEAD_BYTES)
-                .read_to_end(&mut bytes)?;
-            bytes
-        }
-        Err(UntrustedRead::NotARegularFile) => {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "not a regular file",
-            ));
-        }
-        Err(UntrustedRead::Io(error)) => return Err(error),
+    Ok(id_in_head(&extension, read_head(path)?.bytes))
+}
+
+/// The id at the head of the file at `path` and the file's modification
+/// time, both from one opened handle (#3750). The time is taken before the
+/// head is read: a write in between leaves a time older than the id, so the
+/// file is read again later. `(None, None)` for a file that does not read.
+pub(crate) fn read_header(path: &Path) -> (Option<DocumentId>, Option<SystemTime>) {
+    let Ok(head) = read_head(path) else {
+        return (None, None);
     };
+    let id = id_extension(path).and_then(|extension| id_in_head(&extension, head.bytes));
+    (id, head.modified)
+}
+
+/// The extension that says where a file keeps its id, lower-cased.
+fn id_extension(path: &Path) -> Option<String> {
+    let extension = path.extension().and_then(|e| e.to_str())?;
+    Some(extension.to_ascii_lowercase())
+}
+
+/// The first [`HEAD_BYTES`] of the file at `path`, with its time. The port
+/// opens once without blocking and judges the opened handle: a pipe named
+/// like a sheet is refused, never waited on, and a longer file is not
+/// opened a second time.
+fn read_head(path: &Path) -> std::io::Result<FileHead> {
+    use crate::app::state::untrusted_file::UntrustedRead;
+    use crate::io_ports::{LocalRegularFiles, RegularFileRead};
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    disk.read_head(path, HEAD_BYTES).map_err(|why| match why {
+        UntrustedRead::NotARegularFile => {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a regular file")
+        }
+        // Not returned by a head read, which never refuses a long file.
+        UntrustedRead::TooLarge { .. } => std::io::ErrorKind::FileTooLarge.into(),
+        UntrustedRead::Io(error) => error,
+    })
+}
+
+/// The id in `bytes`, the head of a file of kind `extension`.
+fn id_in_head(extension: &str, mut bytes: Vec<u8>) -> Option<DocumentId> {
     if bytes.len() as u64 == HEAD_BYTES {
         // Cut at a line end: the read may have stopped inside a line.
         let end = bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0);
         bytes.truncate(end);
     }
-    Ok(signex_types::format::document_id_in_header(
-        &extension, &bytes,
-    ))
+    signex_types::format::document_id_in_header(extension, &bytes)
 }
 
-/// Read the heads of `paths` on a blocking worker.
-fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
+/// `paths` split into the ones a run confined to `confine` may read and the
+/// reasons the rest may not; all of them when nothing confines the run.
+fn confined_paths(paths: Vec<PathBuf>, confine: Option<&Path>) -> (Vec<PathBuf>, Vec<String>) {
+    let Some(dir) = confine else {
+        return (paths, Vec::new());
+    };
+    let mut refused = Vec::new();
+    let paths = paths
+        .into_iter()
+        .filter(|path| match super::confined_read(dir, path) {
+            Ok(()) => true,
+            Err(reason) => {
+                refused.push(reason);
+                false
+            }
+        })
+        .collect();
+    (paths, refused)
+}
+
+/// Read the heads of `paths` on a blocking worker. Under `confine` (a
+/// headless run or an agent) the worker first refuses a file outside that
+/// folder or not a regular file, so the update thread stats nothing (#3745).
+fn spawn_reads(
+    project_id: ProjectId,
+    paths: Vec<PathBuf>,
+    confine: Option<PathBuf>,
+) -> Task<Message> {
     if paths.is_empty() {
         return Task::none();
     }
     Task::perform(
         async move {
             let joined = crate::io_ports::worker::run_job(move || {
-                paths
+                let (paths, refused) = confined_paths(paths, confine.as_deref());
+                let reads = paths
                     .into_iter()
-                    .map(|path| HeaderRead {
-                        // The time is taken before the id is read: a write in
-                        // between leaves a time older than the id, so the file
-                        // is read again later.
-                        modified: std::fs::metadata(&path)
-                            .and_then(|meta| meta.modified())
-                            .ok(),
-                        id: read_header_id(&path),
-                        path,
+                    .map(|path| {
+                        let (id, modified) = read_header(&path);
+                        HeaderRead { path, id, modified }
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                (reads, refused)
             })
             .await;
             crate::app::worker_join::joined_or_default("Document header scan", joined)
         },
-        move |reads| Message::Project(ProjectMsg::DocumentHeadersRead { project_id, reads }),
+        move |(reads, refused)| {
+            Message::Project(ProjectMsg::DocumentHeadersRead {
+                project_id,
+                reads,
+                refused,
+            })
+        },
     )
 }
 
@@ -110,7 +155,8 @@ impl Signex {
     /// A head already read is judged by the file time the last project-tree
     /// probe saw, not by a stat here: this runs on the update thread after
     /// every external query, and a slow disk must not hold the window up
-    /// (#3828). A file the probe has no time for keeps its head.
+    /// (#3828). A file the probe has no time for keeps its head. The
+    /// confinement of a headless run or an agent is checked by the worker.
     pub(crate) fn read_missing_document_headers(&self, id: ProjectId) -> Task<Message> {
         let docs = &self.document_state;
         let Some(project) = docs.project_by_id(id) else {
@@ -126,9 +172,8 @@ impl Signex {
                     probed.ok_or_else(|| std::io::ErrorKind::NotFound.into())
                 })
             })
-            .filter(|path| self.may_read_referenced(project, path))
             .collect();
-        spawn_reads(id, paths)
+        spawn_reads(id, paths, self.read_confinement(project.dir()))
     }
 
     /// The same for every open project.
@@ -139,6 +184,13 @@ impl Signex {
                 .iter()
                 .map(|project| self.read_missing_document_headers(project.id)),
         )
+    }
+
+    /// Name in Messages each file a confined head read did not read.
+    pub(crate) fn note_refused_header_reads(&self, refused: Vec<String>) {
+        for reason in refused {
+            crate::diagnostics::log_warning(reason);
+        }
     }
 
     /// Store the heads a worker read, unless the project closed meanwhile.
@@ -188,11 +240,8 @@ impl Signex {
             .map(|(_, path)| path)
             .collect();
         for path in wanted {
-            // The time first, then the id (see `spawn_reads`).
-            let modified = std::fs::metadata(&path)
-                .and_then(|meta| meta.modified())
-                .ok();
-            let id = read_header_id(&path);
+            // The time and the id from one read (see `read_header`).
+            let (id, modified) = read_header(&path);
             self.document_state
                 .document_ids
                 .set_header(path, id, modified);

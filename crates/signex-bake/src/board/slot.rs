@@ -35,11 +35,13 @@ pub fn slot_size(
     solve: &FullSolveOutput,
     seed: SketchEntityId,
 ) -> Option<Slot> {
+    // No parameters, so no unit families to resolve.
     let params = HashMap::new();
     let ctx = Context {
         sketch,
         solve,
         params: &params,
+        units: HashMap::new().into(),
         instances: Default::default(),
     };
     check(&ctx, seed).ok()

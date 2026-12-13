@@ -30,7 +30,7 @@ pub(crate) fn blocking<T: Send + 'static>(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(work)
+            crate::io_ports::worker::run_job(work)
                 .await
                 .map_err(|e| format!("profile worker failed: {e}"))
         },

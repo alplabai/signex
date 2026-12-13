@@ -104,7 +104,7 @@ impl SaveTarget {
     /// share cannot stall the UI or the task's executor. The panel still waits
     /// for that decision: a stalled share delays the panel, not the window.
     async fn panel(self, dialog: FileDialog, panel: Panel) -> FileDialog {
-        let dir = tokio::task::spawn_blocking(move || self.start_dir(panel))
+        let dir = crate::io_ports::worker::run_job(move || self.start_dir(panel))
             .await
             .unwrap_or_else(|e| {
                 crate::diagnostics::log_warning(format!(

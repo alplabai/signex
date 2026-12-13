@@ -36,7 +36,7 @@ pub fn pattern_slots(
 ) -> Option<Vec<PatternSlot>> {
     let array = sketch.arrays.iter().find(|a| a.id == id)?;
     let resolved = signex_sketch::parameter::resolve(&sketch.parameters).ok()?;
-    let params_ast = crate::params::params_ast(sketch, &resolved);
+    let params_ast = crate::params::params_ast(&crate::params::table_units(sketch), &resolved);
     let mut ignored = Vec::new();
     let walked = Walk::new(sketch, solve, &params_ast, &mut ignored)
         .keeping_listed()

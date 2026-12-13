@@ -49,7 +49,7 @@ pub(super) fn read_job(
     let reading = job.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 read_output_job(&reading).map_err(|e| e.to_string())
             })
             .await

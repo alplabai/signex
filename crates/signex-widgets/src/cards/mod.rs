@@ -216,7 +216,8 @@ pub type ButtonFace = Rc<dyn Fn(&Theme, button::Status) -> button::Style>;
 pub struct ButtonFaces {
     /// The one primary action of a card (Allow once).
     pub primary: ButtonFace,
-    /// Every other action (Allow for this session, Deny, Keep, Undo).
+    /// Every other action (Allow for this session, Deny, Keep, Undo), and
+    /// the hover and pressed look of a pressable change row.
     pub secondary: ButtonFace,
     /// A stop or other destructive action.
     pub danger: ButtonFace,

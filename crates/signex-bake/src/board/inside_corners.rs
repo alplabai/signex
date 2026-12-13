@@ -19,7 +19,7 @@ use signex_types::pcb::Point;
 use super::Context;
 use super::checks::{ClosedOutline, Finding};
 use super::geometry::{boundary, circle, point};
-use crate::eval_util::{build_ctx, opt_eval_mm};
+use crate::eval_util::opt_eval_mm;
 use crate::profile::{ProfileEdge, trace_closed_profile_entities};
 use crate::traced_loops::TracedLoops;
 
@@ -45,7 +45,7 @@ pub(super) fn tight_corners(
     let tool = diameter / 2.0;
     let mut out = Vec::new();
     loop_corners(ctx, outline.seed, Router::Outside, 0.0, tool, &mut out);
-    let eval = build_ctx(ctx.sketch, ctx.params);
+    let eval = ctx.eval_context();
     let mut loops = TracedLoops::default();
     for entity in ctx.tagged(|e| e.board_cutout.is_some()) {
         let Some(attr) = entity.board_cutout.as_ref() else {

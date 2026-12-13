@@ -644,7 +644,7 @@ pub(super) fn details_read_task(
     let read_key = key.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 crate::library::details_read::load_details(&read_key, own.as_ref(), &libraries)
                     .map_err(|e| e.to_string())
             })

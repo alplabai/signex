@@ -220,7 +220,7 @@ impl Signex {
                     let project = project.map(|read| Arc::new(read.assemble().sheets));
                     RelinkRead { picked, project }
                 };
-                tokio::task::spawn_blocking(job)
+                crate::io_ports::worker::run_job(job)
                     .await
                     .unwrap_or_else(|error| RelinkRead {
                         picked: Err(ImageReadError::Unreadable(error.to_string())),

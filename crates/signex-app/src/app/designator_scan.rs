@@ -165,7 +165,7 @@ impl Signex {
         let generation = cache.generation;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || scan(inputs))
+                crate::io_ports::worker::run_job(move || scan(inputs))
                     .await
                     .map(Arc::new)
                     .map_err(|e| format!("Designator scan worker failed: {e}"))

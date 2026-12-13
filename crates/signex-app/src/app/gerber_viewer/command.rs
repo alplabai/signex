@@ -101,7 +101,7 @@ impl Signex {
             .package
             .not_read
             .iter()
-            .map(|problem| problem.at.file.as_str())
+            .map(|problem| &*problem.at.file)
             .collect();
         let problems: Vec<Value> = open
             .package

@@ -44,6 +44,9 @@ mod numbering;
 #[cfg(test)]
 mod one_walk_tests;
 mod overrides;
+mod pass;
+#[cfg(test)]
+mod pass_tests;
 mod place;
 mod placements;
 #[cfg(test)]
@@ -63,6 +66,7 @@ pub use kind_switch::{
     remove_unused_point, switch_pattern_kind,
 };
 pub use number_mask::{MaskPlaces, NumberMask, NumberMaskRefusal, number_mask_entries};
+pub(crate) use pass::ArrayPass;
 pub(crate) use placements::{
     InstanceBudget, PlacesRefused, SourcePlace, is_patterned, source_places,
 };
@@ -188,10 +192,19 @@ pub fn bake_arrays(
     out: &mut Vec<LibPad>,
     warnings: &mut Vec<BakeWarning>,
 ) -> Result<(), SketchError> {
-    let params_ast = crate::params::params_ast(sketch, params_canonical);
+    let params_ast = crate::params::params_ast(&solve.param_units, params_canonical);
+    let mut profiles = crate::pad_profile::PadProfiles::default();
     for array in &sketch.arrays {
-        bake_pattern(array.id, sketch, solve, &params_ast, out, warnings)?;
+        bake_pattern(
+            array.id,
+            sketch,
+            solve,
+            &params_ast,
+            &mut profiles,
+            out,
+            warnings,
+        )?;
     }
-    links::bake_mirrors(sketch, solve, &params_ast, out, warnings)?;
+    links::bake_mirrors(sketch, solve, &params_ast, &mut profiles, out, warnings)?;
     Ok(())
 }

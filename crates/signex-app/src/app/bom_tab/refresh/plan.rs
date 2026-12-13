@@ -13,6 +13,12 @@ use uuid::Uuid;
 
 use crate::library::state::LibraryState;
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many refresh plans this thread built.
+    pub(crate) static PLANS_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// The rows of one open library to refresh.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LibraryTarget {
@@ -36,6 +42,8 @@ impl RefreshPlan {
         alternates: &[BomLineAlternates],
         library: &LibraryState,
     ) -> Self {
+        #[cfg(test)]
+        PLANS_BUILT.with(|built| built.set(built.get() + 1));
         let mut keys: HashSet<&str> = lines.iter().map(|line| line.id.as_str()).collect();
         for entry in alternates {
             if keys.contains(entry.line.as_str()) {

@@ -121,6 +121,30 @@ fn close_project_stays_open_when_a_pending_library_could_not_be_created() {
     assert_refused(&app, &[&prj]);
 }
 
+/// The Close Project gate merges the sheet references once: its staleness
+/// check and its scan share one reach walk (#3745). Mutation: let the check
+/// walk on its own again (`refs_are_current`) and the count is 2.
+#[test]
+fn the_close_gate_merges_the_sheet_references_once() {
+    use crate::app::state::sheet_refs::MERGED_REFS_BUILDS;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = project_app(tmp.path());
+    hold_dirty(&mut app, &tmp.path().join("X.snxsch"), "A4");
+    let id = app.document_state.projects[0].id;
+    let _ = app.close_project_at_tree_path(&[0]);
+    let refs = app.resolve_sheet_refs_blocking();
+
+    let before = MERGED_REFS_BUILDS.with(std::cell::Cell::get);
+    let _ = app.handle_close_refs_resolved(id, refs);
+    let builds = MERGED_REFS_BUILDS.with(std::cell::Cell::get) - before;
+
+    assert!(
+        app.ui_state.project_close_confirm.is_some(),
+        "the dirty sheet is prompted for, so the refs were current"
+    );
+    assert_eq!(builds, 1);
+}
+
 /// `X.snxsch` is a directory, so the schematic write cannot succeed.
 fn unwritable_sheet(dir: &Path) -> (Signex, PathBuf) {
     let sheet = dir.join("X.snxsch");

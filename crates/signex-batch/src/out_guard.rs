@@ -18,7 +18,7 @@ use signex_types::path_key::{CaseFold, fold_key};
 
 use crate::files::ProjectFiles;
 use crate::outcome::Outcome;
-use crate::project::{Project, load_project, load_sheets};
+use crate::project::{Project, ProjectRead, SheetSet};
 
 #[cfg(test)]
 mod tests;
@@ -26,20 +26,21 @@ mod tests;
 /// The refusal (exit 2, nothing written) when `out` is the project file at
 /// `project`, any sheet the project consists of (also reached through a
 /// symlinked folder), or any other Signex document (`.snx*`); `None` when
-/// `out` is not given or names another file. A project that cannot be read leaves the
-/// sheet check to the run itself, which reports it before it writes.
+/// `out` is not given or names another file. `read` is the run's own read of
+/// the project, so the guard checks the sheets the run uses. A project that
+/// cannot be read leaves the sheet check to the run itself, which reports it
+/// before it writes.
 pub(crate) fn refuse_overwrite(
     project: &Path,
     out: Option<&Path>,
     files: &dyn ProjectFiles,
+    read: &ProjectRead,
 ) -> Option<Outcome> {
     let out = out?;
     let target = lexically_normalize(&files.absolute(out).ok()?);
     let project_file = lexically_normalize(&files.absolute(project).ok()?);
-    let loaded = load_project(files, project);
-    let fold = loaded
-        .as_ref()
-        .map_or_else(|_| CaseFold::host_default(), |loaded| loaded.fold);
+    let loaded = read.as_ref();
+    let fold = loaded.map_or_else(|_| CaseFold::host_default(), |(loaded, _)| loaded.fold);
     // Every path is clamped at the root as the OS resolves it, so `/../x` and
     // `/x`, one file, have one key.
     let key = |path: &Path| fold_key(&normalize_clamped(path), fold);
@@ -49,8 +50,7 @@ pub(crate) fn refuse_overwrite(
         return Some(refusal(out, "the project file"));
     }
     let sheet_paths: Vec<PathBuf> = loaded
-        .as_ref()
-        .map(|loaded| sheet_paths(files, loaded))
+        .map(|(loaded, set)| sheet_paths(loaded, set))
         .unwrap_or_default();
     let sheets: BTreeSet<String> = sheet_paths.iter().map(|path| key(path)).collect();
     if sheets.contains(&target_key) {
@@ -86,8 +86,7 @@ fn is_design_path(path: &Path) -> bool {
 }
 
 /// Every sheet path the project consists of, read or not.
-fn sheet_paths(files: &dyn ProjectFiles, loaded: &Project) -> Vec<PathBuf> {
-    let set = load_sheets(files, loaded);
+fn sheet_paths(loaded: &Project, set: &SheetSet) -> Vec<PathBuf> {
     set.assembled
         .sheets
         .keys()

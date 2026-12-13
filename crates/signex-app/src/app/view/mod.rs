@@ -578,10 +578,12 @@ impl Signex {
                 let undocked = self.undocked_pcb_path(window_id);
                 let path = undocked.clone().or_else(|| self.active_tab_path())?;
                 let view = self.pcb_layer_view(&path);
+                let used = self.used_layers_for(&path, board, &view);
                 pcb_strip::layer_strip(
                     pcb_strip::StripBoard {
                         board,
                         view: &view,
+                        used: used.as_deref(),
                         window: undocked.map(|_| window_id),
                         prefs: &self.ui_state.layer_strip,
                         set_menu_open: self

@@ -389,6 +389,19 @@ fn footprint_file_to_toml_emits_pads_as_literal_multiline() {
 }
 
 #[test]
+fn a_footprint_name_spelling_the_pad_table_placeholder_is_kept() {
+    let name = format!("{PADS_TSV_PLACEHOLDER_PREFIX}0__");
+    let mut fp = Footprint::empty(name.clone());
+    fp.pads.push(fixture_pad("1"));
+    let toml_text = FootprintFile::from_footprint(fp)
+        .to_toml_string()
+        .expect("serialise");
+    let back = FootprintFile::from_toml_str(&toml_text).expect("parse");
+    assert_eq!(back.footprints[0].name, name, "got:\n{toml_text}");
+    assert_eq!(back.footprints[0].pads.len(), 1);
+}
+
+#[test]
 fn footprint_file_unsupported_format_token_is_rejected() {
     // A token newer than "snxfpt/1.1" must surface
     // FootprintFileError::UnsupportedFormat.

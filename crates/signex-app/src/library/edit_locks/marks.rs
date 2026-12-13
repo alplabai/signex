@@ -50,6 +50,7 @@ pub fn list_task(adapter: Arc<DatabaseAdapter>, path: PathBuf, generation: u64) 
     let reply_path = path.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (DatabaseAdapter::list_row_locks does network IO itself; census edit rule)
             tokio::task::spawn_blocking(move || adapter.list_row_locks())
                 .await
                 .unwrap_or_else(|join_error| {

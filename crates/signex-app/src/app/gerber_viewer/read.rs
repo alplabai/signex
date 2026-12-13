@@ -126,18 +126,17 @@ fn read_top_file(path: &Path) -> Result<ReadFile, String> {
     Ok(read_one(path))
 }
 
+/// One file through the shell's capped read (#3750): opened once without
+/// blocking, so a pipe or device is a Not read row instead of a read that
+/// hangs or never ends, and never more than the cap read.
 fn read_one(path: &Path) -> ReadFile {
+    use crate::app::state::untrusted_file::UntrustedRead;
     let name = file_name(path);
-    let size = match std::fs::metadata(path) {
-        Ok(metadata) => metadata.len(),
-        Err(error) => return unopenable(&name, &error),
-    };
-    if size > MAX_FILE_BYTES {
-        return too_large(&name, MAX_FILE_BYTES);
-    }
-    match std::fs::read(path) {
+    match crate::io_ports::read_capped(path, MAX_FILE_BYTES) {
         Ok(bytes) => read_file(&name, &bytes),
-        Err(error) => unopenable(&name, &error),
+        Err(UntrustedRead::TooLarge { .. }) => too_large(&name, MAX_FILE_BYTES),
+        Err(UntrustedRead::NotARegularFile) => unopenable(&name, &"not a regular file"),
+        Err(UntrustedRead::Io(error)) => unopenable(&name, &error),
     }
 }
 
@@ -225,7 +224,7 @@ fn not_read(file: &str, kind: ProblemKind) -> ReadFile {
         file: file.to_string(),
         problem: ReadProblem {
             at: SourceLine {
-                file: file.to_string(),
+                file: file.into(),
                 line: 1,
             },
             kind,
@@ -266,7 +265,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(package.not_read[0].at.file, "huge.gbr");
+        assert_eq!(&*package.not_read[0].at.file, "huge.gbr");
         assert_eq!(package.not_read[0].at.line, 1);
     }
 
@@ -346,6 +345,37 @@ mod tests {
                 },
                 ..
             }
+        ));
+    }
+
+    /// A pipe given at the top is a Not read row, read without blocking
+    /// (#3750); the open used to wait for a writer forever.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the test makes a FIFO with mkfifo"
+    )]
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_given_at_the_top_is_a_not_read_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("top.gbr");
+        let made = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success());
+
+        let read = read_paths(vec![fifo]).expect("the package still opens");
+
+        assert_eq!(
+            read.package.not_read.len(),
+            1,
+            "{:?}",
+            read.package.not_read
+        );
+        assert!(matches!(
+            read.package.not_read[0].kind,
+            ProblemKind::Unopenable { .. }
         ));
     }
 }

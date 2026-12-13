@@ -354,20 +354,33 @@ impl Signex {
     }
 }
 
-/// Read a rule file (at most the size cap) and parse it.
-fn read_rule_file(
+/// Read a rule file and parse it. The read goes through the shell's capped
+/// read (#3750): a pipe or device is refused without blocking, and a file
+/// over the cap is the rule file's own TooLarge, wherever the cap falls in
+/// its text.
+pub(super) fn read_rule_file(
     path: &std::path::Path,
 ) -> Result<signex_types::project::RuleTemplate, super::RuleReadError> {
-    use std::io::Read as _;
-    let cap = signex_types::project::MAX_RULE_FILE_BYTES as u64 + 1;
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(cap).read_to_string(&mut text))
-        .map_err(|e| super::RuleReadError::Read {
-            path: path.display().to_string(),
-            detail: e.to_string(),
-        })?;
-    signex_types::project::RuleTemplate::parse(&text).map_err(super::RuleReadError::File)
+    use crate::app::state::untrusted_file::UntrustedRead;
+    use signex_types::project::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
+    let read_failed = |detail: String| super::RuleReadError::Read {
+        path: path.display().to_string(),
+        detail,
+    };
+    let bytes =
+        crate::io_ports::read_capped(path, MAX_RULE_FILE_BYTES as u64).map_err(
+            |why| match why {
+                UntrustedRead::TooLarge { .. } => {
+                    super::RuleReadError::File(RuleFileError::TooLarge(MAX_RULE_FILE_BYTES))
+                }
+                UntrustedRead::NotARegularFile => {
+                    read_failed("it is not a regular file".to_string())
+                }
+                UntrustedRead::Io(error) => read_failed(error.to_string()),
+            },
+        )?;
+    let text = String::from_utf8(bytes).map_err(|error| read_failed(error.to_string()))?;
+    RuleTemplate::parse(&text).map_err(super::RuleReadError::File)
 }
 
 /// Import rules: pick a rule file and read it off the update thread. `wrap`

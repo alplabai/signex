@@ -471,8 +471,14 @@ impl<'a> TreeView<'a> {
             m: metrics,
             empty: self.empty_label.as_ref(),
         };
+        // One key buffer for the whole walk: each row pushes its own key
+        // before it recurses and pops it after, so no row copies its
+        // parent's path.
+        let mut key = TreeKey::new();
         for node in self.roots {
-            col = render_node(col, node, 0, std::slice::from_ref(&node.key), draw);
+            key.push(node.key.clone());
+            col = render_node(col, node, 0, &mut key, draw);
+            key.pop();
         }
         // Right-click on the scrollable body (below the last row or in any
         // gap between rows that row-level mouse_areas don't cover) triggers
@@ -507,7 +513,7 @@ fn render_node(
     mut col: Column<Element<'static, TreeMsg>>,
     node: &TreeNode,
     depth: usize,
-    key: &[String],
+    key: &mut TreeKey,
     draw: Draw<'_>,
 ) -> Column<Element<'static, TreeMsg>> {
     let Draw {
@@ -516,7 +522,7 @@ fn render_node(
         m,
         empty,
     } = draw;
-    let is_sel = selected.is_some_and(|s| s == key);
+    let is_sel = selected.is_some_and(|s| s == key.as_slice());
     let has_kids = !node.children.is_empty();
     let is_expandable = has_kids || node.is_folder;
 
@@ -746,9 +752,9 @@ fn render_node(
     if is_expandable && node.expanded {
         if has_kids {
             for child in &node.children {
-                let mut child_key = key.to_vec();
-                child_key.push(child.key.clone());
-                col = render_node(col, child, depth + 1, &child_key, draw);
+                key.push(child.key.clone());
+                col = render_node(col, child, depth + 1, key, draw);
+                key.pop();
             }
         } else if let Some(label) = empty {
             // The empty-folder indicator — matches React's italic muted placeholder

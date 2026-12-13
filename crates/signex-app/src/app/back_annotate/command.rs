@@ -78,7 +78,7 @@ pub(crate) fn back_annotate_schematics(app: &mut Signex, args: &CommandArgs) -> 
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || read_and_state(request))
+            crate::io_ports::worker::run_job(move || read_and_state(request))
                 .await
                 .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
         },

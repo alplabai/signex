@@ -60,6 +60,8 @@ pub(crate) struct MemoryFiles {
     folders: RefCell<BTreeSet<PathBuf>>,
     /// The folders the run made through the port, in order.
     made: RefCell<Vec<PathBuf>>,
+    /// Every path the run asked the port to resolve, in order.
+    resolved: RefCell<Vec<PathBuf>>,
     /// Links: a path at or below the first is the same place below the second.
     links: Vec<(PathBuf, PathBuf)>,
 }
@@ -189,6 +191,11 @@ impl MemoryFiles {
     pub(crate) fn asked_to_read(&self) -> Vec<PathBuf> {
         self.asked.borrow().clone()
     }
+
+    /// The paths the run asked the port to resolve, in order.
+    pub(crate) fn asked_to_resolve(&self) -> Vec<PathBuf> {
+        self.resolved.borrow().clone()
+    }
 }
 
 impl LibrarySource for MemoryFiles {
@@ -295,6 +302,7 @@ impl ProjectFiles for MemoryFiles {
     }
 
     fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        self.resolved.borrow_mut().push(path.to_path_buf());
         let plain = path
             .components()
             .all(|part| !matches!(part, Component::ParentDir | Component::CurDir));

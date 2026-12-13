@@ -156,7 +156,7 @@ impl Signex {
         let listing = Task::perform(
             async move {
                 let read_root = root.clone();
-                tokio::task::spawn_blocking(move || read_project_images(&read_root))
+                crate::io_ports::worker::run_job(move || read_project_images(&read_root))
                     .await
                     .unwrap_or_default()
             },

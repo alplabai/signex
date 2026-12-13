@@ -263,7 +263,9 @@ impl Signex {
         let opener = self.ui_state.io.opener;
         let shown = target.to_string();
         Ok(Task::perform(
-            async move { tokio::task::spawn_blocking(move || open_link(link, &folder, opener)).await },
+            async move {
+                crate::io_ports::worker::run_job(move || open_link(link, &folder, opener)).await
+            },
             move |result| {
                 let failure = match result {
                     Ok(Ok(())) => None,

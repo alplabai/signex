@@ -47,6 +47,13 @@ struct Placed {
     bytes: Vec<u8>,
 }
 
+/// The project folder as the run names it, and with its links followed:
+/// resolved once per Package, not per check (#3767).
+struct Root<'a> {
+    dir: &'a Path,
+    real: PathBuf,
+}
+
 /// A zip built and not yet written.
 struct BuiltZip {
     path: PathBuf,
@@ -102,21 +109,28 @@ pub(super) fn write(
     groups: &BTreeMap<String, OutputGroup>,
 ) -> Result<Packaged, Failure> {
     plain_below(&job.target, project_dir)?;
-    confined(files, &job.target, project_dir)?;
+    let root = Root {
+        dir: project_dir,
+        real: files
+            .resolve(project_dir)
+            .ok_or_else(|| outside(&job.target, project_dir))?,
+    };
+    let root = &root;
+    confined(files, &job.target, root)?;
     let group_folders = job.run.packaging.group_folders;
     let placed = place(group_folders.then_some(groups), made)?;
     let (folder, zip) = match &job.release {
-        Some(name) => claim_release(files, job, project_dir, name, &placed)?,
+        Some(name) => claim_release(files, job, root, name, &placed)?,
         None => {
-            let zip = check_folder(files, &job.target, job, project_dir, &placed)?;
+            let zip = check_folder(files, &job.target, job, root, &placed)?;
             make_folder(files, &job.target)?;
             (job.target.clone(), zip)
         }
     };
-    writable(files, &folder, project_dir)?;
+    writable(files, &folder, root)?;
     let mut outputs: Vec<WrittenOutput> = Vec::new();
     for item in &placed {
-        put(files, &folder, project_dir, item)
+        put(files, &folder, root, item)
             .map_err(|reason| Failure::after(reason, &folder, &outputs))?;
         match outputs.iter_mut().find(|entry| entry.name == item.output) {
             Some(entry) => entry.files.push(item.shown.clone()),
@@ -146,20 +160,20 @@ fn check_folder(
     files: &dyn ProjectFiles,
     folder: &Path,
     job: &Job,
-    project_dir: &Path,
+    root: &Root,
     placed: &[Placed],
 ) -> Result<Option<BuiltZip>, String> {
-    writable(files, folder, project_dir)?;
+    writable(files, folder, root)?;
     empty_or_new(files, folder)?;
     for item in placed {
         let path = folder.join(&item.relative);
         if let Some(parent) = path.parent() {
-            writable(files, parent, project_dir)?;
+            writable(files, parent, root)?;
         }
         real_name_writable(files, &path, &item.shown)?;
     }
     match job.run.packaging.zip {
-        true => build_zip(files, folder, job, project_dir, placed).map(Some),
+        true => build_zip(files, folder, job, root, placed).map(Some),
         false => Ok(None),
     }
 }
@@ -167,16 +181,11 @@ fn check_folder(
 /// Write one placed file into `folder`, its folders made and re-checked first.
 /// The write is create-new, so whatever is at the name by then (another run's
 /// file, a link) is refused and kept.
-fn put(
-    files: &dyn ProjectFiles,
-    folder: &Path,
-    project_dir: &Path,
-    item: &Placed,
-) -> Result<(), String> {
+fn put(files: &dyn ProjectFiles, folder: &Path, root: &Root, item: &Placed) -> Result<(), String> {
     let path = folder.join(&item.relative);
     if let Some(parent) = path.parent() {
         make_folder(files, parent)?;
-        writable(files, parent, project_dir)?;
+        writable(files, parent, root)?;
     }
     if files.is_folder(&path) {
         return Err(format!("{} is a folder, not a file", path.display()));
@@ -227,27 +236,26 @@ fn plain_below(folder: &Path, project: &Path) -> Result<(), String> {
 }
 
 /// `Err` unless `folder`, links followed, is inside the project folder.
-fn confined(files: &dyn ProjectFiles, folder: &Path, project: &Path) -> Result<(), String> {
-    let outside = || {
-        format!(
-            "the folder {} is not inside the project folder {}",
-            folder.display(),
-            project.display()
-        )
-    };
-    let root = files.resolve(project).ok_or_else(outside)?;
+fn confined(files: &dyn ProjectFiles, folder: &Path, root: &Root) -> Result<(), String> {
     match files.resolve(folder) {
-        Some(at) if at.starts_with(&root) => Ok(()),
-        _ => Err(outside()),
+        Some(at) if at.starts_with(&root.real) => Ok(()),
+        _ => Err(outside(folder, root.dir)),
     }
+}
+
+fn outside(folder: &Path, project: &Path) -> String {
+    format!(
+        "the folder {} is not inside the project folder {}",
+        folder.display(),
+        project.display()
+    )
 }
 
 /// `path`, links followed, below the project folder; `None` when it is not
 /// inside it.
-fn real_below(files: &dyn ProjectFiles, path: &Path, project: &Path) -> Option<PathBuf> {
+fn real_below(files: &dyn ProjectFiles, path: &Path, root: &Root) -> Option<PathBuf> {
     let at = files.resolve(path)?;
-    let root = files.resolve(project)?;
-    at.strip_prefix(&root).ok().map(Path::to_path_buf)
+    at.strip_prefix(&root.real).ok().map(Path::to_path_buf)
 }
 
 /// `Err` unless `folder`, links followed, is inside the project and in no
@@ -255,9 +263,9 @@ fn real_below(files: &dyn ProjectFiles, path: &Path, project: &Path) -> Option<P
 /// refused as the name `.git` is, and no output replaces a placed image in
 /// `assets`. Checked before anything is written and again after a folder is
 /// made.
-fn writable(files: &dyn ProjectFiles, folder: &Path, project: &Path) -> Result<(), String> {
-    confined(files, folder, project)?;
-    let in_owned_folder = real_below(files, folder, project).is_none_or(|below| {
+fn writable(files: &dyn ProjectFiles, folder: &Path, root: &Root) -> Result<(), String> {
+    confined(files, folder, root)?;
+    let in_owned_folder = real_below(files, folder, root).is_none_or(|below| {
         below.components().any(|part| match part {
             Component::Normal(name) => is_owned_folder(&name.to_string_lossy()),
             _ => true,
@@ -303,7 +311,7 @@ fn real_name_writable(files: &dyn ProjectFiles, path: &Path, shown: &str) -> Res
 fn claim_release(
     files: &dyn ProjectFiles,
     job: &Job,
-    project_dir: &Path,
+    root: &Root,
     name: &str,
     placed: &[Placed],
 ) -> Result<(PathBuf, Option<BuiltZip>), String> {
@@ -318,7 +326,7 @@ fn claim_release(
         if files.has_entry(&folder) {
             continue;
         }
-        let zip = check_folder(files, &folder, job, project_dir, placed)?;
+        let zip = check_folder(files, &folder, job, root, placed)?;
         make_folder(files, base)?;
         match files.create_new_folder(&folder) {
             Ok(()) => return Ok((folder, zip)),
@@ -406,7 +414,7 @@ fn build_zip(
     files: &dyn ProjectFiles,
     folder: &Path,
     job: &Job,
-    project: &Path,
+    root: &Root,
     placed: &[Placed],
 ) -> Result<BuiltZip, String> {
     let name = folder
@@ -429,7 +437,7 @@ fn build_zip(
         ));
     }
     if let Some(parent) = path.parent() {
-        writable(files, parent, project)?;
+        writable(files, parent, root)?;
     }
     if files.is_folder(&path) {
         return Err(format!("{} is a folder, not a file", path.display()));

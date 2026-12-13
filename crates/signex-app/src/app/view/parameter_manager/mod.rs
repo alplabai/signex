@@ -9,10 +9,12 @@
 //! Edits go through `ParameterManagerMsg`, so they are undoable and
 //! dirty-flagged like any other schematic edit.
 
+pub(crate) mod listing;
 mod table;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::*;
 use iced::widget::{Space, column};
@@ -36,49 +38,59 @@ const FILTER_WIDTH_EM: f32 = 20.0;
 const NEW_KEY_WIDTH_EM: f32 = 15.0;
 
 /// One row of the table: a part, the sheet it is placed on and the names
-/// the row shows for them.
+/// the row shows for them. The part and its sheet live as long as the
+/// documents (`'a`); the names may come from a shorter-lived listing (`'n`).
 #[derive(Debug, Clone)]
-pub(crate) struct PartRow<'a> {
+pub(crate) struct PartRow<'a, 'n> {
     pub sheet: &'a Path,
+    /// `sheet`, one copy shared by every cell of the sheet's rows, for the
+    /// cells' messages.
+    pub sheet_path: Arc<Path>,
     pub symbol: &'a Symbol,
     /// The designator the sheet's canvas draws for the part (#1151).
-    pub reference: Cow<'a, str>,
+    pub reference: Cow<'n, str>,
     /// What the Sheet column names the sheet.
-    pub sheet_name: String,
+    pub sheet_name: Cow<'n, str>,
     /// The sheet is closed: its cells are read-only, a press opens it.
     pub is_closed: bool,
 }
 
 /// What the table area shows.
+#[cfg(test)]
 pub(crate) enum TableBody<'a> {
     /// The parts that pass the filter, sheet by sheet in sheet order.
-    Rows(Vec<PartRow<'a>>),
+    Rows(Vec<PartRow<'a, 'a>>),
     /// A filter is typed and no part passes it.
     NoMatch,
 }
 
 /// The rows the table lists: the parts [`ParameterSheet::listed`] lists, of
 /// every listed sheet.
-fn parts<'a>(sheets: &[ParameterSheet<'a>]) -> impl Iterator<Item = PartRow<'a>> {
+#[cfg(test)]
+fn parts<'a>(sheets: &[ParameterSheet<'a>]) -> impl Iterator<Item = PartRow<'a, 'a>> {
     sheets.iter().flat_map(|sheet| {
+        let sheet_path: Arc<Path> = Arc::from(sheet.path);
         (sheet.listed().parts.into_iter()).map(move |part| PartRow {
             sheet: sheet.path,
+            sheet_path: Arc::clone(&sheet_path),
             symbol: part.symbol,
             reference: part.reference,
-            sheet_name: sheet.name.clone(),
+            sheet_name: Cow::Owned(sheet.name.clone()),
             is_closed: sheet.is_closed,
         })
     })
 }
 
 /// The rows that pass `filter`, or [`TableBody::NoMatch`] when a filter is
-/// typed and none does.
+/// typed and none does. The table reads the same answer from
+/// [`listing::derive_listing`], kept per listing key.
+#[cfg(test)]
 pub(crate) fn table_body<'a>(
     i18n: &I18n,
     filter: &str,
     sheets: &[ParameterSheet<'a>],
 ) -> TableBody<'a> {
-    let rows: Vec<PartRow<'a>> = parts(sheets)
+    let rows: Vec<PartRow<'a, 'a>> = parts(sheets)
         .filter(|row| row_matches_filter(i18n, filter, row))
         .collect();
     if rows.is_empty() && !filter.trim().is_empty() {
@@ -91,7 +103,9 @@ pub(crate) fn table_body<'a>(
 /// The parameter columns: every parameter a listed part carries, sorted.
 /// Only the parameters someone actually uses get a column.
 fn parameter_keys(sheets: &[ParameterSheet<'_>]) -> Vec<String> {
-    parameter_csv::parameter_keys(parts(sheets).map(|row| row.symbol))
+    parameter_csv::parameter_keys(
+        (sheets.iter()).flat_map(|sheet| parameter_csv::listed_parts(sheet.doc)),
+    )
 }
 
 /// A sheet's file name, as the subtitle, the Sheet column and the no-match
@@ -105,7 +119,8 @@ pub(crate) fn sheet_file_name(path: &Path) -> String {
 /// Whether a row survives the filter: a case-insensitive substring of its
 /// reference (the designator the row shows), value or footprint, folded with
 /// `i18n.fold_for_search` on both sides. An empty filter keeps every row.
-fn row_matches_filter(i18n: &I18n, filter: &str, row: &PartRow<'_>) -> bool {
+#[cfg(test)]
+fn row_matches_filter(i18n: &I18n, filter: &str, row: &PartRow<'_, '_>) -> bool {
     let sym = row.symbol;
     fields_match_filter(
         i18n,
@@ -143,8 +158,9 @@ impl Signex {
     pub(crate) fn parameter_manager_subtitle(&self) -> Option<String> {
         self.document_state.active_engine()?;
         let sheets = self.parameter_documents();
-        let parts = Arg::from(parts(&sheets).count());
-        let parameters = Arg::from(parameter_keys(&sheets).len());
+        let listing = self.parameter_listing(&sheets);
+        let parts = Arg::from(listing.part_count);
+        let parameters = Arg::from(listing.keys.len());
         let i18n = &self.ui_state.i18n;
         Some(if self.is_all_parameter_sheets() {
             i18n.message_plain(
@@ -216,15 +232,30 @@ impl Signex {
             return Space::new().boxed();
         }
         let sheets = self.parameter_documents_in(pages);
-        let i18n = &self.ui_state.i18n;
-        let filter = &self.ui_state.parameter_table.filter;
-        let show_sheet = self.is_all_parameter_sheets();
-        match table_body(i18n, filter, &sheets) {
-            TableBody::Rows(rows) => {
-                table::view(self, &rows, parameter_keys(&sheets), width, show_sheet)
-            }
-            TableBody::NoMatch => self.view_parameter_no_match(filter),
+        let listing = self.parameter_listing(&sheets);
+        if listing.is_no_match {
+            return self.view_parameter_no_match(&self.ui_state.parameter_table.filter);
         }
+        let rows: Vec<PartRow<'_, '_>> = (listing.rows.iter())
+            .filter_map(|row| {
+                let sheet = sheets.get(row.sheet)?;
+                Some(PartRow {
+                    sheet: sheet.path,
+                    sheet_path: Arc::clone(listing.sheet_paths.get(row.sheet)?),
+                    symbol: listing.symbol_of(&sheets, row)?,
+                    reference: Cow::Borrowed(&row.reference),
+                    sheet_name: Cow::Borrowed(&sheet.name),
+                    is_closed: sheet.is_closed,
+                })
+            })
+            .collect();
+        table::view(
+            self,
+            &rows,
+            &listing.keys,
+            width,
+            self.is_all_parameter_sheets(),
+        )
     }
 
     /// The no-match card with Clear filter inside it (#2900).

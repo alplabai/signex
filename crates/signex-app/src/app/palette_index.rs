@@ -257,7 +257,7 @@ impl Signex {
         let generation = palette.index_generation;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || build_index(inputs))
+                crate::io_ports::worker::run_job(move || build_index(inputs))
                     .await
                     .map(Arc::new)
                     .map_err(|e| format!("Search index worker failed: {e}"))

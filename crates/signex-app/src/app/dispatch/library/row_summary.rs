@@ -16,7 +16,7 @@ impl Signex {
         let turn = self.library.writes.read_turn(request.root());
         Some(Task::perform(
             async move {
-                let summaries = tokio::task::spawn_blocking(move || {
+                let summaries = crate::io_ports::worker::run_job(move || {
                     turn.wait();
                     request.read(&resolver)
                 })

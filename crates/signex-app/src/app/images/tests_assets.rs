@@ -362,3 +362,35 @@ fn a_blank_picture_in_the_pdf_is_one_warning_naming_the_files() {
     );
     assert_eq!(super::export::blank_images_warning(&[]), None);
 }
+
+/// How many ownership stamps the first asset scan of `sheets` open sheets
+/// with images, all in one folder, computes.
+fn ownership_stamps_of_a_first_scan(sheets: usize) -> usize {
+    use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+    use crate::app::state::ownership_index::OWNERSHIP_STAMPS;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_in(dir.path(), sheet("ab"));
+    for i in 1..sheets {
+        add_sheet_with(
+            &mut app,
+            &dir.path().join(format!("s{i}.snxsch")),
+            sheet("ab"),
+        );
+    }
+    let before = OWNERSHIP_STAMPS.with(std::cell::Cell::get);
+
+    let task = app.request_asset_scan();
+
+    assert!(task.units() > 0, "a root with images is scanned");
+    OWNERSHIP_STAMPS.with(std::cell::Cell::get) - before
+}
+
+#[test]
+fn an_asset_scan_reads_the_ownership_index_a_fixed_number_of_times() {
+    // #3749 (app-tabs-2-3): one read per open sheet made every update
+    // O(sheets²).
+    assert_eq!(
+        ownership_stamps_of_a_first_scan(2),
+        ownership_stamps_of_a_first_scan(12)
+    );
+}

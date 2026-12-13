@@ -329,16 +329,27 @@ fn apply_all(
                 patches.push(applied.patch);
             }
             Err(error) => {
-                for inverse in inverses.into_iter().rev() {
-                    inverse
-                        .apply(board)
-                        .map_err(|e| BoardCommandError::RollbackFailed(e.to_string()))?;
-                }
+                roll_back(board, inverses)?;
                 return Err(error);
             }
         }
     }
     Ok((inverses, patches))
+}
+
+/// Put back what a refused run did: apply its `inverses`, last first. A
+/// refused inverse leaves the board part-edited and reads as
+/// [`BoardCommandError::RollbackFailed`].
+pub(super) fn roll_back(
+    board: &mut PcbBoard,
+    inverses: Vec<BoardCommand>,
+) -> Result<(), BoardCommandError> {
+    for inverse in inverses.into_iter().rev() {
+        inverse
+            .apply(board)
+            .map_err(|e| BoardCommandError::RollbackFailed(e.to_string()))?;
+    }
+    Ok(())
 }
 
 /// The step that undoes a run whose inverses are `inverses`: the same

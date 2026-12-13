@@ -104,7 +104,7 @@ fn find_instance<T>(
     mut pick: impl FnMut(InstanceKey, (f64, f64)) -> Option<T>,
 ) -> Option<T> {
     let resolved = signex_sketch::parameter::resolve(&sketch.parameters).ok()?;
-    let params_ast = crate::params::params_ast(sketch, &resolved);
+    let params_ast = crate::params::params_ast(&crate::params::table_units(sketch), &resolved);
     let mut ignored = Vec::new();
     let patterns = sketch
         .arrays

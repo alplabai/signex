@@ -298,7 +298,7 @@ impl Signex {
             .collect();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_models(&sources, &open_libraries))
+                crate::io_ports::worker::run_job(move || read_models(&sources, &open_libraries))
                     .await
                     .unwrap_or_else(|e| Board3dModelsRead {
                         models: Vec::new(),

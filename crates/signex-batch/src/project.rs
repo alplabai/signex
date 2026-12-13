@@ -171,6 +171,17 @@ pub(crate) fn load_sheets(files: &dyn ProjectFiles, project: &Project) -> SheetS
     }
 }
 
+/// A project and its sheets, read once per run: the `--out` guard and the
+/// subcommand use the same read (#3767).
+pub(crate) type ProjectRead = Result<(Project, SheetSet), LoadError>;
+
+/// Read the project file at `path` and every sheet it consists of.
+pub(crate) fn read_project(files: &dyn ProjectFiles, path: &Path) -> ProjectRead {
+    let project = load_project(files, path)?;
+    let sheets = load_sheets(files, &project);
+    Ok((project, sheets))
+}
+
 /// One sheet: `Ok(None)` when nothing is there, `Err` with the reason when
 /// something is there that cannot be used.
 fn load_sheet(

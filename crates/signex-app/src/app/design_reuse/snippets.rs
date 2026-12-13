@@ -211,6 +211,7 @@ fn write_snippet_task(
     let file = saved.file.clone();
     Task::perform(
         async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (write_snippet does file IO itself; census edit rule)
             tokio::task::spawn_blocking(move || store::write_snippet(&file, &text, overwrite))
                 .await
                 .unwrap_or_else(|error| Err(format!("the write did not finish: {error}")))

@@ -430,7 +430,7 @@ impl Signex {
         let scale = tab.preview.zoom.render_pixels_per_pt();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
+                crate::io_ports::worker::run_job(move || {
                     notebook
                         .render_page(page, scale)
                         .map(|drawn| colours.apply(&drawn))
@@ -485,7 +485,7 @@ pub(super) async fn run_compile(
     work: impl FnOnce() -> CompileOutcome + Send + 'static,
     generation: u64,
 ) -> CompileOutcome {
-    match tokio::task::spawn_blocking(work).await {
+    match crate::io_ports::worker::run_job(work).await {
         Ok(outcome) => outcome,
         Err(error) => {
             crate::diagnostics::log_warning(format!(

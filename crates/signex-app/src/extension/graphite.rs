@@ -1,0 +1,69 @@
+//! The app's Graphite kit pieces an extension draws with (#3903), so a
+//! panel or surface looks like the app without copying them. Each module
+//! mirrors the app path it re-exports from and holds only the items named:
+//! the same functions and types, so they look and behave the same.
+
+/// Kit widgets and faces.
+pub mod kit {
+    /// A one-line notice, a card, a chip, a key cap, an icon button, a
+    /// captioned preview frame and the ghost button face, at the kit's root
+    /// as the app names them.
+    pub use crate::kit::button::ghost;
+    pub use crate::kit::callout::callout;
+    pub use crate::kit::card::card;
+    pub use crate::kit::chip::chip;
+    pub use crate::kit::icon_button::icon_button_of;
+    pub use crate::kit::key_cap::key_cap;
+    pub use crate::kit::preview_frame::preview_frame;
+
+    /// A list box, the status pill shown in its rows and a toned pill.
+    pub mod list_box {
+        pub use crate::kit::list_box::{list_box, status_pill, tone_pill};
+    }
+
+    /// The face of a selectable row.
+    pub mod row_button {
+        pub use crate::kit::row_button::style;
+    }
+
+    /// A one-line notice with its icon.
+    pub mod callout {
+        pub use crate::kit::callout::callout;
+    }
+
+    /// A segmented control and one of its options.
+    pub mod segmented {
+        pub use crate::kit::segmented::{Segment, segmented};
+    }
+
+    /// A check pip and the mark it shows.
+    pub mod check_pip {
+        pub use crate::kit::check_pip::{PipMark, check_pip};
+    }
+
+    /// The app's primary, secondary, danger and small button faces, and a
+    /// small labelled button.
+    pub mod button {
+        pub use crate::kit::button::{danger, primary, secondary, small, small_labelled};
+    }
+
+    /// A value field with its unit.
+    pub mod unit_field {
+        pub use crate::kit::unit_field::unit_field;
+    }
+
+    /// The face of a form checkbox.
+    pub mod form_face {
+        pub use crate::kit::form_face::checkbox_face;
+    }
+}
+
+/// Style values the kit pieces take.
+pub mod styles {
+    pub use crate::styles::{DialogIcon, PillTone};
+}
+
+/// The colours of a sheet canvas in a theme.
+pub mod project_thumbnail {
+    pub use crate::project_thumbnail::sheet_canvas;
+}

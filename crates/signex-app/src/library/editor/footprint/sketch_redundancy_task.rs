@@ -66,7 +66,7 @@ fn checked_message(request: &RedundancyRequest, report: RedundancyReport) -> Foo
 async fn run_redundancy_blocking(request: RedundancyRequest) -> FootprintEditorMsg {
     let (instance, generation, footprint_idx) =
         (request.instance, request.generation, request.footprint_idx);
-    match tokio::task::spawn_blocking(move || run_redundancy(request)).await {
+    match crate::io_ports::worker::run_job(move || run_redundancy(request)).await {
         Ok(msg) => msg,
         Err(e) => FootprintEditorMsg::RedundancyChecked {
             instance,

@@ -48,6 +48,7 @@ pub mod document_tabs;
 mod document_tabs_tests;
 mod document_tiling;
 pub mod drawing_order;
+pub(crate) mod dxf_text;
 pub mod editing_commands;
 pub mod erc;
 pub mod find_replace;
@@ -190,6 +191,8 @@ mod pipeline_check_tests;
 mod schematic_gpu;
 #[cfg(test)]
 mod schematic_gpu_tests;
+#[cfg(test)]
+mod selection_hit_tests;
 pub mod selection_transform;
 pub mod selection_workflow;
 pub mod window_controls;

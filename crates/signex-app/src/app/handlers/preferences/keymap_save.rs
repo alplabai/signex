@@ -84,7 +84,7 @@ fn write_task(job: KeymapDraftJob, ended: WriteEnded) -> Task<Message> {
     let (base, set) = (job.base.clone(), job.set.clone());
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || {
+            crate::io_ports::worker::run_job(move || {
                 let _ended = ended.guard();
                 write_keymap_draft(job)
             })

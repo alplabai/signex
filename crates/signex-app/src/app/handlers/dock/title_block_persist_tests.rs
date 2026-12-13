@@ -385,13 +385,16 @@ fn cancel_on_remove_leaves_the_draft_pending_and_the_sheet_clean() {
 #[test]
 fn save_on_the_remove_prompt_writes_the_draft() {
     use crate::app::{ExcludeDirtyChoice, RemoveChoice, RemoveMsg};
-    let (mut app, sheet, _dir, _recorder) = remove_dialog_on_draft_sheet();
+    let (mut app, _sheet, _dir, recorder) = remove_dialog_on_draft_sheet();
     let _ = app.handle_remove_confirm(RemoveChoice::ExcludeFromProject);
     let task = app.update(Message::Remove(RemoveMsg::ExcludeDirty(
         ExcludeDirtyChoice::Save,
     )));
-    settle(&mut app, task);
-    let on_disk = std::fs::read_to_string(&sheet).expect("the sheet was written");
+    // The Save runs as a Save All (#3734): its write goes through the
+    // document sink, so the bytes are read from the recorder.
+    crate::app::path_ops::settle_task(&mut app, task);
+    let written = recorder.0.lock().unwrap().last().cloned();
+    let on_disk = written.expect("the sheet was written");
     let saved = signex_types::format::SnxSchematic::parse(&on_disk)
         .expect("parses")
         .sheet;

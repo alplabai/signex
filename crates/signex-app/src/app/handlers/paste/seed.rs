@@ -99,7 +99,7 @@ impl Signex {
         let request = request.clone();
         Some(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || PasteSeed::of(&plan.assemble()))
+                crate::io_ports::worker::run_job(move || PasteSeed::of(&plan.assemble()))
                     .await
                     .unwrap_or_else(|error| PasteSeed {
                         failed: true,

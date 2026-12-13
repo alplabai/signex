@@ -600,7 +600,8 @@ impl Signex {
     }
 
     /// [`Self::refresh_clean_editors`] on this thread, for the save that is
-    /// blocking by design (`save_primitive_tab_blocking`).
+    /// blocking by design (`save_primitive_tab_blocking`, tests only).
+    #[cfg(test)]
     pub(crate) fn refresh_clean_editors_blocking(
         &mut self,
         library_path: &std::path::Path,
@@ -641,7 +642,9 @@ impl Signex {
         Task::batch(tasks)
     }
 
-    /// [`Self::rebase_dirty_editors`] on this thread, for the blocking save.
+    /// [`Self::rebase_dirty_editors`] on this thread, for the blocking save
+    /// (tests only).
+    #[cfg(test)]
     pub(crate) fn rebase_dirty_editors_blocking(
         &mut self,
         library_path: &std::path::Path,

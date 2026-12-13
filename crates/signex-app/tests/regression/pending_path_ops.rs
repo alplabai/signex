@@ -622,9 +622,12 @@ fn the_exclude_prompt_save_is_refused_while_a_rename_holds_the_file() {
     );
     let task = start_rename(&mut f.app, &f.old.clone(), "PSU.snxsch");
 
-    let _save = f.app.update(Message::Remove(RemoveMsg::ExcludeDirty(
+    let save = f.app.update(Message::Remove(RemoveMsg::ExcludeDirty(
         signex_app::app::ExcludeDirtyChoice::Save,
     )));
+    // The Save runs as a Save All off the UI thread (#3734): settle it while
+    // the rename still holds the file.
+    crate::settle_support::settle_task(&mut f.app, save);
 
     assert_eq!(std::fs::read(&f.old).unwrap(), b"x", "nothing was written");
     assert!(

@@ -316,3 +316,32 @@ fn the_cli_writes_a_report_as_csv() {
         "{outcome:?}"
     );
 }
+
+#[test]
+fn sorting_a_report_makes_each_cell_text_once() {
+    // #3749 (app-tabs-2-9): a text per cell per comparison made a sort
+    // O(rows log rows) in new strings.
+    use super::reports::CELL_TEXTS;
+    use signex_output::{BoardReport, ReportColumn};
+    let rows = 64;
+    let report = BoardReport {
+        kind: BoardReportKind::Components,
+        columns: vec![ReportColumn::Designator],
+        rows: (0..rows)
+            .rev()
+            .map(|i| vec![ReportCell::Text(format!("R{i}"))])
+            .collect(),
+    };
+    let sort = super::ReportSort {
+        column: ReportColumn::Designator,
+        descending: false,
+    };
+    let before = CELL_TEXTS.with(std::cell::Cell::get);
+
+    let shown = super::shown_rows(&report, "", Some(sort));
+
+    assert_eq!(CELL_TEXTS.with(std::cell::Cell::get) - before, rows);
+    let first = report.rows[shown[0]][0].csv_text();
+    let last = report.rows[shown[rows - 1]][0].csv_text();
+    assert_eq!((first.as_str(), last.as_str()), ("R0", "R63"));
+}

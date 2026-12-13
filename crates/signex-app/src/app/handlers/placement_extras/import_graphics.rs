@@ -13,23 +13,12 @@ use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 
 const WHAT: &str = "Import graphics";
 
-/// A file larger than this is not a sheet graphic: it is refused before it
-/// is read into memory.
-pub(crate) const MAX_IMPORT_BYTES: u64 = 64 * 1024 * 1024;
-
-/// The text of the file `path` a graphics import reads, refused over
-/// [`MAX_IMPORT_BYTES`]. Blocking: run it off the UI thread.
+/// The text of the file `path` a graphics import reads: the one DXF read
+/// every import shares, its refusal named by the path. Blocking: run it
+/// off the UI thread.
 pub(crate) fn read_import_text(path: &Path) -> Result<String, String> {
-    let unreadable =
-        |error: std::io::Error| format!("{} could not be read ({error})", path.display());
-    let size = std::fs::metadata(path).map_err(unreadable)?.len();
-    if size > MAX_IMPORT_BYTES {
-        return Err(format!(
-            "{} is {size} bytes; a graphics import reads files up to {MAX_IMPORT_BYTES} bytes",
-            path.display()
-        ));
-    }
-    std::fs::read_to_string(path).map_err(unreadable)
+    crate::app::handlers::dxf_text::read_dxf_text(path)
+        .map_err(|why| format!("{} could not be read ({why})", path.display()))
 }
 
 /// Read and convert the DXF file at `path`. Blocking: run it off the UI
@@ -87,7 +76,7 @@ impl Signex {
             async move {
                 let read = path.clone();
                 let graphics =
-                    tokio::task::spawn_blocking(move || read_graphics_file(&read, width_mm))
+                    crate::io_ports::worker::run_job(move || read_graphics_file(&read, width_mm))
                         .await
                         .unwrap_or_else(|error| Err(format!("the read failed: {error}")));
                 (path, graphics)

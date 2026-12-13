@@ -138,7 +138,7 @@ impl Signex {
         self.refresh_snippets_view();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || read_listing(&roots))
+                crate::io_ports::worker::run_job(move || read_listing(&roots))
                     .await
                     .unwrap_or_else(|error| SnippetListing {
                         unreadable: vec![format!("the listing did not finish: {error}")],

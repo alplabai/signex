@@ -202,12 +202,17 @@ impl Signex {
             .begin(path.to_path_buf(), bytes)
             .expecting(expected);
         docs.block_diagrams.saving.insert(path.to_path_buf());
-        let target = path.to_path_buf();
         let path = path.to_path_buf();
         Ok(Task::perform(
             on_blocking_pool(move || {
-                if is_new && target.exists() {
-                    return Ok(Err(FileFailure::Exists));
+                // A new diagram lands only where nothing is, in one step
+                // (#3750): a file or link there is never replaced.
+                if is_new {
+                    return Ok(match job.run_as_new_file() {
+                        Ok(Some(done)) => outcome(done),
+                        Ok(None) => Err(FileFailure::Exists),
+                        Err(why) => Err(FileFailure::Failed(why)),
+                    });
                 }
                 Ok(job.run().map_err(FileFailure::Failed).and_then(outcome))
             }),

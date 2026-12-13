@@ -34,7 +34,7 @@ impl Signex {
         let done_path = library_path.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || adapter.commit_pending(""))
+                crate::io_ports::worker::run_job(move || adapter.commit_pending(""))
                     .await
                     .map_err(|e| format!("commit task failed: {e}"))
                     .and_then(|result| result.map_err(|e| e.to_string()))

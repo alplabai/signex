@@ -323,6 +323,7 @@ pub(crate) fn compile_rich_note(app: &mut Signex, args: &CommandArgs) -> Ran {
     let key = job.key;
     app.ui_state.rich_notes.compiles += 1;
     let task = Task::perform(
+        // ast-grep-ignore: no-raw-blocking-spawn (NoteJob::run reads the clock itself; census edit rule)
         async move { tokio::task::spawn_blocking(move || job.run()).await },
         move |result| {
             let outcome = result.unwrap_or_else(|error| NoteOutcome {
