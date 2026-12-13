@@ -307,6 +307,7 @@ mod tests {
             .map(|i| {
                 let mut p = pin(Uuid::from_u128(i), InstancePath::default());
                 p.reference = format!("U{i}");
+                p.number = i.to_string();
                 if i <= 16 {
                     p.direction = PinDirection::Input;
                 }
@@ -323,13 +324,20 @@ mod tests {
             conflicts_on_net(&ctx, &net_of(pins.clone()), &matrix, &mut out);
             assert_eq!(out.len(), 1);
             assert_eq!(out[0].severity, Severity::Error);
-            assert!(
-                out[0]
-                    .message
-                    .starts_with("Output pin of U17 conflicts with Output pin of U18")
+            let symbol = |id| Some(sel(Uuid::from_u128(id), SelectedKind::Symbol));
+            assert_eq!(out[0].primary, symbol(17));
+            assert_eq!(out[0].peer, symbol(18));
+            assert_eq!(out[0].anchor_pin.as_deref(), Some("17@0,0/18@0,0"));
+            let examples = (2..=11)
+                .map(|i| format!("U1 Input / U{i} Input"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            assert_eq!(
+                out[0].message,
+                format!(
+                    "Output pin of U17 conflicts with Output pin of U18 on net 'X'; 120 more conflicting pair(s): {examples}, and 110 more"
+                )
             );
-            assert!(out[0].message.contains("120 more conflicting pair(s)"));
-            assert!(out[0].message.ends_with("and 110 more"));
             pins.reverse();
         }
     }
