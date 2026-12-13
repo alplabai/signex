@@ -7,6 +7,12 @@
 //! keeps the pre-image and the coalesced patch while the commands run with
 //! history suppressed, exactly as inside `execute_batch` (see `batch.rs` for
 //! why the writes are suppressed rather than truncated afterwards).
+//!
+//! A refused `execute` inside a transaction does not fail it: a refusal
+//! touches nothing, and only the caller knows whether the refused item may be
+//! skipped. The caller fails the run by its outcome (it rolls back) or by
+//! [`Engine::fail_transaction`]. A refused `execute_batch` does fail it, as a
+//! batch is all or nothing.
 
 use crate::*;
 
@@ -321,6 +327,34 @@ mod tests {
             engine.commit_transaction(None),
             Err(EngineError::NoTransaction)
         ));
+        assert!(engine.document().no_connects.is_empty());
+    }
+
+    /// A refused command touches nothing and leaves the transaction ready:
+    /// the caller decides whether the refusal ends the run.
+    #[test]
+    fn a_refused_command_leaves_the_transaction_ready_and_touches_nothing() {
+        let mut engine = engine();
+        engine.begin_transaction().unwrap();
+        let kept = place();
+        engine.execute(kept.clone()).unwrap();
+        assert!(matches!(engine.execute(kept), Err(EngineError::IdInUse(_))));
+        assert!(engine.transaction_ready());
+        assert_eq!(engine.document().no_connects.len(), 1);
+        assert!(engine.commit_transaction(None).unwrap().changed);
+        assert_eq!(engine.history.undo_len(), 1);
+    }
+
+    /// A refused batch is all or nothing, so it fails the transaction.
+    #[test]
+    fn a_refused_batch_fails_the_transaction() {
+        let mut engine = engine();
+        engine.begin_transaction().unwrap();
+        let kept = place();
+        engine.execute(kept.clone()).unwrap();
+        assert!(engine.execute_batch([place(), kept]).is_err());
+        assert!(!engine.transaction_ready());
+        engine.rollback_transaction();
         assert!(engine.document().no_connects.is_empty());
     }
 
