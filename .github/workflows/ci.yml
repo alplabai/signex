@@ -1168,7 +1168,8 @@ jobs:
 
       # The engine takes new object ids from the caller (#2429, ADR-0006);
       # Uuid::now_v7 / new_v4 in signex-engine production code only at the
-      # sites in scripts/engine-ids-allowlist.txt, which may only shrink. Hard gate.
+      # sites in scripts/engine-ids-allowlist.txt, which may only shrink; app
+      # code names UuidV7Ids only at scripts/app-ids-allowlist.txt (#3820). Hard gate.
       - name: Engine id gate
         if: ${{ !cancelled() }}
         run: bash scripts/check_engine_ids.sh
