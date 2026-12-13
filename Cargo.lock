@@ -6874,6 +6874,7 @@ dependencies = [
 name = "signex-io-fs"
 version = "26.12.0"
 dependencies = [
+ "libc",
  "signex-library",
  "signex-types",
  "tempfile",

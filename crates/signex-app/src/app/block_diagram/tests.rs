@@ -296,6 +296,33 @@ fn a_new_diagram_never_replaces_a_file_already_at_its_path() {
     assert!(app.document_view.error_notice.is_some());
 }
 
+/// #3750: a dangling link at a new diagram's path is something there too.
+/// It stays a link and the save says a file is in the way; it used to pass
+/// the `exists()` check and fail later as a write error.
+#[cfg(unix)]
+#[test]
+fn a_new_diagram_never_replaces_a_dangling_link_at_its_path() {
+    use signex_i18n::{ids, t};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(&dir);
+    let path = dir.path().join("ProjectA.snxblk");
+    std::os::unix::fs::symlink(dir.path().join("moved.snxblk"), &path).unwrap();
+    let made = new_diagram(&mut app);
+    assert_eq!(made, path);
+
+    let task = send(&mut app, &path, TabEvent::SavePressed);
+    TaskDriver::new().settle(&mut app, task).expect("settles");
+
+    let meta = std::fs::symlink_metadata(&path).unwrap();
+    assert!(meta.file_type().is_symlink(), "the link was replaced");
+    let exists = t!(app.ui_state.i18n, ids::BLOCK_DIAGRAM_FAILURE_EXISTS).into_string();
+    assert_eq!(
+        app.document_state.document_saves.failure(&path),
+        Some(exists.as_str())
+    );
+    assert!(app.document_state.is_document_dirty(&path));
+}
+
 #[test]
 fn opening_a_file_reads_it_in_a_task_and_closing_a_clean_tab_lets_it_go() {
     let dir = tempfile::tempdir().unwrap();

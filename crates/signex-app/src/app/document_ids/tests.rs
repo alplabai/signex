@@ -1299,6 +1299,46 @@ fn a_pipe_named_as_a_sheet_is_refused_without_blocking() {
     assert!(answer.is_err(), "{answer:?}");
 }
 
+/// The id and the file time a worker keeps come from one read of one opened
+/// file (#3750): a file longer than the head gives its id and its own time.
+#[test]
+fn a_long_file_gives_its_id_and_its_time_from_one_read() {
+    let dir = temp_dir();
+    let big = dir.path().join("big.snxsch");
+    let id = uid(43);
+    let mut text = format!("format = \"snxsch/1\"\nschematic_id = \"{id}\"\n[extras]\n");
+    text.push_str(&"filler = 1\n".repeat(20_000));
+    std::fs::write(&big, text).unwrap();
+    let on_disk = std::fs::metadata(&big).unwrap().modified().ok();
+
+    let (read, modified) = super::headers::read_header(&big);
+
+    assert_eq!(read.map(|i| i.as_uuid()), Some(id));
+    assert_eq!(modified, on_disk);
+}
+
+/// The worker's head read with its time refuses a pipe without waiting, and
+/// keeps no time for it (#3750).
+#[cfg(unix)]
+#[test]
+fn a_pipe_named_as_a_sheet_gives_no_id_and_no_time() {
+    let dir = temp_dir();
+    let fifo = dir.path().join("Pipe.snxsch");
+    let c_path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+    // SAFETY: `c_path` is a valid NUL-terminated path.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(super::headers::read_header(&fifo));
+    });
+
+    let answer = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the head read blocked on a pipe");
+    assert_eq!(answer, (None, None));
+}
+
 /// After an external query, a head already read is judged by the time the
 /// last project-tree probe saw, not by a stat on the update thread (#3828): a
 /// file changed since that probe waits for it, and a change the probe saw is

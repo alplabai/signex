@@ -23,6 +23,11 @@ signex-library = { workspace = true, features = ["local-git"] }
 thiserror.workspace = true
 uuid.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# O_NONBLOCK for `read_capped`'s open, so a FIFO at the path cannot hang it
+# (#3750). Already in the dependency graph; only the constant is used.
+libc = "0.2"
+
 [lints]
 workspace = true
 

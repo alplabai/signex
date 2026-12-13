@@ -53,6 +53,28 @@ fn a_folder_is_not_a_regular_file() {
     assert!(matches!(error, FsError::NotAFile(_)), "{error:?}");
 }
 
+/// The open itself never waits for a writer: the kind is judged on the
+/// handle, so a FIFO named like a sheet is refused at once (#3750).
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test makes a FIFO with mkfifo"
+)]
+#[cfg(unix)]
+#[test]
+fn a_fifo_with_no_writer_is_refused_without_blocking() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let fifo = dir.path().join("pipe.snxsch");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo runs");
+    assert!(made.success());
+
+    let error = read_capped(&fifo, 10).expect_err("a FIFO");
+
+    assert!(matches!(error, FsError::NotAFile(_)), "{error:?}");
+}
+
 #[test]
 fn a_listing_is_sorted_by_path_whatever_the_creation_order() {
     let dir = tempfile::tempdir().expect("tempdir");

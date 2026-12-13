@@ -48,6 +48,24 @@ fn a_new_job_file_is_written_once() {
     assert!(refusal(&stray).contains("open project"), "{stray:?}");
 }
 
+/// #3750: a dangling link at the new job's name is something there, so it
+/// is refused and stays a link; `exists()` read it as free and the write
+/// replaced it.
+#[cfg(unix)]
+#[test]
+fn a_new_job_file_never_replaces_a_dangling_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = dir.path().join("fab.snxout");
+    std::os::unix::fs::symlink(dir.path().join("moved.snxout"), &job).unwrap();
+
+    let outcome = run(&mut app, "new_output_job", &job, &[]);
+
+    assert!(refusal(&outcome).contains("exists already"), "{outcome:?}");
+    let meta = std::fs::symlink_metadata(&job).unwrap();
+    assert!(meta.file_type().is_symlink(), "the link was replaced");
+}
+
 /// `add_job_output` and `set_job_output` change the file: a new output of a
 /// kind, ticked in a profile; its settings; its removal from every profile.
 #[test]

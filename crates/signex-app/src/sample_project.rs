@@ -40,14 +40,14 @@ pub fn ensure_extracted(root: &Path) -> Result<(PathBuf, PathBuf)> {
     let project = project_path(root);
     let sheet = sheet_path(root);
     for (path, source) in [(&project, PROJECT_SOURCE), (&sheet, SHEET_SOURCE)] {
-        // An unreadable path must not read as "missing": atomic_write
-        // would rename over the tester's copy.
-        let exists = path
-            .try_exists()
-            .with_context(|| format!("check sample file {}", path.display()))?;
-        if !exists {
-            signex_types::atomic_io::atomic_write(path, source.as_bytes())
-                .with_context(|| format!("write sample file {}", path.display()))?;
+        // Written only where nothing is, a link included, so the tester's
+        // copy is never replaced, even one made meanwhile (#3750).
+        match crate::io_ports::write_new(path, source.as_bytes(), true) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("write sample file {}", path.display()));
+            }
         }
     }
     Ok((project, sheet))
@@ -107,6 +107,27 @@ mod tests {
         std::fs::write(&sheet, "edited").expect("edit");
         ensure_extracted(&root).expect("second extract");
         assert_eq!(std::fs::read_to_string(&sheet).expect("read"), "edited");
+    }
+
+    /// #3750: a link the tester put at a sample's name stays, even when its
+    /// target is gone; `try_exists` read it as missing and it was replaced.
+    #[cfg(unix)]
+    #[test]
+    fn extraction_keeps_a_dangling_link_at_a_sample_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("linear-regulator");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        let sheet = sheet_path(&root);
+        std::os::unix::fs::symlink(dir.path().join("moved.snxsch"), &sheet).expect("link");
+
+        ensure_extracted(&root).expect("extract");
+
+        let meta = std::fs::symlink_metadata(&sheet).expect("still there");
+        assert!(meta.file_type().is_symlink(), "the link was replaced");
+        assert!(
+            project_path(&root).is_file(),
+            "the missing project is written"
+        );
     }
 
     /// #1798 — no field or net label of the sample touches a part. Text drawn

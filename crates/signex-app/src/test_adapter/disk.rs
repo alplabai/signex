@@ -41,10 +41,10 @@ impl TestDisk {
     }
 }
 
-impl DocumentSink for TestDisk {
-    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        // A write outside the root is refused, never made: a test must not
-        // touch the developer's files.
+impl TestDisk {
+    /// A write outside the root is refused, never made: a test must not
+    /// touch the developer's files.
+    fn refuse_outside(&self, path: &Path) -> io::Result<()> {
         if !path.starts_with(&self.root) || path.components().any(|c| c.as_os_str() == "..") {
             return Err(io::Error::other(format!(
                 "the test disk refuses {}: outside {}",
@@ -52,11 +52,29 @@ impl DocumentSink for TestDisk {
                 self.root.display()
             )));
         }
-        AtomicFileSink.write(path, bytes)?;
+        Ok(())
+    }
+
+    fn logged(&self, path: &Path, bytes: &[u8]) {
         self.log().push(DiskWrite {
             path: path.to_path_buf(),
             bytes: bytes.to_vec(),
         });
+    }
+}
+
+impl DocumentSink for TestDisk {
+    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.refuse_outside(path)?;
+        AtomicFileSink.write(path, bytes)?;
+        self.logged(path, bytes);
+        Ok(())
+    }
+
+    fn write_new(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.refuse_outside(path)?;
+        AtomicFileSink.write_new(path, bytes)?;
+        self.logged(path, bytes);
         Ok(())
     }
 

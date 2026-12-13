@@ -87,31 +87,9 @@ impl crate::app::Signex {
     }
 }
 
-/// Fill a temp file next to `dest` via `fill`, fsync it, then publish it with
-/// a no-clobber rename. The existence check and the publish are one atomic
-/// step (`persist_noclobber` fails if `dest` exists), so two overlapping
-/// writers can never truncate each other's file, and a failed `fill` drops
-/// the temp, leaving no partial `dest`.
-pub(crate) fn create_noclobber(
-    dest: &Path,
-    fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>,
-) -> std::io::Result<()> {
-    let dir = dest.parent().unwrap_or_else(|| Path::new("."));
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    fill(tmp.as_file_mut())?;
-    tmp.as_file().sync_all()?;
-    tmp.persist_noclobber(dest).map_err(|e| {
-        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
-            std::io::Error::new(
-                std::io::ErrorKind::AlreadyExists,
-                format!("destination already exists: {}", dest.display()),
-            )
-        } else {
-            e.error
-        }
-    })?;
-    Ok(())
-}
+/// The no-clobber publish of a filled temp file, its new name flushed with
+/// its folder (#3750).
+pub(crate) use crate::io_ports::create_noclobber;
 
 /// Write a blank schematic at `path`, refusing to overwrite.
 pub(crate) fn write_blank_schematic(path: &Path) -> Result<(), String> {

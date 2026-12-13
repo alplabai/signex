@@ -118,6 +118,18 @@ pub(crate) fn write_output_job(path: &Path, job: &OutputJob) -> Result<(), Outpu
     write_text(path, &encode_output_job(job)?)
 }
 
+/// Write the job as a new file at `path`, whole or not at all. `Ok(false)`
+/// when something is there, a link included, which is never replaced
+/// (#3750).
+pub(crate) fn create_output_job(path: &Path, job: &OutputJob) -> Result<bool, OutputJobError> {
+    let text = encode_output_job(job)?;
+    match crate::io_ports::write_new(path, text.as_bytes(), true) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(OutputJobError::Io(e.to_string())),
+    }
+}
+
 /// Read the job file at `path`, apply `edit` and write it back, all under
 /// `lock`; what `edit` answers.
 pub(crate) fn edit_output_job<T>(
