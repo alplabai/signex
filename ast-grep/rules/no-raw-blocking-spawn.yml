@@ -6,87 +6,19 @@ note: |
   The shared worker runner is the one effect path for blocking work
   (ADR-0006, "One IO path"): every worker reports a panic the same way,
   as text the caller maps into its own error. A raw spawn_blocking words
-  it per site, or loses it (#3742). The rule covers the modules already
-  moved to the runner; widen `files` as more move.
-  A site whose line also calls an IO function keeps spawn_blocking, since
-  the IO census edit rule refuses a changed IO line; it takes
-  `// ast-grep-ignore: no-raw-blocking-spawn` with the reason.
+  it per site, or loses it (#3742). The rule covers the whole app crate.
+  A site whose spawn line also calls an IO function (a callee whose own
+  body does IO, or a clock read on the line) keeps spawn_blocking, since
+  the IO census edit rule refuses a changed IO line; so does a site that
+  needs the JoinHandle itself. Each takes
+  `// ast-grep-ignore: no-raw-blocking-spawn (<the callee and its IO>)`.
 files:
-  - crates/signex-app/src/app/dispatch/**/*.rs
-  - crates/signex-app/src/app/runtime/**/*.rs
-  - crates/signex-app/src/about.rs
-  - crates/signex-app/src/fonts/ordered_write.rs
-  - crates/signex-app/src/app/palette_index.rs
-  - crates/signex-app/src/app/designator_scan.rs
-  - crates/signex-app/src/app/path_op_jobs.rs
-  - crates/signex-app/src/app/assign_footprints/**/*.rs
-  - crates/signex-app/src/app/bom_tab/**/*.rs
-  - crates/signex-app/src/app/notebook_references/**/*.rs
-  - crates/signex-app/src/app/timing/**/*.rs
-  - crates/signex-app/src/library/placed_part/**/*.rs
-  - crates/signex-app/src/library/writes/**/*.rs
-  - crates/signex-app/src/app/agent/handler.rs
-  - crates/signex-app/src/app/agent/journal/queue.rs
-  - crates/signex-app/src/app/agent/listener.rs
-  - crates/signex-app/src/app/command/part_height_operands.rs
-  - crates/signex-app/src/app/command/queries/bom.rs
-  - crates/signex-app/src/app/command/queries/check_run.rs
-  - crates/signex-app/src/app/command/queries/rail_budget.rs
-  - crates/signex-app/src/app/handlers/autosave.rs
-  - crates/signex-app/src/app/handlers/autosave_recovery.rs
-  - crates/signex-app/src/app/handlers/command_log.rs
-  - crates/signex-app/src/app/handlers/dock/keymap_quit_wait.rs
-  - crates/signex-app/src/app/handlers/dock/layout_persist.rs
-  - crates/signex-app/src/app/handlers/dock/project_navigation/close_project.rs
-  - crates/signex-app/src/app/handlers/dock/project_navigation/project_rename.rs
-  - crates/signex-app/src/app/handlers/dock/project_navigation/version_control.rs
-  - crates/signex-app/src/app/handlers/dock/search_prefs_persist.rs
-  - crates/signex-app/src/app/handlers/document_files/altium_import.rs
-  - crates/signex-app/src/app/handlers/document_files/git.rs
-  - crates/signex-app/src/app/handlers/erc/rule_profiles.rs
-  - crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
-  - crates/signex-app/src/app/handlers/library_place.rs
-  - crates/signex-app/src/app/handlers/library_symbol_choice.rs
-  - crates/signex-app/src/app/handlers/menu/export/write.rs
-  - crates/signex-app/src/app/handlers/pan_zoom_bench.rs
-  - crates/signex-app/src/app/handlers/pcb_component/swap.rs
-  - crates/signex-app/src/app/handlers/pcb_drc.rs
-  - crates/signex-app/src/app/handlers/pcb_drc_fix.rs
-  - crates/signex-app/src/app/handlers/pcb_dxf_sketch.rs
-  - crates/signex-app/src/app/handlers/pcb_layer_stack/materials.rs
-  - crates/signex-app/src/app/handlers/pcb_part_place.rs
-  - crates/signex-app/src/app/handlers/placed_part/change_component.rs
-  - crates/signex-app/src/app/handlers/preferences/keymap.rs
-  - crates/signex-app/src/app/handlers/preferences/keymap_save.rs
-  - crates/signex-app/src/app/handlers/window_controls.rs
-  - crates/signex-app/src/app/handlers/window_geometry_events.rs
-  - crates/signex-app/src/app/images/cache.rs
-  - crates/signex-app/src/app/images/folder.rs
-  - crates/signex-app/src/app/images/place.rs
-  - crates/signex-app/src/app/images/relink.rs
-  - crates/signex-app/src/app/notebook_cells/install.rs
-  - crates/signex-app/src/app/notebook_pdf/dialog.rs
-  - crates/signex-app/src/app/notebook_tab/compile.rs
-  - crates/signex-app/src/app/notebook_tab/lane.rs
-  - crates/signex-app/src/app/notebook_tab/save.rs
-  - crates/signex-app/src/app/output_job/run.rs
-  - crates/signex-app/src/app/project_tab/checklist/run.rs
-  - crates/signex-app/src/app/project_tab/fonts/loading.rs
-  - crates/signex-app/src/app/project_tab/fonts/uses.rs
-  - crates/signex-app/src/app/project_tab/requirements/mod.rs
-  - crates/signex-app/src/app/update_pcb/execute.rs
-  - crates/signex-app/src/fonts/catalog.rs
-  - crates/signex-app/src/library/alternate_reads.rs
-  - crates/signex-app/src/library/editor/footprint/sketch_solve_task.rs
-  - crates/signex-app/src/library/external_poll.rs
-  - crates/signex-app/src/library/preview_reads.rs
-  - crates/signex-app/src/library/preview_refresh.rs
-  - crates/signex-app/src/library/refresh.rs
-  - crates/signex-app/src/library/renumber_pins.rs
+  - crates/signex-app/src/**/*.rs
 ignores:
   - "**/*_tests.rs"
   - "**/tests.rs"
   - "**/tests/**"
+  - "**/io_ports/worker.rs"
 rule:
   all:
     - any:

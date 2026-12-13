@@ -56,7 +56,7 @@ impl Signex {
         Task::perform(
             async move {
                 let written = target.clone();
-                // ast-grep-ignore: no-raw-blocking-spawn (an IO call on the line: the census edit rule)
+                // ast-grep-ignore: no-raw-blocking-spawn (save_stored_report does file IO itself; census edit rule)
                 let saved = tokio::task::spawn_blocking(move || save_stored_report(&dir, &written))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()));

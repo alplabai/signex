@@ -189,6 +189,7 @@ impl Signex {
         };
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
                 tokio::task::spawn_blocking(move || job.run())
                     .await
                     .map_err(|error| error.to_string())

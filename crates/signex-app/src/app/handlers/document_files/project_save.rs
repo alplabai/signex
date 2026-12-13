@@ -57,7 +57,7 @@ impl Signex {
         let sequence = job.sequence();
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || run_project_write(plan, job))
+                crate::io_ports::worker::run_job(move || run_project_write(plan, job))
                     .await
                     .unwrap_or_else(|join_error| ProjectSaveDone {
                         project_id,

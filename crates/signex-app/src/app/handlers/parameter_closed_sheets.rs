@@ -206,7 +206,7 @@ pub(super) async fn read_on_worker(
     read: fn(&[PathBuf]) -> ClosedSheetsReading,
 ) -> ClosedSheetsReading {
     let held = pages.clone();
-    match tokio::task::spawn_blocking(move || read(&pages)).await {
+    match crate::io_ports::worker::run_job(move || read(&pages)).await {
         Ok(reading) => reading,
         Err(why) => ClosedSheetsReading {
             sheets: Vec::new(),

@@ -46,7 +46,7 @@ fn export_erc_report_task(opts: ErcReportOptions, path: PathBuf) -> Task<Message
     let target = path.clone();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || build_and_write_erc_report(&opts, &path))
+            crate::io_ports::worker::run_job(move || build_and_write_erc_report(&opts, &path))
                 .await
                 .unwrap_or_else(|e| ExportWriteOutcome {
                     path: target,

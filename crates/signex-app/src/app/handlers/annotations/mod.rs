@@ -134,7 +134,7 @@ impl Signex {
         }
         self.refresh_annotations_view();
         let read = async move {
-            match tokio::task::spawn_blocking(move || read::scan_with_placed(&inputs)).await {
+            match crate::io_ports::worker::run_job(move || read::scan_with_placed(&inputs)).await {
                 Ok(read) => read,
                 Err(e) => (
                     Err(format!("the notebook read stopped: {e}")),

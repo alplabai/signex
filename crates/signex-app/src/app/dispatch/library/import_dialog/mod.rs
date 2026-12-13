@@ -43,7 +43,7 @@ fn dialog_message(m: ImportDialogMsg) -> Message {
 /// is left alone.
 pub(super) fn remove_preview_dir(dir: PathBuf) -> Task<Message> {
     Task::future(async move {
-        // ast-grep-ignore: no-raw-blocking-spawn (an IO call on the line: the census edit rule)
+        // ast-grep-ignore: no-raw-blocking-spawn (remove_dry_run_dir_now does file IO itself; census edit rule)
         tokio::task::spawn_blocking(move || remove_dry_run_dir_now(&dir))
             .await
             .ignore("the removal logs its own failure");

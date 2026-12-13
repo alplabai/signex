@@ -218,6 +218,7 @@ pub(crate) async fn write_new_schematic_off_thread(
     path: PathBuf,
     sheet: signex_types::schematic::SchematicSheet,
 ) -> Result<(), ChildSheetWriteError> {
+    // ast-grep-ignore: no-raw-blocking-spawn (write_new_schematic does file IO itself; census edit rule)
     tokio::task::spawn_blocking(move || write_new_schematic(&path, sheet))
         .await
         .unwrap_or_else(|e| {

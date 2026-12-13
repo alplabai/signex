@@ -341,7 +341,7 @@ impl Signex {
                 // done, so quit goes on.
                 crate::app::worker_join::wait_finished(
                     "Quit: library import wait",
-                    // ast-grep-ignore: no-raw-blocking-spawn (an IO call on the line: the census edit rule)
+                    // ast-grep-ignore: no-raw-blocking-spawn (wait_at_quit reads the clock itself; census edit rule)
                     tokio::task::spawn_blocking(move || stage.wait_at_quit(QUIT_WAIT))
                         .await
                         .map_err(|error| error.to_string()),

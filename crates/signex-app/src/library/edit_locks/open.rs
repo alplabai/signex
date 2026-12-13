@@ -63,6 +63,7 @@ pub fn open_task(adapter: Arc<DatabaseAdapter>, address: EditorAddress) -> Task<
     Task::perform(
         async move {
             let failed = address.clone();
+            // ast-grep-ignore: no-raw-blocking-spawn (Instant::now on this line is a clock read; census edit rule)
             tokio::task::spawn_blocking(move || open_blocking(&adapter, &address, Instant::now()))
                 .await
                 .unwrap_or_else(|join_error| OpenedRow {

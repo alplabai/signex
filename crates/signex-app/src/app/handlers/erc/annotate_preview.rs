@@ -601,7 +601,7 @@ impl Signex {
         };
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || load_preview_sheets(inputs))
+                crate::io_ports::worker::run_job(move || load_preview_sheets(inputs))
                     .await
                     .map_err(|e| format!("Annotate preview worker failed: {e}"))
             },

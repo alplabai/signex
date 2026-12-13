@@ -142,7 +142,7 @@ impl Signex {
                     path: path.clone(),
                     project,
                 };
-                let sheet = tokio::task::spawn_blocking(move || read_block_sheet(&read))
+                let sheet = crate::io_ports::worker::run_job(move || read_block_sheet(&read))
                     .await
                     .unwrap_or_else(|error| {
                         BlockSheet::failed(format!("the read failed: {error}"))

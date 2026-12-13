@@ -105,7 +105,7 @@ pub(super) fn stopped(why: &str) -> NoteOutcome {
 pub(super) fn compile_task(jobs: Vec<NoteJob>) -> Task<Message> {
     let keys: Vec<NoteKey> = jobs.iter().map(|job| job.key).collect();
     Task::perform(
-        async move { tokio::task::spawn_blocking(move || run_jobs(&jobs)).await },
+        async move { crate::io_ports::worker::run_job(move || run_jobs(&jobs)).await },
         move |result| {
             let outcomes = result.unwrap_or_else(|error| {
                 let failed = Arc::new(stopped(&error.to_string()));

@@ -123,7 +123,7 @@ impl Signex {
         });
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || prepare(&inputs, &wanted))
+                crate::io_ports::worker::run_job(move || prepare(&inputs, &wanted))
                     .await
                     .map_err(|e| format!("Replace worker failed: {e}"))
             },

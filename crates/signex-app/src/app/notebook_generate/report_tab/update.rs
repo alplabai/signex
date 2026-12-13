@@ -152,7 +152,7 @@ impl Signex {
         self.bring_report_tab_forward(id, path);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || draw(&text, page, colours))
+                crate::io_ports::worker::run_job(move || draw(&text, page, colours))
                     .await
                     .map_err(|error| format!("the compile did not finish: {error}"))
                     .and_then(|drawn| drawn)
@@ -425,7 +425,7 @@ impl Signex {
         let generation = tab.generation;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || draw_page(&notebook, page, colours))
+                crate::io_ports::worker::run_job(move || draw_page(&notebook, page, colours))
                     .await
                     .ok()
                     .flatten()

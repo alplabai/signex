@@ -137,6 +137,7 @@ impl PreviewRasterJob {
         let generation = self.generation;
         Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (needs the JoinHandle: abort, is_cancelled)
                 let worker = tokio::task::spawn_blocking(move || self.run());
                 // Aborting this task must also drop a render still queued.
                 let _abort_on_drop = AbortOnDrop(worker.abort_handle());

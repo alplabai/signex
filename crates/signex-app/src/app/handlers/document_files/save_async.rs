@@ -239,7 +239,7 @@ impl Signex {
         let handed = job.bytes();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || job.run())
+                crate::io_ports::worker::run_job(move || job.run())
                     .await
                     .unwrap_or_else(|join_error| {
                         (Err(format!("the save task failed: {join_error}")), handed)
@@ -460,7 +460,7 @@ impl Signex {
         let barrier = self.document_state.document_saves.barrier();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || barrier.wait())
+                crate::io_ports::worker::run_job(move || barrier.wait())
                     .await
                     .map_err(|join_error| {
                         format!("waiting for the document write failed: {join_error}")

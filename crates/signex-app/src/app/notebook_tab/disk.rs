@@ -75,6 +75,7 @@ impl Signex {
             let (id, path) = (*id, doc.path.clone());
             reads.push(Task::perform(
                 async move {
+                    // ast-grep-ignore: no-raw-blocking-spawn (read_changed does file IO itself; census edit rule)
                     tokio::task::spawn_blocking(move || read_changed(&path, expected))
                         .await
                         .unwrap_or(None)
@@ -177,7 +178,7 @@ impl Signex {
         Some(Task::perform(
             async move {
                 // The person's own read of their notebook, as the tab's.
-                tokio::task::spawn_blocking(move || super::open::read_notebook(&folder, None))
+                crate::io_ports::worker::run_job(move || super::open::read_notebook(&folder, None))
                     .await
                     .map_err(|error| format!("the notebook read did not finish: {error}"))
                     .and_then(|read| read)

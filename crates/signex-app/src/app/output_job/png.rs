@@ -87,6 +87,7 @@ impl Signex {
         let writing = folder.clone();
         Ok(Task::perform(
             async move {
+                // ast-grep-ignore: no-raw-blocking-spawn (build_and_write does file IO itself; census edit rule)
                 tokio::task::spawn_blocking(move || build_and_write(&writing, None, vec![work]))
                     .await
                     .map_err(|e| format!("the export did not finish: {e}"))
