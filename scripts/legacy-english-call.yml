@@ -1,6 +1,8 @@
 # Rules for scripts/check_legacy_english.sh (#2326 M2, #2644): a call of one
 # of the constructors of app-authored English with no catalog id yet. The
-# path may be qualified (`signex_commands::CommandOutcome::disabled`).
+# path may be qualified (`signex_commands::CommandOutcome::disabled`). Every
+# rule skips a call inside a `mod` right after `#[cfg(test)]` (#3883): a
+# fixture in an inline test module never reaches the UI.
 id: command-outcome-disabled
 language: rust
 rule:
@@ -8,6 +10,13 @@ rule:
   has:
     field: function
     regex: "(^|::)CommandOutcome::disabled$"
+  not:
+    inside:
+      stopBy: end
+      kind: mod_item
+      follows:
+        kind: attribute_item
+        regex: "^#\\[cfg\\(test\\)\\]$"
 ---
 id: translatable-legacy-english
 language: rust
@@ -16,6 +25,13 @@ rule:
   has:
     field: function
     regex: "(^|::)Translatable::legacy_english$"
+  not:
+    inside:
+      stopBy: end
+      kind: mod_item
+      follows:
+        kind: attribute_item
+        regex: "^#\\[cfg\\(test\\)\\]$"
 ---
 id: notice-legacy-english
 language: rust
@@ -24,6 +40,13 @@ rule:
   has:
     field: function
     regex: "(^|::)Notice::legacy_english$"
+  not:
+    inside:
+      stopBy: end
+      kind: mod_item
+      follows:
+        kind: attribute_item
+        regex: "^#\\[cfg\\(test\\)\\]$"
 ---
 # `Translatable::verbatim(UserText::new(..))` or `Translatable::from(..)` of
 # text built from a string literal (#2707): a literal, a SCREAMING_CASE
@@ -93,10 +116,12 @@ rule:
         kind: attribute_item
         regex: "^#\\[cfg\\(test\\)\\]$"
   any:
+    # `Label::from(..)` / `Text::from(..)` (Text is `Label<'static>`) of such
+    # text shows app English as if the user wrote it (#3883).
     - all:
         - has:
             field: function
-            regex: "(^|::)Translatable::(verbatim|from)$"
+            regex: "(^|::)(Translatable::(verbatim|from)|(Label|Text)::from)$"
         - has:
             field: arguments
             has:
