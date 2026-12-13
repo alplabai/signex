@@ -655,6 +655,8 @@ pub(crate) fn load_app_fonts() {
         for face in crate::fonts::bundled::registered() {
             fonts.load_font(std::borrow::Cow::Borrowed(face));
         }
+        drop(fonts);
+        signex_widgets::ui_font::map_generic_monospace_for_launch();
     });
 }
 

@@ -117,3 +117,46 @@ mod weight_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod monospace_tests {
+    use iced::advanced::graphics::text::cosmic_text::fontdb::{Family, Query};
+    use signex_widgets::ui_font::{FontDatabase, map_generic_monospace};
+
+    fn monospace_family(db: &FontDatabase) -> Option<String> {
+        let query = Query {
+            families: &[Family::Monospace],
+            ..Query::default()
+        };
+        let id = db.query(&query)?;
+        let face = db.face(id)?;
+        face.families.first().map(|(name, _)| name.clone())
+    }
+
+    /// #3869 — the generic monospace family, which `Font::MONOSPACE` names,
+    /// resolves to the bundled mono face, the one `ui_font::mono` names, and
+    /// not to whatever monospace the platform has.
+    #[test]
+    fn the_generic_monospace_family_resolves_to_the_bundled_mono_face() {
+        let mut db = FontDatabase::new();
+        for face in super::BUNDLED_FONTS {
+            db.load_font_data(face.to_vec());
+        }
+        assert_ne!(
+            monospace_family(&db).as_deref(),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY),
+            "unmapped, the generic family names another face"
+        );
+
+        map_generic_monospace(&mut db);
+
+        assert_eq!(
+            monospace_family(&db).as_deref(),
+            Some(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+        assert_eq!(
+            signex_widgets::ui_font::mono().family,
+            iced::font::Family::Name(signex_widgets::active_bar::dropdown::MONO_FAMILY)
+        );
+    }
+}
