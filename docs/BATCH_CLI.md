@@ -287,7 +287,8 @@ size an Export Job reads, and never written: the run keeps no history record.
   as a run that cannot ask: `ask` stops. As in the app, each warning of a
   check report (a sheet the walk did not read, `ERC: sheet <path> was not
   found`, a note the check gives) is an error of that check (#3887). A
-  stopped run prints `stopped at validate: ...` on standard error, exits 1
+  sheet that waits for symbol bodies was read, so it stays a note on
+  standard error and is not an error, as in the app. A stopped run prints `stopped at validate: ...` on standard error, exits 1
   and writes nothing. The DRC is the
   hermetic run of `signex_drc_dsl::hermetic`: the project's stored rules, else
   the built-in defaults (never this machine's), the project's net classes and
