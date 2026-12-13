@@ -169,6 +169,44 @@ fn answers(out: &Output) -> (&Value, &Value) {
     (&out.lines[0]["data"], &out.lines[1]["data"])
 }
 
+/// #3628: a live run (`support::Live`) gets an empty `HOME`, config folder
+/// and test user config root of its own, as `run_cli_env` gives a one-shot
+/// run, so it never reads the developer's own profiles. Read from the run's
+/// environment, which only Linux shows (`/proc`).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_live_run_has_an_empty_home_of_its_own() {
+    let (_guard, root) = temp_root();
+    let fx = support::fixture(&root);
+    let mut live = support::Live::start(&["run", fx.project.to_str().unwrap(), "--keep-going"]);
+    // An answer means the child is the running binary, past its exec.
+    let open = live.send(&json!({"id": "open_document", "args": {"path": "main.snxsch"}}));
+    assert_eq!(open["status"], "answered", "{open}");
+
+    let environ = std::fs::read(format!("/proc/{}/environ", live.pid())).expect("its environment");
+    let vars: Vec<(String, String)> = environ
+        .split(|byte| *byte == 0)
+        .filter_map(|entry| {
+            let entry = String::from_utf8_lossy(entry);
+            let (name, value) = entry.split_once('=')?;
+            Some((name.to_string(), value.to_string()))
+        })
+        .collect();
+    let var = |name: &str| {
+        vars.iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+    };
+    let home = var("HOME").expect("HOME is set");
+    assert_ne!(Some(home.as_str()), std::env::var("HOME").ok().as_deref());
+    assert_eq!(var("XDG_CONFIG_HOME"), Some(format!("{home}/.config")));
+    assert_eq!(
+        var(signex_app::config_root::TEST_USER_CONFIG_ROOT_ENV),
+        Some(format!("{home}/user-config"))
+    );
+    live.finish();
+}
+
 // The four tests below were #3600's. Hakan's decisions of 2026-12-06 and
 // 2026-12-07 on #3625 (ADR-0006 N11, a hermetic CLI) revert its default:
 // without `--rules` a run never reads the person's profile and runs the

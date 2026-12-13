@@ -452,7 +452,8 @@ is given the command line's inputs, so the comparison covers the shared code:
 
 - **Clock.** The app prints local time and the command line UTC; both are
   pinned to noon on the same day, which prints the same date and `12:00` in
-  every zone.
+  every zone. The app's library clock, which ages prices, is the command
+  line's instant (noon UTC), so ages agree in every zone too.
 - **BOM library columns.** Price, lifecycle and library name come from the
   libraries the project declares. The app side mounts the fixture project's
   declared library (read-only, from the fixture's folder) and runs its own drift
