@@ -248,6 +248,20 @@ pub(crate) fn deliver(
 /// still waiting for their symbol bodies, each line led by `label` (`ERC`,
 /// `BOM`, ...).
 pub(crate) fn sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
+    let mut notes = unread_sheet_notes(set, label);
+    for path in &set.bodies_pending {
+        notes.push(format!(
+            "{label}: sheet {} waits for symbol bodies its project does not hold; its parts are read as missing bodies",
+            path.display()
+        ));
+    }
+    notes
+}
+
+/// Lines for the sheets the walk did not read: unparseable, absent and
+/// refused, each led by `label`. A sheet waiting for symbol bodies was read,
+/// so it has no line here, as the app's ERC report has none for it.
+pub(crate) fn unread_sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     let mut notes = Vec::new();
     for (path, why) in &set.assembled.failed {
         notes.push(format!("{label}: sheet {} {why}", path.display()));
@@ -258,12 +272,6 @@ pub(crate) fn sheet_notes(set: &SheetSet, label: &str) -> Vec<String> {
     // Not read, like an absent page: the run goes on without it (#3638).
     for refusal in &set.refused_pages {
         notes.push(format!("{label}: {refusal}; it was not read"));
-    }
-    for path in &set.bodies_pending {
-        notes.push(format!(
-            "{label}: sheet {} waits for symbol bodies its project does not hold; its parts are read as missing bodies",
-            path.display()
-        ));
     }
     notes
 }

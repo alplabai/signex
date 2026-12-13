@@ -15,7 +15,7 @@ pub const MAX_VALIDATE_LINES: usize = 50;
 pub struct ValidateOutcome {
     pub errors: usize,
     pub warnings: usize,
-    /// One line a finding, `ERC: ...`, `DRC: ...`, at most
+    /// One line a finding or a check's warning, `ERC: ...`, `DRC: ...`, at most
     /// [`MAX_VALIDATE_LINES`] once [`ValidateOutcome::finish`] has run.
     pub lines: Vec<String>,
     /// Which checks found an error: `erc`, `drc`, `bom`.
@@ -24,9 +24,20 @@ pub struct ValidateOutcome {
 
 impl ValidateOutcome {
     /// Add one check's report: a line a finding, errors and warnings
-    /// counted, info left out. `id` joins `failing` when it found an error.
+    /// counted, info left out. Each entry of the report's `warnings` (what
+    /// the check could not do, such as a sheet it did not read) is an error
+    /// too, its line ahead of the findings' (#3887): a check that did not
+    /// cover the whole design does not pass. `id` joins `failing` when it
+    /// found an error.
     pub fn add(&mut self, id: &'static str, check: &str, report: CheckReport) {
-        let mut errors = 0;
+        let mut errors = report.warnings.len();
+        for warning in &report.warnings {
+            self.lines.push(if warning.starts_with(check) {
+                warning.clone()
+            } else {
+                format!("{check}: {warning}")
+            });
+        }
         for finding in &report.findings {
             match finding.severity {
                 Severity::Error => errors += 1,

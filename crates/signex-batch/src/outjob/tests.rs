@@ -845,3 +845,6 @@ mod board_outputs;
 
 #[path = "race_tests.rs"]
 mod race;
+
+#[path = "skipped_sheet_tests.rs"]
+mod skipped_sheet;
