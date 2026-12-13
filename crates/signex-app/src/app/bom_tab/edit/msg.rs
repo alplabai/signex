@@ -54,15 +54,16 @@ pub enum EditEvent {
         to: String,
     },
     /// An Add MPN search off the update thread answered with the card to
-    /// show; `None` when the search failed (#3908).
+    /// show, or with why the search failed (#3908). The card is boxed so
+    /// the root `Message` does not grow by a whole card.
     AddAnswered {
         generation: u64,
-        card: Option<AddMpn>,
+        card: Result<Box<AddMpn>, String>,
     },
     /// A Find alternates search off the update thread answered with the
-    /// review to show; `None` when the search failed.
+    /// review to show, or with why the search failed.
     ReviewAnswered {
         generation: u64,
-        review: Option<Vec<Proposal>>,
+        review: Result<Vec<Proposal>, String>,
     },
 }

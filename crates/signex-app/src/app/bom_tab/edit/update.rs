@@ -138,8 +138,9 @@ impl Signex {
                     && edit.search.add == Some(generation)
                 {
                     edit.search.add = None;
-                    if card.is_some() {
-                        edit.add = card;
+                    match card {
+                        Ok(card) => edit.add = Some(*card),
+                        Err(error) => crate::diagnostics::log_warning(error),
                     }
                 }
             }
@@ -148,8 +149,9 @@ impl Signex {
                     && edit.search.review == Some(generation)
                 {
                     edit.search.review = None;
-                    if review.is_some() {
-                        edit.review = review;
+                    match review {
+                        Ok(review) => edit.review = Some(review),
+                        Err(error) => crate::diagnostics::log_warning(error),
                     }
                 }
             }
@@ -245,12 +247,9 @@ impl Signex {
         Task::perform(
             crate::io_ports::worker::run_pure(move || {
                 let found = scope.suggestions(&line, &held, card.mode, &card.query);
-                AddMpn { found, ..card }
+                Box::new(AddMpn { found, ..card })
             }),
-            move |result| {
-                let card = result.ok();
-                answered(id, EditEvent::AddAnswered { generation, card })
-            },
+            move |card| answered(id, EditEvent::AddAnswered { generation, card }),
         )
     }
 
@@ -348,10 +347,7 @@ impl Signex {
                     })
                     .collect::<Vec<Proposal>>()
             }),
-            move |result| {
-                let review = result.ok();
-                answered(id, EditEvent::ReviewAnswered { generation, review })
-            },
+            move |review| answered(id, EditEvent::ReviewAnswered { generation, review }),
         )
     }
 

@@ -800,3 +800,42 @@ fn find_alternates_searches_off_the_update_thread_and_drops_a_superseded_answer(
     f.land(late);
     assert_eq!(f.review_lines(), None, "a late answer reopens nothing");
 }
+
+#[test]
+fn a_failed_search_logs_why_and_keeps_what_is_shown() {
+    let mut f = fixture();
+    let (ten_k, cap) = (f.line_of("10k"), f.line_of("1uF"));
+    let mut driver = TaskDriver::new();
+    let opened = f.answers_of(&mut driver, EditEvent::AddRequested(ten_k.id.clone()));
+    f.land(opened);
+    let shown = tab(&f.app, f.id).edit.add.clone();
+    let _running = f.answers_of(&mut driver, EditEvent::AddQueryEdited("ALPHA".into()));
+    let generation = tab(&f.app, f.id).edit.search.add.expect("a search awaited");
+    let why = "bom-3908-add-search-failed";
+    let before = crate::diagnostics::logged_count(why);
+    f.edit(EditEvent::AddAnswered {
+        generation,
+        card: Err(why.to_string()),
+    });
+    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(tab(&f.app, f.id).edit.search.add, None, "no longer awaited");
+    let card = tab(&f.app, f.id).edit.add.clone().expect("the card stays");
+    assert_eq!(card.found, shown.expect("the card opened").found);
+    assert_eq!(card.query, "ALPHA");
+
+    let _running = f.answers_of(&mut driver, EditEvent::FindRequested(Some(cap.id.clone())));
+    let generation = tab(&f.app, f.id)
+        .edit
+        .search
+        .review
+        .expect("a search awaited");
+    let why = "bom-3908-review-search-failed";
+    let before = crate::diagnostics::logged_count(why);
+    f.edit(EditEvent::ReviewAnswered {
+        generation,
+        review: Err(why.to_string()),
+    });
+    assert_eq!(crate::diagnostics::logged_count(why), before + 1, "logged");
+    assert_eq!(tab(&f.app, f.id).edit.search.review, None);
+    assert_eq!(f.review_lines(), None, "no review opens on a failure");
+}
