@@ -198,7 +198,10 @@ fn an_opened_project_is_spelled_off_the_update_thread() {
     let _task = app.record_recent_project(&given);
 
     assert_eq!(CANONICALISED.with(std::cell::Cell::get) - before, 0);
-    assert_eq!(app.ui_state.recent_projects.entries(), [given.clone()]);
+    assert_eq!(
+        app.ui_state.recent_projects.entries(),
+        std::slice::from_ref(&given)
+    );
     let spelled = RecentProjects::spelling_of(&given);
     let missing = &mut app.ui_state.start_screen.missing_recent;
     missing.insert(spelled.clone());
