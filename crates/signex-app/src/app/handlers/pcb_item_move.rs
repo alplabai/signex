@@ -111,7 +111,9 @@ fn mixed_commands(
     if !carry.vias.is_empty() {
         commands.extend(placement::move_vias_only(board, &carry.vias, delta)?);
     }
-    commands.extend(follow_commands(board, carry, delta, new_ids)?);
+    let arcs = follow_arc_command(board, carry, delta)?;
+    commands.extend(follow_commands(board, carry, delta, new_ids));
+    commands.extend(arcs);
     let (items, rooms) = (&carry.items, &carry.rooms);
     commands.extend(move_commands(
         board,
@@ -125,26 +127,35 @@ fn mixed_commands(
 
 /// The track ends that follow what `carry` holds (`PcbCarry::following`),
 /// moved by `delta` and bent at the carry's corner as the drag preview draws
-/// them, with their new legs added (`placement::stretch_commands`, #2513),
-/// then the arc ends that follow it (`PcbCarry::following_arcs`, refused
-/// as `placement::followed_arc_items` refuses); none for a zero offset.
+/// them, with their new legs added (`placement::stretch_commands`, #2513);
+/// none for a zero offset.
 fn follow_commands(
     board: &PcbBoard,
     carry: &PcbCarry,
     delta: Point,
     new_ids: &mut dyn IdSource,
-) -> Result<Vec<BoardCommand>, PlacementRefusal> {
+) -> Vec<BoardCommand> {
     if delta.x == 0.0 && delta.y == 0.0 {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    let arcs = placement::followed_arc_items(board, &carry.following_arcs(board), delta)?;
     let following = carry.following(board);
-    let mut commands =
-        placement::stretch_commands(board, &following, delta, carry.stretch_corner, new_ids);
-    if !arcs.is_empty() {
-        commands.push(BoardCommand::ReplaceItems { items: arcs });
+    placement::stretch_commands(board, &following, delta, carry.stretch_corner, new_ids)
+}
+
+/// The arc ends that follow what `carry` holds (`PcbCarry::following_arcs`,
+/// #2725), moved by `delta`, refused as `placement::followed_arc_items`
+/// refuses; none for a zero offset or when no arc follows. It takes no new
+/// ids, so a refusal comes before the track legs take any.
+fn follow_arc_command(
+    board: &PcbBoard,
+    carry: &PcbCarry,
+    delta: Point,
+) -> Result<Option<BoardCommand>, PlacementRefusal> {
+    if delta.x == 0.0 && delta.y == 0.0 {
+        return Ok(None);
     }
-    Ok(commands)
+    let items = placement::followed_arc_items(board, &carry.following_arcs(board), delta)?;
+    Ok((!items.is_empty()).then_some(BoardCommand::ReplaceItems { items }))
 }
 
 /// The commands that move what a drag carries by `delta`, one undo step: a
@@ -178,7 +189,9 @@ pub(crate) fn drag_commands(
     }
     let (items, rooms) = (&carry.items, &carry.rooms);
     let mut commands = move_commands(board, items, rooms, &carry.footprints, delta)?;
-    commands.extend(follow_commands(board, carry, delta, new_ids)?);
+    let arcs = follow_arc_command(board, carry, delta)?;
+    commands.extend(follow_commands(board, carry, delta, new_ids));
+    commands.extend(arcs);
     Ok(commands)
 }
 
