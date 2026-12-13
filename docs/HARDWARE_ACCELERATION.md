@@ -58,8 +58,9 @@ If the card refuses one, then or later, sheets and boards draw on the CPU canvas
 for the rest of the run, and Messages says so once for each: "Hardware
 acceleration: not in use, the graphics card could not set up drawing." and the
 same for GPU Render. The technical reason goes to standard error. Boards do
-not wait for the check; only a refusal moves them. How the check works:
-`docs/architecture/schematic-gpu-mount.md`, "Pipelines a driver refuses".
+not wait for the check; only a refusal moves them. The check works on the
+desktop only: in a browser (WebGPU) it cannot see a refusal yet. How the check
+works: `docs/architecture/schematic-gpu-mount.md`, "Pipelines a driver refuses".
 
 ## The 3D board view
 
