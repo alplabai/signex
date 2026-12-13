@@ -33,7 +33,7 @@ pub(crate) fn level_of(severity: Severity) -> log::Level {
 
 /// The plain sentence of one problem, from the catalog.
 pub(crate) fn problem_text(problem: &ReadProblem, i18n: &I18n) -> Localized {
-    let file = problem.at.file.as_str();
+    let file = &*problem.at.file;
     // Line numbers are text, so a long file reads "line 1200", not "1,200".
     let line = problem.at.line.to_string();
     let line = line.as_str();
