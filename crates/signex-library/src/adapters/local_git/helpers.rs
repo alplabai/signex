@@ -51,16 +51,17 @@ pub(super) fn stage_and_commit(
     )
 }
 
-/// [`stage_and_commit`] that also puts `extra_rel_paths` (working-tree
-/// files, e.g. the pinned datasheet a row references) into the same commit.
-/// `rel_path` is `None` for a commit of only `extra_rel_paths` and removals
+/// [`stage_and_commit`] that also puts `extras` (working-tree files, e.g.
+/// the pinned datasheet a row references, each hashed once before
+/// `index.lock` through the `WorkingFiles` port, #3757) into the same
+/// commit. `rel_path` is `None` for a commit of only `extras` and removals
 /// (the retry of files whose earlier commit failed, #858).
 pub(super) fn stage_and_commit_with(
     repo: &git2::Repository,
     removed_rel_paths: &[&Path],
     rel_path: Option<&Path>,
     content: Option<&[u8]>,
-    extra_rel_paths: &[&Path],
+    extras: &[&PreparedFile],
     signature: &git2::Signature<'_>,
     message: &str,
 ) -> Result<Option<git2::Oid>, git2::Error> {
@@ -119,16 +120,14 @@ pub(super) fn stage_and_commit_with(
         _ => match &base {
             Some(tree) => tree.id(),
             // Nothing to record on a repository with no commit.
-            None if extra_rel_paths.is_empty() => return Ok(None),
+            None if extras.is_empty() => return Ok(None),
             None => repo.treebuilder(None)?.write()?,
         },
     };
-    for extra in extra_rel_paths {
-        let extra_blob = super::lfs::blob_for_path(repo, workdir, extra)?;
-        let extra_components: Vec<&std::ffi::OsStr> = extra.iter().collect();
+    for extra in extras {
+        let extra_components: Vec<&std::ffi::OsStr> = extra.path.iter().collect();
         let with_row = repo.find_tree(tree_id)?;
-        tree_id = tree_with_blob(repo, Some(&with_row), &extra_components, extra_blob)?;
-        staged.push((extra, extra_blob));
+        tree_id = tree_with_blob(repo, Some(&with_row), &extra_components, extra.blob)?;
     }
     if head_tree.as_ref().is_some_and(|b| b.id() == tree_id) {
         return Ok(None);
@@ -171,8 +170,7 @@ pub(super) fn stage_and_commit_with(
                 // the committed blob id with that file's stat would make git trust
                 // the cache and call it clean, hiding the file's real content from
                 // every later checkout or reset. Zeroed stat data forces git to
-                // re-hash the file and report it modified. The extra files are
-                // always committed from the working tree, so they match.
+                // re-hash the file and report it modified.
                 let working_differs = content.is_some()
                     && Some(*path) == rel_path
                     && super::lfs::working_blob_id(repo, workdir, path).ok() != Some(*blob);
@@ -188,6 +186,11 @@ pub(super) fn stage_and_commit_with(
                     }
                     index.add(&entry)?;
                 }
+            }
+            // The extra files carry the entry made when they were hashed:
+            // its stat was taken with the bytes the commit records.
+            for extra in extras {
+                super::prepared_file::stage(index, extra)?;
             }
             Ok(())
         })
@@ -224,6 +227,32 @@ fn run_before_commit_hook() {
     if let Some(hook) = BEFORE_COMMIT.with(|slot| slot.borrow_mut().take()) {
         hook();
     }
+}
+
+/// [`stage_and_commit_with`] for extra files named by path, hashed here as a
+/// commit hashes them (tests only).
+#[cfg(test)]
+pub(super) fn stage_and_commit_paths(
+    repo: &git2::Repository,
+    removed_rel_paths: &[&Path],
+    rel_path: Option<&Path>,
+    content: Option<&[u8]>,
+    extra_rel_paths: &[&Path],
+    signature: &git2::Signature<'_>,
+    message: &str,
+) -> Result<Option<git2::Oid>, git2::Error> {
+    use crate::io_ports::{LocalWorkingFiles, WorkingFiles};
+    let extras = LocalWorkingFiles.prepare_all(repo, extra_rel_paths)?;
+    let extras: Vec<&PreparedFile> = extras.iter().collect();
+    stage_and_commit_with(
+        repo,
+        removed_rel_paths,
+        rel_path,
+        content,
+        &extras,
+        signature,
+        message,
+    )
 }
 
 /// The index entry `add_path` makes for `rel_path` from the working tree

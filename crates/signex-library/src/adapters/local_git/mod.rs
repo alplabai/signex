@@ -213,8 +213,26 @@ impl LocalGitAdapter {
             commit_initial(&repo, &file_path, None)?;
         }
 
+        Ok(Self::assemble(
+            file_path,
+            root_dir,
+            library_file,
+            disk_stamp,
+            &text,
+        ))
+    }
+
+    /// The adapter over `library_file`, parsed from (or just written as)
+    /// `text`, whose file had `disk_stamp` when it was read.
+    fn assemble(
+        file_path: PathBuf,
+        root_dir: PathBuf,
+        library_file: LibraryFile,
+        disk_stamp: disk_sync::DiskStamp,
+        text: &str,
+    ) -> Self {
         let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Self {
             file_path,
             root_dir,
             library_file: RwLock::new(library_file),
@@ -223,14 +241,14 @@ impl LocalGitAdapter {
             symbol_problems: Mutex::default(),
             symbol_index: Default::default(),
             skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
+            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, text))),
             warned_state: Mutex::new(None),
             write_lock_warned: Default::default(),
             plain_token_warnings: Default::default(),
             row_lines: Mutex::default(),
             uncommitted: Mutex::default(),
             row_reads: Default::default(),
-        })
+        }
     }
 
     /// Finish the version-control scaffolding a failed [`Self::init`] left
@@ -331,24 +349,13 @@ impl LocalGitAdapter {
         let library_file =
             LibraryFile::parse_with(&text, &crate::tables::repair_short_component_row)?;
         let root_dir = parent_dir(&file_path)?;
-        let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Ok(Self::assemble(
             file_path,
             root_dir,
-            library_file: RwLock::new(library_file),
-            manifest_synth,
-            git_lock: Mutex::new(()),
-            symbol_problems: Mutex::default(),
-            symbol_index: Default::default(),
-            skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
-            warned_state: Mutex::new(None),
-            write_lock_warned: Default::default(),
-            plain_token_warnings: Default::default(),
-            row_lines: Mutex::default(),
-            uncommitted: Mutex::default(),
-            row_reads: Default::default(),
-        })
+            library_file,
+            disk_stamp,
+            &text,
+        ))
     }
 
     /// The commit of [`Self::recover_init`]: HEAD's tree plus the library's
@@ -496,24 +503,13 @@ impl LocalGitAdapter {
         let text = fs::read_to_string(&file_path)?;
         let library_file =
             LibraryFile::parse_with(&text, &crate::tables::repair_short_component_row)?;
-        let manifest_synth = synthesize_manifest(&library_file.manifest);
-        Ok(Self {
+        Ok(Self::assemble(
             file_path,
             root_dir,
-            library_file: RwLock::new(library_file),
-            manifest_synth,
-            git_lock: Mutex::new(()),
-            symbol_problems: Mutex::default(),
-            symbol_index: Default::default(),
-            skipped_footprints: Mutex::default(),
-            disk_stamp: Mutex::new(Some(disk_sync::KnownDisk::new(disk_stamp, &text))),
-            warned_state: Mutex::new(None),
-            write_lock_warned: Default::default(),
-            plain_token_warnings: Default::default(),
-            row_lines: Mutex::default(),
-            uncommitted: Mutex::default(),
-            row_reads: Default::default(),
-        })
+            library_file,
+            disk_stamp,
+            &text,
+        ))
     }
 
     /// Fail with [`LibraryError::LibraryFileMissing`] only when the filesystem
@@ -603,6 +599,7 @@ pub(crate) mod lfs;
 #[cfg(test)]
 mod lfs_attributes_tests;
 mod pinned_assets;
+mod prepared_file;
 mod primitives;
 mod provenance;
 mod read_cache;
@@ -615,6 +612,7 @@ mod uncommitted_tests;
 mod walk_error;
 mod write_lock;
 
+use crate::io_ports::PreparedFile;
 use helpers::*;
 use row_edit::RowChange;
 

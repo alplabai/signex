@@ -198,6 +198,17 @@ fn symbol_file_to_toml_emits_pins_as_literal_multiline() {
 }
 
 #[test]
+fn a_symbol_name_spelling_the_pin_table_placeholder_is_kept() {
+    let name = format!("{PINS_TSV_PLACEHOLDER_PREFIX}0__");
+    let toml_text = SymbolFile::from_symbol(Symbol::empty(name.clone()))
+        .to_toml_string()
+        .expect("serialise");
+    let back = SymbolFile::from_toml_str(&toml_text).expect("parse");
+    assert_eq!(back.symbols[0].name, name, "got:\n{toml_text}");
+    assert!(back.symbols[0].pins.is_empty());
+}
+
+#[test]
 fn pins_to_tsv_empty_emits_header_only() {
     let tsv = pins_to_tsv(&[]).expect("serialise");
     // Header row terminated by a newline, no data rows.

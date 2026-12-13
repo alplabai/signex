@@ -5,6 +5,7 @@
 use super::format_token::FOOTPRINT_FILE_VERSION;
 use super::models::{EmbeddedModels, ModelWire};
 use super::*;
+use crate::primitive::literal_splice::{literal_block, placeholder, splice_literal_blocks};
 
 /// Sentinel string substituted for each footprint's `pads_tsv` field
 /// before TOML serialise; replaced post-emit with the literal multi-
@@ -173,7 +174,7 @@ impl FootprintFile {
                 uuid: fp.uuid,
                 name: fp.name.clone(),
                 anchor: fp.anchor,
-                pads_tsv: format!("{PADS_TSV_PLACEHOLDER_PREFIX}{idx}__"),
+                pads_tsv: placeholder(PADS_TSV_PLACEHOLDER_PREFIX, idx),
                 courtyard: fp.courtyard.clone(),
                 silk_f: fp.silk_f.clone(),
                 silk_b: fp.silk_b.clone(),
@@ -222,12 +223,18 @@ impl FootprintFile {
         {
             return Err(FootprintFileError::NonFiniteField { field });
         }
-        let mut out = toml::to_string_pretty(&wire).map_err(FootprintFileError::TomlSerialize)?;
-        for (idx, payload) in tsv_payloads.iter().enumerate() {
-            let needle = format!("\"{PADS_TSV_PLACEHOLDER_PREFIX}{idx}__\"");
-            let replacement = format!("'''\n{payload}'''");
-            out = out.replace(&needle, &replacement);
-        }
+        let out = toml::to_string_pretty(&wire).map_err(FootprintFileError::TomlSerialize)?;
+        let payloads: Vec<&str> = tsv_payloads.iter().map(String::as_str).collect();
+        let out = splice_literal_blocks(
+            &out,
+            "pads_tsv",
+            PADS_TSV_PLACEHOLDER_PREFIX,
+            &payloads,
+            literal_block,
+        )
+        .map_err(|misplaced| FootprintFileError::PadsTsvPlacement {
+            footprint_index: misplaced.index,
+        })?;
         // Last, so the pad pass never scans the model text.
         model_blocks.fill(out)
     }

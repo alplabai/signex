@@ -17,6 +17,7 @@
 pub mod container_merge;
 mod copy_for_library;
 pub mod footprint;
+mod literal_splice;
 pub mod ref_;
 pub mod sim;
 pub mod symbol;
