@@ -299,6 +299,12 @@ Code: `crates/signex-app/src/app/bom_tab/edit/`.
 - **Find alternates** (the selection bar, or the row menu for one line) takes
   the details column: one proposal per ticked line with Accept and Reject, and
   Accept all. Accept all is one step.
+- **Both searches run off the update thread (#3908).** They read a copy of the
+  libraries' rows and prices (`PartCatalog`), taken again when the libraries
+  change. The card or review opens when its answer lands, and the suggestions
+  shown stay until then; a newer search, Cancel, Close or Clear drops an answer
+  still on its way. A search that fails logs why in Messages and leaves the
+  card or review as it was.
 - **The list follows the MPN.** A line named `mpn:<MPN>` takes the new MPN as
   its key, so an MPN edit moves its approved list to the new key as a General
   step right after the sheet edit (two undo steps: sheets, then project) and

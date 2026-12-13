@@ -59,7 +59,7 @@ fn rebuilt_board_move(
     };
     let carry = carry_of_drop(drop);
     // A replay adds its corner legs as new tracks, so fresh ids.
-    let mut ids = signex_types::object_id::UuidV7Ids;
+    let mut ids = crate::app::engine_ids::app_ids();
     Some(drag_commands(board, &carry, drop.delta, &mut ids))
 }
 

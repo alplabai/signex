@@ -190,7 +190,7 @@ impl Signex {
             engine.board(),
             &text,
             target,
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map_err(|e| e.to_string())?;
         let step = CheckedStep {

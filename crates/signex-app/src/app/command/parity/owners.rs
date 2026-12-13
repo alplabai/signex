@@ -902,6 +902,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "reset_board_origin",
     "reset_layer_colors",
     "restore_pad_shapes",
+    "restore_revisions",
     "revert",
     "rules_add",
     "rules_enable",

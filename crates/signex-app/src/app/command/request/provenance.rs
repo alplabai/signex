@@ -14,12 +14,12 @@ use crate::app::command::CommandArgs;
 use crate::app::core::origin::Origin;
 use crate::keymap::AppCommandId;
 
-/// The provenance of `command` run with `args` from `origin`, admitted by
-/// `rule`.
+/// The provenance of `command` run with `args` from `origin` by the
+/// connection `peer` (whose client name it keeps, #3894), admitted by `rule`.
 pub(crate) fn step_provenance(
     command: &AppCommandId,
     args: &CommandArgs,
-    origin: StepOrigin,
+    (origin, peer): (StepOrigin, &AgentPeer),
     rule: RuleId,
 ) -> Arc<StepProvenance> {
     Arc::new(StepProvenance {
@@ -30,6 +30,7 @@ pub(crate) fn step_provenance(
             .map(|(name, text)| (name.clone(), text.clone()))
             .collect(),
         origin,
+        client: peer.1.clone(),
         rule: rule.name(),
     })
 }
@@ -94,7 +95,8 @@ impl Signex {
         let current = self.agent.origin.clone();
         let origin = self.step_origin_of(&current);
         let rule = self.row_decision(command, &self.subject_of(&current)).rule;
-        self.stamped(&step_provenance(command, args, origin, rule), run)
+        let peer = peer_of(&current);
+        self.stamped(&step_provenance(command, args, (origin, &peer), rule), run)
     }
 
     /// The connection a request from `surface` comes on, as its admission

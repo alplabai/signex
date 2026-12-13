@@ -16,7 +16,9 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, TabContextAction, TabKind};
 use crate::keymap::AppCommandId;
-use crate::layout_probe::{lay_out_texts, messages_on_click};
+use crate::layout_probe::{
+    LaidOutText, draw_pixels, lay_out_scrollables, lay_out_texts, messages_on_click,
+};
 
 fn report_file(dir: &Path) -> PathBuf {
     dir.join(generated_path())
@@ -95,6 +97,71 @@ fn generate_opens_the_report_in_its_own_unsaved_tab() {
     ] {
         assert!(has(&texts, part), "{part} missing in {texts:?}");
     }
+}
+
+/// The laid-out text that shows `part`, isolation marks left out.
+fn laid_out<'t>(texts: &'t [LaidOutText], part: &str) -> &'t LaidOutText {
+    texts
+        .iter()
+        .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "").contains(part))
+        .unwrap_or_else(|| panic!("{part} missing"))
+}
+
+/// #3469 (row 201): in the light theme the page step's label and the
+/// Sources rows are drawn in the theme's ink. The probe draws with white
+/// as the window's text colour, so a label left to inherit it vanishes on
+/// the light page, as it did in the app.
+#[test]
+fn the_page_label_and_sources_show_in_the_light_theme() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = generated(&dir);
+    app.document_view.panel_ctx.tokens = theme_tokens(ThemeId::GraphiteLight);
+    let window = Size::new(1600.0, 1000.0);
+    let source = app.ui_state.notebook_generate.reports[&id]
+        .report
+        .summary
+        .sources
+        .first()
+        .map(|s| format!("{} · {}", s.section, s.from))
+        .expect("the report names a source");
+    let texts = lay_out_texts(app.view_design_report_tab(id), window);
+    let pixels = draw_pixels(app.view_design_report_tab(id), window);
+    let stride = window.width as usize;
+    // Some pixel of the text is dark: ink on the light page, not white.
+    let inked = |part: &str| {
+        let b = laid_out(&texts, part).bounds;
+        let xs = (b.x.max(0.0) as usize)..((b.x + b.width) as usize).min(stride);
+        let ys = (b.y.max(0.0) as usize)..((b.y + b.height) as usize).min(window.height as usize);
+        ys.flat_map(|y| xs.clone().map(move |x| (y * stride + x) * 4))
+            .any(|at| pixels[at..at + 3].iter().all(|&c| c < 0x90))
+    };
+    assert!(inked("Page 1 of"), "the page label is not drawn in ink");
+    assert!(inked(&source), "{source} is not drawn in ink");
+}
+
+/// #3469 (row 201): the side list's scrollbar takes its own gutter, so the
+/// section page numbers at the right end are not drawn under it.
+#[test]
+fn the_side_list_scrollbar_keeps_clear_of_the_page_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, id) = generated(&dir);
+    // Short enough that the side list scrolls.
+    let window = Size::new(1600.0, 300.0);
+    let texts = lay_out_texts(app.view_design_report_tab(id), window);
+    let heading = laid_out(&texts, "Generated sections").bounds.center();
+    let side = lay_out_scrollables(app.view_design_report_tab(id), window)
+        .into_iter()
+        .find(|s| s.bounds.contains(heading))
+        .expect("the side list scrolls");
+    assert!(
+        side.content.height > side.bounds.height,
+        "the side list must overflow for this check: {side:?}"
+    );
+    assert!(
+        side.content.width < side.bounds.width,
+        "the content runs under the scrollbar: {side:?}"
+    );
 }
 
 #[test]

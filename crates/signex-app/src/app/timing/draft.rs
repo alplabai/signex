@@ -5,8 +5,9 @@
 //! diagram is no longer the selected one (a pick, a tab switch), before a
 //! Delete or a Cut of the active sheet's selection, before an operand edit
 //! of a diagram, a delete by ids or an agent's save on its sheet, before an
-//! agent's edit list on any sheet (#3577), when an undocked window holding it closes or is reattached, and before every
-//! save, undo, redo, close, project switch and quit, through the draft
+//! agent's edit list on any sheet (#3577), when an undocked window holding
+//! it closes or is reattached, and before every save, undo, redo, close,
+//! project switch and quit, through the draft
 //! commit those paths already run (`commit_title_block_drafts_where`). The
 //! drafts of every Properties are written, an undocked window's included;
 //! a refused one goes back to the Properties it came from. A draft that

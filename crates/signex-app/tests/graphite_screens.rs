@@ -9,6 +9,9 @@
 //! GRAPHITE_SHOTS_DIR=out cargo test -p signex-app --test graphite_screens -- --ignored
 //! ```
 //!
+//! `GRAPHITE_ONLY` also takes a comma-separated list. A screen name it lists
+//! that the harness does not know fails the run and names the id.
+//!
 //! Files are `<screen>-<light|dark>.png`. A screen that cannot be set up is
 //! reported and skipped.
 
@@ -415,9 +418,74 @@ fn screens() -> Vec<(&'static str, Build)> {
     ]
 }
 
+/// The ids a comma-separated selection picks from `known`; no selection or an
+/// empty one picks them all. An id `known` lacks is an error naming it, so a
+/// typo or a missing state cannot pass as captured (#3016).
+fn select_ids(
+    selection: Option<&str>,
+    known: &[&'static str],
+) -> Result<Vec<&'static str>, String> {
+    let picked: Vec<&str> = selection
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect();
+    let unknown: Vec<&str> = picked
+        .iter()
+        .copied()
+        .filter(|id| !known.contains(id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!("unknown capture id(s): {}", unknown.join(", ")));
+    }
+    Ok(known
+        .iter()
+        .copied()
+        .filter(|id| picked.is_empty() || picked.contains(id))
+        .collect())
+}
+
+#[test]
+fn unknown_capture_id_fails_the_selection() {
+    let known = ["start", "schematic", "pcb"];
+    assert_eq!(select_ids(None, &known), Ok(known.to_vec()));
+    assert_eq!(select_ids(Some(""), &known), Ok(known.to_vec()));
+    assert_eq!(select_ids(Some("pcb"), &known), Ok(vec!["pcb"]));
+    assert_eq!(
+        select_ids(Some("pcb, start"), &known),
+        Ok(vec!["start", "pcb"])
+    );
+    assert_eq!(
+        select_ids(Some("pcb,shematic,m23-clash"), &known),
+        Err("unknown capture id(s): shematic, m23-clash".to_string())
+    );
+}
+
+#[test]
+fn every_screen_id_is_unique() {
+    let names: Vec<&str> = screens().into_iter().map(|(name, _)| name).collect();
+    for (i, name) in names.iter().enumerate() {
+        assert!(
+            !names[..i].contains(name),
+            "screen id {name} is listed twice"
+        );
+    }
+}
+
 #[test]
 #[ignore = "needs a GPU adapter; writes PNGs into $GRAPHITE_SHOTS_DIR"]
 fn render_graphite_screens() {
+    // Check the selection first, so a typo fails even with no GPU adapter.
+    // `GRAPHITE_ONLY=a,b` picks screens, `GRAPHITE_THEMES=light,dark` themes.
+    let known: Vec<&'static str> = screens().into_iter().map(|(name, _)| name).collect();
+    let only = select_ids(std::env::var("GRAPHITE_ONLY").ok().as_deref(), &known)
+        .unwrap_or_else(|why| panic!("GRAPHITE_ONLY: {why}"));
+    let wanted = select_ids(
+        std::env::var("GRAPHITE_THEMES").ok().as_deref(),
+        &["light", "dark"],
+    )
+    .unwrap_or_else(|why| panic!("GRAPHITE_THEMES: {why}"));
     let Some(mut renderer) = gpu() else {
         eprintln!("no wgpu adapter: skipping Graphite screens");
         return;
@@ -426,20 +494,15 @@ fn render_graphite_screens() {
     let _ = signex_app::diagnostics::init_logging();
     let dir = PathBuf::from(std::env::var("GRAPHITE_SHOTS_DIR").expect("GRAPHITE_SHOTS_DIR"));
     std::fs::create_dir_all(&dir).expect("out dir");
-    let only = std::env::var("GRAPHITE_ONLY").ok();
-    // `GRAPHITE_THEMES=light,dark` picks the themes (default both).
-    let wanted = std::env::var("GRAPHITE_THEMES").unwrap_or_default();
-    let wanted: Vec<&str> = wanted.split(',').filter(|t| !t.is_empty()).collect();
     for (suffix, theme) in [
         ("light", ThemeId::GraphiteLight),
         ("dark", ThemeId::GraphiteDark),
     ] {
-        let on = wanted.is_empty() || wanted.contains(&suffix);
-        if !on {
+        if !wanted.contains(&suffix) {
             continue;
         }
         for (name, build) in screens() {
-            if only.as_deref().is_some_and(|o| o != name) {
+            if !only.contains(&name) {
                 continue;
             }
             let fx = fixture();

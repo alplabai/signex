@@ -154,6 +154,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("apply_edits", agent::apply_edits),
     ("revert", agent::revert),
+    ("restore_revisions", agent::restore_revisions),
     ("place_net_label", place::net_label),
     ("place_local_net_label", place::net_label),
     ("place_global_label", place::global_label),

@@ -6,10 +6,11 @@
 
 use std::collections::BTreeSet;
 
-use pcb_geom::{ARC_FOLLOW_MAX_GROWTH, ArcFollowFault, TrackEnds};
+use pcb_geom::{ARC_FOLLOW_MAX_GROWTH, ArcEnds, ArcFollowFault, TrackEnds};
 use signex_types::corner::CornerRule;
 use signex_types::object_id::IdSource;
 use signex_types::pcb::{Footprint, PCB_GRID_MM, PcbBoard, Point, Via};
+use signex_types::pcb_arc::TrackArc;
 use signex_types::pcb_options::{GridSpec, GridUse};
 use uuid::Uuid;
 
@@ -37,10 +38,14 @@ pub enum PlacementRefusal {
     NothingSelected,
     #[error("{} is locked", .0.join(", "))]
     Locked(Vec<String>),
-    #[error("arc {0} would collapse onto its other end")]
-    ArcCollapses(Uuid),
-    #[error("arc {0} would grow to more than {1} times its radius")]
-    ArcGrows(Uuid, f64),
+    #[error("{0} would collapse onto its other end")]
+    ArcCollapses(String),
+    #[error("{0} would flatten into a straight line")]
+    ArcFlattens(String),
+    #[error("{0} would grow to more than {1} times its radius")]
+    ArcGrows(String, f64),
+    #[error("{0} would move past the largest board coordinate")]
+    ArcOutOfRange(String),
     #[error(transparent)]
     Command(#[from] BoardCommandError),
 }
@@ -133,8 +138,10 @@ pub fn by_designator(board: &PcbBoard, designator: &str) -> Result<Uuid, String>
 
 /// Move every footprint in `ids` by `delta`. The track ends on their pads
 /// move with them (`pcb_geom::tracks_on_pads`, #2379), bent at `corner`
-/// ([`stretch_commands`]), in the same batch, so the move stays one undo
-/// step.
+/// ([`stretch_commands`]), and so do the copper arc ends on them
+/// (`pcb_geom::arcs_on_pads`, #2725), in the same batch, so the move stays
+/// one undo step. Refused whole when a following arc would not keep its
+/// shape ([`followed_arc_items`]).
 pub fn move_commands(
     board: &PcbBoard,
     ids: &BTreeSet<Uuid>,
@@ -146,9 +153,55 @@ pub fn move_commands(
     if commands.is_empty() {
         return Ok(commands);
     }
+    let arcs = followed_arc_items(board, &pcb_geom::arcs_on_pads(board, ids), delta)?;
     let ends = pcb_geom::tracks_on_pads(board, ids);
     commands.extend(stretch_commands(board, &ends, delta, corner, new_ids));
+    if !arcs.is_empty() {
+        commands.push(BoardCommand::ReplaceItems { items: arcs });
+    }
     Ok(commands)
+}
+
+/// The copper arcs of `ends` with their following ends moved by `delta`
+/// (`ArcEnds::checked_follow`), as board items. Refused whole when one would
+/// collapse, flatten, grow past `ARC_FOLLOW_MAX_GROWTH` or leave the
+/// coordinate range, the refusal naming the arc by [`arc_name`].
+pub fn followed_arc_items(
+    board: &PcbBoard,
+    ends: &[ArcEnds],
+    delta: Point,
+) -> Result<Vec<BoardItem>, PlacementRefusal> {
+    ends.iter()
+        .map(|ends| {
+            let arc = &board.free.arcs[ends.index];
+            let refusal = |fault: ArcFollowFault| {
+                let name = arc_name(board, arc);
+                match fault {
+                    ArcFollowFault::Collapses => PlacementRefusal::ArcCollapses(name),
+                    ArcFollowFault::Flattens => PlacementRefusal::ArcFlattens(name),
+                    ArcFollowFault::GrowsTooMuch => {
+                        PlacementRefusal::ArcGrows(name, ARC_FOLLOW_MAX_GROWTH)
+                    }
+                    ArcFollowFault::OutOfRange => PlacementRefusal::ArcOutOfRange(name),
+                }
+            };
+            ends.checked_follow(arc, delta)
+                .map(BoardItem::Arc)
+                .map_err(refusal)
+        })
+        .collect()
+}
+
+/// The name a notice gives `arc` (#2725): its net and layer and where it
+/// starts, in mm, so it can be found on the board.
+pub fn arc_name(board: &PcbBoard, arc: &TrackArc) -> String {
+    let net = match board.nets.iter().find(|net| net.number == arc.net) {
+        Some(net) if !net.name.trim().is_empty() => format!("on net {}", net.name),
+        _ if arc.net == 0 => "with no net".to_string(),
+        _ => format!("on net {}", arc.net),
+    };
+    let (x, y) = (arc.start.x, arc.start.y);
+    format!("the arc {net} on {} from ({x:.3}, {y:.3}) mm", arc.layer)
 }
 
 /// The tracks of `ends` with their following ends moved by `delta`, kept at
@@ -258,17 +311,8 @@ pub fn move_vias(
         let (tracks, new_legs) = stretched_tracks(board, &ends, delta, corner, new_ids);
         items.extend(tracks);
         legs = new_legs;
-        for ends in pcb_geom::arcs_on_vias(board, ids) {
-            let moved = ends
-                .checked_follow(&board.free.arcs[ends.index], delta)
-                .map_err(|fault| match fault {
-                    ArcFollowFault::Collapses => PlacementRefusal::ArcCollapses(ends.arc),
-                    ArcFollowFault::GrowsTooMuch => {
-                        PlacementRefusal::ArcGrows(ends.arc, ARC_FOLLOW_MAX_GROWTH)
-                    }
-                })?;
-            items.push(BoardItem::Arc(moved));
-        }
+        let arcs = pcb_geom::arcs_on_vias(board, ids);
+        items.extend(followed_arc_items(board, &arcs, delta)?);
     }
     if !legs.is_empty() {
         commands.push(BoardCommand::AddItems { items: legs });

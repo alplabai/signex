@@ -80,7 +80,7 @@ pub fn resolve_board_part(
         &row,
         footprint.as_ref(),
         lookup,
-        &mut signex_types::object_id::UuidV7Ids,
+        &mut crate::app::engine_ids::app_ids(),
     )
     .map_err(|why| BoardPartError::Refused {
         part: row.internal_pn.to_string(),
@@ -111,7 +111,7 @@ pub fn resolve_library_footprint(
     signex_library::part_footprint::resolve_named_footprint(
         address,
         |a, _version| adapter.get_footprint(a.uuid).ok(),
-        &mut signex_types::object_id::UuidV7Ids,
+        &mut crate::app::engine_ids::app_ids(),
     )
     .map(|resolved| resolved.footprint)
     .map_err(|why| why.to_string())

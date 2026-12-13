@@ -599,7 +599,7 @@ impl Signex {
                     &carry.footprints,
                     delta,
                     carry.stretch_corner,
-                    &mut signex_types::object_id::UuidV7Ids,
+                    &mut crate::app::engine_ids::app_ids(),
                 )
             };
             (delta, commands)

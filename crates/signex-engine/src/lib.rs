@@ -15,6 +15,8 @@ pub mod font_uses;
 mod notice;
 pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
+mod history_revert;
+pub use history_revert::{BlockingStep, StepRevertRefusal};
 mod history_snapshot;
 mod id_collision;
 mod lock;
@@ -36,9 +38,10 @@ mod power_port;
 mod project_general;
 mod provenance;
 pub use provenance::{
-    AppliedStep, ObjectChanges, ObjectRef, Stamped, StampedStep, StepMark, StepOrigin,
-    StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key, field_changes,
-    latest_revision, stamp_history_after, step_mark,
+    AppliedStep, ObjectChanges, ObjectRef, RevisionDropped, RevisionPoint, Stamped, StampedStep,
+    StepMark, StepOrigin, StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key,
+    field_changes, latest_revision, revision_point, revision_point_of, stamp_history_after,
+    step_mark,
 };
 mod selection;
 mod selection_payload;

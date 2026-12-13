@@ -1077,6 +1077,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_glibc_ceiling.sh
 
+      # A package built under another product's name shares no file with
+      # Signex's (installer/product.sh).
+      - name: Installer product name controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_installer_product.sh
+
       # The footprint editor's state/ module may not import iced, I18n
       # rendering or widget types (one named exception), because the view
       # half of the footprint draft is not scanned by the UI-free ratchet
@@ -1168,7 +1174,8 @@ jobs:
 
       # The engine takes new object ids from the caller (#2429, ADR-0006);
       # Uuid::now_v7 / new_v4 in signex-engine production code only at the
-      # sites in scripts/engine-ids-allowlist.txt, which may only shrink. Hard gate.
+      # sites in scripts/engine-ids-allowlist.txt, which may only shrink; app
+      # code names UuidV7Ids only at scripts/app-ids-allowlist.txt (#3820). Hard gate.
       - name: Engine id gate
         if: ${{ !cancelled() }}
         run: bash scripts/check_engine_ids.sh

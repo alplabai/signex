@@ -14,6 +14,7 @@ use signex_widgets::{button, text};
 use super::{CloseAnswer, ReportTab, ReportTabMsg};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::kit::pane_scroll::pane_scroll_embedded;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::{Radii, Spacing, TypeScale, ti};
 
@@ -225,6 +226,7 @@ fn bar<'a>(look: Look<'a>, content: Element<'a, ReportTabMsg>) -> Element<'a, Re
 fn side<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> {
     let id = look.id;
     let quiet = ti(look.tokens.text_secondary);
+    let ink = ti(look.tokens.text);
     let heading = |id: MessageId| text(look.t(id)).size(TS.caption).color(quiet).boxed();
     let mut list: Column<Element<'a, ReportTabMsg>> =
         column![heading(ids::NOTEBOOK_REPORT_SECTIONS)].spacing(SP.xs);
@@ -269,12 +271,10 @@ fn side<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> {
             "section" => source.section,
             "from" => source.from.as_str()
         );
-        list = list.push(text(line).size(TS.dense).boxed());
+        list = list.push(text(line).size(TS.dense).color(ink).boxed());
     }
-    scrollable(list.padding(SP.s))
-        .style(crate::styles::scrollbar_style(look.tokens))
-        .height(Length::Fill)
-        .boxed()
+    // In its own gutter: the page column stays clear of the scrollbar.
+    pane_scroll_embedded(look.tokens, list.padding(SP.s).boxed()).boxed()
 }
 
 /// The page step over the page, or what is being drawn.
@@ -306,6 +306,7 @@ fn preview<'a>(look: Look<'a>, tab: &'a ReportTab) -> Element<'a, ReportTabMsg> 
         step(ids::NOTEBOOK_REPORT_PAGE_PREVIOUS, previous),
         text(t!(look.i18n, ids::NOTEBOOK_REPORT_PAGE, "page" => page + 1, "count" => count))
             .size(TS.dense)
+            .color(ti(look.tokens.text))
             .boxed(),
         step(ids::NOTEBOOK_REPORT_PAGE_NEXT, next),
     ]

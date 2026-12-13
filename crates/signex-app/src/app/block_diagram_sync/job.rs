@@ -20,6 +20,7 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::block_diagram::SyncFound;
 use crate::app::design_read::DesignGraph;
+use crate::app::engine_ids::app_ids;
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::state::scope::CaseFold;
 
@@ -86,7 +87,7 @@ impl SyncJob {
         let options = RegenerateOptions {
             unlink: self.unlink,
         };
-        let regenerated = regenerate_block_diagram_with(base, &derived, &mut UuidV7Ids, options)
+        let regenerated = regenerate_block_diagram_with(base, &derived, &mut app_ids(), options)
             .map_err(|e| not_run(e.to_string()))?;
         let answer = json!({
             "path": self.target.display().to_string(),
@@ -108,7 +109,7 @@ impl SyncJob {
     pub(crate) fn run_check(self, base: &BlockDiagram) -> Result<SyncFound, Translatable> {
         let derived = self.derive()?;
         let options = RegenerateOptions { unlink: true };
-        let regenerated = regenerate_block_diagram_with(base, &derived, &mut UuidV7Ids, options)
+        let regenerated = regenerate_block_diagram_with(base, &derived, &mut app_ids(), options)
             .map_err(|e| not_run(e.to_string()))?;
         Ok(SyncFound {
             derived,
@@ -185,7 +186,7 @@ impl SyncJob {
             unlink: self.unlink,
         };
         let regenerated =
-            regenerate_block_diagram_with(&read.diagram, derived, &mut UuidV7Ids, options)
+            regenerate_block_diagram_with(&read.diagram, derived, &mut app_ids(), options)
                 .map_err(|e| not_run(e.to_string()))?;
         let write = apply && !regenerated.changes.is_empty();
         if write {

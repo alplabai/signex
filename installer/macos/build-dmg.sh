@@ -9,17 +9,22 @@
 #   <arch>        — filename label only ("universal" in CI)
 #
 # Output: signex-macos-<arch>-<version>.dmg in the CWD.
+#
+# Another product name comes from the environment (installer/product.sh).
 
 set -euo pipefail
 
 BINARY_PATH="${1:?usage: build-dmg.sh <binary> <version> <arch>}"
 VERSION="${2:?missing version}"
 ARCH="${3:?missing arch}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../product.sh
+source "$SCRIPT_DIR/../product.sh"
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-APP_BUNDLE="$WORK_DIR/Signex.app"
+APP_BUNDLE="$WORK_DIR/$PRODUCT_NAME.app"
 CONTENTS="$APP_BUNDLE/Contents"
 MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
@@ -27,21 +32,26 @@ RESOURCES="$CONTENTS/Resources"
 mkdir -p "$MACOS" "$RESOURCES"
 
 # Binary goes into MacOS/, named exactly what Info.plist CFBundleExecutable says.
-cp "$BINARY_PATH" "$MACOS/signex"
-chmod +x "$MACOS/signex"
+cp "$BINARY_PATH" "$MACOS/$PRODUCT_BIN"
+chmod +x "$MACOS/$PRODUCT_BIN"
 
-# Info.plist with version substituted. Apple specifies both
+# Info.plist with version and product substituted. Apple specifies both
 # CFBundleShortVersionString and CFBundleVersion as period-separated integers,
 # so both get the numeric X.Y.Z (a pre-release suffix such as -rc.1 is
 # stripped); the full version stays in the DMG file name and `signex --version`.
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SHORT_VERSION="${VERSION%%-*}"
 sed -e "s/__SHORT_VERSION__/$SHORT_VERSION/g" -e "s/__VERSION__/$VERSION/g" \
+    -e "s/__PRODUCT_NAME__/$PRODUCT_NAME/g" -e "s/__PRODUCT_BIN__/$PRODUCT_BIN/g" \
+    -e "s/__PRODUCT_ID__/$PRODUCT_ID/g" \
     "$SCRIPT_DIR/Info.plist" > "$CONTENTS/Info.plist"
 
 # Optional icon — drop a Signex.icns next to build-dmg.sh to include it.
-if [[ -f "$SCRIPT_DIR/Signex.icns" ]]; then
-    cp "$SCRIPT_DIR/Signex.icns" "$RESOURCES/Signex.icns"
+ICNS="$SCRIPT_DIR/Signex.icns"
+if [[ -n "$PRODUCT_ICON_DIR" ]]; then
+    ICNS="$PRODUCT_ICON_DIR/$PRODUCT_BIN.icns"
+fi
+if [[ -f "$ICNS" ]]; then
+    cp "$ICNS" "$RESOURCES/Signex.icns"
     # Patch Info.plist to reference it.
     /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string Signex" "$CONTENTS/Info.plist" || true
 fi
@@ -61,6 +71,7 @@ fi
 bash "$SCRIPT_DIR/../copy-font-licenses.sh" "$RESOURCES/licenses/fonts"
 # Licence, NOTICE and third-party notices (Apache-2.0 §4(d), #2487).
 bash "$SCRIPT_DIR/../copy-notices.sh" "$RESOURCES/licenses"
+copy_product_licenses "$RESOURCES/licenses"
 
 # Sign the bundle.
 #
@@ -100,7 +111,7 @@ if [[ -n "$SIGN_IDENTITY" ]]; then
     if [[ -n "${MACOS_ENTITLEMENTS:-}" ]]; then
         CODESIGN_ARGS+=(--entitlements "$MACOS_ENTITLEMENTS")
     fi
-    codesign_retry "${CODESIGN_ARGS[@]}" "$MACOS/signex"
+    codesign_retry "${CODESIGN_ARGS[@]}" "$MACOS/$PRODUCT_BIN"
     codesign_retry "${CODESIGN_ARGS[@]}" "$APP_BUNDLE"
     codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
 else
@@ -111,10 +122,10 @@ fi
 # the user can drag-and-drop to install.
 DMG_STAGING="$WORK_DIR/dmg-staging"
 mkdir -p "$DMG_STAGING"
-cp -R "$APP_BUNDLE" "$DMG_STAGING/Signex.app"
+cp -R "$APP_BUNDLE" "$DMG_STAGING/$PRODUCT_NAME.app"
 ln -s /Applications "$DMG_STAGING/Applications"
 
-OUTPUT="signex-macos-$ARCH-$VERSION.dmg"
+OUTPUT="$PRODUCT_BIN-macos-$ARCH-$VERSION.dmg"
 rm -f "$OUTPUT"
 
 # Size the image explicitly. hdiutil's own estimate for -srcfolder runs
@@ -126,7 +137,7 @@ STAGING_KB=$(du -sk "$DMG_STAGING" | cut -f1)
 DMG_SIZE_MB=$(( STAGING_KB / 1024 * 6 / 5 + 32 ))
 
 hdiutil create \
-    -volname "Signex $VERSION" \
+    -volname "$PRODUCT_NAME $VERSION" \
     -srcfolder "$DMG_STAGING" \
     -size "${DMG_SIZE_MB}m" \
     -fs HFS+ \

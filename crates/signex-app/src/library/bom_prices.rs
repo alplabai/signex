@@ -7,11 +7,10 @@
 //! `signex-batch` runs on a project's declared libraries (#3639); this file
 //! hands it the open libraries.
 
-use signex_library::ComponentRow;
 use signex_library::bom_books::{self, BomLibrary};
-use signex_output::bom::{LifecycleBook, PriceBook, PriceQuote, library_row_key};
+use signex_output::bom::{LifecycleBook, PriceBook, library_row_key};
 
-use super::state::{LibraryState, OpenLibrary};
+use super::state::LibraryState;
 
 /// The open libraries as the book builders take them, in the order opened.
 fn bom_libraries(library: &LibraryState) -> Vec<BomLibrary<'_>> {
@@ -80,17 +79,6 @@ pub fn row_facts_in(
         }
     }
     facts
-}
-
-/// The cached quotes of `row` of `open`, in its listing order; empty when
-/// none is cached. What the BOM prices a row from, and what `search_parts`
-/// answers (#1297).
-pub fn row_quotes(
-    library: &LibraryState,
-    open: &OpenLibrary,
-    row: &ComponentRow,
-) -> Vec<PriceQuote> {
-    bom_books::row_quotes(row, &open.pricing, library.clock)
 }
 
 #[cfg(test)]

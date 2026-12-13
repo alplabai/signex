@@ -404,6 +404,15 @@ pub enum JumpTarget {
     Point((f64, f64)),
 }
 
+/// Whether a `revert` row gave `allow_older=true` (#3895).
+fn allows_older(row: &LogRow) -> bool {
+    match row.operands.get("allow_older") {
+        Some(Value::Bool(on)) => *on,
+        Some(Value::String(text)) => text == "true",
+        _ => false,
+    }
+}
+
 /// `[x, y]` of two numbers, or the `x,y` text a CLI operand gives; `None`
 /// for a coordinate that is not a finite number.
 fn point_of(value: &Value) -> Option<(f64, f64)> {
@@ -601,6 +610,9 @@ impl CommandLog {
         row.undone_at = None;
         if !row.outcome.is_failed() {
             match row.command.as_str() {
+                // With `allow_older` a revert may land a new step instead of
+                // taking back the newest (#3895): no row is marked.
+                "revert" if allows_older(&row) => {}
                 // An agent's `revert` takes back the newest step of its
                 // document, as an undo does (#2692).
                 "undo" | "revert" => self.mark_undone(row.document.as_ref(), row.at),

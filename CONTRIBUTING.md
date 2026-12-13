@@ -127,7 +127,7 @@ bash scripts/check_lint_lockstep.sh     # workspace lints present in every membe
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
 bash scripts/check_style_ratchet.sh   # hand-written styles, raw colours, numeric padding vs scripts/style-ratchet-baseline.txt
 bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
-bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt
+bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt, app UuidV7Ids only at scripts/app-ids-allowlist.txt
 bash scripts/io-census/collect_facts.sh -o facts.jsonl && IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh  # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.3 as in CI, jq, cargo-dylint; docs/architecture/io-census.md)
 bash scripts/check_domain_io.sh       # its clippy half: every banned call in the DOMAIN crates is a census hit (builds; needs ast-grep, jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
@@ -521,7 +521,9 @@ Every new id is a UUID v7: call `Uuid::now_v7()`. Engine code
 (`crates/signex-engine`) mints none: it takes new ids from the caller's
 `signex_types::object_id::IdSource`, as operands or through
 `Engine::set_id_source` (ADR-0006); `scripts/check_engine_ids.sh` enforces
-it. `clippy.toml` disallows
+it. App code takes the caller ids it mints from `app::engine_ids::app_ids`,
+the source the app also sets on every engine, never its own `UuidV7Ids`; the
+same script checks that (#3820). `clippy.toml` disallows
 `Uuid::new_v4()`, and CI runs clippy with `-D warnings`, so a new v4 call fails
 the build. (The workspace lists `uuid` without `v4`, but a dependency turns
 that feature back on, so the lint is the real guard.)

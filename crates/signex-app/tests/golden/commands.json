@@ -2360,6 +2360,11 @@
     "category": "pcb"
   },
   {
+    "id": "restore_revisions",
+    "group": "General",
+    "category": "edit"
+  },
+  {
     "id": "restore_workspace_snapshot",
     "group": "General",
     "category": "window"

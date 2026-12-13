@@ -365,7 +365,9 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
 /// timing Source drafts of every sheet, from every Properties, each as its
 /// own undo step outside the agent's group, kept when the list refuses
 /// (#3577, as #3522 does for one command). After the revision checks, as a
-/// request checks `if_revision` before its own settle.
+/// request checks `if_revision` before its own settle. Those steps are not
+/// the request's: its undo group is looked for after them (#3615).
 fn land_person_drafts(app: &mut Signex) {
     app.commit_timing_drafts_where(&|_| true);
+    app.agent.drafts_landed = Some(signex_engine::step_mark());
 }

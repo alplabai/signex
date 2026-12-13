@@ -58,6 +58,7 @@ mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;
+mod written_reports;
 
 use serde_json::{Value, json};
 use signex_types::document_id::DocumentId;
