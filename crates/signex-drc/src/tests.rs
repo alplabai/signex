@@ -657,3 +657,29 @@ fn a_custom_pad_keeps_clear_of_copper_in_its_notch() {
     let report = run(&board(vec![broken], vec![], vec![]), &rules);
     assert_eq!(report.skipped.len(), 1);
 }
+
+#[test]
+fn audit_track_pair_oracle() {
+    let mut mismatches = vec![];
+    for (x, base) in [(1_300_000_i64, 2_150_000_i64), (1_140_000, 2_270_000)] {
+        for dy in -10..=10 {
+            let y = base + dy;
+            let (u, v) = (x as f64 / 1e6, y as f64 / 1e6);
+            let a = track(1, (0., 0.), (3., 4.), 1, "TopCopper");
+            let b = track(2, (u, v), (u, v + 1.), 2, "TopCopper");
+            let report = run(&board(vec![], vec![a, b], vec![]), &DrcRules::new(RULE));
+            let five_d = 3 * y - 4 * x;
+            let want = if five_d <= 5 * 250_000 {
+                vec![ViolationKind::Short]
+            } else if five_d < 5 * 450_000 {
+                vec![ViolationKind::Clearance]
+            } else {
+                vec![]
+            };
+            if kinds(&report) != want {
+                mismatches.push((x, dy, want, kinds(&report)));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}

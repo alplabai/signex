@@ -3,10 +3,10 @@
 //!
 //! A disc, a track and an oval are a segment with a radius; a rectangle is
 //! a convex polygon, and a round-rect is its inset rectangle with the corner
-//! radius (see `shape_overlap`). The foot of a perpendicular
-//! rounds to the nearest nm, so a diagonal gap is read to within 1 nm.
+//! radius (see `shape_overlap`). Only the witness point is rounded. Integer gap
+//! comparisons use the floor of the squared distance in nm².
 
-use crate::shape::{Shape, closest_on_segment, segments_intersect};
+use crate::shape::{Shape, closest_on_segment, segment_distance_bounds, segments_intersect};
 use crate::shape_overlap::{Core, inside_convex, separated};
 use crate::units::PointNm;
 
@@ -14,7 +14,7 @@ use crate::units::PointNm;
 /// is compared with no rounding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Separation {
-    /// Squared distance between the shapes' cores (segments or polygons).
+    /// Floor of the squared distance between the shapes' cores (segments or polygons).
     dist_sq: i128,
     /// What the cores are swollen by: the sum of the two radii.
     reach: i64,
@@ -36,8 +36,7 @@ impl Separation {
 
     /// The gap in whole nm, rounded down; 0 when the shapes touch or overlap.
     pub fn distance_nm(&self) -> i64 {
-        let gap = (self.dist_sq as f64).sqrt() - self.reach as f64;
-        gap.max(0.0).floor() as i64
+        (self.dist_sq.isqrt() as i64 - self.reach).max(0)
     }
 
     /// Whether this gap is smaller than `other`'s.
@@ -145,9 +144,9 @@ fn nearest(
     for &corner in corners {
         for i in 0..count {
             let (e0, e1) = (edges[i], edges[(i + 1) % edges.len()]);
-            let foot = closest_on_segment(e0, e1, corner);
-            let d = corner.distance_sq(foot);
+            let d = segment_distance_bounds(e0, e1, corner).0;
             if d < best.0 {
+                let foot = closest_on_segment(e0, e1, corner);
                 best = (d, if swap { (foot, corner) } else { (corner, foot) });
             }
         }

@@ -106,3 +106,81 @@ fn two_rectangles_are_measured_edge_to_edge_and_a_turned_one_by_its_corner() {
     let gap = a.separation(&turned).distance_nm();
     assert!((792..=793).contains(&gap), "{gap}");
 }
+
+#[test]
+fn audit_diagonal_oracle() {
+    let mut mismatches = vec![];
+    for (x, base) in [(1_300_000, 2_150_000), (1_140_000, 2_270_000)] {
+        for dy in -10..=10 {
+            let y = base + dy;
+            let a = Shape::Capsule {
+                a: p(0, 0),
+                b: p(3_000_000, 4_000_000),
+                radius: 125_000,
+            };
+            let b = Shape::Capsule {
+                a: p(x, y),
+                b: p(x, y + 1_000_000),
+                radius: 125_000,
+            };
+            let five_d = 3 * y - 4 * x;
+            assert_eq!(a.contains(p(x, y), 125_000), five_d <= 5 * 250_000);
+            assert_eq!(
+                a.separation(&b).distance_nm(),
+                (five_d / 5 - 250_000).max(0)
+            );
+            let expected = (five_d <= 5 * 250_000, five_d < 5 * 450_000);
+            let actual = (a.overlaps(&b), a.separation(&b).is_under(200_000));
+            if expected != actual {
+                mismatches.push((x, dy, expected, actual));
+            }
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}
+
+#[test]
+fn audit_projection_wide_product() {
+    let k = 100_000_000_000_i64;
+    let (a, b) = (p(0, 0), p(3 * k, 4 * k));
+    for off in -30..=30 {
+        let point = p(k, 2 * k + off);
+        let cross = i128::from(2 * k + 3 * off);
+        let n = cross * cross;
+        for (start, end) in [(a, b), (b, a)] {
+            assert_eq!(
+                crate::shape::segment_distance_bounds(start, end, point),
+                (n / 25, (n + 24) / 25)
+            );
+        }
+    }
+}
+
+#[test]
+fn audit_projection_cross_product() {
+    let mut count = 0;
+    for dx in -12_i64..=12 {
+        for dy in -12_i64..=12 {
+            for (x, y) in [(-3, 7), (2, -8), (5, 0), (0, 0), (1, 2)] {
+                let a = p(0, 0);
+                let b = p(dx, dy);
+                let q = p(x, y);
+                let den = i128::from(dx * dx + dy * dy);
+                let dot = x * dx + y * dy;
+                let exact = if dot <= 0 {
+                    let n = a.distance_sq(q);
+                    (n, n)
+                } else if i128::from(dot) >= den {
+                    let n = b.distance_sq(q);
+                    (n, n)
+                } else {
+                    let n = i128::from(dx * y - dy * x).pow(2);
+                    (n / den, (n + den - 1) / den)
+                };
+                assert_eq!(crate::shape::segment_distance_bounds(a, b, q), exact);
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 3125);
+}
