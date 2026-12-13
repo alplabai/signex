@@ -73,15 +73,42 @@ pub(crate) fn try_read_header_id(path: &Path) -> std::io::Result<Option<Document
     ))
 }
 
-/// Read the heads of `paths` on a blocking worker.
-fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
+/// `paths` split into the ones a run confined to `confine` may read and the
+/// reasons the rest may not; all of them when nothing confines the run.
+fn confined_paths(paths: Vec<PathBuf>, confine: Option<&Path>) -> (Vec<PathBuf>, Vec<String>) {
+    let Some(dir) = confine else {
+        return (paths, Vec::new());
+    };
+    let mut refused = Vec::new();
+    let paths = paths
+        .into_iter()
+        .filter(|path| match super::confined_read(dir, path) {
+            Ok(()) => true,
+            Err(reason) => {
+                refused.push(reason);
+                false
+            }
+        })
+        .collect();
+    (paths, refused)
+}
+
+/// Read the heads of `paths` on a blocking worker. Under `confine` (a
+/// headless run or an agent) the worker first refuses a file outside that
+/// folder or not a regular file, so the update thread stats nothing (#3745).
+fn spawn_reads(
+    project_id: ProjectId,
+    paths: Vec<PathBuf>,
+    confine: Option<PathBuf>,
+) -> Task<Message> {
     if paths.is_empty() {
         return Task::none();
     }
     Task::perform(
         async move {
             let joined = crate::io_ports::worker::run_job(move || {
-                paths
+                let (paths, refused) = confined_paths(paths, confine.as_deref());
+                let reads = paths
                     .into_iter()
                     .map(|path| HeaderRead {
                         // The time is taken before the id is read: a write in
@@ -93,12 +120,19 @@ fn spawn_reads(project_id: ProjectId, paths: Vec<PathBuf>) -> Task<Message> {
                         id: read_header_id(&path),
                         path,
                     })
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                (reads, refused)
             })
             .await;
             crate::app::worker_join::joined_or_default("Document header scan", joined)
         },
-        move |reads| Message::Project(ProjectMsg::DocumentHeadersRead { project_id, reads }),
+        move |(reads, refused)| {
+            Message::Project(ProjectMsg::DocumentHeadersRead {
+                project_id,
+                reads,
+                refused,
+            })
+        },
     )
 }
 
@@ -110,7 +144,8 @@ impl Signex {
     /// A head already read is judged by the file time the last project-tree
     /// probe saw, not by a stat here: this runs on the update thread after
     /// every external query, and a slow disk must not hold the window up
-    /// (#3828). A file the probe has no time for keeps its head.
+    /// (#3828). A file the probe has no time for keeps its head. The
+    /// confinement of a headless run or an agent is checked by the worker.
     pub(crate) fn read_missing_document_headers(&self, id: ProjectId) -> Task<Message> {
         let docs = &self.document_state;
         let Some(project) = docs.project_by_id(id) else {
@@ -126,9 +161,8 @@ impl Signex {
                     probed.ok_or_else(|| std::io::ErrorKind::NotFound.into())
                 })
             })
-            .filter(|path| self.may_read_referenced(project, path))
             .collect();
-        spawn_reads(id, paths)
+        spawn_reads(id, paths, self.read_confinement(project.dir()))
     }
 
     /// The same for every open project.
@@ -139,6 +173,13 @@ impl Signex {
                 .iter()
                 .map(|project| self.read_missing_document_headers(project.id)),
         )
+    }
+
+    /// Name in Messages each file a confined head read did not read.
+    pub(crate) fn note_refused_header_reads(&self, refused: Vec<String>) {
+        for reason in refused {
+            crate::diagnostics::log_warning(reason);
+        }
     }
 
     /// Store the heads a worker read, unless the project closed meanwhile.

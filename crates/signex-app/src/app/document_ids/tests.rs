@@ -256,6 +256,40 @@ fn only_files_not_yet_read_are_read() {
     assert_eq!(app.read_missing_document_headers(project).units(), 0);
 }
 
+/// For an agent, the worker checks where a head read may go, not the update
+/// thread (#3745): asking for the reads says nothing yet, and the refused
+/// file is named in Messages once the read lands. Mutation: put the
+/// `may_read_referenced` filter back into `read_missing_document_headers`
+/// and the line is logged before the task runs.
+#[test]
+fn an_agents_head_read_is_confined_on_the_worker() {
+    let dir = temp_dir();
+    let mut app = app_with_project(dir.path());
+    let project = app.document_state.projects[0].id;
+    let top = dir.path().join("Top.snxsch");
+    std::fs::create_dir(&top).unwrap();
+    let named = top.display().to_string();
+    app.agent.serving = true;
+    let before = crate::diagnostics::logged_count(&named);
+
+    let task = app.read_missing_document_headers(project);
+    assert_eq!(
+        crate::diagnostics::logged_count(&named),
+        before,
+        "the update thread checks nothing"
+    );
+
+    for message in crate::persist::run_task::outputs(task) {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        crate::diagnostics::logged_count(&named),
+        before + 1,
+        "the folder named like a sheet is refused once the read lands"
+    );
+    assert!(app.document_state.document_ids.header(&top).is_none());
+}
+
 #[test]
 fn a_head_is_read_from_the_file_and_a_missing_or_idless_one_has_none() {
     let dir = temp_dir();

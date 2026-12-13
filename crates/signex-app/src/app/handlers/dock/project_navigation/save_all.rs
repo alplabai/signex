@@ -598,14 +598,19 @@ impl Signex {
         sheet_refs: crate::app::state::sheet_refs::SheetRefs,
         kept_paths: &[std::path::PathBuf],
     ) -> Task<Message> {
-        let unchanged = self.document_state.stale_causes(&sheet_refs).is_empty()
+        // One reach walk serves the staleness check and the scan.
+        let reach = self.document_state.reach_sets(&sheet_refs);
+        let unchanged = self
+            .document_state
+            .stale_causes_with(&sheet_refs, &reach)
+            .is_empty()
             && self
                 .document_state
                 .projects
                 .iter()
                 .position(|p| p.id == project_id)
                 .is_some_and(|idx| {
-                    let scan = self.current_close_scan(idx, &sheet_refs);
+                    let scan = self.current_close_scan_with(idx, &sheet_refs, &reach);
                     scan.mine.is_empty()
                         && scan.mine_rows.is_empty()
                         && same_paths(&scan.kept, kept_paths)

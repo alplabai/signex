@@ -262,7 +262,8 @@ pub struct HistoryUi {
     pub filter: HistoryFilter,
     pub search_open: bool,
     pub selected: Option<String>,
-    pub files: Vec<ChangedFile>,
+    /// Shared, so publishing the panel state copies no file list (#3745).
+    pub files: Arc<Vec<ChangedFile>>,
     pub more_open: bool,
     pub prompt: Option<RefPrompt>,
     pub switcher_open: bool,

@@ -33,6 +33,14 @@ use crate::library::state::EditorAddress;
 /// before it falls back to a count.
 const MAX_NAMES_LISTED: usize = 5;
 
+#[cfg(test)]
+thread_local! {
+    /// Test probe: how many times this thread built
+    /// [`DocumentState::merged_refs`], the input of every reach walk.
+    pub(crate) static MERGED_REFS_BUILDS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 /// A sheet that exists but could not be read or parsed, so its children are
 /// unknown.
 #[derive(Debug, Clone)]
@@ -526,6 +534,8 @@ impl DocumentState {
     /// resolve) UNIONED with the open engines' current ones. Engines are
     /// re-read here, so an edit made after the resolve started is seen. No IO.
     pub(crate) fn merged_refs(&self, sheet_refs: &SheetRefs) -> HashMap<PathBuf, Vec<String>> {
+        #[cfg(test)]
+        MERGED_REFS_BUILDS.with(|builds| builds.set(builds.get() + 1));
         let keys = &sheet_refs.keys;
         let engines = self.child_sheet_refs();
         let mut by_key: HashMap<String, (PathBuf, Vec<String>)> = HashMap::new();
@@ -571,6 +581,24 @@ impl DocumentState {
     /// Everything that makes `sheet_refs` stale, none when it is current.
     /// Reported together so the log says what actually changed (#771).
     pub(crate) fn stale_causes(&self, sheet_refs: &SheetRefs) -> Vec<StaleRefs> {
+        self.stale_causes_from(sheet_refs, None)
+    }
+
+    /// [`Self::stale_causes`] over `reach`, the [`Self::reach_sets`] of
+    /// `sheet_refs` the caller already walked, so a gate walks once.
+    pub(crate) fn stale_causes_with(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+    ) -> Vec<StaleRefs> {
+        self.stale_causes_from(sheet_refs, Some(reach))
+    }
+
+    fn stale_causes_from(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: Option<&ReachSets>,
+    ) -> Vec<StaleRefs> {
         let open: Vec<ProjectId> = self.projects.iter().map(|p| p.id).collect();
         let mut causes = Vec::new();
         if !sheet_refs.is_current_for(&open) {
@@ -583,12 +611,14 @@ impl DocumentState {
         {
             causes.push(StaleRefs::NewDirtyDocument);
         }
-        if !sheet_refs.truncated
-            && !self
-                .reach_sets(sheet_refs)
-                .all_keys()
-                .all(|key| sheet_refs.walked.contains(key))
-        {
+        let all_walked =
+            |reach: &ReachSets| reach.all_keys().all(|key| sheet_refs.walked.contains(key));
+        let references_changed = !sheet_refs.truncated
+            && !match reach {
+                Some(reach) => all_walked(reach),
+                None => all_walked(&self.reach_sets(sheet_refs)),
+            };
+        if references_changed {
             causes.push(StaleRefs::ReferencesChanged);
         }
         causes
@@ -621,11 +651,25 @@ impl DocumentState {
         libraries: &[PathBuf],
         draft_folds: &HashMap<PathBuf, CaseFold>,
     ) -> CloseScan {
+        let reach = self.reach_sets(sheet_refs);
+        self.close_scan_with(sheet_refs, &reach, closing, rows, libraries, draft_folds)
+    }
+
+    /// [`Self::close_scan`] over `reach`, the [`Self::reach_sets`] of
+    /// `sheet_refs` the caller already walked.
+    pub(crate) fn close_scan_with(
+        &self,
+        sheet_refs: &SheetRefs,
+        reach: &ReachSets,
+        closing: usize,
+        rows: &[EditorAddress],
+        libraries: &[PathBuf],
+        draft_folds: &HashMap<PathBuf, CaseFold>,
+    ) -> CloseScan {
         let Some(project) = self.projects.get(closing) else {
             return CloseScan::default();
         };
         let keys = &sheet_refs.keys;
-        let reach = self.reach_sets(sheet_refs);
         let project_file = keys.key(&project.path);
         let mut scan = CloseScan::default();
         let primitives: HashSet<PathBuf> = self.unsaved_drafts().into_iter().collect();

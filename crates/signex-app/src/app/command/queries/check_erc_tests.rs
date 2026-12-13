@@ -811,7 +811,12 @@ fn another_agent_query_still_names_a_page_it_does_not_read_in_messages() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, name, outside) = project_with_outside_page(&dir);
     let mark = crate::diagnostics::newest_entry_id();
-    let (outcome, _) = as_agent(&mut app, "list_documents", &[]);
+    let (outcome, task) = as_agent(&mut app, "list_documents", &[]);
+    // The head read checks the page on its worker and names it when it lands
+    // (#3745), so the task runs before the page goes.
+    for message in crate::persist::run_task::outputs(task) {
+        let _ = app.update(message);
+    }
     std::fs::remove_file(&outside).ok();
     assert!(
         matches!(outcome, CommandOutcome::Answered(_)),
