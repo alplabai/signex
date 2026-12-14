@@ -286,6 +286,22 @@ the documents of `revisions`, the one the request is about.
   so do the person being busy on a sheet (`Signex::person_busy_on`), text
   typed into a row and not entered, a read-only document and a lease. A
   component row is held by its library's lease, as for the row's own Undo.
+- **Work under way in a library editor** (#3933). No undo step holds it,
+  so the call is refused, `allow_dirty` or not, with `<document> has
+  <what>; nothing was changed`, while an open footprint has text typed into
+  a Properties field and not entered, a placement dialog open, a sketch tool
+  step under way (a shape's first click placed, a centre pick armed) or
+  polygon vertices placed and not finished
+  (`FootprintEditorState::unfinished_work`); while an open symbol has a drag
+  under way or polygon vertices placed and not finished
+  (`SymbolDocument::unfinished_work`; a half-placed canvas gesture is the
+  canvas's own and drops itself); and while an open block diagram has
+  Properties text typed and not committed, which the restore would drop
+  with the selection it was typed for, or a connection half made
+  (`BlockDiagramViewState::unfinished_work`). An Undo or a restore that
+  does go ahead takes a footprint's pending tool step back to idle when it
+  names a sketch entity the restored sketch lacks, so the next click never
+  builds a shape on a missing Point (`ToolPending::settle_after_restore`).
 - **The state the person confirmed** (#3931). A caller that reads the
   history and asks the person first passes `expect_revisions`, a JSON object
   keyed like `revisions`, of the revision it last saw of each document. A

@@ -208,8 +208,28 @@ fn blocked(app: &Signex, named: &Named, allow_dirty: bool) -> Option<String> {
         DocumentKey::Row(address) => (app.row_editor(address))
             .filter(|editor| !editor.gui.params_edit_buf.is_empty())
             .map(|_| format!("{name} has text typed and not entered; nothing was changed")),
-        _ => None,
+        key => unfinished(app, key, name),
     }
+}
+
+/// The refusal for work the person has under way in the open footprint,
+/// symbol or block diagram `key` that no undo step holds, which the restore
+/// would drop or leave naming what is gone (#3933). Each editor words it.
+fn unfinished(app: &Signex, key: &DocumentKey, name: &str) -> Option<String> {
+    let docs = &app.document_state;
+    let what = match key {
+        DocumentKey::Footprint(path) => {
+            let editor = docs.footprint_editors.get(path)?;
+            editor.gui.state.unfinished_work()
+        }
+        DocumentKey::Symbol(path) => docs.symbol_editors.get(path)?.unfinished_work(),
+        DocumentKey::BlockDiagram(path) => app.open_diagram_view(path)?.unfinished_work(),
+        DocumentKey::Schematic(_)
+        | DocumentKey::Pcb(_)
+        | DocumentKey::Project(_)
+        | DocumentKey::Row(_) => None,
+    }?;
+    Some(format!("{name} has {what}; nothing was changed"))
 }
 
 /// The refusal for a revision older than the steps the history kept.

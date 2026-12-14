@@ -211,3 +211,41 @@ pub enum ToolPending {
         centre: signex_sketch::id::SketchEntityId,
     },
 }
+
+impl ToolPending {
+    /// The sketch entities the step names; an armed centre pick names a
+    /// pattern, no entity.
+    pub fn entities(&self) -> Vec<signex_sketch::id::SketchEntityId> {
+        match self {
+            Self::Idle | Self::RepickPolarCenter { .. } => Vec::new(),
+            Self::LineFirst { first }
+            | Self::RectangleFirst { first }
+            | Self::RoundedRectangleFirst { first }
+            | Self::TangentArcFirst { first } => vec![*first],
+            Self::CircleCenter { center } | Self::ArcCenter { center } => vec![*center],
+            Self::PolygonCentre { centre } => vec![*centre],
+            Self::EdgeArcStart { start } => vec![*start],
+            Self::FilletFirst { line } | Self::ChamferFirst { line } => vec![*line],
+            Self::SlotFirst { a } => vec![*a],
+            Self::ArcStart { center, start } => vec![*center, *start],
+            Self::EdgeArcEnd { start, end } => vec![*start, *end],
+            Self::SlotSecond { a, b } => vec![*a, *b],
+        }
+    }
+
+    /// After the sketch was put back to `sketch` (Undo, Redo, a restore):
+    /// a step that names an entity `sketch` lacks goes back to `Idle`, so
+    /// the next click cannot submit a shape built on a missing entity
+    /// (#3933). An armed centre pick always does: its pattern belongs to
+    /// the state that is gone (#3232).
+    pub fn settle_after_restore(&mut self, sketch: Option<&signex_sketch::SketchData>) {
+        let has = |id: &signex_sketch::id::SketchEntityId| {
+            sketch.is_some_and(|s| s.entities.iter().any(|e| e.id == *id))
+        };
+        let stale =
+            matches!(self, Self::RepickPolarCenter { .. }) || !self.entities().iter().all(has);
+        if stale {
+            *self = Self::Idle;
+        }
+    }
+}

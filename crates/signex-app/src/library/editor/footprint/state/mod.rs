@@ -35,6 +35,7 @@ pub mod draw_layer;
 mod grid_manager;
 #[cfg(test)]
 mod grid_manager_tests;
+mod in_progress;
 pub mod mode;
 pub mod pad;
 pub mod pad_link;
