@@ -106,7 +106,7 @@ fn line<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
     ]
     .spacing(SP.s)
     .width(Length::Fill);
-    FitBar::new(field, middle, more, stacked)
+    FitBar::new(field.boxed(), middle.boxed(), more, stacked.boxed())
         .field_width(TITLE_LEAST, f32::INFINITY)
         .spacing(SP.m)
         .end_spacing(SP.m)
