@@ -234,11 +234,37 @@ jobs:
           sudo apt-get install -y \
             libxkbcommon-dev libwayland-dev libvulkan-dev \
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            desktop-file-utils fakeroot
+            desktop-file-utils fakeroot time
 
-      - name: Build release binary
-        if: runner.os != 'macOS'
+      # The build comes close to the 16 GB of these runners (#3943). macOS
+      # adds swap by itself.
+      - name: More memory (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/release_memory.sh
+      - name: More memory (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/release_memory.ps1
+
+      - name: Build release binary (Windows)
+        if: runner.os == 'Windows'
         run: cargo build --release --target ${{ matrix.target }} -p signex-app
+      # `time` says the biggest process, also of a build that fails.
+      - name: Build release binary (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          /usr/bin/time -f 'biggest process: %M KB' \
+            cargo build --release --target ${{ matrix.target }} -p signex-app
+
+      - name: Memory used (Linux)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        continue-on-error: true
+        run: bash scripts/release_memory.sh show
+      - name: Memory used (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/release_memory.ps1 -Show
 
       # Every Linux artifact ships this one binary; fail before packaging
       # if it imports a glibc symbol newer than the supported floor (#1688).
