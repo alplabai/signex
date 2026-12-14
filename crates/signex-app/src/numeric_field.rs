@@ -4,7 +4,30 @@
 
 use std::ops::RangeInclusive;
 
+use signex_i18n::{I18n, Localized, ids, t};
+use signex_types::measure::is_comma_decimal;
 use signex_types::numeric::{FiniteParseError, parse_finite_f64};
+
+/// The words that refuse typed number `text`: the decimal-comma refusal
+/// (#2182, "Use '.' as the decimal separator.") when it holds a comma, else
+/// `otherwise`.
+pub(crate) fn refusal_words(i18n: &I18n, text: &str, otherwise: Localized) -> Localized {
+    if is_comma_decimal(text) {
+        t!(i18n, ids::NUMBER_COMMA_DECIMAL)
+    } else {
+        otherwise
+    }
+}
+
+/// [`refusal_words`] as en-US text, for a refusal that leaves the screen
+/// (an agent reply, a headless result).
+pub(crate) fn refusal_text(text: &str, otherwise: String) -> String {
+    if is_comma_decimal(text) {
+        signex_types::measure::COMMA_DECIMAL_REASON.to_string()
+    } else {
+        otherwise
+    }
+}
 
 /// Parse a typed numeric field. `None` means "leave the stored value
 /// alone": the text is mid-edit (`1.`, `-`) or not a finite number.
@@ -147,3 +170,7 @@ mod grid_step_tests {
         assert!(positive_grid_step_f32(f64::NAN).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "numeric_field_comma_tests.rs"]
+mod comma_tests;

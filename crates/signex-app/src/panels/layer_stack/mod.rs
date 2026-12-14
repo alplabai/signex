@@ -135,9 +135,10 @@ impl StackUnit {
     }
 }
 
-/// A typed unitless value: a finite number and nothing else.
+/// A typed unitless value: a finite number and nothing else, `.` its only
+/// decimal separator (#2182).
 pub fn parse_bare_number(text: &str) -> Option<f64> {
-    text.trim().parse::<f64>().ok().filter(|v| v.is_finite())
+    signex_types::measure::parse_engineering_number(text).ok()
 }
 
 /// A label or column title that names its unit in brackets, such as

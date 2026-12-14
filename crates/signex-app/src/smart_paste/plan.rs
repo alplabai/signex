@@ -61,6 +61,8 @@ pub struct PasteInput {
 pub enum InputProblem {
     /// An offset or step is not a number.
     Distance,
+    /// An offset or step is typed with a comma (#2182).
+    CommaDecimal,
     /// Copies is not a whole number from 1 to [`MAX_COPIES`].
     Copies,
     /// Start n at is not a whole number.
@@ -73,10 +75,18 @@ pub enum InputProblem {
 /// A distance typed in mm.
 #[must_use]
 pub fn parse_mm(text: &str) -> Option<f64> {
-    text.trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && v.abs() < 10_000.0)
+    distance_mm(text).ok()
+}
+
+/// [`parse_mm`] with the problem a refused text gets: a comma has its own
+/// (#2182).
+pub fn distance_mm(text: &str) -> Result<f64, InputProblem> {
+    use signex_types::measure::{NumberRefused, parse_engineering_number};
+    match parse_engineering_number(text) {
+        Ok(mm) if mm.abs() < 10_000.0 => Ok(mm),
+        Err(NumberRefused::CommaDecimal) => Err(InputProblem::CommaDecimal),
+        _ => Err(InputProblem::Distance),
+    }
 }
 
 /// `value` on the drag grid.
@@ -469,5 +479,18 @@ mod tests {
         assert!((snapped(20.0) - 20.32).abs() < 1e-9);
         assert_eq!(parse_mm(" 5.08 "), Some(5.08));
         assert_eq!(parse_mm("abc"), None);
+    }
+
+    /// #2182: an offset typed with a comma is refused with its own problem,
+    /// `1,000` too; the same offset with `.` reads.
+    #[test]
+    fn a_comma_offset_is_refused_with_its_own_problem() {
+        for typed in ["1,27", "1,000"] {
+            assert_eq!(distance_mm(typed), Err(InputProblem::CommaDecimal));
+            assert_eq!(parse_mm(typed), None);
+        }
+        assert_eq!(distance_mm("1.27"), Ok(1.27));
+        assert_eq!(distance_mm("abc"), Err(InputProblem::Distance));
+        assert_eq!(distance_mm("20000"), Err(InputProblem::Distance));
     }
 }

@@ -11,17 +11,18 @@ use crate::app::Signex;
 use crate::app::state::ProjectId;
 
 /// The millimetres typed (`0.4` or `0.4mm`); `Ok(None)` for blank, which
-/// clears the value.
+/// clears the value. A comma is refused with its own reason (#2182).
 pub(super) fn parsed_mm(text: &str) -> Result<Option<f64>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
     let number = text.strip_suffix("mm").unwrap_or(text).trim();
-    match number.parse::<f64>() {
-        Ok(mm) if mm.is_finite() && mm > 0.0 => Ok(Some(mm)),
-        _ => Err(format!(
-            "a length in mm above 0, such as 0.4 (not '{text}')"
+    match signex_types::measure::parse_engineering_number(number) {
+        Ok(mm) if mm > 0.0 => Ok(Some(mm)),
+        _ => Err(crate::numeric_field::refusal_text(
+            text,
+            format!("a length in mm above 0, such as 0.4 (not '{text}')"),
         )),
     }
 }

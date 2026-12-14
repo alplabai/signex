@@ -53,10 +53,12 @@ fn commit_command(
             let wire_width_mm = if text.is_empty() {
                 None
             } else {
-                Some(
-                    text.parse::<f64>()
-                        .map_err(|_| "Width must be a number of millimetres.".to_string())?,
-                )
+                Some(text.parse::<f64>().map_err(|_| {
+                    crate::numeric_field::refusal_text(
+                        text,
+                        "Width must be a number of millimetres.".to_string(),
+                    )
+                })?)
             };
             Ok(NetClassCommand::SetStyle {
                 name,

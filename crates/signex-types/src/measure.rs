@@ -1,7 +1,46 @@
-//! Point-to-point measurement (#1256): the numbers the Measure tool shows.
+//! Point-to-point measurement (#1256): the numbers the Measure tool shows,
+//! and the one reading of a typed engineering number (#2182).
 
 use crate::coord::Unit;
 use crate::schematic::Point;
+
+/// Why a typed engineering number is refused when it holds a comma, word
+/// for word. Engineering values use `.` as the decimal separator in every
+/// UI locale; `,` is never one (DECISIONS 2026-11-08, #2182). The app shows
+/// it through its catalog line `number-comma-decimal`.
+pub const COMMA_DECIMAL_REASON: &str = "Use '.' as the decimal separator.";
+
+/// Why [`parse_engineering_number`] refused a piece of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum NumberRefused {
+    /// A comma in one number: `1,27`, and `1,000` too, which is never read
+    /// as 1 or as 1000.
+    #[error("Use '.' as the decimal separator.")]
+    CommaDecimal,
+    /// Not a finite number.
+    #[error("not a finite number")]
+    NotANumber,
+}
+
+/// Does `text`, one engineering number, hold a comma? Such text is refused
+/// with [`COMMA_DECIMAL_REASON`], never guessed at. Points (`x,y`), lists
+/// and sketch expressions split on `,` before a number reaches here.
+pub fn is_comma_decimal(text: &str) -> bool {
+    text.contains(',')
+}
+
+/// One engineering number typed as text, surrounding spaces ignored: a
+/// finite number with `.` as its decimal separator.
+pub fn parse_engineering_number(text: &str) -> Result<f64, NumberRefused> {
+    let text = text.trim();
+    if is_comma_decimal(text) {
+        return Err(NumberRefused::CommaDecimal);
+    }
+    text.parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .ok_or(NumberRefused::NotANumber)
+}
 
 /// Millimetres per display unit.
 pub fn mm_per(unit: Unit) -> f64 {
@@ -35,11 +74,19 @@ pub fn length_field_text(mm: f64, unit: Unit) -> String {
 }
 
 /// The millimetres a length typed in `unit` stands for. `None` when `text`
-/// is not a finite number.
+/// is not a finite number; [`parse_length_field`] says why.
 pub fn parse_length_field_mm(text: &str, unit: Unit) -> Option<f64> {
-    let value: f64 = text.trim().parse().ok()?;
-    let mm = value * mm_per(unit);
-    mm.is_finite().then_some(mm)
+    parse_length_field(text, unit).ok()
+}
+
+/// [`parse_length_field_mm`] with the reason a refused text gets.
+pub fn parse_length_field(text: &str, unit: Unit) -> Result<f64, NumberRefused> {
+    let mm = parse_engineering_number(text)? * mm_per(unit);
+    if mm.is_finite() {
+        Ok(mm)
+    } else {
+        Err(NumberRefused::NotANumber)
+    }
 }
 
 /// `mm` as a coordinate the file can store, `None` past the range of its
@@ -109,6 +156,36 @@ mod tests {
         for bad in ["", "abc", "inf", "NaN", "1e999"] {
             assert_eq!(parse_length_field_mm(bad, Unit::Mm), None, "{bad:?}");
         }
+    }
+
+    /// #2182: a comma in an engineering number is refused with one reason,
+    /// `1,000` too; the same number with `.` reads.
+    #[test]
+    fn a_comma_decimal_is_refused_with_the_reason() {
+        for typed in ["1,27", " 1,27 ", "1,000", ",5", "1,"] {
+            assert_eq!(
+                parse_engineering_number(typed),
+                Err(NumberRefused::CommaDecimal),
+                "{typed:?}"
+            );
+            assert_eq!(
+                parse_length_field(typed, Unit::Mm),
+                Err(NumberRefused::CommaDecimal)
+            );
+            assert_eq!(parse_length_field_mm(typed, Unit::Mm), None);
+        }
+        assert_eq!(parse_engineering_number(" 1.27 "), Ok(1.27));
+        assert_eq!(parse_length_field("1.27", Unit::Mm), Ok(1.27));
+        assert_eq!(parse_engineering_number("1000"), Ok(1000.0));
+        assert_eq!(
+            NumberRefused::CommaDecimal.to_string(),
+            COMMA_DECIMAL_REASON
+        );
+        assert_eq!(COMMA_DECIMAL_REASON, "Use '.' as the decimal separator.");
+        assert_eq!(
+            parse_engineering_number("abc"),
+            Err(NumberRefused::NotANumber)
+        );
     }
 
     /// #2640: a coordinate the nm columns cannot hold is refused; one they

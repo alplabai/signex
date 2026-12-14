@@ -432,6 +432,19 @@ units placed (it has several tips, which are named); a project whose sheet
 hierarchy is not read yet or is being re-read ("ask again"). `query_pins`
 refuses only a hierarchy that is not read yet.
 
+## Decimal numbers {#decimal-numbers}
+
+The maintainers decided (2026-11-08; #2053, #2063): "engineering values use
+`.` as the decimal separator in every UI locale, for input and display; `,`
+is never a decimal separator. Points stay `x,y`, and sketch expressions keep
+`,` as a separator." So an angle, a turn, a length or a rule number typed
+with a comma (`1,27`, and `1,000` too) is refused with "Use '.' as the
+decimal separator.", never read as another number (#2182); an operand's
+refusal names it: ``operand `margin` got `1,27`: Use '.' as the decimal
+separator.`` The same words refuse such a number in the window's fields.
+Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
+The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
+
 ## Wire intent
 
 A person clicking a wire sees what its path touches; a CLI or an agent does not.

@@ -73,6 +73,8 @@ pub(crate) enum Refusal {
     BadLength {
         text: String,
     },
+    /// A length typed with a comma (#2182).
+    CommaDecimal,
     NoEnd {
         text: String,
     },
@@ -150,6 +152,7 @@ impl Refusal {
             R::BadLength { text } => {
                 Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_BAD_LENGTH).arg("text", text.as_str())
             }
+            R::CommaDecimal => Translatable::new(ids::NUMBER_COMMA_DECIMAL),
             R::NoEnd { text } => {
                 Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_NO_END).arg("text", text.as_str())
             }

@@ -161,3 +161,76 @@ fn a_refusal_repeats_a_value_with_isolation_marks_exactly() {
         );
     }
 }
+
+fn parsed(command: &str, operands: &[&str]) -> Result<super::CommandArgs, OperandError> {
+    let command = crate::keymap::AppCommandId::new(command).unwrap();
+    super::CommandArgs::parse_operands(&command, operands)
+}
+
+/// #2182: an angle, a view turn or a length typed with a comma is refused
+/// with the reason, `1,000` too, and never read as another number; the same
+/// value with `.` reads.
+#[test]
+fn a_number_operand_with_a_comma_is_refused_with_the_reason() {
+    let document = std::env::temp_dir().join("rooms.snxpcb");
+    let document = format!("document={}", document.display());
+    for typed in ["1,5", "1,000"] {
+        let cases = [
+            (
+                "place_net_label",
+                vec![
+                    "at=0,0".to_string(),
+                    "text=A".into(),
+                    format!("rotation={typed}"),
+                ],
+                "rotation",
+            ),
+            ("view_rotate", vec![format!("degrees={typed}")], "degrees"),
+            (
+                "create_rooms_from_sheets",
+                vec![document.clone(), format!("margin={typed}")],
+                "margin",
+            ),
+        ];
+        for (command, operands, operand) in cases {
+            let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+            let error = parsed(command, &operands).unwrap_err();
+            assert_eq!(
+                error,
+                OperandError::CommaDecimal {
+                    operand: operand.into(),
+                    got: typed.into(),
+                }
+            );
+            let english =
+                format!("operand `{operand}` got `{typed}`: Use '.' as the decimal separator.");
+            assert_refusal(&error, ids::COMMAND_OPERAND_COMMA_DECIMAL, &english);
+        }
+    }
+    assert!(
+        parsed(
+            "create_rooms_from_sheets",
+            &[document.as_str(), "margin=1.5"]
+        )
+        .is_ok()
+    );
+    assert!(parsed("view_rotate", &["degrees=1.5"]).is_ok());
+}
+
+/// #2182, what does not change: a point is `x,y` (`1,27` is x 1, y 27) and
+/// a list splits on its commas.
+#[test]
+fn a_point_and_a_list_still_split_on_their_commas() {
+    let args = parsed("place_net_label", &["at=1,27", "text=A"]).unwrap();
+    assert_eq!(
+        args.operand("at"),
+        Some(&super::OperandValue::Point(1.0, 27.0))
+    );
+    let (a, b) = (uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2));
+    let ids = format!("ids={a},{b}");
+    let args = parsed("save_snippet", &["name=amp", ids.as_str()]).unwrap();
+    assert_eq!(
+        args.operand("ids"),
+        Some(&super::OperandValue::Targets(vec![a, b]))
+    );
+}
