@@ -207,3 +207,23 @@ fn the_settings_survive_a_save_and_a_read_of_the_project_file() {
         BTreeMap::from([(LINE.to_string(), Overage::from_basis_points(750))])
     );
 }
+
+/// #2182: an overage typed with a comma is refused in both boxes: the
+/// project keeps its overages, nothing is unsaved, and the typed text
+/// stays in the box (drawn refused) so only the comma needs changing.
+#[test]
+fn a_comma_overage_is_refused_and_kept_in_its_box() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let _ = app.open_bom_studio_tab(id);
+    let before = stored(&app);
+    send(&mut app, id, TabEvent::OverageEdited("2,5".into()));
+    line_edit(&mut app, id, LINE, "7,5");
+    assert_eq!(stored(&app), before);
+    assert!(!is_unsaved(&app));
+    assert_eq!(tab(&app, id).overage_text, "2,5");
+    assert_eq!(
+        tab(&app, id).sourcing.overage_draft,
+        Some((LINE.to_string(), "7,5".to_string()))
+    );
+}

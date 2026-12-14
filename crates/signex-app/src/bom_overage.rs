@@ -32,8 +32,10 @@ mod tests {
     #[test]
     fn a_percentage_text_is_read_to_hundredths() {
         assert_eq!(parse_percent("2"), Some(Overage::percent(2)));
+        // #2182: `.` is the only decimal separator; a comma is refused.
+        assert_eq!(parse_percent(" 2,5 % "), None);
         assert_eq!(
-            parse_percent(" 2,5 % "),
+            parse_percent(" 2.5 % "),
             Some(Overage::from_basis_points(250))
         );
         assert_eq!(parse_percent("2.25"), Some(Overage::from_basis_points(225)));

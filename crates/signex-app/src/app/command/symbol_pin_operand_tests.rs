@@ -150,7 +150,7 @@ fn the_tabs_bulk_edit_and_the_command_leave_the_same_pins() {
         &mut by_tab,
         PinTableMsg::BulkElectricalPicked(Some(PinDirection::Input)),
     );
-    table(&mut by_tab, PinTableMsg::BulkLengthChanged("5,08".into()));
+    table(&mut by_tab, PinTableMsg::BulkLengthChanged("5.08".into()));
     table(&mut by_tab, PinTableMsg::BulkHiddenPicked(Some(true)));
     table(&mut by_tab, PinTableMsg::BulkApplied);
 

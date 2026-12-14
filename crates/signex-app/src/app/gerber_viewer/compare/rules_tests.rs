@@ -231,7 +231,9 @@ fn the_package_time_is_the_newest_file_of_its_folder() {
 #[test]
 fn the_tolerance_is_typed_in_the_viewers_unit() {
     assert_eq!(tolerance::parse("0.010", LengthUnit::Mm), Some(10_000));
-    assert_eq!(tolerance::parse(" 0,05 ", LengthUnit::Mm), Some(50_000));
+    // #2182: `.` is the only decimal separator; a comma is refused.
+    assert_eq!(tolerance::parse(" 0,05 ", LengthUnit::Mm), None);
+    assert_eq!(tolerance::parse(" 0.05 ", LengthUnit::Mm), Some(50_000));
     assert_eq!(tolerance::parse("1", LengthUnit::Mil), Some(25_400));
     assert_eq!(tolerance::parse("0", LengthUnit::Mm), Some(0));
     assert_eq!(tolerance::parse("-1", LengthUnit::Mm), None);
