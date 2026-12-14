@@ -38,8 +38,12 @@ pub mod pad_stack_check;
 pub mod pad_to_sketch;
 pub mod pads_active_bar;
 pub mod parameters_table;
+#[cfg(test)]
+mod pending_step_restore_tests;
 pub mod preview3d;
 pub mod renumber;
+#[cfg(test)]
+mod restore_refusal_tests;
 #[cfg(test)]
 mod silk_ownership_tests;
 mod sketch_bake;

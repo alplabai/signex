@@ -561,6 +561,7 @@ mod curve_grips;
 mod fields;
 mod flip;
 mod hit_test;
+mod in_progress;
 mod movement;
 mod part_view;
 mod pin_rows;
