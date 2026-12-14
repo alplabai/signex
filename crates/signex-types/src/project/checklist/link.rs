@@ -167,18 +167,18 @@ impl ChecklistLink {
     }
 
     /// How many of `report`'s cautions (warnings about the rules a run
-    /// used, not a part it skipped) are about this link: every one for a
-    /// requirement link; 0 for a link that runs nothing.
+    /// used, not a part it skipped) are about this link, by the same rule
+    /// as its gaps: those of the runs it uses and those of no run; 0 for a
+    /// link that runs nothing.
     pub fn caution_count(&self, report: &CheckReport) -> usize {
-        match self {
-            Self::Requirement { .. } => report.cautions.len(),
-            _ if self.run_id().is_none() => 0,
-            _ => report
-                .cautions
-                .iter()
-                .filter(|caution| self.concerns(report, caution))
-                .count(),
+        if self.run_id().is_none() {
+            return 0;
         }
+        report
+            .cautions
+            .iter()
+            .filter(|caution| self.concerns(report, caution))
+            .count()
     }
 
     /// The warnings the checklist counts for this link when it says

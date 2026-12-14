@@ -96,11 +96,24 @@ floor), not a part it skipped (#3937).
   - The ERC link reads only ERC's warnings and the DRC link only DRC's, never
     the requirements' notes.
   - A requirement link reads its own notes and those about no one
-    requirement, the warnings of the runs it uses, the BOM's when it reads the
-    BOM, and every caution of the report.
-  - A warning of no known source counts for every link, ERC and DRC included,
-    so a gap nobody can place never passes silently.
+    requirement, and the warnings and cautions of what its kind uses: the
+    runs and the BOM, as `signex_req::Needs::of_kind` decides for the run
+    itself (one place for both). A requirement the report says nothing of
+    reads every warning and caution.
+  - A warning or caution of no known source counts for every link, ERC and
+    DRC included, so a gap nobody can place never passes silently.
   - Every note still makes the whole report incomplete.
+- What each kind uses, and why:
+
+  | Kind | Uses | Why |
+  |---|---|---|
+  | `erc_clean` | ERC | it reads the ERC run |
+  | `drc_clean` | DRC | it reads the DRC run (and the board, whose read failing is a finding, not a warning) |
+  | `board_size`, `layer_count` | nothing | they read the board's outline and stack, read apart from DRC; no ERC or DRC warning changes them |
+  | `net_class` | nothing | it reads the board's nets and the project's net classes itself, not the classes as DRC rules resolve them |
+  | `parts_state`, `rail_budget` | the BOM | they read the parts the BOM buys (and the project's rails); the BOM reads the sheets itself and says its own gaps |
+  | `bom_cost` | the BOM | it reads the grouped BOM and the cached prices |
+
 - What is left of the limit: a warning of no known source and a note about
   no one requirement ("The project lists no requirements") count for every
   requirement link, and an unread sheet counts for every requirement that

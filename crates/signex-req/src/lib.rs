@@ -76,7 +76,12 @@ impl Needs {
         needs
     }
 
-    /// What one requirement of `kind` needs.
+    /// What one requirement of `kind` needs. The Design Checklist reads it
+    /// too, through [`Self::runs`]: a requirement link counts the warnings
+    /// and cautions of only the runs its kind needs (#3937). Keep the match
+    /// without a `_` arm, so a new kind decides both here. Per kind:
+    /// `docs/DESIGN_CHECKLIST.md`, "When the run did not cover the whole
+    /// design".
     pub fn of_kind(kind: &RequirementKind) -> Self {
         let mut needs = Self::default();
         match kind {

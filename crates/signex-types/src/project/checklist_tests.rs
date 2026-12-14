@@ -402,20 +402,27 @@ fn cautions_alone_pass_and_are_counted_for_their_own_run() {
     assert_eq!(req.caution_count(&report), 2);
 }
 
-/// #3937 (C): a requirement with cautions only, of ERC, DRC and of no run,
-/// still passes and counts every one.
+/// #3937 (C, round 4): a requirement with cautions only still passes and
+/// counts the cautions of the runs it uses and those of no run; one the
+/// report says nothing of counts every one.
 #[test]
-fn a_requirement_counts_every_caution_and_still_passes() {
+fn a_requirement_counts_the_cautions_of_the_runs_it_uses() {
     let data = empty_project();
     let all = [
         "ERC: an ERC caution",
         "DRC: a DRC caution",
         "A caution of no run",
     ];
-    let report = gap_report(Vec::new(), &all, &all);
+    let report =
+        gap_report(Vec::new(), &all, &all).with_requirement_reads(vec![RequirementReads {
+            id: "REQ-1".into(),
+            runs: vec!["ERC".into()],
+        }]);
     let req = ChecklistLink::Requirement { id: "REQ-1".into() };
     assert_eq!(req.result(&data, Some(&report)), LinkResult::Passes);
-    assert_eq!(req.caution_count(&report), 3);
+    assert_eq!(req.caution_count(&report), 2, "ERC's and no run's");
+    let unknown = ChecklistLink::Requirement { id: "REQ-9".into() };
+    assert_eq!(unknown.caution_count(&report), 3, "said nothing of");
     assert_eq!(
         ChecklistLink::Erc.caution_count(&report),
         2,
