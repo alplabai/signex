@@ -80,11 +80,20 @@ pub(super) fn columns(table: f32) -> Columns {
     }
 }
 
+/// The rounding `FitRow` allows when it decides how many cards share a
+/// line; [`cards_per_line`] must not allow more, or it would ask for four
+/// where `FitRow` fits only three.
+const FIT_ROW_ROUNDING: f32 = 0.01;
+
 /// The most stage cards on a line of a table `table` wide: all four while
 /// they fit at [`CARD_MIN`], else two, so they never split three and one.
 pub(super) fn cards_per_line(table: f32) -> usize {
     let four = 4.0 * CARD_MIN + 3.0 * SP.m;
-    if table + ROUNDING >= four { 4 } else { 2 }
+    if table + FIT_ROW_ROUNDING >= four {
+        4
+    } else {
+        2
+    }
 }
 
 #[cfg(test)]
@@ -130,5 +139,25 @@ mod tests {
         assert_eq!(cards_per_line(table_width(800.0, PANE)), 2);
         let three = 3.0 * CARD_MIN + 2.0 * SP.m;
         assert_eq!(cards_per_line(three + SP.m), 2, "not three and one");
+    }
+
+    /// Review of #3939: a table a fraction of a pixel short of four cards
+    /// gets two to a line, never four that `FitRow` would lay out as three
+    /// and one; four count from exactly the width they need.
+    #[test]
+    fn a_fraction_short_of_four_cards_is_two_to_a_line() {
+        let four = 4.0 * CARD_MIN + 3.0 * SP.m;
+        assert_eq!(cards_per_line(695.7), 2);
+        assert_eq!(cards_per_line(four - 0.3), 2);
+        assert_eq!(cards_per_line(four), 4);
+        let fitted = signex_widgets::fit_row::plan_lines(
+            &[CARD_MIN; 4],
+            four - 0.3,
+            SP.m,
+            true,
+            Some(cards_per_line(four - 0.3)),
+        );
+        assert_eq!(fitted.len(), 2, "two lines of two");
+        assert!(fitted.iter().all(|line| line.len() == 2), "{fitted:?}");
     }
 }
