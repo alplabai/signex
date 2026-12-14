@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use signex_i18n::RenderTranslatable;
-use signex_types::check::CheckReport;
+use signex_types::check::{CheckReport, Finding, RequirementNote, Severity};
 use signex_types::format::SnxSchematic;
 use signex_types::project::{ChecklistTemplate, ItemState, RequirementEntry, SheetEntry};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
@@ -358,6 +358,11 @@ fn land(app: &mut Signex, id: ProjectId, warnings: &[&str], cautions: &[&str]) {
     )
     .with_cautions(own(cautions))
     .with_passed(own(passed));
+    land_report(app, id, report);
+}
+
+/// A full run whose report is `report` lands in the tab.
+fn land_report(app: &mut Signex, id: ProjectId, report: CheckReport) {
     let run = ChecklistRun {
         report: Ok(report),
         finished_at: chrono::Utc::now(),
@@ -526,4 +531,84 @@ fn a_done_item_stays_done_when_its_check_turns_incomplete() {
     assert_eq!(read["items"][0]["result"], "incomplete");
     assert_eq!(read["items"][0]["check_passes"], false);
     assert_eq!(items(&app)[0]["state"], "done", "as stored");
+}
+
+/// Item `item` links to requirement `req`, which the project lists.
+fn link_requirement(app: &mut Signex, id: ProjectId, item: &str, req: &str) {
+    app.document_state.projects[0]
+        .data
+        .requirements
+        .push(RequirementEntry::read(
+            json!({"id": req, "kind": "erc_clean"}),
+        ));
+    let picked = ChecklistMsg::LinkPicked {
+        item: item.into(),
+        link: format!("requirement:{req}"),
+    };
+    let _ = send(app, id, picked);
+}
+
+/// #3937: the warnings are counted only for a link that passes or is
+/// incomplete: a failing DRC link and a requirement that did not run show
+/// no count and answer no `warnings`, while a passing requirement does.
+#[test]
+fn warnings_show_only_for_a_passing_or_incomplete_link() {
+    let (mut app, id, _dir) = landed(&[], &[]);
+    link_requirement(&mut app, id, "4", "REQ-2");
+    link_requirement(&mut app, id, "5", "REQ-3");
+    let failed = Finding {
+        rule: "req::checklist::drc".into(),
+        severity: Severity::Error,
+        message: "DRC found 1 error".into(),
+        evidence: json!({}),
+        items: Vec::new(),
+        sheet: String::new(),
+        key: "drc".into(),
+    };
+    let report = CheckReport::new(
+        "requirements",
+        vec![failed],
+        Vec::new(),
+        Vec::new(),
+        vec![DRC_CAUTION.into()],
+    )
+    .with_cautions(vec![DRC_CAUTION.into()])
+    .with_passed(vec!["req::checklist::erc".into(), "req::REQ-3".into()]);
+    land_report(&mut app, id, report);
+    let read = answer(&mut app, "project_checklist", &[]);
+    let item = |at: usize| read["items"][at].clone();
+    assert_eq!(item(2)["result"], "fails");
+    assert!(item(2).get("warnings").is_none(), "{}", item(2));
+    assert_eq!(item(3)["result"], "not_run");
+    assert!(item(3).get("warnings").is_none(), "{}", item(3));
+    assert_eq!(item(4)["result"], "passes");
+    assert_eq!(item(4)["warnings"], 1);
+    assert_eq!(count(&laid_out(&app, id), "1 warning"), 1, "REQ-3's only");
+}
+
+/// #3937: a turned-off REQ-1 holds up only its own link: REQ-7's says
+/// "Check passes" and offers Mark done, and REQ-1's says it did not run.
+#[test]
+fn a_turned_off_requirement_leaves_another_requirement_passing() {
+    let (mut app, id, _dir) = landed(&[], &[]);
+    link_requirement(&mut app, id, "4", "REQ-1");
+    link_requirement(&mut app, id, "5", "REQ-7");
+    let off = "Requirement REQ-1 is turned off, so it was not checked";
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![off.into()],
+    )
+    .with_requirement_notes(vec![RequirementNote::own(off, Some("REQ-1"))])
+    .with_passed(vec!["req::REQ-7".into()]);
+    land_report(&mut app, id, report);
+    let read = answer(&mut app, "project_checklist", &[]);
+    assert_eq!(read["items"][3]["result"], "not_run");
+    assert_eq!(read["items"][4]["result"], "passes");
+    assert_eq!(read["items"][4]["check_passes"], true);
+    let texts = laid_out(&app, id);
+    assert_eq!(count(&texts, "Check passes"), 1, "REQ-7's");
+    assert_eq!(count(&texts, "Mark done"), 1, "REQ-7's");
 }

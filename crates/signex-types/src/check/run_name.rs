@@ -7,6 +7,9 @@
 pub const ERC_RUN: &str = "ERC";
 /// The name of a requirement report's DRC run in its warnings.
 pub const DRC_RUN: &str = "DRC";
+/// The name of the BOM a requirement report built, in its `made_runs` and
+/// a requirement's reads; its warnings carry no name.
+pub const BOM_RUN: &str = "BOM";
 
 /// `warning` of run `run` ([`ERC_RUN`], [`DRC_RUN`]) as a requirement
 /// report lists it; [`warning_run`] reads the name back.

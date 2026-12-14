@@ -2,10 +2,13 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use signex_bom::{BomRow, BomTable, PriceBook, PriceQuote, library_row_key};
-use signex_types::check::{CheckReport, ERC_RUN, Finding, Severity};
+use signex_types::check::{CheckReport, ERC_RUN, Finding, RequirementNote, Severity};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard, Point};
-use signex_types::project::{ChecklistLink, RequirementEntry, SetupProfile};
+use signex_types::project::{
+    ChecklistLink, LinkResult, ProjectData, RequirementEntry, SetupProfile, merge_link_run,
+    parse_project_bytes,
+};
 
 use super::*;
 
@@ -271,13 +274,20 @@ fn the_requirements_own_notes_and_bom_warnings_are_marked_as_theirs() {
         [unpriced, waived],
         "the sentences as before"
     );
-    assert_eq!(report.requirement_notes, [unpriced, waived]);
+    assert_eq!(
+        report.requirement_notes,
+        [
+            RequirementNote::bom(unpriced),
+            RequirementNote::own(waived, Some("REQ-1"))
+        ]
+    );
     assert!(report.incomplete, "{report:?}");
     assert_eq!(report.made_runs, [ERC_RUN]);
     assert_eq!(ChecklistLink::Erc.gap(&report), None);
     assert_eq!(ChecklistLink::Drc.gap(&report), None);
+    // REQ-1 is an ERC check: it reads no BOM, so only its own note is its.
     let req = ChecklistLink::Requirement { id: "REQ-1".into() };
-    assert_eq!(req.gaps(&report), [unpriced, waived]);
+    assert_eq!(req.gaps(&report), [waived]);
     // A warning the app prepared, of no known source, is every link's.
     facts.warnings = vec!["Sheet c.snxsch could not be read".into()];
     let report = check_report(&facts);
@@ -289,6 +299,92 @@ fn the_requirements_own_notes_and_bom_warnings_are_marked_as_theirs() {
         ChecklistLink::Drc.gap(&report),
         Some("Sheet c.snxsch could not be read")
     );
+}
+
+/// A project with nothing set, for a checklist link's result.
+fn empty_project() -> ProjectData {
+    let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null}"#;
+    parse_project_bytes(std::path::Path::new(PROJECT), text, |_| false).expect("a project")
+}
+
+/// An ERC run that found nothing and warned nothing.
+fn clean_erc() -> Option<Result<CheckReport, String>> {
+    Some(Ok(CheckReport::new(
+        "erc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    )))
+}
+
+/// #3937: a turned-off requirement holds up only its own link: REQ-7
+/// passes, and REQ-1's link says it did not run.
+#[test]
+fn a_turned_off_requirement_holds_up_only_its_own_link() {
+    let mut facts = facts(json!([
+        {"id": "REQ-1", "kind": "erc_clean", "enabled": false},
+        {"id": "REQ-7", "kind": "erc_clean", "allow_warnings": true},
+    ]));
+    facts.erc = clean_erc();
+    let report = check_report(&facts);
+    assert!(report.incomplete, "the report stays incomplete");
+    let data = empty_project();
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(
+        link("REQ-7").result(&data, Some(&report)),
+        LinkResult::Passes
+    );
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&report)),
+        LinkResult::NotRun
+    );
+}
+
+/// #3937: a waiver with no reason holds up its requirement's link; with a
+/// reason added and REQ-1 run alone, the note is gone and REQ-1 passes. A
+/// run of REQ-7 alone keeps REQ-1's note.
+#[test]
+fn a_rerun_replaces_its_requirements_notes_and_keeps_the_others() {
+    let list = |reason: &str| {
+        json!([
+            {"id": "REQ-1", "kind": "erc_clean", "allow_warnings": true,
+             "waiver": {"reason": reason}},
+            {"id": "REQ-7", "kind": "erc_clean", "allow_warnings": true},
+        ])
+    };
+    let mut all = facts(list(" "));
+    all.erc = clean_erc();
+    let full = check_report(&all);
+    let data = empty_project();
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&full)),
+        LinkResult::Incomplete
+    );
+    assert_eq!(link("REQ-7").result(&data, Some(&full)), LinkResult::Passes);
+
+    let mut only_7 = facts(list(" "));
+    only_7.erc = clean_erc();
+    only_7.only = Some("REQ-7".into());
+    let merged = merge_link_run(Some(&full), check_report(&only_7), &["REQ-7".into()]);
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&merged)),
+        LinkResult::Incomplete
+    );
+    assert_eq!(merged.requirement_notes.len(), 1, "REQ-1's note is kept");
+
+    let mut only_1 = facts(list("Enclosure grew"));
+    only_1.erc = clean_erc();
+    only_1.only = Some("REQ-1".into());
+    let merged = merge_link_run(Some(&merged), check_report(&only_1), &["REQ-1".into()]);
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&merged)),
+        LinkResult::Passes
+    );
+    assert!(merged.warnings.is_empty(), "{:?}", merged.warnings);
+    assert!(merged.requirement_notes.is_empty());
+    assert!(!merged.incomplete);
 }
 
 #[test]

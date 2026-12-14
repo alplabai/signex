@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_bom::{BomTable, PriceBook};
-use signex_types::check::{CheckReport, Finding, Severity, run_warning};
+use signex_types::check::{BOM_RUN, CheckReport, DRC_RUN, ERC_RUN, Finding, Severity, run_warning};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{RailSpec, Requirement, RequirementEntry, RequirementKind};
@@ -66,20 +66,46 @@ impl Needs {
             .filter_map(RequirementEntry::requirement)
             .filter(|requirement| requirement.enabled);
         for requirement in enabled {
-            match requirement.kind {
-                RequirementKind::ErcClean { .. } => needs.erc = true,
-                RequirementKind::DrcClean { .. } => needs.drc = true,
-                RequirementKind::BoardSize { .. }
-                | RequirementKind::NetClass { .. }
-                | RequirementKind::LayerCount { .. } => needs.board = true,
-                // A rail's loads and sources are parameters of the parts.
-                RequirementKind::PartsState { .. } | RequirementKind::RailBudget { .. } => {
-                    needs.parts = true
-                }
-                RequirementKind::BomCost { .. } => needs.bom = true,
-            }
+            let one = Self::of_kind(&requirement.kind);
+            needs.erc |= one.erc;
+            needs.drc |= one.drc;
+            needs.board |= one.board;
+            needs.parts |= one.parts;
+            needs.bom |= one.bom;
         }
         needs
+    }
+
+    /// What one requirement of `kind` needs.
+    pub fn of_kind(kind: &RequirementKind) -> Self {
+        let mut needs = Self::default();
+        match kind {
+            RequirementKind::ErcClean { .. } => needs.erc = true,
+            RequirementKind::DrcClean { .. } => needs.drc = true,
+            RequirementKind::BoardSize { .. }
+            | RequirementKind::NetClass { .. }
+            | RequirementKind::LayerCount { .. } => needs.board = true,
+            // A rail's loads and sources are parameters of the parts.
+            RequirementKind::PartsState { .. } | RequirementKind::RailBudget { .. } => {
+                needs.parts = true
+            }
+            RequirementKind::BomCost { .. } => needs.bom = true,
+        }
+        needs
+    }
+
+    /// The runs and the BOM these needs read, by the names a requirement
+    /// report gives them (`ERC_RUN`, `DRC_RUN`, `BOM_RUN`).
+    pub fn runs(self) -> Vec<String> {
+        [
+            (ERC_RUN, self.erc),
+            (DRC_RUN, self.drc),
+            (BOM_RUN, self.parts || self.bom),
+        ]
+        .into_iter()
+        .filter(|(_, read)| *read)
+        .map(|(run, _)| run.to_string())
+        .collect()
     }
 }
 

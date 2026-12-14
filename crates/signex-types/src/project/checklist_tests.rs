@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::check::{CheckReport, Finding, Severity};
+use crate::check::{CheckReport, Finding, RequirementNote, RequirementReads, Severity};
 
 /// An edit that names neither a day nor an editor.
 const NO_STAMP: EditStamp = EditStamp {
@@ -429,11 +429,13 @@ fn a_requirement_counts_every_caution_and_still_passes() {
 #[test]
 fn the_requirements_own_notes_are_only_the_requirements_gaps() {
     let data = empty_project();
-    for note in [
-        "Requirement REQ-1's waiver gives no reason, so it waives nothing",
-        "The BOM of variant Lite could not be priced",
+    let waiver = "Requirement REQ-1's waiver gives no reason, so it waives nothing";
+    let unpriced = "The BOM of variant Lite could not be priced";
+    for (note, marked) in [
+        (waiver, RequirementNote::own(waiver, Some("REQ-1"))),
+        (unpriced, RequirementNote::bom(unpriced)),
     ] {
-        let report = gap_report(Vec::new(), &[note], &[]).with_requirement_notes(vec![note.into()]);
+        let report = gap_report(Vec::new(), &[note], &[]).with_requirement_notes(vec![marked]);
         assert!(report.incomplete, "{report:?}");
         for link in [ChecklistLink::Erc, ChecklistLink::Drc] {
             assert_eq!(
@@ -447,6 +449,112 @@ fn the_requirements_own_notes_are_only_the_requirements_gaps() {
         assert_eq!(req.result(&data, Some(&report)), LinkResult::Incomplete);
         assert_eq!(req.gap(&report), Some(note));
     }
+}
+
+/// #3937: the checklist counts a link's warnings only when it passes or is
+/// incomplete, never when it fails, has not run or runs nothing.
+#[test]
+fn warnings_are_counted_only_for_a_passing_or_incomplete_link() {
+    let caution = "DRC: rule 'tight' lowers net class 'Hv' clearance";
+    let data = empty_project();
+    let passing = gap_report(Vec::new(), &[caution], &[caution]);
+    let failing = gap_report(vec![finding("req::checklist::drc")], &[caution], &[caution]);
+    let drc = ChecklistLink::Drc;
+    let count = |link: &ChecklistLink, report: &CheckReport| {
+        link.warning_count(link.result(&data, Some(report)), report)
+    };
+    assert_eq!(count(&drc, &passing), 1);
+    assert_eq!(drc.result(&data, Some(&failing)), LinkResult::Fails(1));
+    assert_eq!(count(&drc, &failing), 0, "a failing link");
+    let not_run = ChecklistLink::Requirement { id: "REQ-2".into() };
+    assert_eq!(not_run.result(&data, Some(&passing)), LinkResult::NotRun);
+    assert_eq!(not_run.caution_count(&passing), 1, "it would count it");
+    assert_eq!(count(&not_run, &passing), 0, "a link that did not run");
+    let object = ChecklistLink::Object {
+        target: "U3".into(),
+    };
+    assert_eq!(count(&object, &passing), 0);
+}
+
+/// #3937: a note about one requirement (turned off, a waiver with no
+/// reason) is only that requirement's; a note about no one requirement is
+/// every requirement's.
+#[test]
+fn a_note_about_one_requirement_holds_up_only_its_link() {
+    let data = empty_project();
+    let off = "Requirement REQ-1 is turned off, so it was not checked";
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![off.into()],
+    )
+    .with_requirement_notes(vec![RequirementNote::own(off, Some("REQ-1"))])
+    .with_passed(vec!["req::REQ-7".into()]);
+    assert!(report.incomplete, "the report stays incomplete");
+    let (req1, req7) = (
+        ChecklistLink::Requirement { id: "REQ-1".into() },
+        ChecklistLink::Requirement { id: "REQ-7".into() },
+    );
+    assert_eq!(req7.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(req1.result(&data, Some(&report)), LinkResult::NotRun);
+    assert_eq!(req1.gaps(&report), [off]);
+
+    let none = "The project lists no requirements";
+    let report = report.with_requirement_notes(vec![RequirementNote::own(none, None)]);
+    let report = CheckReport {
+        warnings: vec![none.into()],
+        ..report
+    }
+    .with_cautions(Vec::new());
+    assert_eq!(req7.result(&data, Some(&report)), LinkResult::Incomplete);
+}
+
+/// #3937: a requirement reads the warnings of the runs it uses and the
+/// BOM's only when it reads the BOM; one the report says nothing of reads
+/// them all.
+#[test]
+fn a_requirement_reads_the_warnings_of_what_it_uses() {
+    let data = empty_project();
+    let (sheet, unpriced) = (
+        "ERC: sheet b.snxsch could not be read",
+        "The BOM could not be priced",
+    );
+    let reads = |id: &str, runs: &[&str]| RequirementReads {
+        id: id.into(),
+        runs: runs.iter().map(|run| run.to_string()).collect(),
+    };
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![sheet.into(), unpriced.into()],
+    )
+    .with_requirement_notes(vec![RequirementNote::bom(unpriced)])
+    .with_requirement_reads(vec![
+        reads("ERC-ONLY", &["ERC"]),
+        reads("SIZE", &[]),
+        reads("COST", &["BOM"]),
+    ])
+    .with_passed(
+        ["req::ERC-ONLY", "req::SIZE", "req::COST", "req::ANY"]
+            .map(String::from)
+            .to_vec(),
+    );
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(link("ERC-ONLY").gaps(&report), [sheet]);
+    assert_eq!(
+        link("SIZE").result(&data, Some(&report)),
+        LinkResult::Passes
+    );
+    assert_eq!(link("COST").gaps(&report), [unpriced]);
+    assert_eq!(
+        link("ANY").gaps(&report),
+        [sheet, unpriced],
+        "said nothing of"
+    );
 }
 
 #[test]

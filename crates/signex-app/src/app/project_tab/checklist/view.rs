@@ -83,10 +83,11 @@ impl<'s> Ctx<'s> {
         self.gaps_of(item).into_iter().next()
     }
 
-    /// How many of the last run's cautions are about item `item`'s link.
+    /// How many of the last run's cautions the row counts for item `item`'s
+    /// link: none unless it passes or is incomplete.
     pub(super) fn cautions_of(&self, item: &ChecklistItem) -> usize {
-        match (item.link.as_ref(), self.report) {
-            (Some(link), Some(report)) => link.caution_count(report),
+        match (item.link.as_ref(), self.report, self.result_of(item)) {
+            (Some(link), Some(report), Some(result)) => link.warning_count(result, report),
             _ => 0,
         }
     }

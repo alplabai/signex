@@ -41,11 +41,8 @@ checklist-result-fails = { $count } { $count ->
 checklist-result-not-run = not run
 checklist-result-incomplete = incomplete
 checklist-incomplete-because = The check did not cover the whole design: { $reason }
-checklist-gaps-more = { $count ->
-        [one] and { $count } more
-       *[other] and { $count } more
-    }
-checklist-check-warnings ={ $count } { $count ->
+checklist-gaps-more = and { $count } more
+checklist-check-warnings = { $count } { $count ->
         [one] warning
        *[other] warnings
     }

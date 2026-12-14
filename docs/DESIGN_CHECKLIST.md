@@ -85,21 +85,32 @@ floor), not a part it skipped (#3937).
   wrapped under its pill: the first three, then "and N more" for the rest.
 - Cautions alone leave the link passing, with Mark done. The line under the
   title says how many there are ("2 warnings"); on a waived item it is under
-  the waived reason.
+  the waived reason. The count shows, and the answer's `warnings` is given,
+  only for a link that passes or is incomplete; a link that fails, has not
+  run or runs nothing has none.
 - Which warnings are a link's. The report names the ERC and DRC runs'
-  warnings (`ERC: …`, `DRC: …`), and marks the requirement checks' own notes
-  (a turned-off requirement, a waiver with no reason) and what the BOM could
-  not prepare as the requirements' alone. The ERC link reads only ERC's and
-  the DRC link only DRC's. A requirement link reads every warning, cautions
-  included. A warning of no known source counts for every link, ERC and DRC
-  included, so a gap nobody can place never passes silently. The
-  requirements' own notes still make the report incomplete.
-- The limit: the report does not say which runs a requirement depends on, so
-  one unread sheet marks every requirement link incomplete.
+  warnings (`ERC: …`, `DRC: …`). Beside `warnings`, out of the JSON, it marks
+  the requirement checks' own notes with the requirement each is about (a
+  turned-off requirement, a waiver with no reason), what the BOM could not
+  prepare, and what each requirement it checked reads (ERC, DRC, the BOM).
+  - The ERC link reads only ERC's warnings and the DRC link only DRC's, never
+    the requirements' notes.
+  - A requirement link reads its own notes and those about no one
+    requirement, the warnings of the runs it uses, the BOM's when it reads the
+    BOM, and every caution of the report.
+  - A warning of no known source counts for every link, ERC and DRC included,
+    so a gap nobody can place never passes silently.
+  - Every note still makes the whole report incomplete.
+- What is left of the limit: a warning of no known source and a note about
+  no one requirement ("The project lists no requirements") count for every
+  requirement link, and an unread sheet counts for every requirement that
+  runs ERC.
 - A one-item Run check replaces the warnings and cautions of every run it
   made (ERC for the ERC link or an `erc_clean` requirement, DRC for the DRC
-  link or a `drc_clean` requirement) and keeps those of the runs it did not
-  make. A warning that names no run stays until the next full Run checks.
+  link or a `drc_clean` requirement, the BOM when it built it) and the notes
+  of the requirements it checked, and keeps the others. A warning of no
+  known source and a note about no one requirement stay until the next full
+  Run checks.
 - An item already done stays done. Only the pill and the line under the
   title change.
 
@@ -245,6 +256,6 @@ name), and `items`: each item as stored, with `result` (`passes`, `fails`,
 `incomplete`, `not_run`, `no_check`, or `null` without a link), `findings`
 for a failing link, `gap` for an incomplete link (the first warning of a part
 the run skipped, as written), `warnings` when the last run has cautions about
-the link (their count), `check_passes`, true when the link passes and the
-item is still open (never for an incomplete link), and `mine`. An
-unreadable checklist answers `unreadable: true`.
+a link that passes or is incomplete (their count), `check_passes`, true when
+the link passes and the item is still open (never for an incomplete link),
+and `mine`. An unreadable checklist answers `unreadable: true`.

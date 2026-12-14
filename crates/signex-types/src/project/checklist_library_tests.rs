@@ -6,7 +6,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::check::{CheckReport, DRC_RUN, ERC_RUN, Finding, Severity};
+use crate::check::{BOM_RUN, CheckReport, DRC_RUN, ERC_RUN, Finding, RequirementNote, Severity};
 use crate::schematic::{Label, LabelType, Point, SchematicSheet, SelectedKind, Symbol};
 
 fn empty_project() -> ProjectData {
@@ -480,8 +480,10 @@ fn a_requirement_rerun_that_made_erc_clears_the_erc_gap() {
 fn a_rerun_keeps_the_warnings_of_the_runs_it_did_not_make() {
     let note = "Requirement REQ-2 is turned off, so it was not checked";
     let passed = ["req::checklist::erc", "req::REQ-1"];
-    let previous = warned(&passed, &[ERC_GAP, note], &[]).with_requirement_notes(vec![note.into()]);
-    // REQ-1 is a board size check: its run makes no ERC run.
+    let previous = warned(&passed, &[ERC_GAP, note], &[])
+        .with_requirement_notes(vec![RequirementNote::own(note, Some("REQ-2"))]);
+    // REQ-1's run makes no ERC run; the report says nothing of what REQ-1
+    // reads, so it reads every warning.
     let ran = warned(&["req::REQ-1"], &[], &[]);
     let merged = merge_link_run(Some(&previous), ran, &["REQ-1".into()]);
     let data = empty_project();
@@ -491,7 +493,42 @@ fn a_rerun_keeps_the_warnings_of_the_runs_it_did_not_make() {
     let req = ChecklistLink::Requirement { id: "REQ-1".into() };
     assert_eq!(req.result(&data, Some(&merged)), LinkResult::Incomplete);
     assert_eq!(merged.warnings, [ERC_GAP, note]);
-    assert_eq!(merged.requirement_notes, [note]);
+    assert_eq!(
+        merged.requirement_notes,
+        [RequirementNote::own(note, Some("REQ-2"))]
+    );
+    // REQ-1's link reads its gap from the ERC run, not REQ-2's note.
+    assert_eq!(req.gaps(&merged), [ERC_GAP]);
+}
+
+/// #3937: a Run check of one requirement replaces that requirement's
+/// notes and keeps the others'; the BOM's only when it built the BOM.
+#[test]
+fn a_rerun_replaces_the_notes_of_the_requirements_it_checked() {
+    let (one, seven) = (
+        "Requirement REQ-1's waiver gives no reason, so it waives nothing",
+        "Requirement REQ-7's waiver gives no reason, so it waives nothing",
+    );
+    let unpriced = "The BOM could not be priced";
+    let previous = warned(&["req::REQ-1", "req::REQ-7"], &[one, seven, unpriced], &[])
+        .with_requirement_notes(vec![
+            RequirementNote::own(one, Some("REQ-1")),
+            RequirementNote::own(seven, Some("REQ-7")),
+            RequirementNote::bom(unpriced),
+        ]);
+    let ran = warned(&["req::REQ-1"], &[], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["REQ-1".into()]);
+    assert_eq!(merged.warnings, [seven, unpriced], "REQ-1's note is gone");
+    let texts: Vec<&str> = merged
+        .requirement_notes
+        .iter()
+        .map(|note| note.text.as_str())
+        .collect();
+    assert_eq!(texts, [seven, unpriced], "kept in step");
+    let ran = warned(&["req::REQ-1"], &[], &[]).with_made_runs(vec![BOM_RUN.into()]);
+    let merged = merge_link_run(Some(&previous), ran, &["REQ-1".into()]);
+    assert_eq!(merged.warnings, [seven], "a run that built the BOM");
+    assert_eq!(merged.requirement_notes.len(), 1);
 }
 
 #[test]
