@@ -1,5 +1,6 @@
-//! How the checklist table fits its width (#3939): which columns it shows
-//! and how wide Linked to is. Pure: the view reads the tab's width from
+//! How the checklist fits its width (#3939): which table columns it shows,
+//! how wide Linked to is, and how many stage cards share a line. Pure: the
+//! view reads the tab's width from
 //! `responsive` (as the notebook tab's pane fold and the Command Log's
 //! columns do) and asks here. Rules: `docs/DESIGN_CHECKLIST.md`, "A narrow
 //! window".
@@ -21,6 +22,8 @@ const ITEM_MIN: f32 = TS.body * 12.0;
 /// The least Linked to narrows to (96 px); its words, pill and Mark done
 /// then take a line each.
 const LINK_MIN: f32 = TS.body * 8.0;
+/// The least a stage card gets (168 px): four share an 800 px window.
+pub(super) const CARD_MIN: f32 = TS.body * 14.0;
 /// Less than this over the width is float rounding.
 const ROUNDING: f32 = 0.5;
 
@@ -77,6 +80,13 @@ pub(super) fn columns(table: f32) -> Columns {
     }
 }
 
+/// The most stage cards on a line of a table `table` wide: all four while
+/// they fit at [`CARD_MIN`], else two, so they never split three and one.
+pub(super) fn cards_per_line(table: f32) -> usize {
+    let four = 4.0 * CARD_MIN + 3.0 * SP.m;
+    if table + ROUNDING >= four { 4 } else { 2 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +121,14 @@ mod tests {
     #[test]
     fn linked_to_never_narrows_under_its_least() {
         assert_eq!(columns(100.0).link, LINK_MIN);
+    }
+
+    #[test]
+    fn four_cards_to_a_line_while_they_fit_else_two() {
+        assert_eq!(cards_per_line(table_width(800.0, None)), 4);
+        assert_eq!(cards_per_line(table_width(1600.0, PANE)), 4);
+        assert_eq!(cards_per_line(table_width(800.0, PANE)), 2);
+        let three = 3.0 * CARD_MIN + 2.0 * SP.m;
+        assert_eq!(cards_per_line(three + SP.m), 2, "not three and one");
     }
 }

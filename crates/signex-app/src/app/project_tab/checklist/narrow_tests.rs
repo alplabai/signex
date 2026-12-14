@@ -29,7 +29,7 @@ const SEARCH_W: f32 = 12.0 * 16.7;
 const ROUNDING: f32 = 0.5;
 
 /// A checklist started from Prototype build.
-fn started() -> (Signex, ProjectId, tempfile::TempDir) {
+pub(super) fn started() -> (Signex, ProjectId, tempfile::TempDir) {
     let (mut app, id, dir) = app_as_jberg();
     start(&mut app, id, ChecklistTemplate::PrototypeBuild);
     (app, id, dir)
@@ -190,5 +190,103 @@ fn the_stage_cards_keep_their_counts_on_one_line_in_a_narrow_window() {
     assert_eq!(counts.len(), 4, "three stages and the release");
     for text in counts {
         assert!(text.bounds.height <= line + ROUNDING, "{text:?} wraps");
+    }
+}
+
+/// A window where three stage cards fit at their floor but four do not.
+const THREE_NOT_FOUR: Size = Size::new(670.0, 500.0);
+
+/// The stored checklist made of `done`, `waived` and `open` copies of its
+/// first item (a Schematic one), so the cards show large counts.
+pub(super) fn set_counts(app: &mut Signex, done: usize, waived: usize, open: usize) {
+    use std::iter::repeat_n;
+    let data = &mut app.document_state.projects[0].data;
+    let mut value = data
+        .design_checklist_value()
+        .cloned()
+        .expect("a started checklist");
+    let first = value["items"][0].clone();
+    let states = repeat_n("done", done)
+        .chain(repeat_n("waived", waived))
+        .chain(repeat_n("open", open));
+    let items: Vec<serde_json::Value> = states
+        .enumerate()
+        .map(|(n, state)| {
+            let mut item = first.clone();
+            item["id"] = serde_json::json!((n + 1).to_string());
+            item["state"] = serde_json::json!(state);
+            item
+        })
+        .collect();
+    value["items"] = serde_json::Value::Array(items);
+    data.restore_design_checklist_value(Some(value));
+}
+
+/// The stage cards' counts lines, in tree order.
+fn card_counts(texts: &[LaidOutText]) -> Vec<&LaidOutText> {
+    texts
+        .iter()
+        .filter(|text| text.text.contains(" done · "))
+        .collect()
+}
+
+/// How many cards each line of cards holds, top line first.
+fn card_lines(texts: &[LaidOutText]) -> Vec<usize> {
+    let mut lines: Vec<(f32, usize)> = Vec::new();
+    for text in card_counts(texts) {
+        match lines
+            .iter_mut()
+            .find(|(y, _)| (y - text.bounds.y).abs() < ROUNDING)
+        {
+            Some((_, n)) => *n += 1,
+            None => lines.push((text.bounds.y, 1)),
+        }
+    }
+    lines.into_iter().map(|(_, n)| n).collect()
+}
+
+#[test]
+fn four_stage_cards_share_one_line_at_800_px_without_the_pane() {
+    let (app, id, _dir) = started();
+    let texts = laid_out(&app, id, NARROW);
+    assert_eq!(card_lines(&texts), [4], "{:#?}", card_counts(&texts));
+}
+
+#[test]
+fn the_stage_cards_go_two_by_two_with_the_pane_open() {
+    let (mut app, id, _dir) = started();
+    let _ = send(&mut app, id, ChecklistMsg::ItemSelected("1".into()));
+    let texts = laid_out(&app, id, NARROW);
+    assert_eq!(card_lines(&texts), [2, 2], "{:#?}", card_counts(&texts));
+}
+
+#[test]
+fn where_three_cards_fit_but_not_four_they_go_two_by_two() {
+    let (app, id, _dir) = started();
+    let texts = laid_out(&app, id, THREE_NOT_FOUR);
+    assert_eq!(card_lines(&texts), [2, 2], "{:#?}", card_counts(&texts));
+}
+
+/// Large counts at 800 px without the pane: the four cards keep one line,
+/// and a counts line stays inside its card, on two lines at most.
+#[test]
+fn large_counts_are_not_cut_at_800_px_without_the_pane() {
+    let (mut app, id, _dir) = started();
+    set_counts(&mut app, 12, 3, 18);
+    let big = "12 done · 3 waived · 18 open";
+    let line = one_line(&app, id, big);
+    let texts = laid_out(&app, id, NARROW);
+    assert_eq!(card_lines(&texts), [4]);
+    let counts = card_counts(&texts);
+    let bigs = counts.iter().filter(|text| text.text == big).count();
+    assert_eq!(bigs, 2, "Schematic and the release total: {counts:#?}");
+    for (n, text) in counts.iter().enumerate() {
+        let edge = counts.get(n + 1).map_or(NARROW.width, |next| next.bounds.x);
+        let b = text.bounds;
+        assert!(
+            b.x + b.width <= edge + ROUNDING,
+            "{text:?} runs past its card"
+        );
+        assert!(b.height <= 2.0 * line + ROUNDING, "{text:?} over two lines");
     }
 }

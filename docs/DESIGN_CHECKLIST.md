@@ -41,8 +41,9 @@ Design Checklist).
   (the item pane shows it), then Updated, then Linked to narrows to 96 px and
   wraps its words, pill and Mark done; State and Linked to always stay. The
   bar's buttons wrap onto more lines under the name and the counts instead of
-  narrowing, and the stage cards fold onto more lines when each would get
-  less than 180 px.
+  narrowing. The four stage cards share a line while each gets 168 px;
+  narrower, they go two by two (one per line when even two do not fit), never
+  three and one.
 - **Unreadable.** A checklist written by a newer version that this one cannot
   read is kept as written. The tab says so and edits nothing.
 

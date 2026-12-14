@@ -17,7 +17,9 @@ use signex_widgets::{FitRow, text};
 
 use super::super::look::{ButtonKind, Glyph, pill, text_button, text_button_inked, ui_font};
 use super::super::table::{SP, TS, note, page_scroller, problem};
-use super::columns::{Columns, OWNER_W, STATE_W, UPDATED_W, columns, table_width};
+use super::columns::{
+    CARD_MIN, Columns, OWNER_W, STATE_W, UPDATED_W, cards_per_line, columns, table_width,
+};
 use super::links::LinkChoice;
 use super::words::{
     link_words, notice_words, problem_words, result_words, stage_words, state_words,
@@ -29,9 +31,6 @@ use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{muted_text, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
-/// The least a stage card gets before the cards fold onto more lines
-/// (180 px): its counts on one line.
-const CARD_MIN: f32 = TS.body * 15.0;
 /// Height of a progress bar (6 px).
 const BAR_H: f32 = TS.body / 2.0;
 /// Width of a stage heading's bar (120 px).
@@ -157,7 +156,7 @@ fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist, width: f32) -> Element<'a
     let mut list: Column<Element<'a, Message>> = Column::new()
         .spacing(SP.l)
         .push(super::bar::bar(ctx, checklist))
-        .push(stage_cards(ctx, checklist));
+        .push(stage_cards(ctx, checklist, cards_per_line(table_w)));
     if let Some(reason) = run_failed(ctx) {
         list = list.push(problem(reason, ctx.tokens));
     }
@@ -187,9 +186,13 @@ fn run_failed(ctx: &Ctx) -> Option<Localized> {
 }
 
 /// One card per stage and the release total: closed of all, the bar, and
-/// the counts. Sharing the width; short of [`CARD_MIN`] each, they fold
-/// onto more lines (`FitRow`, #3939).
-fn stage_cards<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+/// the counts. Sharing the width, at most `per_line` to a line; short of
+/// [`CARD_MIN`] each, they fold onto more lines (`FitRow`, #3939).
+fn stage_cards<'a>(
+    ctx: &Ctx,
+    checklist: &DesignChecklist,
+    per_line: usize,
+) -> Element<'a, Message> {
     let mut cards: Vec<Element<'a, Message>> = ChecklistStage::ALL
         .into_iter()
         .map(|stage| {
@@ -203,6 +206,7 @@ fn stage_cards<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Messag
         .spacing(SP.m)
         .fill(true)
         .cell_floor(CARD_MIN)
+        .max_columns(per_line)
         .into()
 }
 
