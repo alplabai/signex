@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use iced::time::Instant;
+use iced::time::{Duration, Instant};
 use iced_debug::timing::{self, Moment};
 
 use super::script::Action;
@@ -37,10 +37,20 @@ pub fn listen() {
     });
 }
 
-/// When the event loop last did something.
-pub fn last() -> Option<Instant> {
+/// Whether the event loop rests. It tells of work at the end only, so in a
+/// slow build the silence has to be longer than the longest piece so far.
+pub fn rests() -> bool {
+    const QUIET: Duration = Duration::from_millis(60);
     let log = LOG.lock().unwrap_or_else(PoisonError::into_inner);
-    log.last().map(|(at, _)| *at)
+    let recent = log.iter().rev().take(200);
+    let longest = recent
+        .filter_map(|(_, moment)| match moment {
+            Moment::Worked(_, took) => Some(*took),
+            _ => None,
+        })
+        .max();
+    let quiet = QUIET + longest.unwrap_or_default() * 3 / 2;
+    log.last().is_none_or(|(at, _)| at.elapsed() > quiet)
 }
 
 /// What was kept, and the end of it.

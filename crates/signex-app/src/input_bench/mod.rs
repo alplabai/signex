@@ -269,11 +269,8 @@ impl Drop for Hand {
 /// A slow build is still drawing after the pause between two steps. The next
 /// one would stand in a queue that the script made.
 fn wait_for_rest() {
-    const QUIET: Duration = Duration::from_millis(60);
     let give_up = std::time::Instant::now() + Duration::from_secs(5);
-    while std::time::Instant::now() < give_up
-        && log::last().is_some_and(|last| last.elapsed() < QUIET)
-    {
+    while std::time::Instant::now() < give_up && !log::rests() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
