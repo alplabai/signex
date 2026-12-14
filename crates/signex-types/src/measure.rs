@@ -22,11 +22,23 @@ pub enum NumberRefused {
     NotANumber,
 }
 
-/// Does `text`, one engineering number, hold a comma? Such text is refused
-/// with [`COMMA_DECIMAL_REASON`], never guessed at. Points (`x,y`), lists
-/// and sketch expressions split on `,` before a number reaches here.
+/// Is `text` a number typed with a comma: with any trailing unit or `%`
+/// stripped, does it read as a finite number once `,` is replaced by `.`
+/// (`1,27`, `1,000`, `0,25mm`, `2,5 %`)? Such text is refused with
+/// [`COMMA_DECIMAL_REASON`], never guessed at. Other text with a comma
+/// (`abc,d`, `1,2,3`, `,`) is no number either way and gets each field's
+/// own refusal. The one rule for every field and operand (#2182); points
+/// (`x,y`), lists and sketch expressions split on `,` before a number
+/// reaches here.
 pub fn is_comma_decimal(text: &str) -> bool {
-    text.contains(',')
+    let number = text
+        .trim()
+        .trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace() || c == '%');
+    number.contains(',')
+        && number
+            .replace(',', ".")
+            .parse::<f64>()
+            .is_ok_and(f64::is_finite)
 }
 
 /// One engineering number typed as text, surrounding spaces ignored: a
@@ -186,6 +198,26 @@ mod tests {
             parse_engineering_number("abc"),
             Err(NumberRefused::NotANumber)
         );
+    }
+
+    /// #2182 review: the one comma-number rule. A number typed with a
+    /// comma, a trailing unit or `%` allowed, is one; other text with a
+    /// comma is not, and is no number either way.
+    #[test]
+    fn only_a_number_typed_with_a_comma_is_a_comma_number() {
+        for typed in ["1,27", "1,000", "0,25mm", "2,5 %", " -1,5 ", "4,7k"] {
+            assert!(is_comma_decimal(typed), "{typed:?}");
+        }
+        for typed in ["abc,d", "1,2,3", ",", "1.27", "abc", ""] {
+            assert!(!is_comma_decimal(typed), "{typed:?}");
+        }
+        for typed in ["abc,d", "1,2,3", ","] {
+            assert_eq!(
+                parse_engineering_number(typed),
+                Err(NumberRefused::NotANumber),
+                "{typed:?}"
+            );
+        }
     }
 
     /// #2640: a coordinate the nm columns cannot hold is refused; one they

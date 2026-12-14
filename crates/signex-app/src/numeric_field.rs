@@ -8,25 +8,11 @@ use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::measure::is_comma_decimal;
 use signex_types::numeric::{FiniteParseError, parse_finite_f64};
 
-/// Is `text` a number typed with a comma: one that would read with `.` in
-/// place of `,` (`1,27`, `1,000`, `0,25mm`)? Other text with a comma
-/// (`abc,d`) is no number either way and keeps its own refusal.
-fn is_comma_number(text: &str) -> bool {
-    let number = text
-        .trim()
-        .trim_end_matches(|c: char| c.is_alphabetic() || c.is_whitespace() || c == '%');
-    is_comma_decimal(number)
-        && number
-            .replace(',', ".")
-            .parse::<f64>()
-            .is_ok_and(f64::is_finite)
-}
-
 /// The words that refuse typed number `text`: the decimal-comma refusal
 /// (#2182, "Use '.' as the decimal separator.") when it is a number typed
-/// with a comma, else `otherwise`.
+/// with a comma ([`is_comma_decimal`]), else `otherwise`.
 pub(crate) fn refusal_words(i18n: &I18n, text: &str, otherwise: Localized) -> Localized {
-    if is_comma_number(text) {
+    if is_comma_decimal(text) {
         t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL)
     } else {
         otherwise
@@ -36,7 +22,7 @@ pub(crate) fn refusal_words(i18n: &I18n, text: &str, otherwise: Localized) -> Lo
 /// [`refusal_words`] as en-US text, for a refusal that leaves the screen
 /// (an agent reply, a headless result).
 pub(crate) fn refusal_text(text: &str, otherwise: String) -> String {
-    if is_comma_number(text) {
+    if is_comma_decimal(text) {
         signex_types::measure::COMMA_DECIMAL_REASON.to_string()
     } else {
         otherwise

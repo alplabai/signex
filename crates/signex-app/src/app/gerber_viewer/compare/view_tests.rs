@@ -167,3 +167,18 @@ fn a_comma_tolerance_says_why_on_hover() {
     assert!(tolerance_tips(&mut app, "0,05").contains(&reason));
     assert!(!tolerance_tips(&mut app, "0.05").contains(&reason));
 }
+
+/// #2182 review: text with a comma that is no number (`abc,d`) gets the
+/// field's own refusal, not the comma one: no reason in the tip, no refused
+/// state, and Enter drops it as it drops any text that is not a length.
+#[test]
+fn a_comma_in_text_that_is_no_number_gets_the_plain_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let reason = "Use '.' as the decimal separator.".to_string();
+    assert!(!tolerance_tips(&mut app, "abc,d").contains(&reason));
+    assert!(!compare(&app).is_tolerance_refused());
+    send(&mut app, CompareMsg::ToleranceSubmitted);
+    assert_eq!(compare(&app).tolerance_edit, None, "dropped");
+    assert_eq!(compare(&app).tolerance_nm, 10_000);
+}

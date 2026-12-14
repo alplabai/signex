@@ -234,3 +234,23 @@ fn a_point_and_a_list_still_split_on_their_commas() {
         Some(&super::OperandValue::Targets(vec![a, b]))
     );
 }
+
+/// #2182 review: an operand whose text has a comma but is no number
+/// (`abc,d`, `1,2,3`) gets its form's refusal, not the comma one.
+#[test]
+fn a_comma_in_text_that_is_no_number_gets_the_forms_refusal() {
+    for typed in ["abc,d", "1,2,3", ","] {
+        let degrees = format!("degrees={typed}");
+        let error = parsed("view_rotate", &[degrees.as_str()]).unwrap_err();
+        assert_eq!(
+            error,
+            OperandError::Invalid {
+                operand: "degrees".into(),
+                expected: ExpectedForm::Turn,
+                got: typed.into(),
+            },
+            "{typed:?}"
+        );
+        assert!(!error.to_string().contains("decimal separator"), "{error}");
+    }
+}
