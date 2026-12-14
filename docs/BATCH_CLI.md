@@ -287,8 +287,8 @@ size an Export Job reads, and never written: the run keeps no history record.
   as a run that cannot ask: `ask` stops. As in the app, each warning of a
   check report (a sheet the walk did not read, `ERC: sheet <path> was not
   found`, two sheet files the project cannot tell apart, a note the check
-  gives) is an error of that check (#3887), in the words the app's Validate
-  uses (#3920), except
+  gives) is an error of that check (#3887); the lines for unread, missing
+  and indistinguishable sheets are the app's own words (#3920), except
   a DRC note that a rule lowers a clearance or asks below the fab floor,
   which is a warning; a written rule scoped to a net the board lacks, or to
   a net class with no net on this board, is only a note on standard error
