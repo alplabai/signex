@@ -24,6 +24,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 
 use signex_types::path_key::order_key;
 
+#[cfg(any(test, feature = "__internal_tests"))]
+mod barrier_observer;
+
 /// Whether two paths name one file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SameFile {
@@ -159,12 +162,8 @@ struct Ledger {
     /// Jobs handed out and not yet finished (or dropped unrun).
     in_flight: Mutex<usize>,
     idle: Condvar,
-    /// Test-only observer: callers blocked in [`SaveBarrier::wait`], changed
-    /// only under the `in_flight` lock, and the signal each arrival sends.
     #[cfg(any(test, feature = "__internal_tests"))]
-    waiting: std::sync::atomic::AtomicUsize,
-    #[cfg(any(test, feature = "__internal_tests"))]
-    arrived: Condvar,
+    observer: barrier_observer::WaitObserver,
     /// Per ledger key: paths whose own-write hashes a read (or a close) made
     /// stale while a job held the slot. The next holder of the slot applies
     /// them, so the update thread never waits on a write.
@@ -207,46 +206,6 @@ impl SaveBarrier {
         }
         #[cfg(any(test, feature = "__internal_tests"))]
         self.leave(counted);
-    }
-
-    /// Count a caller that is about to block; call under the `in_flight` lock.
-    #[cfg(any(test, feature = "__internal_tests"))]
-    fn arrive(&self, in_flight: usize) -> bool {
-        if in_flight == 0 {
-            return false;
-        }
-        self.0
-            .waiting
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.0.arrived.notify_all();
-        true
-    }
-
-    #[cfg(any(test, feature = "__internal_tests"))]
-    fn leave(&self, counted: bool) {
-        if counted {
-            self.0
-                .waiting
-                .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
-
-    /// Test-only: block until `n` callers are blocked in [`Self::wait`]. The
-    /// bound only turns a hang into a panic; it never decides a pass.
-    #[cfg(any(test, feature = "__internal_tests"))]
-    pub fn until_waiting(&self, n: usize) {
-        const HANG_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
-        let (_in_flight, result) = self
-            .0
-            .arrived
-            .wait_timeout_while(relock(&self.0.in_flight), HANG_BOUND, |_| {
-                self.0.waiting.load(std::sync::atomic::Ordering::Relaxed) < n
-            })
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        assert!(
-            !result.timed_out(),
-            "never reached the wait: expected {n} caller(s) in SaveBarrier::wait"
-        );
     }
 }
 
@@ -1046,7 +1005,10 @@ mod tests {
         observer.until_waiting(1);
         assert!(rx.try_recv().is_err(), "the wait ended with a job unrun");
         job.run().unwrap();
-        rx.recv().unwrap();
+        // Fails a barrier that never opens; never decides a pass.
+        const OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+        rx.recv_timeout(OPENS)
+            .expect("the barrier opens once the job ran");
         waiter.join().unwrap();
     }
 

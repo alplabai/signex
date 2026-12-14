@@ -572,6 +572,9 @@ fn the_picture_is_copied_before_the_sheet_write_lands() {
     assert!(!is_dirty(&app, &sheet));
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const WAIT_ENDS: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Quit waits on the document saves; the copy runs inside the save, so the
 /// picture is on disk before that wait ends.
 #[test]
@@ -599,7 +602,7 @@ fn the_quit_waits_for_a_copy_still_being_written() {
 
     let _ = TaskDriver::new().outputs(task).expect("the save runs");
 
-    let on_disk = waited.recv().expect("the wait ended");
+    let on_disk = waited.recv_timeout(WAIT_ENDS).expect("the wait ended");
     assert!(on_disk, "the picture was written before the wait ended");
 }
 

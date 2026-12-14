@@ -175,6 +175,9 @@ fn an_edit_during_the_write_keeps_the_draft_dirty() {
     );
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const BARRIER_OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[test]
 fn quit_waits_for_a_running_container_write() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -193,7 +196,7 @@ fn quit_waits_for_a_running_container_write() {
         "the barrier holds while the write has not run"
     );
     let _ = outputs(task);
-    rx.recv()
+    rx.recv_timeout(BARRIER_OPENS)
         .expect("the barrier opens once the write finished");
     waiter.join().expect("waiter");
     assert!(path.exists());

@@ -180,6 +180,9 @@ fn a_draft_edited_during_save_all_is_reported_unsaved() {
     );
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const BARRIER_OPENS: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[test]
 fn quit_waits_for_the_writes_of_a_running_save_all() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -198,7 +201,7 @@ fn quit_waits_for_the_writes_of_a_running_save_all() {
         "the barrier holds while the writes have not run"
     );
     let _ = outputs(task);
-    rx.recv()
+    rx.recv_timeout(BARRIER_OPENS)
         .expect("the barrier opens once both writes finished");
     waiter.join().expect("waiter");
     assert!(symbol.exists() && sheet.exists());

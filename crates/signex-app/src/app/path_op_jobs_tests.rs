@@ -33,7 +33,7 @@ fn finish_after_the_write_in_flight<T: Send + 'static>(
     );
     drop(in_flight);
     let done = rx
-        .recv()
+        .recv_timeout(DONE)
         .expect("the job finishes once the write is dropped");
     worker.join().expect("the worker thread");
     done
