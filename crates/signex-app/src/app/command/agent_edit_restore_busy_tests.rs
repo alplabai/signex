@@ -112,16 +112,71 @@ fn a_footprint_with_a_pending_tool_step_is_not_restored() {
             let center = SketchEntityId::new();
             editor.gui.state.tool_pending = ToolPending::CircleCenter { center };
         },
-        "a sketch tool step under way",
+        "a sketch tool step under way (press Esc to cancel it)",
     );
 }
+
+const PLACING: &str = "a track, arc or polygon being placed and not finished";
 
 #[test]
 fn a_footprint_with_pending_polygon_vertices_is_not_restored() {
     footprint_refused(
         |editor| editor.gui.state.place_polygon_vertices = vec![(0.0, 0.0), (2.0, 0.0)],
-        "polygon vertices placed and not finished",
+        PLACING,
     );
+}
+
+#[test]
+fn a_footprint_with_a_track_or_an_arc_under_way_is_not_restored() {
+    use crate::library::editor::footprint::state::PlaceArcPending;
+    footprint_refused(|editor| editor.gui.state.track_first = Some((1.0, 1.0)), PLACING);
+    footprint_refused(
+        |editor| {
+            let center = (0.0, 0.0);
+            editor.gui.state.place_arc_pending = PlaceArcPending::Center { center };
+        },
+        PLACING,
+    );
+}
+
+/// A value typed on the drawing closes unwritten when its target is gone.
+#[test]
+fn a_footprint_with_a_value_typed_on_the_drawing_is_not_restored() {
+    use crate::library::editor::footprint::state::sketch_overlay::{ValueEdit, ValueTarget};
+    use signex_sketch::id::ConstraintId;
+    footprint_refused(
+        |editor| {
+            editor.gui.state.sketch_overlay.value_edit = Some(ValueEdit {
+                target: ValueTarget::Constraint(ConstraintId::new()),
+                buffer: "2.5".into(),
+                invalid: false,
+            });
+        },
+        "text typed and not entered",
+    );
+}
+
+#[test]
+fn a_footprint_with_a_pad_edit_waiting_for_an_answer_is_not_restored() {
+    use crate::library::editor::footprint::state::pad_scope::CustomShapeChange;
+    use signex_sketch::id::SketchEntityId;
+    footprint_refused(
+        |editor| {
+            editor.gui.state.custom_shape_change = Some(Box::new(CustomShapeChange {
+                pad_entity: SketchEntityId::new(),
+                shape: signex_library::PadShape::Rect,
+            }));
+        },
+        "a pad edit waiting for an answer",
+    );
+}
+
+#[test]
+fn a_footprint_with_a_move_or_align_dialog_open_is_not_restored() {
+    use crate::library::editor::footprint::state::{AlignModal, MoveByModal};
+    let want = "a Move or Align dialog open";
+    footprint_refused(|editor| editor.gui.state.move_by_modal = Some(MoveByModal::default()), want);
+    footprint_refused(|editor| editor.gui.state.align_modal = Some(AlignModal::default()), want);
 }
 
 #[test]
@@ -202,6 +257,15 @@ fn a_symbol_with_a_polygon_draft_is_not_restored() {
 }
 
 #[test]
+fn a_symbol_with_a_move_dialog_open_is_not_restored() {
+    use crate::library::editor::move_by::MoveByModal;
+    symbol_refused(
+        |editor| editor.gui.move_by = Some(MoveByModal::default()),
+        "a Move dialog open",
+    );
+}
+
+#[test]
 fn a_symbol_with_nothing_under_way_is_restored() {
     let (mut app, id, before) = grown_symbol();
     let answer = answered(restore(&mut app, &id, before));
@@ -264,9 +328,30 @@ fn a_block_diagram_with_typed_text_is_not_restored() {
         },
         "text typed and not entered",
     );
-    let (app, _, _) = grown_diagram();
-    let view = app.open_diagram_view(&PathBuf::from(DIAGRAM)).unwrap();
-    assert!(view.drafts.is_empty(), "the fixture types nothing");
+}
+
+/// What the refusal guards: a restore that took the selected group away
+/// would drop the text typed for it. The work check is bypassed here by
+/// putting the diagram back and pruning its view as `restore_one` does.
+#[test]
+fn a_restore_without_the_check_drops_the_typed_block_diagram_text() {
+    use crate::app::block_diagram::{DiagramItem, PropertyField};
+    use crate::app::document::DocumentKey;
+    let (mut app, _, before) = grown_diagram();
+    let path = PathBuf::from(DIAGRAM);
+    let group = app.document_state.block_diagrams.editors[&path].diagram.groups[0].id;
+    let view = app.diagram_view_mut(&path);
+    view.pick(Some(DiagramItem::Group(group)), false);
+    view.drafts.insert(PropertyField::GroupName, "Typed".into());
+    let key = DocumentKey::BlockDiagram(path.clone());
+    let docs = &mut app.document_state;
+    let restored = docs.restore_library_revision(&key, &mut app.library.editors, before);
+    assert!(matches!(restored, Some(Ok(true))), "back to the revision");
+    let diagram = app.document_state.block_diagrams.editors[&path].diagram.clone();
+    let view = app.diagram_view_mut(&path);
+    view.prune(&diagram);
+    assert!(view.selection.is_empty(), "the group is gone");
+    assert!(view.drafts.is_empty(), "the typed text is dropped");
 }
 
 #[test]

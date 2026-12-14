@@ -289,13 +289,17 @@ the documents of `revisions`, the one the request is about.
 - **Work under way in a library editor** (#3933). No undo step holds it,
   so the call is refused, `allow_dirty` or not, with `<document> has
   <what>; nothing was changed`, while an open footprint has text typed into
-  a Properties field and not entered, a placement dialog open, a sketch tool
-  step under way (a shape's first click placed, a centre pick armed) or
-  polygon vertices placed and not finished
-  (`FootprintEditorState::unfinished_work`); while an open symbol has a drag
-  under way or polygon vertices placed and not finished
-  (`SymbolDocument::unfinished_work`; a half-placed canvas gesture is the
-  canvas's own and drops itself); and while an open block diagram has
+  a Properties field or a value on the drawing and not entered, a placement
+  dialog open, a Move or Align dialog open (both act on the selection, which
+  a restore recalls from its step), a pad edit waiting for "This pad / All
+  pads" or "Replace / Keep outline", a sketch tool step under way (a shape's
+  first click placed, a centre pick armed; the Line tool keeps one after
+  every segment, so the reason says to press Esc), or a track, arc or
+  polygon being placed (`FootprintEditorState::unfinished_work`); while an
+  open symbol has a drag under way, polygon vertices placed and not
+  finished, or a Move dialog open (`SymbolDocument::unfinished_work`; the
+  canvas's half-placed gesture holds only canvas coordinates, so a restore
+  cannot leave it naming anything gone); and while an open block diagram has
   Properties text typed and not committed, which the restore would drop
   with the selection it was typed for, or a connection half made
   (`BlockDiagramViewState::unfinished_work`). An Undo or a restore that
