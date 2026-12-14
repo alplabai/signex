@@ -57,6 +57,7 @@ pub mod gpu_backend;
 pub mod gpu_check;
 pub mod headless;
 pub mod icons;
+pub mod input_bench;
 pub mod io_ports;
 pub mod library_import;
 pub mod pan_zoom_bench;

@@ -1,0 +1,291 @@
+//! The time from the mouse to the screen (#3946), a dev/QA mode in two forms.
+//! Unset, nothing here runs. How to run them and read the numbers:
+//! `docs/PERFORMANCE.md`.
+//!
+//! - `SIGNEX_BENCH_RECORD=<seconds>` records while a person uses the app:
+//!   from the arrival of each mouse event to the frame that shows it.
+//! - `SIGNEX_BENCH_INPUT=<sheet or board, or "sample">` opens a copy of the
+//!   document and moves the real pointer over its own window itself.
+//!
+//! [`script`] and [`report`] are pure. [`inject`] talks to the operating
+//! system, [`log`] listens to the event loop, and
+//! `app/handlers/input_bench.rs` ties them to the app.
+
+mod inject;
+mod log;
+mod report;
+mod script;
+#[cfg(test)]
+mod tests;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub use log::{Sent, listen};
+use report::rows;
+pub use report::{Row, csv_text, table_text};
+use script::Action;
+pub use script::{Step, Targets, script};
+
+/// The document to open, or [`SAMPLE`]; setting it starts the script.
+pub const ENV_DOCUMENT: &str = "SIGNEX_BENCH_INPUT";
+/// The sheet that comes with the app.
+pub const SAMPLE: &str = "sample";
+/// How many seconds to record a person's use.
+pub const ENV_RECORD: &str = "SIGNEX_BENCH_RECORD";
+/// Where the table goes beside the terminal (default: nowhere). Every single
+/// time goes into a `.csv` next to it.
+pub const ENV_OUT: &str = crate::pan_zoom_bench::ENV_OUT;
+
+/// How long the document may take to open before the bench gives up.
+pub const LOAD_TIMEOUT: Duration = Duration::from_secs(120);
+/// From the open document to the first move, so that nothing of the start is
+/// in the numbers.
+pub const SETTLE: Duration = Duration::from_secs(3);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Sample,
+    Document(PathBuf),
+    /// No script: a person uses the app for so long.
+    Person(Duration),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputBenchConfig {
+    pub source: Source,
+    pub out: Option<PathBuf>,
+}
+
+impl InputBenchConfig {
+    /// The bench asked for by the process environment, relative paths
+    /// resolved against the working directory.
+    pub fn from_env() -> Option<Result<Self, String>> {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        Self::from_vars(|key| std::env::var_os(key), &cwd)
+    }
+
+    /// `None` when neither mode is set; `Err` names a bad value.
+    pub fn from_vars(
+        get: impl Fn(&str) -> Option<OsString>,
+        cwd: &Path,
+    ) -> Option<Result<Self, String>> {
+        let value = |key| get(key).filter(|value| !value.is_empty());
+        let source = match (value(ENV_RECORD), value(ENV_DOCUMENT)) {
+            (None, None) => return None,
+            (Some(raw), _) => match raw.to_str().and_then(|raw| raw.trim().parse().ok()) {
+                Some(seconds) if (1..=3600).contains(&seconds) => {
+                    Source::Person(Duration::from_secs(seconds))
+                }
+                _ => {
+                    return Some(Err(format!(
+                        "{ENV_RECORD} must be 1 to 3600 whole seconds, got {raw:?}"
+                    )));
+                }
+            },
+            (None, Some(document)) if document == SAMPLE => Source::Sample,
+            (None, Some(document)) => {
+                let document = cwd.join(PathBuf::from(document));
+                if !document.is_file() {
+                    return Some(Err(format!("{ENV_DOCUMENT}: no such file")));
+                }
+                Source::Document(document)
+            }
+        };
+        let out = value(ENV_OUT).map(|out| cwd.join(PathBuf::from(out)));
+        Some(Ok(Self { source, out }))
+    }
+
+    /// For a script: a folder of its own with a copy of the document, and the
+    /// app's settings in there too, so that the person's are neither used nor
+    /// changed. Before anything reads a setting. The document to open.
+    pub fn set_up(&self, folder: &Path) -> Result<Option<PathBuf>, String> {
+        if let Source::Person(_) = self.source {
+            return Ok(None);
+        }
+        let settings = folder.join("settings");
+        std::fs::create_dir_all(&settings).map_err(|error| error.to_string())?;
+        crate::config_root::set_config_root_override(settings)
+            .map_err(|error| format!("{error:?}"))?;
+        match &self.source {
+            Source::Document(document) => {
+                let name = document.file_name().unwrap_or_default();
+                let copy = folder.join(name);
+                std::fs::copy(document, &copy).map_err(|error| error.to_string())?;
+                Ok(Some(copy))
+            }
+            Source::Sample | Source::Person(_) => {
+                let (_, sheet) = crate::sample_project::ensure_extracted(&folder.join("sample"))
+                    .map_err(|error| format!("{error:#}"))?;
+                Ok(Some(sheet))
+            }
+        }
+    }
+}
+
+/// What the bench reports to the app.
+#[derive(Debug, Clone)]
+pub enum InputBenchMsg {
+    /// The recording begins, or it is over.
+    Recorded,
+    /// Looks whether the document is open.
+    Ticked(iced::time::Instant),
+    /// The native window, its scale, and the labels in it.
+    Located {
+        window: u64,
+        scale: f32,
+        labels: Vec<(String, iced::Rectangle)>,
+    },
+    /// The script ended; what it sent.
+    Finished(Result<Vec<Sent>, String>),
+    /// The table is out.
+    Written(Result<(), String>),
+}
+
+/// Where the run is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Phase {
+    Loading { since: Option<iced::time::Instant> },
+    Settling { until: iced::time::Instant },
+    Running,
+}
+
+#[derive(Debug, Clone)]
+pub struct InputBench {
+    pub config: InputBenchConfig,
+    pub phase: Phase,
+    /// What the diagnostics said at the start of the run, before newer lines
+    /// took its place.
+    pub adapter: String,
+}
+
+impl InputBench {
+    pub fn new(config: InputBenchConfig) -> Self {
+        Self {
+            config,
+            phase: Phase::Loading { since: None },
+            adapter: String::new(),
+        }
+    }
+}
+
+/// Drops what the event loop did so far.
+pub fn forget() {
+    log::take();
+}
+
+/// The rows of the table for what was `sent`.
+pub fn measured(sent: &[Sent]) -> Vec<Row> {
+    rows(sent, &log::finish())
+}
+
+/// The rows for what a person did since [`forget`].
+pub fn recorded() -> Vec<Row> {
+    report::recorded_rows(&log::finish())
+}
+
+/// How long `steps` take on a computer that keeps up.
+pub fn length(steps: &[Step]) -> Duration {
+    steps.iter().map(|step| step.then).sum()
+}
+
+/// Plays `steps` on the native `window`. Blocking; not for the thread of the
+/// event loop. It ends at the first step that finds the window not in front
+/// any more, or the pointer moved by somebody else. No button stays down.
+pub fn play(window: u64, scale: f32, steps: &[Step]) -> Result<Vec<Sent>, String> {
+    let mut hand = Hand {
+        pointer: inject::Pointer::new(window)?,
+        holds: false,
+    };
+    // A pointer may lag behind what was sent.
+    let mut sent_to = std::collections::VecDeque::new();
+    let mut sent = Vec::with_capacity(steps.len());
+    let mut due = std::time::Instant::now();
+    let mut rested = true;
+    for step in steps {
+        wait_until(due);
+        if rested {
+            wait_for_rest();
+        }
+        rested = step.settles();
+        if !hand.pointer.in_front() {
+            return Err("stopped: the window is not in front any more".into());
+        }
+        let at = hand.pointer.place()?;
+        let ours = |to: &iced::Point| to.distance(at) <= 3.0;
+        if !sent_to.is_empty() && !sent_to.iter().any(ours) {
+            return Err("stopped: the mouse was moved".into());
+        }
+        let action = step.action.in_pixels(scale);
+        if let Action::Move(to) = action {
+            if sent_to.len() == 64 {
+                sent_to.pop_front();
+            }
+            sent_to.push_back(to);
+        }
+        let at = std::time::Instant::now();
+        hand.send(action)?;
+        sent.push(Sent {
+            at,
+            name: step.name,
+            action,
+            settles: step.settles(),
+        });
+        // A late step does not make the next ones come faster.
+        due = due.max(at - Duration::from_millis(1)) + step.then;
+    }
+    wait_until(due);
+    Ok(sent)
+}
+
+/// Lets go of the button it holds, however the script ends.
+struct Hand {
+    pointer: inject::Pointer,
+    holds: bool,
+}
+
+impl Hand {
+    fn send(&mut self, action: Action) -> Result<(), String> {
+        self.holds = match action {
+            Action::Press => true,
+            Action::Release => false,
+            _ => self.holds,
+        };
+        self.pointer.send(action)
+    }
+}
+
+impl Drop for Hand {
+    fn drop(&mut self) {
+        if self.holds
+            && let Err(why) = self.pointer.send(Action::Release)
+        {
+            tracing::error!(why, "the input bench could not release the button");
+        }
+    }
+}
+
+/// A slow build is still drawing after the pause between two steps. The next
+/// one would stand in a queue that the script made.
+fn wait_for_rest() {
+    const QUIET: Duration = Duration::from_millis(60);
+    let give_up = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < give_up
+        && log::last().is_some_and(|last| last.elapsed() < QUIET)
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Sleeps, and spins at the end: a system may sleep some ms too long, and a
+/// fast mouse sends every ms.
+fn wait_until(due: std::time::Instant) {
+    let left = due.saturating_duration_since(std::time::Instant::now());
+    if left > Duration::from_millis(20) {
+        std::thread::sleep(left - Duration::from_millis(20));
+    }
+    while std::time::Instant::now() < due {
+        std::hint::spin_loop();
+    }
+}

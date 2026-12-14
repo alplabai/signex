@@ -11,7 +11,7 @@ pub use crate::branding::Branding;
 use crate::extension::{Extension, ExtensionHost};
 use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
-use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
+use crate::{diagnostics, fonts, gpu_backend, input_bench, pan_zoom_bench, startup_args};
 
 /// The app as iced holds it: in its box. iced keeps its state in frames on
 /// the main stack (its `Instance`, then its main future), and the app is
@@ -57,14 +57,16 @@ impl WindowApp {
 #[doc(hidden)]
 pub fn boot_window(
     bench: Option<&pan_zoom_bench::BenchConfig>,
+    input_bench: Option<&input_bench::InputBenchConfig>,
     startup_paths: Vec<std::path::PathBuf>,
     branding: Branding,
     extensions: ExtensionHost,
     schematic_gpu_switch: bool,
 ) -> (WindowApp, Task<Message>) {
-    let (mut app, task) = match bench {
-        Some(config) => Signex::boot_pan_zoom_bench(config.clone()),
-        None => Signex::boot_boxed(startup_paths),
+    let (mut app, task) = match (bench, input_bench) {
+        (Some(config), _) => Signex::boot_pan_zoom_bench(config.clone()),
+        (None, Some(config)) => Signex::boot_input_bench(config.clone(), startup_paths),
+        (None, None) => Signex::boot_boxed(startup_paths),
     };
     app.set_branding(branding);
     app.install_extensions(extensions);
@@ -86,6 +88,10 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
 /// `--version` and the stderr prefix.
 pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced::Result {
     let binary = branding.binary_name.clone();
+    let refuse = |why: String| -> ! {
+        eprintln!("[{binary}] {why}");
+        std::process::exit(2);
+    };
     // `--version` / `--help` must answer before logging, fonts, iced or
     // wgpu are touched, so they work on a machine with no display or GPU.
     let startup_paths = match startup_args::startup_action_from_env() {
@@ -106,6 +112,23 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             std::process::exit(2);
         }
     };
+
+    // The input bench, a dev/QA mode (#3946, docs/PERFORMANCE.md). Its script
+    // runs on settings of its own, so it comes before anything reads one.
+    let input_bench = input_bench::InputBenchConfig::from_env()
+        .map(|config| config.unwrap_or_else(|why| refuse(why)));
+    let mut startup_paths = startup_paths;
+    // Gone with the end of this function, after the last window.
+    let _bench_folder = input_bench.as_ref().map(|config| {
+        let folder = tempfile::Builder::new().prefix("signex-bench-").tempdir();
+        let folder = folder.unwrap_or_else(|error| refuse(error.to_string()));
+        match config.set_up(folder.path()) {
+            Ok(Some(document)) => startup_paths = vec![document],
+            Ok(None) => {}
+            Err(why) => refuse(why),
+        }
+        folder
+    });
 
     let schematic_gpu_switch = gpu_backend::schematic_gpu_switch();
 
@@ -166,6 +189,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
                 .expect("the extensions are installed into the first boot only");
             boot_window(
                 bench.as_ref(),
+                input_bench.as_ref(),
                 startup_paths.clone(),
                 branding.clone(),
                 host,

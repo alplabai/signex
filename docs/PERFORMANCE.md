@@ -11,6 +11,70 @@ Other benches, all run from `cargo test`:
 - Schematic render bench: `docs/architecture/schematic-render-bench.md`.
 - Router soak and bench: "Router soak and bench" at the end of this page.
 
+## From the mouse to the screen (#3946)
+
+The other benches time a frame. This one times the wait a person feels: from
+a mouse event until the frame that shows it has been handed to the screen. It
+has two forms, and both print one table to the terminal. The table names no
+file, folder, project or person, so it can be pasted into an issue.
+
+### Recording a person
+
+Works on every system and moves nothing by itself:
+
+```sh
+SIGNEX_BENCH_RECORD=60 cargo run --release -p signex-app
+```
+
+On Windows, in PowerShell: `$env:SIGNEX_BENCH_RECORD = 60`, then the `cargo`
+line. Open a project and use the mouse as usual. The recording starts three
+seconds after the window opens, and the terminal says so. After 60 seconds it
+prints the table, and the app runs on. It keeps times and kinds of events only:
+no keys, no text, no positions.
+
+The time starts when the event arrives in the window. How long the event
+waited in the system's queue before that isn't in it.
+
+### Playing a script
+
+Linux (X11) and Windows. It moves the real pointer, so leave the mouse alone
+for about a minute:
+
+```sh
+SIGNEX_BENCH_INPUT=sample ./signex
+```
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `SIGNEX_BENCH_INPUT` | `sample` for the sheet that comes with the app, or a `.snxsch` or `.snxpcb` file. | unset: off |
+| `SIGNEX_BENCH_RECORD` | Seconds to record a person, 1 to 3600. Goes before the script. | unset: off |
+| `SIGNEX_BENCH_OUT` | A file for the table, with every single time in a `.csv` beside it. | the terminal only |
+
+- It works on a copy in a temporary folder, with settings of its own in there,
+  and the folder goes at the end. Your settings, recent files and documents are
+  neither read nor changed.
+- It points at its own window only. It stops, lets go of the button and quits
+  when that window is no longer in front (Windows) or somebody moves the mouse.
+- The time starts when the event is sent, so a wait in the system's queue is
+  in it.
+
+### Reading the table
+
+- **n** and **no change:** how many events a frame followed, and how many
+  changed nothing on the screen.
+- **median, p95, longest:** milliseconds until the first frame that has the
+  event. **over 33 ms:** how many took longer than two frames at 60 Hz.
+- **at rest:** until the last frame the event caused.
+- **views, layouts, draws each:** how often the widgets were built, laid out
+  and drawn per event. These don't depend on the computer. An event that
+  changes nothing should cause none.
+- **update … present:** milliseconds of work in each part until that first
+  frame. Work on a frame that was already under way counts too.
+- The head names the build, the system, the drawing path of the document
+  (`gpu-mount` or `canvas`) and the graphics adapter.
+
+A debug build is many times slower than a release build.
+
 ## Pan/zoom bench in the real app (#2472)
 
 The PCB plan's exit criterion is 60 fps pan and zoom on the 10,000-track

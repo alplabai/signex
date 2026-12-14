@@ -15,6 +15,7 @@ use signex_app::app::Signex;
 use signex_app::config_root::set_config_root_override;
 use signex_app::extension::ExtensionHost;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
+use signex_app::input_bench::InputBenchConfig;
 use signex_app::launch::{Branding, boot_window};
 use signex_app::pan_zoom_bench::BenchConfig;
 
@@ -44,7 +45,14 @@ fn run_probe(scenario: &str) {
 /// the app, not the app.
 #[test]
 fn the_window_boot_hands_iced_the_app_boxed() {
-    type Boot<T> = fn(Option<&BenchConfig>, Vec<PathBuf>, Branding, ExtensionHost, bool) -> T;
+    type Boot<T> = fn(
+        Option<&BenchConfig>,
+        Option<&InputBenchConfig>,
+        Vec<PathBuf>,
+        Branding,
+        ExtensionHost,
+        bool,
+    ) -> T;
     fn returned<T>(_: Boot<T>) -> usize {
         std::mem::size_of::<T>()
     }
@@ -92,7 +100,7 @@ fn small_stack() {
         .stack_size(STACK_BYTES)
         .spawn(|| {
             let host = ExtensionHost::install(Vec::new()).expect("no extensions");
-            let (app, task) = boot_window(None, Vec::new(), Branding::default(), host, false);
+            let (app, task) = boot_window(None, None, Vec::new(), Branding::default(), host, false);
             drop(task);
             drop(app);
         })

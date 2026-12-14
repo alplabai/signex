@@ -1058,6 +1058,7 @@ impl Signex {
                 crate::fonts::read_agent_modes_from(prefs),
             ),
             pan_zoom_bench: None,
+            input_bench: None,
             extensions: Default::default(),
             configured_person,
         });
