@@ -964,8 +964,14 @@ impl FootprintDocument {
         content.switch_minted_centres = snap.switch_minted_centres;
         // A pending tool step may name an entity or a pattern that is gone
         // (#3232, #3933). The active footprint, as `primitive()` picks it.
-        let active = draft.active_idx.min(draft.file.footprints.len().saturating_sub(1));
-        let sketch = draft.file.footprints.get(active).and_then(|fp| fp.sketch.as_ref());
+        let active = draft
+            .active_idx
+            .min(draft.file.footprints.len().saturating_sub(1));
+        let sketch = draft
+            .file
+            .footprints
+            .get(active)
+            .and_then(|fp| fp.sketch.as_ref());
         state.tool_pending.settle_after_restore(sketch);
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.

@@ -117,7 +117,10 @@ fn undo_after_a_line_start_resets_the_step_and_submits_no_line() {
         editor.gui.state.tool_pending
     );
     click(&mut editor, 3.0, 0.0);
-    assert!(line_ends(&editor).is_empty(), "no line names the missing start");
+    assert!(
+        line_ends(&editor).is_empty(),
+        "no line names the missing start"
+    );
     assert!(
         matches!(
             editor.gui.state.tool_pending,
