@@ -253,6 +253,9 @@ step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
   "revisions": {"main.snxsch": 790, "power.snxsch": 412}}}
 {"id": "restore_revisions", "args": {"document": "main.snxsch",
   "revisions": {"main.snxsch": 790}, "allow_dirty": true}}
+{"id": "restore_revisions", "args": {"document": "main.snxsch",
+  "revisions": {"main.snxsch": 790}, "expect_revisions": {"main.snxsch": 905},
+  "allow_dirty": true}}
 ```
 
 For a tool that reviews a set of changes and offers "restore to before these
@@ -283,14 +286,44 @@ the documents of `revisions`, the one the request is about.
   so do the person being busy on a sheet (`Signex::person_busy_on`), text
   typed into a row and not entered, a read-only document and a lease. A
   component row is held by its library's lease, as for the row's own Undo.
+- **The state the person confirmed** (#3931). A caller that reads the
+  history and asks the person first passes `expect_revisions`, a JSON object
+  keyed like `revisions`, of the revision it last saw of each document. A
+  document that moved since refuses the whole call before anything changes,
+  `allow_dirty` or not, with the reason in the shape of a stale
+  `expect_revision`: `<document>: the document changed since revision <seen>
+  (it is at <now>); read it again and retry. Nothing was changed`. A sheet
+  compares its own revision. A symbol or footprint file, a block diagram or
+  a component row has none ([PROVENANCE.md](PROVENANCE.md), "Revisions"):
+  the `revision` `query_provenance` answered is the one to pass, and the
+  document moved when a step it still holds left a newer revision, or when
+  it changed later in a way no step shows: a symbol or footprint draft's own
+  revision moved (every change and every opening moves it), a block diagram
+  was opened again, or a row's history was opened again, reloaded,
+  restarted, had its steps dropped or took a cascade
+  (`DocumentState::history_changed_at`). The reason gives the newer of the
+  two as `<now>`. One gap is left: the versions a library save bumps in an
+  open symbol or footprint file leave no step and move no revision, so a
+  save after the confirm is not seen as a move, and the restore puts back
+  the versions from before the bump, as Undo does. A key that is not a
+  document of `revisions`, or one named twice, is refused as a usage error;
+  a document of `revisions` with no expected revision is put back as
+  before. A key is a document id or
+  an absolute path, as in `revisions`: the `id` and `path` `query_provenance`
+  answers, and the keys of a restore's answered `revisions`, go in unchanged.
+  An undo the person makes after the confirm refuses the call too: on a
+  sheet, a symbol or a footprint file the undo moves its revision, so the
+  call is refused as stale; on a block diagram or a row the undone step is
+  one the person can redo, which refuses it.
 - Every document is judged first: all of them are put back, or none.
 - The answer: `restored` (whether anything changed), `group` (the sheets'
   step; `null` otherwise) and `revisions`, each document's revision now
   under the name the call gave it. A document already at its revision is left
   alone; when all are, `restored` is `false` and nothing is recorded.
-- `signex-cli` confines every document of `revisions` like a `document`
-  operand. It is not an edit of an `apply_edits` list: like `revert` it steps
-  the history.
+- `signex-cli` confines every document of `revisions` and `expect_revisions`
+  like a `document` operand. The socket takes both as JSON objects. The
+  command has no menu row and no key. It is not an edit of an `apply_edits`
+  list: like `revert` it steps the history.
 
 ## Origin (#2253)
 

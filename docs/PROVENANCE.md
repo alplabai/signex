@@ -81,6 +81,12 @@ one to pass as `since` next time:
 - a project answers the newest revision any of its three histories left it
   at.
 
+`restore_revisions`'s `expect_revisions` (#3931) reads a library document as
+moved after a revision when a step it holds is newer, or when it changed
+later without a step (opened again, a history restarted or reloaded); the
+versions a library save bumps are not seen. See AGENT_EDITS.md, "Restoring
+revisions".
+
 ## Restoring a revision
 
 `restore_revisions` (#3894, [AGENT_EDITS.md](AGENT_EDITS.md), "Restoring

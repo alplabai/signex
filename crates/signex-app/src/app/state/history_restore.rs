@@ -59,6 +59,30 @@ impl DocumentState {
         self.agent_edits.record_step(group, label, origin);
     }
 
+    /// The revision the library document `key` names last changed at in a
+    /// way its undo steps do not show (#3931): a symbol or footprint draft's
+    /// own revision, which every change and every opening moves; when a
+    /// block diagram was opened; when a row's history was opened, restarted
+    /// or rebased. `None` for a sheet, a board, a project and a document
+    /// not open.
+    pub(crate) fn history_changed_at(&self, key: &DocumentKey) -> Option<u64> {
+        match key {
+            DocumentKey::Symbol(path) => {
+                (self.symbol_editors.get(path)).map(|e| e.draft.revision())
+            }
+            DocumentKey::Footprint(path) => {
+                (self.footprint_editors.get(path)).map(|e| e.draft.revision())
+            }
+            DocumentKey::BlockDiagram(path) => {
+                (self.block_diagrams.editors.get(path)).map(|e| e.opened_at)
+            }
+            DocumentKey::Row(address) => {
+                (self.row_drafts.get(address)).map(|d| d.history.changed_at())
+            }
+            DocumentKey::Schematic(_) | DocumentKey::Pcb(_) | DocumentKey::Project(_) => None,
+        }
+    }
+
     /// Put the document `key` names back to `revision` as one undo step
     /// (#3894): a symbol or footprint file, a block diagram or a component
     /// row (`views` holds the rows' views). `Ok(false)` when it still is at

@@ -305,3 +305,127 @@ fn the_catalog_lists_both_commands_with_the_edit_capability() {
         assert_eq!(names, operands, "{id}");
     }
 }
+
+/// #3931: `restore_revisions` lists `expect_revisions` after its other
+/// operands.
+#[test]
+fn the_catalog_lists_expect_revisions_on_restore_revisions() {
+    let out = run_cli(&["commands", "--json"], "");
+    assert_eq!(out.code, Some(0));
+    let commands = out.lines[0]["commands"].as_array().unwrap();
+    let entry = commands
+        .iter()
+        .find(|c| c["id"] == "restore_revisions")
+        .expect("restore_revisions is listed");
+    let names: Vec<&str> = entry["operands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["document", "revisions", "allow_dirty", "expect_revisions"]
+    );
+}
+
+/// #3931: through the real binary, a restore whose `expect_revisions` is
+/// older than the sheet is refused and changes nothing; with the revision
+/// the sheet is at it goes ahead.
+#[test]
+fn a_restore_against_a_stale_expected_revision_is_refused() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let mut agent = Agent::start(&fx, &[]);
+    let before = agent.revision();
+    let applied = agent.apply(before, edits());
+    assert_eq!(applied["status"], "answered", "{applied}");
+    let now = agent.revision();
+    // Map keys are an id or an absolute path, as in `revisions` (#3894).
+    let key = fx.sheet.to_str().expect("a UTF-8 path");
+    let restore = |expected: u64| {
+        json!({"id": "restore_revisions", "args": {
+            "document": "main.snxsch",
+            "revisions": {key: before},
+            "expect_revisions": {key: expected},
+            "allow_dirty": true}})
+    };
+    let refused = agent.live.send(&restore(before));
+    assert_eq!(refused["status"], "refused", "{refused}");
+    let stale = format!("the document changed since revision {before} (it is at {now})");
+    assert!(
+        refused["reason"].as_str().unwrap().contains(&stale),
+        "{refused}"
+    );
+    assert_eq!(refused["changed"], json!([]));
+    assert_eq!(agent.revision(), now, "nothing changed");
+    let restored = agent.live.send(&restore(now));
+    assert_eq!(restored["status"], "answered", "{restored}");
+    assert_eq!(restored["data"]["restored"], true, "{restored}");
+    agent.live.finish();
+}
+
+/// `restore_revisions` of main.snxsch keyed `key`, back to `revision`, with
+/// `expected` given as `expect_revisions` unchanged.
+fn restore_keyed(key: &str, revision: &Value, expected: &Value) -> Value {
+    json!({"id": "restore_revisions", "args": {
+        "document": "main.snxsch",
+        "revisions": {key: revision},
+        "expect_revisions": expected,
+        "allow_dirty": true}})
+}
+
+/// #3931: through the binary's confinement, the id and the path
+/// `query_provenance` names the sheet by, and the `revisions` a restore
+/// answers, go into `expect_revisions` unchanged: the call goes ahead while
+/// nothing moved and is refused once the sheet moved.
+#[test]
+fn the_keys_the_binary_hands_back_are_accepted_in_expect_revisions() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let mut agent = Agent::start(&fx, &[]);
+    let before = agent.revision();
+    let applied = agent.apply(before, edits());
+    assert_eq!(applied["status"], "answered", "{applied}");
+    let read = agent.live.send(&json!({"id": "query_provenance",
+        "args": {"document": "main.snxsch"}}));
+    assert_eq!(read["status"], "answered", "{read}");
+    let seen = read["data"]["revision"].clone();
+    let key_of = |field: &str| {
+        let key = read["data"]["document"][field].as_str();
+        key.unwrap_or_else(|| panic!("no {field}: {read}"))
+            .to_string()
+    };
+    for key in [key_of("id"), key_of("path")] {
+        // Nothing moved: the call goes ahead, to the revision it is at.
+        let expected = json!({ key.as_str(): seen });
+        let answer = agent.live.send(&restore_keyed(&key, &seen, &expected));
+        assert_eq!(answer["status"], "answered", "{answer}");
+        assert_eq!(answer["data"]["revisions"], expected, "{answer}");
+    }
+    let key = key_of("path");
+    let expected = json!({ key.as_str(): seen });
+    let restored = agent
+        .live
+        .send(&restore_keyed(&key, &json!(before), &expected));
+    assert_eq!(restored["status"], "answered", "{restored}");
+    assert_eq!(restored["data"]["restored"], true, "{restored}");
+    let returned = restored["data"]["revisions"].clone();
+    let at = returned[key.as_str()].as_u64().expect("a revision");
+    let held = agent.revision();
+    let moved = agent.apply(held, edits());
+    assert_eq!(moved["status"], "answered", "{moved}");
+    let now = agent.revision();
+    let refused = agent
+        .live
+        .send(&restore_keyed(&key, &json!(before), &returned));
+    assert_eq!(refused["status"], "refused", "{refused}");
+    let stale = format!("the document changed since revision {at} (it is at {now})");
+    assert!(
+        refused["reason"].as_str().unwrap().contains(&stale),
+        "{refused}"
+    );
+    assert_eq!(refused["changed"], json!([]));
+    assert_eq!(agent.revision(), now, "nothing changed");
+    agent.live.finish();
+}

@@ -883,11 +883,14 @@ pub const REVERT: &[Operand] = &[
 /// `restore_revisions` (#3894): put the documents of `revisions` (a JSON
 /// object, document to revision) back to those revisions as one undo step;
 /// `document` is one of them. A document with unsaved changes needs
-/// `allow_dirty`.
+/// `allow_dirty`. `expect_revisions` (#3931, keyed like `revisions`) holds
+/// the revision the caller last saw of any of them; one that moved since
+/// refuses the call.
 pub const RESTORE_REVISIONS: &[Operand] = &[
     required("document", OperandKind::Document),
     required("revisions", OperandKind::Text),
     optional("allow_dirty", OperandKind::Bool),
+    optional("expect_revisions", OperandKind::Text),
 ];
 
 // The `rules_*` commands (#2398): `document` is the project or any of its
