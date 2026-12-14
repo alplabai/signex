@@ -15,7 +15,7 @@ use super::{PartPlan, PinImportMsg, PinRowKey};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::state::ModalId;
 use crate::app::{EditMsg, Message, Signex};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::task_driver::TaskDriver;
 
 fn lib_pin(name: &str, number: &str, y: f64) -> LibPin {
@@ -88,7 +88,7 @@ fn two_sheets(
     let answers = HeadlessAnswers::default();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone());
     let (power_path, logic_path) = (dir.join("power.snxsch"), dir.join("logic.snxsch"));
     add_sheet_with(&mut app, &power_path, power);
     add_sheet_with(&mut app, &logic_path, logic);

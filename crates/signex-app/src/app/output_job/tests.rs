@@ -13,7 +13,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with, sheet_with_net};
 use crate::app::output_job::file::write_output_job;
 use crate::app::{Message, Signex};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 
@@ -71,7 +71,7 @@ pub(super) fn refusal(outcome: &CommandOutcome) -> String {
 pub(super) fn answer_picker(app: &mut Signex, path: &Path) {
     let answers = HeadlessAnswers::default();
     answers.set("path", path.to_string_lossy().into_owned());
-    app.ui_state.io = IoPorts::headless(answers);
+    app.configure_headless(answers);
 }
 
 pub(super) fn files_in(folder: &Path) -> BTreeMap<String, Vec<u8>> {

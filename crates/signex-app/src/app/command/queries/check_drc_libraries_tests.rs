@@ -302,7 +302,7 @@ fn the_headless_cli_may_not_name_a_library_outside_the_project() {
     let (file, source) = tall_library(libraries.path());
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(&dir, source);
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     assert!(app.headless_answers().is_some());
 
     let why = roots_for(&app, &path, &file).expect_err("refused");
@@ -394,7 +394,7 @@ fn a_confined_check_job_does_not_read_a_model_an_open_library_links_out_of_its_f
     assert!(!unread(&gui.warnings), "{:?}", gui.warnings);
 
     // A headless run does not: the model is skipped with a reason.
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let headless = app.drc_check_job(&path, app.document_state.projects.first())()
         .expect("the board is checked");
     assert!(unread(&headless.warnings), "{:?}", headless.warnings);

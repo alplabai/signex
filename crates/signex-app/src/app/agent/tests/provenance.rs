@@ -309,7 +309,7 @@ fn a_headless_runs_agent_is_the_cli_whatever_its_name() {
     use crate::app::core::origin::Origin;
     use signex_engine::StepOrigin;
     let mut app = app_at_work();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     app.agent.run_client = Some("bringup-script".to_string());
     let agent = |client: Option<&str>| Origin::Agent {
         pid: Some(std::process::id()),
@@ -327,7 +327,7 @@ fn a_headless_runs_step_is_listed_as_the_cli() {
     use crate::app::command::CommandOutcome;
     use crate::app::core::origin::Origin;
     let mut app = app_at_work();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let id = AppCommandId::new("apply_edits").expect("a valid id");
     let revision = app.document_state.engines[&path("b.snxsch")].revision();
     let operands = [

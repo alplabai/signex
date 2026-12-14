@@ -17,11 +17,13 @@ use signex_io::{ActorId, OriginClass};
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subject {
-    who: Who,
+    pub(super) who: Who,
 }
 
+/// Who a subject is; matched without a wildcard (`ConfineRule::reach`), so a
+/// new case has no reach until one is decided.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Who {
+pub(super) enum Who {
     Person(ActorId),
     Agent(ActorId),
     Service(ServiceHandle),

@@ -37,7 +37,7 @@ impl Signex {
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
         let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
         let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
         let mut rule_set = json!({

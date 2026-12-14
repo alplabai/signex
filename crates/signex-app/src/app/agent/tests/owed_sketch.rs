@@ -88,7 +88,8 @@ pub(super) fn ceiling_trusts_at_most(
     let person = signex_io::ActorId::opaque("member-a").expect("an opaque id");
     app.configured_person = person.clone();
     let membership = Membership::new([(person, ceiling)]).expect("one member");
-    app.document_state.admission = crate::app::core::ports::admission::Admission::new(membership).0;
+    app.document_state.admission =
+        crate::app::core::ports::admission::Admission::desktop(membership).0;
 }
 
 /// Whether Messages got a line since `mark` holding every one of `parts`.

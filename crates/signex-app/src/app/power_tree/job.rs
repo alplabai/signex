@@ -51,7 +51,7 @@ impl Signex {
         project: &LoadedProject,
         variant: Option<String>,
     ) -> PowerTreeJob {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         PowerTreeJob {
             open: open_sheets_snapshot(&self.document_state),
             pages: project_pages(Some(project)),

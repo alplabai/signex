@@ -68,7 +68,7 @@ impl Signex {
             profile: profile.cloned(),
             project: project_layer.cloned(),
         };
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
         let mut rule_set = self.drc_rule_set(project, stored);
         let mut warnings: Vec<String> = project

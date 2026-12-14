@@ -21,7 +21,7 @@ impl Signex {
         project: &LoadedProject,
     ) -> impl FnOnce() -> Result<Value, String> + Send + 'static {
         let rails = project.data.rails();
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
         let open_board = board_path

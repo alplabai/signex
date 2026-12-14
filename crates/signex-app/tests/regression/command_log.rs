@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use signex_app::app::{Message, Signex, TabInfo, TabKind, UiMsg, WindowMsg};
 use signex_app::dock::{DockMessage, PanelPosition};
-use signex_app::io_ports::{HeadlessAnswers, IoPorts};
+use signex_app::io_ports::HeadlessAnswers;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::panels::command_log::{LogOutcome, LogRow, LogSource, ResultFilter};
 use signex_app::panels::panel_groups::{PanelGroup, grouped_panels};
@@ -234,7 +234,7 @@ fn save_writes_the_log_only_through_the_file_port() {
     let file = dir.path().join("session.jsonl");
     let mut app = fresh_app();
     let answers = HeadlessAnswers::default();
-    app.ui_state.io = IoPorts::headless(answers.clone());
+    app.configure_headless(answers.clone());
     let _ = app.update(menu_row("place_wire"));
     let _ = app.update(menu_row("list_documents"));
 
@@ -261,7 +261,7 @@ fn a_cancelled_save_writes_nothing() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut app = fresh_app();
     // A headless dialog with no path answer is refused, as a cancel is.
-    app.ui_state.io = IoPorts::headless(HeadlessAnswers::default());
+    app.configure_headless(HeadlessAnswers::default());
     let _ = app.update(menu_row("place_wire"));
     let task = app.update(log_message(CommandLogMsg::SaveRequested));
     TaskDriver::new()

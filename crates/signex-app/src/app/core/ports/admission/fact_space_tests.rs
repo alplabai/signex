@@ -97,7 +97,7 @@ impl Point {
             "a"
         });
         let membership = Membership::new([(holder, ceiling)]).expect("one member");
-        let (mut admission, own) = Admission::new(membership);
+        let (mut admission, own) = Admission::desktop(membership);
         if self.policy == Policy::None {
             admission.forget_membership();
         }
@@ -106,7 +106,7 @@ impl Point {
             Who::Agent => Subject::agent(member("a")),
             Who::Service => Subject::service(&own),
             Who::OtherService => {
-                let (_other, foreign) = Admission::new(Membership::new([]).expect("none"));
+                let (_other, foreign) = Admission::desktop(Membership::new([]).expect("none"));
                 Subject::service(&foreign)
             }
         };

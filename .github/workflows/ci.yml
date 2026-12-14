@@ -1352,6 +1352,18 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_ambient_origin.sh
 
+      # Writes to one field of the IO ports (`ui_state.io.clock = ..`), all in
+      # tests, may only get fewer; the IoPorts split takes them to 0 (ADR-0006
+      # N12, #2326). The whole-port write is the ast-grep rule
+      # no-port-field-write. Rules and blind spots live in the script. Hard gate.
+      - name: Port field-write ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_port_field_writes.sh
+
+      - name: Port field-write ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_port_field_writes.sh
+
       # The projector draws documents and writes none (#2326 slice 3, #2705):
       # no core-state write and no wrapper call under app/projector.
       # Rules and blind spots live in the script. Hard gate.
