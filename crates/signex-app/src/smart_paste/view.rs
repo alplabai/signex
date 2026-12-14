@@ -368,7 +368,7 @@ fn left<'a>(
     // An offset or step typed with a comma greys Paste out; say why (#2182).
     if matches!(state.input(), Err(super::plan::InputProblem::CommaDecimal)) {
         body = body.push(
-            text(t!(i18n, ids::NUMBER_COMMA_DECIMAL))
+            text(t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL))
                 .size(TS.caption)
                 .color(ti(theme_tokens.error))
                 .boxed(),

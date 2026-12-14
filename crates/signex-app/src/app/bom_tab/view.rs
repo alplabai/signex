@@ -71,7 +71,7 @@ impl<'a> Studio<'a> {
         }
         crate::kit::tooltip::tooltip(
             field,
-            self.words(ids::NUMBER_COMMA_DECIMAL),
+            self.words(ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL),
             self.tokens,
             iced::widget::tooltip::Position::Bottom,
         )

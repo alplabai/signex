@@ -7,7 +7,7 @@ use crate::schematic::Point;
 /// Why a typed engineering number is refused when it holds a comma, word
 /// for word. Engineering values use `.` as the decimal separator in every
 /// UI locale; `,` is never one (DECISIONS 2026-11-08, #2182). The app shows
-/// it through its catalog line `number-comma-decimal`.
+/// it through its catalog line `command-operand-number-comma-decimal`.
 pub const COMMA_DECIMAL_REASON: &str = "Use '.' as the decimal separator.";
 
 /// Why [`parse_engineering_number`] refused a piece of text.

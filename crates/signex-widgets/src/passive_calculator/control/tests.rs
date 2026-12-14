@@ -288,7 +288,10 @@ mod graphite_layout {
         let sentence = "Use '.' as the decimal separator.";
         let words = crate::passive_calculator::names::target_error(i18n, TargetError::CommaDecimal);
         assert_eq!(words.into_string(), sentence);
-        assert_eq!(t!(i18n, ids::NUMBER_COMMA_DECIMAL).into_string(), sentence);
+        assert_eq!(
+            t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL).into_string(),
+            sentence
+        );
         let mut control = CalculatorControl::default();
         control.update(CalculatorMessage::TargetChanged("2,2".into()));
         control.update(CalculatorMessage::Calculate);

@@ -23,6 +23,18 @@ fn a_comma_number_is_refused_in_the_catalog_words() {
     let words = refusal_words(&i18n, "abc", otherwise).into_string();
     assert!(words.contains("abc"), "{words}");
     assert_eq!(refusal_text("abc", "other".into()), "other");
+    // Review of #2182: the comma reason only for a number typed with a
+    // comma; other text with one keeps the generic refusal.
+    assert_eq!(
+        refusal_text("0,25mm", "other".into()),
+        signex_types::measure::COMMA_DECIMAL_REASON
+    );
+    for text in ["abc,d", "1,2,3", ","] {
+        assert_eq!(refusal_text(text, "other".into()), "other", "{text:?}");
+        let otherwise = t!(i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
+        let words = refusal_words(&i18n, text, otherwise).into_string();
+        assert!(!words.contains("decimal separator"), "{text:?}: {words}");
+    }
 }
 
 /// A sketch expression keeps `,` between its arguments.

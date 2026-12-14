@@ -57,7 +57,7 @@ pub(super) fn target_error(i18n: &I18n, error: TargetError) -> Localized {
         i18n,
         match error {
             TargetError::NotANumber => ids::PASSIVE_CALCULATOR_ERROR_NOT_A_NUMBER,
-            TargetError::CommaDecimal => ids::NUMBER_COMMA_DECIMAL,
+            TargetError::CommaDecimal => ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL,
             TargetError::Negative => ids::PASSIVE_CALCULATOR_ERROR_NEGATIVE,
             TargetError::NoResult => ids::PASSIVE_CALCULATOR_ERROR_NO_RESULT,
         }

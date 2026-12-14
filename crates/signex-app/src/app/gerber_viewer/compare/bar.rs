@@ -198,7 +198,7 @@ fn tolerance_field<'a>(
         .width(Length::Fixed(TS.body * FIELD_EMS))
         .style(crate::panels::form_look::refusable_input_style(error));
     let tip = if refused {
-        look.t(ids::NUMBER_COMMA_DECIMAL)
+        look.t(ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL)
     } else {
         look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP)
     };
