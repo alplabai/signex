@@ -156,6 +156,19 @@ impl Signex {
                     ui.paste = None;
                     ui.checked.clear();
                 });
+                // One line for the whole paste: the lengths a comma kept
+                // out (#2182).
+                let left_out = paste.comma_lengths();
+                if left_out > 0 {
+                    crate::diagnostics::log_worded_warning(
+                        signex_i18n::t!(
+                            self.ui_state.i18n,
+                            signex_i18n::ids::EDITORS_PIN_TABLE_PASTE_LENGTHS_COMMA,
+                            "count" => left_out
+                        )
+                        .into_string(),
+                    );
+                }
             }
             // Tab state, which `PinTableUi::apply` already took.
             PinTableMsg::FilterChanged(_)

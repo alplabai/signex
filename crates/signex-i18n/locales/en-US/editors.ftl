@@ -1440,6 +1440,14 @@ editors-pin-table-length-refused = Pin length { $value } was not applied: a pin 
 # Messages panel: a bulk length typed with a comma (#2182); nothing was
 # applied. The sentence after the colon is number-comma-decimal's.
 editors-pin-table-length-comma = Pin length not applied: Use '.' as the decimal separator.
+# Messages panel, once per paste: how many pasted pin lengths held a comma
+# and were not read (#2182). The sentence after the colon is
+# number-comma-decimal's.
+editors-pin-table-paste-lengths-comma =
+    { $count ->
+        [one] { $count } pin length not read
+       *[other] { $count } pin lengths not read
+    }: Use '.' as the decimal separator.
 # library-dialog-polish
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.

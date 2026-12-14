@@ -1315,12 +1315,17 @@ edit_symbol_pins document=<.snxsym> [symbol=<name>] paste=<rows> [fields=..] [mo
   `symbol`. A row naming a number no pin has, or one two pins share, a
   field or value that cannot be read, or a length a pin cannot have refuses
   the whole command and nothing is written. A pasted length a pin cannot
-  have keeps the pin's length, as in the tab, and is counted.
+  have keeps the pin's length, as in the tab, and is counted. A pasted
+  length with a comma (`2,54`) is not read (#2182, "Decimal numbers"): the
+  pin keeps its length, a new pin gets the default 2.54 mm, and the answer
+  counts them in `lengths_comma` with the reason in `lengths_comma_reason`
+  (`null` when there are none); the tab says the same once in Messages.
 - The edit is one undo step on the symbol file (`undo document=<.snxsym>`
   takes it back); the same values again change nothing and make no step.
   The answer is `{"document", "symbol", "changed", "dry_run", "updated",
-  "added", "removed", "replaced", "lengths_refused", "duplicate_numbers",
-  "pins"}`, each pin with the fields above. With `dry_run=true` the answer
+  "added", "removed", "replaced", "lengths_refused", "lengths_comma",
+  "lengths_comma_reason", "duplicate_numbers", "pins"}`, each pin with the
+  fields above. With `dry_run=true` the answer
   is what the edit would leave, and the symbol is not changed.
 - In a window without operands it says what it needs and does nothing; a
   person uses the Pin table tab.

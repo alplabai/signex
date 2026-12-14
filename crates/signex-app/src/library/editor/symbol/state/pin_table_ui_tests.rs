@@ -182,6 +182,16 @@ fn a_pasted_table_splits_as_before_and_refuses_only_a_comma_length() {
     assert_eq!(rows[1].length, Some(2.54));
 }
 
+/// #2182: only length cells refused for a comma are counted; another
+/// unreadable length and a comma in another column are not.
+#[test]
+fn only_comma_lengths_are_counted() {
+    let columns = [PasteField::Number, PasteField::Name, PasteField::Length];
+    let text = "1\tA,B\t2,54\n2\tC\twide\n3\tD\t1,000\n4\tE\t2.54\n";
+    assert_eq!(comma_lengths(text, &columns), 2);
+    assert_eq!(comma_lengths(text, &[]), 0, "no length column by default");
+}
+
 /// #2817: `edit_symbol_pins` reads its `paste` text through the same map
 /// as the Paste rows box, so both read a sheet alike.
 #[test]

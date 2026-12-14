@@ -223,6 +223,38 @@ fn a_paste_updates_by_number_through_its_column_map() {
     assert_eq!(pins[3].number, "9");
 }
 
+/// #2182: pasted lengths with a comma are not read; the answer counts
+/// them and says why, those pins keep their lengths, and the good length is
+/// applied. A paste without one answers a count of 0 and no reason.
+#[test]
+fn a_paste_answers_how_many_comma_lengths_it_did_not_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path(), opamp());
+    let before = pins_of(&app, &path);
+    let answer = answered(edit(
+        &mut app,
+        &path,
+        &[
+            r"paste=1\tA\t3,5\n2\tB\t1,27\n3\tC\t2,5\n9\tD\t5.08",
+            "fields=number,name,length",
+        ],
+    ));
+    assert_eq!(answer["lengths_comma"], 3);
+    assert_eq!(
+        answer["lengths_comma_reason"],
+        "Use '.' as the decimal separator."
+    );
+    let pins = pins_of(&app, &path);
+    for (pin, was) in pins.iter().zip(&before).take(3) {
+        assert_eq!(pin.length, was.length, "{} kept its length", pin.number);
+    }
+    assert!((pins[3].length - 5.08).abs() < 1e-9);
+
+    let answer = answered(edit(&mut app, &path, &[r"paste=9\tE"]));
+    assert_eq!(answer["lengths_comma"], 0);
+    assert_eq!(answer["lengths_comma_reason"], Value::Null);
+}
+
 #[test]
 fn dry_run_answers_with_the_result_and_changes_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");

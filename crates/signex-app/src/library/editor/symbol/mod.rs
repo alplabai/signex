@@ -44,8 +44,9 @@ pub use state::{FieldKey, SymbolSelectionHistory, SymbolSelectionRecord};
 /// The rows `edit_symbol_pins` sets and pastes (#2817), read and applied
 /// by the same rules as the Pin table tab.
 pub use state::{
-    PartView, PinRow, PinRowChange, RowsApplied, apply_rows, electrical_id, orientation_id,
-    parse_paste_fields, parse_paste_mode, parse_pin_rows, read_mapped, unescape_paste,
+    PartView, PinRow, PinRowChange, RowsApplied, apply_rows, comma_lengths, electrical_id,
+    orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, read_mapped,
+    unescape_paste,
 };
 /// The Pin table document tab's state, messages and edits (mockup row 122b).
 pub use state::{

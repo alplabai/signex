@@ -19,7 +19,7 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::library::editor::symbol::{
-    PartView, PasteMode, apply_paste, apply_rows, drop_pin_selection, electrical_id,
+    PartView, PasteMode, apply_paste, apply_rows, comma_lengths, drop_pin_selection, electrical_id,
     orientation_id, parse_paste_fields, parse_paste_mode, parse_pin_rows, paste_preview,
     read_mapped, unescape_paste,
 };
@@ -56,6 +56,9 @@ struct Edited {
     pasted: bool,
     /// Pasted lengths a pin cannot have; each such pin keeps its length.
     lengths_refused: usize,
+    /// Pasted lengths left out for a comma (#2182); each such pin keeps its
+    /// length, a new one the default.
+    lengths_comma: usize,
 }
 
 /// The open symbol file `args` names.
@@ -147,6 +150,7 @@ fn edit_by_paste(sym: &mut Symbol, args: &CommandArgs, pasted: &str) -> Result<E
         replaced: preview.replaced,
         pasted: true,
         lengths_refused,
+        lengths_comma: comma_lengths(pasted, &columns),
         ..Edited::default()
     })
 }
@@ -188,6 +192,11 @@ fn answer(path: &Path, sym: &Symbol, edited: &Edited, changed: bool, dry_run: bo
         "removed": edited.removed.len(),
         "replaced": edited.replaced,
         "lengths_refused": edited.lengths_refused,
+        // The paste's lengths a comma kept out, and why (#2182), as the
+        // Pin table tab says it in Messages.
+        "lengths_comma": edited.lengths_comma,
+        "lengths_comma_reason": (edited.lengths_comma > 0)
+            .then_some(signex_types::measure::COMMA_DECIMAL_REASON),
         "duplicate_numbers": duplicate_numbers(sym),
         "pins": sym.pins.iter().map(pin_answer).collect::<Vec<_>>(),
     })

@@ -575,6 +575,7 @@ define_ids! {
     EDITORS_PIN_TABLE_FIELD_IGNORE = "editors-pin-table-field-ignore";
     EDITORS_PIN_TABLE_LENGTH_REFUSED = "editors-pin-table-length-refused";
     EDITORS_PIN_TABLE_LENGTH_COMMA = "editors-pin-table-length-comma";
+    EDITORS_PIN_TABLE_PASTE_LENGTHS_COMMA = "editors-pin-table-paste-lengths-comma";
     // library-dialog-polish
     EDITORS_SYMBOL_BAR_PIN_TYPE = "editors-symbol-bar-pin-type";
     // symbol editor Active Bar: why a row is greyed (#3482)

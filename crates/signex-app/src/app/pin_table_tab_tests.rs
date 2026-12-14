@@ -308,6 +308,49 @@ fn a_datasheet_paste_fills_an_empty_symbol() {
     );
 }
 
+/// #2182: a paste whose length cells hold commas says once in Messages how
+/// many lengths it did not read and why; those new pins get the default
+/// length, and the good length is applied.
+#[test]
+fn a_paste_with_comma_lengths_says_once_how_many_were_not_read() {
+    use crate::library::editor::symbol::PasteField;
+    let (mut app, path) = app_with(opamp());
+    props(&mut app, SymbolPropsMsg::EditPinsInTablePressed);
+    table(&mut app, PinTableMsg::PasteToggled);
+    let sheet = "4\tA\t3,5\n5\tB\t1,27\n6\tC\t2,5\n7\tD\t5.08";
+    table(
+        &mut app,
+        PinTableMsg::PasteEdited(text_editor::Action::Edit(text_editor::Edit::Paste(
+            std::sync::Arc::new(sheet.to_string()),
+        ))),
+    );
+    table(
+        &mut app,
+        PinTableMsg::PasteColumnMapped(2, PasteField::Length),
+    );
+    table(&mut app, PinTableMsg::PasteModePicked(PasteMode::Append));
+    let said = crate::diagnostics::said_on_this_thread();
+    table(&mut app, PinTableMsg::PasteApplied);
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said + 1,
+        "one line"
+    );
+    let line = "3 pin lengths not read: Use '.' as the decimal separator.";
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], "") == line),
+        "no {line:?} in Messages"
+    );
+    let pins = pins_of(&app, &path);
+    assert_eq!(pins.len(), 7);
+    for pin in &pins[3..6] {
+        assert_eq!(pin.length, 2.54, "{}: the default", pin.number);
+    }
+    assert!((pins[6].length - 5.08).abs() < 1e-9);
+}
+
 #[test]
 fn closing_the_tab_keeps_the_symbol_and_closing_the_symbol_closes_the_tab() {
     let (mut app, path) = app_with(opamp());

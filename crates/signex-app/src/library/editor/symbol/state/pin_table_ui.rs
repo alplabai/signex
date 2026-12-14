@@ -105,6 +105,11 @@ impl PasteDraft {
     pub fn rows(&self) -> Vec<PastedRow> {
         read_mapped(&self.content.text(), &self.columns)
     }
+
+    /// The box's length cells left out for a comma ([`comma_lengths`]).
+    pub fn comma_lengths(&self) -> usize {
+        comma_lengths(&self.content.text(), &self.columns)
+    }
 }
 
 /// What column `index` is read as under the map `columns`: a column past
@@ -115,6 +120,26 @@ pub fn field_at(columns: &[PasteField], index: usize) -> PasteField {
         .or_else(|| DEFAULT_COLUMNS.get(index))
         .copied()
         .unwrap_or(PasteField::Ignore)
+}
+
+/// How many length cells of `text`, read through `columns`, were left out
+/// because they hold a comma (#2182). Other unreadable cells are not
+/// counted.
+pub fn comma_lengths(text: &str, columns: &[PasteField]) -> usize {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            split_columns(line)
+                .into_iter()
+                .enumerate()
+                .filter(|&(i, cell)| {
+                    field_at(columns, i) == PasteField::Length
+                        && signex_types::measure::is_comma_decimal(cell)
+                })
+                .count()
+        })
+        .sum()
 }
 
 /// The rows of `text` read through the column map `columns`, as Apply
