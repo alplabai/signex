@@ -10,9 +10,6 @@ use crate::app::path_ops::{DeleteIo, LibraryRenameIo};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::persist::DocumentSaves;
 
-/// Bounded because "has not finished yet" cannot be observed otherwise; used
-/// only for the negative check, as `the_barrier_waits_for_an_unfinished_job`.
-const HELD: Duration = Duration::from_millis(150);
 const DONE: Duration = Duration::from_secs(5);
 
 /// Run `job` on a thread while `saves` holds one write in flight: it neither
@@ -25,8 +22,9 @@ fn finish_after_the_write_in_flight<T: Send + 'static>(
     let in_flight = saves.begin_work(from.to_path_buf());
     let (tx, rx) = mpsc::channel();
     let worker = std::thread::spawn(move || tx.send(job()).expect("send the result"));
+    saves.barrier().until_waiting(1);
     assert!(
-        rx.recv_timeout(HELD).is_err(),
+        rx.try_recv().is_err(),
         "the job finished while a write was in flight"
     );
     assert!(
@@ -35,7 +33,7 @@ fn finish_after_the_write_in_flight<T: Send + 'static>(
     );
     drop(in_flight);
     let done = rx
-        .recv_timeout(DONE)
+        .recv()
         .expect("the job finishes once the write is dropped");
     worker.join().expect("the worker thread");
     done

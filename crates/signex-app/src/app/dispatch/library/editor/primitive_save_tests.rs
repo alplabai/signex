@@ -181,18 +181,19 @@ fn quit_waits_for_a_running_container_write() {
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
     let barrier = app.document_state.document_saves.barrier();
+    let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
         barrier.wait();
         tx.send(()).expect("send");
     });
+    observer.until_waiting(1);
     assert!(
-        rx.recv_timeout(std::time::Duration::from_millis(200))
-            .is_err(),
+        rx.try_recv().is_err(),
         "the barrier holds while the write has not run"
     );
     let _ = outputs(task);
-    rx.recv_timeout(std::time::Duration::from_secs(5))
+    rx.recv()
         .expect("the barrier opens once the write finished");
     waiter.join().expect("waiter");
     assert!(path.exists());

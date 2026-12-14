@@ -242,8 +242,9 @@ fn quit_waits_for_the_write_in_flight() {
         done_tx.send(()).unwrap();
     });
 
+    app.document_state.document_saves.barrier().until_waiting(1);
     assert!(
-        done_rx.recv_timeout(Duration::from_millis(200)).is_err(),
+        done_rx.try_recv().is_err(),
         "quit finished while a document write was still running"
     );
     proceed_tx.send(()).unwrap();
@@ -253,7 +254,7 @@ fn quit_waits_for_the_write_in_flight() {
         let _ = run(app.update(message));
     }
     done_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv()
         .expect("quit proceeds once the write finished");
     quitting.join().unwrap();
 }

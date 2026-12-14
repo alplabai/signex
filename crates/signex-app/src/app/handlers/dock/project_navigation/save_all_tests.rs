@@ -186,18 +186,19 @@ fn quit_waits_for_the_writes_of_a_running_save_all() {
     let (mut app, symbol, sheet) = app_with_two_dirty_documents(dir.path());
     let task = save_all(&mut app, &[symbol.clone(), sheet.clone()]);
     let barrier = app.document_state.document_saves.barrier();
+    let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
         barrier.wait();
         tx.send(()).expect("send");
     });
+    observer.until_waiting(1);
     assert!(
-        rx.recv_timeout(std::time::Duration::from_millis(200))
-            .is_err(),
+        rx.try_recv().is_err(),
         "the barrier holds while the writes have not run"
     );
     let _ = outputs(task);
-    rx.recv_timeout(std::time::Duration::from_secs(5))
+    rx.recv()
         .expect("the barrier opens once both writes finished");
     waiter.join().expect("waiter");
     assert!(symbol.exists() && sheet.exists());
