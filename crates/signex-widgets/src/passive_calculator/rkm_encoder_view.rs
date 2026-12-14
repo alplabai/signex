@@ -65,6 +65,15 @@ impl RkmEncoder {
             )
             .spacing(SP.m)
             .width(Length::Fill);
+        // A Value typed with a comma is refused, and says why (#2182).
+        if self.is_value_comma() {
+            page = page.push(
+                text(t!(i18n, ids::NUMBER_COMMA_DECIMAL))
+                    .size(TS.body)
+                    .color(palette.error)
+                    .boxed(),
+            );
+        }
         if self.kind == ComponentKind::Resistor {
             page = page.push(self.optional_section(i18n, palette));
         }

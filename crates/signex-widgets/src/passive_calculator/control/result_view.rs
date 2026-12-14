@@ -10,8 +10,8 @@ use signex_types::theme::ThemeTokens;
 
 use super::view::PageLook;
 use super::{
-    CalculatorControl, CalculatorMessage, OffTargetTone, TARGET_UNAVAILABLE,
-    format_local_difference, format_target, is_unbounded_difference, off_target, off_target_label,
+    CalculatorControl, CalculatorMessage, OffTargetTone, TARGET_UNAVAILABLE, format_difference,
+    format_target, is_unbounded_difference, off_target, off_target_label,
 };
 use crate::passive_calculator::component_card::{ComponentCard, ComponentCardMessage};
 use crate::passive_calculator::names::boundary_name;
@@ -78,7 +78,7 @@ impl CalculatorControl {
                 Some(target) => t!(
                     i18n,
                     ids::PASSIVE_CALCULATOR_DELTA,
-                    "difference" => format_local_difference(i18n, value, target)
+                    "difference" => format_difference(value, target)
                 )
                 .into(),
             };

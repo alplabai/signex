@@ -198,20 +198,30 @@ impl RkmEncoder {
             decade: self.prefix.exponent(),
         }
     }
+
+    /// Does the Value field hold a number typed with a comma, which it
+    /// refuses with the reason (#2182, Caner 2026-12-14)?
+    pub fn is_value_comma(&self) -> bool {
+        signex_types::measure::is_comma_decimal(&self.value_input)
+    }
 }
 
 /// Most digits after the separator the Value field reads.
 const MAX_VALUE_DECIMAL_PLACES: usize = 12;
 
-/// Reads the Value field: a positive decimal number, `.` or `,` as the
-/// separator (`4.7`, `0,47`, `100`). The digits are kept as typed, so
-/// `4.70` keeps its trailing zero. `None` for an empty, partial (`4.`),
-/// zero or non-numeric text, or one too long for a `PreferredNumber`.
+/// Reads the Value field: a positive decimal number, `.` its only decimal
+/// separator in every language (`4.7`, `0.47`, `100`; a comma is refused,
+/// #2182). The digits are kept as typed, so `4.70` keeps its trailing zero.
+/// `None` for an empty, partial (`4.`), zero or non-numeric text, one with
+/// a comma, or one too long for a `PreferredNumber`.
 pub fn parse_value(input: &str) -> Option<PreferredNumber> {
-    let normalized = input.trim().replace(',', ".");
+    let normalized = input.trim();
+    if signex_types::measure::is_comma_decimal(normalized) {
+        return None;
+    }
     let (whole, fraction) = match normalized.split_once('.') {
         Some((whole, fraction)) => (whole, fraction),
-        None => (normalized.as_str(), ""),
+        None => (normalized, ""),
     };
     let is_digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
     if !is_digits(whole) || !is_digits(fraction) {
