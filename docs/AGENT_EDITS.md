@@ -292,14 +292,16 @@ the documents of `revisions`, the one the request is about.
   a Properties field or a value on the drawing and not entered, a placement
   dialog open, a Move or Align dialog open (both act on the selection, which
   a restore recalls from its step), a pad edit waiting for "This pad / All
-  pads" or "Replace / Keep outline", a sketch tool step under way (a shape's
-  first click placed, a centre pick armed; the Line tool keeps one after
-  every segment, so the reason says to press Esc), or a track, arc or
-  polygon being placed (`FootprintEditorState::unfinished_work`); while an
-  open symbol has a drag under way, polygon vertices placed and not
-  finished, or a Move dialog open (`SymbolDocument::unfinished_work`; the
-  canvas's half-placed gesture holds only canvas coordinates, so a restore
-  cannot leave it naming anything gone); and while an open block diagram has
+  pads" or "Replace outline / Keep outline", a sketch tool step under way (a
+  shape's first click placed, a centre pick armed), or a track, arc or
+  polygon being placed (`FootprintEditorState::unfinished_work`). The Line
+  and Place Track tools keep their last point after every segment, so both
+  reasons say to press Esc. It also applies while an open symbol has a drag
+  under way, polygon vertices placed and not finished, or a Move dialog open
+  (`SymbolDocument::unfinished_work`). The symbol canvas's half-placed
+  gesture holds canvas coordinates, or a handle index that is used only once
+  the drag's move run starts, so a restore cannot leave it naming anything
+  gone. Last, it applies while an open block diagram has
   Properties text typed and not committed, which the restore would drop
   with the selection it was typed for, or a connection half made
   (`BlockDiagramViewState::unfinished_work`). An Undo or a restore that

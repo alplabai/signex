@@ -28,9 +28,10 @@ impl FootprintEditorState {
         if !matches!(self.tool_pending, ToolPending::Idle) {
             return Some("a sketch tool step under way (press Esc to cancel it)");
         }
+        // Place Track keeps its last point after every segment, as Line does.
         let arc = !matches!(self.place_arc_pending, PlaceArcPending::Idle);
         if arc || self.track_first.is_some() || !self.place_polygon_vertices.is_empty() {
-            return Some("a track, arc or polygon being placed and not finished");
+            return Some("a track, arc or polygon being placed (press Esc to end it)");
         }
         None
     }

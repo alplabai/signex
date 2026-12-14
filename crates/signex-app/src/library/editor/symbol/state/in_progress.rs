@@ -4,8 +4,9 @@
 
 impl crate::app::SymbolDocument {
     /// What the person has under way, worded to follow "has", or `None`
-    /// when nothing is. The canvas's half-placed gesture holds only canvas
-    /// coordinates, so a restore cannot leave it naming anything gone.
+    /// when nothing is. The canvas's half-placed gesture holds canvas
+    /// coordinates, or a handle index used only once the drag's move run
+    /// starts, so a restore cannot leave it naming anything gone.
     pub(crate) fn unfinished_work(&self) -> Option<&'static str> {
         if self.draft.is_moving() {
             return Some("a drag under way");

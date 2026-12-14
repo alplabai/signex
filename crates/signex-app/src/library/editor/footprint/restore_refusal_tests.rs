@@ -84,7 +84,7 @@ fn a_footprint_with_a_pending_tool_step_is_not_restored() {
     );
 }
 
-const PLACING: &str = "a track, arc or polygon being placed and not finished";
+const PLACING: &str = "a track, arc or polygon being placed (press Esc to end it)";
 
 #[test]
 fn a_footprint_with_pending_polygon_vertices_is_not_restored() {
