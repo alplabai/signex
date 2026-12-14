@@ -139,3 +139,31 @@ fn the_canvas_names_the_selected_kind_and_each_keepout() {
     assert_eq!(words.selected.as_deref(), Some("Missing copper"));
     assert_eq!(words.keepouts, vec!["Keep-Out K1 · Bottom".to_string()]);
 }
+
+/// The hover tips over the tolerance field holding `typed`.
+fn tolerance_tips(app: &mut Signex, typed: &str) -> Vec<String> {
+    use crate::layout_probe::{lay_out_inputs, probe_points};
+    send(app, CompareMsg::ToleranceEdited(typed.into()));
+    let inputs = lay_out_inputs(app.view_gerber_viewer_tab(), TAB);
+    let field = inputs
+        .iter()
+        .find(|input| input.text == typed)
+        .unwrap_or_else(|| panic!("no field holding {typed:?} in {inputs:#?}"))
+        .bounds;
+    probe_points(app.view_gerber_viewer_tab(), TAB, &[field.center()])
+        .into_iter()
+        .flat_map(|probe| probe.tips)
+        .map(|tip| tip.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #2182 review: the tolerance field's hover tip says why a comma is
+/// refused, in place of its usual tip; a good value keeps the usual one.
+#[test]
+fn a_comma_tolerance_says_why_on_hover() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = compared(dir.path());
+    let reason = "Use '.' as the decimal separator.".to_string();
+    assert!(tolerance_tips(&mut app, "0,05").contains(&reason));
+    assert!(!tolerance_tips(&mut app, "0.05").contains(&reason));
+}
