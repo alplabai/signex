@@ -36,6 +36,13 @@ Design Checklist).
   Open, Done and Waived…, the owner, the stage, the link card, the notes, the
   history and Remove. A text box commits on Enter. Waived… asks for the reason
   and does not save without one; Open and Done drop the reason.
+- **A narrow window.** The Item column keeps at least 144 px (12 ems), so a
+  title takes two lines at most. Short of that, Owner leaves the table first
+  (the item pane shows it), then Updated, then Linked to narrows to 96 px and
+  wraps its words, pill and Mark done; State and Linked to always stay. The
+  bar's buttons wrap onto more lines under the name and the counts instead of
+  narrowing, and the stage cards fold onto more lines when each would get
+  less than 180 px.
 - **Unreadable.** A checklist written by a newer version that this one cannot
   read is kept as written. The tab says so and edits nothing.
 

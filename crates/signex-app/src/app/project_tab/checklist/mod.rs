@@ -15,6 +15,7 @@
 //! `transfer` and `links`.
 
 mod bar;
+mod columns;
 mod commands;
 mod detail;
 mod empty;

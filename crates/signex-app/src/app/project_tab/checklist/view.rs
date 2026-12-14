@@ -13,10 +13,11 @@ use signex_types::project::{
     ProjectData, StateCounts,
 };
 use signex_types::theme::ThemeTokens;
-use signex_widgets::text;
+use signex_widgets::{FitRow, text};
 
 use super::super::look::{ButtonKind, Glyph, pill, text_button, text_button_inked, ui_font};
 use super::super::table::{SP, TS, note, page_scroller, problem};
+use super::columns::{Columns, OWNER_W, STATE_W, UPDATED_W, columns, table_width};
 use super::links::LinkChoice;
 use super::words::{
     link_words, notice_words, problem_words, result_words, stage_words, state_words,
@@ -28,14 +29,9 @@ use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{muted_text, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
-/// Width of the State column (92 px, as drawn).
-const STATE_W: f32 = TS.body * 23.0 / 3.0;
-/// Width of the Owner column (112 px).
-const OWNER_W: f32 = TS.body * 28.0 / 3.0;
-/// Width of the Linked to column (252 px).
-const LINK_W: f32 = TS.body * 21.0;
-/// Width of the Updated column (80 px, a whole date).
-const UPDATED_W: f32 = TS.body * 20.0 / 3.0;
+/// The least a stage card gets before the cards fold onto more lines
+/// (180 px): its counts on one line.
+const CARD_MIN: f32 = TS.body * 15.0;
 /// Height of a progress bar (6 px).
 const BAR_H: f32 = TS.body / 2.0;
 /// Width of a stage heading's bar (120 px).
@@ -99,6 +95,8 @@ pub(super) struct Seen<'s> {
     pub(super) choices: &'s [LinkChoice],
     pub(super) i18n: &'s I18n,
     pub(super) tokens: &'s ThemeTokens,
+    /// The tab body's width, which the table fits (#3939).
+    pub(super) width: f32,
 }
 
 pub(super) fn view<'a>(
@@ -122,7 +120,7 @@ pub(super) fn view<'a>(
             seen.tokens,
         ),
         Ok(None) => padded(super::empty::empty(&ctx), seen.tokens),
-        Ok(Some(checklist)) => started(&ctx, &checklist),
+        Ok(Some(checklist)) => started(&ctx, &checklist, seen.width),
     }
 }
 
@@ -148,8 +146,14 @@ pub(super) fn notice_line<'a>(ctx: &Ctx) -> Option<Element<'a, Message>> {
     })
 }
 
-/// A started checklist: the list column, and the selected item's pane.
-fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+/// A started checklist: the list column, and the selected item's pane. The
+/// table fits the list's share of the tab body `width` (#3939).
+fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist, width: f32) -> Element<'a, Message> {
+    let selected = ctx
+        .state
+        .and_then(|state| state.selected.as_deref())
+        .and_then(|id| checklist.item(id));
+    let table_w = table_width(width, selected.map(|_| super::detail::PANE_W));
     let mut list: Column<Element<'a, Message>> = Column::new()
         .spacing(SP.l)
         .push(super::bar::bar(ctx, checklist))
@@ -160,16 +164,12 @@ fn started<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
     if let Some(line) = notice_line(ctx) {
         list = list.push(line);
     }
-    let selected = ctx
-        .state
-        .and_then(|state| state.selected.as_deref())
-        .and_then(|id| checklist.item(id));
     if selected.is_none()
         && let Some(refused) = ctx.state.and_then(|state| state.problem.as_ref())
     {
         list = list.push(problem(problem_words(refused, ctx.i18n), ctx.tokens));
     }
-    list = list.push(table(ctx, checklist));
+    list = list.push(table(ctx, checklist, columns(table_w)));
     let list = padded(list.boxed(), ctx.tokens);
     match selected {
         Some(item) => row![list, super::detail::pane(ctx, item)]
@@ -187,17 +187,23 @@ fn run_failed(ctx: &Ctx) -> Option<Localized> {
 }
 
 /// One card per stage and the release total: closed of all, the bar, and
-/// the counts.
+/// the counts. Sharing the width; short of [`CARD_MIN`] each, they fold
+/// onto more lines (`FitRow`, #3939).
 fn stage_cards<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
-    let mut cards: Row<Element<'a, Message>> = Row::new().spacing(SP.m);
-    for stage in ChecklistStage::ALL {
-        let counts = checklist.counts(Some(stage));
-        cards = cards.push(stage_card(ctx, t!(ctx.i18n, stage_words(stage)), counts));
-    }
-    let total = checklist.counts(None);
+    let mut cards: Vec<Element<'a, Message>> = ChecklistStage::ALL
+        .into_iter()
+        .map(|stage| {
+            let counts = checklist.counts(Some(stage));
+            stage_card(ctx, t!(ctx.i18n, stage_words(stage)), counts)
+        })
+        .collect();
     let release = t!(ctx.i18n, ids::CHECKLIST_STAGE_RELEASE);
-    cards = cards.push(stage_card(ctx, release, total));
-    cards.width(Length::Fill).boxed()
+    cards.push(stage_card(ctx, release, checklist.counts(None)));
+    FitRow::new(cards)
+        .spacing(SP.m)
+        .fill(true)
+        .cell_floor(CARD_MIN)
+        .into()
 }
 
 fn stage_card<'a>(ctx: &Ctx, name: Localized, counts: StateCounts) -> Element<'a, Message> {
@@ -293,11 +299,12 @@ fn heading<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
         .boxed()
 }
 
-/// The items grouped by stage under a heading row; a stage with no item
-/// shown is left out.
-fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
+/// The items grouped by stage under a heading row, in the columns `cols`
+/// keeps; a stage with no item shown is left out.
+fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist, cols: Columns) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let head = cells(
+        cols,
         heading(t!(i18n, ids::CHECKLIST_COLUMN_STATE), tokens),
         heading(t!(i18n, ids::CHECKLIST_COLUMN_ITEM), tokens),
         heading(t!(i18n, ids::CHECKLIST_COLUMN_OWNER), tokens),
@@ -318,7 +325,7 @@ fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         any = true;
         rows = rows.push(group_head(ctx, stage, checklist.counts(Some(stage))));
         for item in items {
-            rows = rows.push(item_row(ctx, item));
+            rows = rows.push(item_row(ctx, item, cols));
         }
     }
     if !any {
@@ -332,25 +339,30 @@ fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
         .boxed()
 }
 
-/// One row's five cells at the column widths.
+/// One row's cells at the column widths: Owner and Updated only while
+/// `cols` keeps them.
 fn cells<'a>(
+    cols: Columns,
     state: Element<'a, Message>,
     item: Element<'a, Message>,
     owner: Element<'a, Message>,
     link: Element<'a, Message>,
     updated: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    row![
-        container(state).width(Length::Fixed(STATE_W)),
-        container(item).width(Length::Fill),
-        container(owner).width(Length::Fixed(OWNER_W)),
-        container(link).width(Length::Fixed(LINK_W)),
-        container(updated).width(Length::Fixed(UPDATED_W)),
-    ]
-    .spacing(SP.m)
-    .align_y(Alignment::Center)
-    .padding([SP.s, SP.l])
-    .boxed()
+    let mut line: Row<Element<'a, Message>> = Row::new()
+        .push(container(state).width(Length::Fixed(STATE_W)).boxed())
+        .push(container(item).width(Length::Fill).boxed());
+    if cols.owner {
+        line = line.push(container(owner).width(Length::Fixed(OWNER_W)).boxed());
+    }
+    line = line.push(container(link).width(Length::Fixed(cols.link)).boxed());
+    if cols.updated {
+        line = line.push(container(updated).width(Length::Fixed(UPDATED_W)).boxed());
+    }
+    line.spacing(SP.m)
+        .align_y(Alignment::Center)
+        .padding([SP.s, SP.l])
+        .boxed()
 }
 
 /// A stage's heading row: its name, the bar and closed of all.
@@ -404,8 +416,14 @@ pub(super) fn result_tone(result: LinkResult) -> PillTone {
 /// item says so and offers Mark done, which the owner presses; any other
 /// result (an incomplete one too) is a pill. A design object's words
 /// cross-probe when clicked. On the selected row the words take the
-/// `selected` inks, so they read on either look's fill (#3245).
-fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<'a, Message> {
+/// `selected` inks, so they read on either look's fill (#3245). In a
+/// narrowed column (`wraps`) the parts take more lines (#3939).
+fn link_cell<'a>(
+    ctx: &Ctx,
+    item: &ChecklistItem,
+    is_selected: bool,
+    wraps: bool,
+) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let r = resolve(tokens);
     let (link_ink, quiet_ink) = if is_selected {
@@ -462,7 +480,11 @@ fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<
         }
         None => {}
     }
-    link.boxed()
+    if wraps {
+        link.wrap().vertical_spacing(SP.xs).boxed()
+    } else {
+        link.boxed()
+    }
 }
 
 /// The notes of `item`'s link under its title (#3937), in the row's `muted`
@@ -491,8 +513,8 @@ fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem, muted: Color) -> Vec<Element<
 
 /// One item: its state, title (and why it was waived, then its link's
 /// notes), owner, link with the link's result, and the day of its last
-/// edit. A click selects it.
-fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
+/// edit, in the columns `cols` keeps. A click selects it.
+fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem, cols: Columns) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let state = pill(
         t!(i18n, state_words(item.state)),
@@ -541,8 +563,8 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         .size(TS.caption)
         .color(muted)
         .boxed();
-    let link = link_cell(ctx, item, is_selected);
-    let line = cells(state, title.boxed(), owner, link, updated);
+    let link = link_cell(ctx, item, is_selected, cols.is_link_narrow());
+    let line = cells(cols, state, title.boxed(), owner, link, updated);
     let (fill, rule) = (r.selected, r.line_soft);
     let framed = container(line)
         .width(Length::Fill)
