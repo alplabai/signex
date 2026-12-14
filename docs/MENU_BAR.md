@@ -202,6 +202,48 @@ runs the extension's own `ext.<name>.` command through `dispatch_command` like
 any command row. The Community binary installs none, so its bar and
 `menu_bar.golden.tsv` are the built-in rows alone.
 
+## Tools ▸ External Tools {#tools-external-tools}
+
+Programs the person lists in `prefs.json` under `external_tools`, each run
+from the menu as a separate process (`crate::external_tools`). There is no
+Preferences page for the list yet; it is read once, at start.
+
+```json
+"external_tools": [
+  { "name": "Autoroute", "command": ["autoroute", "{project}", "{document}"] }
+]
+```
+
+- **Where it shows.** With at least one tool listed, Tools ends with one
+  separator and an External Tools submenu, one row per tool, labelled with
+  its `name`, in the list's order. With none listed (the default) nothing is
+  added, so `menu_bar.golden.tsv` is unchanged. The native macOS menu has the
+  same rows.
+- **The list.** Each entry needs a non-empty `name` and a `command`: a list
+  of strings, the program first. An entry that is not that shape, or repeats
+  an earlier name, is left out and named in Messages at start; the others
+  still show. A `external_tools` that is not a list shows none and says so.
+- **Placeholders.** In any argument, `{project}` is the active document's
+  `.snxprj`, `{project_dir}` its folder and `{document}` the active document's
+  file. A tool that names a placeholder with no value (a loose file has no
+  project; nothing open has no document) is refused in Messages with the
+  reason, and nothing starts.
+- **Running.** The program starts in the project's folder (a loose file's own
+  folder; else Signex's working directory), with no standard input, off the
+  update loop. Signex does not wait for it and several may run at once. When
+  it ends, Messages gets one line: "External tool "<name>" finished" (Info)
+  or "failed (exit code N)" / "was stopped" (Warning), with the last eight
+  non-empty lines of its standard output (of its standard error for a
+  failure). A program that cannot start is a Warning with the reason.
+- **Changing a document.** A tool reaches Signex only across the process
+  boundary. To edit the open project it runs `signex-cli run`, which attaches
+  to this window through the agent socket: "Allow agent connections" must be
+  on, and its edits follow the project's agent permission mode, asked about
+  in the window under Manual (`docs/AGENT_SOCKET.md`, "Permission modes").
+  Edits land unsaved, one undo step each.
+- During a branch checkout the rows are refused like every menu row; a tool
+  that is already running still reports when it ends.
+
 ## Rows that name a different command {#own-action}
 
 Every row that carries a command id runs that id; no row keeps an action of its

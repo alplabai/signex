@@ -30,6 +30,7 @@ menu-window-layouts = Layouts
 menu-window-layouts-builtin = BUILT-IN
 menu-window-layouts-yours = YOUR LAYOUTS
 menu-window-layouts-reset = Reset “{ $name }”
+menu-tools-external-tools = External Tools
 menu-help = Help
 
 ## File menu (#2057)

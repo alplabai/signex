@@ -168,6 +168,7 @@ pub(super) fn menu_context_in(app: &Signex, window: Option<iced::window::Id>) ->
         has_project: app.document_state.active_project.is_some(),
         active_keymap: Some(std::sync::Arc::clone(&app.ui_state.active_keymap)),
         recent_projects: app.ui_state.recent_projects.entries(),
+        external_tools: app.external_tool_names(),
         open_panels: app.open_panels(),
         i18n: std::sync::Arc::clone(&app.ui_state.i18n),
         cross_select: app.interaction_state.cross_select.enabled,

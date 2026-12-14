@@ -188,6 +188,7 @@ impl Signex {
             has_project: document.active_project.is_some(),
             active_keymap: Some(std::sync::Arc::clone(&ui.active_keymap)),
             recent_projects: ui.recent_projects.entries(),
+            external_tools: self.external_tool_names(),
             open_panels: self.open_panels(),
             i18n: std::sync::Arc::clone(&ui.i18n),
             cross_select: interaction.cross_select.enabled,

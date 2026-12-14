@@ -15,6 +15,7 @@ define_ids! {
         MENU_WINDOW_LAYOUTS_BUILTIN = "menu-window-layouts-builtin";
         MENU_WINDOW_LAYOUTS_YOURS = "menu-window-layouts-yours";
         MENU_WINDOW_LAYOUTS_RESET = "menu-window-layouts-reset";
+        MENU_TOOLS_EXTERNAL_TOOLS = "menu-tools-external-tools";
         MENU_HELP = "menu-help";
         MENU_FILE_NEW = "menu-file-new";
         MENU_FILE_OPEN_RECENT = "menu-file-open-recent";

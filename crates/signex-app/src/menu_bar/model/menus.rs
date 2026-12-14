@@ -795,6 +795,25 @@ pub(super) fn tools(ctx: &MenuContext) -> Vec<MenuEntry> {
         SEP,
         cmd_item(ctx, cmd("open_preferences", "Mod+,")),
     ]
+    .into_iter()
+    .chain(external_tools(ctx))
+    .collect()
+}
+
+/// Tools ▸ External Tools: one row per tool listed in `prefs.json`, below
+/// one separator at the end of Tools; nothing at all while none is listed.
+/// docs/MENU_BAR.md#tools-external-tools
+fn external_tools(ctx: &MenuContext) -> Vec<MenuEntry> {
+    if ctx.external_tools.is_empty() {
+        return Vec::new();
+    }
+    let rows = ctx
+        .external_tools
+        .iter()
+        .enumerate()
+        .map(|(index, name)| item_named(name.clone(), MenuMessage::RunExternalTool(index)))
+        .collect();
+    vec![SEP, submenu(ctx, menu_ids::MENU_TOOLS_EXTERNAL_TOOLS, rows)]
 }
 
 /// View ▸ Window: the document panes of the main window (#2249) and the

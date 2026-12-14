@@ -46,6 +46,8 @@ pub(crate) struct MenuInputs {
     extension_rows: Vec<crate::extension::points::MenuRow>,
     /// The installed extensions' panels, under View ▸ Extensions (#2495).
     extension_panels: Vec<crate::extension::points::ExtensionPanelKind>,
+    /// The names of Tools ▸ External Tools.
+    external_tools: Vec<String>,
 }
 
 impl PartialEq for MenuInputs {
@@ -61,6 +63,7 @@ impl PartialEq for MenuInputs {
             && self.layouts == other.layouts
             && self.extension_rows == other.extension_rows
             && self.extension_panels == other.extension_panels
+            && self.external_tools == other.external_tools
             && match (&self.keymap, &other.keymap) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -94,6 +97,7 @@ impl MenuInputs {
             layouts: Default::default(),
             extension_rows: Vec::new(),
             extension_panels: Vec::new(),
+            external_tools: Vec::new(),
         }
     }
 
@@ -142,6 +146,15 @@ impl MenuInputs {
 
     pub(super) fn extension_panels(&self) -> &[crate::extension::points::ExtensionPanelKind] {
         &self.extension_panels
+    }
+
+    pub(crate) fn with_external_tools(mut self, names: Vec<String>) -> Self {
+        self.external_tools = names;
+        self
+    }
+
+    pub(super) fn external_tools(&self) -> &[String] {
+        &self.external_tools
     }
 
     pub(super) fn layouts(&self) -> &crate::workspace_layouts::LayoutsMenu {

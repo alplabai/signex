@@ -115,14 +115,6 @@ impl Signex {
         )
     }
 
-    /// The open messages a launch with `paths` dispatches, in argv order.
-    pub fn startup_open_messages(paths: Vec<std::path::PathBuf>) -> Vec<Message> {
-        paths
-            .into_iter()
-            .map(|path| Message::File(FileMsg::Opened(Some(path))))
-            .collect()
-    }
-
     pub fn new() -> (Self, Task<Message>) {
         let (app, boot) = Self::new_boxed();
         (*app, boot)
@@ -413,6 +405,7 @@ impl Signex {
                 recent_projects: crate::recent_projects::RecentProjects::from_paths(
                     crate::fonts::read_recent_projects_from(prefs),
                 ),
+                external_tools: crate::external_tools::read_reported(prefs),
                 pinned_projects: crate::pinned_projects::PinnedProjects::from_paths(
                     crate::fonts::read_pinned_projects_from(prefs),
                 ),

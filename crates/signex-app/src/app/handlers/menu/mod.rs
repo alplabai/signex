@@ -27,6 +27,10 @@ impl Signex {
             crate::diagnostics::log_info(reason.into_string());
             return Task::none();
         }
+        // Tools ▸ External Tools ▸ a tool (docs/MENU_BAR.md).
+        if let MenuMessage::RunExternalTool(index) = msg {
+            return self.run_external_tool(index);
+        }
         // View ▸ Window ▸ Layouts ▸ one of your layouts (mockup row 166).
         if let MenuMessage::WorkspaceLayoutChosen(id) = &msg {
             return self

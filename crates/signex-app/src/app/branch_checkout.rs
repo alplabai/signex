@@ -630,13 +630,14 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
 }
 
 /// The results of opens, reads, polls, saves, restores, a new project's
-/// write and an import are held; a save, a Save As, an open or a new project
+/// write, an import and an external tool run are held; a save, a Save As, an open or a new project
 /// a person asks for, and an import, are refused. Every variant is named.
 fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
     match message {
         FileMsg::NewProjectWritten { .. }
         | FileMsg::SampleProjectUnpacked(_)
         | FileMsg::AltiumImportFinished(_)
+        | FileMsg::ExternalToolFinished(_)
         | FileMsg::SchematicOpenFinished { .. }
         | FileMsg::InstanceNoteReady(_)
         | FileMsg::PcbOpenFinished { .. }

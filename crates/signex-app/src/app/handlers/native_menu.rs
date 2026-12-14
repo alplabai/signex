@@ -34,6 +34,7 @@ impl Signex {
         .with_layouts(self.layouts_menu())
         .with_extension_rows(self.extensions.menu_rows())
         .with_extension_panels(self.extensions.panels())
+        .with_external_tools(self.external_tool_names())
     }
 
     /// The menu bar as the Model stands now. The iced runtime calls it after

@@ -182,6 +182,9 @@ pub enum MenuMessage {
     /// View ▸ Window ▸ Layouts ▸ `<your layout>` (mockup row 166): apply the user
     /// layout with this stored id.
     WorkspaceLayoutChosen(String),
+    /// Tools ▸ External Tools ▸ a tool: runs the tool at this index of the
+    /// list read from `prefs.json`.
+    RunExternalTool(usize),
 }
 
 impl MenuMessage {
@@ -296,7 +299,8 @@ impl MenuMessage {
             | Self::NextDocumentTab
             | Self::PreviousDocumentTab
             | Self::PreviousSheet
-            | Self::WorkspaceLayoutChosen(_) => false,
+            | Self::WorkspaceLayoutChosen(_)
+            | Self::RunExternalTool(_) => false,
         }
     }
 }
@@ -319,6 +323,9 @@ pub struct MenuContext<'a> {
     pub active_keymap: Option<std::sync::Arc<CompiledKeymap>>,
     /// File ▸ Open Recent entries, most recent first.
     pub recent_projects: &'a [std::path::PathBuf],
+    /// The names of Tools ▸ External Tools, in order; empty, the submenu
+    /// is not drawn.
+    pub external_tools: Vec<String>,
     /// Panels open somewhere (docked, floating or detached): the View
     /// menu's panel rows show a check mark for these (#103).
     pub(crate) open_panels: Vec<crate::panels::PanelKind>,
@@ -356,6 +363,7 @@ impl Default for MenuContext<'_> {
             has_project: false,
             active_keymap: None,
             recent_projects: &[],
+            external_tools: Vec::new(),
             open_panels: Vec::new(),
             i18n: signex_i18n::I18n::en_us(),
             cross_select: true,
