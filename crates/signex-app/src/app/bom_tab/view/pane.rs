@@ -215,15 +215,15 @@ fn overage_field<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> 
         )
     };
     let submitted = edited(typed.clone());
-    let value = container(unit_field(
+    let field = unit_field(
         s.tokens,
-        typed,
+        typed.clone(),
         s.words(ids::BOM_STUDIO_PERCENT),
         is_refused,
         edited,
         submitted,
-    ))
-    .width(Length::Fixed(OVERAGE_WIDTH));
+    );
+    let value = container(s.overage_tip(&typed, field)).width(Length::Fixed(OVERAGE_WIDTH));
     let tag: Element<'a, Message> = if line.overage_is_override {
         container(
             text(s.words(ids::BOM_STUDIO_SRC_OVERAGE_LINE))

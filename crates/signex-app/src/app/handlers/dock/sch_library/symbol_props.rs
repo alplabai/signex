@@ -116,6 +116,20 @@ impl Signex {
                     self.with_pin_table(path, |ui| ui.forget_removed(&rows));
                 }
             }
+            // A length typed with a comma refuses the whole apply and keeps
+            // the bulk fields as typed, so only the comma needs changing
+            // (#2182).
+            PinTableMsg::BulkApplied
+                if signex_types::measure::is_comma_decimal(&table.bulk.length) =>
+            {
+                crate::diagnostics::log_worded_warning(
+                    signex_i18n::t!(
+                        self.ui_state.i18n,
+                        signex_i18n::ids::EDITORS_PIN_TABLE_LENGTH_COMMA
+                    )
+                    .into_string(),
+                );
+            }
             PinTableMsg::BulkApplied => {
                 let rows = self.pin_table_acted_rows(path, &table);
                 let length = self.bulk_length(&table);
@@ -142,6 +156,19 @@ impl Signex {
                     ui.paste = None;
                     ui.checked.clear();
                 });
+                // One line for the whole paste: the lengths a comma kept
+                // out (#2182).
+                let left_out = paste.comma_lengths();
+                if left_out > 0 {
+                    crate::diagnostics::log_worded_warning(
+                        signex_i18n::t!(
+                            self.ui_state.i18n,
+                            signex_i18n::ids::EDITORS_PIN_TABLE_PASTE_LENGTHS_COMMA,
+                            "count" => left_out
+                        )
+                        .into_string(),
+                    );
+                }
             }
             // Tab state, which `PinTableUi::apply` already took.
             PinTableMsg::FilterChanged(_)

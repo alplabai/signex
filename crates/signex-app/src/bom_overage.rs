@@ -9,11 +9,12 @@ pub const DEFAULT: Overage = Overage::percent(2);
 
 /// The overage a text box holds: a percentage with at most two decimals,
 /// from 0 to 100 %. `None` for text that is none (the box keeps what was
-/// typed and the overage stays as it was).
+/// typed and the overage stays as it was). `.` is the only decimal
+/// separator: a comma is refused (#2182).
 pub fn parse_percent(text: &str) -> Option<Overage> {
     let typed = text.trim().trim_end_matches('%').trim();
-    let value = typed.replace(',', ".").parse::<f64>().ok()?;
-    if !value.is_finite() || !(0.0..=100.0).contains(&value) {
+    let value = signex_types::measure::parse_engineering_number(typed).ok()?;
+    if !(0.0..=100.0).contains(&value) {
         return None;
     }
     // Hundredths of a percent, rounded: 2.25 is 225.
@@ -32,8 +33,10 @@ mod tests {
     #[test]
     fn a_percentage_text_is_read_to_hundredths() {
         assert_eq!(parse_percent("2"), Some(Overage::percent(2)));
+        // #2182: `.` is the only decimal separator; a comma is refused.
+        assert_eq!(parse_percent(" 2,5 % "), None);
         assert_eq!(
-            parse_percent(" 2,5 % "),
+            parse_percent(" 2.5 % "),
             Some(Overage::from_basis_points(250))
         );
         assert_eq!(parse_percent("2.25"), Some(Overage::from_basis_points(225)));

@@ -63,6 +63,20 @@ pub enum OperandError {
     },
     /// A target list longer than [`MAX_TARGETS`].
     TooMany { operand: String, max: usize },
+    /// A number typed with a comma (#2182): refused with
+    /// [`signex_types::measure::COMMA_DECIMAL_REASON`], never guessed at.
+    CommaDecimal { operand: String, got: String },
+}
+
+impl OperandError {
+    /// The refusal of `got`, typed for number operand `operand`, when it
+    /// holds a comma.
+    pub(crate) fn comma_decimal(operand: &str, got: &str) -> Option<Self> {
+        signex_types::measure::is_comma_decimal(got).then(|| Self::CommaDecimal {
+            operand: operand.to_string(),
+            got: got.to_string(),
+        })
+    }
 }
 
 /// The form a refused operand value must have: one catalog line each
@@ -178,6 +192,11 @@ impl OperandError {
             Self::TooMany { operand, max } => Translatable::new(ids::COMMAND_OPERAND_TOO_MANY)
                 .arg("operand", text(operand))
                 .arg("max", max.to_string()),
+            Self::CommaDecimal { operand, got } => {
+                Translatable::new(ids::COMMAND_OPERAND_COMMA_DECIMAL)
+                    .arg("operand", text(operand))
+                    .arg("got", text(got))
+            }
         }
     }
 }
@@ -324,6 +343,15 @@ fn parse_value(operand: &Operand, text: &str) -> Result<OperandValue, OperandErr
             .filter(|n| n.is_finite())
             .map(|n| n + 0.0)
     };
+    // One number with a comma (`1,27`, `1,000`) is refused with the reason
+    // (#2182); a point splits on its comma first, so `x,y` is not one.
+    let is_number = matches!(
+        operand.kind,
+        OperandKind::Angle | OperandKind::Turn | OperandKind::Length
+    );
+    if is_number && let Some(refused) = OperandError::comma_decimal(operand.name, text) {
+        return Err(refused);
+    }
     match operand.kind {
         // A lone number (`1.5`) is a mistyped coordinate, not a pin reference.
         OperandKind::Point if !text.contains(',') && is_number_pair(text.trim()) => {

@@ -165,3 +165,15 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
         );
     }
 }
+
+/// #2182: a clearance typed with a comma is refused with the reason.
+#[test]
+fn a_comma_clearance_is_refused_with_the_reason() {
+    for typed in ["0,25", "1,000"] {
+        assert_eq!(
+            parsed_mm(typed),
+            Err("Use '.' as the decimal separator.".to_string())
+        );
+    }
+    assert_eq!(parsed_mm("0.25"), Ok(Some(0.25)));
+}

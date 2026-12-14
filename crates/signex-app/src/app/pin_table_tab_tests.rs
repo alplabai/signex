@@ -135,7 +135,7 @@ fn apply_to_selected_edits_the_ticked_pins_as_one_undo_step() {
         &mut app,
         PinTableMsg::BulkElectricalPicked(Some(PinDirection::Input)),
     );
-    table(&mut app, PinTableMsg::BulkLengthChanged("5,08".into()));
+    table(&mut app, PinTableMsg::BulkLengthChanged("5.08".into()));
     table(&mut app, PinTableMsg::BulkHiddenPicked(Some(true)));
     table(&mut app, PinTableMsg::BulkApplied);
     let pins = pins_of(&app, &path);
@@ -166,6 +166,32 @@ fn a_refused_bulk_length_keeps_the_lengths() {
     table(&mut app, PinTableMsg::BulkLengthChanged("-1".into()));
     table(&mut app, PinTableMsg::BulkApplied);
     assert_eq!(pins_of(&app, &path)[0].length, 2.54);
+}
+
+/// #2182: a bulk length typed with a comma is refused with the reason in
+/// Messages; no pin changes, the other bulk choices included, and the
+/// typed text stays in the field so only the comma needs changing.
+#[test]
+fn a_comma_bulk_length_shows_the_reason_and_changes_no_pin() {
+    let (mut app, path) = app_with(opamp());
+    props(&mut app, SymbolPropsMsg::EditPinsInTablePressed);
+    table(&mut app, PinTableMsg::RowChecked(0, true));
+    table(
+        &mut app,
+        PinTableMsg::BulkElectricalPicked(Some(PinDirection::Input)),
+    );
+    table(&mut app, PinTableMsg::BulkLengthChanged("5,08".into()));
+    let before = pins_of(&app, &path);
+    let said = crate::diagnostics::said_on_this_thread();
+    let sentence = "Pin length not applied: Use '.' as the decimal separator.";
+    let logged = crate::diagnostics::logged_count(sentence);
+    table(&mut app, PinTableMsg::BulkApplied);
+    assert_eq!(pins_of(&app, &path), before, "no pin changed");
+    assert_eq!(crate::diagnostics::said_on_this_thread(), said + 1);
+    assert!(crate::diagnostics::logged_count(sentence) > logged);
+    let ui = &app.library.symbol_props[&path].table;
+    assert_eq!(ui.bulk.length, "5,08", "the typed text stays");
+    assert_eq!(ui.bulk.electrical, Some(PinDirection::Input));
 }
 
 #[test]
@@ -280,6 +306,49 @@ fn a_datasheet_paste_fills_an_empty_symbol() {
         app.library.symbol_props[&path].table.paste.is_none(),
         "the box closes"
     );
+}
+
+/// #2182: a paste whose length cells hold commas says once in Messages how
+/// many lengths it did not read and why; those new pins get the default
+/// length, and the good length is applied.
+#[test]
+fn a_paste_with_comma_lengths_says_once_how_many_were_not_read() {
+    use crate::library::editor::symbol::PasteField;
+    let (mut app, path) = app_with(opamp());
+    props(&mut app, SymbolPropsMsg::EditPinsInTablePressed);
+    table(&mut app, PinTableMsg::PasteToggled);
+    let sheet = "4\tA\t3,5\n5\tB\t1,27\n6\tC\t2,5\n7\tD\t5.08";
+    table(
+        &mut app,
+        PinTableMsg::PasteEdited(text_editor::Action::Edit(text_editor::Edit::Paste(
+            std::sync::Arc::new(sheet.to_string()),
+        ))),
+    );
+    table(
+        &mut app,
+        PinTableMsg::PasteColumnMapped(2, PasteField::Length),
+    );
+    table(&mut app, PinTableMsg::PasteModePicked(PasteMode::Append));
+    let said = crate::diagnostics::said_on_this_thread();
+    table(&mut app, PinTableMsg::PasteApplied);
+    assert_eq!(
+        crate::diagnostics::said_on_this_thread(),
+        said + 1,
+        "one line"
+    );
+    let line = "3 pin lengths not read: Use '.' as the decimal separator.";
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], "") == line),
+        "no {line:?} in Messages"
+    );
+    let pins = pins_of(&app, &path);
+    assert_eq!(pins.len(), 7);
+    for pin in &pins[3..6] {
+        assert_eq!(pin.length, 2.54, "{}: the default", pin.number);
+    }
+    assert!((pins[6].length - 5.08).abs() < 1e-9);
 }
 
 #[test]

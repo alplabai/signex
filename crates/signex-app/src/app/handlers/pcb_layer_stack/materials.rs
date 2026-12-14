@@ -141,9 +141,7 @@ impl Signex {
             return Task::none();
         }
         let added = draft_material(&panel.material_draft, panel.unit)
-            .map_err(|text| {
-                t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text).into_string()
-            })
+            .map_err(|text| self.stack_not_a_number(&text))
             .and_then(|entry| add_user_material(entries, entry).map_err(|f| f.to_string()));
         match added {
             Ok(library) => {
@@ -228,8 +226,7 @@ impl Signex {
         } else {
             let unit = self.interaction_state.pcb_layer_stack.unit;
             let Some(mm) = unit.parse_mm(text) else {
-                let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-                self.refuse_stack_edit(why.into_string());
+                self.refuse_stack_edit(self.stack_not_a_number(text));
                 return;
             };
             Some(mm)
@@ -248,8 +245,7 @@ impl Signex {
     fn submit_over_laminate(&mut self, board: &Path, text: &str) {
         let unit = self.interaction_state.pcb_layer_stack.unit;
         let Some(mm) = unit.parse_mm(text) else {
-            let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-            self.refuse_stack_edit(why.into_string());
+            self.refuse_stack_edit(self.stack_not_a_number(text));
             return;
         };
         let Some(mut finish) = self

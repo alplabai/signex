@@ -15,6 +15,7 @@
 //! `transfer` and `links`.
 
 mod bar;
+mod columns;
 mod commands;
 mod detail;
 mod empty;
@@ -34,6 +35,8 @@ mod words;
 mod library_tests;
 #[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod narrow_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

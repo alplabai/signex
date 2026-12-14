@@ -6,7 +6,7 @@
 //! and asks who the user is (for Mine and the history), both off the UI
 //! thread.
 
-use iced::widget::container;
+use iced::widget::{container, responsive};
 use iced::{Element, Length, Task, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
@@ -82,9 +82,15 @@ impl Signex {
         Task::batch([self.ask_user_identity(), self.read_checklist_templates(id)])
     }
 
-    /// The Design Checklist tab of `project_id`. A tab whose project is gone
-    /// renders a short note instead.
+    /// The Design Checklist tab of `project_id`, laid out for the width it
+    /// gets: the table's columns fit it (#3939).
     pub(crate) fn view_design_checklist_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
+        responsive(move |size| self.design_checklist_tab_at(project_id, size.width)).boxed()
+    }
+
+    /// The tab of `project_id` for a body `width` wide. A tab whose project
+    /// is gone renders a short note instead.
+    fn design_checklist_tab_at(&self, project_id: ProjectId, width: f32) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return container(
@@ -109,6 +115,7 @@ impl Signex {
             choices: &choices,
             i18n: self.ui_state.i18n.as_ref(),
             tokens,
+            width,
         };
         let body = super::view::view(project, state, &seen);
         container(body)

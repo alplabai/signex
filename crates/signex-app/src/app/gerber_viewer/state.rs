@@ -473,7 +473,8 @@ impl GerberViewerState {
     }
 
     /// Esc on the tab: the Open menu closes first, then a compare's open
-    /// layer picker, then a measurement half made is cancelled, then a held
+    /// layer picker, then the tolerance being typed is dropped, then a
+    /// measurement half made is cancelled, then a held
     /// row is let go where it was, then the selection clears, then a
     /// compare's picked difference, and last the compare stops.
     pub fn escape(&mut self) {
@@ -485,6 +486,17 @@ impl GerberViewerState {
             return;
         };
         if open.compare.as_mut().is_some_and(|c| c.close_picker()) {
+            open.revision += 1;
+            return;
+        }
+        // A tolerance being typed, or one refused for its comma (#2182),
+        // is dropped: the field shows the applied value and the tab's keys
+        // work again.
+        if open
+            .compare
+            .as_mut()
+            .is_some_and(|c| c.tolerance_edit.take().is_some())
+        {
             open.revision += 1;
             return;
         }

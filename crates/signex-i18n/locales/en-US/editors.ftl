@@ -1437,6 +1437,18 @@ editors-pin-table-field-description = Description
 editors-pin-table-field-ignore = Ignore
 # Messages panel: a bulk length that was not written. $value is what was typed.
 editors-pin-table-length-refused = Pin length { $value } was not applied: a pin cannot have that length.
+# Messages panel: a bulk length typed with a comma (#2182); nothing was
+# applied. The sentence after the colon is command_operands.ftl's
+# command-operand-number-comma-decimal, by reference.
+editors-pin-table-length-comma = Pin length not applied: { command-operand-number-comma-decimal }
+# Messages panel, once per paste: how many pasted pin lengths held a comma
+# and were not read (#2182). The sentence after the colon is
+# command-operand-number-comma-decimal, by reference.
+editors-pin-table-paste-lengths-comma =
+    { $count ->
+        [one] { $count } pin length not read
+       *[other] { $count } pin lengths not read
+    }: { command-operand-number-comma-decimal }
 # library-dialog-polish
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.

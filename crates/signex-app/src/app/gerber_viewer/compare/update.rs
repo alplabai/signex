@@ -224,7 +224,8 @@ impl Signex {
     }
 
     /// Enter in the tolerance field: a number is applied and compared
-    /// again on the board already read; text that is not one is dropped.
+    /// again on the board already read; text that is not one is dropped. A
+    /// number typed with a comma stays in the field, refused (#2182).
     fn compare_tolerance_submitted(&mut self) -> Task<Message> {
         let viewer = &mut self.document_view.gerber_viewer;
         let unit = viewer.unit;
@@ -234,6 +235,9 @@ impl Signex {
         let Some(compare) = open.compare.as_mut() else {
             return Task::none();
         };
+        if compare.is_tolerance_refused() {
+            return Task::none();
+        }
         let typed = compare.tolerance_edit.take();
         let applied = typed
             .and_then(|text| tolerance::parse(&text, unit))

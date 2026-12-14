@@ -356,3 +356,28 @@ fn keepouts_are_added_and_removed_by_name_and_a_bad_one_is_refused() {
         1
     );
 }
+
+/// #2182: a sheet rule length typed with a comma is refused with the
+/// reason, `1,000` too, and the same length with `.` is set.
+#[test]
+fn a_comma_in_a_sheet_rule_length_is_refused_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    for typed in ["1,27", "1,000"] {
+        let spacing = format!("min_spacing={typed}");
+        let why = refusal(
+            &mut app,
+            "set_sheet_rule",
+            &["applies=size:A4", spacing.as_str()],
+        );
+        let want =
+            format!("operand `min_spacing` got `{typed}`: Use '.' as the decimal separator.");
+        assert!(why.contains(&want), "{why}");
+    }
+    let set = answer(
+        &mut app,
+        "set_sheet_rule",
+        &["applies=size:A4", "min_spacing=1.27"],
+    );
+    assert_eq!(set["sheet"][0]["min_spacing_mm"], json!(1.27));
+}

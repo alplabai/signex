@@ -432,6 +432,19 @@ units placed (it has several tips, which are named); a project whose sheet
 hierarchy is not read yet or is being re-read ("ask again"). `query_pins`
 refuses only a hierarchy that is not read yet.
 
+## Decimal numbers {#decimal-numbers}
+
+The maintainers decided (2026-11-08; #2053, #2063): "engineering values use
+`.` as the decimal separator in every UI locale, for input and display; `,`
+is never a decimal separator. Points stay `x,y`, and sketch expressions keep
+`,` as a separator." So an angle, a turn, a length or a rule number typed
+with a comma (`1,27`, and `1,000` too) is refused with "Use '.' as the
+decimal separator.", never read as another number (#2182); an operand's
+refusal names it: ``operand `margin` got `1,27`: Use '.' as the decimal
+separator.`` The same words refuse such a number in the window's fields.
+Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
+The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
+
 ## Wire intent
 
 A person clicking a wire sees what its path touches; a CLI or an agent does not.
@@ -1302,12 +1315,22 @@ edit_symbol_pins document=<.snxsym> [symbol=<name>] paste=<rows> [fields=..] [mo
   `symbol`. A row naming a number no pin has, or one two pins share, a
   field or value that cannot be read, or a length a pin cannot have refuses
   the whole command and nothing is written. A pasted length a pin cannot
-  have keeps the pin's length, as in the tab, and is counted.
+  have keeps the pin's length, as in the tab, and is counted. A pasted
+  length with a comma (`2,54`) is not read (#2182, "Decimal numbers"): the
+  pin keeps its length, a new pin gets the default 2.54 mm, and the answer
+  counts them in `lengths_comma` with the reason in `lengths_comma_reason`
+  (`null` when there are none); the tab says the same once in Messages.
+  In the tab's bulk edit, a length with a comma refuses the whole Apply
+  (no pin changes, the typed fields stay) while a length a pin cannot have
+  only skips the length: the comma is a typing slip the person fixes in
+  place, and applying the other fields without it would leave the pins
+  half edited.
 - The edit is one undo step on the symbol file (`undo document=<.snxsym>`
   takes it back); the same values again change nothing and make no step.
   The answer is `{"document", "symbol", "changed", "dry_run", "updated",
-  "added", "removed", "replaced", "lengths_refused", "duplicate_numbers",
-  "pins"}`, each pin with the fields above. With `dry_run=true` the answer
+  "added", "removed", "replaced", "lengths_refused", "lengths_comma",
+  "lengths_comma_reason", "duplicate_numbers", "pins"}`, each pin with the
+  fields above. With `dry_run=true` the answer
   is what the edit would leave, and the symbol is not changed.
 - In a window without operands it says what it needs and does nothing; a
   person uses the Pin table tab.

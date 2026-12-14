@@ -114,6 +114,9 @@ fn problem_text(problem: InputProblem) -> String {
         InputProblem::Distance => {
             "`delta` must be two numbers in mm, each within ±10000".to_string()
         }
+        InputProblem::CommaDecimal => {
+            format!("`delta`: {}", signex_types::measure::COMMA_DECIMAL_REASON)
+        }
         InputProblem::Copies => {
             format!("`copies` must be a whole number from 1 to {MAX_COPIES}")
         }

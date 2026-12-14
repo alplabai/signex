@@ -207,3 +207,54 @@ fn the_settings_survive_a_save_and_a_read_of_the_project_file() {
         BTreeMap::from([(LINE.to_string(), Overage::from_basis_points(750))])
     );
 }
+
+/// #2182: an overage typed with a comma is refused in both boxes: the
+/// project keeps its overages, nothing is unsaved, and the typed text
+/// stays in the box (drawn refused) so only the comma needs changing.
+#[test]
+fn a_comma_overage_is_refused_and_kept_in_its_box() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let _ = app.open_bom_studio_tab(id);
+    let before = stored(&app);
+    send(&mut app, id, TabEvent::OverageEdited("2,5".into()));
+    line_edit(&mut app, id, LINE, "7,5");
+    assert_eq!(stored(&app), before);
+    assert!(!is_unsaved(&app));
+    assert_eq!(tab(&app, id).overage_text, "2,5");
+    assert_eq!(
+        tab(&app, id).sourcing.overage_draft,
+        Some((LINE.to_string(), "7,5".to_string()))
+    );
+}
+
+/// The hover tips over the project overage box holding `typed`.
+fn overage_tips(typed: &str) -> Vec<String> {
+    use crate::layout_probe::{lay_out_inputs, probe_points};
+    let window = iced::Size::new(1600.0, 1000.0);
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, id) = studio_in(tmp.path());
+    let _ = app.open_bom_studio_tab(id);
+    send(&mut app, id, TabEvent::OverageEdited(typed.into()));
+    let inputs = lay_out_inputs(app.view_bom_studio_tab(id), window);
+    let field = inputs
+        .iter()
+        .find(|input| input.text == typed)
+        .unwrap_or_else(|| panic!("no box holding {typed:?} in {inputs:#?}"))
+        .bounds;
+    let probes = probe_points(app.view_bom_studio_tab(id), window, &[field.center()]);
+    probes
+        .into_iter()
+        .flat_map(|probe| probe.tips)
+        .map(|tip| tip.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #2182: the overage box says why a comma is refused, in a hover tip as
+/// the Gerber tolerance does; a good value has no such tip.
+#[test]
+fn a_comma_overage_box_says_why_on_hover() {
+    let reason = "Use '.' as the decimal separator.".to_string();
+    assert!(overage_tips("2,5").contains(&reason));
+    assert!(!overage_tips("2.5").contains(&reason));
+}

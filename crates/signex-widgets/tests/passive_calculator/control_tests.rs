@@ -1,11 +1,9 @@
 use signex_i18n::{I18n, LanguagePref};
-use signex_widgets::passive_calculator::control::{
-    format_difference, format_local_difference, off_target_label,
-};
+use signex_widgets::passive_calculator::control::{format_difference, off_target_label};
 use signex_widgets::passive_calculator::{
     BoundaryCondition, CalculatorControl, CalculatorMessage, CalculatorTab, ComponentKind, ESeries,
     Network, ProductionDateCycle, ProductionMonth, RatedPower, RkmEncoderMessage, SiPrefix,
-    TemperatureCoefficient, Tolerance,
+    TargetError, TemperatureCoefficient, Tolerance,
 };
 
 #[test]
@@ -22,11 +20,21 @@ fn default_control_calculates_a_bounded_result() {
     );
 }
 
+// #2182 (Caner, 2026-12-14): `.` is the only decimal separator in the
+// calculator too; a comma is refused with the reason and the typed text
+// stays in the field.
 #[test]
-fn decimal_comma_is_accepted() {
+fn a_decimal_comma_is_refused_and_the_point_is_read() {
     let mut control = CalculatorControl::default();
     control.update(CalculatorMessage::TargetChanged("2,2".to_string()));
     control.update(CalculatorMessage::PrefixChanged(SiPrefix::Kilo));
+    assert_eq!(control.target_value(), Err(TargetError::CommaDecimal));
+    control.update(CalculatorMessage::Calculate);
+    let state = control.active_state();
+    assert_eq!(state.validation_error, Some(TargetError::CommaDecimal));
+    assert!(state.result.is_none());
+    assert_eq!(state.target_input, "2,2", "the typed text stays");
+    control.update(CalculatorMessage::TargetChanged("2.2".to_string()));
     assert_eq!(control.target_value().unwrap(), 2_200.0);
 }
 
@@ -40,29 +48,21 @@ fn differences_use_compact_signed_percentages() {
     assert_eq!(format_difference(20.0, 0.0), "unbounded");
 }
 
-// The percentages are ratios and follow the locale; the difference is a
-// component value and keeps `.`.
+// #2182 (Caner, 2026-12-14): the percentages, like the difference, use `.`
+// in every language.
 #[test]
-fn the_off_target_and_delta_percentages_follow_the_locale() {
+fn the_off_target_and_delta_percentages_use_a_point_in_every_language() {
     let de = I18n::new(&LanguagePref::Locale("de".to_owned()));
-    assert_eq!(
-        format_local_difference(&de, 120.56, 100.0),
-        "20.56 (+20,56%)"
-    );
-    assert_eq!(format_local_difference(&de, 100.0, 100.0), "0 (0%)");
-    let en = I18n::en_us_ref();
-    assert_eq!(
-        format_local_difference(en, 120.56, 100.0),
-        "20.56 (+20.56%)"
-    );
-    assert_eq!(format_local_difference(en, 84.5, 100.0), "15.5 (-15.5%)");
+    assert_eq!(format_difference(120.56, 100.0), "20.56 (+20.56%)");
+    assert_eq!(format_difference(100.0, 100.0), "0 (0%)");
+    assert_eq!(format_difference(84.5, 100.0), "15.5 (-15.5%)");
     let label = off_target_label(&de, 1.234).into_string();
-    assert!(label.contains("1,23"), "{label}");
-    assert!(!label.contains("1.23"), "{label}");
+    assert!(label.contains("1.23"), "{label}");
+    assert!(!label.contains("1,23"), "{label}");
 }
 
-// The pill keeps two decimals, and neither percentage is grouped: only the
-// decimal separator follows the locale.
+// The pill keeps two decimals, and neither percentage is grouped; the
+// decimal separator is `.` in every language.
 #[test]
 fn the_off_target_pill_keeps_two_decimals_and_percentages_are_not_grouped() {
     let en = I18n::en_us_ref();
@@ -70,21 +70,14 @@ fn the_off_target_pill_keeps_two_decimals_and_percentages_are_not_grouped() {
     for (i18n, percent, shown) in [
         (en, 2.5, "2.50"),
         (en, 0.0, "0.00"),
-        (&de, 2.5, "2,50"),
+        (&de, 2.5, "2.50"),
         (en, 1234.5, "1234.50"),
-        (&de, 1234.5, "1234,50"),
+        (&de, 1234.5, "1234.50"),
     ] {
         let label = off_target_label(i18n, percent).into_string();
         assert!(label.contains(shown), "{label} lacks {shown}");
     }
-    assert_eq!(
-        format_local_difference(en, 1334.5, 100.0),
-        "1234.5 (+1234.5%)"
-    );
-    assert_eq!(
-        format_local_difference(&de, 1334.5, 100.0),
-        "1234.5 (+1234,5%)"
-    );
+    assert_eq!(format_difference(1334.5, 100.0), "1234.5 (+1234.5%)");
 }
 
 #[test]

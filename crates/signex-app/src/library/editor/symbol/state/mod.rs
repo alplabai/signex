@@ -591,8 +591,8 @@ pub use pin_rows::{
 };
 pub use pin_table_edit::{add_table_pin, apply_bulk, apply_paste, drop_pin_selection, remove_pins};
 pub use pin_table_ui::{
-    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, parse_mm, paste_preview,
-    read_mapped,
+    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, comma_lengths, parse_mm,
+    paste_preview, read_mapped,
 };
 pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPropsUi};
 pub use rect_extent::{rect_end_for_extent, rect_extent};

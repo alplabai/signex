@@ -365,6 +365,15 @@ fn left<'a>(
     ]
     .spacing(SP.m)
     .padding([SP.l, SP.xl]);
+    // An offset or step typed with a comma greys Paste out; say why (#2182).
+    if matches!(state.input(), Err(super::plan::InputProblem::CommaDecimal)) {
+        body = body.push(
+            text(t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL))
+                .size(TS.caption)
+                .color(ti(theme_tokens.error))
+                .boxed(),
+        );
+    }
     let taken = state.taken_names();
     if !taken.is_empty() {
         body = body.push(
@@ -829,5 +838,29 @@ mod tests {
         assert_eq!(preview.transform(&drag, size), (3.5, Point::new(7.0, 9.0)));
         let idle = DragState::default();
         assert_eq!(preview.transform(&idle, size), preview.fit(size));
+    }
+
+    /// The dialog's texts with `offset_x` typed in Offset X.
+    fn texts_with_offset_x(offset_x: &str) -> Vec<String> {
+        let mut state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        state.offset_x = offset_x.into();
+        let tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+        let element = view(&state, (880.0, 600.0), &tokens, I18n::en_us_ref());
+        crate::layout_probe::lay_out_texts(element, Size::new(880.0, 600.0))
+            .into_iter()
+            .map(|text| text.text)
+            .collect()
+    }
+
+    /// #2182 review: an offset typed with a comma greys Paste out and the
+    /// dialog says why under its inputs; `1.27` reads and says nothing.
+    #[test]
+    fn a_comma_offset_says_why_paste_is_off() {
+        let reason = "Use '.' as the decimal separator.".to_string();
+        let mut state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        state.offset_x = "1,27".into();
+        assert!(!state.can_paste());
+        assert!(texts_with_offset_x("1,27").contains(&reason));
+        assert!(!texts_with_offset_x("1.27").contains(&reason));
     }
 }

@@ -16,7 +16,7 @@ use super::{
     sheet_rules_json, text,
 };
 use crate::app::Signex;
-use crate::app::command::CommandArgs;
+use crate::app::command::{CommandArgs, OperandError};
 use crate::app::state::ProjectId;
 
 /// `applies` read as a sheet rule scope, or the refusal.
@@ -27,9 +27,13 @@ fn applies(args: &CommandArgs) -> Result<SheetRuleScope, Ran> {
     })
 }
 
-/// The number operand `name` in mm, or the refusal.
+/// The number operand `name` in mm, or the refusal; a comma has its own
+/// (#2182).
 fn number(args: &CommandArgs, name: &'static str) -> Result<f64, Ran> {
     let typed = text(args, name);
+    if let Some(refused) = OperandError::comma_decimal(name, typed) {
+        return Err(declined(refused.reason()));
+    }
     typed.parse::<f64>().map_err(|_| {
         declined(
             Translatable::new(ids::LAYOUT_EDIT_BAD_NUMBER)

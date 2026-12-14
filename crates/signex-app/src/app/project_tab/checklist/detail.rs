@@ -21,7 +21,7 @@ use crate::kit::tab_faces;
 use crate::styles::{HAIRLINE, ti};
 
 /// Width of the pane (320 px).
-const PANE_W: f32 = TS.body * 80.0 / 3.0;
+pub(super) const PANE_W: f32 = TS.body * 80.0 / 3.0;
 
 /// A stage in the Stage picker: the stage and its words.
 #[derive(Debug, Clone, PartialEq)]

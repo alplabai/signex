@@ -20,7 +20,7 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandError, OperandValue};
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TuneMsg};
 
@@ -339,8 +339,12 @@ pub(crate) fn text_operand<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a 
     }
 }
 
-/// `value` as a length in mm: a positive finite number, `mm` optional.
+/// `value` as a length in mm: a positive finite number, `mm` optional. A
+/// comma is refused with its own reason (#2182).
 fn parse_length(text: &str) -> Result<f64, String> {
+    if let Some(refused) = OperandError::comma_decimal("value", text) {
+        return Err(refused.render_en_us());
+    }
     let number = text.trim_end_matches("mm").trim();
     number
         .parse::<f64>()
@@ -356,4 +360,23 @@ pub(crate) fn net_named(app: &Signex, path: &Path, name: &str) -> Result<u32, St
         .and_then(|board| board.nets.iter().find(|n| n.name == name && n.number != 0))
         .map(|n| n.number)
         .ok_or_else(|| format!("the board has no net called `{name}`"))
+}
+
+#[cfg(test)]
+mod comma_decimal_tests {
+    use super::parse_length;
+
+    /// #2182: the tune length operand refuses a comma with the reason.
+    #[test]
+    fn a_comma_length_is_refused_with_the_reason() {
+        for typed in ["1,27", "1,000"] {
+            let why = parse_length(typed).unwrap_err();
+            assert_eq!(
+                why,
+                format!("operand `value` got `{typed}`: Use '.' as the decimal separator.")
+            );
+        }
+        assert_eq!(parse_length("1.27"), Ok(1.27));
+        assert_eq!(parse_length("1.27mm"), Ok(1.27));
+    }
 }

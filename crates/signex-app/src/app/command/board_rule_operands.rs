@@ -28,11 +28,15 @@ fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
     }
 }
 
-/// The plain number operand `name`, `Ok(None)` when not given.
+/// The plain number operand `name`, `Ok(None)` when not given. A comma is
+/// refused with its own reason (#2182).
 fn number(args: &CommandArgs, name: &str) -> Result<Option<f64>, String> {
     let Some(raw) = text(args, name) else {
         return Ok(None);
     };
+    if let Some(refused) = super::OperandError::comma_decimal(name, raw) {
+        return Err(refused.render_en_us());
+    }
     raw.trim()
         .parse::<f64>()
         .ok()
