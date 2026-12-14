@@ -1851,9 +1851,12 @@ The answer is a check report (above), `"check": "drc"`:
 - `warnings`: a board in no open project (checked with its own setup rules
   and this machine's DRC rules, no net classes), then what Run DRC says about
   its rules in Messages, in its words: unrecognised severity entries, the
-  rule text's notes and remarks, rule text or rules not applied, a clearance
-  taken from the default; then one line per keepout and per item the run
-  could not check (#2300).
+  rule text's notes, rule text or rules not applied, a clearance taken from
+  the default; then one line per keepout and per item the run could not
+  check (#2300). A remark (a rule scoped to a net or class the board lacks)
+  is info and not here (#3919). A note that a rule lowers a clearance or
+  asks below the fab floor is here, and Validate counts it as a warning,
+  not an error.
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
   `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
   `from_default` (no clearance set in Board Setup), and `rule_source`,

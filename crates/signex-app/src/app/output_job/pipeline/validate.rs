@@ -66,3 +66,7 @@ impl Signex {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "validate_tests.rs"]
+mod tests;

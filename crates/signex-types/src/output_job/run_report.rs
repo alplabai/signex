@@ -10,6 +10,10 @@ use crate::check::{CheckReport, Severity};
 /// The most finding lines the Validate node's log keeps.
 pub const MAX_VALIDATE_LINES: usize = 50;
 
+/// The most lines one check's `warnings` take in the log: an ERC and a DRC
+/// full of them still leave room for the findings (#3921).
+const MAX_CHECK_WARNING_LINES: usize = 20;
+
 /// What Validate found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValidateOutcome {
@@ -27,16 +31,35 @@ impl ValidateOutcome {
     /// counted, info left out. Each entry of the report's `warnings` (what
     /// the check could not do, such as a sheet it did not read) is an error
     /// too, its line ahead of the findings' (#3887): a check that did not
-    /// cover the whole design does not pass. `id` joins `failing` when it
-    /// found an error.
+    /// cover the whole design does not pass. An entry also in `cautions` (a
+    /// warning about the rules chosen) is a warning instead (#3919). At most
+    /// `MAX_CHECK_WARNING_LINES` warning lines a check are listed, then one
+    /// line says how many more, so the findings stay under the cap (#3921).
+    /// `id` joins `failing` when it found an error.
     pub fn add(&mut self, id: &'static str, check: &str, report: CheckReport) {
-        let mut errors = report.warnings.len();
+        let mut errors = 0;
+        let mut cautions: Vec<&String> = report.cautions.iter().collect();
         for warning in &report.warnings {
+            match cautions.iter().position(|caution| *caution == warning) {
+                Some(at) => {
+                    cautions.swap_remove(at);
+                    self.warnings += 1;
+                }
+                None => errors += 1,
+            }
+        }
+        let listed = report.warnings.len().min(MAX_CHECK_WARNING_LINES);
+        for warning in &report.warnings[..listed] {
             self.lines.push(if warning.starts_with(check) {
                 warning.clone()
             } else {
                 format!("{check}: {warning}")
             });
+        }
+        let more = report.warnings.len() - listed;
+        if more > 0 {
+            self.lines
+                .push(format!("{check}: {more} more check warning(s) not listed"));
         }
         for finding in &report.findings {
             match finding.severity {

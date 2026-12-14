@@ -85,6 +85,68 @@ fn a_report_warning_is_an_error_and_fails_its_check() {
     assert_eq!(outcome.summary(), "ERC found 2 error(s) and 1 warning(s)");
 }
 
+/// #3919: a warning about the rules chosen (in `cautions`) is listed and
+/// counted as a warning; the job does not fail on it. An equal entry that
+/// is not a caution still fails.
+#[test]
+fn a_caution_is_a_listed_warning_not_an_error() {
+    let lowered = "DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let warnings = |n: usize| vec![lowered.to_string(); n];
+    let only_caution = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings(1))
+        .with_cautions(warnings(1));
+    let mut outcome = ValidateOutcome::default();
+    outcome.add("drc", "DRC", only_caution);
+    assert_eq!((outcome.errors, outcome.warnings), (0, 1));
+    assert!(outcome.failing.is_empty(), "{outcome:?}");
+    assert_eq!(outcome.lines, vec![format!("DRC: {lowered}")]);
+
+    let twice = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings(2))
+        .with_cautions(warnings(1));
+    let mut outcome = ValidateOutcome::default();
+    outcome.add("drc", "DRC", twice);
+    assert_eq!((outcome.errors, outcome.warnings), (1, 1));
+    assert_eq!(outcome.failing, vec!["drc"]);
+}
+
+/// #3921: 60 warnings a check do not push the findings out of the log;
+/// every warning still counts.
+#[test]
+fn sixty_warnings_leave_the_findings_listed() {
+    let with_sixty = |check: &str, label: &str| {
+        let warnings = (0..60)
+            .map(|n| format!("{label}: item {n} could not be checked"))
+            .collect();
+        CheckReport::new(
+            check,
+            vec![
+                finding(Severity::Error, &format!("{label} short"), "a"),
+                finding(Severity::Warning, &format!("{label} close"), "b"),
+            ],
+            Vec::new(),
+            Vec::new(),
+            warnings,
+        )
+    };
+    let mut outcome = ValidateOutcome::default();
+    outcome.add("erc", "ERC", with_sixty("erc", "ERC"));
+    outcome.add("drc", "DRC", with_sixty("drc", "DRC"));
+    outcome.finish();
+    assert_eq!((outcome.errors, outcome.warnings), (122, 2));
+    assert_eq!(outcome.failing, vec!["erc", "drc"]);
+    assert!(outcome.lines.len() <= MAX_VALIDATE_LINES);
+    let listed = |line: &str| outcome.lines.iter().any(|l| l == line);
+    for line in [
+        "ERC: ERC short",
+        "ERC: ERC close",
+        "DRC: DRC short",
+        "DRC: DRC close",
+        "ERC: 40 more check warning(s) not listed",
+        "DRC: 40 more check warning(s) not listed",
+    ] {
+        assert!(listed(line), "{line}: {outcome:?}");
+    }
+}
+
 #[test]
 fn a_check_that_could_not_run_is_one_error() {
     let mut outcome = ValidateOutcome::default();

@@ -73,6 +73,12 @@ pub struct CheckReport {
     /// a script need not parse `warnings` (#3887).
     #[serde(default)]
     pub incomplete: bool,
+    /// The entries of `warnings` that warn about the rules the run used (a
+    /// DRC rule that lowers a clearance, or one below the fab floor), not
+    /// about a part it skipped: Validate lists them as warnings, not errors
+    /// (#3919). Not in the JSON, which keeps its fields.
+    #[serde(skip)]
+    pub cautions: Vec<String>,
     /// The rules the run used, as the check names them (for ERC: where the
     /// rule set came from, its profile and its hash).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +123,7 @@ impl CheckReport {
             lapsed,
             incomplete: !warnings.is_empty(),
             warnings,
+            cautions: Vec::new(),
             rule_set: None,
             passed: Vec::new(),
             verdicts: Vec::new(),
@@ -127,6 +134,12 @@ impl CheckReport {
     /// This report listing the rules it checked that raised no finding.
     pub fn with_passed(self, passed: Vec<String>) -> Self {
         Self { passed, ..self }
+    }
+
+    /// This report marking `cautions`, entries of its `warnings`, as
+    /// warnings about the rules chosen.
+    pub fn with_cautions(self, cautions: Vec<String>) -> Self {
+        Self { cautions, ..self }
     }
 
     /// This report with one verdict per requirement.
