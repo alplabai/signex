@@ -568,10 +568,6 @@ including Signex Pro. The licence self-declaration in the pull request
 template and the license-guard checks described below apply to every pull
 request.
 
-A Contributor License Agreement is planned. Once it is published, a bot will
-ask for it on each pull request and enforce it, and it replaces the
-Apache-2.0 inbound grant above.
-
 ## License compliance for contributions
 
 The main signex repo is **clean-room**. Patches must not introduce code,
