@@ -12,7 +12,7 @@ pub(crate) mod active_bar;
 #[cfg(test)]
 mod agent_edit_cross_sheet_tests;
 #[cfg(test)]
-mod agent_edit_restore_busy_tests;
+pub(crate) mod agent_edit_restore_busy_tests;
 #[cfg(test)]
 mod agent_edit_restore_expect_tests;
 #[cfg(test)]

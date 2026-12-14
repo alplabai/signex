@@ -981,7 +981,9 @@ impl FootprintDocument {
         state.conflict.clear();
         // A pending tool step may name an entity or a pattern that is gone
         // (#3232, #3933).
-        state.tool_pending.settle_after_restore(draft.primitive().sketch.as_ref());
+        state
+            .tool_pending
+            .settle_after_restore(draft.primitive().sketch.as_ref());
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from

@@ -43,6 +43,8 @@ mod pending_step_restore_tests;
 pub mod preview3d;
 pub mod renumber;
 #[cfg(test)]
+mod restore_refusal_tests;
+#[cfg(test)]
 mod silk_ownership_tests;
 mod sketch_bake;
 mod sketch_bake_fields;
