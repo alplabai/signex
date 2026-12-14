@@ -473,6 +473,7 @@ reset_schematic_designators
 reset_workspace_layout
 resolve
 restore_pad_shapes
+restore_revisions
 restore_workspace_snapshot
 revert
 rotate_clockwise

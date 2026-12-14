@@ -1,6 +1,6 @@
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_i18n::RenderTranslatable;
-use signex_types::object_id::UuidV7Ids;
 
 use super::super::*;
 
@@ -143,7 +143,7 @@ impl Signex {
             return CopyOutcome::Failed;
         }
         let grid = crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm);
-        match engine.copy_selection(selected, grid, &mut UuidV7Ids) {
+        match engine.copy_selection(selected, grid, &mut app_ids()) {
             Ok(Some(copied)) => {
                 self.interaction_state.clipboard = Some(copied);
                 self.interaction_state.pcb_clipboard = None;
@@ -192,7 +192,7 @@ impl Signex {
         };
         let payload = self.paste_numbering(&target).apply(&payload);
         let at = signex_types::schematic::Point::new(origin.x + offset_x, origin.y + offset_y);
-        match payload.place_commands(at, &mut UuidV7Ids) {
+        match payload.place_commands(at, &mut app_ids()) {
             Ok(commands) if !commands.is_empty() => {
                 self.apply_engine_commands(commands, true, true);
             }

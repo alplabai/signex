@@ -46,7 +46,13 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
             [Value::Number(x), Value::Number(y)] => Ok(format!("{x},{y}")),
             _ => Err(format!("operand `{name}` must be [x, y] when it is a list")),
         },
-        Value::Object(map) if name == "expect_revisions" && map.values().all(Value::is_u64) => {
+        // A document-to-revision object: `apply_edits`'s `expect_revisions`,
+        // `restore_revisions`'s `revisions` (#3894) and `expect_revisions`
+        // (#3931).
+        Value::Object(map)
+            if matches!(name, "expect_revisions" | "revisions")
+                && map.values().all(Value::is_u64) =>
+        {
             Ok(value.to_string())
         }
         Value::Null | Value::Object(_) => Err(format!(
@@ -58,12 +64,24 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
 /// `{"<document>": revision, ..}`, the revision each other sheet of a
 /// cross-sheet `apply_edits` call must be at, in document order of the text.
 pub fn parse_expect_revisions(text: &str) -> Result<Vec<(String, u64)>, String> {
-    const SHAPE: &str = "`expect_revisions` must be a JSON object of document to revision number";
+    parse_revision_map("expect_revisions", text)
+}
+
+/// `{"<document>": revision, ..}`, the documents `restore_revisions` puts
+/// back and the revision each goes back to (#3894).
+pub fn parse_revisions(text: &str) -> Result<Vec<(String, u64)>, String> {
+    parse_revision_map("revisions", text)
+}
+
+/// The JSON object of document to revision number the operand `operand`
+/// holds.
+fn parse_revision_map(operand: &str, text: &str) -> Result<Vec<(String, u64)>, String> {
+    let shape = || format!("`{operand}` must be a JSON object of document to revision number");
     let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) else {
-        return Err(SHAPE.to_string());
+        return Err(shape());
     };
     map.iter()
-        .map(|(document, revision)| Ok((document.clone(), revision.as_u64().ok_or(SHAPE)?)))
+        .map(|(document, revision)| Ok((document.clone(), revision.as_u64().ok_or_else(shape)?)))
         .collect()
 }
 
@@ -708,6 +726,23 @@ mod tests {
         );
         assert!(parse_expect_revisions("[1]").is_err());
         assert!(parse_expect_revisions(r#"{"b":-1}"#).is_err());
+    }
+
+    /// #3894: the documents a restore puts back are the same object of whole
+    /// numbers, under `revisions`, and a refusal names that operand.
+    #[test]
+    fn revisions_is_an_object_of_whole_numbers() {
+        let map = json!({"a.snxsch": 790});
+        assert_eq!(
+            operand_text("revisions", &map).unwrap(),
+            r#"{"a.snxsch":790}"#
+        );
+        assert_eq!(
+            parse_revisions(r#"{"a.snxsch":790}"#).unwrap(),
+            [("a.snxsch".to_string(), 790)]
+        );
+        let refused = parse_revisions(r#"{"a":"x"}"#).unwrap_err();
+        assert!(refused.contains("`revisions`"), "{refused}");
     }
 
     /// The sheets a `revert` names are a list of strings, and only the

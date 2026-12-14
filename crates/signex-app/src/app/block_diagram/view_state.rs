@@ -139,6 +139,20 @@ impl BlockDiagramViewState {
         }
     }
 
+    /// What the person has under way, worded to follow "has", or `None`
+    /// when nothing is: text typed and not committed, which `prune` drops
+    /// when the selection loses an item, or a Connect tool's first end
+    /// (#3933).
+    pub fn unfinished_work(&self) -> Option<&'static str> {
+        if !self.drafts.is_empty() {
+            return Some("text typed and not entered");
+        }
+        if self.connect_from.is_some() {
+            return Some("a connection half made");
+        }
+        None
+    }
+
     /// The one selected object, when exactly one is.
     pub fn single_selection(&self) -> Option<DiagramItem> {
         match self.selection.as_slice() {

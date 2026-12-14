@@ -58,7 +58,7 @@ fn rows_are_read_through_the_default_column_map() {
 #[test]
 fn a_remapped_column_is_read_as_its_new_field() {
     let mut ui = PinTableUi {
-        paste: Some(draft("1\tOUTA\t2\t3,5")),
+        paste: Some(draft("1\tOUTA\t2\t3.5")),
         ..PinTableUi::default()
     };
     assert!(ui.apply(&PinTableMsg::PasteColumnMapped(2, PasteField::Part)));
@@ -153,18 +153,50 @@ fn ticks_left_after_a_delete_follow_their_pins() {
     assert_eq!(ui.checked.iter().copied().collect::<Vec<_>>(), [0, 1, 4]);
 }
 
+/// #2182: `.` is the only decimal separator (decision 2026-11-08); a
+/// comma is refused with the reason, never read.
 #[test]
-fn a_number_parses_with_a_decimal_comma() {
-    assert_eq!(parse_mm(" 2,54 "), Some(2.54));
+fn a_number_parses_with_a_decimal_point_only() {
+    assert_eq!(parse_mm(" 2,54 "), None);
+    assert_eq!(
+        signex_types::measure::parse_engineering_number(" 2,54 ")
+            .unwrap_err()
+            .to_string(),
+        "Use '.' as the decimal separator."
+    );
+    assert_eq!(parse_mm(" 2.54 "), Some(2.54));
     assert_eq!(parse_mm("nan"), None);
     assert_eq!(parse_mm("x"), None);
+}
+
+/// #2182: a pasted table still splits on its tabs; only a length cell
+/// typed with a comma is refused, and the row's other cells are read.
+#[test]
+fn a_pasted_table_splits_as_before_and_refuses_only_a_comma_length() {
+    let fields = [PasteField::Number, PasteField::Name, PasteField::Length];
+    let rows = read_rows("1\tVCC\t2,54\n2\tGND\t2.54\n", &fields);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].number.as_deref(), Some("1"));
+    assert_eq!(rows[0].name.as_deref(), Some("VCC"));
+    assert_eq!(rows[0].length, None, "a comma length is refused");
+    assert_eq!(rows[1].length, Some(2.54));
+}
+
+/// #2182: only length cells refused for a comma are counted; another
+/// unreadable length and a comma in another column are not.
+#[test]
+fn only_comma_lengths_are_counted() {
+    let columns = [PasteField::Number, PasteField::Name, PasteField::Length];
+    let text = "1\tA,B\t2,54\n2\tC\twide\n3\tD\t1,000\n4\tE\t2.54\n";
+    assert_eq!(comma_lengths(text, &columns), 2);
+    assert_eq!(comma_lengths(text, &[]), 0, "no length column by default");
 }
 
 /// #2817: `edit_symbol_pins` reads its `paste` text through the same map
 /// as the Paste rows box, so both read a sheet alike.
 #[test]
 fn the_box_and_a_bare_column_map_read_the_same_rows() {
-    let mut box_draft = draft("1\tOUTA\t2\t3,5\textra");
+    let mut box_draft = draft("1\tOUTA\t2\t3.5\textra");
     box_draft.columns = vec![
         PasteField::Number,
         PasteField::Name,

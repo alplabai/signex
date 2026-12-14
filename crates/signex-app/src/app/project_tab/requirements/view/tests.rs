@@ -134,6 +134,39 @@ fn a_failed_card_reads_its_findings_as_one_sentence() {
     );
 }
 
+/// #3919: a run whose only warning is a DRC caution is complete, and the
+/// tab still shows the caution under the summary: a complete report does
+/// not hide its warnings.
+#[test]
+fn a_complete_run_still_shows_a_drc_caution() {
+    let (mut app, id, _dir) = app(json!([{"id": "drc", "kind": "drc_clean"}]));
+    let caution = "DRC: DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![caution.to_string()],
+    )
+    .with_cautions(vec![caution.to_string()])
+    .with_passed(vec!["req::drc".to_string()]);
+    assert!(!report.incomplete, "{report:?}");
+    let tab = app
+        .document_view
+        .project_tabs
+        .get_mut(&id)
+        .expect("the tab");
+    tab.requirements.last_run = Some(Arc::new(RequirementsRun {
+        report: Ok(report),
+        finished_at: chrono::Utc::now(),
+        board_mm: None,
+        checked: Vec::new(),
+    }));
+    let texts = texts(&app, id);
+    assert_eq!(count(&texts, caution), 1, "{texts:#?}");
+    assert_eq!(count(&texts, "Passed"), 1, "the card's pill: {texts:#?}");
+}
+
 /// `findings` read as the card's sentence, without Fluent's isolation marks.
 pub(super) fn sentence(findings: &[Finding]) -> Option<String> {
     let findings: Vec<&Finding> = findings.iter().collect();

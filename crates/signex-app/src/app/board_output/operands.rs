@@ -240,7 +240,9 @@ fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -
 
 impl Signex {
     /// A board export command's file was written, or not: the export's
-    /// Messages lines, then the command answered or refused.
+    /// Messages lines, then the command answered or refused. A written file
+    /// is reported also after the agent session ended (#3814); a write that
+    /// failed wrote nothing and meets the gate as before.
     pub(super) fn finish_command_export(&mut self, written: CommandWritten) -> Task<Message> {
         let CommandWritten {
             waiting,
@@ -259,12 +261,16 @@ impl Signex {
             warnings,
             preview_source: None,
         });
-        let answered = self.finish_completed_command(waiting, &board, move |_| match result {
-            Ok(()) => CommandOutcome::Answered(answer),
-            Err(why) => CommandOutcome::Disabled {
-                reason: because(why),
-            },
-        });
+        let answered = match result {
+            Ok(()) => self
+                .finish_written_command(waiting, &board, move |_| CommandOutcome::Answered(answer)),
+            Err(why) => {
+                let reason = because(why);
+                self.finish_completed_command(waiting, &board, move |_| CommandOutcome::Disabled {
+                    reason,
+                })
+            }
+        };
         Task::batch([logged, answered])
     }
 }

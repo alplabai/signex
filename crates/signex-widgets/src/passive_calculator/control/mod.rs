@@ -10,9 +10,9 @@ mod view;
 mod tests;
 
 use super::domain::{ComponentKind, ESeries, SiPrefix, Tolerance};
-use signex_i18n::{I18n, LocalNumber, Localized, ids, t};
+use signex_i18n::{I18n, Localized, ids, t};
 
-use super::network::{Network, format_number, format_value, round_for_display};
+use super::network::{Network, format_number, format_value};
 use super::rkm_encoder::{RkmEncoder, RkmEncoderMessage};
 use super::solver::{MAX_PARTS, SolveOptions, solve};
 use crate::property_illustration::{IllustrationHover, IllustrationMsg};
@@ -43,6 +43,9 @@ pub enum CalculatorMessage {
 pub enum TargetError {
     /// The target is not a number, `∞` or `inf`.
     NotANumber,
+    /// The target is typed with a comma: `.` is the only decimal separator
+    /// in every language (#2182, Caner 2026-12-14).
+    CommaDecimal,
     /// The target is negative, NaN or negative infinity.
     Negative,
     /// The solver found no network for these settings.
@@ -170,7 +173,10 @@ impl CalculatorControl {
 
     pub fn target_value(&self) -> Result<f64, TargetError> {
         let state = self.active_state();
-        let normalized = state.target_input.trim().replace(',', ".");
+        let normalized = state.target_input.trim();
+        if signex_types::measure::is_comma_decimal(normalized) {
+            return Err(TargetError::CommaDecimal);
+        }
         // Keyword parse (`inf`), not UI text: ASCII lowercase in every language.
         // ast-grep-ignore: no-case-in-view
         let value = match normalized.to_ascii_lowercase().as_str() {
@@ -294,20 +300,9 @@ pub fn is_unbounded_difference(value: f64, target: f64) -> bool {
     value != target && (target == 0.0 || target == f64::INFINITY)
 }
 
+/// The difference and its percentage, both with `.` in every language
+/// (#2182, Caner 2026-12-14).
 pub fn format_difference(value: f64, target: f64) -> String {
-    difference_text(value, target, format_number)
-}
-
-/// [`format_difference`] with the percentage's decimal separator in the
-/// locale's format, ungrouped like [`format_number`]. The difference itself
-/// is a component value and keeps `.` in every locale.
-pub fn format_local_difference(i18n: &I18n, value: f64, target: f64) -> String {
-    difference_text(value, target, |percentage| {
-        i18n.ungrouped_number(LocalNumber(round_for_display(percentage)), 0)
-    })
-}
-
-fn difference_text(value: f64, target: f64, percentage_text: impl Fn(f64) -> String) -> String {
     if value == target {
         return "0 (0%)".to_string();
     }
@@ -320,17 +315,17 @@ fn difference_text(value: f64, target: f64, percentage_text: impl Fn(f64) -> Str
     format!(
         "{} ({percentage_sign}{}%)",
         format_number(difference.abs()),
-        percentage_text(percentage),
+        format_number(percentage),
     )
 }
 
 /// The off-target pill: `percent` to exactly two decimals, ungrouped, with
-/// the locale's decimal separator.
+/// `.` in every language (#2182, Caner 2026-12-14).
 pub fn off_target_label(i18n: &I18n, percent: f64) -> Localized {
     let rounded = (percent * 100.0).round() / 100.0;
     t!(
         i18n,
         ids::PASSIVE_CALCULATOR_OFF_TARGET,
-        "percent" => i18n.ungrouped_number(LocalNumber(rounded), 2)
+        "percent" => format!("{rounded:.2}")
     )
 }

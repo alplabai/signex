@@ -515,7 +515,7 @@ fn export_report_writes_through_the_file_port() {
     let target = rig.dir.join("compare-board-report.txt");
     let answers = signex_app::io_ports::HeadlessAnswers::default();
     answers.replace_all([("path".to_string(), target.to_string_lossy().into_owned())]);
-    rig.app.ui_state.io = signex_app::io_ports::IoPorts::headless(answers);
+    rig.app.configure_headless(answers);
     send(&mut rig, CompareBoardMsg::ExportRequested);
     let text = std::fs::read_to_string(&target).expect("the report was written");
     assert!(text.starts_with("Compare Board with Schematic\n"), "{text}");

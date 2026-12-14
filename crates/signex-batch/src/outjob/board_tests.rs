@@ -316,6 +316,64 @@ fn a_drc_error_with_on_errors_stop_stops_at_validate_and_writes_nothing() {
     nothing_written(&files);
 }
 
+/// A Gerber run over [`bare_board`] (no nets) that stops on errors, with
+/// `dsl` the only DRC rule text.
+fn stop_on_errors_with(dsl: &str) -> MemoryFiles {
+    let text = job_text(
+        "",
+        &[&fab("gerber")],
+        Some(("\"Fab\"", "validate = true\non_errors = \"stop\"\n")),
+    );
+    project_with_board(&board_file(&bare_board()), Some(only_drc(Some(dsl)))).with(JOB, text)
+}
+
+/// #3919: a rule scoped to a net the board lacks is a remark, information
+/// only, so a job that stops on errors goes on and writes its files; the
+/// remark is still said on standard error.
+#[test]
+fn a_drc_remark_alone_passes_validate_and_the_job_writes() {
+    let files = stop_on_errors_with(
+        "rule usb on clearance when net == \"USB_D+\" require clearance >= 0.6mm then error",
+    );
+
+    let outcome = run_p(&files);
+
+    let report = json(&outcome);
+    assert_eq!(report["checks"]["errors"], 0, "{report}");
+    assert_eq!(report["checks"]["warnings"], 0, "{report}");
+    assert!(!files_of(&report).is_empty(), "{report}");
+    let said = stderr(&outcome);
+    assert!(
+        said.contains("DRC rule 'usb': no net of this board is 'USB_D+'; the rule checks nothing"),
+        "{said}"
+    );
+    assert!(!said.contains("stopped at validate"), "{said}");
+}
+
+/// #3919: a rule below the fab floor is a caution: counted and listed as a
+/// warning, and a job that stops on errors goes on and writes its files.
+#[test]
+fn a_drc_caution_alone_is_a_warning_and_the_job_writes() {
+    let files = stop_on_errors_with(
+        "rule fab_clearance on clearance require clearance >= 0.15mm then error\n\
+         rule tight_pitch on clearance require clearance >= 0.1mm then error",
+    );
+
+    let outcome = run_p(&files);
+
+    let report = json(&outcome);
+    assert_eq!(report["checks"]["errors"], 0, "{report}");
+    assert_eq!(report["checks"]["warnings"], 1, "{report}");
+    assert!(!files_of(&report).is_empty(), "{report}");
+    let said = stderr(&outcome);
+    assert!(
+        said.contains(
+            "DRC rule 'tight_pitch' asks min_clearance 0.1 mm, past the fab floor 'fab_clearance' of 0.15 mm"
+        ),
+        "{said}"
+    );
+}
+
 #[test]
 fn validate_does_not_run_drc_for_a_run_with_no_board_output() {
     let pdf = "[[outputs]]\nname = \"Doc\"\nkind = \"schematic_pdf\"\nfile = \"doc.pdf\"\n";

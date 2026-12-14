@@ -46,10 +46,60 @@ fn a_report_serialises_to_the_shared_shape() {
             "waived": [],
             "lapsed": [],
             "warnings": [],
+            "incomplete": false,
         })
     );
     let back: CheckReport = serde_json::from_value(value).expect("reads back");
     assert_eq!(back, report);
+}
+
+/// #3887 (Caner, 2026-12-13): a run that skipped a part (a sheet it did not
+/// read, a rules file it did not load) is `incomplete`, in the report and in
+/// its JSON; a run with no such warning is not.
+#[test]
+fn a_report_with_a_skipped_part_is_incomplete_and_a_full_one_is_not() {
+    let skipped = CheckReport::new(
+        "erc",
+        vec![finding("k1")],
+        Vec::new(),
+        Vec::new(),
+        vec!["ERC: sheet /p/child.snxsch could not be read (bad)".into()],
+    );
+    assert!(skipped.incomplete);
+    let value = serde_json::to_value(&skipped).expect("serialises");
+    assert_eq!(value["incomplete"], json!(true), "{value}");
+
+    let full = report(&["k1"]);
+    assert!(!full.incomplete);
+    let value = serde_json::to_value(&full).expect("serialises");
+    assert_eq!(value["incomplete"], json!(false), "{value}");
+}
+
+/// #3919: a report whose only warnings are cautions (warnings about the
+/// rules chosen) covered the design: not `incomplete`, its `warnings` still
+/// listed and its JSON without a `cautions` field. One more warning that is
+/// no caution makes it incomplete.
+#[test]
+fn a_report_with_only_cautions_is_not_incomplete() {
+    let lowered = "DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let warnings = |extra: &[&str]| {
+        let mut all = vec![lowered.to_string()];
+        all.extend(extra.iter().map(|text| text.to_string()));
+        CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), all)
+            .with_cautions(vec![lowered.to_string()])
+    };
+    let only = warnings(&[]);
+    assert!(!only.incomplete);
+    assert_eq!(only.warnings, [lowered]);
+    assert_eq!(only.skipped_part_count(), 0);
+    let value = serde_json::to_value(&only).expect("serialises");
+    assert_eq!(value["incomplete"], json!(false), "{value}");
+    assert_eq!(value["warnings"], json!([lowered]), "{value}");
+    assert!(value.get("cautions").is_none(), "{value}");
+
+    let mixed = warnings(&["DRC rules: 1 written rule(s) not applied"]);
+    assert!(mixed.incomplete);
+    assert_eq!(mixed.skipped_part_count(), 1);
 }
 
 #[test]

@@ -327,8 +327,14 @@ a project whose sheet hierarchy is not read yet, is refused with the reason.
 intent").
 
 `apply_edits` takes a list of edit commands as its `edits` argument and
-applies them to one sheet as one undo step, and `revert` takes that step back;
-both answer in `data`. See [AGENT_EDITS.md](AGENT_EDITS.md).
+applies them to one sheet as one undo step, and `revert` takes that step back
+(an older one too with `allow_older=true`, #3895);
+`restore_revisions` puts the documents of its `revisions` object (document to
+revision) back to those revisions as one undo step, refusing a document with
+unsaved changes unless `allow_dirty=true` (#3894), and refusing the call when a
+document moved past the revision its `expect_revisions` object gives for it
+(#3931). All three answer in `data`.
+See [AGENT_EDITS.md](AGENT_EDITS.md).
 
 ```
 {"run": "<uuid>", "seq": 2, "mode": "headless", "id": "color_net", "status": "ran",
@@ -425,6 +431,19 @@ placed on the sheet; a pin shared by every unit of a part that has several
 units placed (it has several tips, which are named); a project whose sheet
 hierarchy is not read yet or is being re-read ("ask again"). `query_pins`
 refuses only a hierarchy that is not read yet.
+
+## Decimal numbers {#decimal-numbers}
+
+The maintainers decided (2026-11-08; #2053, #2063): "engineering values use
+`.` as the decimal separator in every UI locale, for input and display; `,`
+is never a decimal separator. Points stay `x,y`, and sketch expressions keep
+`,` as a separator." So an angle, a turn, a length or a rule number typed
+with a comma (`1,27`, and `1,000` too) is refused with "Use '.' as the
+decimal separator.", never read as another number (#2182); an operand's
+refusal names it: ``operand `margin` got `1,27`: Use '.' as the decimal
+separator.`` The same words refuse such a number in the window's fields.
+Points (`at=1,27` is x 1, y 27), lists and CSV files keep splitting on `,`.
+The rule lives in one helper, `signex_types::measure::parse_engineering_number`.
 
 ## Wire intent
 
@@ -1296,12 +1315,22 @@ edit_symbol_pins document=<.snxsym> [symbol=<name>] paste=<rows> [fields=..] [mo
   `symbol`. A row naming a number no pin has, or one two pins share, a
   field or value that cannot be read, or a length a pin cannot have refuses
   the whole command and nothing is written. A pasted length a pin cannot
-  have keeps the pin's length, as in the tab, and is counted.
+  have keeps the pin's length, as in the tab, and is counted. A pasted
+  length with a comma (`2,54`) is not read (#2182, "Decimal numbers"): the
+  pin keeps its length, a new pin gets the default 2.54 mm, and the answer
+  counts them in `lengths_comma` with the reason in `lengths_comma_reason`
+  (`null` when there are none); the tab says the same once in Messages.
+  In the tab's bulk edit, a length with a comma refuses the whole Apply
+  (no pin changes, the typed fields stay) while a length a pin cannot have
+  only skips the length: the comma is a typing slip the person fixes in
+  place, and applying the other fields without it would leave the pins
+  half edited.
 - The edit is one undo step on the symbol file (`undo document=<.snxsym>`
   takes it back); the same values again change nothing and make no step.
   The answer is `{"document", "symbol", "changed", "dry_run", "updated",
-  "added", "removed", "replaced", "lengths_refused", "duplicate_numbers",
-  "pins"}`, each pin with the fields above. With `dry_run=true` the answer
+  "added", "removed", "replaced", "lengths_refused", "lengths_comma",
+  "lengths_comma_reason", "duplicate_numbers", "pins"}`, each pin with the
+  fields above. With `dry_run=true` the answer
   is what the edit would leave, and the symbol is not changed.
 - In a window without operands it says what it needs and does nothing; a
   person uses the Pin table tab.
@@ -1596,6 +1625,7 @@ too):
  "lapsed": [{"kind": "finding", "rule_id": "...", "objects": ["..."], "...": "..."}],
  "warnings": ["ERC: sheet /abs/x.snxsch could not be read (<error>)",
    "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"],
+ "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "rule_source": "project"},
  "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
@@ -1632,6 +1662,14 @@ too):
   info lines (the totals, "no saved rule set") are not repeated; `rule_set`
   says which rules ran. Run ERC's rule-profile drift check ("Cannot check
   this project's rule profile for changes: ...") is not part of `check_erc`.
+- `incomplete` (every check, #3887): `true` when the run skipped a part of
+  the design (a sheet it did not read, a rules file it did not load), which
+  is when `warnings` has an entry other than a DRC caution; `false` for a run
+  that covered it all. A DRC caution (a rule that lowers a clearance or asks
+  below the fab floor, #3919) is listed in `warnings` but does not make the
+  run incomplete. A script reads this instead of parsing `warnings`.
+  Validate counts each entry of `warnings` as an error of its check, except
+  a caution, which it counts as a warning.
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
@@ -1806,6 +1844,7 @@ The answer is a check report (above), `"check": "drc"`:
    "key": "<32 hex>"}],
  "waived": [], "lapsed": [],
  "warnings": ["DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup."],
+ "incomplete": true,
  "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
    "clearance_nm": 200000, "from_default": true}}
 ```
@@ -1838,9 +1877,13 @@ The answer is a check report (above), `"check": "drc"`:
 - `warnings`: a board in no open project (checked with its own setup rules
   and this machine's DRC rules, no net classes), then what Run DRC says about
   its rules in Messages, in its words: unrecognised severity entries, the
-  rule text's notes and remarks, rule text or rules not applied, a clearance
-  taken from the default; then one line per keepout and per item the run
-  could not check (#2300).
+  rule text's notes, rule text or rules not applied, a clearance taken from
+  the default; then one line per keepout and per item the run could not
+  check (#2300). A remark (a rule scoped to a net the board lacks, or to a
+  net class with no net on this board) is info and not here (#3919); a
+  rule for a net class that does not exist is. A note that a rule lowers a clearance or
+  asks below the fab floor is here, and Validate counts it as a warning,
+  not an error.
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
   `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
   `from_default` (no clearance set in Board Setup), and `rule_source`,
@@ -1951,6 +1994,8 @@ The answer:
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
+  A remark (a rule scoped to a net the board lacks, or to a net class with
+  no net on this board) is not here; Run DRC says it as info (#3919).
 
 Known limits:
 
@@ -3739,7 +3784,9 @@ document, oldest first: a sheet, a board, a symbol or footprint file, a
 block diagram (#3174), a component row, or a project (its General, rule and
 net-class histories as one timeline). For each step: the history it is
 on, the catalog command that made it, the operands it ran with, where it
-came from (`window`, `cli` or `socket`), the admission rule the request
+came from (`window`, `cli` or `socket`), the name the socket client gave
+itself (`client`, #3894; `null` for the window, a headless run and a client
+that gave none), the admission rule the request
 was allowed by (ADR-0008 D7; `null` for a step no request made) and the
 objects it added, changed and removed. With `since` only the steps applied after that revision are
 listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
@@ -3755,12 +3802,12 @@ not loaded is refused. It reads the histories only. The rules are in
   "since": 0,
   "steps": [
     { "history": "sheet", "revision": 790, "command": "delete_selection",
-      "operands": {}, "origin": "window", "rule": "ceiling-holds",
-      "added": [], "changed": [],
+      "operands": {}, "origin": "window", "client": null,
+      "rule": "ceiling-holds", "added": [], "changed": [],
       "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
     { "history": "sheet", "revision": 812, "command": "apply_edits",
       "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
-      "origin": "cli", "rule": "ceiling-holds",
+      "origin": "socket", "client": "review-bot", "rule": "ceiling-holds",
       "added": [ { "kind": "junction", "id": "<uuid>" } ],
       "changed": [], "removed": [] }
   ]

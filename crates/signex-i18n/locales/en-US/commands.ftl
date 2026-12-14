@@ -125,6 +125,7 @@ cmd-repeat-last-item = Repeat last item
 cmd-report-manager-bom = Report Manager / BOM
 cmd-reset-local-coordinates = Reset local coordinates
 cmd-resolve = Resolve id
+cmd-restore-revisions = Restore documents to a revision
 cmd-revert = Revert an agent's edit step
 cmd-rotate-clockwise = Rotate clockwise by 90 degrees
 cmd-menu-rotate-clockwise = Rotate Clockwise

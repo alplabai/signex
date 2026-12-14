@@ -23,7 +23,7 @@ impl Signex {
         project: &LoadedProject,
         variant: Option<String>,
     ) -> impl FnOnce() -> Result<ProjectBom, String> + Send + 'static {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
         let open_board = board_path

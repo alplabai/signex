@@ -503,8 +503,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             draw_dim_pill(frame, label, &format!("r {:.3} mm", r_world));
         }
         ToolPending::ArcStart { center, start } => {
-            // Centre + start placed; cursor will become the end. Draw
-            // a dashed CCW arc from start to cursor angle.
+            // Centre + start placed; a typed sweep or the cursor places
+            // the end. Draw the dashed arc a click commits.
             let Some(c_world) = resolve_point(center) else {
                 return;
             };
@@ -515,13 +515,10 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             let r_world =
                 ((s_world.0 - c_world.0).powi(2) + (s_world.1 - c_world.1).powi(2)).sqrt();
             let r_screen = (r_world as f32) * cstate.scale;
-            let start_angle = (s_world.1 - c_world.1).atan2(s_world.0 - c_world.0) as f32;
-            let end_angle = (cursor.1 - c_world.1).atan2(cursor.0 - c_world.0) as f32;
-            // CCW sweep — wrap end above start by 2π if needed.
-            let mut delta = end_angle - start_angle;
-            while delta < 0.0 {
-                delta += std::f32::consts::TAU;
-            }
+            let start_rad = (s_world.1 - c_world.1).atan2(s_world.0 - c_world.0);
+            let cursor_rad = (cursor.1 - c_world.1).atan2(cursor.0 - c_world.0);
+            let sweep_rad = state.arc_tool_preview_sweep_rad(start_rad, cursor_rad);
+            let (start_angle, delta) = (start_rad as f32, sweep_rad as f32);
             let segments = 32;
             for i in (0..segments).step_by(2) {
                 let t0 = i as f32 / segments as f32;
@@ -545,9 +542,8 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_tool_prev
             // v0.27 — sweep angle pill (deg). Radius is fixed by
             // the start endpoint so we surface the sweep, which is
             // what changes as the cursor moves.
-            let sweep_deg = (delta.to_degrees().rem_euclid(360.0)) as f64;
             let label = Point::new(cursor_screen.x + 24.0, cursor_screen.y + 24.0);
-            let sweep_deg = state.angle_deg_mirrored(sweep_deg);
+            let sweep_deg = state.angle_deg_mirrored(sweep_rad.to_degrees());
             draw_dim_pill(frame, label, &format!("{:.1} deg", sweep_deg));
         }
         // #467 — Edge Arc, start placed. Cursor previews where `end`

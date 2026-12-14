@@ -134,6 +134,20 @@ fn steps_from_each_origin_are_listed_with_their_objects() {
     );
 }
 
+/// #3894: two socket clients share the origin `socket`; each step names the
+/// client that made it, and the person's step names none.
+#[test]
+fn each_step_names_the_client_that_made_it() {
+    let mut app = three_origins();
+    let answer = provenance(&mut app, &doc("b.snxsch"), None);
+    let steps = steps(&answer);
+    assert_eq!(steps.len(), 3, "{answer}");
+    assert_eq!(steps[0]["client"], Value::Null, "the person's step");
+    assert_eq!(steps[1]["client"], "signex-cli");
+    assert_eq!(steps[2]["client"], "bot");
+    assert_eq!(steps[1]["origin"], steps[2]["origin"]);
+}
+
 /// ADR-0008 D7: the person's Allow is not journaled, so the rule a request
 /// went on by is on its step, whatever its origin; a step no request made
 /// (typing in a cell) has none.
@@ -295,7 +309,7 @@ fn a_headless_runs_agent_is_the_cli_whatever_its_name() {
     use crate::app::core::origin::Origin;
     use signex_engine::StepOrigin;
     let mut app = app_at_work();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     app.agent.run_client = Some("bringup-script".to_string());
     let agent = |client: Option<&str>| Origin::Agent {
         pid: Some(std::process::id()),
@@ -313,7 +327,7 @@ fn a_headless_runs_step_is_listed_as_the_cli() {
     use crate::app::command::CommandOutcome;
     use crate::app::core::origin::Origin;
     let mut app = app_at_work();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let id = AppCommandId::new("apply_edits").expect("a valid id");
     let revision = app.document_state.engines[&path("b.snxsch")].revision();
     let operands = [
@@ -396,6 +410,7 @@ fn a_socket_request_and_a_typing_run_never_share_a_step() {
         command: "apply_edits".into(),
         operands: Vec::new(),
         origin: StepOrigin::Socket,
+        client: None,
         rule: "ceiling-holds",
     });
     app.stamped(&bot, |app| type_value(app, "ab"));

@@ -719,4 +719,5 @@ fn a_right_click_on_the_board_flyout_card_leaves_it_and_the_tool() {
 }
 
 mod new_board_canvas;
+mod one_batch_right_click;
 mod right_click_ends_tool;

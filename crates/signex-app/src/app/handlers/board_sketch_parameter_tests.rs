@@ -435,6 +435,94 @@ fn inlining_a_parameter_keeps_the_number_shown() {
     assert_arm_at(&app, &sketch, 30.0, "inlined");
 }
 
+/// Delete parameter `name` from the Parameters table with Replace with value.
+fn replace_with_value(app: &mut Signex, path: &std::path::Path, name: &str) {
+    let table =
+        |app: &mut Signex, msg| sketch_edit(app, path, FootprintEditorMsg::SketchParameters(msg));
+    let session = app.interaction_state.board_sketch.as_ref().expect("on");
+    if session.editor.gui.state.parameters_table.is_none() {
+        table(app, SketchParametersMsg::TableToggled);
+    }
+    table(
+        app,
+        SketchParametersMsg::DeleteRequested { name: name.into() },
+    );
+    table(app, SketchParametersMsg::DeleteConfirmed);
+    assert_eq!(board_sketch_data(app).parameters.get_raw(name), None);
+}
+
+/// #2727: Replace with value leaves a plain number to edit in both senses:
+/// `30deg`, not `-(-30deg)`; an older bare `slope` reading -30 gives
+/// `-30deg`, not `-(30deg)`. The number and the geometry stay.
+#[test]
+fn inlining_a_parameter_leaves_a_plain_number_to_edit() {
+    let (mut app, _tmp, path, sketch) = on_board(-30.0);
+    make_parameter(&mut app, &path, sketch.angle);
+    replace_with_value(&mut app, &path, "angle_1");
+    assert_eq!(reads(&app, sketch.angle).0, "30deg");
+    assert_arm_at(&app, &sketch, 30.0, "inlined");
+
+    let (mut app, _tmp, path, sketch) = on_board_bare_slope();
+    replace_with_value(&mut app, &path, "slope");
+    let (text, value) = reads(&app, sketch.angle);
+    assert_eq!(text, "-30deg");
+    assert!(value.starts_with("-30"), "{value}");
+    assert_arm_at(&app, &sketch, -30.0, "inlined bare slope");
+}
+
+/// #2727: a dimension shown as `-slope` keeps the name on its canvas label,
+/// as the menu header does.
+#[test]
+fn a_negated_board_dimension_names_its_parameter() {
+    let (app, _tmp, _path, sketch) = on_board_bare_slope();
+    let (text, value) = reads(&app, sketch.angle);
+    assert_eq!(text, "-slope");
+    assert_eq!(board_label(&app, sketch.angle), format!("-slope · {value}"));
+}
+
+/// #2727: a number typed on a board angle is stored as the plain number in
+/// the model's sense (`-30deg` typed stores `30deg`, not `-(-30deg)`), and an
+/// older stored `-(-30deg)` opens unchanged and reads as before.
+#[test]
+fn a_typed_number_on_a_board_angle_is_stored_plain() {
+    for (typed, stored, degrees) in [("-30deg", "30deg", -30.0_f64), ("30deg", "-30deg", 30.0)] {
+        let (mut app, _tmp, path, sketch) = on_board(-10.0);
+        type_on(&mut app, &path, sketch.angle, typed);
+        let saved = board_sketch_data(&app);
+        assert_eq!(
+            angle_target(&saved, sketch.angle),
+            DimTarget::Expr(stored.into()),
+            "{typed}"
+        );
+        let loaded = through_the_file(&app, &path, &saved);
+        assert_eq!(
+            angle_target(&loaded, sketch.angle),
+            DimTarget::Expr(stored.into()),
+            "{typed} through the file"
+        );
+        assert_arm_at(&app, &sketch, degrees, typed);
+    }
+
+    let (mut app, _tmp, _path, sketch) = on_board(-10.0);
+    let mut data = sketch.data.clone();
+    for constraint in &mut data.constraints {
+        if constraint.id == sketch.angle
+            && let ConstraintKind::Angle { target, .. } = &mut constraint.kind
+        {
+            *target = DimTarget::Expr("-(-30deg)".into());
+        }
+    }
+    let session = app.interaction_state.board_sketch.as_mut().expect("on");
+    install(&mut session.editor, data);
+    assert_eq!(reads(&app, sketch.angle).0, "-30deg");
+    assert_arm_at(&app, &sketch, -30.0, "older -(-30deg)");
+    assert_eq!(
+        angle_target(&board_sketch_data(&app), sketch.angle),
+        DimTarget::Expr("-(-30deg)".into()),
+        "opening does not rewrite it"
+    );
+}
+
 /// A footprint sketch stores every form exactly as typed.
 #[test]
 fn a_typed_expression_on_a_footprint_angle_is_stored_as_typed() {

@@ -278,8 +278,7 @@ impl Signex {
                 self.edit_layer_stack(board, &edit);
             }
             None => {
-                let why = t!(self.ui_state.i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
-                self.refuse_stack_edit(why.into_string());
+                self.refuse_stack_edit(self.stack_not_a_number(text));
             }
         }
     }
@@ -373,6 +372,14 @@ impl Signex {
     fn refuse_stack_edit(&self, why: String) {
         let line = t!(self.ui_state.i18n, ids::PCB_STACK_REFUSED, "why" => why);
         crate::diagnostics::log_warning(line.into_string());
+    }
+
+    /// Why typed stack value `text` was refused: not a number, or typed
+    /// with a comma (#2182).
+    fn stack_not_a_number(&self, text: &str) -> String {
+        let i18n = &self.ui_state.i18n;
+        let not_a_number = t!(i18n, ids::PCB_STACK_NOT_A_NUMBER, "text" => text);
+        crate::numeric_field::refusal_words(i18n, text, not_a_number).into_string()
     }
 
     /// The manager's facts for the board in view, on its PCB tab or its

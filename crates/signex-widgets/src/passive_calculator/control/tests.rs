@@ -280,6 +280,33 @@ mod graphite_layout {
         );
     }
 
+    /// #2182 (Caner, 2026-12-14): a target or an RKM Value typed with a
+    /// comma is refused with the shared sentence, which the page shows.
+    #[test]
+    fn a_comma_is_refused_with_the_sentence() {
+        let i18n = I18n::en_us_ref();
+        let sentence = "Use '.' as the decimal separator.";
+        let words = crate::passive_calculator::names::target_error(i18n, TargetError::CommaDecimal);
+        assert_eq!(words.into_string(), sentence);
+        assert_eq!(
+            t!(i18n, ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL).into_string(),
+            sentence
+        );
+        let mut control = CalculatorControl::default();
+        control.update(CalculatorMessage::TargetChanged("2,2".into()));
+        control.update(CalculatorMessage::Calculate);
+        assert_eq!(
+            control.active_state().validation_error,
+            Some(TargetError::CommaDecimal)
+        );
+        encoder_message(
+            &mut control,
+            RkmEncoderMessage::ValueInputChanged("4,7k".into()),
+        );
+        assert!(control.rkm_encoder.is_value_comma());
+        let _ = control.view(i18n, &theme_tokens(ThemeId::GraphiteLight), look());
+    }
+
     /// Every page builds, wide and narrow, with and without a result, on
     /// both Graphite themes.
     #[test]

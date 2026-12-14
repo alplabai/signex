@@ -110,7 +110,7 @@ fn ctrl_click_on_a_symlinked_document_is_refused_in_its_task() {
         dir.path(),
         rich_note("See #link(\"docs/h.pdf\")[the datasheet]."),
     );
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let task = app.launch_note_link("docs/h.pdf").expect("the name passes");
     let landed = crate::task_driver::TaskDriver::new()
         .outputs(task)
@@ -139,7 +139,7 @@ fn open_rich_note_link_refuses_a_program_the_note_links_to() {
         dir.path(),
         rich_note("#link(\"tools/setup.command\")[Datasheet]"),
     );
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     let reason = refusal(run(
         &mut app,
         "open_rich_note_link",
@@ -158,7 +158,7 @@ fn open_rich_note_link_is_answered_only_once_the_launch_ran() {
     let text = "#link(\"docs/real.pdf\")[a] #link(\"docs/gone.pdf\")[b] \
                 #link(\"https://example.com/a\")[c]";
     let mut app = app_with(dir.path(), rich_note(text));
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     for (target, needle) in [
         ("docs/gone.pdf", "is not in the project folder"),
         ("docs/real.pdf", "does not launch"),

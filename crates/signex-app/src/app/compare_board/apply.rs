@@ -11,12 +11,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::app::engine_ids::app_ids;
 use iced::Task;
 use signex_engine::pcb::eco::{
     CompareReport, EcoChangeList, TakeRow, sheet_commands, take_commands,
 };
 use signex_i18n::{ids, t};
-use signex_types::object_id::UuidV7Ids;
 
 use super::CompareBoardMsg;
 use super::read::CompareRead;
@@ -320,7 +320,7 @@ impl Signex {
                 .as_ref()
                 .map(|(single, edits)| sheet_commands(document, edits, *single))
                 .unwrap_or_default();
-            commands.extend(take_commands(document, &side.takes, &mut UuidV7Ids));
+            commands.extend(take_commands(document, &side.takes, &mut app_ids()));
             commands
         });
         result.map_err(|refusal| self.sheet_write_refusal_text(refusal))

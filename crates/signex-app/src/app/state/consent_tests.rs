@@ -190,6 +190,26 @@ fn replace_in_project(app: &mut Signex, query: &str, replacement: &str) {
     app.run_project_replace_blocking(matches);
 }
 
+/// #3791: an engine that fails to install behind a tab drops the stale one;
+/// that drop is a change, so a waiting ticket goes stale.
+#[test]
+fn a_failed_install_behind_a_tab_moves_the_revision() {
+    let (mut app, _task) = Signex::new();
+    let path = PathBuf::from("consent-install.snxsch");
+    let sheet = signex_types::schematic::SchematicSheet::default();
+    let engine = signex_engine::Engine::new_with_path(sheet, Some(path.clone())).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+    app.document_state.note_document_opened(&path);
+    let before = revision_at(&mut app, &path);
+
+    let failed = Err(signex_engine::EngineError::MissingPath);
+    let install = app.document_state.replace_engine_at(&path, failed);
+
+    assert!(!install.installed);
+    assert!(!app.document_state.engines.contains_key(&path), "dropped");
+    assert_ne!(revision_at(&mut app, &path), before);
+}
+
 /// A project-wide Replace on a closed sheet installs a tabless engine that
 /// already holds the edit: the tracker takes the new engine for a change.
 #[test]

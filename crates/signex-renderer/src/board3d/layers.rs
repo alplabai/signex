@@ -10,7 +10,7 @@ use pcb_geom::{
     pad_shape, union, via_layers, via_removed_layers, zone_area,
 };
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::MaskKind;
@@ -20,7 +20,7 @@ use super::drawings::{graphic_polygons, text_polygons};
 use super::region::{in_view_frame, polygon};
 use super::stack::StackHeights;
 use super::{Face, board_xy};
-use crate::pcb::{BoardObject, CopperInk, PcbLayerView, PcbSnapshot};
+use crate::pcb::{BoardObject, CopperInk, PcbLayerView, PcbSnapshot, ViaInput};
 
 /// Points per quarter turn of a round pad part, as the flat view draws it.
 const PAD_RING_STEPS: usize = 5;
@@ -216,6 +216,24 @@ fn disc(center: [f32; 2], radius: f32) -> Option<Polygon> {
     polygon(&circle(board_xy(center), radius, ROUND_SEGMENTS), &[])
 }
 
+/// A via's copper diameter on `layer`, mm: its per-layer size there
+/// (#2401), else the size `drawn` carries. The 3D view draws every layer at
+/// its own size, never at the flat view's active-layer size.
+fn via_across(via: &Via, drawn: &ViaInput, layer: CopperLayer) -> f32 {
+    if via.layer_sizes.is_some() {
+        via.diameter_on(layer) as f32
+    } else {
+        drawn.diameter_mm
+    }
+}
+
+/// `pad` with its copper size on `layer` (#2401) as its size.
+fn pad_on(pad: &Pad, layer: CopperLayer) -> Pad {
+    let mut on = pad.clone();
+    on.size = pad.size_on(layer);
+    on
+}
+
 /// Each via of the board. `every.vias` holds them in board order, with the
 /// sizes the slab cuts.
 fn via_drills(input: &ArtInput<'_>) -> Vec<ViaDrill> {
@@ -230,7 +248,7 @@ fn via_drills(input: &ArtInput<'_>) -> Vec<ViaDrill> {
                 let across = if bare {
                     drawn.drill_mm
                 } else {
-                    drawn.diameter_mm
+                    via_across(via, drawn, copper)
                 };
                 disc(drawn.center, across * 0.5)
             };
@@ -334,38 +352,44 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
     let view = input.view;
     if view.shows_object(BoardObject::Pads) {
         each_pad(input.board, |footprint, pad| {
-            if view.shows_pad(footprint, pad)
-                && let Some(shape) = pad_polygon(footprint, pad)
-            {
-                put_on_layers(&mut out, view, pad_copper(footprint, pad), &shape);
+            if !view.shows_pad(footprint, pad) {
+                return;
+            }
+            let bits = pad_copper(footprint, pad);
+            if pad.layer_sizes.is_some() {
+                put_on_layers(&mut out, view, bits, |layer| {
+                    pad_polygon(footprint, &pad_on(pad, layer))
+                });
+            } else if let Some(shape) = pad_polygon(footprint, pad) {
+                put_on_layers(&mut out, view, bits, |_| Some(shape.clone()));
             }
         });
     }
     if view.shows_object(BoardObject::Vias) {
         for (via, drawn) in input.board.vias.iter().zip(&input.every.vias) {
-            if view.shows_via(&via.layers)
-                && let Some(shape) = disc(drawn.center, drawn.diameter_mm * 0.5)
-            {
+            if view.shows_via(&via.layers) {
                 // No ring where it was removed (#3499); the barrel stays.
                 let rings = via_layers(via) & !via_removed_layers(via);
-                put_on_layers(&mut out, view, rings, &shape);
+                put_on_layers(&mut out, view, rings, |layer| {
+                    disc(drawn.center, via_across(via, drawn, layer) * 0.5)
+                });
             }
         }
     }
     out
 }
 
-/// `shape` on each shown layer of `bits`: a through item's ring is not drawn
-/// on a layer the view hides.
+/// The shape `shape_on` gives on each shown layer of `bits`: a through
+/// item's ring is not drawn on a layer the view hides.
 fn put_on_layers(
     out: &mut BTreeMap<CopperLayer, Vec<Polygon>>,
     view: &PcbLayerView,
     bits: u32,
-    shape: &Polygon,
+    mut shape_on: impl FnMut(CopperLayer) -> Option<Polygon>,
 ) {
     for (layer, slot) in out.iter_mut() {
         if bits & (1u32 << layer_bit(*layer)) != 0 && view.is_visible(PcbLayer::Copper(*layer)) {
-            slot.push(shape.clone());
+            slot.extend(shape_on(*layer));
         }
     }
 }
@@ -430,10 +454,15 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
     let board = input.board;
     let layer = mask_layer(face);
     let mut out = Vec::new();
+    let face_copper = match face {
+        Face::Top => CopperLayer::Top,
+        Face::Bottom => CopperLayer::Bottom,
+    };
     each_pad(board, |footprint, pad| {
         if pad_opens(footprint, pad, face) {
+            // Grown from the pad's copper on this face, as fabrication does.
             let opening = board.pad_opening(pad, MaskKind::Solder);
-            out.extend(pad_polygon(footprint, &opening));
+            out.extend(pad_polygon(footprint, &pad_on(&opening, face_copper)));
         }
     });
     for (via, drawn) in board.vias.iter().zip(&input.every.vias) {
@@ -451,7 +480,7 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         let base = if via.attributes.from_hole_edge || bare {
             drawn.drill_mm
         } else {
-            drawn.diameter_mm
+            via_across(via, drawn, copper)
         };
         out.extend(disc(drawn.center, base * 0.5 + grow));
     }
@@ -518,7 +547,7 @@ mod hidden_ring_tests {
         ]
         .into();
         let ring = disc([0.0, 0.0], 1.0).expect("a disc");
-        put_on_layers(&mut out, &view, u32::MAX, &ring);
+        put_on_layers(&mut out, &view, u32::MAX, |_| Some(ring.clone()));
         assert_eq!(out[&CopperLayer::Top].len(), 1);
         assert!(out[&CopperLayer::Bottom].is_empty());
     }

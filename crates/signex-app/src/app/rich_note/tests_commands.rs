@@ -239,7 +239,7 @@ fn open_rich_note_link_opens_only_a_link_the_note_makes() {
     let text = "See #link(\"assets/docs/guide.pdf\")[the guide] and #link(\"../x\")[up].";
     let mut app = app_with(dir.path(), rich_note(text));
     // Nothing is launched from a test.
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     // The note's own link passes the name checks and reaches the disk, where
     // the missing file refuses it: the command is answered by the launch
     // task, not before it (#3275).

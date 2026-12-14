@@ -45,8 +45,9 @@ hasn't been generated yet — it just opens with the platform default icon.
 
 ## Windows `.exe` icon
 
-Wired. `crates/signex-app/build.rs::embed_windows_exe_icon` uses `winres` to
-compile `installer/windows/signex.ico` into `signex.exe` on Windows builds,
+Wired. `crates/signex-app/build.rs::embed_windows_exe_icon` uses `winres` and
+`embed-resource` to link `installer/windows/signex.ico` into `signex.exe` only
+on Windows builds,
 and also embeds `installer/windows/signex.manifest` for per-monitor v2 DPI
 awareness. Both files have `cargo:rerun-if-changed` hints so regenerating the
 ICO / editing the manifest triggers a rebuild. Another binary can embed the

@@ -637,10 +637,7 @@ fn a_ticket_goes_stale_when_a_run_of_the_projects_job_is_kept() {
     let ticket = the_ticket(&app);
     let _validating = app.start_tab_run(&job, false);
     let run = (app.output_jobs().runs.running(&job)).expect("a run").id;
-    let outcome = ValidateOutcome {
-        errors: 1,
-        ..ValidateOutcome::default()
-    };
+    let outcome = ValidateOutcome::with_errors(1, Vec::new(), Vec::new());
     let validated = RunMsg::Validated {
         run,
         outcome: std::sync::Arc::new(outcome),

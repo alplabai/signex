@@ -195,3 +195,20 @@ fn a_drafted_dk_or_df_with_a_unit_is_refused() {
         assert_eq!(n, 0, "{text} is not a unitless number");
     }
 }
+
+/// #2182: a stack length typed with a comma is refused with the reason,
+/// `1,000` too; the same length with `.` is applied.
+#[test]
+fn a_comma_thickness_is_refused_with_the_reason() {
+    for typed in ["0,2", "1,000"] {
+        assert_eq!(thickness_after(StackUnit::Mm, typed), None, "{typed}");
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _path) = app_with(dir.path(), false);
+        assert_eq!(
+            app.stack_not_a_number(typed),
+            "Use '.' as the decimal separator."
+        );
+    }
+    let stored = thickness_after(StackUnit::Mm, "0.2").expect("applied");
+    assert!((stored - 0.2).abs() < 1e-9, "{stored}");
+}

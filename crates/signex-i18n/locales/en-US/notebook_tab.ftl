@@ -233,6 +233,8 @@ notebook-tab-strip-references = @
 ## Opened from a Notebook badge (#3092, mockup row 197)
 # $part is the designator or net the badge is on; $block counts from 1.
 notebook-tab-from-schematic = Opened from the schematic at { $part }: block { $block } of { $count }
+# The same for a block with an id; $id is the block's id (DEC-001) (#3470).
+notebook-tab-from-schematic-id = Opened from the schematic at { $part }: block { $block } of { $count } ({ $id })
 notebook-tab-next-block = Next block
 notebook-tab-back-to-schematic = Back to schematic
 ## The Annotations entry on the toolbar (#3386, mockup row 165)

@@ -298,17 +298,18 @@ fn board_with_via_arc() -> PcbBoard {
 fn a_via_move_refuses_an_arc_that_would_collapse_or_grow_too_much() {
     let b = board_with_via_arc();
     let via = ids(&[50]);
+    let name = arc_name(&b, &b.free.arcs[0]);
     for dx in [4.0, 4.0 - 0.8e-6] {
         assert_eq!(
             move_vias(&b, &via, Point::new(dx, 0.0), corner(), &mut UuidV7Ids),
-            Err(PlacementRefusal::ArcCollapses(id(51))),
+            Err(PlacementRefusal::ArcCollapses(name.clone())),
             "{dx}"
         );
     }
     // 3.1 times the 4 mm chord.
     assert_eq!(
         move_vias(&b, &via, Point::new(-8.4, 0.0), corner(), &mut UuidV7Ids),
-        Err(PlacementRefusal::ArcGrows(id(51), 3.0))
+        Err(PlacementRefusal::ArcGrows(name, 3.0))
     );
     // 2.9 times: allowed, and the far end stays.
     let commands =
@@ -316,6 +317,84 @@ fn a_via_move_refuses_an_arc_that_would_collapse_or_grow_too_much() {
     let moved = run(b, commands);
     assert_eq!(moved.free.arcs[0].end, Point::new(24.0, 0.0));
     assert!((moved.free.arcs[0].start.x - 12.4).abs() < 1e-9);
+}
+
+/// #2725: a refused arc is named by its net, layer and start, not its id.
+#[test]
+fn an_arc_refusal_names_the_arc_by_net_layer_and_start() {
+    let mut b = board_with_via_arc();
+    b.nets = vec![signex_types::pcb::NetDef {
+        number: 1,
+        name: "GND".into(),
+    }];
+    let refusal = move_vias(
+        &b,
+        &ids(&[50]),
+        Point::new(4.0, 0.0),
+        corner(),
+        &mut UuidV7Ids,
+    )
+    .expect_err("collapses");
+    let text = refusal.to_string();
+    assert_eq!(
+        text,
+        "the arc on net GND on TopCopper from (20.000, 0.000) mm would collapse onto its other end"
+    );
+    assert!(!text.contains(&id(51).to_string()), "{text}");
+}
+
+/// #2725: an arc already collapsed on load (its middle on its far end) no
+/// longer refuses every move of its via.
+#[test]
+fn a_via_moves_with_an_arc_collapsed_on_load() {
+    let mut b = board_with_via_arc();
+    b.free.arcs[0].mid = b.free.arcs[0].end;
+    let commands = move_vias(
+        &b,
+        &ids(&[50]),
+        Point::new(0.0, 1.0),
+        corner(),
+        &mut UuidV7Ids,
+    )
+    .expect("allowed");
+    let moved = run(b, commands);
+    assert_eq!(moved.free.arcs[0].start, Point::new(20.0, 1.0));
+    assert_eq!(moved.vias[0].position, Point::new(20.0, 1.0));
+}
+
+/// #2725: a copper arc ending on a moved footprint's pad follows it in the
+/// same undo step, as a track end does; its far end stays.
+#[test]
+fn a_footprint_move_takes_the_arc_ends_on_its_pads_along() {
+    let mut b = board();
+    // U2's pad sits at (21, 10); the arc runs from it over (23, 12) to (25, 10).
+    b.free.arcs = vec![signex_types::pcb_arc::TrackArc {
+        uuid: id(901),
+        start: Point::new(21.0, 10.0),
+        mid: Point::new(23.0, 12.0),
+        end: Point::new(25.0, 10.0),
+        width: 0.25,
+        layer: "TopCopper".into(),
+        net: 0,
+        locked: false,
+        end_cap: Default::default(),
+    }];
+    let before = b.clone();
+    let commands = move_commands(
+        &b,
+        &ids(&[2]),
+        Point::new(2.0, 1.0),
+        corner(),
+        &mut UuidV7Ids,
+    )
+    .unwrap();
+    let mut engine = BoardEngine::new(b, 1);
+    engine.execute_batch(commands).expect("the batch runs");
+    let arc = &engine.board().free.arcs[0];
+    assert_eq!(arc.start, Point::new(23.0, 11.0));
+    assert_eq!(arc.end, Point::new(25.0, 10.0), "its far end stays");
+    engine.undo().expect("undo runs");
+    assert_eq!(engine.board().free.arcs, before.free.arcs, "one undo");
 }
 
 /// #2410: a command names a component by its designator; a missing or

@@ -36,6 +36,14 @@ Design Checklist).
   Open, Done and Waived…, the owner, the stage, the link card, the notes, the
   history and Remove. A text box commits on Enter. Waived… asks for the reason
   and does not save without one; Open and Done drop the reason.
+- **A narrow window.** The Item column keeps at least 144 px (12 ems), so a
+  title takes two lines at most. Short of that, Owner leaves the table first
+  (the item pane shows it), then Updated, then Linked to narrows to 96 px and
+  wraps its words, pill and Mark done; State and Linked to always stay. The
+  bar's buttons wrap onto more lines under the name and the counts instead of
+  narrowing. The four stage cards share a line while each gets 168 px;
+  narrower, they go two by two (one per line when even two do not fit), never
+  three and one.
 - **Unreadable.** A checklist written by a newer version that this one cannot
   read is kept as written. The tab says so and edits nothing.
 
@@ -55,7 +63,9 @@ An item may link to:
 | Requirement | `requirement:<id>` | the project's requirement with that id passes (`check_requirements`) | the Project tab's Requirements |
 | Design object | `object:<what>` | nothing is checked | the sheet that holds it, with it selected |
 
-Warnings do not fail the ERC or DRC link. The title block is read at once.
+Warning findings do not fail the ERC or DRC link; a run that did not cover
+the whole design leaves a link incomplete (below). The title block is read at
+once.
 The other checks run when Run checks is pressed, off the UI thread, as the
 requirement checks run (see [CLI.md](CLI.md), "Requirement checks"): the
 requirements the items link to, and the checklist's own ERC and DRC checks
@@ -65,6 +75,69 @@ keeps what the last run said of the others.
 
 A linked check that passes on an open item shows **Check passes · Mark done**.
 The item does not close by itself: the owner presses Mark done.
+
+### When the run did not cover the whole design
+
+A run can find nothing and still not have checked everything: a sheet it
+could not read, a DRC rule it did not apply. The report lists that in its
+`warnings` (see [CLI.md](CLI.md), "Checks on demand"). A run's other warnings
+are cautions: they are about the rules it used (a clearance below the fab
+floor), not a part it skipped (#3937).
+
+- A finding fails the link first. Then a warning that says a part was
+  skipped makes the link **incomplete**: it does not pass and offers no Mark
+  done. The row and the link card say "incomplete", and the line under the
+  title says "The check did not cover the whole design:" and the first such
+  warning, as written. That line stays on one line and is cut at the Item
+  column's edge. The link card in the item pane shows the warnings whole and
+  wrapped under its pill: the first three, then "and N more" for the rest.
+- Cautions alone leave the link passing, with Mark done. The line under the
+  title says how many there are ("2 warnings"); on a waived item it is under
+  the waived reason. The count shows, and the answer's `warnings` is given,
+  only for a link that passes or is incomplete; a link that fails, has not
+  run or runs nothing has none.
+- Which warnings are a link's. The report names the ERC and DRC runs'
+  warnings (`ERC: …`, `DRC: …`). Beside `warnings`, out of the JSON, it marks
+  the requirement checks' own notes with the requirement each is about (a
+  turned-off requirement, a waiver with no reason), what the BOM could not
+  prepare, and what each requirement it checked reads (ERC, DRC, the BOM).
+  - The ERC link reads only ERC's warnings and the DRC link only DRC's, never
+    the requirements' notes.
+  - A requirement link reads its own notes and those about no one
+    requirement, and the warnings and cautions of what its kind uses: the
+    runs and the BOM, as `signex_req::Needs::of_kind` decides for the run
+    itself (one place for both). A requirement the report says nothing of
+    reads every warning and caution.
+  - A warning or caution of no known source counts for every link, ERC and
+    DRC included, so a gap nobody can place never passes silently.
+  - Every note still makes the whole report incomplete.
+- What each kind uses, and why:
+
+  | Kind | Uses | Why |
+  |---|---|---|
+  | `erc_clean` | ERC | it reads the ERC run |
+  | `drc_clean` | DRC | it reads the DRC run (and the board, whose read failing is a finding, not a warning) |
+  | `board_size`, `layer_count` | nothing | they read the board's outline and stack, read apart from DRC; no ERC or DRC warning changes them |
+  | `net_class` | nothing | it reads the board's nets and the project's net classes itself, not the classes as DRC rules resolve them |
+  | `parts_state`, `rail_budget` | the BOM | they read the parts the BOM buys (and the project's rails); the BOM reads the sheets itself and says its own gaps |
+  | `bom_cost` | the BOM | it reads the grouped BOM and the cached prices |
+
+- What is left of the limit: a warning of no known source and a note about
+  no one requirement ("The project lists no requirements") count for every
+  requirement link, and an unread sheet counts for every requirement that
+  runs ERC. A `net_class` link does not show DRC's cautions, even one that
+  lowers the clearance of the class it checks ("rule 'tight' lowers net
+  class 'Hv' clearance 0.6 → 0.2 mm"): the requirement checks the class as
+  the project sets it, and the caution stays on the DRC link, in Run DRC
+  and in Validate.
+- A one-item Run check replaces the warnings and cautions of every run it
+  made (ERC for the ERC link or an `erc_clean` requirement, DRC for the DRC
+  link or a `drc_clean` requirement, the BOM when it built it) and the notes
+  of the requirements it checked, and keeps the others. A warning of no
+  known source and a note about no one requirement stay until the next full
+  Run checks.
+- An item already done stays done. Only the pill and the line under the
+  title change.
 
 ### Design objects
 
@@ -175,7 +248,7 @@ An item id is a number written as text, one above the highest in use.
 | `project_set_checklist_item` | `document`, `item`, `field` (`title`, `stage`, `owner`, `link`, `notes`), `value` | the checklist, `changed` |
 | `project_set_checklist_state` | `document`, `item`, `state` (`open`, `done`, `waived`), `reason` (needed for `waived`) | the checklist, `changed` |
 | `project_remove_checklist_item` | `document`, `item` | the checklist, `changed` |
-| `project_run_checklist` | `document`, `item` | runs the linked checks (or `item`'s) in the tab; `project_checklist` reads the results |
+| `project_run_checklist` | `document`, `item` | runs the linked checks (or `item`'s, keeping the other runs' results and warnings) in the tab; `project_checklist` reads the results, `incomplete` ones included |
 | `project_reset_checklist` | `document` | the checklist, `changed` |
 | `project_import_checklist` | `document`, `path` (the `.snxprj`) | the checklist, `changed` |
 | `project_checklist_templates` | `document` | `builtin` and `saved`: each `template` key, `items` and `stages` counts; a saved one also `name` and `saved_from` |
@@ -205,6 +278,9 @@ and `started`; for a started checklist also `template`, `counts`, `chips`
 (`all`, `open`, `done`, `waived`, `mine`), `filter`, `shown` (the ids the
 filter shows) and `stages` (`open`, `done`, `waived`, `total`, the stages by
 name), and `items`: each item as stored, with `result` (`passes`, `fails`,
-`not_run`, `no_check`, or `null` without a link), `findings` for a failing
-link, `check_passes`, true when the link passes and the item is still open,
+`incomplete`, `not_run`, `no_check`, or `null` without a link), `findings`
+for a failing link, `gap` for an incomplete link (the first warning of a part
+the run skipped, as written), `warnings` when the last run has cautions about
+a link that passes or is incomplete (their count), `check_passes`, true when
+the link passes and the item is still open (never for an incomplete link),
 and `mine`. An unreadable checklist answers `unreadable: true`.

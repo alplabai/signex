@@ -112,6 +112,47 @@ mod tests {
     fn t() { junction_at(); }
 }' 'transform/autoplace.rs:junction_at'
 
+# run_app_case <name> <expected: fail|pass> <file under app src> <body> [app allowlist]
+# The app half (#3820): app code takes its ids from `app::engine_ids`.
+run_app_case() {
+  local name="$1" expect="$2" file="$3" body="$4" allow="${5:-}" tree status
+  tree="$TMP/app_$name"
+  mkdir -p "$tree/crates/signex-engine/src" "$tree/crates/signex-app/src/$(dirname "$file")" "$tree/scripts"
+  printf '%s\n' 'fn f(ids: &mut dyn IdSource) { ids.next_id(); }' > "$tree/crates/signex-engine/src/lib.rs"
+  printf '%s\n' "$body" > "$tree/crates/signex-app/src/$file"
+  printf '%s\n' "$allow" > "$tree/scripts/app-ids-allowlist.txt"
+  status=0
+  ENGINE_IDS_ROOT="$tree" bash "$GATE" >/dev/null 2>&1 || status=$?
+  if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
+    echo "FAIL  app_$name — expected $expect, gate exit $status"
+    failures=$((failures + 1))
+  else
+    echo "ok    app_$name"
+  fi
+}
+
+run_app_case own_source fail app/handlers/paste/array.rs 'use signex_types::object_id::UuidV7Ids;
+fn array_commands() { copy.place_commands(at, &mut UuidV7Ids); }'
+run_app_case own_source_full_path fail library/place.rs 'fn resolve() { f(&mut signex_types::object_id::UuidV7Ids); }'
+run_app_case own_source_draw fail app/timing/place.rs 'fn new_timing_diagram() { SchTimingDiagram::new(UuidV7Ids.next_id(), at); }'
+run_app_case app_ids pass app/handlers/paste/array.rs 'use crate::app::engine_ids::app_ids;
+fn array_commands() { copy.place_commands(at, &mut app_ids()); }'
+run_app_case import_only pass app/engine_ids.rs 'use signex_types::object_id::{IdSource, UuidV7Ids};'
+run_app_case listed pass app/engine_ids.rs 'fn source() -> Box<dyn IdSource + Send + Sync> {
+    Box::new(UuidV7Ids)
+}' 'app/engine_ids.rs:source'
+run_app_case stale fail app/engine_ids.rs 'fn source() -> Box<dyn IdSource + Send + Sync> {
+    Box::new(SequentialIds::default())
+}' 'app/engine_ids.rs:source'
+run_app_case test_file pass app/handlers/pcb_drc_fix_tests.rs 'fn t() { f(&mut UuidV7Ids); }'
+run_app_case test_folder pass app/handlers/tests/command_log/mod.rs 'fn t() { f(&mut UuidV7Ids); }'
+run_app_case inline_test_mod pass app/pin_junction_repair.rs 'fn repair(ids: &mut dyn IdSource) {}
+#[cfg(test)]
+mod tests {
+    fn t() { repair(&mut UuidV7Ids); }
+}'
+run_app_case comment pass app/engine_ids.rs '// Not `UuidV7Ids` itself: the app source.'
+
 # A tree without the engine crate is an error, never a pass.
 mkdir -p "$TMP/no_engine"
 status=0

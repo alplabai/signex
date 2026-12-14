@@ -10,7 +10,7 @@ use signex_types::project::{LibraryEntry, LibraryEntryKind};
 
 use super::{CommandArgs, CommandOutcome};
 use crate::app::{Message, Signex};
-use crate::io_ports::{HeadlessAnswers, IoPorts};
+use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::library::messages::LibraryMessage;
 use crate::library::recovery::{GitMissingChoice, LibraryMissingChoice, RecoveryDialog};
@@ -135,7 +135,7 @@ fn locate_by_operands_is_the_dialogs_file_pick() {
 
     let (mut by_dialog, _) = app_missing(dir.path());
     let answers = HeadlessAnswers::default();
-    by_dialog.ui_state.io = IoPorts::headless(answers.clone());
+    by_dialog.configure_headless(answers.clone());
     answers.replace_all([("path".to_string(), found.display().to_string())]);
     send(
         &mut by_dialog,

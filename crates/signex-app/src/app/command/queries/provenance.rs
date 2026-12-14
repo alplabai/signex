@@ -51,6 +51,21 @@ impl Signex {
         Ok(answer)
     }
 
+    /// The revision the newest applied step of the document held under `key`
+    /// left, when one is newer than `since`; `None` when none is or the
+    /// document is not held. `restore_revisions`'s `expect_revisions` reads
+    /// it for a document with no revision of its own (#3931).
+    pub(in crate::app::command) fn newest_step_since(
+        &self,
+        key: &DocumentKey,
+        since: u64,
+    ) -> Option<u64> {
+        let (_, listed, _) = self.provenance_of(key, since).ok()?;
+        (listed.iter())
+            .flat_map(|(_, steps)| steps.iter().map(|step| step.revision))
+            .max()
+    }
+
     /// See [`Provenance`]; `since` filters every history but the sketch's.
     fn provenance_of(&self, key: &DocumentKey, since: u64) -> Result<Provenance, String> {
         let docs = &self.document_state;
@@ -194,6 +209,8 @@ fn step_json(history: &str, step: &AppliedStep) -> Value {
         "command": provenance.map(|p| p.command.as_str()),
         "operands": operands,
         "origin": origin.key(),
+        // The name the socket client gave (#3894): tells two clients apart.
+        "client": provenance.and_then(|p| p.client.as_deref()),
         // The rule admission let its request go on by (ADR-0008 D7).
         "rule": provenance.map(|p| p.rule),
         "added": objects(&step.changes.added),

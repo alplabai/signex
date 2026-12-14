@@ -211,7 +211,7 @@ pub enum SymbolFilterKind {
 }
 
 impl SymbolFilterKind {
-    pub const ALTIUM_PILLS: &'static [SymbolFilterKind] = &[
+    pub const FILTER_CHIPS: &'static [SymbolFilterKind] = &[
         Self::Pins,
         Self::Drawings,
         Self::Texts,
@@ -261,9 +261,9 @@ impl SymbolSelectionFilter {
         }
     }
 
-    /// How many kinds of [`SymbolFilterKind::ALTIUM_PILLS`] are on.
+    /// How many kinds of [`SymbolFilterKind::FILTER_CHIPS`] are on.
     pub fn on_count(&self) -> usize {
-        SymbolFilterKind::ALTIUM_PILLS
+        SymbolFilterKind::FILTER_CHIPS
             .iter()
             .filter(|kind| self.get(**kind))
             .count()
@@ -561,6 +561,7 @@ mod curve_grips;
 mod fields;
 mod flip;
 mod hit_test;
+mod in_progress;
 mod movement;
 mod part_view;
 mod pin_rows;
@@ -590,8 +591,8 @@ pub use pin_rows::{
 };
 pub use pin_table_edit::{add_table_pin, apply_bulk, apply_paste, drop_pin_selection, remove_pins};
 pub use pin_table_ui::{
-    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, parse_mm, paste_preview,
-    read_mapped,
+    PasteDraft, PasteField, PasteMode, PastedRow, PinTableMsg, PinTableUi, comma_lengths, parse_mm,
+    paste_preview, read_mapped,
 };
 pub use props_ui::{PartChip, PartStep, SymbolPropsMsg, SymbolPropsTab, SymbolPropsUi};
 pub use rect_extent::{rect_end_for_extent, rect_extent};

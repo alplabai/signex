@@ -14,6 +14,7 @@ mod branch_switch_holds;
 #[cfg(test)]
 mod case_fold_tests;
 mod channel_views;
+mod confine;
 mod consent;
 #[cfg(test)]
 mod consent_tests;
@@ -34,6 +35,7 @@ mod error_notice_tests;
 mod exclude_saves;
 mod fast_grids;
 mod footprint_owner;
+mod history_restore;
 mod interaction;
 mod keymap_recorder;
 mod keymap_status;

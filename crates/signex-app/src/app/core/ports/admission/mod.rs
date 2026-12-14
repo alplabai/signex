@@ -11,8 +11,8 @@ mod consent;
 mod tickets;
 
 use signex_commands::admission::{
-    Ceiling, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, ServiceRow, Subject,
-    is_session_wide,
+    Ceiling, ConfineRule, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, ServiceRow,
+    Subject, is_session_wide,
 };
 use signex_commands::capability::{Capability, capability_of};
 use signex_commands::catalog::CommandMetadata;
@@ -25,10 +25,14 @@ pub(crate) use tickets::ConsentTickets;
 /// What admission holds for one core instance.
 pub(crate) struct Admission {
     /// The membership with each member's ceiling; `None` denies every
-    /// request with `no-ceiling` (D6).
+    /// request with `no-ceiling` (D6), except this core's own `Service` row
+    /// "apply a policy snapshot" (D21, #3811).
     membership: Option<Membership>,
     /// Accepts only the service handle this core issued (D3).
     service: ServiceCheck,
+    /// Where each subject's reads may reach (N12): configurator input, only
+    /// ever narrowed after construction.
+    confine: ConfineRule,
 }
 
 /// What admission reads of the command asked for (D7).
@@ -91,14 +95,33 @@ pub(crate) enum OwedMark {
 impl Admission {
     /// The configurator's construction, with the core's one service handle
     /// for its policy and timer adapters.
-    pub(crate) fn new(membership: Membership) -> (Self, ServiceHandle) {
+    pub(crate) fn new(membership: Membership, confine: ConfineRule) -> (Self, ServiceHandle) {
         let service = ServiceCheck::default();
         let handle = service.handle();
         let admission = Self {
             membership: Some(membership),
             service,
+            confine,
         };
         (admission, handle)
+    }
+
+    /// [`Self::new`] with the desktop's confine rule: a person reaches the
+    /// whole store. Only the desktop configurator (`bootstrap/new.rs`) and
+    /// tests build it (the ast-grep rule `confine-rule-desktop-only`).
+    pub(crate) fn desktop(membership: Membership) -> (Self, ServiceHandle) {
+        Self::new(membership, ConfineRule::desktop())
+    }
+
+    /// The confine rule (N12).
+    pub(crate) fn confine(&self) -> &ConfineRule {
+        &self.confine
+    }
+
+    /// Narrow the confine rule to `to` ([`ConfineRule::narrow_to`]): the one
+    /// change it takes after construction.
+    pub(crate) fn narrow_confine(&mut self, to: &ConfineRule) {
+        self.confine.narrow_to(to);
     }
 
     /// The subject step alone (D6, D7): `Err(rule)` denies. The `answer`
@@ -250,5 +273,7 @@ mod fact_space_tests;
 mod golden_tests;
 #[cfg(test)]
 mod monotonicity_tests;
+#[cfg(test)]
+mod refusal_table_tests;
 #[cfg(test)]
 mod tests;

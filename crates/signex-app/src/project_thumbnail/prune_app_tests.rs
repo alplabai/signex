@@ -98,7 +98,7 @@ fn cached(root: &Path, project: &Path) -> PathBuf {
 /// An app listing `recent` and `pinned`, its boot tasks dropped.
 fn app_with(recent: &[PathBuf], pinned: &[PathBuf]) -> Signex {
     let (mut app, _boot) = Signex::new();
-    app.ui_state.io = crate::io_ports::IoPorts::headless(Default::default());
+    app.configure_headless(Default::default());
     app.ui_state.recent_projects = RecentProjects::from_paths(recent.iter().cloned());
     for path in pinned {
         app.ui_state.pinned_projects.pin(path);

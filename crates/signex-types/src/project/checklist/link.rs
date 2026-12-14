@@ -7,7 +7,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::check::CheckReport;
+use crate::check::{
+    BOM_RUN, CheckReport, DRC_RUN, ERC_RUN, RequirementNote, RequirementReads, warning_run,
+};
 use crate::project::ProjectData;
 
 /// The project parameters a filled title block has, each not blank.
@@ -41,6 +43,9 @@ pub enum LinkResult {
     Passes,
     /// The check fails with this many findings.
     Fails(usize),
+    /// The check found nothing, but the run did not cover the whole design
+    /// (a sheet it could not read): [`ChecklistLink::gap`] says why.
+    Incomplete,
     /// The check has not run, or the run did not check it.
     NotRun,
     /// The link is to a design object: there is nothing to run.
@@ -53,6 +58,7 @@ impl LinkResult {
         match self {
             Self::Passes => "passes",
             Self::Fails(_) => "fails",
+            Self::Incomplete => "incomplete",
             Self::NotRun => "not_run",
             Self::NoCheck => "no_check",
         }
@@ -110,10 +116,86 @@ impl ChecklistLink {
         }
     }
 
+    /// The run whose warnings are this link's own: ERC's or DRC's.
+    fn own_run(&self) -> Option<&'static str> {
+        match self {
+            Self::Erc => Some(ERC_RUN),
+            Self::Drc => Some(DRC_RUN),
+            _ => None,
+        }
+    }
+
+    /// Is `warning` of `report` about this link (#3937)? The ERC and DRC
+    /// links read their own run's and every warning of no known source, so
+    /// a gap nobody can place never passes silently, but not the
+    /// requirements' notes. A requirement link reads its own notes and
+    /// those about no one requirement, the BOM's when it reads the BOM, the
+    /// warnings of the runs it uses, and every warning of no known source.
+    fn concerns(&self, report: &CheckReport, warning: &str) -> bool {
+        let note = report.requirement_note(warning);
+        let Self::Requirement { id } = self else {
+            return match warning_run(warning) {
+                Some(run) => self.own_run() == Some(run),
+                None => note.is_none(),
+            };
+        };
+        match (note, warning_run(warning)) {
+            (Some(note), _) if note.from_bom => report.requirement_reads_run(id, BOM_RUN),
+            (Some(note), _) => note.requirement.as_ref().is_none_or(|about| about == id),
+            (None, Some(run)) => report.requirement_reads_run(id, run),
+            (None, None) => true,
+        }
+    }
+
+    /// Why `report`'s run did not cover what this link checks: the
+    /// warnings that say the run skipped a part and are about this link, in
+    /// order, as written; none for a link that runs nothing.
+    pub fn gaps<'r>(&self, report: &'r CheckReport) -> Vec<&'r str> {
+        if self.run_id().is_none() {
+            return Vec::new();
+        }
+        report
+            .skipped_warnings()
+            .into_iter()
+            .filter(|warning| self.concerns(report, warning))
+            .collect()
+    }
+
+    /// The first of [`Self::gaps`].
+    pub fn gap<'r>(&self, report: &'r CheckReport) -> Option<&'r str> {
+        self.gaps(report).into_iter().next()
+    }
+
+    /// How many of `report`'s cautions (warnings about the rules a run
+    /// used, not a part it skipped) are about this link, by the same rule
+    /// as its gaps: those of the runs it uses and those of no run; 0 for a
+    /// link that runs nothing.
+    pub fn caution_count(&self, report: &CheckReport) -> usize {
+        if self.run_id().is_none() {
+            return 0;
+        }
+        report
+            .cautions
+            .iter()
+            .filter(|caution| self.concerns(report, caution))
+            .count()
+    }
+
+    /// The warnings the checklist counts for this link when it says
+    /// `result` (#3937): [`Self::caution_count`] for a link that passes or
+    /// is incomplete, 0 for any other result.
+    pub fn warning_count(&self, result: LinkResult, report: &CheckReport) -> usize {
+        match result {
+            LinkResult::Passes | LinkResult::Incomplete => self.caution_count(report),
+            LinkResult::Fails(_) | LinkResult::NotRun | LinkResult::NoCheck => 0,
+        }
+    }
+
     /// What the link says over `data` and the last run's `report`. The title
     /// block is read from `data` at once; a link with a run id reads the
     /// rule the requirement checks file it under (`req::<id>`, as
-    /// `signex_req::entry_rule` names an entry with that id).
+    /// `signex_req::entry_rule` names an entry with that id): a finding
+    /// fails it, then a [`Self::gap`] leaves it incomplete, then it passes.
     pub fn result(&self, data: &ProjectData, report: Option<&CheckReport>) -> LinkResult {
         if *self == Self::TitleBlock {
             let missing = title_block_missing(data).len();
@@ -133,17 +215,25 @@ impl ChecklistLink {
         let failed = report.findings.iter().filter(|f| f.rule == rule).count();
         if failed > 0 {
             LinkResult::Fails(failed)
-        } else if report.passed.contains(&rule) {
-            LinkResult::Passes
-        } else {
+        } else if !report.passed.contains(&rule) {
             LinkResult::NotRun
+        } else if self.gap(report).is_some() {
+            LinkResult::Incomplete
+        } else {
+            LinkResult::Passes
         }
     }
 }
 
 /// The report after a run of only the links whose run ids are `run_ids`
 /// (one item's Run check): `ran`, plus what `previous` said of every other
-/// link, so a check run alone does not forget the others' results.
+/// link, so a check run alone does not forget the others' results. Of the
+/// warnings (cautions and requirement notes too), `ran` replaces those of
+/// every run it made ([`CheckReport::made_runs`]: ERC, DRC, the BOM) and
+/// the notes of the requirements it checked; the others stay, and so does a
+/// warning of no known source or a note about no one requirement, which
+/// only a full run clears (#3937). What each requirement reads is merged
+/// the same way, and `incomplete` is worked out again.
 pub fn merge_link_run(
     previous: Option<&CheckReport>,
     mut ran: CheckReport,
@@ -165,7 +255,44 @@ pub fn merge_link_run(
         .filter(|rule| !rules.contains(rule))
         .cloned();
     ran.passed.extend(passed);
-    ran
+    let made = |run: &str| ran.made_runs.iter().any(|made| made == run);
+    let checked = |id: &String| run_ids.contains(id);
+    let note_kept = |note: &RequirementNote| {
+        !ran.warnings.contains(&note.text)
+            && if note.from_bom {
+                !made(BOM_RUN)
+            } else {
+                note.requirement.as_ref().is_none_or(|id| !checked(id))
+            }
+    };
+    let kept = |warning: &String| {
+        if ran.warnings.contains(warning) {
+            return false;
+        }
+        match previous.requirement_note(warning) {
+            Some(note) => note_kept(note),
+            None => warning_run(warning).is_none_or(|run| !made(run)),
+        }
+    };
+    let warnings = kept_of(&previous.warnings, kept);
+    let cautions = kept_of(&previous.cautions, kept);
+    let notes = kept_of(&previous.requirement_notes, note_kept);
+    let reads = kept_of(&previous.requirement_reads, |reads: &RequirementReads| {
+        !checked(&reads.id) && !ran.requirement_reads.iter().any(|now| now.id == reads.id)
+    });
+    let runs = kept_of(&previous.made_runs, |run: &String| !made(run.as_str()));
+    ran.warnings.extend(warnings);
+    ran.requirement_notes.extend(notes);
+    ran.requirement_reads.extend(reads);
+    ran.made_runs.extend(runs);
+    let mut all_cautions = std::mem::take(&mut ran.cautions);
+    all_cautions.extend(cautions);
+    ran.with_cautions(all_cautions)
+}
+
+/// The entries of `list` that `kept` keeps, in order.
+fn kept_of<T: Clone>(list: &[T], kept: impl Fn(&T) -> bool) -> Vec<T> {
+    list.iter().filter(|entry| kept(entry)).cloned().collect()
 }
 
 /// Keys a newer build wrote inside an item's `link` (#3250): `encoded` is

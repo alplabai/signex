@@ -27,17 +27,23 @@ const R2_BODY_LINE: usize = 2;
 
 /// The fixture's project with its notebook written and its tab in front.
 fn with_notebook(p: &mut Project) -> ProjectId {
+    with_notebook_text(p, NOTEBOOK, R2_LINE)
+}
+
+/// The fixture's project with `text` as its notebook, its tab in front and
+/// the cursor on file line `line`.
+fn with_notebook_text(p: &mut Project, text: &str, line: u32) -> ProjectId {
     let dir = p.root.parent().expect("the project folder").to_path_buf();
     let path = dir.join("notebook").join("design.snxnbk");
     std::fs::create_dir_all(path.parent().expect("notebook/")).expect("the folder");
-    std::fs::write(&path, NOTEBOOK).expect("the notebook");
+    std::fs::write(&path, text).expect("the notebook");
     let id = p.app.document_state.projects[0].id;
     notebook(p, NotebookMsg::OpenRequested { project: Some(id) });
     notebook(
         p,
         NotebookMsg::LinePicked {
             project_id: id,
-            line: R2_LINE,
+            line,
         },
     );
     id
@@ -98,6 +104,25 @@ fn a_cross_probe_from_the_notebook_dims_all_but_the_part_until_esc() {
         p.app.probe_in_view().is_some(),
         "the strip stays on the sheet"
     );
+}
+
+/// #3470 (row 197): the strip names the section that holds the probed
+/// reference, not the section the cursor is in.
+#[test]
+fn the_strip_names_the_section_of_the_reference_not_of_the_cursor() {
+    const TWO_SECTIONS: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
+#import \"@signex/notebook:0.1.0\": *\n\
+= Power stage\n\
+The divider #component(\"R2\") sets the rail.\n\
+= Earlier readings\n\
+Nothing probed here.\n";
+    let mut p = project();
+    let _id = with_notebook_text(&mut p, TWO_SECTIONS, 8);
+
+    cross_probe(&mut p, "R2");
+
+    let probe = p.app.probe_in_view().expect("the strip shows");
+    assert_eq!(probe.section.as_deref(), Some("Power stage"));
 }
 
 /// #3217: the dim is the PCB "dim others" amount, and a saved new amount

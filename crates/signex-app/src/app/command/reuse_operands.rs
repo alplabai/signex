@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::app::engine_ids::app_ids;
 use serde_json::json;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
@@ -117,7 +117,7 @@ fn snippet_to_save(app: &Signex, args: &CommandArgs) -> Result<(SavedSnippet, St
         None => return Err("name the objects to save with `ids`".to_string()),
     };
     let fragment = engine
-        .snippet_sheet(&items, &mut UuidV7Ids)
+        .snippet_sheet(&items, &mut app_ids())
         .map_err(|error| format!("the snippet could not be made ({error})"))?
         .ok_or("nothing named can be saved as a snippet: name parts, wires, labels or text")?;
     let count = signex_engine::PlacementPayload::new(fragment.clone()).item_count();

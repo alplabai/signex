@@ -76,7 +76,7 @@ pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
         let graphics = signex_engine::drawings_from_dxf(
             &dxf,
             app.imported_graphics_width_mm(),
-            &mut signex_types::object_id::UuidV7Ids,
+            &mut crate::app::engine_ids::app_ids(),
         )
         .map(Arc::new)
         .map_err(|error| format!("{}: {error}", path.display()));

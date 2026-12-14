@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+use crate::app::engine_ids::app_ids;
 use signex_i18n::{Arg, I18n, MessageId, ids};
-use signex_types::object_id::UuidV7Ids;
 use signex_types::project::{ProjectData, SheetEntry};
 use signex_types::reuse::template::{apply_project_template, apply_sheet_template_content};
 use signex_types::schematic::SchematicSheet;
@@ -45,7 +45,7 @@ pub(crate) fn sheet_from_template(
 ) -> Result<SchematicSheet, String> {
     let source = load_sheet_file(template)?
         .ok_or_else(|| said_of(ids::SETUP_TEMPLATE_NO_SHEET, template))?;
-    apply_sheet_template_content(&source, &mut sheet, &mut UuidV7Ids, counters);
+    apply_sheet_template_content(&source, &mut sheet, &mut app_ids(), counters);
     Ok(sheet)
 }
 

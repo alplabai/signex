@@ -471,6 +471,7 @@ reset_schematic_designators	-	4e7c417219dca1bf
 reset_workspace_layout	-	f2929686b07ef725
 resolve	-	f2929686b07ef725
 restore_pad_shapes	Pcb	0cb63c9a2aad9cbf
+restore_revisions	-	4e7c417219dca1bf
 restore_workspace_snapshot	-	f2929686b07ef725
 revert	-	4e7c417219dca1bf
 rotate_clockwise	Turn	5981fbbf293997ca

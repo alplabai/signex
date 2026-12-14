@@ -999,8 +999,10 @@ jobs:
         continue-on-error: true
 
       # `[bans]` in deny.toml (the glyphon regression ban; duplicate
-      # versions at "warn") was configured but never evaluated, because only
-      # the three checks above ran (#664). Hard: a banned crate fails the job.
+      # versions) was configured but never evaluated, because only the three
+      # checks above ran (#664). Hard: a banned crate fails the job, and so
+      # does a crate locked at a second version that deny.toml's `skip` list
+      # does not name.
       - name: Check bans
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
@@ -1076,6 +1078,12 @@ jobs:
       - name: glibc ceiling check controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_glibc_ceiling.sh
+
+      # A package built under another product's name shares no file with
+      # Signex's (installer/product.sh).
+      - name: Installer product name controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_installer_product.sh
 
       # The footprint editor's state/ module may not import iced, I18n
       # rendering or widget types (one named exception), because the view
@@ -1168,7 +1176,8 @@ jobs:
 
       # The engine takes new object ids from the caller (#2429, ADR-0006);
       # Uuid::now_v7 / new_v4 in signex-engine production code only at the
-      # sites in scripts/engine-ids-allowlist.txt, which may only shrink. Hard gate.
+      # sites in scripts/engine-ids-allowlist.txt, which may only shrink; app
+      # code names UuidV7Ids only at scripts/app-ids-allowlist.txt (#3820). Hard gate.
       - name: Engine id gate
         if: ${{ !cancelled() }}
         run: bash scripts/check_engine_ids.sh
@@ -1344,6 +1353,18 @@ jobs:
       - name: Ambient-read ratchet controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_ambient_origin.sh
+
+      # Writes to one field of the IO ports (`ui_state.io.clock = ..`), all in
+      # tests, may only get fewer; the IoPorts split takes them to 0 (ADR-0006
+      # N12, #2326). The whole-port write is the ast-grep rule
+      # no-port-field-write. Rules and blind spots live in the script. Hard gate.
+      - name: Port field-write ratchet
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/check_port_field_writes.sh
+
+      - name: Port field-write ratchet controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_port_field_writes.sh
 
       # The projector draws documents and writes none (#2326 slice 3, #2705):
       # no core-state write and no wrapper call under app/projector.

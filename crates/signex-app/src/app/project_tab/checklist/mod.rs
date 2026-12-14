@@ -8,11 +8,14 @@
 //! history. Every edit is one step of the project's General history and
 //! marks the `.snxprj` dirty; nothing is written until Save. Run checks runs
 //! the checks the items link to off the UI thread; a linked check that
-//! passes shows "Check passes · Mark done" and the owner ticks it. Rules:
+//! passes shows "Check passes · Mark done" and the owner ticks it; one whose
+//! run did not cover the whole design is incomplete, says why and offers no
+//! Mark done, and a run's warnings are counted under the item. Rules:
 //! `docs/DESIGN_CHECKLIST.md`. Catalog commands: `commands`, `templates`,
 //! `transfer` and `links`.
 
 mod bar;
+mod columns;
 mod commands;
 mod detail;
 mod empty;
@@ -32,6 +35,8 @@ mod words;
 mod library_tests;
 #[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod narrow_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

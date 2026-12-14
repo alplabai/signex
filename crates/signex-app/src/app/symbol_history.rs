@@ -233,6 +233,15 @@ impl SymbolDocument {
             .gui
             .selection_history
             .stepped(back, current, before, after);
+        self.settle_unit_after_step(previous_idx);
+        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
+        true
+    }
+
+    /// After a step that showed `previous_idx`: the same symbol keeps its
+    /// unit, clamped to the units it has; another symbol resets the unit and
+    /// viewport as a symbol switch does.
+    fn settle_unit_after_step(&mut self, previous_idx: usize) {
         if self.draft.active_idx == previous_idx {
             let max = crate::library::editor::symbol::state::max_part_number(self.primitive());
             self.draft.active_part = self.draft.active_part.clamp(1, max);
@@ -240,8 +249,32 @@ impl SymbolDocument {
         } else {
             self.reset_view_for_symbol_switch();
         }
-        self.gui.selected = shown.and_then(|record| record.resolve(self.primitive()));
-        true
+    }
+
+    /// Put the file back to the state it held at `revision` (#3894), as one
+    /// undo step. `Ok(false)` when it still holds it. See
+    /// `docs/PROVENANCE.md`, "Restoring a revision".
+    pub(crate) fn restore_revision(
+        &mut self,
+        revision: u64,
+    ) -> Result<bool, signex_engine::RevisionDropped> {
+        let history = &self.draft.history;
+        let trimmed = history.position() > history.undo_len();
+        let steps = history.undo_steps();
+        let target = match signex_engine::revision_point_of(steps, trimmed, revision)? {
+            signex_engine::RevisionPoint::Now => return Ok(false),
+            signex_engine::RevisionPoint::Before(at) => steps[at].clone(),
+        };
+        self.draft.end_move_run();
+        let snap = self.snapshot();
+        let previous_idx = self.draft.active_idx;
+        self.draft.restore(target);
+        // The step keeps the selection made on the state before it.
+        self.commit_history(snap);
+        self.gui.selected = None;
+        self.draft.sync_dirty_to_history();
+        self.settle_unit_after_step(previous_idx);
+        Ok(true)
     }
 }
 

@@ -118,6 +118,14 @@ impl CompareState {
         }
     }
 
+    /// Does the tolerance field hold a number typed with a comma, which
+    /// Enter refuses and the field marks (#2182)?
+    pub fn is_tolerance_refused(&self) -> bool {
+        self.tolerance_edit
+            .as_deref()
+            .is_some_and(signex_types::measure::is_comma_decimal)
+    }
+
     /// The differences found, none before a compare lands.
     pub fn differences(&self) -> &[Difference] {
         self.comparison

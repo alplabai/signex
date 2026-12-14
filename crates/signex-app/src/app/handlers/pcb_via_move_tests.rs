@@ -457,6 +457,25 @@ fn a_via_inside_a_footprint_drags_once_a_click_has_picked_it() {
     assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
 }
 
+/// #2725: with only vias in the selection filter, a press on a via inside a
+/// footprint drags the via; with the parts filtered out, a press on the part
+/// does not move it.
+#[test]
+fn the_footprint_grab_follows_the_selection_filter() {
+    let mut rig = rig_on(board_with_via_on_u1(false));
+    let filter = &mut rig.app.ui_state.pcb_pick_filter;
+    filter.set_on_kinds([pcb_geom::PickKind::Vias]);
+    rig.drag(Point::new(10.2, 10.2), Point::new(12.2, 11.2));
+    let via = rig.via(ON_PAD).position;
+    assert!(close(via, 12.0, 11.0), "the via moves: {via:?}");
+    assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
+
+    let filter = &mut rig.app.ui_state.pcb_pick_filter;
+    filter.set_on_kinds([pcb_geom::PickKind::Tracks]);
+    rig.drag(Point::new(9.7, 9.8), Point::new(11.7, 10.8));
+    assert!(close(rig.u1_at(), 10.0, 10.0), "the footprint stays");
+}
+
 /// `board()` with an arc from the free via over (22, 12) to (24, 10) in
 /// place of its track.
 fn board_with_arc() -> PcbBoard {

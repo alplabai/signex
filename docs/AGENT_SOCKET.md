@@ -65,8 +65,10 @@ JSON Lines: one request object per line, one reply object per line, in order.
 
 `args` take the forms `signex-cli` sends (a string, a number, a boolean,
 `[x, y]` for a point, the edit list of `apply_edits`, for `apply_edits` the
-object `expect_revisions` of document to revision, and for `revert` the list
-`documents` of strings). The reply is the headless
+object `expect_revisions` of document to revision, for `restore_revisions`
+the objects `revisions` (#3894) and `expect_revisions` (#3931) of document
+to revision, and for `revert` the
+list `documents` of strings). The reply is the headless
 runner's envelope without its `run` and `seq`: `status` is `answered`, `ran`,
 `refused` or `failed`, `reason` and `data` appear when there is one, `messages`
 are the lines the command wrote to the Messages panel, its own only: those its
@@ -250,7 +252,8 @@ by Caner on 2026-11-27). Four modes:
   reload, a project-wide Replace into a closed sheet, a run kept in an
   export job's history and a read of a file another program wrote included)
   and never returns to an earlier value; opening, closing or saving a
-  document does not move it.
+  document does not move it. Save As and rename do: the document at the new
+  path is a change. A repair of a repeated document id is not.
   The core computes the hash and checks the ticket itself. The window's
   answer is the person's `answer` call: admission records it only from the person,
   of the request's own acting user, and with a ceiling (`person-only`,

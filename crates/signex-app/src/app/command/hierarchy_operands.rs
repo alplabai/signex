@@ -9,9 +9,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::app::engine_ids::app_ids;
 use serde_json::json;
 use signex_engine::Command;
-use signex_types::object_id::UuidV7Ids;
 use signex_types::schematic::{ChildSheet, normalize_port_name};
 
 use super::placement_operands::{run_edit, text};
@@ -79,7 +79,7 @@ fn checked_entry(
             "sheet `{sheet_name}` already has an entry `{wanted}`"
         ));
     }
-    let pin = signex_engine::new_sheet_entry(symbol, at, name, direction, &mut UuidV7Ids);
+    let pin = signex_engine::new_sheet_entry(symbol, at, name, direction, &mut app_ids());
     if signex_net::pt_key(&pin.position) != signex_net::pt_key(&at) {
         return Err(format!(
             "{},{} is not on the border of sheet `{sheet_name}` (away from its corners); the nearest border point is {},{}",
@@ -231,7 +231,7 @@ impl Signex {
             ));
         }
         let Some(child_sheet) =
-            signex_engine::child_sheet_from_corners(start, end, &name, &mut UuidV7Ids)
+            signex_engine::child_sheet_from_corners(start, end, &name, &mut app_ids())
         else {
             return Err(format!(
                 "each edge must be at least {} mm",

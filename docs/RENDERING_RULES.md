@@ -714,8 +714,9 @@ mesh, `signex_gfx::scene3d::Scene3d`):
 - **Single-layer mode does not reach 3D.** It is an editing aid of the flat
   view; in 3D the copper of every shown layer and the parts of both faces
   stay. Only a layer's eye hides it (`PcbLayerView::is_hidden`). The active
-  layer's per-layer size does not reach 3D either: a via or pad keeps its
-  stored `diameter` or `size`.
+  layer's size does not reach 3D either: each copper layer of a via or pad
+  shows that layer's own per-layer size, else the stored `diameter` or
+  `size`, and a face's mask opening grows from that face's copper.
 - **Copper** follows the layer eyes, so a hidden layer is hidden in 3D too.
   Each layer is the union of its tracks, pads, vias and poured fills, clipped
   to the board and cut by every drill, at its stack height. Copper inside a

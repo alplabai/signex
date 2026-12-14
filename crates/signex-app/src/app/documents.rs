@@ -923,7 +923,7 @@ impl FootprintDocument {
     /// v0.24 Phase 1 — capture the current state into a snapshot
     /// without altering the history stack. Used by `push_history`
     /// + `undo`/`redo` to read the canonical state by-value.
-    fn snapshot(&mut self) -> FootprintHistorySnapshot {
+    pub(super) fn snapshot(&mut self) -> FootprintHistorySnapshot {
         let step_id = std::sync::Arc::new(self.draft.next_step_id());
         self.gui.state.remember_selection(&step_id);
         FootprintHistorySnapshot {
@@ -938,7 +938,7 @@ impl FootprintDocument {
     }
 
     /// Writes a snapshot back into the live editor state and redraws.
-    fn restore(&mut self, snap: FootprintHistorySnapshot) {
+    pub(super) fn restore(&mut self, snap: FootprintHistorySnapshot) {
         let FootprintDocument { draft, gui, .. } = self;
         let state = &mut gui.state;
         // Refused field text belongs to the state that is gone.
@@ -962,14 +962,6 @@ impl FootprintDocument {
         state.selected_sketch = selection.sketch;
         state.selected_sketch_secondary = selection.sketch_secondary;
         content.switch_minted_centres = snap.switch_minted_centres;
-        // An armed centre pick names a pattern of the state that is gone
-        // (#3232).
-        if matches!(
-            state.tool_pending,
-            crate::library::editor::footprint::ToolPending::RepickPolarCenter { .. }
-        ) {
-            state.tool_pending = crate::library::editor::footprint::ToolPending::Idle;
-        }
         // Bakes shift hand-entry indices and the snapshot keeps no silk
         // selection, so a stale index would point at another entry.
         state.clear_silk_selection();
@@ -987,6 +979,11 @@ impl FootprintDocument {
         // to the state that is gone: the chip, the card and the canvas badge
         // count none for the restored one (#2931).
         state.conflict.clear();
+        // A pending tool step may name an entity or a pattern that is gone
+        // (#3232, #3933).
+        state
+            .tool_pending
+            .settle_after_restore(draft.primitive().sketch.as_ref());
     }
 
     /// HI-23: builder that seeds `global_snap_disabled` from

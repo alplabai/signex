@@ -9,6 +9,8 @@
 
 use std::path::Path;
 
+use signex_commands::admission::ConfineReach;
+
 use crate::app::Signex;
 use crate::app::state::LoadedProject;
 
@@ -100,12 +102,31 @@ pub(crate) fn open_sheets_inside<'a>(
 }
 
 impl Signex {
+    /// Whether this call's reads stay inside its project folder, by the
+    /// confine rule's reach for the call's subject (ADR-0006 N12): yes for a
+    /// headless run or an agent on the app's agent channel, no for a person
+    /// whose reach is the whole store (#2172, #3080).
+    pub(crate) fn is_confined(&self) -> bool {
+        // The one ambient read left here; SS-1 passes the subject in.
+        let subject = if self.agent.serving {
+            self.agent_subject()
+        } else {
+            self.window_subject()
+        };
+        match self.document_state.admission.confine().reach(&subject) {
+            ConfineReach::WholeStore => false,
+            ConfineReach::ProjectRoot => true,
+            // Not asked here (the subject is the window's or an agent's);
+            // none of these sites is a Service place, so the narrowest
+            // answer.
+            ConfineReach::ServiceRows => true,
+        }
+    }
+
     /// The folder a read or write for project folder `dir` must stay
-    /// inside: `dir` for a headless run or an agent on the app's agent
-    /// channel, `None` for a person (#2172, #3080).
+    /// inside: `dir` when [`Self::is_confined`], `None` (no check) when not.
     pub(crate) fn read_confinement(&self, dir: &Path) -> Option<std::path::PathBuf> {
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        confined.then(|| dir.to_path_buf())
+        self.is_confined().then(|| dir.to_path_buf())
     }
 
     /// Whether a query may read `path`, a file `project` references. Always
@@ -125,7 +146,7 @@ impl Signex {
         path: &Path,
         said: bool,
     ) -> bool {
-        if self.headless_answers().is_none() && !self.agent.serving {
+        if self.read_confinement(project.dir()).is_none() {
             return true;
         }
         match inside_project(project, path).and_then(|()| readable_file(path)) {

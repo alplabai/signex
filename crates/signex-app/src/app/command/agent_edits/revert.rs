@@ -1,5 +1,7 @@
 //! `revert document=.. group=N [documents=[..]]` (#2178): take back an agent's
-//! step, only while it is the newest step of that document. The agent has no
+//! step, only while it is the newest step of that document; with
+//! `allow_older=true` an older one nothing later depends on is taken back as
+//! a new step (#3895, `revert_older.rs`). The agent has no
 //! undo or redo, so a person's step is never one it can move. A step that
 //! spans sheets (a cross-sheet `apply_edits`) is taken back on all of them or
 //! on none, and only when the call names every one of them.
@@ -63,6 +65,13 @@ fn blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
     app.person_busy_on(path).map(str::to_string)
 }
 
+/// Whether `group` is on the sheet at `path`'s undo stack under a later step.
+fn is_older(app: &Signex, path: &Path, group: UndoGroupId) -> bool {
+    (app.document_state.engines.get(path)).is_some_and(|engine| {
+        engine.next_undo_group() != Some(group) && engine.has_undo_group(group)
+    })
+}
+
 /// The sheets the call names: `document`, and each of the `documents` list.
 fn named_sheets(app: &Signex, args: &CommandArgs, path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut named = vec![path.to_path_buf()];
@@ -111,6 +120,12 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
             "group {} does not cover exactly the sheets named: name every sheet of the group in `documents` ({missing} not named, {stray} named that are not in it); nothing was changed",
             group.get()
         ));
+    }
+    // #3895: with `allow_older`, a step no longer the newest on a sheet is
+    // taken back as a new step when nothing later depends on it.
+    let allow_older = matches!(args.operand("allow_older"), Some(OperandValue::Bool(true)));
+    if allow_older && members.iter().any(|member| is_older(app, member, group)) {
+        return super::revert_older::revert_older(app, &path, group, &members, &label);
     }
     // Every sheet is judged before any is touched: all of them or none.
     if let Some(reason) = members

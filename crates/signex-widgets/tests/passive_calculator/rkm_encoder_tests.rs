@@ -48,10 +48,21 @@ fn a_typed_value_drives_the_rkm_code() {
     assert_eq!(typed("0.47").code().value_code(), "470R");
 }
 
+// #2182 (Caner, 2026-12-14): `.` is the only decimal separator in the
+// calculator too. A Value with a comma (`4,7`, and `4,7k`) is refused with
+// the reason; the text stays and the code keeps the last readable value.
+// The point form is read.
 #[test]
-fn a_comma_is_read_as_the_decimal_separator() {
-    let encoder = typed("4,7");
-    assert_eq!(encoder.value_input, "4,7");
+fn a_comma_is_refused_and_the_point_is_read() {
+    for text in ["4,7", "4,7k"] {
+        let mut encoder = typed("3.3");
+        encoder.update(RkmEncoderMessage::ValueInputChanged(text.to_string()));
+        assert_eq!(encoder.value_input, text);
+        assert!(encoder.is_value_comma(), "{text:?} says why");
+        assert_eq!(encoder.code().value_code(), "3K3", "{text:?}");
+    }
+    let encoder = typed("4.7");
+    assert!(!encoder.is_value_comma());
     assert_eq!(encoder.code().value_code(), "4K7");
 }
 
@@ -86,6 +97,11 @@ fn the_value_reader_accepts_positive_decimals_only() {
     assert_eq!(read(".5").as_deref(), Some("0.5"));
     assert_eq!(read("100").as_deref(), Some("100"));
     for text in ["", "4.", "+4", "1e3", "0", "70000", "1.0000000000001"] {
+        assert_eq!(read(text), None, "{text:?}");
+    }
+    // #2182: a comma is refused, `1,000` too; the RKM letter form `4k7`
+    // is not a Value (the prefix is picked beside it), as before.
+    for text in ["4,7", "0,47", "1,000", "4,7k", "4k7"] {
         assert_eq!(read(text), None, "{text:?}");
     }
 }

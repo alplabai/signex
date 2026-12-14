@@ -11,6 +11,13 @@ command-operand-missing = `{ $command }` needs the operand `{ $operand }`
 command-operand-duplicate = operand `{ $operand }` is given twice
 command-operand-invalid = operand `{ $operand }` must be { $expected }, got `{ $got }`
 command-operand-too-many = operand `{ $operand }` names more than { $max } items
+# A number operand typed with a comma (#2182): `,` is never a decimal
+# separator. The sentence after the colon is the line below, by reference.
+command-operand-comma-decimal = operand `{ $operand }` got `{ $got }`: { command-operand-number-comma-decimal }
+# Any engineering number typed with a comma, `1,27` and `1,000` alike
+# (#2182), in an operand or a field. Keep the '.': it is what the user must
+# type in every language. The other lines that give this reason refer to it.
+command-operand-number-comma-decimal = Use '.' as the decimal separator.
 
 ## The form a refused value must have, read into { $expected }. One line
 ## per form, shared by every command whose operand has it.

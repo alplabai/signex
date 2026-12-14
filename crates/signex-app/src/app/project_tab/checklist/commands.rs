@@ -9,8 +9,10 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::ProjectChecklistCommand;
 use signex_i18n::{MessageId, Translatable, ids};
+use signex_types::check::CheckReport;
 use signex_types::project::{
-    ChecklistField, ChecklistProblem, ChecklistStage, ItemState, LinkResult, TemplateRef,
+    ChecklistField, ChecklistLink, ChecklistProblem, ChecklistStage, ItemState, LinkResult,
+    TemplateRef,
 };
 
 use super::ChecklistFilter;
@@ -20,6 +22,30 @@ use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
+
+/// An item's answer `value` with what the last run's `report` notes of its
+/// `link` (#3937): `gap`, the first warning of a part the run skipped, when
+/// `result` is incomplete; `warnings`, the count of its cautions, when any
+/// and the link passes or is incomplete.
+fn answer_run_notes(
+    value: &mut Value,
+    link: &ChecklistLink,
+    result: Option<LinkResult>,
+    report: &CheckReport,
+) {
+    let Some(result) = result else {
+        return;
+    };
+    if result == LinkResult::Incomplete
+        && let Some(gap) = link.gap(report)
+    {
+        value["gap"] = json!(gap);
+    }
+    let warnings = link.warning_count(result, report);
+    if warnings > 0 {
+        value["warnings"] = json!(warnings);
+    }
+}
 
 pub(super) fn refused(reason: Translatable) -> Ran {
     (CommandOutcome::Disabled { reason }, Task::none())
@@ -318,7 +344,11 @@ impl Signex {
                 if let Some(LinkResult::Fails(count)) = result {
                     value["findings"] = json!(count);
                 }
-                // "Check passes · Mark done": the owner ticks it.
+                if let (Some(link), Some(report)) = (item.link.as_ref(), report) {
+                    answer_run_notes(&mut value, link, result, report);
+                }
+                // "Check passes · Mark done": the owner ticks it; an
+                // incomplete check does not pass (#3937).
                 value["check_passes"] =
                     json!(result == Some(LinkResult::Passes) && item.state == ItemState::Open);
                 value["mine"] = json!(item.is_owned_by(&me));

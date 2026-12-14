@@ -89,6 +89,26 @@ fn a_bad_value_is_refused_with_a_notice_and_changes_nothing() {
     assert!(f.panel.notice.is_some());
 }
 
+/// #2182: a width typed with a comma is refused with the reason, while the
+/// Nets list keeps splitting on its commas.
+#[test]
+fn a_comma_width_is_refused_with_the_reason_and_the_nets_list_still_splits() {
+    let mut f = Fixture::new();
+    f.send(NetClassMsg::Add);
+    let before = f.classes.clone();
+    for typed in ["0,4", "1,000"] {
+        assert!(!f.type_and_commit(NetClassField::Width, typed));
+        assert_eq!(
+            f.panel.notice.as_deref(),
+            Some("Use '.' as the decimal separator.")
+        );
+    }
+    assert_eq!(f.classes, before);
+    assert!(f.type_and_commit(NetClassField::Width, "0.4"));
+    assert!(f.type_and_commit(NetClassField::Nets, "VCC,GND"));
+    assert_eq!(f.classes[0].nets, ["VCC", "GND"]);
+}
+
 #[test]
 fn emptying_colour_and_width_clears_them() {
     let mut f = Fixture::new();

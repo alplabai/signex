@@ -80,7 +80,7 @@ impl Signex {
     ) -> impl FnOnce() -> (CheckReport, Option<(f64, f64)>) + Send + 'static {
         let data = &project.data;
         let needs = Needs::of_run(&requirements, only.as_deref());
-        let confined = self.headless_answers().is_some() || self.agent.serving;
+        let confined = self.is_confined();
         let confine = confined.then(|| project.dir().to_path_buf());
         let board_path = board_path(project);
         let erc: Option<Run> = needs.erc.then(|| self.requirements_erc_run(project));
@@ -120,6 +120,7 @@ impl Signex {
             },
             rails: data.rails(),
             warnings: Vec::new(),
+            bom_warnings: Vec::new(),
             only,
         };
         move || {
@@ -133,7 +134,7 @@ impl Signex {
                 let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
                 match bom::project_boms(inputs, read, confine.as_deref()) {
                     Ok(boms) => {
-                        facts.warnings.extend(boms.warnings);
+                        facts.bom_warnings.extend(boms.warnings);
                         facts.parts = needs.parts.then_some(Ok(boms.parts));
                         facts.variant_parts = boms.variant_parts;
                         facts.bom = needs.bom.then_some(Ok(boms.grouped));

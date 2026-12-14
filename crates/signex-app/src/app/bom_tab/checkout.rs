@@ -88,6 +88,8 @@ fn edit_during_checkout(event: &EditEvent) -> DuringCheckout {
         | EditEvent::AcceptAll
         | EditEvent::MoveListRequested(_)
         | EditEvent::ListMoved { .. } => DuringCheckout::Refuse,
+        // A search started before the switch lands after it.
+        EditEvent::AddAnswered { .. } | EditEvent::ReviewAnswered { .. } => DuringCheckout::Hold,
     }
 }
 

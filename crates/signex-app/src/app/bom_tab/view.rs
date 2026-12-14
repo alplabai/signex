@@ -63,6 +63,20 @@ impl<'a> Studio<'a> {
         t!(self.i18n, id)
     }
 
+    /// An overage `field` holding `typed`: while the text has a comma, a
+    /// hover tip says why it is refused (#2182), as the Gerber tolerance's.
+    pub fn overage_tip(&self, typed: &str, field: Element<'a, Message>) -> Element<'a, Message> {
+        if !signex_types::measure::is_comma_decimal(typed) {
+            return field;
+        }
+        crate::kit::tooltip::tooltip(
+            field,
+            self.words(ids::COMMAND_OPERAND_NUMBER_COMMA_DECIMAL),
+            self.tokens,
+            iced::widget::tooltip::Position::Bottom,
+        )
+    }
+
     /// The name a column carries in the table and the chooser: the catalog's
     /// words, or a supplier's own name.
     pub fn column_name(&self, column: &StudioColumn) -> Label<'a> {

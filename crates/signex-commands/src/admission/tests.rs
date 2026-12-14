@@ -219,3 +219,14 @@ fn every_service_row_has_its_own_kebab_case_name_and_no_command_id() {
         assert!(metadata_for_str(name).is_none(), "{name} is a command id");
     }
 }
+
+/// #3823: `ServiceRow::ALL` is the enum's own list, once each, in
+/// declaration order: the discriminant of each row is its index in `ALL`.
+/// The count fails on a new row, so its golden-table lines get written.
+#[test]
+fn service_row_all_lists_each_row_once_in_declaration_order() {
+    for (index, row) in ServiceRow::ALL.into_iter().enumerate() {
+        assert_eq!(row as usize, index, "{row:?}");
+    }
+    assert_eq!(ServiceRow::ALL.len(), 9);
+}

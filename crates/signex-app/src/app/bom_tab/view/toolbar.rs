@@ -128,8 +128,9 @@ fn overage<'a>(s: &Studio<'a>) -> Element<'a, Message> {
                 event: TabEvent::OverageEdited(text),
             })
         },
-        s.send(TabEvent::OverageEdited(typed)),
+        s.send(TabEvent::OverageEdited(typed.clone())),
     );
+    let field = s.overage_tip(&typed, field);
     affixed(s, ids::BOM_STUDIO_PLUS, field, OVERAGE_WIDTH)
 }
 
