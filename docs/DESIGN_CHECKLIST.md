@@ -117,7 +117,11 @@ floor), not a part it skipped (#3937).
 - What is left of the limit: a warning of no known source and a note about
   no one requirement ("The project lists no requirements") count for every
   requirement link, and an unread sheet counts for every requirement that
-  runs ERC.
+  runs ERC. A `net_class` link does not show DRC's cautions, even one that
+  lowers the clearance of the class it checks ("rule 'tight' lowers net
+  class 'Hv' clearance 0.6 → 0.2 mm"): the requirement checks the class as
+  the project sets it, and the caution stays on the DRC link, in Run DRC
+  and in Validate.
 - A one-item Run check replaces the warnings and cautions of every run it
   made (ERC for the ERC link or an `erc_clean` requirement, DRC for the DRC
   link or a `drc_clean` requirement, the BOM when it built it) and the notes
