@@ -90,9 +90,9 @@ fn sixty_drc_notes_leave_the_finding_on_standard_error() {
     let mut want: Vec<String> = (0..25).map(unread).collect();
     want.extend(
         [
-            "ERC: 35 check warning(s) not listed",
+            "ERC: 35 check warning(s) not listed, 35 of them errors",
             "ERC: pin 1 of U1 is not connected",
-            "DRC: 60 check warning(s) not listed",
+            "DRC: 60 check warning(s) not listed, 60 of them errors",
             "DRC: clearance 0.1 mm, needs 0.2 mm, GND / VCC",
         ]
         .map(str::to_string),

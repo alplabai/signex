@@ -77,7 +77,9 @@ pub struct CheckReport {
     /// The entries of `warnings` that warn about the rules the run used (a
     /// DRC rule that lowers a clearance, or one below the fab floor), not
     /// about a part it skipped: Validate lists them as warnings, not errors
-    /// (#3919). Not in the JSON, which keeps its fields.
+    /// (#3919). Not serialised, so the JSON keeps its fields: a report read
+    /// back from JSON has none, and every warning counts as an error again
+    /// (the safe side).
     #[serde(skip)]
     pub cautions: Vec<String>,
     /// The rules the run used, as the check names them (for ERC: where the
@@ -152,17 +154,29 @@ impl CheckReport {
     /// not matched by an entry of `cautions`, each caution matching one
     /// equal warning. Validate counts each as an error.
     pub fn skipped_part_count(&self) -> usize {
+        self.skipped_parts()
+            .iter()
+            .filter(|&&skipped| skipped)
+            .count()
+    }
+
+    /// One flag per entry of `warnings`, in order: true when it says the
+    /// run skipped a part, false for a caution. Each caution matches the
+    /// first equal warning not matched yet.
+    pub fn skipped_parts(&self) -> Vec<bool> {
         let mut cautions: Vec<&String> = self.cautions.iter().collect();
-        let mut count = 0;
-        for warning in &self.warnings {
-            match cautions.iter().position(|caution| *caution == warning) {
-                Some(at) => {
-                    cautions.swap_remove(at);
-                }
-                None => count += 1,
-            }
-        }
-        count
+        self.warnings
+            .iter()
+            .map(
+                |warning| match cautions.iter().position(|caution| *caution == warning) {
+                    Some(at) => {
+                        cautions.swap_remove(at);
+                        false
+                    }
+                    None => true,
+                },
+            )
+            .collect()
     }
 
     /// This report with one verdict per requirement.

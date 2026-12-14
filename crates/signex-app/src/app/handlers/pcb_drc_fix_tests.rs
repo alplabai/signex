@@ -306,6 +306,41 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
+/// #3919: a rule scoped to a net the board lacks is a remark, info only: it
+/// is not in the fix answer's warnings, and the run's notes still say it.
+#[test]
+fn fix_drc_leaves_a_remark_out_of_its_warnings() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    app.document_state.projects[0].data.rules = Some(signex_types::project::ProjectRules {
+        drc: signex_types::project::DrcRuleSet {
+            dsl: Some(
+                "rule usb on clearance when net == \"USB_D+\" require clearance >= 0.6mm then error"
+                    .into(),
+            ),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let remark = "DRC rule 'usb': no net of this board is 'USB_D+'; the rule checks nothing";
+    let got = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    let warnings = got["warnings"].as_array().expect("warnings");
+    assert!(!warnings.iter().any(|w| w == remark), "{got}");
+
+    let pcb = app.document_state.pcb_board(&path).expect("open").clone();
+    let (rules, _) = app.board_design_rules(&path, &pcb).expect("rules");
+    let said: Vec<String> = signex_drc::findings::run_notes(&signex_drc::run(&pcb, &rules))
+        .iter()
+        .map(signex_i18n::RenderTranslatable::render_en_us)
+        .collect();
+    assert!(said.iter().any(|note| note == remark), "{said:?}");
+}
+
 /// #2986: a part whose 3D model could not be read was judged on its stored
 /// height: the answer names the model and does not give the remaining
 /// count as if the check were whole.

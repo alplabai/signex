@@ -55,7 +55,8 @@ impl ValidateOutcome {
     /// the findings keep their share of the cap (#3921). `id` joins
     /// `failing` when it found an error.
     pub fn add(&mut self, id: &'static str, check: &str, report: CheckReport) {
-        let mut errors = report.skipped_part_count();
+        let skipped = report.skipped_parts();
+        let mut errors = skipped.iter().filter(|&&part| part).count();
         self.warnings += report.warnings.len() - errors;
         let room = MAX_WARNING_LINES.saturating_sub(self.warning_lines);
         let listed = report.warnings.len().min(room);
@@ -69,8 +70,12 @@ impl ValidateOutcome {
         self.warning_lines += listed;
         let more = report.warnings.len() - listed;
         if more > 0 {
-            self.lines
-                .push(format!("{check}: {more} check warning(s) not listed"));
+            // The unlisted entries that fail the check are said, so the cut
+            // never hides an error.
+            let failing = skipped[listed..].iter().filter(|&&part| part).count();
+            self.lines.push(format!(
+                "{check}: {more} check warning(s) not listed, {failing} of them errors"
+            ));
         }
         for finding in &report.findings {
             match finding.severity {

@@ -393,13 +393,14 @@ fn key(v: &Violation, board: &str, message: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteLevel {
     /// The check did not cover the design (an unreadable rules source, a
-    /// rule not applied, an unrecognised entry, a skipped item): an error.
+    /// rule not applied, a class that does not exist, an unrecognised
+    /// entry, a skipped item, any other note): an error.
     Incomplete,
     /// A warning about the rules chosen (a rule that lowers a class or the
     /// setup clearance, one below the fab floor): listed, not an error.
     Caution,
-    /// Information (a rule scoped to a net or class the board lacks):
-    /// Messages info only, never in a report's `warnings`.
+    /// Information (a rule scoped to a net the board lacks, or to a class
+    /// with no net on it): Messages info only, never in `warnings`.
     Remark,
 }
 

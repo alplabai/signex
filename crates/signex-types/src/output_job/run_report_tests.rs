@@ -110,6 +110,29 @@ fn a_caution_is_a_listed_warning_not_an_error() {
     assert_eq!(outcome.failing, vec!["drc"]);
 }
 
+/// #3921: the "not listed" line says how many of the cut warnings fail the
+/// check, so cutting never hides an error; the counts are unchanged.
+#[test]
+fn the_not_listed_line_counts_the_errors_it_cuts() {
+    let lowered =
+        |n: usize| format!("DRC rule 'r{n}' lowers net class 'Hv' clearance 0.6 → 0.2 mm");
+    let cautions: Vec<String> = (0..26).map(lowered).collect();
+    let mut warnings = cautions.clone();
+    warnings.push("DRC rules: 1 written rule(s) not applied".to_string());
+    warnings.push("DRC: track 1 could not be checked: not finite".to_string());
+    let report = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings)
+        .with_cautions(cautions);
+    let mut outcome = ValidateOutcome::default();
+    outcome.add("drc", "DRC", report);
+    assert_eq!((outcome.errors, outcome.warnings), (2, 26));
+    assert_eq!(outcome.failing, vec!["drc"]);
+    assert_eq!(outcome.lines.len(), MAX_WARNING_LINES + 1);
+    assert_eq!(
+        outcome.lines.last().map(String::as_str),
+        Some("DRC: 3 check warning(s) not listed, 2 of them errors")
+    );
+}
+
 /// #3921, the worst case: an ERC with 60 unread sheets and a DRC with 60
 /// items it could not check share 25 warning lines and one "not listed"
 /// line each, so every finding and the BOM line stay in the log; every
@@ -143,11 +166,11 @@ fn sixty_warnings_leave_the_findings_listed() {
     let mut want: Vec<String> = (0..25).map(unread).collect();
     want.extend(
         [
-            "ERC: 35 check warning(s) not listed",
+            "ERC: 35 check warning(s) not listed, 35 of them errors",
             "ERC: ERC open",
             "ERC: ERC short",
             "ERC: ERC close",
-            "DRC: 60 check warning(s) not listed",
+            "DRC: 60 check warning(s) not listed, 60 of them errors",
             "DRC: DRC open",
             "DRC: DRC short",
             "DRC: DRC close",

@@ -61,7 +61,8 @@ fn with_remark(remark: Translatable) -> DrcRules {
     rules
 }
 
-/// A rule scoped to a net or class the board lacks is not a warning: the
+/// A rule scoped to a net or pattern the board lacks, or to a class with no
+/// net on it, is not a warning: the
 /// report has none, Validate passes with nothing listed, and the run still
 /// says it (Messages info, `signex-batch`'s notes).
 #[test]

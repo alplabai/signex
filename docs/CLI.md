@@ -1856,8 +1856,9 @@ The answer is a check report (above), `"check": "drc"`:
   its rules in Messages, in its words: unrecognised severity entries, the
   rule text's notes, rule text or rules not applied, a clearance taken from
   the default; then one line per keepout and per item the run could not
-  check (#2300). A remark (a rule scoped to a net or class the board lacks)
-  is info and not here (#3919). A note that a rule lowers a clearance or
+  check (#2300). A remark (a rule scoped to a net the board lacks, or to a
+  net class with no net on this board) is info and not here (#3919); a
+  rule for a net class that does not exist is. A note that a rule lowers a clearance or
   asks below the fab floor is here, and Validate counts it as a warning,
   not an error.
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
@@ -1970,6 +1971,8 @@ The answer:
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
+  A remark (a rule scoped to a net the board lacks, or to a net class with
+  no net on this board) is not here; Run DRC says it as info (#3919).
 
 Known limits:
 
