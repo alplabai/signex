@@ -58,6 +58,21 @@ SIGNEX_BENCH_INPUT=sample ./signex
 - The time starts when the event is sent, so a wait in the system's queue is
   in it.
 
+### What it checks first
+
+Before it measures, the script does each of its actions once and looks whether
+it did something: X/Y changed, the part is selected, the zoom changed, and the
+button, the menu, the panel and the dragged part look different. After each
+one it has the app draw everything anew and compares the screen with what was
+there before: both have to be the same, pixel by pixel. If one of these fails,
+the run stops with the reason and gives no table.
+
+With `SIGNEX_BENCH_OUT=run.txt` each action leaves a picture of the window
+beside the table (`run.01-move-on-the-canvas.png`, ...). When the screen was
+out of date, the picture drawn anew is there too (`....anew.png`).
+
+The settings are those of a second day: the card of the first start is closed.
+
 ### Reading the table
 
 - **n** and **no change:** how many events a frame followed, and how many
@@ -69,7 +84,9 @@ SIGNEX_BENCH_INPUT=sample ./signex
   and drawn per event. These don't depend on the computer. An event that
   changes nothing should cause none.
 - **update … present:** milliseconds of work in each part until that first
-  frame. Work on a frame that was already under way counts too.
+  frame. Work on a frame that was already under way counts too, so a move that
+  comes while one is being made has two frames in it. `present` is the
+  graphics, and is left out when no graphics processor is named.
 - The head names the build, the system, the drawing path of the document
   (`gpu-mount` or `canvas`) and the graphics adapter.
 

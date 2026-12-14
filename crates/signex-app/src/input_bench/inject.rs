@@ -3,6 +3,7 @@
 
 use iced::Point;
 
+use super::check::Picture;
 use super::script::Action;
 
 #[cfg(target_os = "linux")]
@@ -22,13 +23,14 @@ mod x11 {
     use x11rb::protocol::xtest::ConnectionExt as _;
     use x11rb::rust_connection::RustConnection;
 
-    use super::{Action, Point};
+    use super::{Action, Picture, Point};
 
     pub struct Pointer {
         connection: RustConnection,
         root: xproto::Window,
         /// The window's corner on the screen.
         origin: (i16, i16),
+        size: (u16, u16),
     }
 
     fn told(error: impl std::fmt::Display) -> String {
@@ -46,10 +48,14 @@ mod x11 {
                 .reply()
                 .map_err(told)?;
             let origin = (origin.dst_x, origin.dst_y);
+            let size = connection.get_geometry(window).map_err(told)?;
+            let size = size.reply().map_err(told)?;
+            let size = (size.width, size.height);
             Ok(Self {
                 connection,
                 root,
                 origin,
+                size,
             })
         }
 
@@ -86,6 +92,27 @@ mod x11 {
             ))
         }
 
+        /// The window as it is on the screen.
+        pub fn picture(&self) -> Result<Picture, String> {
+            let ((x, y), (width, height)) = (self.origin, self.size);
+            let format = xproto::ImageFormat::Z_PIXMAP;
+            let image = self
+                .connection
+                .get_image(format, self.root, x, y, width, height, u32::MAX)
+                .map_err(told)?
+                .reply()
+                .map_err(told)?;
+            let (width, height) = (u32::from(width), u32::from(height));
+            if image.data.len() != (width * height * 4) as usize {
+                return Err("the screen does not have 4 bytes for a pixel".into());
+            }
+            Ok(Picture {
+                width,
+                height,
+                pixels: image.data,
+            })
+        }
+
         fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), String> {
             let sent = self
                 .connection
@@ -98,12 +125,12 @@ mod x11 {
 
 #[cfg(windows)]
 mod win32 {
-    use windows_sys::Win32::Foundation::{HWND, POINT};
-    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{self as gdi, ClientToScreen};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse as input;
     use windows_sys::Win32::UI::WindowsAndMessaging as screen;
 
-    use super::{Action, Point};
+    use super::{Action, Picture, Point};
 
     pub struct Pointer {
         /// The window, as a number, since the pointer lives on a thread of
@@ -160,6 +187,69 @@ mod win32 {
             ))
         }
 
+        /// The window as it is on the screen.
+        pub fn picture(&self) -> Result<Picture, String> {
+            let failed = || String::from("Windows gives no picture of the screen");
+            let mut inside = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            // SAFETY: a window that is gone makes the call fail; `inside` is
+            // a live local.
+            if unsafe { screen::GetClientRect(self.window as HWND, &mut inside) } == 0 {
+                return Err(failed());
+            }
+            let (width, height) = (inside.right, inside.bottom);
+            if width <= 0 || height <= 0 {
+                return Err(failed());
+            }
+            let mut pixels = vec![0; width as usize * height as usize * 4];
+            let mut info = gdi::BITMAPINFO::default();
+            info.bmiHeader = gdi::BITMAPINFOHEADER {
+                biSize: size_of::<gdi::BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                // Negative: from the top down.
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: gdi::BI_RGB,
+                ..Default::default()
+            };
+            // SAFETY: each call fails on a handle that an earlier one did not
+            // give. The bitmap is taken out again before it is read and
+            // deleted, and `pixels` has 4 bytes for each pixel asked for.
+            let lines = unsafe {
+                let desktop = gdi::GetDC(std::ptr::null_mut());
+                let memory = gdi::CreateCompatibleDC(desktop);
+                let bitmap = gdi::CreateCompatibleBitmap(desktop, width, height);
+                let before = gdi::SelectObject(memory, bitmap);
+                let (x, y) = self.origin;
+                let copied = gdi::BitBlt(memory, 0, 0, width, height, desktop, x, y, gdi::SRCCOPY);
+                gdi::SelectObject(memory, before);
+                let lines = if copied == 0 {
+                    0
+                } else {
+                    let into = pixels.as_mut_ptr().cast();
+                    let colors = gdi::DIB_RGB_COLORS;
+                    gdi::GetDIBits(memory, bitmap, 0, height as u32, into, &mut info, colors)
+                };
+                gdi::DeleteObject(bitmap);
+                gdi::DeleteDC(memory);
+                gdi::ReleaseDC(std::ptr::null_mut(), desktop);
+                lines
+            };
+            if lines != height {
+                return Err(failed());
+            }
+            Ok(Picture {
+                width: width as u32,
+                height: height as u32,
+                pixels,
+            })
+        }
+
         pub fn send(&self, action: Action) -> Result<(), String> {
             let (dx, dy, data, flags) = match action {
                 Action::Move(to) => {
@@ -211,7 +301,7 @@ mod win32 {
 
 #[cfg(not(any(target_os = "linux", windows)))]
 mod none {
-    use super::{Action, Point};
+    use super::{Action, Picture, Point};
 
     pub struct Pointer;
 
@@ -226,6 +316,10 @@ mod none {
 
         pub fn place(&self) -> Result<Point, String> {
             Ok(Point::ORIGIN)
+        }
+
+        pub fn picture(&self) -> Result<Picture, String> {
+            Err("no picture of the screen on this system".into())
         }
 
         pub fn send(&self, _action: Action) -> Result<(), String> {

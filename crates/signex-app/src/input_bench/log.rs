@@ -1,6 +1,6 @@
 //! What the event loop did, as it did it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use iced::time::{Duration, Instant};
@@ -21,6 +21,8 @@ pub struct Sent {
 
 /// Cleared once the table is made: the app may run on for hours.
 static KEEPS: AtomicBool = AtomicBool::new(true);
+/// Frames given to the screen since the start.
+static FRAMES: AtomicUsize = AtomicUsize::new(0);
 static LOG: Mutex<Vec<(Instant, Moment)>> = Mutex::new(Vec::new());
 
 /// Keeps every moment from now on.
@@ -29,12 +31,19 @@ pub fn listen() {
         .unwrap_or_else(PoisonError::into_inner)
         .reserve(200_000);
     timing::listen(|at, moment| {
+        if moment == Moment::Presented {
+            FRAMES.fetch_add(1, Ordering::Relaxed);
+        }
         if !KEEPS.load(Ordering::Relaxed) {
             return;
         }
         let mut log = LOG.lock().unwrap_or_else(PoisonError::into_inner);
         log.push((at, moment));
     });
+}
+
+pub fn frames() -> usize {
+    FRAMES.load(Ordering::Relaxed)
 }
 
 /// Whether the event loop rests. It tells of work at the end only, so in a

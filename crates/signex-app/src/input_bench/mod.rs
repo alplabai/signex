@@ -11,6 +11,7 @@
 //! system, [`log`] listens to the event loop, and
 //! `app/handlers/input_bench.rs` ties them to the app.
 
+mod check;
 mod inject;
 mod log;
 mod report;
@@ -22,7 +23,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use log::{Sent, listen};
+pub use check::{Check, Expects, Facts, Picture, Shown, act, checks, compare};
+pub use log::{Sent, frames, listen};
 use report::rows;
 pub use report::{Row, csv_text, table_text};
 use script::Action;
@@ -108,6 +110,8 @@ impl InputBenchConfig {
         std::fs::create_dir_all(&settings).map_err(|error| error.to_string())?;
         crate::config_root::set_config_root_override(settings)
             .map_err(|error| format!("{error:?}"))?;
+        // As on the second day: the card of the first start is closed.
+        crate::fonts::write_first_run_tour_dismissed(true);
         match &self.source {
             Source::Document(document) => {
                 let name = document.file_name().unwrap_or_default();
@@ -137,6 +141,10 @@ pub enum InputBenchMsg {
         scale: f32,
         labels: Vec<(String, iced::Rectangle)>,
     },
+    /// The check at hand did its part; the screen before and after.
+    Acted(Result<Shown, String>),
+    /// What it left on the screen was up to date, or not.
+    Compared(Result<(), String>),
     /// The script ended; what it sent.
     Finished(Result<Vec<Sent>, String>),
     /// The table is out.
@@ -158,6 +166,25 @@ pub struct InputBench {
     /// What the diagnostics said at the start of the run, before newer lines
     /// took its place.
     pub adapter: String,
+    pub run: Option<Run>,
+}
+
+/// The checks and then the script, once it is known where to point.
+#[derive(Clone)]
+pub struct Run {
+    pub player: std::sync::Arc<std::sync::Mutex<Player>>,
+    pub steps: Vec<Step>,
+    pub checks: Vec<Check>,
+    /// The check at hand.
+    pub at: usize,
+    /// What the app knew before it.
+    pub before: Facts,
+}
+
+impl std::fmt::Debug for Run {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Run(check {} of {})", self.at, self.checks.len())
+    }
 }
 
 impl InputBench {
@@ -166,6 +193,7 @@ impl InputBench {
             config,
             phase: Phase::Loading { since: None },
             adapter: String::new(),
+            run: None,
         }
     }
 }
@@ -190,62 +218,73 @@ pub fn length(steps: &[Step]) -> Duration {
     steps.iter().map(|step| step.then).sum()
 }
 
-/// Plays `steps` on the native `window`. Blocking; not for the thread of the
-/// event loop. It ends at the first step that finds the window not in front
-/// any more, or the pointer moved by somebody else. No button stays down.
-pub fn play(window: u64, scale: f32, steps: &[Step]) -> Result<Vec<Sent>, String> {
-    let mut hand = Hand {
-        pointer: inject::Pointer::new(window)?,
-        holds: false,
-    };
-    // A pointer may lag behind what was sent.
-    let mut sent_to = std::collections::VecDeque::new();
-    let mut sent = Vec::with_capacity(steps.len());
-    let mut due = std::time::Instant::now();
-    let mut rested = true;
-    for step in steps {
-        wait_until(due);
-        if rested {
-            wait_for_rest();
-        }
-        rested = step.settles();
-        if !hand.pointer.in_front() {
-            return Err("stopped: the window is not in front any more".into());
-        }
-        let at = hand.pointer.place()?;
-        let ours = |to: &iced::Point| to.distance(at) <= 3.0;
-        if !sent_to.is_empty() && !sent_to.iter().any(ours) {
-            return Err("stopped: the mouse was moved".into());
-        }
-        let action = step.action.in_pixels(scale);
-        if let Action::Move(to) = action {
-            if sent_to.len() == 64 {
-                sent_to.pop_front();
-            }
-            sent_to.push_back(to);
-        }
-        let at = std::time::Instant::now();
-        hand.send(action)?;
-        sent.push(Sent {
-            at,
-            name: step.name,
-            action,
-            settles: step.settles(),
-        });
-        // A late step does not make the next ones come faster.
-        due = due.max(at - Duration::from_millis(1)) + step.then;
-    }
-    wait_until(due);
-    Ok(sent)
-}
-
-/// Lets go of the button it holds, however the script ends.
-struct Hand {
+/// Moves the mouse over one window. However it ends, no button stays down.
+pub struct Player {
     pointer: inject::Pointer,
+    pub scale: f32,
     holds: bool,
 }
 
-impl Hand {
+impl Player {
+    /// For the native `window`.
+    pub fn new(window: u64, scale: f32) -> Result<Self, String> {
+        Ok(Self {
+            pointer: inject::Pointer::new(window)?,
+            scale,
+            holds: false,
+        })
+    }
+
+    /// The window as it is on the screen.
+    pub fn picture(&self) -> Result<Picture, String> {
+        self.pointer.picture()
+    }
+
+    /// Plays `steps`. Blocking; not for the thread of the event loop. It ends
+    /// at the first step that finds the window not in front any more, or the
+    /// pointer moved by somebody else.
+    pub fn play(&mut self, steps: &[Step]) -> Result<Vec<Sent>, String> {
+        // A pointer may lag behind what was sent.
+        let mut sent_to = std::collections::VecDeque::new();
+        let mut sent = Vec::with_capacity(steps.len());
+        let mut due = std::time::Instant::now();
+        let mut rested = true;
+        for step in steps {
+            wait_until(due);
+            if rested {
+                wait_for_rest();
+            }
+            rested = step.settles();
+            if !self.pointer.in_front() {
+                return Err("stopped: the window is not in front any more".into());
+            }
+            let at = self.pointer.place()?;
+            let ours = |to: &iced::Point| to.distance(at) <= 3.0;
+            if !sent_to.is_empty() && !sent_to.iter().any(ours) {
+                return Err("stopped: the mouse was moved".into());
+            }
+            let action = step.action.in_pixels(self.scale);
+            if let Action::Move(to) = action {
+                if sent_to.len() == 64 {
+                    sent_to.pop_front();
+                }
+                sent_to.push_back(to);
+            }
+            let at = std::time::Instant::now();
+            self.send(action)?;
+            sent.push(Sent {
+                at,
+                name: step.name,
+                action,
+                settles: step.settles(),
+            });
+            // A late step does not make the next ones come faster.
+            due = due.max(at - Duration::from_millis(1)) + step.then;
+        }
+        wait_until(due);
+        Ok(sent)
+    }
+
     fn send(&mut self, action: Action) -> Result<(), String> {
         self.holds = match action {
             Action::Press => true,
@@ -256,7 +295,7 @@ impl Hand {
     }
 }
 
-impl Drop for Hand {
+impl Drop for Player {
     fn drop(&mut self) {
         if self.holds
             && let Err(why) = self.pointer.send(Action::Release)

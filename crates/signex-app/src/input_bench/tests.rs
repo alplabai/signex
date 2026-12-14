@@ -1,7 +1,8 @@
 use iced::time::{Duration, Instant};
-use iced::{Point, Rectangle};
+use iced::{Point, Rectangle, Size};
 use iced_debug::timing::{Input, Moment, Stage};
 
+use super::check::{Facts, Picture, Shown, checks};
 use super::log::Sent;
 use super::report::{csv_text, recorded_rows, rows, table_text};
 use super::script::{Action, Targets, script};
@@ -123,7 +124,7 @@ fn the_table_has_a_line_for_each_action() {
         moments.push((n * 200 + 10 + n * 2, Moment::Presented));
     }
     let rows = rows(&steps, &log(begin, &moments));
-    let text = table_text("here", &rows);
+    let text = table_text("here", &rows, true);
     // Of 10, 12, ... 48 ms; 34 and above are over two frames at 60 Hz.
     assert!(
         text.contains(
@@ -217,6 +218,81 @@ fn a_persons_use_is_sorted_by_kind() {
             ("scroll", 0, vec![6.0]),
         ]
     );
+}
+
+/// 10 x 10 pixels, black but for those of `marks`.
+fn picture(marks: &[(usize, usize)]) -> Picture {
+    let mut pixels = vec![0; 400];
+    for (x, y) in marks {
+        pixels[(y * 10 + x) * 4] = 255;
+    }
+    Picture {
+        width: 10,
+        height: 10,
+        pixels,
+    }
+}
+
+#[test]
+fn a_difference_is_found_where_it_is() {
+    let (none, some) = (picture(&[]), picture(&[(2, 3), (4, 8)]));
+    let part = |x, y| {
+        let corner = Point::new(x, y);
+        Some(Rectangle::new(corner, Size::new(2.0, 2.0)))
+    };
+    assert_eq!(none.difference(&picture(&[]), None), None);
+    let all = Rectangle {
+        x: 2,
+        y: 3,
+        width: 3,
+        height: 6,
+    };
+    assert_eq!(none.difference(&some, None), Some(all));
+    assert_eq!(none.difference(&some, part(6.0, 0.0)), None);
+    assert!(none.difference(&some, part(1.0, 2.0)).is_some());
+    // The fourth byte has no meaning.
+    let mut other = picture(&[]);
+    other.pixels[3] = 9;
+    assert_eq!(none.difference(&other, None), None);
+}
+
+/// A window that takes no mouse has to stop the run at each of them.
+#[test]
+fn an_action_that_does_nothing_is_noticed() {
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: Some([Point::new(80.0, 790.0), Point::new(30.0, 790.0)]),
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: Some(Point::new(700.0, 400.0)),
+    };
+    let dead = Facts {
+        cursor: (0.0, 210.0),
+        selected: false,
+        zoom: 81.0,
+    };
+    let shown = Shown {
+        before: picture(&[]),
+        after: picture(&[]),
+        scale: 1.0,
+    };
+    let checks = checks(&targets);
+    let passes: Vec<_> = checks
+        .iter()
+        .filter(|check| check.failure(&dead, &dead, &shown).is_none())
+        .map(|check| check.name)
+        .collect();
+    // Nothing was selected before it either; "select a part" stands for it.
+    assert_eq!(passes, ["deselect"]);
+    let held = checks
+        .iter()
+        .flat_map(|check| &check.steps)
+        .fold(0, |held, step| match step.action {
+            Action::Press => held + 1,
+            Action::Release => held - 1,
+            _ => held,
+        });
+    assert_eq!(held, 0, "every press is released");
 }
 
 #[test]

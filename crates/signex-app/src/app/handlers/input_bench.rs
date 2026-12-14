@@ -12,8 +12,8 @@ use iced::{Point, Rectangle, Subscription, Task};
 use super::pan_zoom_bench::{selected_adapter, write_file};
 use crate::app::{Message, Signex};
 use crate::input_bench::{
-    self, InputBench, InputBenchConfig, InputBenchMsg, LOAD_TIMEOUT, Phase, Row, SETTLE, Source,
-    Targets,
+    self, Facts, InputBench, InputBenchConfig, InputBenchMsg, LOAD_TIMEOUT, Phase, Player, Row,
+    Run, SETTLE, Shown, Source, Targets,
 };
 
 /// [`InputBenchMsg::Recorded`] after `wait`.
@@ -22,6 +22,23 @@ fn recorded_after(wait: std::time::Duration) -> Task<Message> {
         tokio::time::sleep(wait).await;
         Message::InputBench(InputBenchMsg::Recorded)
     })
+}
+
+/// `work` on a thread of its own, and `done` with what came of it.
+fn job<T: Clone + Send + 'static>(
+    done: fn(Result<T, String>) -> InputBenchMsg,
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Task<Message> {
+    Task::future(async move {
+        let result = crate::io_ports::worker::run_job(work).await;
+        Message::InputBench(done(result.unwrap_or_else(Err)))
+    })
+}
+
+fn locked(player: &std::sync::Mutex<Player>) -> std::sync::MutexGuard<'_, Player> {
+    player
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl Signex {
@@ -108,19 +125,36 @@ impl Signex {
                 let Some(targets) = canvas.and_then(|canvas| targets(canvas, part, &labels)) else {
                     return self.input_bench_failed("nothing to point at".into());
                 };
-                input_bench::forget();
+                let player = match Player::new(window, scale) {
+                    Ok(player) => player,
+                    Err(why) => return self.input_bench_failed(why),
+                };
                 let steps = input_bench::script(&targets);
                 println!(
                     "INPUT-BENCH moves the mouse for about {} s. Move it yourself to stop.",
-                    input_bench::length(&steps).as_secs()
+                    10 + input_bench::length(&steps).as_secs()
                 );
-                Task::future(async move {
-                    let played = crate::io_ports::worker::run_job(move || {
-                        input_bench::play(window, scale, &steps)
+                let before = self.input_bench_facts();
+                if let Some(bench) = self.input_bench.as_mut() {
+                    bench.run = Some(Run {
+                        player: std::sync::Arc::new(std::sync::Mutex::new(player)),
+                        steps,
+                        checks: input_bench::checks(&targets),
+                        at: 0,
+                        before,
                     });
-                    let played = played.await.unwrap_or_else(|join| Err(join.to_string()));
-                    Message::InputBench(InputBenchMsg::Finished(played))
-                })
+                }
+                self.next_input_bench_check()
+            }
+            InputBenchMsg::Acted(Err(why)) | InputBenchMsg::Compared(Err(why)) => {
+                self.input_bench_failed(why)
+            }
+            InputBenchMsg::Acted(Ok(shown)) => self.judge_input_bench_check(shown),
+            InputBenchMsg::Compared(Ok(())) => {
+                if let Some(run) = self.run_mut() {
+                    run.at += 1;
+                }
+                self.next_input_bench_check()
             }
             InputBenchMsg::Finished(Err(why)) | InputBenchMsg::Written(Err(why)) => {
                 self.input_bench_failed(why)
@@ -130,6 +164,78 @@ impl Signex {
             }
             InputBenchMsg::Written(Ok(())) => self.flush_quit_writes_then(iced::exit()),
         }
+    }
+
+    fn run_mut(&mut self) -> Option<&mut Run> {
+        self.input_bench.as_mut()?.run.as_mut()
+    }
+
+    fn input_bench_facts(&self) -> Facts {
+        let interaction = &self.interaction_state;
+        let (selected, zoom) = if self.has_active_pcb() {
+            let selection = interaction.pcb_selection.selection();
+            (!selection.is_empty(), interaction.pcb_canvas.zoom_percent())
+        } else {
+            let canvas = interaction.active_canvas();
+            (!canvas.selected.is_empty(), canvas.zoom_percent())
+        };
+        Facts {
+            cursor: (self.ui_state.cursor_x, self.ui_state.cursor_y),
+            selected,
+            zoom,
+        }
+    }
+
+    /// Where the picture of the check at hand goes: beside the table.
+    fn input_bench_picture(&self) -> Option<PathBuf> {
+        let bench = self.input_bench.as_ref()?;
+        let (out, run) = (bench.config.out.as_ref()?, bench.run.as_ref()?);
+        let name = run.checks.get(run.at)?.name.replace(' ', "-");
+        Some(out.with_extension(format!("{:02}-{name}.png", run.at + 1)))
+    }
+
+    /// The next check, or the script once all are done.
+    fn next_input_bench_check(&mut self) -> Task<Message> {
+        let before = self.input_bench_facts();
+        let file = self.input_bench_picture();
+        let Some(run) = self.run_mut() else {
+            return Task::none();
+        };
+        run.before = before;
+        let player = run.player.clone();
+        let Some(check) = run.checks.get(run.at).cloned() else {
+            println!("INPUT-BENCH {} checks passed", run.checks.len());
+            let steps = run.steps.clone();
+            return job(InputBenchMsg::Finished, move || {
+                input_bench::forget();
+                locked(&player).play(&steps)
+            });
+        };
+        job(InputBenchMsg::Acted, move || {
+            input_bench::act(&mut locked(&player), &check, file.as_deref())
+        })
+    }
+
+    /// Whether the check at hand changed what it should. The message that
+    /// brought us here has everything drawn anew, for the comparison.
+    fn judge_input_bench_check(&mut self, shown: Shown) -> Task<Message> {
+        let after = self.input_bench_facts();
+        let file = self.input_bench_picture();
+        let Some(run) = self.run_mut() else {
+            return Task::none();
+        };
+        let Some(check) = run.checks.get(run.at) else {
+            return Task::none();
+        };
+        if let Some(why) = check.failure(&run.before, &after, &shown) {
+            return self.input_bench_failed(why);
+        }
+        let (player, name) = (run.player.clone(), check.name);
+        let frames = input_bench::frames();
+        job(InputBenchMsg::Compared, move || {
+            let file = file.as_deref();
+            input_bench::compare(&mut locked(&player), name, &shown.after, frames, file)
+        })
     }
 
     /// The table of `rows` on the terminal, and in the files asked for. It
@@ -184,18 +290,21 @@ impl Signex {
         ]
         .iter()
         .any(|name| bench.adapter.to_lowercase().contains(name));
-        let context = if is_software || bench.adapter == "unknown" {
-            format!(
-                "{context}\nNo graphics processor is named here, so only the counts and the \
-                 columns from update to draw can be compared with another computer."
-            )
+        let has_gpu = !is_software && bench.adapter != "unknown";
+        let note = "A column from update on has all the work from the action to its frame: where \
+                    the frame before it was still being made, that is two frames.";
+        let context = if has_gpu {
+            format!("{context}\n{note}")
         } else {
-            context
+            format!(
+                "{context}\n{note}\nNo graphics processor is named here, so only the counts and \
+                 the columns from update to draw can be compared with another computer."
+            )
         };
         Task::future(async move {
             let written = crate::io_ports::worker::run_job(move || {
                 let rows = rows();
-                let table = input_bench::table_text(&context, &rows);
+                let table = input_bench::table_text(&context, &rows, has_gpu);
                 println!("{table}");
                 let Some(out) = out else { return Ok(()) };
                 write_file(&out, &table)?;

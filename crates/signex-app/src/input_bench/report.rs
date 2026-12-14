@@ -234,16 +234,20 @@ fn rank(values: &[f64], part: f64) -> f64 {
 }
 
 /// The table for a reader, as Markdown.
-pub fn table_text(context: &str, rows: &[Row]) -> String {
+///
+/// `present` is the graphics; without a graphics processor (`has_gpu`) it
+/// says nothing about a real computer and stays out.
+pub fn table_text(context: &str, rows: &[Row], has_gpu: bool) -> String {
+    let stages = if has_gpu { &STAGES[..] } else { &STAGES[..5] };
     let mut text = format!("INPUT-BENCH {context}\n\n");
     text.push_str(
         "| Action | n | no change | frames | median | p95 | longest | over 33 ms | at rest | fps | views, layouts, draws each |",
     );
-    for (_, stage) in STAGES {
+    for (_, stage) in stages {
         text.push_str(&format!(" {stage} |"));
     }
     text.push_str("\n| --- |");
-    text.push_str(&" --- |".repeat(10 + STAGES.len()));
+    text.push_str(&" --- |".repeat(10 + stages.len()));
     text.push('\n');
     for row in rows {
         let of = |value: fn(&Shown) -> f64| row.shown.iter().map(value).collect::<Vec<_>>();
@@ -270,7 +274,7 @@ pub fn table_text(context: &str, rows: &[Row]) -> String {
         let steps = (first.len() + row.unseen).max(1);
         let [views, layouts, draws] = row.runs.map(|runs| runs as f64 / steps as f64);
         text.push_str(&format!(" {views:.2}, {layouts:.2}, {draws:.2} |"));
-        for at in 0..STAGES.len() {
+        for at in 0..stages.len() {
             let values: Vec<_> = row.shown.iter().map(|shown| shown.stages[at]).collect();
             text.push_str(&format!(" {:.1} |", rank(&values, 0.5)));
         }
