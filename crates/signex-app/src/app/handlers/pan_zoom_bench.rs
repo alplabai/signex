@@ -152,14 +152,14 @@ fn write_report(
     Ok(line)
 }
 
-fn write_file(path: &std::path::Path, text: &str) -> Result<(), String> {
+pub(super) fn write_file(path: &std::path::Path, text: &str) -> Result<(), String> {
     signex_types::atomic_io::atomic_write(path, text.as_bytes())
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The adapter the `GPU-ADAPTER-SELECTED` diagnostic named, if the log still
 /// holds it.
-fn selected_adapter() -> String {
+pub(super) fn selected_adapter() -> String {
     crate::diagnostics::recent_entries()
         .iter()
         .rev()

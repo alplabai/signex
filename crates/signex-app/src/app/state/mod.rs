@@ -164,6 +164,9 @@ pub struct Signex {
     /// The pan/zoom frame bench (#2472); `None` unless the process was
     /// started with `SIGNEX_BENCH_PAN_ZOOM` set.
     pub(crate) pan_zoom_bench: Option<crate::pan_zoom_bench::PanZoomBench>,
+    /// The input bench (#3946); `None` unless the process was started with
+    /// `SIGNEX_BENCH_INPUT` set.
+    pub(crate) input_bench: Option<crate::input_bench::InputBench>,
     /// The extensions the binary installed (#2495); none in Community.
     pub(crate) extensions: crate::extension::ExtensionHost,
     /// The configurator's one person (ADR-0008 D17): the acting user this

@@ -89,6 +89,7 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::PcbCanvas(_)
         | Message::CommandPalette(_)
         | Message::PanZoomBench(_)
+        | Message::InputBench(_)
         // These carry no task result: every message is a person's.
         | Message::CrossProbe(_)
         | Message::BomPreview(_)

@@ -27,6 +27,8 @@ iced_aw = { workspace = true }
 # Runs the "unfocus" widget operation when a confirm dialog locks a window;
 # tests also drive an `iced::Task` to completion with it (dock_layout_persist).
 iced_runtime = "0.15.0-dev"
+# What the event loop does and when, for the input bench (`src/input_bench/`).
+iced_debug = "0.15.0-dev"
 num-traits = "0.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -185,6 +187,11 @@ embed-resource = "3"
 # `unlinkat`, `fdopendir`; `library_import/empty_dir.rs`).
 libc = "0.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# The input bench moves the pointer (`src/input_bench/inject.rs`). Already in
+# the graph through winit, at this version.
+x11rb = { version = "0.13", default-features = false, features = ["xtest"] }
+
 [target.'cfg(windows)'.dependencies]
 # DwmSetWindowAttribute for DWMWA_WINDOW_CORNER_PREFERENCE — used by
 # `src/chrome/mod.rs` to restore Windows 11 rounded corners on the borderless
@@ -194,6 +201,9 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
+    # ClientToScreen, and with Input_KeyboardAndMouse below SendInput: the input
+    # bench moves the pointer over its own window (`src/input_bench/inject.rs`).
+    "Win32_Graphics_Gdi",
     # ReleaseCapture + SendMessageW + WM_SYSCOMMAND constants for the
     # SC_MOVE / SC_SIZE drag fallback in `src/chrome/mod.rs`. winit's own
     # `drag_window` / `drag_resize_window` defer the `PostMessageW`
