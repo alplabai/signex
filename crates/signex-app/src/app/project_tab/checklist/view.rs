@@ -55,7 +55,7 @@ pub(super) struct Ctx<'s> {
     pub(super) tokens: &'s ThemeTokens,
 }
 
-impl Ctx<'_> {
+impl<'s> Ctx<'s> {
     pub(super) fn send(&self, msg: ChecklistMsg) -> Message {
         message(self.project_id, msg)
     }
@@ -65,6 +65,31 @@ impl Ctx<'_> {
         item.link
             .as_ref()
             .map(|link| link.result(self.data, self.report))
+    }
+
+    /// Why item `item`'s link is incomplete: the last run's gaps about it,
+    /// in order, as written (#3937); none for any other result.
+    pub(super) fn gaps_of(&self, item: &ChecklistItem) -> Vec<&'s str> {
+        match (&item.link, self.report) {
+            (Some(link), Some(report)) if self.result_of(item) == Some(LinkResult::Incomplete) => {
+                link.gaps(report)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The first of [`Self::gaps_of`].
+    pub(super) fn gap_of(&self, item: &ChecklistItem) -> Option<&'s str> {
+        self.gaps_of(item).into_iter().next()
+    }
+
+    /// How many of the last run's cautions the row counts for item `item`'s
+    /// link: none unless it passes or is incomplete.
+    pub(super) fn cautions_of(&self, item: &ChecklistItem) -> usize {
+        match (item.link.as_ref(), self.report, self.result_of(item)) {
+            (Some(link), Some(report), Some(result)) => link.warning_count(result, report),
+            _ => 0,
+        }
     }
 }
 
@@ -371,15 +396,15 @@ pub(super) fn result_tone(result: LinkResult) -> PillTone {
     match result {
         LinkResult::Passes => PillTone::Ok,
         LinkResult::Fails(_) => PillTone::Err,
-        LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
+        LinkResult::Incomplete | LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
     }
 }
 
 /// The link's words and what it says: a linked check that passes on an open
 /// item says so and offers Mark done, which the owner presses; any other
-/// result is a pill. A design object's words cross-probe when clicked. On the
-/// selected row the words take the `selected` inks, so they read on either
-/// look's fill (#3245).
+/// result (an incomplete one too) is a pill. A design object's words
+/// cross-probe when clicked. On the selected row the words take the
+/// `selected` inks, so they read on either look's fill (#3245).
 fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let r = resolve(tokens);
@@ -440,8 +465,33 @@ fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<
     link.boxed()
 }
 
-/// One item: its state, title (and why it was waived), owner, link with the
-/// link's result, and the day of its last edit. A click selects it.
+/// The notes of `item`'s link under its title (#3937), in the row's `muted`
+/// ink: why an incomplete check did not pass, on one line cut at the
+/// column's edge like the tables' cells (the link card in the item pane
+/// shows it whole), then how many warnings of the last run are about it.
+fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem, muted: Color) -> Vec<Element<'a, Message>> {
+    let i18n = ctx.i18n;
+    let mut notes = Vec::new();
+    if let Some(reason) = ctx.gap_of(item) {
+        let words = t!(i18n, ids::CHECKLIST_INCOMPLETE_BECAUSE, "reason" => reason);
+        let cut = text(words)
+            .size(TS.caption)
+            .color(muted)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End);
+        notes.push(cut.boxed());
+    }
+    let count = ctx.cautions_of(item);
+    if count > 0 {
+        let words = t!(i18n, ids::CHECKLIST_CHECK_WARNINGS, "count" => count);
+        notes.push(text(words).size(TS.caption).color(muted).boxed());
+    }
+    notes
+}
+
+/// One item: its state, title (and why it was waived, then its link's
+/// notes), owner, link with the link's result, and the day of its last
+/// edit. A click selects it.
 fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let state = pill(
@@ -479,6 +529,9 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     {
         let words = t!(i18n, ids::CHECKLIST_WAIVED_BECAUSE, "reason" => reason);
         title = title.push(note(words, tokens));
+    }
+    for line in link_notes(ctx, item, muted) {
+        title = title.push(line);
     }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))
         .size(TS.body)

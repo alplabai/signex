@@ -2,10 +2,13 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use signex_bom::{BomRow, BomTable, PriceBook, PriceQuote, library_row_key};
-use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::check::{CheckReport, ERC_RUN, Finding, RequirementNote, Severity};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard, Point};
-use signex_types::project::{RequirementEntry, SetupProfile};
+use signex_types::project::{
+    ChecklistLink, LinkResult, ProjectData, RequirementEntry, SetupProfile, merge_link_run,
+    parse_project_bytes,
+};
 
 use super::*;
 
@@ -51,6 +54,7 @@ fn facts(list: serde_json::Value) -> Facts {
         prices: PriceBook::default(),
         rails: Ok(std::collections::BTreeMap::new()),
         warnings: Vec::new(),
+        bom_warnings: Vec::new(),
         only: None,
     }
 }
@@ -214,6 +218,246 @@ fn a_drc_caution_is_a_warning_but_not_incomplete() {
     let answer = serde_json::to_value(&report).expect("serialises");
     assert_eq!(answer["incomplete"], json!(false), "{answer}");
     assert_eq!(answer["warnings"], json!([named]), "{answer}");
+}
+
+/// #3937: the Design Checklist's links read back the run names this crate
+/// writes on the ERC and DRC runs' warnings; were the two to part, an ERC
+/// gap would read as a gap of no run and a DRC caution would be no link's.
+#[test]
+fn the_checklist_links_read_the_run_names_written_here() {
+    let lowered = "DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let mut facts = facts(json!([
+        {"id": "checklist::erc", "kind": "erc_clean", "allow_warnings": true},
+        {"id": "checklist::drc", "kind": "drc_clean", "allow_warnings": true},
+    ]));
+    facts.erc = Some(Ok(run_report("erc", &[])));
+    let drc = CheckReport::new(
+        "drc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![lowered.into()],
+    )
+    .with_cautions(vec![lowered.into()]);
+    facts.drc = Some(Ok(drc));
+    let report = check_report(&facts);
+    let (erc, drc) = (ChecklistLink::Erc, ChecklistLink::Drc);
+    assert_eq!(erc.gap(&report), Some("ERC: a sheet was not read"));
+    assert_eq!(drc.gap(&report), None, "{report:?}");
+    assert_eq!(drc.caution_count(&report), 1);
+    assert_eq!(erc.caution_count(&report), 0);
+}
+
+/// #3937 (B): this crate's own notes (a waiver with no reason) and the
+/// BOM's warnings are the requirements' alone: the report stays incomplete,
+/// a requirement link is incomplete, the ERC and DRC links leave them out.
+#[test]
+fn the_requirements_own_notes_and_bom_warnings_are_marked_as_theirs() {
+    let unpriced = "The BOM of variant Lite could not be priced";
+    let mut facts = facts(json!([
+        {"id": "checklist::erc", "kind": "erc_clean", "allow_warnings": true},
+        {"id": "REQ-1", "kind": "erc_clean", "allow_warnings": true,
+         "waiver": {"reason": " "}},
+    ]));
+    facts.erc = Some(Ok(CheckReport::new(
+        "erc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    )));
+    facts.bom_warnings = vec![unpriced.into()];
+    let report = check_report(&facts);
+    let waived = "Requirement REQ-1's waiver gives no reason, so it waives nothing";
+    assert_eq!(
+        report.warnings,
+        [unpriced, waived],
+        "the sentences as before"
+    );
+    assert_eq!(
+        report.requirement_notes,
+        [
+            RequirementNote::bom(unpriced),
+            RequirementNote::own(waived, Some("REQ-1"))
+        ]
+    );
+    assert!(report.incomplete, "{report:?}");
+    assert_eq!(report.made_runs, [ERC_RUN]);
+    assert_eq!(ChecklistLink::Erc.gap(&report), None);
+    assert_eq!(ChecklistLink::Drc.gap(&report), None);
+    // REQ-1 is an ERC check: it reads no BOM, so only its own note is its.
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.gaps(&report), [waived]);
+    // A warning the app prepared, of no known source, is every link's.
+    facts.warnings = vec!["Sheet c.snxsch could not be read".into()];
+    let report = check_report(&facts);
+    assert_eq!(
+        ChecklistLink::Erc.gap(&report),
+        Some("Sheet c.snxsch could not be read")
+    );
+    assert_eq!(
+        ChecklistLink::Drc.gap(&report),
+        Some("Sheet c.snxsch could not be read")
+    );
+}
+
+/// A project with nothing set, for a checklist link's result.
+fn empty_project() -> ProjectData {
+    let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null}"#;
+    parse_project_bytes(std::path::Path::new(PROJECT), text, |_| false).expect("a project")
+}
+
+/// An ERC run that found nothing and warned nothing.
+fn clean_erc() -> Option<Result<CheckReport, String>> {
+    Some(Ok(CheckReport::new(
+        "erc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    )))
+}
+
+/// #3937: a turned-off requirement holds up only its own link: REQ-7
+/// passes, and REQ-1's link says it did not run.
+#[test]
+fn a_turned_off_requirement_holds_up_only_its_own_link() {
+    let mut facts = facts(json!([
+        {"id": "REQ-1", "kind": "erc_clean", "enabled": false},
+        {"id": "REQ-7", "kind": "erc_clean", "allow_warnings": true},
+    ]));
+    facts.erc = clean_erc();
+    let report = check_report(&facts);
+    assert!(report.incomplete, "the report stays incomplete");
+    let data = empty_project();
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(
+        link("REQ-7").result(&data, Some(&report)),
+        LinkResult::Passes
+    );
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&report)),
+        LinkResult::NotRun
+    );
+}
+
+/// #3937: a waiver with no reason holds up its requirement's link; with a
+/// reason added and REQ-1 run alone, the note is gone and REQ-1 passes. A
+/// run of REQ-7 alone keeps REQ-1's note.
+#[test]
+fn a_rerun_replaces_its_requirements_notes_and_keeps_the_others() {
+    let list = |reason: &str| {
+        json!([
+            {"id": "REQ-1", "kind": "erc_clean", "allow_warnings": true,
+             "waiver": {"reason": reason}},
+            {"id": "REQ-7", "kind": "erc_clean", "allow_warnings": true},
+        ])
+    };
+    let mut all = facts(list(" "));
+    all.erc = clean_erc();
+    let full = check_report(&all);
+    let data = empty_project();
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&full)),
+        LinkResult::Incomplete
+    );
+    assert_eq!(link("REQ-7").result(&data, Some(&full)), LinkResult::Passes);
+
+    let mut only_7 = facts(list(" "));
+    only_7.erc = clean_erc();
+    only_7.only = Some("REQ-7".into());
+    let merged = merge_link_run(Some(&full), check_report(&only_7), &["REQ-7".into()]);
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&merged)),
+        LinkResult::Incomplete
+    );
+    assert_eq!(merged.requirement_notes.len(), 1, "REQ-1's note is kept");
+
+    let mut only_1 = facts(list("Enclosure grew"));
+    only_1.erc = clean_erc();
+    only_1.only = Some("REQ-1".into());
+    let merged = merge_link_run(Some(&merged), check_report(&only_1), &["REQ-1".into()]);
+    assert_eq!(
+        link("REQ-1").result(&data, Some(&merged)),
+        LinkResult::Passes
+    );
+    assert!(merged.warnings.is_empty(), "{:?}", merged.warnings);
+    assert!(merged.requirement_notes.is_empty());
+    assert!(!merged.incomplete);
+}
+
+/// A DRC run that found nothing, with `warnings` of which `cautions` are
+/// cautions.
+fn drc_run(warnings: &[&str], cautions: &[&str]) -> Option<Result<CheckReport, String>> {
+    let own = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
+    let report = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), own(warnings))
+        .with_cautions(own(cautions));
+    Some(Ok(report))
+}
+
+/// An `erc_clean` REQ-E and a `drc_clean` REQ-D over a read board, with an
+/// ERC run that warned `erc` and a DRC run that warned `drc` (of which
+/// `drc_cautions` are cautions); the report and its two links' results.
+fn erc_and_drc(
+    erc: &[&str],
+    drc: &[&str],
+    drc_cautions: &[&str],
+) -> (CheckReport, LinkResult, LinkResult) {
+    let mut facts = facts(json!([
+        {"id": "REQ-E", "kind": "erc_clean", "allow_warnings": true},
+        {"id": "REQ-D", "kind": "drc_clean", "allow_warnings": true},
+    ]));
+    let erc_warnings = erc.iter().map(|w| w.to_string()).collect();
+    facts.erc = Some(Ok(CheckReport::new(
+        "erc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        erc_warnings,
+    )));
+    facts.drc = drc_run(drc, drc_cautions);
+    facts.board = read_board(board(10.0, 10.0, &[]));
+    let report = check_report(&facts);
+    let data = empty_project();
+    let result =
+        |id: &str| ChecklistLink::Requirement { id: id.into() }.result(&data, Some(&report));
+    let (e, d) = (result("REQ-E"), result("REQ-D"));
+    (report, e, d)
+}
+
+/// #3937 (round 4): a requirement reads only the runs its kind uses. A DRC
+/// gap leaves the `erc_clean` requirement passing and the `drc_clean` one
+/// incomplete, and an ERC gap the other way round.
+#[test]
+fn a_requirement_is_held_up_only_by_the_runs_it_uses() {
+    let (_, erc_req, drc_req) = erc_and_drc(&[], &["rule 'hv' was not applied"], &[]);
+    assert_eq!(erc_req, LinkResult::Passes, "a DRC gap is not REQ-E's");
+    assert_eq!(drc_req, LinkResult::Incomplete);
+    let (_, erc_req, drc_req) = erc_and_drc(&["sheet b.snxsch could not be read"], &[], &[]);
+    assert_eq!(erc_req, LinkResult::Incomplete);
+    assert_eq!(drc_req, LinkResult::Passes, "an ERC gap is not REQ-D's");
+}
+
+/// #3937 (round 4): a DRC caution is counted on the `drc_clean`
+/// requirement's link, not on the `erc_clean` one's; a requirement the
+/// report says nothing of counts every caution and reads every gap.
+#[test]
+fn a_run_caution_is_counted_only_for_the_requirements_that_use_the_run() {
+    let lowered = "rule 'tight' lowers net class 'Hv' clearance";
+    let (report, erc_req, drc_req) = erc_and_drc(&[], &[lowered], &[lowered]);
+    assert_eq!((erc_req, drc_req), (LinkResult::Passes, LinkResult::Passes));
+    let link = |id: &str| ChecklistLink::Requirement { id: id.into() };
+    assert_eq!(link("REQ-D").warning_count(drc_req, &report), 1);
+    assert_eq!(link("REQ-E").warning_count(erc_req, &report), 0);
+    assert_eq!(link("REQ-X").caution_count(&report), 1, "said nothing of");
+
+    let (report, _, _) = erc_and_drc(
+        &["sheet b.snxsch could not be read"],
+        &["rule 'hv' was not applied"],
+        &[],
+    );
+    assert_eq!(link("REQ-X").gaps(&report).len(), 2, "said nothing of");
 }
 
 #[test]

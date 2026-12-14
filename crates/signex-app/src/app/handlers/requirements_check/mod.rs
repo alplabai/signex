@@ -120,6 +120,7 @@ impl Signex {
             },
             rails: data.rails(),
             warnings: Vec::new(),
+            bom_warnings: Vec::new(),
             only,
         };
         move || {
@@ -133,7 +134,7 @@ impl Signex {
                 let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
                 match bom::project_boms(inputs, read, confine.as_deref()) {
                     Ok(boms) => {
-                        facts.warnings.extend(boms.warnings);
+                        facts.bom_warnings.extend(boms.warnings);
                         facts.parts = needs.parts.then_some(Ok(boms.parts));
                         facts.variant_parts = boms.variant_parts;
                         facts.bom = needs.bom.then_some(Ok(boms.grouped));
