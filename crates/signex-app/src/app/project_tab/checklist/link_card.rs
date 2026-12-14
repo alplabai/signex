@@ -67,7 +67,7 @@ fn card<'a>(ctx: &Ctx, item: &ChecklistItem, link: &ChecklistLink) -> Element<'a
     {
         head = head.push(pill(words, result_tone(result), None, tokens));
     }
-    let mut body: Column<Element<'a, Message>> = Column::new().spacing(SP.s).push(head);
+    let mut body: Column<Element<'a, Message>> = Column::new().spacing(SP.s).push(head.boxed());
     if let Some(gaps) = gap_lines(ctx, item) {
         body = body.push(gaps);
     }
@@ -108,7 +108,7 @@ fn card<'a>(ctx: &Ctx, item: &ChecklistItem, link: &ChecklistLink) -> Element<'a
         tokens,
     ));
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    container(body.push(actions))
+    container(body.push(actions.boxed()))
         .width(Length::Fill)
         .padding(SP.m)
         .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
@@ -129,7 +129,7 @@ fn gap_lines<'a>(ctx: &Ctx, item: &ChecklistItem) -> Option<Element<'a, Message>
         let line = text(UserText::new(gap.to_string()))
             .size(TS.caption)
             .color(muted_text(tokens));
-        lines = lines.push(line);
+        lines = lines.push(line.boxed());
     }
     let more = gaps.len().saturating_sub(GAP_LINES);
     if more > 0 {
