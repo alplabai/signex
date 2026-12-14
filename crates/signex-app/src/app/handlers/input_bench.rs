@@ -174,6 +174,24 @@ impl Signex {
             std::env::var("ICED_PRESENT_MODE").unwrap_or_else(|_| "default".into()),
             bench.adapter,
         );
+        // These have no graphics processor: llvmpipe, lavapipe, WARP.
+        let is_software = [
+            "llvmpipe",
+            "lavapipe",
+            "swiftshader",
+            "basic render",
+            "vello",
+        ]
+        .iter()
+        .any(|name| bench.adapter.to_lowercase().contains(name));
+        let context = if is_software || bench.adapter == "unknown" {
+            format!(
+                "{context}\nNo graphics processor is named here, so only the counts and the \
+                 columns from update to draw can be compared with another computer."
+            )
+        } else {
+            context
+        };
         Task::future(async move {
             let written = crate::io_ports::worker::run_job(move || {
                 let rows = rows();

@@ -126,7 +126,9 @@ fn the_table_has_a_line_for_each_action() {
     let text = table_text("here", &rows);
     // Of 10, 12, ... 48 ms; 34 and above are over two frames at 60 Hz.
     assert!(
-        text.contains("| press | 20 | 0 | 28.0 | 46.0 | 48.0 | 8 | 28.0 | | 0.00, 0.00, 0.00 |"),
+        text.contains(
+            "| press | 20 | 0 | 20 | 28.0 | 46.0 | 48.0 | 8 | 28.0 | | 0.00, 0.00, 0.00 |"
+        ),
         "{text}"
     );
     assert_eq!(csv_text(&rows).lines().count(), 21);

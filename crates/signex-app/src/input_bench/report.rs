@@ -39,6 +39,8 @@ pub struct Row {
     /// How often the widgets of a window were built, laid out and drawn, over
     /// all steps. These do not depend on the speed of the computer.
     pub runs: [usize; 3],
+    /// Frames given to the screen from each step to the next.
+    pub drawn: usize,
     /// Frames from the first step to the last one shown, and that time in
     /// seconds. Only of steps that follow each other at once.
     pub frames: Option<(usize, f64)>,
@@ -156,6 +158,7 @@ fn table(steps: &[Sent], shown_at: &[Option<Instant>], log: &[(Instant, Moment)]
                     shown: Vec::new(),
                     unseen: 0,
                     runs: [0; 3],
+                    drawn: 0,
                     frames: None,
                 });
                 rows.last_mut().expect("just added")
@@ -165,6 +168,9 @@ fn table(steps: &[Sent], shown_at: &[Option<Instant>], log: &[(Instant, Moment)]
         let from = log.partition_point(|(at, _)| *at < step.at);
         let until = next.map_or(log.len(), |next| log.partition_point(|(at, _)| *at < next));
         for (_, moment) in &log[from..until] {
+            if *moment == Moment::Presented {
+                row.drawn += 1;
+            }
             let run = match moment {
                 Moment::Worked(Stage::View, _) => 0,
                 Moment::Worked(Stage::Layout, _) => 1,
@@ -231,23 +237,24 @@ fn rank(values: &[f64], part: f64) -> f64 {
 pub fn table_text(context: &str, rows: &[Row]) -> String {
     let mut text = format!("INPUT-BENCH {context}\n\n");
     text.push_str(
-        "| Action | n | no change | median | p95 | longest | over 33 ms | at rest | fps | views, layouts, draws each |",
+        "| Action | n | no change | frames | median | p95 | longest | over 33 ms | at rest | fps | views, layouts, draws each |",
     );
     for (_, stage) in STAGES {
         text.push_str(&format!(" {stage} |"));
     }
     text.push_str("\n| --- |");
-    text.push_str(&" --- |".repeat(9 + STAGES.len()));
+    text.push_str(&" --- |".repeat(10 + STAGES.len()));
     text.push('\n');
     for row in rows {
         let of = |value: fn(&Shown) -> f64| row.shown.iter().map(value).collect::<Vec<_>>();
         let first = of(|shown| shown.first);
         let late = first.iter().filter(|ms| **ms > 2.0 * FRAME_MS).count();
         text.push_str(&format!(
-            "| {} | {} | {} | {:.1} | {:.1} | {:.1} | {late} |",
+            "| {} | {} | {} | {} | {:.1} | {:.1} | {:.1} | {late} |",
             row.name,
             first.len(),
             row.unseen,
+            row.drawn,
             rank(&first, 0.5),
             rank(&first, 0.95),
             rank(&first, 1.0),
