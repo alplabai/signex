@@ -39,6 +39,12 @@ checklist-result-fails = { $count } { $count ->
        *[other] findings
     }
 checklist-result-not-run = not run
+checklist-result-incomplete = incomplete
+checklist-incomplete-because = The check did not cover the whole design: { $reason }
+checklist-check-warnings = { $count } { $count ->
+        [one] warning
+       *[other] warnings
+    }
 checklist-check-passes = Check passes
 checklist-mark-done = Mark done
 checklist-link-erc = ERC run

@@ -5,7 +5,7 @@ use signex_bom::{BomRow, BomTable, PriceBook, PriceQuote, library_row_key};
 use signex_types::check::{CheckReport, Finding, Severity};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard, Point};
-use signex_types::project::{RequirementEntry, SetupProfile};
+use signex_types::project::{ChecklistLink, RequirementEntry, SetupProfile};
 
 use super::*;
 
@@ -214,6 +214,34 @@ fn a_drc_caution_is_a_warning_but_not_incomplete() {
     let answer = serde_json::to_value(&report).expect("serialises");
     assert_eq!(answer["incomplete"], json!(false), "{answer}");
     assert_eq!(answer["warnings"], json!([named]), "{answer}");
+}
+
+/// #3937: the Design Checklist's links read back the run names this crate
+/// writes on the ERC and DRC runs' warnings; were the two to part, an ERC
+/// gap would read as a gap of no run and a DRC caution would be no link's.
+#[test]
+fn the_checklist_links_read_the_run_names_written_here() {
+    let lowered = "DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let mut facts = facts(json!([
+        {"id": "checklist::erc", "kind": "erc_clean", "allow_warnings": true},
+        {"id": "checklist::drc", "kind": "drc_clean", "allow_warnings": true},
+    ]));
+    facts.erc = Some(Ok(run_report("erc", &[])));
+    let drc = CheckReport::new(
+        "drc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![lowered.into()],
+    )
+    .with_cautions(vec![lowered.into()]);
+    facts.drc = Some(Ok(drc));
+    let report = check_report(&facts);
+    let (erc, drc) = (ChecklistLink::Erc, ChecklistLink::Drc);
+    assert_eq!(erc.gap(&report), Some("ERC: a sheet was not read"));
+    assert_eq!(drc.gap(&report), None, "{report:?}");
+    assert_eq!(drc.caution_count(&report), 1);
+    assert_eq!(erc.caution_count(&report), 0);
 }
 
 #[test]

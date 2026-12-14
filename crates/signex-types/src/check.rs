@@ -12,8 +12,10 @@ use serde_json::{Map, Value};
 
 pub use crate::violation::Severity;
 
+mod run_name;
 mod verdict;
 
+pub use run_name::{DRC_RUN, ERC_RUN, run_warning, warning_run};
 pub use verdict::{RequirementVerdict, VerdictStatus};
 
 /// One finding of a check.
@@ -176,6 +178,17 @@ impl CheckReport {
                     None => true,
                 },
             )
+            .collect()
+    }
+
+    /// The entries of `warnings` that say the run skipped a part, in order
+    /// ([`Self::skipped_parts`] true).
+    pub fn skipped_warnings(&self) -> Vec<&str> {
+        self.warnings
+            .iter()
+            .zip(self.skipped_parts())
+            .filter(|(_, skipped)| *skipped)
+            .map(|(warning, _)| warning.as_str())
             .collect()
     }
 

@@ -6,20 +6,24 @@
 //! results. GUI path through `Signex::update` and the laid-out view, the
 //! headless path through the catalog.
 
+use std::sync::Arc;
+
 use serde_json::json;
 use signex_i18n::RenderTranslatable;
+use signex_types::check::CheckReport;
 use signex_types::format::SnxSchematic;
-use signex_types::project::{ChecklistTemplate, RequirementEntry, SheetEntry};
+use signex_types::project::{ChecklistTemplate, ItemState, RequirementEntry, SheetEntry};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, Symbol};
 
 use super::library_tests::{app_as_jberg, click, shows};
 use super::links::answered_when_read;
-use super::tests::{answer, items, refusal, run, send, settle, tab};
-use super::{ChecklistMsg, ChecklistNotice, LinkLanded};
+use super::tests::{answer, items, refusal, run, send, settle, start, tab};
+use super::{ChecklistMsg, ChecklistNotice, ChecklistRun, LinkLanded};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectSection, Signex, TabInfo, TabKind};
 use crate::keymap::AppCommandId;
+use crate::layout_probe::{LaidOutText, lay_out_texts};
 
 /// U3's uuid on the project's sheet.
 const U3: uuid::Uuid = uuid::Uuid::from_u128(0x0003);
@@ -324,4 +328,165 @@ fn run_check_runs_one_items_check_and_keeps_the_others_results() {
     assert_eq!(again["items"][2]["result"], "fails");
     let reason = refusal(&mut app, "project_run_checklist", &["item=99"]);
     assert!(reason.contains("no item `99`"), "{reason}");
+}
+
+/// Wide and tall enough for the bar and the table.
+const GAP_WINDOW: iced::Size = iced::Size::new(2400.0, 1600.0);
+
+const ERC_GAP: &str = "ERC: sheet b.snxsch could not be read";
+const DRC_CAUTION: &str = "DRC: rule 'tight' lowers net class 'Hv' clearance";
+
+/// The Prototype build list (item 1 links ERC, item 3 DRC) with a run in
+/// the tab whose report passed both, with `warnings` of which `cautions`
+/// are cautions.
+fn landed(warnings: &[&str], cautions: &[&str]) -> (Signex, ProjectId, tempfile::TempDir) {
+    let (mut app, id, dir) = app_as_jberg();
+    start(&mut app, id, ChecklistTemplate::PrototypeBuild);
+    land(&mut app, id, warnings, cautions);
+    (app, id, dir)
+}
+
+fn land(app: &mut Signex, id: ProjectId, warnings: &[&str], cautions: &[&str]) {
+    let own = |list: &[&str]| -> Vec<String> { list.iter().map(|text| text.to_string()).collect() };
+    let passed: &[&str] = &["req::checklist::erc", "req::checklist::drc"];
+    let report = CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        own(warnings),
+    )
+    .with_cautions(own(cautions))
+    .with_passed(own(passed));
+    let run = ChecklistRun {
+        report: Ok(report),
+        finished_at: chrono::Utc::now(),
+    };
+    let msg = ChecklistMsg::RunFinished {
+        run: Arc::new(run),
+        only: None,
+    };
+    let _ = send(app, id, msg);
+}
+
+/// The laid-out tab's texts, without Fluent's isolation marks.
+fn laid_out(app: &Signex, id: ProjectId) -> Vec<LaidOutText> {
+    let mut texts = lay_out_texts(app.view_design_checklist_tab(id), GAP_WINDOW);
+    for text in &mut texts {
+        text.text = text.text.replace(['\u{2068}', '\u{2069}'], "");
+    }
+    texts
+}
+
+fn find<'t>(texts: &'t [LaidOutText], label: &str) -> &'t LaidOutText {
+    texts
+        .iter()
+        .find(|text| text.text == label)
+        .unwrap_or_else(|| panic!("no {label:?} in {texts:#?}"))
+}
+
+fn count(texts: &[LaidOutText], label: &str) -> usize {
+    texts.iter().filter(|text| text.text == label).count()
+}
+
+/// #3937: a check whose run did not cover the whole design is incomplete:
+/// no Mark done, the row and the card say "incomplete", the note says why,
+/// and the answer says the same with the gap.
+#[test]
+fn an_incomplete_check_offers_no_mark_done_and_says_why() {
+    let (mut app, id, _dir) = landed(&[], &[]);
+    assert_eq!(
+        count(&laid_out(&app, id), "Mark done"),
+        2,
+        "ERC and DRC pass"
+    );
+
+    land(&mut app, id, &[ERC_GAP], &[]);
+    let read = answer(&mut app, "project_checklist", &[]);
+    let erc = &read["items"][0];
+    assert_eq!(erc["result"], "incomplete");
+    assert_eq!(erc["check_passes"], false);
+    assert_eq!(erc["gap"], ERC_GAP);
+    assert!(erc.get("warnings").is_none(), "{erc}");
+    let drc = &read["items"][2];
+    assert_eq!(drc["result"], "passes", "an ERC gap is not DRC's");
+    assert_eq!(drc["check_passes"], true);
+    assert!(drc.get("gap").is_none(), "{drc}");
+
+    let texts = laid_out(&app, id);
+    assert_eq!(count(&texts, "Mark done"), 1, "only DRC's");
+    let why = format!("The check did not cover the whole design: {ERC_GAP}");
+    find(&texts, &why);
+    find(&texts, "incomplete");
+    let _ = send(&mut app, id, ChecklistMsg::ItemSelected("1".into()));
+    assert_eq!(count(&laid_out(&app, id), "incomplete"), 2, "row and card");
+}
+
+/// #3937: a long gap stays on one line, cut at the Item column's edge, so
+/// the row keeps its columns.
+#[test]
+fn a_long_gap_is_one_line_cut_at_the_item_column() {
+    let long = format!("ERC: {}", "sheet b.snxsch could not be read; ".repeat(30));
+    let (app, id, _dir) = landed(&[long.as_str()], &[]);
+    let texts = laid_out(&app, id);
+    let why = format!("The check did not cover the whole design: {long}");
+    let note = find(&texts, &why).bounds;
+    let title = find(&texts, "ERC passes with no errors").bounds;
+    assert!(
+        note.height <= title.height,
+        "{note:?} wraps; title {title:?}"
+    );
+    let link = find(&texts, "ERC run").bounds;
+    assert!(note.x + note.width <= link.x, "{note:?} runs into {link:?}");
+}
+
+/// #3937: cautions alone leave the check passing with Mark done, and the
+/// note says how many warnings there are; on a waived item that note is
+/// under the waived one.
+#[test]
+fn cautions_keep_mark_done_and_say_how_many_warnings() {
+    let (mut app, id, _dir) = landed(&[DRC_CAUTION, DRC_CAUTION], &[DRC_CAUTION, DRC_CAUTION]);
+    let read = answer(&mut app, "project_checklist", &[]);
+    let drc = &read["items"][2];
+    assert_eq!(drc["result"], "passes");
+    assert_eq!(drc["check_passes"], true);
+    assert_eq!(drc["warnings"], 2);
+    assert!(drc.get("gap").is_none(), "{drc}");
+    assert!(read["items"][0].get("warnings").is_none(), "not ERC's");
+    let texts = laid_out(&app, id);
+    assert_eq!(count(&texts, "Mark done"), 2);
+    assert_eq!(count(&texts, "2 warnings"), 1);
+
+    let _ = answer(
+        &mut app,
+        "project_set_checklist_state",
+        &["item=3", "state=waived", "reason=No board yet"],
+    );
+    let texts = laid_out(&app, id);
+    let waived = find(&texts, "Waived: No board yet").bounds;
+    let warnings = find(&texts, "2 warnings").bounds;
+    assert!(waived.y < warnings.y, "{waived:?} above {warnings:?}");
+}
+
+/// #3937: an item already done stays done when its check turns
+/// incomplete; only the pill and the note change.
+#[test]
+fn a_done_item_stays_done_when_its_check_turns_incomplete() {
+    let (mut app, id, _dir) = landed(&[], &[]);
+    let done = ChecklistMsg::StatePicked {
+        item: "1".into(),
+        state: ItemState::Done,
+    };
+    let _ = send(&mut app, id, done);
+    land(&mut app, id, &[ERC_GAP], &[]);
+    let texts = laid_out(&app, id);
+    find(
+        &texts,
+        &format!("The check did not cover the whole design: {ERC_GAP}"),
+    );
+    let read = answer(&mut app, "project_checklist", &[]);
+    assert_eq!(read["items"][0]["state"], "done");
+    assert_eq!(read["items"][0]["result"], "incomplete");
+    assert_eq!(read["items"][0]["check_passes"], false);
+    assert_eq!(items(&app)[0]["state"], "done", "as stored");
 }

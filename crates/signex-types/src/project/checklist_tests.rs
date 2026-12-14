@@ -307,6 +307,100 @@ fn a_link_result_follows_the_run_and_the_title_block() {
     assert_eq!(object.result(&data, Some(&report)), LinkResult::NoCheck);
 }
 
+/// A requirement report whose run passed the ERC, DRC and REQ-1 links, with
+/// `findings`, and `warnings` of which `cautions` are cautions.
+fn gap_report(findings: Vec<Finding>, warnings: &[&str], cautions: &[&str]) -> CheckReport {
+    let own = |list: &[&str]| -> Vec<String> { list.iter().map(|text| text.to_string()).collect() };
+    let passed: &[&str] = &["req::checklist::erc", "req::checklist::drc", "req::REQ-1"];
+    CheckReport::new(
+        "requirements",
+        findings,
+        Vec::new(),
+        Vec::new(),
+        own(warnings),
+    )
+    .with_cautions(own(cautions))
+    .with_passed(own(passed))
+}
+
+const ERC_GAP: &str = "ERC: sheet b.snxsch could not be read";
+const DRC_GAP: &str = "DRC: rule 'hv' was not applied";
+
+/// #3937: a finding fails a link, then a gap leaves it incomplete, then it
+/// passes; the gap is the first skipped-part warning, as written.
+#[test]
+fn a_finding_fails_a_link_before_a_gap_leaves_it_incomplete() {
+    let data = empty_project();
+    let erc = ChecklistLink::Erc;
+    let failed = gap_report(vec![finding("req::checklist::erc")], &[ERC_GAP], &[]);
+    assert_eq!(erc.result(&data, Some(&failed)), LinkResult::Fails(1));
+    let gap = gap_report(Vec::new(), &[ERC_GAP, "ERC: a second gap"], &[]);
+    assert_eq!(erc.result(&data, Some(&gap)), LinkResult::Incomplete);
+    assert_eq!(erc.gap(&gap), Some(ERC_GAP));
+    assert_eq!(LinkResult::Incomplete.key(), "incomplete");
+    let clean = gap_report(Vec::new(), &[], &[]);
+    assert_eq!(erc.result(&data, Some(&clean)), LinkResult::Passes);
+    assert_eq!(erc.gap(&clean), None);
+    // A link the run did not check stays not run, gap or not.
+    let other = ChecklistLink::Requirement { id: "REQ-2".into() };
+    assert_eq!(other.result(&data, Some(&gap)), LinkResult::NotRun);
+}
+
+/// #3937 (A1): a warning naming ERC or DRC is that run's link's and every
+/// requirement's, not the other run's.
+#[test]
+fn a_run_named_gap_is_its_own_links_and_every_requirements() {
+    let data = empty_project();
+    let (erc, drc) = (ChecklistLink::Erc, ChecklistLink::Drc);
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    let report = gap_report(Vec::new(), &[DRC_GAP], &[]);
+    assert_eq!(drc.result(&data, Some(&report)), LinkResult::Incomplete);
+    assert_eq!(erc.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(req.result(&data, Some(&report)), LinkResult::Incomplete);
+    assert_eq!(req.gap(&report), Some(DRC_GAP));
+    let report = gap_report(Vec::new(), &[ERC_GAP], &[]);
+    assert_eq!(erc.result(&data, Some(&report)), LinkResult::Incomplete);
+    assert_eq!(drc.result(&data, Some(&report)), LinkResult::Passes);
+}
+
+/// #3937 (A1): a skipped-part warning naming no run counts for every link
+/// that runs a check, ERC and DRC included.
+#[test]
+fn a_gap_naming_no_run_leaves_every_run_link_incomplete() {
+    let mut data = empty_project();
+    for key in TITLE_BLOCK_REQUIRED {
+        data.parameters.insert(key.into(), "x".into());
+    }
+    let unknown = "Sheet c.snxsch could not be read";
+    let report = gap_report(Vec::new(), &[unknown], &[]);
+    for link in [
+        ChecklistLink::Erc,
+        ChecklistLink::Drc,
+        ChecklistLink::Requirement { id: "REQ-1".into() },
+    ] {
+        assert_eq!(link.result(&data, Some(&report)), LinkResult::Incomplete);
+        assert_eq!(link.gap(&report), Some(unknown), "{link:?}");
+    }
+    let title = ChecklistLink::TitleBlock;
+    assert_eq!(title.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(title.gap(&report), None);
+}
+
+/// #3937: cautions alone leave a link passing, counted for their own run.
+#[test]
+fn cautions_alone_pass_and_are_counted_for_their_own_run() {
+    let data = empty_project();
+    let lowered = "DRC: rule 'tight' lowers net class 'Hv' clearance";
+    let report = gap_report(Vec::new(), &[lowered, lowered], &[lowered, lowered]);
+    let drc = ChecklistLink::Drc;
+    assert_eq!(drc.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(drc.caution_count(&report), 2);
+    assert_eq!(ChecklistLink::Erc.caution_count(&report), 0);
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(req.caution_count(&report), 0);
+}
+
 #[test]
 fn every_template_names_unique_keys() {
     for template in CHECKLIST_TEMPLATES {

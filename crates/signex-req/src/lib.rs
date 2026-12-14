@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_bom::{BomTable, PriceBook};
-use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::check::{CheckReport, Finding, Severity, run_warning};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{RailSpec, Requirement, RequirementEntry, RequirementKind};
@@ -371,13 +371,14 @@ fn key(project: &str, rule: &str, subject: &str) -> String {
     hex
 }
 
-/// What a check run this one used said it could not do, named by the run.
+/// What a check run this one used said it could not do, named by the run
+/// (`signex_types::check::run_warning`, which the checklist reads back).
 pub(crate) fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
     match run {
         Some(Ok(report)) => report
             .warnings
             .iter()
-            .map(|warning| format!("{name}: {warning}"))
+            .map(|warning| run_warning(name, warning))
             .collect(),
         _ => Vec::new(),
     }
@@ -390,7 +391,7 @@ pub(crate) fn run_cautions(name: &str, run: Option<&Result<CheckReport, String>>
         Some(Ok(report)) => report
             .cautions
             .iter()
-            .map(|caution| format!("{name}: {caution}"))
+            .map(|caution| run_warning(name, caution))
             .collect(),
         _ => Vec::new(),
     }

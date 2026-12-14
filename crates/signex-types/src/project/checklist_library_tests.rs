@@ -379,6 +379,74 @@ fn a_run_of_one_link_keeps_what_the_last_run_said_of_the_others() {
     assert_eq!(req.result(&data, Some(&merged)), LinkResult::Passes);
 }
 
+/// A report passing `passed`, with `warnings` of which `cautions` are
+/// cautions.
+fn warned(passed: &[&str], warnings: &[&str], cautions: &[&str]) -> CheckReport {
+    let own = |list: &[&str]| -> Vec<String> { list.iter().map(|text| text.to_string()).collect() };
+    CheckReport::new(
+        "requirements",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        own(warnings),
+    )
+    .with_cautions(own(cautions))
+    .with_passed(own(passed))
+}
+
+const BOTH: &[&str] = &["req::checklist::erc", "req::checklist::drc"];
+
+/// #3937 (B1): a DRC run alone replaces DRC's warnings and cautions and
+/// keeps ERC's, so the ERC link stays incomplete.
+#[test]
+fn a_drc_rerun_keeps_the_erc_gap_and_replaces_its_own_warnings() {
+    let erc_gap = "ERC: sheet b.snxsch could not be read";
+    let (old_drc, drc_caution) = ("DRC: rule 'hv' was not applied", "DRC: a caution");
+    let erc_caution = "ERC: a caution";
+    let previous = warned(
+        BOTH,
+        &[erc_gap, old_drc, drc_caution, erc_caution],
+        &[drc_caution, erc_caution],
+    );
+    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
+    let data = empty_project();
+    let (erc, drc) = (ChecklistLink::Erc, ChecklistLink::Drc);
+    assert_eq!(erc.result(&data, Some(&merged)), LinkResult::Incomplete);
+    assert_eq!(erc.gap(&merged), Some(erc_gap));
+    assert_eq!(erc.caution_count(&merged), 1);
+    assert_eq!(drc.result(&data, Some(&merged)), LinkResult::Passes);
+    assert_eq!(drc.caution_count(&merged), 0);
+    assert_eq!(merged.warnings, [erc_gap, erc_caution]);
+    assert!(merged.incomplete, "{merged:?}");
+}
+
+/// #3937 (B1): a run alone that no longer has its gap passes, and the
+/// report is complete again; a warning naming no run stays until a full
+/// run.
+#[test]
+fn a_rerun_that_clears_its_gap_passes_and_a_gap_of_no_run_stays() {
+    let old_drc = "DRC: rule 'hv' was not applied";
+    let previous = warned(BOTH, &[old_drc], &[]);
+    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
+    let data = empty_project();
+    let drc = ChecklistLink::Drc;
+    assert_eq!(drc.result(&data, Some(&merged)), LinkResult::Passes);
+    assert!(!merged.incomplete, "{merged:?}");
+
+    let unknown = "Sheet c.snxsch could not be read";
+    let previous = warned(BOTH, &[unknown], &[]);
+    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
+    assert_eq!(drc.result(&data, Some(&merged)), LinkResult::Incomplete);
+    assert_eq!(merged.warnings, [unknown], "kept once");
+    // The same warning in the run alone is not listed twice.
+    let ran = warned(&["req::checklist::drc"], &[unknown], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
+    assert_eq!(merged.warnings, [unknown]);
+}
+
 #[test]
 fn mine_is_the_items_the_named_person_owns() {
     let mut data = started();

@@ -132,6 +132,7 @@ pub(super) fn result_words(result: LinkResult, i18n: &I18n) -> Option<Localized>
     match result {
         LinkResult::Passes => Some(t!(i18n, ids::CHECKLIST_RESULT_PASSES)),
         LinkResult::Fails(count) => Some(t!(i18n, ids::CHECKLIST_RESULT_FAILS, "count" => count)),
+        LinkResult::Incomplete => Some(t!(i18n, ids::CHECKLIST_RESULT_INCOMPLETE)),
         LinkResult::NotRun => Some(t!(i18n, ids::CHECKLIST_RESULT_NOT_RUN)),
         LinkResult::NoCheck => None,
     }

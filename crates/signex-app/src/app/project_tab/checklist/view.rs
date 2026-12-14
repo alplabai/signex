@@ -55,7 +55,7 @@ pub(super) struct Ctx<'s> {
     pub(super) tokens: &'s ThemeTokens,
 }
 
-impl Ctx<'_> {
+impl<'s> Ctx<'s> {
     pub(super) fn send(&self, msg: ChecklistMsg) -> Message {
         message(self.project_id, msg)
     }
@@ -65,6 +65,23 @@ impl Ctx<'_> {
         item.link
             .as_ref()
             .map(|link| link.result(self.data, self.report))
+    }
+
+    /// Why item `item`'s link is incomplete: the last run's first gap
+    /// about it, as written (#3937); `None` for any other result.
+    pub(super) fn gap_of(&self, item: &ChecklistItem) -> Option<&'s str> {
+        if self.result_of(item) != Some(LinkResult::Incomplete) {
+            return None;
+        }
+        item.link.as_ref()?.gap(self.report?)
+    }
+
+    /// How many of the last run's cautions are about item `item`'s link.
+    pub(super) fn cautions_of(&self, item: &ChecklistItem) -> usize {
+        match (item.link.as_ref(), self.report) {
+            (Some(link), Some(report)) => link.caution_count(report),
+            _ => 0,
+        }
     }
 }
 
@@ -371,15 +388,15 @@ pub(super) fn result_tone(result: LinkResult) -> PillTone {
     match result {
         LinkResult::Passes => PillTone::Ok,
         LinkResult::Fails(_) => PillTone::Err,
-        LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
+        LinkResult::Incomplete | LinkResult::NotRun | LinkResult::NoCheck => PillTone::Neutral,
     }
 }
 
 /// The link's words and what it says: a linked check that passes on an open
 /// item says so and offers Mark done, which the owner presses; any other
-/// result is a pill. A design object's words cross-probe when clicked. On the
-/// selected row the words take the `selected` inks, so they read on either
-/// look's fill (#3245).
+/// result (an incomplete one too) is a pill. A design object's words
+/// cross-probe when clicked. On the selected row the words take the
+/// `selected` inks, so they read on either look's fill (#3245).
 fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let r = resolve(tokens);
@@ -440,8 +457,33 @@ fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<
     link.boxed()
 }
 
-/// One item: its state, title (and why it was waived), owner, link with the
-/// link's result, and the day of its last edit. A click selects it.
+/// The notes of `item`'s link under its title (#3937): why an incomplete
+/// check did not pass, on one line cut at the column's edge like the
+/// tables' cells (the whole warning is in the Requirements tab), then how
+/// many warnings of the last run are about it.
+fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem) -> Vec<Element<'a, Message>> {
+    let (i18n, tokens) = (ctx.i18n, ctx.tokens);
+    let mut notes = Vec::new();
+    if let Some(reason) = ctx.gap_of(item) {
+        let words = t!(i18n, ids::CHECKLIST_INCOMPLETE_BECAUSE, "reason" => reason);
+        let line = text(words)
+            .size(TS.caption)
+            .color(muted_text(tokens))
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End);
+        notes.push(line.boxed());
+    }
+    let count = ctx.cautions_of(item);
+    if count > 0 {
+        let words = t!(i18n, ids::CHECKLIST_CHECK_WARNINGS, "count" => count);
+        notes.push(note(words, tokens));
+    }
+    notes
+}
+
+/// One item: its state, title (and why it was waived, then its link's
+/// notes), owner, link with the link's result, and the day of its last
+/// edit. A click selects it.
 fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     let (i18n, tokens) = (ctx.i18n, ctx.tokens);
     let state = pill(
@@ -479,6 +521,9 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     {
         let words = t!(i18n, ids::CHECKLIST_WAIVED_BECAUSE, "reason" => reason);
         title = title.push(note(words, tokens));
+    }
+    for line in link_notes(ctx, item) {
+        title = title.push(line);
     }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))
         .size(TS.body)

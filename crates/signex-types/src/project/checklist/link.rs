@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::check::CheckReport;
+use crate::check::{CheckReport, DRC_RUN, ERC_RUN, warning_run};
 use crate::project::ProjectData;
 
 /// The project parameters a filled title block has, each not blank.
@@ -41,6 +41,9 @@ pub enum LinkResult {
     Passes,
     /// The check fails with this many findings.
     Fails(usize),
+    /// The check found nothing, but the run did not cover the whole design
+    /// (a sheet it could not read): [`ChecklistLink::gap`] says why.
+    Incomplete,
     /// The check has not run, or the run did not check it.
     NotRun,
     /// The link is to a design object: there is nothing to run.
@@ -53,6 +56,7 @@ impl LinkResult {
         match self {
             Self::Passes => "passes",
             Self::Fails(_) => "fails",
+            Self::Incomplete => "incomplete",
             Self::NotRun => "not_run",
             Self::NoCheck => "no_check",
         }
@@ -110,10 +114,60 @@ impl ChecklistLink {
         }
     }
 
+    /// The run whose warnings are this link's own: ERC's or DRC's.
+    fn own_run(&self) -> Option<&'static str> {
+        match self {
+            Self::Erc => Some(ERC_RUN),
+            Self::Drc => Some(DRC_RUN),
+            _ => None,
+        }
+    }
+
+    /// Is `warning` of a report about this link (#3937)? One that names no
+    /// run is about every link, so a gap of no known run never passes
+    /// silently; one that names a run is about that run's link and, when
+    /// `requirements_too`, about every requirement, since the report does
+    /// not say which runs a requirement depends on.
+    fn concerns(&self, warning: &str, requirements_too: bool) -> bool {
+        match warning_run(warning) {
+            None => true,
+            Some(run) => {
+                self.own_run() == Some(run)
+                    || (requirements_too && matches!(self, Self::Requirement { .. }))
+            }
+        }
+    }
+
+    /// Why `report`'s run did not cover what this link checks: the first
+    /// warning that says the run skipped a part and is about this link, as
+    /// written; `None` for a link that runs nothing.
+    pub fn gap<'r>(&self, report: &'r CheckReport) -> Option<&'r str> {
+        self.run_id()?;
+        report
+            .skipped_warnings()
+            .into_iter()
+            .find(|warning| self.concerns(warning, true))
+    }
+
+    /// How many of `report`'s cautions (warnings about the rules a run
+    /// used, not a part it skipped) are about this link: its own run's and
+    /// those naming no run; 0 for a link that runs nothing.
+    pub fn caution_count(&self, report: &CheckReport) -> usize {
+        if self.run_id().is_none() {
+            return 0;
+        }
+        report
+            .cautions
+            .iter()
+            .filter(|caution| self.concerns(caution, false))
+            .count()
+    }
+
     /// What the link says over `data` and the last run's `report`. The title
     /// block is read from `data` at once; a link with a run id reads the
     /// rule the requirement checks file it under (`req::<id>`, as
-    /// `signex_req::entry_rule` names an entry with that id).
+    /// `signex_req::entry_rule` names an entry with that id): a finding
+    /// fails it, then a [`Self::gap`] leaves it incomplete, then it passes.
     pub fn result(&self, data: &ProjectData, report: Option<&CheckReport>) -> LinkResult {
         if *self == Self::TitleBlock {
             let missing = title_block_missing(data).len();
@@ -133,17 +187,22 @@ impl ChecklistLink {
         let failed = report.findings.iter().filter(|f| f.rule == rule).count();
         if failed > 0 {
             LinkResult::Fails(failed)
-        } else if report.passed.contains(&rule) {
-            LinkResult::Passes
-        } else {
+        } else if !report.passed.contains(&rule) {
             LinkResult::NotRun
+        } else if self.gap(report).is_some() {
+            LinkResult::Incomplete
+        } else {
+            LinkResult::Passes
         }
     }
 }
 
 /// The report after a run of only the links whose run ids are `run_ids`
 /// (one item's Run check): `ran`, plus what `previous` said of every other
-/// link, so a check run alone does not forget the others' results.
+/// link, so a check run alone does not forget the others' results. Of the
+/// warnings and cautions, an ERC or DRC run that ran again replaces its own;
+/// the other run's stay, and so does one naming no run, which only a full
+/// run clears (#3937). `incomplete` is worked out again.
 pub fn merge_link_run(
     previous: Option<&CheckReport>,
     mut ran: CheckReport,
@@ -165,7 +224,31 @@ pub fn merge_link_run(
         .filter(|rule| !rules.contains(rule))
         .cloned();
     ran.passed.extend(passed);
-    ran
+    let rerun: Vec<&str> = [(ERC_RUN_ID, ERC_RUN), (DRC_RUN_ID, DRC_RUN)]
+        .into_iter()
+        .filter(|(id, _)| run_ids.iter().any(|ran_id| ran_id.as_str() == *id))
+        .map(|(_, run)| run)
+        .collect();
+    let kept = |warning: &String| {
+        !ran.warnings.contains(warning)
+            && warning_run(warning).is_none_or(|run| !rerun.contains(&run))
+    };
+    let warnings: Vec<String> = previous
+        .warnings
+        .iter()
+        .filter(|warning| kept(*warning))
+        .cloned()
+        .collect();
+    let cautions: Vec<String> = previous
+        .cautions
+        .iter()
+        .filter(|caution| kept(*caution))
+        .cloned()
+        .collect();
+    ran.warnings.extend(warnings);
+    let mut all_cautions = std::mem::take(&mut ran.cautions);
+    all_cautions.extend(cautions);
+    ran.with_cautions(all_cautions)
 }
 
 /// Keys a newer build wrote inside an item's `link` (#3250): `encoded` is

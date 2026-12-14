@@ -5,7 +5,8 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::{
-    CheckReport, Finding, RequirementVerdict, Severity, VerdictStatus, WaivedFinding,
+    CheckReport, DRC_RUN, ERC_RUN, Finding, RequirementVerdict, Severity, VerdictStatus,
+    WaivedFinding,
 };
 use signex_types::project::{Requirement, RequirementEntry, WAIVER_KEY};
 
@@ -101,12 +102,12 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         warnings.push("The project lists no requirements".to_string());
     }
     warnings.extend(run.notes);
-    warnings.extend(run_warnings("ERC", facts.erc.as_ref()));
-    warnings.extend(run_warnings("DRC", facts.drc.as_ref()));
+    warnings.extend(run_warnings(ERC_RUN, facts.erc.as_ref()));
+    warnings.extend(run_warnings(DRC_RUN, facts.drc.as_ref()));
     // A DRC caution stays a caution here, so it does not make this run
     // incomplete (#3919).
-    let mut cautions = run_cautions("ERC", facts.erc.as_ref());
-    cautions.extend(run_cautions("DRC", facts.drc.as_ref()));
+    let mut cautions = run_cautions(ERC_RUN, facts.erc.as_ref());
+    cautions.extend(run_cautions(DRC_RUN, facts.drc.as_ref()));
     CheckReport::new(
         REQUIREMENTS_CHECK,
         run.findings,
