@@ -10,9 +10,11 @@ use crate::check::{CheckReport, Severity};
 /// The most finding lines the Validate node's log keeps.
 pub const MAX_VALIDATE_LINES: usize = 50;
 
-/// The most lines one check's `warnings` take in the log: an ERC and a DRC
-/// full of them still leave room for the findings (#3921).
-const MAX_CHECK_WARNING_LINES: usize = 20;
+/// The most lines the checks' `warnings` take in the log, all checks
+/// together. With one "not listed" line per check (ERC, DRC) on top, the
+/// warnings use at most 27 of the 50 lines, so at least 23 stay for the
+/// findings (#3921).
+pub const MAX_WARNING_LINES: usize = 25;
 
 /// What Validate found.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub struct ValidateOutcome {
     pub lines: Vec<String>,
     /// Which checks found an error: `erc`, `drc`, `bom`.
     pub failing: Vec<&'static str>,
+    /// How many of `lines` are check warnings, against [`MAX_WARNING_LINES`].
+    pub warning_lines: usize,
 }
 
 impl ValidateOutcome {
@@ -32,23 +36,16 @@ impl ValidateOutcome {
     /// the check could not do, such as a sheet it did not read) is an error
     /// too, its line ahead of the findings' (#3887): a check that did not
     /// cover the whole design does not pass. An entry also in `cautions` (a
-    /// warning about the rules chosen) is a warning instead (#3919). At most
-    /// `MAX_CHECK_WARNING_LINES` warning lines a check are listed, then one
-    /// line says how many more, so the findings stay under the cap (#3921).
-    /// `id` joins `failing` when it found an error.
+    /// warning about the rules chosen) is a warning instead (#3919). The
+    /// checks share [`MAX_WARNING_LINES`] warning lines; a check whose
+    /// warnings do not all fit says how many are not listed in one line, so
+    /// the findings keep their share of the cap (#3921). `id` joins
+    /// `failing` when it found an error.
     pub fn add(&mut self, id: &'static str, check: &str, report: CheckReport) {
-        let mut errors = 0;
-        let mut cautions: Vec<&String> = report.cautions.iter().collect();
-        for warning in &report.warnings {
-            match cautions.iter().position(|caution| *caution == warning) {
-                Some(at) => {
-                    cautions.swap_remove(at);
-                    self.warnings += 1;
-                }
-                None => errors += 1,
-            }
-        }
-        let listed = report.warnings.len().min(MAX_CHECK_WARNING_LINES);
+        let mut errors = report.skipped_part_count();
+        self.warnings += report.warnings.len() - errors;
+        let room = MAX_WARNING_LINES.saturating_sub(self.warning_lines);
+        let listed = report.warnings.len().min(room);
         for warning in &report.warnings[..listed] {
             self.lines.push(if warning.starts_with(check) {
                 warning.clone()
@@ -56,10 +53,11 @@ impl ValidateOutcome {
                 format!("{check}: {warning}")
             });
         }
+        self.warning_lines += listed;
         let more = report.warnings.len() - listed;
         if more > 0 {
             self.lines
-                .push(format!("{check}: {more} more check warning(s) not listed"));
+                .push(format!("{check}: {more} check warning(s) not listed"));
         }
         for finding in &report.findings {
             match finding.severity {

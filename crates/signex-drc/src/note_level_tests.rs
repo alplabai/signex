@@ -97,8 +97,10 @@ fn a_lowered_clearance_or_fab_floor_note_alone_is_a_listed_warning() {
     ] {
         let text = note.render_en_us();
         let (report, outcome) = validated(&with_note(note), Vec::new());
-        assert_eq!(report.warnings, [text.clone()]);
-        assert_eq!(report.cautions, [text.clone()]);
+        assert_eq!(report.warnings, std::slice::from_ref(&text));
+        assert_eq!(report.cautions, std::slice::from_ref(&text));
+        // The check covered the design: cautions only is not incomplete.
+        assert!(!report.incomplete, "{text}");
         assert_eq!((outcome.errors, outcome.warnings), (0, 1), "{text}");
         assert!(outcome.failing.is_empty(), "{text}: {outcome:?}");
         assert_eq!(outcome.lines, [text]);
@@ -145,6 +147,7 @@ fn an_incomplete_note_alone_still_fails_validate() {
         let (report, outcome) = validated(&rules, given);
         assert_eq!(report.warnings.len(), 1, "{what}: {:?}", report.warnings);
         assert!(report.cautions.is_empty(), "{what}");
+        assert!(report.incomplete, "{what}");
         assert_eq!((outcome.errors, outcome.warnings), (1, 0), "{what}");
         assert_eq!(outcome.failing, vec!["drc"], "{what}");
     }

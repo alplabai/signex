@@ -286,7 +286,12 @@ size an Export Job reads, and never written: the run keeps no history record.
   app does) and the BOM checks of the BOM outputs, read by `validate_decision`
   as a run that cannot ask: `ask` stops. As in the app, each warning of a
   check report (a sheet the walk did not read, `ERC: sheet <path> was not
-  found`, a note the check gives) is an error of that check (#3887). A
+  found`, a note the check gives) is an error of that check (#3887), except
+  a DRC note that a rule lowers a clearance or asks below the fab floor,
+  which is a warning; a written rule scoped to a net or class the board
+  lacks is only a note on standard error (#3919). Validate's lines on
+  standard error list at most 25 check warnings, then how many more, so
+  the findings are always printed (#3921). A
   sheet that waits for symbol bodies was read, so it stays a note on
   standard error and is not an error, as in the app. A stopped run prints `stopped at validate: ...` on standard error, exits 1
   and writes nothing. The DRC is the

@@ -1641,9 +1641,12 @@ too):
   this project's rule profile for changes: ...") is not part of `check_erc`.
 - `incomplete` (every check, #3887): `true` when the run skipped a part of
   the design (a sheet it did not read, a rules file it did not load), which
-  is exactly when `warnings` is not empty; `false` for a run that covered it
-  all. A script reads this instead of parsing `warnings`. Validate counts
-  each entry of `warnings` as an error of its check.
+  is when `warnings` has an entry other than a DRC caution; `false` for a run
+  that covered it all. A DRC caution (a rule that lowers a clearance or asks
+  below the fab floor, #3919) is listed in `warnings` but does not make the
+  run incomplete. A script reads this instead of parsing `warnings`.
+  Validate counts each entry of `warnings` as an error of its check, except
+  a caution, which it counts as a warning.
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build

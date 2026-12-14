@@ -383,6 +383,19 @@ pub(crate) fn run_warnings(name: &str, run: Option<&Result<CheckReport, String>>
     }
 }
 
+/// The [`run_warnings`] that are cautions of that run (warnings about the
+/// rules it chose, not a part it skipped, #3919), named the same way.
+pub(crate) fn run_cautions(name: &str, run: Option<&Result<CheckReport, String>>) -> Vec<String> {
+    match run {
+        Some(Ok(report)) => report
+            .cautions
+            .iter()
+            .map(|caution| format!("{name}: {caution}"))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Where the requirements came from: the project, how many, and the hash of
 /// the list as stored (each entry's value as read, keys sorted), so two runs
 /// over different lists can be told apart.

@@ -188,6 +188,28 @@ fn erc_clean_counts_errors_and_warnings_unless_warnings_are_allowed() {
     assert_eq!(report.warnings, ["ERC: a sheet was not read"]);
 }
 
+/// #3919: a DRC caution reaches the requirement report's warnings, named by
+/// the run, and stays a caution, so the report is not incomplete.
+#[test]
+fn a_drc_caution_is_a_warning_but_not_incomplete() {
+    let lowered = "DRC rule 'tight' lowers net class 'Hv' clearance 0.6 → 0.2 mm";
+    let mut facts = facts(json!([{"id": "drc", "kind": "drc_clean"}]));
+    let drc = CheckReport::new(
+        "drc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        vec![lowered.into()],
+    )
+    .with_cautions(vec![lowered.into()]);
+    facts.drc = Some(Ok(drc));
+    let report = check_report(&facts);
+    let named = format!("DRC: {lowered}");
+    assert_eq!(report.warnings, std::slice::from_ref(&named));
+    assert_eq!(report.cautions, std::slice::from_ref(&named));
+    assert!(!report.incomplete, "{report:?}");
+}
+
 #[test]
 fn a_run_that_did_not_finish_fails_its_requirement() {
     let mut facts = facts(json!([{"id": "erc", "kind": "erc_clean"}]));

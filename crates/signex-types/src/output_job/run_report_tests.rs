@@ -98,7 +98,9 @@ fn a_caution_is_a_listed_warning_not_an_error() {
     outcome.add("drc", "DRC", only_caution);
     assert_eq!((outcome.errors, outcome.warnings), (0, 1));
     assert!(outcome.failing.is_empty(), "{outcome:?}");
-    assert_eq!(outcome.lines, vec![format!("DRC: {lowered}")]);
+    // A DRC note already starts with `DRC`, so its line is not prefixed
+    // again, as for every other check warning.
+    assert_eq!(outcome.lines, [lowered]);
 
     let twice = CheckReport::new("drc", Vec::new(), Vec::new(), Vec::new(), warnings(2))
         .with_cautions(warnings(1));
@@ -108,43 +110,53 @@ fn a_caution_is_a_listed_warning_not_an_error() {
     assert_eq!(outcome.failing, vec!["drc"]);
 }
 
-/// #3921: 60 warnings a check do not push the findings out of the log;
-/// every warning still counts.
+/// #3921, the worst case: an ERC with 60 unread sheets and a DRC with 60
+/// items it could not check share 25 warning lines and one "not listed"
+/// line each, so every finding and the BOM line stay in the log; every
+/// warning still counts.
 #[test]
 fn sixty_warnings_leave_the_findings_listed() {
-    let with_sixty = |check: &str, label: &str| {
-        let warnings = (0..60)
-            .map(|n| format!("{label}: item {n} could not be checked"))
-            .collect();
+    let report = |check: &str, label: &str, warning: fn(usize) -> String| {
         CheckReport::new(
             check,
             vec![
                 finding(Severity::Error, &format!("{label} short"), "a"),
-                finding(Severity::Warning, &format!("{label} close"), "b"),
+                finding(Severity::Error, &format!("{label} open"), "b"),
+                finding(Severity::Warning, &format!("{label} close"), "c"),
             ],
             Vec::new(),
             Vec::new(),
-            warnings,
+            (0..60).map(warning).collect(),
         )
     };
+    let unread = |n: usize| format!("ERC: sheet /p/s{n}.snxsch was not found");
+    let skipped = |n: usize| format!("DRC: track {n} could not be checked: not finite");
     let mut outcome = ValidateOutcome::default();
-    outcome.add("erc", "ERC", with_sixty("erc", "ERC"));
-    outcome.add("drc", "DRC", with_sixty("drc", "DRC"));
+    outcome.add("erc", "ERC", report("erc", "ERC", unread));
+    outcome.add("drc", "DRC", report("drc", "DRC", skipped));
+    outcome.add_bom(1, 0);
     outcome.finish();
-    assert_eq!((outcome.errors, outcome.warnings), (122, 2));
-    assert_eq!(outcome.failing, vec!["erc", "drc"]);
+
+    assert_eq!((outcome.errors, outcome.warnings), (125, 2));
+    assert_eq!(outcome.failing, vec!["erc", "drc", "bom"]);
+    assert_eq!(outcome.warning_lines, MAX_WARNING_LINES);
+    let mut want: Vec<String> = (0..25).map(unread).collect();
+    want.extend(
+        [
+            "ERC: 35 check warning(s) not listed",
+            "ERC: ERC open",
+            "ERC: ERC short",
+            "ERC: ERC close",
+            "DRC: 60 check warning(s) not listed",
+            "DRC: DRC open",
+            "DRC: DRC short",
+            "DRC: DRC close",
+            "BOM checks: 1 error(s), 0 warning(s)",
+        ]
+        .map(str::to_string),
+    );
+    assert_eq!(outcome.lines, want);
     assert!(outcome.lines.len() <= MAX_VALIDATE_LINES);
-    let listed = |line: &str| outcome.lines.iter().any(|l| l == line);
-    for line in [
-        "ERC: ERC short",
-        "ERC: ERC close",
-        "DRC: DRC short",
-        "DRC: DRC close",
-        "ERC: 40 more check warning(s) not listed",
-        "DRC: 40 more check warning(s) not listed",
-    ] {
-        assert!(listed(line), "{line}: {outcome:?}");
-    }
 }
 
 #[test]

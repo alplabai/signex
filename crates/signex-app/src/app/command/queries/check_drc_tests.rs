@@ -488,8 +488,11 @@ fn a_check_says_its_rule_text_in_the_report_not_in_messages() {
     drop(serial);
 }
 
+/// #3919: a rule scoped to a net the board lacks is a remark, info only: not
+/// in check_drc's warnings, and not lost, since Run DRC's notes and its
+/// Messages still say it.
 #[test]
-fn a_rule_scope_that_matches_no_net_is_a_warning() {
+fn a_rule_scope_that_matches_no_net_is_not_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
     let name = format!("nowhere_{}", Uuid::now_v7().simple());
@@ -506,9 +509,18 @@ fn a_rule_scope_that_matches_no_net_is_a_warning() {
     let checked = report(&mut app, &path, &[]);
     assert_eq!(logged(mark, &name), Vec::<String>::new());
     assert!(
-        warnings(&checked).iter().any(|w| w.contains(&name)),
+        !warnings(&checked).iter().any(|w| w.contains(&name)),
         "{checked}"
     );
+    open_board(&mut app, &path);
+    let mark = crate::diagnostics::newest_entry_id();
+    let ran = run_drc(&mut app, &path);
+    let said = signex_drc::findings::run_notes(&ran);
+    assert!(
+        said.iter().any(|note| note.render_en_us().contains(&name)),
+        "{said:?}"
+    );
+    assert!(!logged(mark, &name).is_empty(), "Run DRC says it");
 }
 
 /// The project of [`board_app`] listing a board `file` instead.

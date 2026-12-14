@@ -69,8 +69,9 @@ pub struct CheckReport {
     /// What the check could not do completely (a sheet it could not read).
     pub warnings: Vec<String>,
     /// Whether the run skipped a part of the design (a sheet not read, a
-    /// rules file not loaded): true exactly when `warnings` is not empty, so
-    /// a script need not parse `warnings` (#3887).
+    /// rules file not loaded): true exactly when `warnings` has an entry
+    /// that is not one of `cautions` (#3919), so a script need not parse
+    /// `warnings` (#3887).
     #[serde(default)]
     pub incomplete: bool,
     /// The entries of `warnings` that warn about the rules the run used (a
@@ -137,9 +138,31 @@ impl CheckReport {
     }
 
     /// This report marking `cautions`, entries of its `warnings`, as
-    /// warnings about the rules chosen.
+    /// warnings about the rules chosen; it is `incomplete` only when another
+    /// entry is left.
     pub fn with_cautions(self, cautions: Vec<String>) -> Self {
-        Self { cautions, ..self }
+        let report = Self { cautions, ..self };
+        Self {
+            incomplete: report.skipped_part_count() > 0,
+            ..report
+        }
+    }
+
+    /// How many entries of `warnings` say the run skipped a part: those
+    /// not matched by an entry of `cautions`, each caution matching one
+    /// equal warning. Validate counts each as an error.
+    pub fn skipped_part_count(&self) -> usize {
+        let mut cautions: Vec<&String> = self.cautions.iter().collect();
+        let mut count = 0;
+        for warning in &self.warnings {
+            match cautions.iter().position(|caution| *caution == warning) {
+                Some(at) => {
+                    cautions.swap_remove(at);
+                }
+                None => count += 1,
+            }
+        }
+        count
     }
 
     /// This report with one verdict per requirement.

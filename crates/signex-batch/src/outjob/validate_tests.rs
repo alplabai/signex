@@ -37,34 +37,65 @@ fn a_line_no_note_equals_is_kept() {
     assert_eq!(said, ["ERC: sheet /p/gone.snxsch was not found"]);
 }
 
-/// 60 items DRC could not check are run notes and Validate warnings; the
-/// clearance finding is still printed (#3921).
-#[test]
-fn sixty_drc_notes_leave_the_finding_on_standard_error() {
-    let notes: Vec<String> = (0..60)
-        .map(|n| format!("DRC: track {n} could not be checked: not finite"))
-        .collect();
-    let finding = Finding {
-        rule: "builtin::clearance".to_string(),
+fn error(message: &str, sheet: &str) -> Finding {
+    Finding {
+        rule: "builtin::rule".to_string(),
         severity: Severity::Error,
-        message: "clearance 0.1 mm, needs 0.2 mm, GND / VCC".to_string(),
+        message: message.to_string(),
         evidence: json!({}),
         items: Vec::new(),
-        sheet: "/p/board.snxpcb".to_string(),
+        sheet: sheet.to_string(),
         key: "k".to_string(),
-    };
-    let report = CheckReport::new("drc", vec![finding], Vec::new(), Vec::new(), notes.clone());
+    }
+}
+
+/// The worst case (#3921): 60 unread sheets (ERC warnings whose run notes
+/// say `Export Job:`) and 60 items DRC could not check (run notes in the
+/// same words). The ERC and DRC findings are still printed.
+#[test]
+fn sixty_drc_notes_leave_the_finding_on_standard_error() {
+    let unread = |n: usize| format!("ERC: sheet /p/s{n}.snxsch was not found");
+    let sheets: Vec<String> = (0..60).map(unread).collect();
+    let mut notes: Vec<String> = (0..60)
+        .map(|n| format!("Export Job: sheet /p/s{n}.snxsch was not found"))
+        .collect();
+    let items: Vec<String> = (0..60)
+        .map(|n| format!("DRC: track {n} could not be checked: not finite"))
+        .collect();
+    notes.extend(items.iter().cloned());
+    let erc = CheckReport::new(
+        "erc",
+        vec![error("pin 1 of U1 is not connected", "/p/root.snxsch")],
+        Vec::new(),
+        Vec::new(),
+        sheets,
+    );
+    let drc = CheckReport::new(
+        "drc",
+        vec![error(
+            "clearance 0.1 mm, needs 0.2 mm, GND / VCC",
+            "/p/board.snxpcb",
+        )],
+        Vec::new(),
+        Vec::new(),
+        items,
+    );
     let mut outcome = ValidateOutcome::default();
-    outcome.add("drc", "DRC", report);
+    outcome.add("erc", "ERC", erc);
+    outcome.add("drc", "DRC", drc);
     outcome.finish();
 
     let said = unsaid_lines(&outcome.lines, &notes);
 
-    assert_eq!(
-        said,
+    let mut want: Vec<String> = (0..25).map(unread).collect();
+    want.extend(
         [
-            "DRC: 40 more check warning(s) not listed",
+            "ERC: 35 check warning(s) not listed",
+            "ERC: pin 1 of U1 is not connected",
+            "DRC: 60 check warning(s) not listed",
             "DRC: clearance 0.1 mm, needs 0.2 mm, GND / VCC",
         ]
+        .map(str::to_string),
     );
+    assert_eq!(said, want);
 }
