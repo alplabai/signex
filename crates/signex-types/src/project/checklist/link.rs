@@ -236,13 +236,13 @@ pub fn merge_link_run(
     let warnings: Vec<String> = previous
         .warnings
         .iter()
-        .filter(|warning| kept(*warning))
+        .filter(|warning| kept(warning))
         .cloned()
         .collect();
     let cautions: Vec<String> = previous
         .cautions
         .iter()
-        .filter(|caution| kept(*caution))
+        .filter(|caution| kept(caution))
         .cloned()
         .collect();
     ran.warnings.extend(warnings);
