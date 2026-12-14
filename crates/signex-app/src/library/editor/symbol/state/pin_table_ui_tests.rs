@@ -58,7 +58,7 @@ fn rows_are_read_through_the_default_column_map() {
 #[test]
 fn a_remapped_column_is_read_as_its_new_field() {
     let mut ui = PinTableUi {
-        paste: Some(draft("1\tOUTA\t2\t3,5")),
+        paste: Some(draft("1\tOUTA\t2\t3.5")),
         ..PinTableUi::default()
     };
     assert!(ui.apply(&PinTableMsg::PasteColumnMapped(2, PasteField::Part)));
@@ -186,7 +186,7 @@ fn a_pasted_table_splits_as_before_and_refuses_only_a_comma_length() {
 /// as the Paste rows box, so both read a sheet alike.
 #[test]
 fn the_box_and_a_bare_column_map_read_the_same_rows() {
-    let mut box_draft = draft("1\tOUTA\t2\t3,5\textra");
+    let mut box_draft = draft("1\tOUTA\t2\t3.5\textra");
     box_draft.columns = vec![
         PasteField::Number,
         PasteField::Name,
