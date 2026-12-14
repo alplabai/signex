@@ -28,11 +28,12 @@ impl Signex {
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || checks.run()),
             move |outcome| {
-                let outcome = outcome.unwrap_or_else(|why| ValidateOutcome {
-                    errors: 1,
-                    lines: vec![format!("the checks did not finish: {why}")],
-                    failing: vec!["validate"],
-                    ..ValidateOutcome::default()
+                let outcome = outcome.unwrap_or_else(|why| {
+                    ValidateOutcome::with_errors(
+                        1,
+                        vec!["validate"],
+                        vec![format!("the checks did not finish: {why}")],
+                    )
                 });
                 Message::from(RunMsg::Validated {
                     run,

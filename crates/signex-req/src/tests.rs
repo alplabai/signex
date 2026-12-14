@@ -208,6 +208,12 @@ fn a_drc_caution_is_a_warning_but_not_incomplete() {
     assert_eq!(report.warnings, std::slice::from_ref(&named));
     assert_eq!(report.cautions, std::slice::from_ref(&named));
     assert!(!report.incomplete, "{report:?}");
+    // The JSON the agent reads (`check_requirements`, `check_run.rs`
+    // serialises this report as it is): complete, with the caution plainly
+    // in `warnings`.
+    let answer = serde_json::to_value(&report).expect("serialises");
+    assert_eq!(answer["incomplete"], json!(false), "{answer}");
+    assert_eq!(answer["warnings"], json!([named]), "{answer}");
 }
 
 #[test]

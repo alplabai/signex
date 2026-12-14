@@ -91,12 +91,11 @@ pub(super) fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: R
 }
 
 pub(super) fn validated(app: &mut Signex, run: u64, errors: usize) -> iced::Task<Message> {
-    let outcome = ValidateOutcome {
+    let outcome = ValidateOutcome::with_errors(
         errors,
-        lines: vec!["ERC: a pin is not connected".into()],
-        failing: vec!["erc"],
-        ..ValidateOutcome::default()
-    };
+        vec!["erc"],
+        vec!["ERC: a pin is not connected".into()],
+    );
     app.update(Message::from(RunMsg::Validated {
         run,
         outcome: Arc::new(outcome),

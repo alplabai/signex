@@ -27,10 +27,23 @@ pub struct ValidateOutcome {
     /// Which checks found an error: `erc`, `drc`, `bom`.
     pub failing: Vec<&'static str>,
     /// How many of `lines` are check warnings, against [`MAX_WARNING_LINES`].
-    pub warning_lines: usize,
+    /// Private: only [`ValidateOutcome::add`] moves it, so the budget holds.
+    warning_lines: usize,
 }
 
 impl ValidateOutcome {
+    /// An outcome with `errors` errors, the `failing` checks and `lines`,
+    /// no warning (a run whose checks did not finish, or a test's stand-in
+    /// Validate).
+    pub fn with_errors(errors: usize, failing: Vec<&'static str>, lines: Vec<String>) -> Self {
+        Self {
+            errors,
+            failing,
+            lines,
+            ..Self::default()
+        }
+    }
+
     /// Add one check's report: a line a finding, errors and warnings
     /// counted, info left out. Each entry of the report's `warnings` (what
     /// the check could not do, such as a sheet it did not read) is an error
