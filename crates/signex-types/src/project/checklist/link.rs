@@ -123,35 +123,43 @@ impl ChecklistLink {
         }
     }
 
-    /// Is `warning` of a report about this link (#3937)? One that names no
-    /// run is about every link, so a gap of no known run never passes
-    /// silently; one that names a run is about that run's link and, when
-    /// `requirements_too`, about every requirement, since the report does
-    /// not say which runs a requirement depends on.
-    fn concerns(&self, warning: &str, requirements_too: bool) -> bool {
+    /// Is `warning` of `report` about this link (#3937)? A requirement link
+    /// reads every warning, since the report does not say which runs a
+    /// requirement depends on. The ERC and DRC links read their own run's,
+    /// not the requirements' own notes, and every warning of no known
+    /// source, so a gap nobody can place never passes silently.
+    fn concerns(&self, report: &CheckReport, warning: &str) -> bool {
+        if matches!(self, Self::Requirement { .. }) {
+            return true;
+        }
         match warning_run(warning) {
-            None => true,
-            Some(run) => {
-                self.own_run() == Some(run)
-                    || (requirements_too && matches!(self, Self::Requirement { .. }))
-            }
+            Some(run) => self.own_run() == Some(run),
+            None => !report.requirement_notes.iter().any(|note| note == warning),
         }
     }
 
-    /// Why `report`'s run did not cover what this link checks: the first
-    /// warning that says the run skipped a part and is about this link, as
-    /// written; `None` for a link that runs nothing.
-    pub fn gap<'r>(&self, report: &'r CheckReport) -> Option<&'r str> {
-        self.run_id()?;
+    /// Why `report`'s run did not cover what this link checks: the
+    /// warnings that say the run skipped a part and are about this link, in
+    /// order, as written; none for a link that runs nothing.
+    pub fn gaps<'r>(&self, report: &'r CheckReport) -> Vec<&'r str> {
+        if self.run_id().is_none() {
+            return Vec::new();
+        }
         report
             .skipped_warnings()
             .into_iter()
-            .find(|warning| self.concerns(warning, true))
+            .filter(|warning| self.concerns(report, warning))
+            .collect()
+    }
+
+    /// The first of [`Self::gaps`].
+    pub fn gap<'r>(&self, report: &'r CheckReport) -> Option<&'r str> {
+        self.gaps(report).into_iter().next()
     }
 
     /// How many of `report`'s cautions (warnings about the rules a run
-    /// used, not a part it skipped) are about this link: its own run's and
-    /// those naming no run; 0 for a link that runs nothing.
+    /// used, not a part it skipped) are about this link; 0 for a link that
+    /// runs nothing.
     pub fn caution_count(&self, report: &CheckReport) -> usize {
         if self.run_id().is_none() {
             return 0;
@@ -159,7 +167,7 @@ impl ChecklistLink {
         report
             .cautions
             .iter()
-            .filter(|caution| self.concerns(caution, false))
+            .filter(|caution| self.concerns(report, caution))
             .count()
     }
 
@@ -200,9 +208,10 @@ impl ChecklistLink {
 /// The report after a run of only the links whose run ids are `run_ids`
 /// (one item's Run check): `ran`, plus what `previous` said of every other
 /// link, so a check run alone does not forget the others' results. Of the
-/// warnings and cautions, an ERC or DRC run that ran again replaces its own;
-/// the other run's stay, and so does one naming no run, which only a full
-/// run clears (#3937). `incomplete` is worked out again.
+/// warnings (cautions and requirement notes too), `ran` replaces those of
+/// every run it made ([`CheckReport::made_runs`]); the other runs' stay, and
+/// so does one naming no run, which only a full run clears (#3937).
+/// `incomplete` is worked out again.
 pub fn merge_link_run(
     previous: Option<&CheckReport>,
     mut ran: CheckReport,
@@ -224,31 +233,25 @@ pub fn merge_link_run(
         .filter(|rule| !rules.contains(rule))
         .cloned();
     ran.passed.extend(passed);
-    let rerun: Vec<&str> = [(ERC_RUN_ID, ERC_RUN), (DRC_RUN_ID, DRC_RUN)]
-        .into_iter()
-        .filter(|(id, _)| run_ids.iter().any(|ran_id| ran_id.as_str() == *id))
-        .map(|(_, run)| run)
-        .collect();
     let kept = |warning: &String| {
         !ran.warnings.contains(warning)
-            && warning_run(warning).is_none_or(|run| !rerun.contains(&run))
+            && warning_run(warning).is_none_or(|run| !ran.made_runs.iter().any(|made| made == run))
     };
-    let warnings: Vec<String> = previous
-        .warnings
-        .iter()
-        .filter(|warning| kept(warning))
-        .cloned()
-        .collect();
-    let cautions: Vec<String> = previous
-        .cautions
-        .iter()
-        .filter(|caution| kept(caution))
-        .cloned()
-        .collect();
+    let warnings = kept_of(&previous.warnings, kept);
+    let cautions = kept_of(&previous.cautions, kept);
+    let notes = kept_of(&previous.requirement_notes, kept);
     ran.warnings.extend(warnings);
+    ran.requirement_notes.extend(notes);
+    let made = kept_of(&previous.made_runs, |run| !ran.made_runs.contains(run));
+    ran.made_runs.extend(made);
     let mut all_cautions = std::mem::take(&mut ran.cautions);
     all_cautions.extend(cautions);
     ran.with_cautions(all_cautions)
+}
+
+/// The entries of `list` that `kept` keeps, in order.
+fn kept_of(list: &[String], kept: impl Fn(&String) -> bool) -> Vec<String> {
+    list.iter().filter(|entry| kept(entry)).cloned().collect()
 }
 
 /// Keys a newer build wrote inside an item's `link` (#3250): `encoded` is

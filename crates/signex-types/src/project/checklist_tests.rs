@@ -386,7 +386,8 @@ fn a_gap_naming_no_run_leaves_every_run_link_incomplete() {
     assert_eq!(title.gap(&report), None);
 }
 
-/// #3937: cautions alone leave a link passing, counted for their own run.
+/// #3937: cautions alone leave a link passing, counted for their own run's
+/// link and for every requirement link.
 #[test]
 fn cautions_alone_pass_and_are_counted_for_their_own_run() {
     let data = empty_project();
@@ -398,7 +399,54 @@ fn cautions_alone_pass_and_are_counted_for_their_own_run() {
     assert_eq!(ChecklistLink::Erc.caution_count(&report), 0);
     let req = ChecklistLink::Requirement { id: "REQ-1".into() };
     assert_eq!(req.result(&data, Some(&report)), LinkResult::Passes);
-    assert_eq!(req.caution_count(&report), 0);
+    assert_eq!(req.caution_count(&report), 2);
+}
+
+/// #3937 (C): a requirement with cautions only, of ERC, DRC and of no run,
+/// still passes and counts every one.
+#[test]
+fn a_requirement_counts_every_caution_and_still_passes() {
+    let data = empty_project();
+    let all = [
+        "ERC: an ERC caution",
+        "DRC: a DRC caution",
+        "A caution of no run",
+    ];
+    let report = gap_report(Vec::new(), &all, &all);
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.result(&data, Some(&report)), LinkResult::Passes);
+    assert_eq!(req.caution_count(&report), 3);
+    assert_eq!(
+        ChecklistLink::Erc.caution_count(&report),
+        2,
+        "ERC's and no run's"
+    );
+}
+
+/// #3937 (B): the requirements' own notes (a waiver that waives nothing, a
+/// BOM that could not be prepared) leave the ERC and DRC links passing and a
+/// requirement link incomplete, and the report stays incomplete.
+#[test]
+fn the_requirements_own_notes_are_only_the_requirements_gaps() {
+    let data = empty_project();
+    for note in [
+        "Requirement REQ-1's waiver gives no reason, so it waives nothing",
+        "The BOM of variant Lite could not be priced",
+    ] {
+        let report = gap_report(Vec::new(), &[note], &[]).with_requirement_notes(vec![note.into()]);
+        assert!(report.incomplete, "{report:?}");
+        for link in [ChecklistLink::Erc, ChecklistLink::Drc] {
+            assert_eq!(
+                link.result(&data, Some(&report)),
+                LinkResult::Passes,
+                "{note}"
+            );
+            assert_eq!(link.gap(&report), None);
+        }
+        let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+        assert_eq!(req.result(&data, Some(&report)), LinkResult::Incomplete);
+        assert_eq!(req.gap(&report), Some(note));
+    }
 }
 
 #[test]

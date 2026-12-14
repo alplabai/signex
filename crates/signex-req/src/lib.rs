@@ -153,8 +153,12 @@ pub struct Facts {
     pub prices: PriceBook,
     /// The project's rails by net name (#2943), or why they cannot be read.
     pub rails: Result<BTreeMap<String, RailSpec>, String>,
-    /// What the app could not prepare completely, said in the report.
+    /// What the app could not prepare completely, said in the report; the
+    /// Design Checklist counts it for every link.
     pub warnings: Vec<String>,
+    /// What the BOM could not prepare completely, said in the report after
+    /// `warnings`; only the requirements read it (#3937).
+    pub bom_warnings: Vec<String>,
     /// The one requirement to check, by id (#3066); `None`: every one.
     pub only: Option<String>,
 }

@@ -84,6 +84,18 @@ pub struct CheckReport {
     /// (the safe side).
     #[serde(skip)]
     pub cautions: Vec<String>,
+    /// The entries of `warnings` that only the requirements read: the
+    /// requirement checks' own notes and what the BOM could not prepare
+    /// (#3937). The Design Checklist's ERC and DRC links leave them out;
+    /// they still make the report `incomplete`. Not in the JSON, like
+    /// `cautions`.
+    #[serde(skip)]
+    pub requirement_notes: Vec<String>,
+    /// The runs this report made of other checks ([`ERC_RUN`],
+    /// [`DRC_RUN`]), for the requirement checks: a one-item Run check
+    /// replaces the warnings of exactly these (#3937). Not in the JSON.
+    #[serde(skip)]
+    pub made_runs: Vec<String>,
     /// The rules the run used, as the check names them (for ERC: where the
     /// rule set came from, its profile and its hash).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -129,6 +141,8 @@ impl CheckReport {
             incomplete: !warnings.is_empty(),
             warnings,
             cautions: Vec::new(),
+            requirement_notes: Vec::new(),
+            made_runs: Vec::new(),
             rule_set: None,
             passed: Vec::new(),
             verdicts: Vec::new(),
@@ -139,6 +153,24 @@ impl CheckReport {
     /// This report listing the rules it checked that raised no finding.
     pub fn with_passed(self, passed: Vec<String>) -> Self {
         Self { passed, ..self }
+    }
+
+    /// This report marking `notes`, entries of its `warnings`, as the
+    /// requirements' own ([`Self::requirement_notes`]).
+    pub fn with_requirement_notes(self, notes: Vec<String>) -> Self {
+        Self {
+            requirement_notes: notes,
+            ..self
+        }
+    }
+
+    /// This report naming the runs of other checks it made
+    /// ([`Self::made_runs`]).
+    pub fn with_made_runs(self, runs: Vec<String>) -> Self {
+        Self {
+            made_runs: runs,
+            ..self
+        }
     }
 
     /// This report marking `cautions`, entries of its `warnings`, as

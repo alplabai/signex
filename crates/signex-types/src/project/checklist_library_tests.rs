@@ -6,7 +6,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::check::{CheckReport, Finding, Severity};
+use crate::check::{CheckReport, DRC_RUN, ERC_RUN, Finding, Severity};
 use crate::schematic::{Label, LabelType, Point, SchematicSheet, SelectedKind, Symbol};
 
 fn empty_project() -> ProjectData {
@@ -396,6 +396,12 @@ fn warned(passed: &[&str], warnings: &[&str], cautions: &[&str]) -> CheckReport 
 
 const BOTH: &[&str] = &["req::checklist::erc", "req::checklist::drc"];
 
+/// The DRC link's Run check: it passed, made the DRC run, and warned
+/// `warnings`.
+fn drc_ran(warnings: &[&str]) -> CheckReport {
+    warned(&["req::checklist::drc"], warnings, &[]).with_made_runs(vec![DRC_RUN.into()])
+}
+
 /// #3937 (B1): a DRC run alone replaces DRC's warnings and cautions and
 /// keeps ERC's, so the ERC link stays incomplete.
 #[test]
@@ -408,7 +414,7 @@ fn a_drc_rerun_keeps_the_erc_gap_and_replaces_its_own_warnings() {
         &[erc_gap, old_drc, drc_caution, erc_caution],
         &[drc_caution, erc_caution],
     );
-    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let ran = drc_ran(&[]);
     let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
     let data = empty_project();
     let (erc, drc) = (ChecklistLink::Erc, ChecklistLink::Drc);
@@ -428,7 +434,7 @@ fn a_drc_rerun_keeps_the_erc_gap_and_replaces_its_own_warnings() {
 fn a_rerun_that_clears_its_gap_passes_and_a_gap_of_no_run_stays() {
     let old_drc = "DRC: rule 'hv' was not applied";
     let previous = warned(BOTH, &[old_drc], &[]);
-    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let ran = drc_ran(&[]);
     let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
     let data = empty_project();
     let drc = ChecklistLink::Drc;
@@ -437,14 +443,55 @@ fn a_rerun_that_clears_its_gap_passes_and_a_gap_of_no_run_stays() {
 
     let unknown = "Sheet c.snxsch could not be read";
     let previous = warned(BOTH, &[unknown], &[]);
-    let ran = warned(&["req::checklist::drc"], &[], &[]);
+    let ran = drc_ran(&[]);
     let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
     assert_eq!(drc.result(&data, Some(&merged)), LinkResult::Incomplete);
     assert_eq!(merged.warnings, [unknown], "kept once");
     // The same warning in the run alone is not listed twice.
-    let ran = warned(&["req::checklist::drc"], &[unknown], &[]);
+    let ran = drc_ran(&[unknown]);
     let merged = merge_link_run(Some(&previous), ran, &["checklist::drc".into()]);
     assert_eq!(merged.warnings, [unknown]);
+}
+
+const ERC_GAP: &str = "ERC: sheet b.snxsch could not be read";
+
+/// #3937 (B1): a requirement's Run check that made the ERC run (an
+/// `erc_clean` requirement) replaces ERC's warnings: with the sheet read
+/// again, the requirement and the ERC link pass.
+#[test]
+fn a_requirement_rerun_that_made_erc_clears_the_erc_gap() {
+    let passed = ["req::checklist::erc", "req::REQ-1"];
+    let previous = warned(&passed, &[ERC_GAP], &[]);
+    let ran = warned(&["req::REQ-1"], &[], &[]).with_made_runs(vec![ERC_RUN.into()]);
+    let merged = merge_link_run(Some(&previous), ran, &["REQ-1".into()]);
+    let data = empty_project();
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.result(&data, Some(&merged)), LinkResult::Passes);
+    assert_eq!(
+        ChecklistLink::Erc.result(&data, Some(&merged)),
+        LinkResult::Passes
+    );
+    assert!(!merged.incomplete, "{merged:?}");
+}
+
+/// #3937 (B1): a Run check keeps the warnings of the runs it did not make,
+/// and the requirements' own notes stay marked as theirs.
+#[test]
+fn a_rerun_keeps_the_warnings_of_the_runs_it_did_not_make() {
+    let note = "Requirement REQ-2 is turned off, so it was not checked";
+    let passed = ["req::checklist::erc", "req::REQ-1"];
+    let previous = warned(&passed, &[ERC_GAP, note], &[]).with_requirement_notes(vec![note.into()]);
+    // REQ-1 is a board size check: its run makes no ERC run.
+    let ran = warned(&["req::REQ-1"], &[], &[]);
+    let merged = merge_link_run(Some(&previous), ran, &["REQ-1".into()]);
+    let data = empty_project();
+    let erc = ChecklistLink::Erc;
+    assert_eq!(erc.result(&data, Some(&merged)), LinkResult::Incomplete);
+    assert_eq!(erc.gaps(&merged), [ERC_GAP], "the note is not ERC's");
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.result(&data, Some(&merged)), LinkResult::Incomplete);
+    assert_eq!(merged.warnings, [ERC_GAP, note]);
+    assert_eq!(merged.requirement_notes, [note]);
 }
 
 #[test]

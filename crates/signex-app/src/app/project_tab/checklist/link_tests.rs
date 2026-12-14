@@ -440,6 +440,43 @@ fn a_long_gap_is_one_line_cut_at_the_item_column() {
     assert!(note.x + note.width <= link.x, "{note:?} runs into {link:?}");
 }
 
+/// #3937 (A): the link card in the item pane shows a long gap whole,
+/// wrapped over several lines, while the row keeps it on one.
+#[test]
+fn the_link_card_shows_a_long_gap_whole_and_wrapped() {
+    let long = format!("ERC: {}", "sheet b.snxsch could not be read; ".repeat(30));
+    let (mut app, id, _dir) = landed(&[long.as_str()], &[]);
+    let _ = send(&mut app, id, ChecklistMsg::ItemSelected("1".into()));
+    let texts = laid_out(&app, id);
+    let row = find(
+        &texts,
+        &format!("The check did not cover the whole design: {long}"),
+    )
+    .bounds;
+    let card = find(&texts, &long).bounds;
+    assert!(
+        card.height > 2.0 * row.height,
+        "{card:?} is not wrapped; row {row:?}"
+    );
+}
+
+/// #3937 (A): the card shows the first three gaps and counts the rest.
+#[test]
+fn the_link_card_shows_three_gaps_and_counts_the_rest() {
+    let gaps: Vec<String> = (1..=5)
+        .map(|n| format!("ERC: sheet {n} could not be read"))
+        .collect();
+    let listed: Vec<&str> = gaps.iter().map(String::as_str).collect();
+    let (mut app, id, _dir) = landed(&listed, &[]);
+    let _ = send(&mut app, id, ChecklistMsg::ItemSelected("1".into()));
+    let texts = laid_out(&app, id);
+    for (at, gap) in listed.iter().enumerate() {
+        let shown = usize::from(at < 3);
+        assert_eq!(count(&texts, gap), shown, "{gap}");
+    }
+    assert_eq!(count(&texts, "and 2 more"), 1);
+}
+
 /// #3937: cautions alone leave the check passing with Mark done, and the
 /// note says how many warnings there are; on a waived item that note is
 /// under the waived one.

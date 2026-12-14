@@ -39,6 +39,7 @@ define_ids! {
     CHECKLIST_RESULT_NOT_RUN = "checklist-result-not-run";
     CHECKLIST_RESULT_INCOMPLETE = "checklist-result-incomplete";
     CHECKLIST_INCOMPLETE_BECAUSE = "checklist-incomplete-because";
+    CHECKLIST_GAPS_MORE = "checklist-gaps-more";
     CHECKLIST_CHECK_WARNINGS = "checklist-check-warnings";
     CHECKLIST_CHECK_PASSES = "checklist-check-passes";
     CHECKLIST_MARK_DONE = "checklist-mark-done";

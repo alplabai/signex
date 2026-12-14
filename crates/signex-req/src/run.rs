@@ -98,10 +98,14 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         run.findings.push(finding);
     }
     let mut warnings = facts.warnings.clone();
+    // This crate's own notes and the BOM's are the requirements' alone
+    // (#3937): the checklist's ERC and DRC links leave them out.
+    let mut notes = facts.bom_warnings.clone();
     if facts.requirements.is_empty() && !facts.unreadable_list && only.is_none() {
-        warnings.push("The project lists no requirements".to_string());
+        notes.push("The project lists no requirements".to_string());
     }
-    warnings.extend(run.notes);
+    notes.extend(run.notes);
+    warnings.extend(notes.iter().cloned());
     warnings.extend(run_warnings(ERC_RUN, facts.erc.as_ref()));
     warnings.extend(run_warnings(DRC_RUN, facts.drc.as_ref()));
     // A DRC caution stays a caution here, so it does not make this run
@@ -116,9 +120,24 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         warnings,
     )
     .with_cautions(cautions)
+    .with_requirement_notes(notes)
+    .with_made_runs(made_runs(facts))
     .with_passed(run.passed)
     .with_verdicts(run.verdicts)
     .with_rule_set(rule_set(facts))
+}
+
+/// The runs of other checks `facts` hold, finished or not, by the names
+/// their warnings carry.
+fn made_runs(facts: &Facts) -> Vec<String> {
+    [
+        (ERC_RUN, facts.erc.is_some()),
+        (DRC_RUN, facts.drc.is_some()),
+    ]
+    .into_iter()
+    .filter(|(_, made)| *made)
+    .map(|(run, _)| run.to_string())
+    .collect()
 }
 
 impl Run {

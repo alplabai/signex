@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::json;
 use signex_bom::{BomRow, BomTable, PriceBook, PriceQuote, library_row_key};
-use signex_types::check::{CheckReport, Finding, Severity};
+use signex_types::check::{CheckReport, ERC_RUN, Finding, Severity};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{NetDef, PcbBoard, Point};
 use signex_types::project::{ChecklistLink, RequirementEntry, SetupProfile};
@@ -51,6 +51,7 @@ fn facts(list: serde_json::Value) -> Facts {
         prices: PriceBook::default(),
         rails: Ok(std::collections::BTreeMap::new()),
         warnings: Vec::new(),
+        bom_warnings: Vec::new(),
         only: None,
     }
 }
@@ -242,6 +243,52 @@ fn the_checklist_links_read_the_run_names_written_here() {
     assert_eq!(drc.gap(&report), None, "{report:?}");
     assert_eq!(drc.caution_count(&report), 1);
     assert_eq!(erc.caution_count(&report), 0);
+}
+
+/// #3937 (B): this crate's own notes (a waiver with no reason) and the
+/// BOM's warnings are the requirements' alone: the report stays incomplete,
+/// a requirement link is incomplete, the ERC and DRC links leave them out.
+#[test]
+fn the_requirements_own_notes_and_bom_warnings_are_marked_as_theirs() {
+    let unpriced = "The BOM of variant Lite could not be priced";
+    let mut facts = facts(json!([
+        {"id": "checklist::erc", "kind": "erc_clean", "allow_warnings": true},
+        {"id": "REQ-1", "kind": "erc_clean", "allow_warnings": true,
+         "waiver": {"reason": " "}},
+    ]));
+    facts.erc = Some(Ok(CheckReport::new(
+        "erc",
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    )));
+    facts.bom_warnings = vec![unpriced.into()];
+    let report = check_report(&facts);
+    let waived = "Requirement REQ-1's waiver gives no reason, so it waives nothing";
+    assert_eq!(
+        report.warnings,
+        [unpriced, waived],
+        "the sentences as before"
+    );
+    assert_eq!(report.requirement_notes, [unpriced, waived]);
+    assert!(report.incomplete, "{report:?}");
+    assert_eq!(report.made_runs, [ERC_RUN]);
+    assert_eq!(ChecklistLink::Erc.gap(&report), None);
+    assert_eq!(ChecklistLink::Drc.gap(&report), None);
+    let req = ChecklistLink::Requirement { id: "REQ-1".into() };
+    assert_eq!(req.gaps(&report), [unpriced, waived]);
+    // A warning the app prepared, of no known source, is every link's.
+    facts.warnings = vec!["Sheet c.snxsch could not be read".into()];
+    let report = check_report(&facts);
+    assert_eq!(
+        ChecklistLink::Erc.gap(&report),
+        Some("Sheet c.snxsch could not be read")
+    );
+    assert_eq!(
+        ChecklistLink::Drc.gap(&report),
+        Some("Sheet c.snxsch could not be read")
+    );
 }
 
 #[test]

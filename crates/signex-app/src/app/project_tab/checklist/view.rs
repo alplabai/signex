@@ -67,13 +67,20 @@ impl<'s> Ctx<'s> {
             .map(|link| link.result(self.data, self.report))
     }
 
-    /// Why item `item`'s link is incomplete: the last run's first gap
-    /// about it, as written (#3937); `None` for any other result.
-    pub(super) fn gap_of(&self, item: &ChecklistItem) -> Option<&'s str> {
-        if self.result_of(item) != Some(LinkResult::Incomplete) {
-            return None;
+    /// Why item `item`'s link is incomplete: the last run's gaps about it,
+    /// in order, as written (#3937); none for any other result.
+    pub(super) fn gaps_of(&self, item: &ChecklistItem) -> Vec<&'s str> {
+        match (&item.link, self.report) {
+            (Some(link), Some(report)) if self.result_of(item) == Some(LinkResult::Incomplete) => {
+                link.gaps(report)
+            }
+            _ => Vec::new(),
         }
-        item.link.as_ref()?.gap(self.report?)
+    }
+
+    /// The first of [`Self::gaps_of`].
+    pub(super) fn gap_of(&self, item: &ChecklistItem) -> Option<&'s str> {
+        self.gaps_of(item).into_iter().next()
     }
 
     /// How many of the last run's cautions are about item `item`'s link.
@@ -457,26 +464,26 @@ fn link_cell<'a>(ctx: &Ctx, item: &ChecklistItem, is_selected: bool) -> Element<
     link.boxed()
 }
 
-/// The notes of `item`'s link under its title (#3937): why an incomplete
-/// check did not pass, on one line cut at the column's edge like the
-/// tables' cells (the whole warning is in the Requirements tab), then how
-/// many warnings of the last run are about it.
-fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem) -> Vec<Element<'a, Message>> {
-    let (i18n, tokens) = (ctx.i18n, ctx.tokens);
+/// The notes of `item`'s link under its title (#3937), in the row's `muted`
+/// ink: why an incomplete check did not pass, on one line cut at the
+/// column's edge like the tables' cells (the link card in the item pane
+/// shows it whole), then how many warnings of the last run are about it.
+fn link_notes<'a>(ctx: &Ctx, item: &ChecklistItem, muted: Color) -> Vec<Element<'a, Message>> {
+    let i18n = ctx.i18n;
     let mut notes = Vec::new();
     if let Some(reason) = ctx.gap_of(item) {
         let words = t!(i18n, ids::CHECKLIST_INCOMPLETE_BECAUSE, "reason" => reason);
-        let line = text(words)
+        let cut = text(words)
             .size(TS.caption)
-            .color(muted_text(tokens))
+            .color(muted)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End);
-        notes.push(line.boxed());
+        notes.push(cut.boxed());
     }
     let count = ctx.cautions_of(item);
     if count > 0 {
         let words = t!(i18n, ids::CHECKLIST_CHECK_WARNINGS, "count" => count);
-        notes.push(note(words, tokens));
+        notes.push(text(words).size(TS.caption).color(muted).boxed());
     }
     notes
 }
@@ -522,7 +529,7 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
         let words = t!(i18n, ids::CHECKLIST_WAIVED_BECAUSE, "reason" => reason);
         title = title.push(note(words, tokens));
     }
-    for line in link_notes(ctx, item) {
+    for line in link_notes(ctx, item, muted) {
         title = title.push(line);
     }
     let owner = text(UserText::new(item.owner.clone().unwrap_or_default()))

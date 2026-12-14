@@ -81,20 +81,25 @@ floor), not a part it skipped (#3937).
   done. The row and the link card say "incomplete", and the line under the
   title says "The check did not cover the whole design:" and the first such
   warning, as written. That line stays on one line and is cut at the Item
-  column's edge; the whole text is in the Project tab's Requirements.
+  column's edge. The link card in the item pane shows the warnings whole and
+  wrapped under its pill: the first three, then "and N more" for the rest.
 - Cautions alone leave the link passing, with Mark done. The line under the
   title says how many there are ("2 warnings"); on a waived item it is under
   the waived reason.
-- The report names the ERC and DRC runs' warnings (`ERC: …`, `DRC: …`). The
-  ERC link reads only ERC's and the DRC link only DRC's. A requirement link
-  reads every warning that says a part was skipped. A warning that names no
-  run counts for every link, ERC and DRC included, so a gap nobody can place
-  never passes silently.
+- Which warnings are a link's. The report names the ERC and DRC runs'
+  warnings (`ERC: …`, `DRC: …`), and marks the requirement checks' own notes
+  (a turned-off requirement, a waiver with no reason) and what the BOM could
+  not prepare as the requirements' alone. The ERC link reads only ERC's and
+  the DRC link only DRC's. A requirement link reads every warning, cautions
+  included. A warning of no known source counts for every link, ERC and DRC
+  included, so a gap nobody can place never passes silently. The
+  requirements' own notes still make the report incomplete.
 - The limit: the report does not say which runs a requirement depends on, so
   one unread sheet marks every requirement link incomplete.
-- A one-item Run check replaces the warnings and cautions of the run it ran
-  (ERC for the ERC link, DRC for the DRC link) and keeps the other run's. A
-  warning that names no run stays until the next full Run checks.
+- A one-item Run check replaces the warnings and cautions of every run it
+  made (ERC for the ERC link or an `erc_clean` requirement, DRC for the DRC
+  link or a `drc_clean` requirement) and keeps those of the runs it did not
+  make. A warning that names no run stays until the next full Run checks.
 - An item already done stays done. Only the pill and the line under the
   title change.
 
@@ -241,4 +246,5 @@ name), and `items`: each item as stored, with `result` (`passes`, `fails`,
 for a failing link, `gap` for an incomplete link (the first warning of a part
 the run skipped, as written), `warnings` when the last run has cautions about
 the link (their count), `check_passes`, true when the link passes and the
-item is still open (never for an incomplete link), and `mine`. An unreadable checklist answers `unreadable: true`.
+item is still open (never for an incomplete link), and `mine`. An
+unreadable checklist answers `unreadable: true`.
