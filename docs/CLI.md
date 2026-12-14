@@ -1320,6 +1320,11 @@ edit_symbol_pins document=<.snxsym> [symbol=<name>] paste=<rows> [fields=..] [mo
   pin keeps its length, a new pin gets the default 2.54 mm, and the answer
   counts them in `lengths_comma` with the reason in `lengths_comma_reason`
   (`null` when there are none); the tab says the same once in Messages.
+  In the tab's bulk edit, a length with a comma refuses the whole Apply
+  (no pin changes, the typed fields stay) while a length a pin cannot have
+  only skips the length: the comma is a typing slip the person fixes in
+  place, and applying the other fields without it would leave the pins
+  half edited.
 - The edit is one undo step on the symbol file (`undo document=<.snxsym>`
   takes it back); the same values again change nothing and make no step.
   The answer is `{"document", "symbol", "changed", "dry_run", "updated",
