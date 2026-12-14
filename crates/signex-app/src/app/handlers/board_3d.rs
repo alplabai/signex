@@ -140,7 +140,7 @@ impl Signex {
     /// before it reaches the tool reset behind the view.
     pub(crate) fn board_3d_popover_escape(&self) -> Option<Message> {
         self.board_3d_in_view()
-            .is_some_and(|session| session.explode_open || session.shot_menu_open)
+            .is_some_and(Board3dSession::is_popover_open)
             .then(|| board_3d_message(Board3dMsg::PopoverDismissed))
     }
 
