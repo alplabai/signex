@@ -3,6 +3,8 @@
 # More memory for the release build on a GitHub runner with Windows; see
 # release_memory.sh. The settings of Windows for page files need a restart,
 # which a runner cannot do, so this asks the system itself for one.
+# When it fails, release.yml goes on for a tag, with a warning; a dry run
+# stops.
 #
 #   release_memory.ps1         add a page file, or stop when no disk has room
 #                              for it next to the build
@@ -18,15 +20,20 @@ $downloads = 5GB
 
 function Get-Limit { (Get-CimInstance Win32_OperatingSystem).TotalVirtualMemorySize * 1KB }
 
+# Only a report, which never fails the build.
 function Show-Machine {
-  $os = Get-CimInstance Win32_OperatingSystem
-  Write-Host "processors: $env:NUMBER_OF_PROCESSORS"
-  Write-Host ('memory: {0:N1} GB, with page files {1:N1} GB' -f ($os.TotalVisibleMemorySize / 1MB), ($os.TotalVirtualMemorySize / 1MB))
-  foreach ($file in Get-CimInstance Win32_PageFileUsage) {
-    Write-Host "page file $($file.Name): $($file.AllocatedBaseSize) MB, at most $($file.PeakUsage) MB used"
-  }
-  foreach ($disk in Get-CimInstance Win32_LogicalDisk -Filter 'DriveType = 3') {
-    Write-Host ('disk {0} {1:N1} GB free' -f $disk.DeviceID, ($disk.FreeSpace / 1GB))
+  try {
+    $os = Get-CimInstance Win32_OperatingSystem
+    Write-Host "processors: $env:NUMBER_OF_PROCESSORS"
+    Write-Host ('memory: {0:N1} GB, with page files {1:N1} GB' -f ($os.TotalVisibleMemorySize / 1MB), ($os.TotalVirtualMemorySize / 1MB))
+    foreach ($file in Get-CimInstance Win32_PageFileUsage) {
+      Write-Host "page file $($file.Name): $($file.AllocatedBaseSize) MB, at most $($file.PeakUsage) MB used"
+    }
+    foreach ($disk in Get-CimInstance Win32_LogicalDisk -Filter 'DriveType = 3') {
+      Write-Host ('disk {0} {1:N1} GB free' -f $disk.DeviceID, ($disk.FreeSpace / 1GB))
+    }
+  } catch {
+    Write-Host "no report: $_"
   }
 }
 
