@@ -11,7 +11,7 @@ use signex_types::project::{Requirement, RequirementEntry, WAIVER_KEY};
 
 use crate::{
     Facts, Miss, REQUIREMENTS_CHECK, entry_label, entry_rule, evaluate, finding, rule_set,
-    run_only, run_warnings,
+    run_cautions, run_only, run_warnings,
 };
 
 /// What the run has found so far.
@@ -103,6 +103,10 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
     warnings.extend(run.notes);
     warnings.extend(run_warnings("ERC", facts.erc.as_ref()));
     warnings.extend(run_warnings("DRC", facts.drc.as_ref()));
+    // A DRC caution stays a caution here, so it does not make this run
+    // incomplete (#3919).
+    let mut cautions = run_cautions("ERC", facts.erc.as_ref());
+    cautions.extend(run_cautions("DRC", facts.drc.as_ref()));
     CheckReport::new(
         REQUIREMENTS_CHECK,
         run.findings,
@@ -110,6 +114,7 @@ pub(crate) fn check_report(facts: &Facts) -> CheckReport {
         Vec::new(),
         warnings,
     )
+    .with_cautions(cautions)
     .with_passed(run.passed)
     .with_verdicts(run.verdicts)
     .with_rule_set(rule_set(facts))

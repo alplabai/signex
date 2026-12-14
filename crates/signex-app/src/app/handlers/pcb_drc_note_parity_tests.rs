@@ -14,6 +14,7 @@ use crate::app::command::queries::check_drc_tests::drc_serial;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, Signex};
+use crate::diagnostics::DiagnosticLevel;
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::panels::PanelMsg;
@@ -27,6 +28,9 @@ const NOTES: [&str; 4] = [
     "DRC rule 'vbus': no net of this board is 'VBUS'; the rule checks nothing",
     "DRC: No clearance rule set on this board; 0.2 mm applies where no written rule does. Set it in Board Setup.",
 ];
+
+/// The one remark of [`NOTES`]: info in Messages, not a warning (#3919).
+const REMARK: &str = "DRC rule 'vbus': no net of this board is 'VBUS'; the rule checks nothing";
 
 /// A board with no clearance set, so the run takes the default.
 fn bare_board() -> PcbBoard {
@@ -71,8 +75,9 @@ fn is_note(line: &str) -> bool {
         || line.starts_with("DRC: No clearance rule set")
 }
 
-/// Run DRC pressed in the DRC panel, settled; the Messages lines it wrote.
-fn press_run_drc(app: &mut Signex) -> Vec<String> {
+/// Run DRC pressed in the DRC panel, settled; the Messages lines it wrote,
+/// each with its level.
+fn press_run_drc(app: &mut Signex) -> Vec<(DiagnosticLevel, String)> {
     let _ = crate::diagnostics::init_logging();
     let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
     let task = app.update(Message::Dock(DockMessage::Panel(PanelMsg::RunDrc)));
@@ -82,7 +87,7 @@ fn press_run_drc(app: &mut Signex) -> Vec<String> {
     crate::diagnostics::recent_entries()
         .into_iter()
         .filter(|e| e.id > since)
-        .map(|e| e.message)
+        .map(|e| (e.level, e.message))
         .collect()
 }
 
@@ -106,10 +111,17 @@ fn run_drc_and_check_drc_say_the_same_notes() {
     let _serial = drc_serial();
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = notes_app(&dir);
-    let messages: Vec<String> = press_run_drc(&mut app)
+    let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
         .into_iter()
-        .filter(|line| is_note(line))
+        .filter(|(_, line)| is_note(line))
         .collect();
+    let messages: Vec<String> = logged.iter().map(|(_, line)| line.clone()).collect();
+    // #3919: the remark stays a Run DRC info line and is not a warning of
+    // check_drc.
+    assert!(
+        logged.contains(&(DiagnosticLevel::Info, REMARK.to_string())),
+        "{logged:?}"
+    );
     let report = check_drc(&mut app, &path);
     let warnings: Vec<String> = report["warnings"]
         .as_array()
@@ -120,5 +132,13 @@ fn run_drc_and_check_drc_say_the_same_notes() {
         .map(str::to_string)
         .collect();
     assert_eq!(messages, NOTES, "{report}");
-    assert_eq!(warnings, messages, "{report}");
+    let without_remarks: Vec<&String> = messages
+        .iter()
+        .filter(|line| line.as_str() != REMARK)
+        .collect();
+    assert_eq!(
+        warnings.iter().collect::<Vec<_>>(),
+        without_remarks,
+        "{report}"
+    );
 }

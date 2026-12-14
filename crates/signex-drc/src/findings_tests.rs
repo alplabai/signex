@@ -396,13 +396,16 @@ fn what_the_rule_text_said_is_a_warning() {
         None,
     );
     rules.from_default = true;
-    let report = checked_with(&board(vec![], vec![], vec![]), &rules);
+    let b = board(vec![], vec![], vec![]);
+    let report = checked_with(&b, &rules);
+    // #3919: a remark is info, not a warning; the run still says it.
+    let said = super::tests::en_us(&super::findings::run_notes(&run(&b, &rules)));
+    assert!(said.iter().any(|note| note == "remark one"), "{said:?}");
     assert_eq!(
         report.warnings,
         [
             "DRC rules: ignoring unrecognised entry (severity builtin::nope = error)",
             "note one",
-            "remark one",
             "DRC rules: the rule text was not applied (syntax error)",
             "DRC rules: 2 written rule(s) not applied",
             "DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup.",

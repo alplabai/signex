@@ -1641,9 +1641,12 @@ too):
   this project's rule profile for changes: ...") is not part of `check_erc`.
 - `incomplete` (every check, #3887): `true` when the run skipped a part of
   the design (a sheet it did not read, a rules file it did not load), which
-  is exactly when `warnings` is not empty; `false` for a run that covered it
-  all. A script reads this instead of parsing `warnings`. Validate counts
-  each entry of `warnings` as an error of its check.
+  is when `warnings` has an entry other than a DRC caution; `false` for a run
+  that covered it all. A DRC caution (a rule that lowers a clearance or asks
+  below the fab floor, #3919) is listed in `warnings` but does not make the
+  run incomplete. A script reads this instead of parsing `warnings`.
+  Validate counts each entry of `warnings` as an error of its check, except
+  a caution, which it counts as a warning.
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
@@ -1851,9 +1854,13 @@ The answer is a check report (above), `"check": "drc"`:
 - `warnings`: a board in no open project (checked with its own setup rules
   and this machine's DRC rules, no net classes), then what Run DRC says about
   its rules in Messages, in its words: unrecognised severity entries, the
-  rule text's notes and remarks, rule text or rules not applied, a clearance
-  taken from the default; then one line per keepout and per item the run
-  could not check (#2300).
+  rule text's notes, rule text or rules not applied, a clearance taken from
+  the default; then one line per keepout and per item the run could not
+  check (#2300). A remark (a rule scoped to a net the board lacks, or to a
+  net class with no net on this board) is info and not here (#3919); a
+  rule for a net class that does not exist is. A note that a rule lowers a clearance or
+  asks below the fab floor is here, and Validate counts it as a warning,
+  not an error.
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
   `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
   `from_default` (no clearance set in Board Setup), and `rule_source`,
@@ -1964,6 +1971,8 @@ The answer:
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
+  A remark (a rule scoped to a net the board lacks, or to a net class with
+  no net on this board) is not here; Run DRC says it as info (#3919).
 
 Known limits:
 

@@ -69,10 +69,19 @@ pub struct CheckReport {
     /// What the check could not do completely (a sheet it could not read).
     pub warnings: Vec<String>,
     /// Whether the run skipped a part of the design (a sheet not read, a
-    /// rules file not loaded): true exactly when `warnings` is not empty, so
-    /// a script need not parse `warnings` (#3887).
+    /// rules file not loaded): true exactly when `warnings` has an entry
+    /// that is not one of `cautions` (#3919), so a script need not parse
+    /// `warnings` (#3887).
     #[serde(default)]
     pub incomplete: bool,
+    /// The entries of `warnings` that warn about the rules the run used (a
+    /// DRC rule that lowers a clearance, or one below the fab floor), not
+    /// about a part it skipped: Validate lists them as warnings, not errors
+    /// (#3919). Not serialised, so the JSON keeps its fields: a report read
+    /// back from JSON has none, and every warning counts as an error again
+    /// (the safe side).
+    #[serde(skip)]
+    pub cautions: Vec<String>,
     /// The rules the run used, as the check names them (for ERC: where the
     /// rule set came from, its profile and its hash).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +126,7 @@ impl CheckReport {
             lapsed,
             incomplete: !warnings.is_empty(),
             warnings,
+            cautions: Vec::new(),
             rule_set: None,
             passed: Vec::new(),
             verdicts: Vec::new(),
@@ -127,6 +137,46 @@ impl CheckReport {
     /// This report listing the rules it checked that raised no finding.
     pub fn with_passed(self, passed: Vec<String>) -> Self {
         Self { passed, ..self }
+    }
+
+    /// This report marking `cautions`, entries of its `warnings`, as
+    /// warnings about the rules chosen; it is `incomplete` only when another
+    /// entry is left.
+    pub fn with_cautions(self, cautions: Vec<String>) -> Self {
+        let report = Self { cautions, ..self };
+        Self {
+            incomplete: report.skipped_part_count() > 0,
+            ..report
+        }
+    }
+
+    /// How many entries of `warnings` say the run skipped a part: those
+    /// not matched by an entry of `cautions`, each caution matching one
+    /// equal warning. Validate counts each as an error.
+    pub fn skipped_part_count(&self) -> usize {
+        self.skipped_parts()
+            .iter()
+            .filter(|&&skipped| skipped)
+            .count()
+    }
+
+    /// One flag per entry of `warnings`, in order: true when it says the
+    /// run skipped a part, false for a caution. Each caution matches the
+    /// first equal warning not matched yet.
+    pub fn skipped_parts(&self) -> Vec<bool> {
+        let mut cautions: Vec<&String> = self.cautions.iter().collect();
+        self.warnings
+            .iter()
+            .map(
+                |warning| match cautions.iter().position(|caution| *caution == warning) {
+                    Some(at) => {
+                        cautions.swap_remove(at);
+                        false
+                    }
+                    None => true,
+                },
+            )
+            .collect()
     }
 
     /// This report with one verdict per requirement.

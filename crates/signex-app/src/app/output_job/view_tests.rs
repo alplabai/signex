@@ -131,11 +131,7 @@ fn the_flow_of_a_stopped_run_and_the_summary_of_a_complete_one() {
     assert_eq!(app.output_jobs().tabs[&job].page, TabPage::Flow);
     let task = app.update(Message::from(RunMsg::Validated {
         run,
-        outcome: Arc::new(ValidateOutcome {
-            errors: 1,
-            failing: vec!["erc"],
-            ..ValidateOutcome::default()
-        }),
+        outcome: Arc::new(ValidateOutcome::with_errors(1, vec!["erc"], Vec::new())),
     }));
     settle(&mut app, task);
     let shown = words(&app, &job);

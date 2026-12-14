@@ -226,6 +226,8 @@ mod net_tie_tests;
 #[cfg(test)]
 mod no_net_copper_tests;
 #[cfg(test)]
+mod note_level_tests;
+#[cfg(test)]
 mod notes_tests;
 #[cfg(test)]
 mod per_layer_pairs_tests;

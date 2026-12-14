@@ -55,8 +55,10 @@ pub(super) fn run(
     }
     notes.extend(erc_notes.iter().cloned());
     // The sheets the walk did not read are what this ERC could not check, as
-    // in the app's report (#3887); the run's notes say them already. A sheet
-    // waiting for symbol bodies was read, so it stays a run note only.
+    // in the app's report (#3887). The run's notes say them too, led by
+    // `Export Job:`, not `ERC:`, so standard error says each under both
+    // labels (#3921). A sheet waiting for symbol bodies was read, so it
+    // stays a run note only.
     let mut warnings = unread_sheet_notes(set, "ERC");
     warnings.extend(erc_notes);
     let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), warnings);
@@ -71,8 +73,10 @@ pub(super) fn run(
 }
 
 /// The Validate `lines` the run's `notes` did not say already. A check's
-/// warning is both a run note and a Validate line (#3887), so standard error
-/// would say it twice; each note stands for one equal line.
+/// warning that is also a run note in the same words (a DRC note) would be
+/// said twice on standard error (#3887); each note stands for one equal
+/// line. A line no note equals, such as an unread sheet's `ERC:` line, is
+/// kept.
 pub(super) fn unsaid_lines(lines: &[String], notes: &[String]) -> Vec<String> {
     let mut said: Vec<&String> = notes.iter().collect();
     lines
@@ -163,3 +167,7 @@ fn part_bodies(
     let read = files.read_footprint_models(&board_model_sources(board), &libraries);
     body_models(&read)
 }
+
+#[cfg(test)]
+#[path = "validate_tests.rs"]
+mod tests;
