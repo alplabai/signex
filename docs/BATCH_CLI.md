@@ -286,7 +286,9 @@ size an Export Job reads, and never written: the run keeps no history record.
   app does) and the BOM checks of the BOM outputs, read by `validate_decision`
   as a run that cannot ask: `ask` stops. As in the app, each warning of a
   check report (a sheet the walk did not read, `ERC: sheet <path> was not
-  found`, a note the check gives) is an error of that check (#3887), except
+  found`, two sheet files the project cannot tell apart, a note the check
+  gives) is an error of that check (#3887), in the words the app's Validate
+  uses (#3920), except
   a DRC note that a rule lowers a clearance or asks below the fab floor,
   which is a warning; a written rule scoped to a net the board lacks, or to
   a net class with no net on this board, is only a note on standard error
