@@ -352,14 +352,10 @@ fn read_cell(row: &mut PastedRow, field: PasteField, cell: &str) {
     }
 }
 
-/// A typed length in mm, a comma read as the decimal point; `None` when it
-/// is not a finite number.
+/// A typed length in mm; `None` when it is not a finite number. `.` is the
+/// only decimal separator: a comma is refused (#2182).
 pub fn parse_mm(text: &str) -> Option<f64> {
-    text.trim()
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
+    signex_types::measure::parse_engineering_number(text).ok()
 }
 
 /// What Apply paste would do: rows read, pins updated, pins added, and the

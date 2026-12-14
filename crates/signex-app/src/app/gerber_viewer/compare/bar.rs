@@ -176,7 +176,9 @@ fn prompt<'a>(look: Look<'a>, line: Line<'a>, words: String) -> Line<'a> {
     ))
 }
 
-/// The tolerance, typed in the viewer's unit; Enter applies it.
+/// The tolerance, typed in the viewer's unit; Enter applies it. A number
+/// typed with a comma is outlined in the error colour and the tip says why
+/// (#2182).
 fn tolerance_field<'a>(
     look: Look<'a>,
     unit: LengthUnit,
@@ -186,19 +188,21 @@ fn tolerance_field<'a>(
         .tolerance_edit
         .clone()
         .unwrap_or_else(|| unit.show(compare.tolerance_nm));
+    let refused = compare.is_tolerance_refused();
+    let error = refused.then(|| ti(look.tokens.error));
     let field = text_input(look.t(ids::GERBER_COMPARE_BAR_TOLERANCE), shown)
         .on_input(|typed| msg(CompareMsg::ToleranceEdited(typed)))
         .on_submit(msg(CompareMsg::ToleranceSubmitted))
         .size(TS.dense)
         .padding(SP.xs)
         .width(Length::Fixed(TS.body * FIELD_EMS))
-        .style(crate::panels::form_look::text_input_style);
-    let field = hint_tooltip(
-        field.boxed(),
-        look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP),
-        look.tokens,
-        tip_below(),
-    );
+        .style(crate::panels::form_look::refusable_input_style(error));
+    let tip = if refused {
+        look.t(ids::NUMBER_COMMA_DECIMAL)
+    } else {
+        look.t(ids::GERBER_COMPARE_BAR_TOLERANCE_TIP)
+    };
+    let field = hint_tooltip(field.boxed(), tip, look.tokens, tip_below());
     row![
         field,
         text(look.t(tolerance::unit_id(unit)))

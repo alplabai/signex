@@ -1437,6 +1437,9 @@ editors-pin-table-field-description = Description
 editors-pin-table-field-ignore = Ignore
 # Messages panel: a bulk length that was not written. $value is what was typed.
 editors-pin-table-length-refused = Pin length { $value } was not applied: a pin cannot have that length.
+# Messages panel: a bulk length typed with a comma (#2182); nothing was
+# applied. The sentence after the colon is number-comma-decimal's.
+editors-pin-table-length-comma = Pin length not applied: Use '.' as the decimal separator.
 # library-dialog-polish
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.
