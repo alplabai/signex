@@ -35,6 +35,8 @@ mod library_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
+mod narrow_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod transfer_tests;
