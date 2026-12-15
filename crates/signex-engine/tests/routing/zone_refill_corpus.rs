@@ -1,11 +1,13 @@
 //! #3957: a drag refills only the pours the moved part can change, and the
-//! result must equal filling the whole board again. Each footprint of a
-//! board is moved once, seeded: by a random step, onto a pour (of its net
-//! or another), onto two overlapping pours of different priority, or to the
-//! board edge. Half the moves start from the board with the part, as a drop
-//! does; the other half from the board without it, as a drag preview does.
-//! Every routing corpus board is `#[ignore]`d for the scheduled release
-//! run; per PR the fixed boards and three parts of `tokay-lite-rev3-2`.
+//! result must equal filling the whole board again. A footprint is moved,
+//! seeded: by a random step, onto a pour (of its net or another), onto two
+//! overlapping pours of different priority, or to the board edge. A move
+//! starts from the board with the part, as a drop does, or from the board
+//! without it, as a drag preview does; each target is checked both ways.
+//! Per PR every footprint of the fixed boards and three parts of
+//! `tokay-lite-rev3-2`; the `#[ignore]`d release run takes eight seeded
+//! parts of every routing corpus board, each target once per way (a fill
+//! of the largest boards takes minutes, so every part of them takes days).
 
 use pcb_geom::{ZoneFills, zone_fills, zone_fills_after};
 use signex_types::pcb::{PcbBoard, Point};
@@ -96,32 +98,74 @@ fn destination(board: &PcbBoard, from: Point, target: Target, rng: &mut Rng) -> 
     picked.unwrap_or_else(|| step(rng))
 }
 
-/// Every mismatch of `fixture`'s refills with its full fills, over the
-/// footprints `pick` takes.
-fn mismatches(fixture: &Fixture, pick: impl Fn(usize) -> bool) -> Vec<String> {
+/// One checked move: footprint `index` goes to `target`, and the refill
+/// starts from the board without it (`drag`) or with it (a drop).
+#[derive(Debug, Clone, Copy)]
+struct Move {
+    index: usize,
+    target: Target,
+    drag: bool,
+}
+
+/// Every footprint once. The target turns with each footprint and the way
+/// with every four, so each target is checked both ways.
+fn every_footprint(board: &PcbBoard) -> Vec<Move> {
+    (0..board.footprints.len())
+        .map(|index| Move {
+            index,
+            target: TARGETS[index % TARGETS.len()],
+            drag: (index / TARGETS.len()) % 2 == 1,
+        })
+        .collect()
+}
+
+/// Eight footprints `rng` picks: each target once as a drop and once as a
+/// drag. None on a board without footprints.
+fn sampled(board: &PcbBoard, rng: &mut Rng) -> Vec<Move> {
+    let count = board.footprints.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for target in TARGETS {
+        for drag in [false, true] {
+            let index = rng.below(count);
+            out.push(Move {
+                index,
+                target,
+                drag,
+            });
+        }
+    }
+    out
+}
+
+/// Every mismatch of `fixture`'s refills with its full fills over `moves`,
+/// destinations drawn from `rng`.
+fn mismatches(fixture: &Fixture, moves: &[Move], rng: &mut Rng) -> Vec<String> {
     let board = &fixture.board;
     let base = zone_fills(board);
-    let mut rng = Rng::new(SEED);
     let mut out = Vec::new();
-    for (i, footprint) in board.footprints.iter().enumerate() {
-        let target = TARGETS[i % TARGETS.len()];
-        let to = destination(board, footprint.position, target, &mut rng);
-        if !pick(i) {
-            continue;
-        }
+    for &Move {
+        index,
+        target,
+        drag,
+    } in moves
+    {
+        let from = board.footprints[index].position;
+        let to = destination(board, from, target, rng);
         let mut after = board.clone();
-        after.footprints[i].position = to;
+        after.footprints[index].position = to;
         let full = zone_fills(&after);
-        let drag = i % 2 == 1;
         let refilled = if drag {
             let mut without = board.clone();
-            without.footprints.remove(i);
+            without.footprints.remove(index);
             zone_fills_after(&without, &zone_fills(&without), &after)
         } else {
             zone_fills_after(board, &base, &after)
         };
         if refilled != full {
-            out.push(mismatch(fixture, i, target, to, drag, &refilled, &full));
+            out.push(mismatch(fixture, index, target, to, drag, &refilled, &full));
         }
     }
     out
@@ -154,7 +198,10 @@ fn mismatch(
 fn a_refill_equals_the_full_fill_on_the_fixed_boards() {
     let faults: Vec<String> = fixtures::boards(Corpus::None)
         .iter()
-        .flat_map(|fixture| mismatches(fixture, |_| true))
+        .flat_map(|fixture| {
+            let moves = every_footprint(&fixture.board);
+            mismatches(fixture, &moves, &mut Rng::new(SEED))
+        })
         .collect();
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -173,17 +220,25 @@ fn a_refill_equals_the_full_fill_on_three_parts_of_tokay() {
     let footprints = &fixture.board.footprints;
     let c25 = footprints.iter().position(|f| f.reference == "C25");
     let picked = [c25, Some(0), Some(footprints.len() / 2)];
-    let faults = mismatches(&fixture, |i| picked.contains(&Some(i)));
+    let moves: Vec<Move> = every_footprint(&fixture.board)
+        .into_iter()
+        .filter(|m| picked.contains(&Some(m.index)))
+        .collect();
+    let faults = mismatches(&fixture, &moves, &mut Rng::new(SEED));
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
 #[test]
-#[ignore = "long: every footprint of every corpus board; run in release"]
-fn a_refill_equals_the_full_fill_on_every_corpus_board() {
+#[ignore = "long: eight parts of every corpus board; run in release"]
+fn a_refill_equals_the_full_fill_on_eight_parts_of_every_corpus_board() {
     let paths = corpus_paths();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let faults: Vec<String> = map_in_order(&paths, threads, |path| match load(path) {
-        Some(fixture) => mismatches(&fixture, |_| true),
+        Some(fixture) => {
+            let mut rng = Rng::new(SEED);
+            let moves = sampled(&fixture.board, &mut rng);
+            mismatches(&fixture, &moves, &mut rng)
+        }
         None => Vec::new(),
     })
     .into_iter()
