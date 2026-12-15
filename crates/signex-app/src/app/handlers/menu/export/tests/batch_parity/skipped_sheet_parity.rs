@@ -37,18 +37,28 @@ fn a_child_sheet_that_is_not_there_stops_validate_alike_in_the_app_and_the_batch
     let fixture = Fixture::HierMissingChild;
     let project = tempfile::tempdir().expect("a project folder");
     let root = project.path();
-    let as_batch = |text: &str| text.replace(&root.display().to_string(), Fixture::DIR);
+    // One separator on both sides: on Windows the app keeps `\` after the
+    // rewritten root and the batch writes its virtual root with `\`.
+    let as_batch = |text: &str| {
+        text.replace(&root.display().to_string(), Fixture::DIR)
+            .replace('\\', "/")
+    };
     let gone = format!(
         "ERC: sheet {} was not found",
         Path::new(Fixture::DIR).join("stage.snxsch").display()
-    );
+    )
+    .replace('\\', "/");
 
     let from_app = match app_runs(fixture, BOM_STOP_JOB, root) {
         CommandOutcome::Disabled { reason } => as_batch(&reason.render_en_us()),
         other => panic!("the app did not stop the run: {other:?}"),
     };
     let (outcome, _files) = batch_runs(fixture, BOM_STOP_JOB);
-    let said = outcome.stderr;
+    let said: Vec<String> = outcome
+        .stderr
+        .iter()
+        .map(|l| l.replace('\\', "/"))
+        .collect();
 
     assert_eq!(outcome.status, ExitStatus::Failed, "{said:?}");
     assert!(from_app.contains("stopped at validate"), "{from_app}");
