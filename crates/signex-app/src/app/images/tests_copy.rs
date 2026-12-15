@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use signex_types::image_asset::{PendingImageCopy, content_hash};
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
@@ -573,6 +572,9 @@ fn the_picture_is_copied_before_the_sheet_write_lands() {
     assert!(!is_dirty(&app, &sheet));
 }
 
+/// Fails a barrier that never opens; never decides a pass.
+const WAIT_ENDS: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// Quit waits on the document saves; the copy runs inside the save, so the
 /// picture is on disk before that wait ends.
 #[test]
@@ -586,6 +588,7 @@ fn the_quit_waits_for_a_copy_still_being_written() {
     } = picked_into(project.path());
     let task = app.begin_schematic_save(sheet, None).unwrap();
     let barrier = app.document_state.document_saves.barrier();
+    let observer = barrier.clone();
     let target = project.path().join(&file);
     let (sent, waited) = std::sync::mpsc::channel();
     // A second thread waits on the save barrier while this one saves.
@@ -594,12 +597,12 @@ fn the_quit_waits_for_a_copy_still_being_written() {
         barrier.wait();
         let _ = sent.send(target.exists());
     });
+    // The waiter is blocked before the save runs, so the wait is exercised.
+    observer.until_waiting(1);
 
     let _ = TaskDriver::new().outputs(task).expect("the save runs");
 
-    let on_disk = waited
-        .recv_timeout(Duration::from_secs(10))
-        .expect("the wait ended");
+    let on_disk = waited.recv_timeout(WAIT_ENDS).expect("the wait ended");
     assert!(on_disk, "the picture was written before the wait ended");
 }
 

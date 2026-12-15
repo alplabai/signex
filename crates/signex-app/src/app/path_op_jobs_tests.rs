@@ -5,14 +5,14 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::{DeleteJob, LibraryRenameJob, LibraryRollbackJob, RenameJob};
-use crate::app::path_ops::{DeleteIo, LibraryRenameIo};
+use signex_types::project::{ProjectData, ProjectError, SavedProjectFile};
+
+use super::{DeleteJob, LibraryRenameJob, LibraryRollbackJob, RenameJob, move_via_temp_name_with};
+use crate::app::path_ops::{DeleteIo, LibraryRenameIo, RenameIoError};
 use crate::app::project_entry_disk::EntryPatch;
+use crate::io_ports::LocalSavedProject;
 use crate::persist::DocumentSaves;
 
-/// Bounded because "has not finished yet" cannot be observed otherwise; used
-/// only for the negative check, as `the_barrier_waits_for_an_unfinished_job`.
-const HELD: Duration = Duration::from_millis(150);
 const DONE: Duration = Duration::from_secs(5);
 
 /// Run `job` on a thread while `saves` holds one write in flight: it neither
@@ -25,8 +25,9 @@ fn finish_after_the_write_in_flight<T: Send + 'static>(
     let in_flight = saves.begin_work(from.to_path_buf());
     let (tx, rx) = mpsc::channel();
     let worker = std::thread::spawn(move || tx.send(job()).expect("send the result"));
+    saves.barrier().until_waiting(1);
     assert!(
-        rx.recv_timeout(HELD).is_err(),
+        rx.try_recv().is_err(),
         "the job finished while a write was in flight"
     );
     assert!(
@@ -170,4 +171,142 @@ fn a_library_rename_job_with_an_unreadable_project_moves_the_library_back() {
     ));
     assert!(old.exists() && !new.exists(), "the library was moved back");
     assert_eq!(std::fs::read(&project_path).unwrap(), b"{ broken");
+}
+
+/// A case-only rename's mover that fails the listed steps (1-based) and
+/// moves for real on every other.
+fn mover_failing(steps: &'static [u32]) -> impl FnMut(&Path, &Path) -> std::io::Result<()> {
+    let mut step = 0;
+    move |from, to| {
+        step += 1;
+        if steps.contains(&step) {
+            return Err(std::io::Error::other(format!("step {step} refused")));
+        }
+        crate::io_ports::move_no_replace(from, to)
+    }
+}
+
+/// Every entry name in `dir`, sorted.
+fn names_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// E4 item 8: the second step of a case-only rename fails, and the file goes
+/// back under its old name; no temporary name is left.
+#[test]
+fn a_case_only_rename_whose_second_step_fails_puts_the_file_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (from, to) = (
+        dir.path().join("Power.snxsch"),
+        dir.path().join("power.snxsch"),
+    );
+    std::fs::write(&from, b"sheet").unwrap();
+
+    let result = move_via_temp_name_with(&from, &to, mover_failing(&[2]));
+
+    let Err(RenameIoError::Os(reason)) = result else {
+        panic!("expected an OS error, got {result:?}");
+    };
+    assert_eq!(reason, "step 2 refused");
+    assert_eq!(names_in(dir.path()), ["Power.snxsch"]);
+    assert_eq!(std::fs::read(&from).unwrap(), b"sheet");
+}
+
+/// E4 item 8: when the move back fails too, the file stays at the temporary
+/// name and the error says where.
+#[test]
+fn a_case_only_rename_that_cannot_move_back_names_the_temporary_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (from, to) = (
+        dir.path().join("Power.snxsch"),
+        dir.path().join("power.snxsch"),
+    );
+    std::fs::write(&from, b"sheet").unwrap();
+
+    let result = move_via_temp_name_with(&from, &to, mover_failing(&[2, 3]));
+
+    let Err(RenameIoError::Os(reason)) = result else {
+        panic!("expected an OS error, got {result:?}");
+    };
+    let names = names_in(dir.path());
+    assert_eq!(names.len(), 1, "one file left: {names:?}");
+    let temp = dir.path().join(&names[0]);
+    assert_ne!(names[0], "Power.snxsch");
+    assert_eq!(std::fs::read(&temp).unwrap(), b"sheet");
+    assert_eq!(
+        reason,
+        format!(
+            "step 2 refused; it is left at {} (step 3 refused)",
+            temp.display()
+        )
+    );
+}
+
+/// The project file on disk, whose write puts the new bytes in place and
+/// then reports an error. The local adapter cannot do this today (its folder
+/// sync after the rename is best effort); another `SavedProjectFile` adapter,
+/// or a rename that reports an error after taking effect, could.
+struct WriteThenFail;
+
+impl SavedProjectFile for WriteThenFail {
+    fn read(&self, path: &Path) -> Result<Option<ProjectData>, ProjectError> {
+        LocalSavedProject.read(path)
+    }
+
+    fn write(&self, path: &Path, data: &ProjectData) -> Result<(), ProjectError> {
+        LocalSavedProject.write(path, data)?;
+        Err(ProjectError::Io {
+            path: path.display().to_string(),
+            source: std::io::Error::other("flush failed"),
+        })
+    }
+}
+
+/// E4 item 8, today's behaviour and not a judgement: a project write that
+/// fails with its new bytes on disk moves the library back, while the saved
+/// project now lists the new name (#1821's shape).
+#[test]
+fn a_library_rename_whose_project_write_fails_after_writing_moves_the_library_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (old, new) = (
+        dir.path().join("alpha.snxlib"),
+        dir.path().join("alpha2.snxlib"),
+    );
+    std::fs::write(&old, b"lib").unwrap();
+    let project_path = dir.path().join("proj.snxprj");
+    let data: ProjectData = serde_json::from_value(serde_json::json!({
+        "name": "proj",
+        "dir": dir.path().to_string_lossy(),
+        "schematic_root": null,
+        "pcb_file": null,
+        "libraries": [{"path": "alpha.snxlib", "kind": "project_local"}],
+    }))
+    .expect("project data");
+    signex_types::project::write_project(&project_path, &data).expect("project written");
+    let saves = DocumentSaves::default();
+    let job = LibraryRenameJob {
+        old: old.clone(),
+        new: new.clone(),
+        project_path: project_path.clone(),
+        saves: saves.barrier(),
+    };
+
+    let io = job.run_with(&WriteThenFail);
+
+    let LibraryRenameIo::ProjectNotPatched { reason, moved_back } = io else {
+        panic!("expected ProjectNotPatched, got {io:?}");
+    };
+    assert!(reason.contains("flush failed"), "{reason}");
+    assert_eq!(moved_back, Ok(()));
+    assert!(old.exists() && !new.exists(), "the library was moved back");
+    let saved = signex_types::project::parse_project(&project_path).expect("project reads");
+    assert_eq!(
+        saved.libraries[0].path,
+        std::path::PathBuf::from("alpha2.snxlib")
+    );
 }

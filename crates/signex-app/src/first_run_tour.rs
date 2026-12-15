@@ -23,8 +23,13 @@ use crate::styles::{self, TypeScale, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 
 const CARD_W: f32 = px(320.0);
-const CARD_PAD_RIGHT: f32 = 24.0;
-const CARD_PAD_BOTTOM: f32 = 36.0;
+/// Between the card and the window's edges.
+pub const MARGIN: Padding = Padding {
+    top: 0.0,
+    right: 24.0,
+    bottom: 36.0,
+    left: 0.0,
+};
 const HEADER_H: f32 = px(40.0);
 const TILE: f32 = px(30.0);
 const ROW_GAP: f32 = px(10.0);
@@ -61,7 +66,9 @@ impl TourFacts {
     }
 }
 
-/// The card pinned to the main window's corner.
+/// The card for the main window's corner, by itself: the caller places it,
+/// and stops the pointer and the wheel at the card. At the whole window it
+/// would cut off everything below.
 pub fn view<'a>(i18n: &I18n, tokens: &'a ThemeTokens, facts: &TourFacts) -> Element<'a, Message> {
     build(i18n, tokens, facts, false)
 }
@@ -143,21 +150,10 @@ fn build<'a>(
         HEADER_H,
         tokens,
     );
-    let card = container(column![header, body, footer])
+    container(column![header, body, footer])
         .width(Length::Fixed(CARD_W))
         .clip(true)
-        .style(styles::modal_card(tokens));
-
-    container(card)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(
-            iced::Padding::default()
-                .right(CARD_PAD_RIGHT)
-                .bottom(CARD_PAD_BOTTOM),
-        )
-        .align_x(iced::alignment::Horizontal::Right)
-        .align_y(iced::alignment::Vertical::Bottom)
+        .style(styles::modal_card(tokens))
         .boxed()
 }
 

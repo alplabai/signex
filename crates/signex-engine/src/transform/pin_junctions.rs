@@ -6,9 +6,11 @@
 //! already has such a bare contact is never changed on open: it is reported,
 //! and [`pin_junction_repairs`] is the one-step repair.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use signex_net::{SheetConnectivity, point_on_segment, pt_key, uf::Key};
+
+use super::wire_lines::{WireLines, strictly_inside};
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{
     Junction, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol, SymbolTransform, Wire,
@@ -189,52 +191,6 @@ fn dot_keys(sheet: &SchematicSheet) -> HashSet<Key> {
         .collect()
 }
 
-/// Whether `k` lies on `wire` and is not one of its ends.
-fn strictly_inside(k: Key, wire: &Wire) -> bool {
-    let (a, b) = (pt_key(&wire.start), pt_key(&wire.end));
-    k != a && k != b && point_on_segment(k, a, b)
-}
-
-/// The wires of a sheet by the row or column they run along, so "which wire
-/// passes through this point" reads one line, not the sheet.
-struct WireLines<'a> {
-    rows: BTreeMap<i64, Vec<&'a Wire>>,
-    columns: BTreeMap<i64, Vec<&'a Wire>>,
-    slanted: Vec<&'a Wire>,
-}
-
-impl<'a> WireLines<'a> {
-    fn of(wires: &'a [Wire]) -> Self {
-        let mut lines = Self {
-            rows: BTreeMap::new(),
-            columns: BTreeMap::new(),
-            slanted: Vec::new(),
-        };
-        for wire in wires {
-            let (a, b) = (pt_key(&wire.start), pt_key(&wire.end));
-            if a.1 == b.1 {
-                lines.rows.entry(a.1).or_default().push(wire);
-            } else if a.0 == b.0 {
-                lines.columns.entry(a.0).or_default().push(wire);
-            } else {
-                lines.slanted.push(wire);
-            }
-        }
-        lines
-    }
-
-    /// The wires that pass through `k` with neither end there.
-    fn through(&self, k: Key) -> Vec<&'a Wire> {
-        let row = self.rows.get(&k.1).into_iter().flatten();
-        let column = self.columns.get(&k.0).into_iter().flatten();
-        row.chain(column)
-            .chain(self.slanted.iter())
-            .filter(|wire| strictly_inside(k, wire))
-            .copied()
-            .collect()
-    }
-}
-
 /// Where a pin tip sits strictly inside a wire with no dot there: a contact
 /// the netlist does not count, left by an older Signex or another tool. A
 /// touch a dot would turn into a short of its own part, or where wires of two
@@ -297,7 +253,7 @@ pub(crate) fn bare_tap_owners(sheet: &SchematicSheet) -> HashMap<Key, Vec<uuid::
     for symbol in &sheet.symbols {
         for tip in symbol_pin_tips(sheet, symbol) {
             let k = pt_key(&tip);
-            if !dots.contains(&k) && !lines.through(k).is_empty() {
+            if !dots.contains(&k) && lines.passes_strictly_through(k) {
                 owners.entry(k).or_default().push(symbol.uuid);
             }
         }
@@ -643,7 +599,7 @@ pub(crate) fn bare_t_keys(sheet: &SchematicSheet) -> HashSet<Key> {
     let lines = WireLines::of(&sheet.wires);
     (sheet.wires.iter())
         .flat_map(|wire| [pt_key(&wire.start), pt_key(&wire.end)])
-        .filter(|k| !dots.contains(k) && !lines.through(*k).is_empty())
+        .filter(|k| !dots.contains(k) && lines.passes_strictly_through(*k))
         .collect()
 }
 
@@ -662,7 +618,7 @@ pub(crate) fn frozen_pin_dots(
     let lines = WireLines::of(&sheet.wires);
     let mut taken = dot_keys(sheet);
     (frozen.iter())
-        .filter(|at| !lines.through(pt_key(at)).is_empty())
+        .filter(|at| lines.passes_strictly_through(pt_key(at)))
         .filter(|at| taken.insert(pt_key(at)))
         .map(|at| pin_dot(*at, ids))
         .collect()
@@ -687,7 +643,7 @@ pub(crate) fn new_pin_dots(before: &SchematicSheet, after: &SchematicSheet) -> V
         .collect();
     let lines = WireLines::of(&after.wires);
     (fresh.into_iter())
-        .filter(|at| tips.contains(&pt_key(at)) && !lines.through(pt_key(at)).is_empty())
+        .filter(|at| tips.contains(&pt_key(at)) && lines.passes_strictly_through(pt_key(at)))
         .collect()
 }
 
