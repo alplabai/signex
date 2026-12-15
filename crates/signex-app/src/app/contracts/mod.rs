@@ -164,6 +164,7 @@ pub enum Message {
     PanZoomBench(crate::pan_zoom_bench::BenchMsg),
     /// The input bench (#3946), a dev/QA mode. Routed to
     /// `dispatch_input_bench_message`.
+    #[cfg(feature = "input-bench")]
     InputBench(crate::input_bench::InputBenchMsg),
     /// Design ▸ Differential Pair Classes… (#1282). Routed to
     /// `dispatch_diff_pair_classes_message`.

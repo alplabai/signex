@@ -57,6 +57,7 @@ mod footprint_layer_notice;
 #[cfg(test)]
 mod footprint_select_all_tests;
 pub(crate) mod grid_snap_popover;
+#[cfg(feature = "input-bench")]
 mod input_bench;
 mod intro_wrap;
 pub(in crate::app) mod keymap_mod_prompt;

@@ -244,6 +244,18 @@ impl Player {
     /// at the first step that finds the window not in front any more, or the
     /// pointer moved by somebody else.
     pub fn play(&mut self, steps: &[Step]) -> Result<Vec<Sent>, String> {
+        let played = self.play_steps(steps);
+        // A run that stops lets go of the button at once.
+        if played.is_err()
+            && self.holds
+            && let Err(why) = self.send(Action::Release)
+        {
+            tracing::error!(why, "the input bench could not release the button");
+        }
+        played
+    }
+
+    fn play_steps(&mut self, steps: &[Step]) -> Result<Vec<Sent>, String> {
         // A pointer may lag behind what was sent.
         let mut sent_to = std::collections::VecDeque::new();
         let mut sent = Vec::with_capacity(steps.len());
@@ -255,9 +267,7 @@ impl Player {
                 wait_for_rest();
             }
             rested = step.settles();
-            if !self.pointer.in_front() {
-                return Err("stopped: the window is not in front any more".into());
-            }
+            self.pointer.still_ours()?;
             let at = self.pointer.place()?;
             let ours = |to: &iced::Point| to.distance(at) <= 3.0;
             if !sent_to.is_empty() && !sent_to.iter().any(ours) {

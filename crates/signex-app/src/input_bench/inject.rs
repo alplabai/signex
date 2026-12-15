@@ -28,6 +28,7 @@ mod x11 {
     pub struct Pointer {
         connection: RustConnection,
         root: xproto::Window,
+        window: xproto::Window,
         /// The window's corner on the screen.
         origin: (i16, i16),
         size: (u16, u16),
@@ -54,6 +55,7 @@ mod x11 {
             Ok(Self {
                 connection,
                 root,
+                window,
                 origin,
                 size,
             })
@@ -76,9 +78,45 @@ mod x11 {
             }
         }
 
-        /// X11 has no one window in front, so this always is.
-        pub fn in_front(&self) -> bool {
-            true
+        /// Whether what is sent still goes to our window where it was: it
+        /// has the focus (or, without a window manager, the pointer), and it
+        /// has not moved.
+        pub fn still_ours(&self) -> Result<(), String> {
+            let focus = self.connection.get_input_focus().map_err(told)?;
+            let focus = focus.reply().map_err(told)?.focus;
+            let no_focus = [x11rb::NONE, u32::from(xproto::InputFocus::POINTER_ROOT)];
+            let in_front = if no_focus.contains(&focus) {
+                let under = self.connection.query_pointer(self.root).map_err(told)?;
+                let under = under.reply().map_err(told)?.child;
+                self.holds(under, self.window)?
+            } else {
+                // The focus on our window, its frame, or a window in it.
+                self.holds(focus, self.window)? || self.holds(self.window, focus)?
+            };
+            if !in_front {
+                return Err("stopped: the window is not in front any more".into());
+            }
+            let origin = self
+                .connection
+                .translate_coordinates(self.window, self.root, 0, 0);
+            let origin = origin.map_err(told)?.reply().map_err(told)?;
+            if (origin.dst_x, origin.dst_y) != self.origin {
+                return Err("stopped: the window moved".into());
+            }
+            Ok(())
+        }
+
+        /// Whether `outer` is `inner` or one of the windows that hold it.
+        fn holds(&self, outer: xproto::Window, inner: xproto::Window) -> Result<bool, String> {
+            let mut at = inner;
+            while at != self.root && at != x11rb::NONE {
+                if at == outer {
+                    return Ok(true);
+                }
+                let tree = self.connection.query_tree(at).map_err(told)?;
+                at = tree.reply().map_err(told)?.parent;
+            }
+            Ok(false)
         }
 
         /// Where the pointer is, in the window.
@@ -168,10 +206,22 @@ mod win32 {
             })
         }
 
-        /// Whether what is sent goes to our window.
-        pub fn in_front(&self) -> bool {
+        /// Whether what is sent still goes to our window where it was: in
+        /// front, and not moved.
+        pub fn still_ours(&self) -> Result<(), String> {
             // SAFETY: it only asks, and the handle is only compared.
-            unsafe { screen::GetForegroundWindow() as usize == self.window }
+            if unsafe { screen::GetForegroundWindow() as usize } != self.window {
+                return Err("stopped: the window is not in front any more".into());
+            }
+            let mut origin = POINT { x: 0, y: 0 };
+            // SAFETY: a window that is gone makes the call fail; `origin` is
+            // a live local.
+            if unsafe { ClientToScreen(self.window as HWND, &mut origin) } == 0
+                || (origin.x, origin.y) != self.origin
+            {
+                return Err("stopped: the window moved".into());
+            }
+            Ok(())
         }
 
         /// Where the pointer is, in the window.
@@ -310,8 +360,8 @@ mod none {
             Err("the script runs on Linux (X11) and Windows; SIGNEX_BENCH_RECORD everywhere".into())
         }
 
-        pub fn in_front(&self) -> bool {
-            false
+        pub fn still_ours(&self) -> Result<(), String> {
+            Err("no script on this system".into())
         }
 
         pub fn place(&self) -> Result<Point, String> {

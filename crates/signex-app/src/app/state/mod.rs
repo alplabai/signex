@@ -166,6 +166,7 @@ pub struct Signex {
     pub(crate) pan_zoom_bench: Option<crate::pan_zoom_bench::PanZoomBench>,
     /// The input bench (#3946); `None` unless the process was started with
     /// `SIGNEX_BENCH_INPUT` set.
+    #[cfg(feature = "input-bench")]
     pub(crate) input_bench: Option<crate::input_bench::InputBench>,
     /// The extensions the binary installed (#2495); none in Community.
     pub(crate) extensions: crate::extension::ExtensionHost,

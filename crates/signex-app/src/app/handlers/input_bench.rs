@@ -349,6 +349,11 @@ impl Signex {
     }
 
     fn input_bench_failed(&mut self, why: String) -> Task<Message> {
+        // Its player lets go of a button it still holds, before the quit
+        // waits for anything.
+        if let Some(bench) = self.input_bench.as_mut() {
+            bench.run = None;
+        }
         eprintln!("INPUT-BENCH FAILED {why}");
         crate::diagnostics::log_error("input bench", &anyhow::anyhow!(why));
         self.flush_quit_writes_then(iced::exit())

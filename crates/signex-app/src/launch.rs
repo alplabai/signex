@@ -11,7 +11,15 @@ pub use crate::branding::Branding;
 use crate::extension::{Extension, ExtensionHost};
 use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
-use crate::{diagnostics, fonts, gpu_backend, input_bench, pan_zoom_bench, startup_args};
+use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
+
+/// How the input bench was asked for (#3946). A build without the
+/// `input-bench` feature has none: no value of this type exists there.
+#[cfg(feature = "input-bench")]
+use crate::input_bench::InputBenchConfig as InputBenchSetup;
+#[cfg(not(feature = "input-bench"))]
+#[derive(Debug, Clone)]
+enum InputBenchSetup {}
 
 /// The app as iced holds it: in its box. iced keeps its state in frames on
 /// the main stack (its `Instance`, then its main future), and the app is
@@ -57,7 +65,25 @@ impl WindowApp {
 #[doc(hidden)]
 pub fn boot_window(
     bench: Option<&pan_zoom_bench::BenchConfig>,
-    input_bench: Option<&input_bench::InputBenchConfig>,
+    startup_paths: Vec<std::path::PathBuf>,
+    branding: Branding,
+    extensions: ExtensionHost,
+    schematic_gpu_switch: bool,
+) -> (WindowApp, Task<Message>) {
+    boot_window_with(
+        bench,
+        None,
+        startup_paths,
+        branding,
+        extensions,
+        schematic_gpu_switch,
+    )
+}
+
+/// [`boot_window`] with the input bench a launch may have asked for (#3946).
+fn boot_window_with(
+    bench: Option<&pan_zoom_bench::BenchConfig>,
+    input_bench: Option<&InputBenchSetup>,
     startup_paths: Vec<std::path::PathBuf>,
     branding: Branding,
     extensions: ExtensionHost,
@@ -65,7 +91,10 @@ pub fn boot_window(
 ) -> (WindowApp, Task<Message>) {
     let (mut app, task) = match (bench, input_bench) {
         (Some(config), _) => Signex::boot_pan_zoom_bench(config.clone()),
+        #[cfg(feature = "input-bench")]
         (None, Some(config)) => Signex::boot_input_bench(config.clone(), startup_paths),
+        #[cfg(not(feature = "input-bench"))]
+        (None, Some(never)) => match *never {},
         (None, None) => Signex::boot_boxed(startup_paths),
     };
     app.set_branding(branding);
@@ -113,23 +142,6 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
         }
     };
 
-    // The input bench, a dev/QA mode (#3946, docs/PERFORMANCE.md). Its script
-    // runs on settings of its own, so it comes before anything reads one.
-    let input_bench = input_bench::InputBenchConfig::from_env()
-        .map(|config| config.unwrap_or_else(|why| refuse(why)));
-    let mut startup_paths = startup_paths;
-    // Gone with the end of this function, after the last window.
-    let _bench_folder = input_bench.as_ref().map(|config| {
-        let folder = tempfile::Builder::new().prefix("signex-bench-").tempdir();
-        let folder = folder.unwrap_or_else(|error| refuse(error.to_string()));
-        match config.set_up(folder.path()) {
-            Ok(Some(document)) => startup_paths = vec![document],
-            Ok(None) => {}
-            Err(why) => refuse(why),
-        }
-        folder
-    });
-
     let schematic_gpu_switch = gpu_backend::schematic_gpu_switch();
 
     // The pan/zoom frame bench, a dev/QA mode (#2472, docs/PERFORMANCE.md):
@@ -149,6 +161,50 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             eprintln!("[{binary}] {error}");
             std::process::exit(2);
         }
+    };
+
+    #[cfg(feature = "input-bench")]
+    let mut startup_paths = startup_paths;
+    // Gone with the end of this function, after the last window.
+    #[cfg(feature = "input-bench")]
+    let (input_bench, _bench_folder) = {
+        // The input bench, a dev/QA mode (#3946, docs/PERFORMANCE.md). Its
+        // script runs on settings of its own, so it comes before anything
+        // reads one; after every other refusal, so no folder is left behind.
+        let input_bench = crate::input_bench::InputBenchConfig::from_env()
+            .map(|config| config.unwrap_or_else(|why| refuse(why)));
+        if input_bench.is_some() && bench.is_some() {
+            refuse(format!(
+                "{} and the input bench cannot run together",
+                pan_zoom_bench::ENV_BOARD
+            ));
+        }
+        let folder = input_bench.as_ref().map(|config| {
+            let folder = tempfile::Builder::new().prefix("signex-bench-").tempdir();
+            let folder = folder.unwrap_or_else(|error| refuse(error.to_string()));
+            match config.set_up(folder.path()) {
+                Ok(Some(document)) => startup_paths = vec![document],
+                Ok(None) => {}
+                Err(why) => {
+                    drop(folder);
+                    refuse(why)
+                }
+            }
+            folder
+        });
+        (input_bench, folder)
+    };
+    #[cfg(not(feature = "input-bench"))]
+    let input_bench: Option<InputBenchSetup> = {
+        let asked = ["SIGNEX_BENCH_INPUT", "SIGNEX_BENCH_RECORD"]
+            .into_iter()
+            .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
+        if let Some(key) = asked {
+            refuse(format!(
+                "{key}: this build has no input bench (--features input-bench)"
+            ));
+        }
+        None
     };
 
     if let Err(error) = diagnostics::init_logging_as(&branding.product_name) {
@@ -187,7 +243,7 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
             let host = extensions
                 .take()
                 .expect("the extensions are installed into the first boot only");
-            boot_window(
+            boot_window_with(
                 bench.as_ref(),
                 input_bench.as_ref(),
                 startup_paths.clone(),

@@ -23,7 +23,7 @@ file, folder, project or person, so it can be pasted into an issue.
 Works on every system and moves nothing by itself:
 
 ```sh
-SIGNEX_BENCH_RECORD=60 cargo run --release -p signex-app
+SIGNEX_BENCH_RECORD=60 cargo run --release -p signex-app --features input-bench
 ```
 
 On Windows, in PowerShell: `$env:SIGNEX_BENCH_RECORD = 60`, then the `cargo`
@@ -37,11 +37,13 @@ waited in the system's queue before that isn't in it.
 
 ### Playing a script
 
-Linux (X11) and Windows. It moves the real pointer, so leave the mouse alone
-for about a minute:
+Linux (X11) and Windows. It moves the real pointer, so it is only in a build
+with the `input-bench` feature; a release build has none of it and refuses the
+variables. Leave the mouse alone for about a minute:
 
 ```sh
-SIGNEX_BENCH_INPUT=sample ./signex
+cargo build --release -p signex-app --features input-bench
+SIGNEX_BENCH_INPUT=sample target/release/signex
 ```
 
 | Variable | Meaning | Default |
