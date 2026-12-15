@@ -91,8 +91,15 @@ sudo apt-get install -y \
 git clone https://github.com/alplabai/signex.git
 cd signex
 cargo build --workspace
-cargo run -p signex-app
+cargo run -p signex-app            # debug build, for development
+cargo run --release -p signex-app  # optimised build, to use or time Signex
 ```
+
+The debug build is for working on Signex: it builds faster but runs many
+times slower, so drawing and the response to the mouse lag on larger designs.
+To use Signex, or to judge or report its speed, build with `--release`;
+performance numbers and bug reports about speed need a release build
+(`docs/PERFORMANCE.md`).
 
 The release packages for Linux are built on Ubuntu 22.04 so they need glibc
 2.35 or newer (`scripts/check_glibc_ceiling.sh`, #1688); a build from source

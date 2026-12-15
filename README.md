@@ -373,10 +373,16 @@ that reason (`scripts/check_glibc_ceiling.sh`, #1688).
 ```bash
 git clone https://github.com/alplabai/signex.git
 cd signex
-cargo run -p signex-app          # Run
+cargo run --release -p signex-app  # Run, to use Signex
+cargo run -p signex-app          # Run a debug build, to develop Signex
 cargo test --workspace           # Test
 cargo clippy --workspace --all-targets --all-features -- -D warnings  # Lint
 ```
+
+To use Signex, build it with `--release`. A debug build (no `--release`) is
+for working on Signex: it builds faster but runs many times slower, so drawing
+and the response to the mouse lag on larger designs. Do not judge Signex's
+speed by a debug build.
 
 ## Roadmap
 
@@ -444,7 +450,8 @@ help build a better design tool.
 git clone https://github.com/alplabai/signex.git
 cd signex
 cargo build --workspace
-cargo run -p signex-app
+cargo run -p signex-app            # debug build, for development
+cargo run --release -p signex-app  # optimised build, to use or time Signex
 ```
 
 See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the full guide: branching
