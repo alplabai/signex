@@ -51,6 +51,8 @@ SIGNEX_BENCH_INPUT=sample target/release/signex
 | `SIGNEX_BENCH_INPUT` | `sample` for the sheet that comes with the app, or a `.snxsch`, `.snxpcb`, `.snxfpt`, `.snxsym` or `.snxlib` file. A library is copied with its folder. | unset: off |
 | `SIGNEX_BENCH_VIEW` | `3d`: a board is measured in its 3D view, with a left drag that turns it. | unset: flat |
 | `SIGNEX_BENCH_SELECTED` | `1`: the moves over the window run with the part selected, so the Properties panel shows it. | unset: nothing selected |
+| `SIGNEX_BENCH_ALSO` | A second document, opened before the first: the two tabs are switched between. | unset: one document |
+| `SIGNEX_BENCH_EDGE_PAN` | `off`: the canvas does not pan at its edge (the preference, set in the bench's own settings). | unset: on, as for a new user |
 | `SIGNEX_BENCH_RECORD` | Seconds to record a person, 1 to 3600. Goes before the script. | unset: off |
 | `SIGNEX_BENCH_OUT` | A file for the table, with every single time in a `.csv` beside it. | the terminal only |
 
@@ -67,11 +69,16 @@ SIGNEX_BENCH_INPUT=sample target/release/signex
   when that window is no longer in front (Windows) or somebody moves the mouse.
 - The time starts when the event is sent, so a wait in the system's queue is
   in it.
+- After the script the app switches its theme ten times by itself, and the
+  row `theme switch (by the app)` times each switch from its handling to its
+  first frame. No input is sent for it.
 
 ### Every scenario at once on Windows
 
 `scripts/input_bench.ps1` runs them all: the sheet and the board, each also
-with a part selected, a footprint, a symbol, a library and the board in 3D.
+with a part selected, a larger board, the sheet and the board in two tabs, the
+sheet with the edge pan off, a footprint, a symbol, a library and the board in
+3D.
 From the repository root in PowerShell:
 
 ```powershell
@@ -82,7 +89,7 @@ From the repository root in PowerShell:
   (`-Exe` names another), and writes each table and its CSV into a new
   `input-bench-<date>` folder, with `summary.txt` holding all the tables.
 - Close other programs and plug the laptop in first. Then do not touch the
-  mouse or the keyboard until it says it is done, about 8 minutes: the bench
+  mouse or the keyboard until it says it is done, about 12 minutes: the bench
   moves the real mouse, and a move of yours stops the scenario that runs.
 - A scenario without a table is named at the end; its `.log` says why.
 

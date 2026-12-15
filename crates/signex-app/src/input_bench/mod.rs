@@ -248,6 +248,8 @@ pub enum InputBenchMsg {
     Compared(Result<(), String>),
     /// The script ended; what it sent.
     Finished(Result<Vec<Sent>, String>),
+    /// The pause after a theme switch is over.
+    ThemeRested,
     /// The table is out.
     Written(Result<(), String>),
 }
@@ -268,6 +270,10 @@ pub struct InputBench {
     /// took its place.
     pub adapter: String,
     pub run: Option<Run>,
+    /// What the script sent, kept while the app switches themes.
+    pub sent: Vec<Sent>,
+    /// When each theme switch was handled.
+    pub themes: Vec<iced::time::Instant>,
 }
 
 /// The checks and then the script, once it is known where to point.
@@ -295,6 +301,8 @@ impl InputBench {
             phase: Phase::Loading { since: None },
             adapter: String::new(),
             run: None,
+            sent: Vec::new(),
+            themes: Vec::new(),
         }
     }
 }
@@ -304,9 +312,20 @@ pub fn forget() {
     log::take();
 }
 
-/// The rows of the table for what was `sent`.
-pub fn measured(sent: &[Sent]) -> Vec<Row> {
-    rows(sent, &log::finish())
+/// The row of the theme switches the app makes after the script.
+pub const THEME_ROW: &str = "theme switch (by the app)";
+/// How many, an even number so the run ends in the theme it began with.
+pub const THEME_SWITCHES: usize = 10;
+/// The pause after each, for the app to rest.
+pub const THEME_REST: Duration = Duration::from_millis(600);
+
+/// The rows of the table for what was `sent`, and the theme switches made
+/// at `themes`.
+pub fn measured(sent: &[Sent], themes: &[iced::time::Instant]) -> Vec<Row> {
+    let log = log::finish();
+    let mut rows = rows(sent, &log);
+    rows.extend(report::app_row(THEME_ROW, themes, &log));
+    rows
 }
 
 /// The rows for what a person did since [`forget`].

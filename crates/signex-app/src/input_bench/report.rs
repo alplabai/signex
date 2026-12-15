@@ -90,6 +90,28 @@ fn shown_at(
 }
 
 /// The rows of the table for a script, in its order.
+/// A step as the table needs it: when, its row, and whether the app rested
+/// after it.
+struct Timed {
+    at: Instant,
+    name: Option<&'static str>,
+    settles: bool,
+}
+
+impl From<&Sent> for Timed {
+    fn from(sent: &Sent) -> Self {
+        Self {
+            at: sent.at,
+            name: sent.name,
+            settles: sent.settles,
+        }
+    }
+}
+
+fn timed(sent: &[Sent]) -> Vec<Timed> {
+    sent.iter().map(Timed::from).collect()
+}
+
 pub fn rows(sent: &[Sent], log: &[(Instant, Moment)]) -> Vec<Row> {
     let mut stands_for = vec![None; sent.len()];
     let mut arrived = 0;
@@ -105,7 +127,32 @@ pub fn rows(sent: &[Sent], log: &[(Instant, Moment)]) -> Vec<Row> {
     for index in 0..sent.len() {
         shown[index] = stands_for[index].and_then(|(found, _)| shown[found]);
     }
-    table(sent, &shown, log)
+    table(&timed(sent), &shown, log)
+}
+
+/// The row `name` for work the app gave itself at each of `marks`: from the
+/// mark to the first frame after it. Each mark rests before the next.
+pub fn app_row(name: &'static str, marks: &[Instant], log: &[(Instant, Moment)]) -> Vec<Row> {
+    let steps: Vec<Timed> = marks
+        .iter()
+        .map(|at| Timed {
+            at: *at,
+            name: Some(name),
+            settles: true,
+        })
+        .collect();
+    let shown: Vec<Option<Instant>> = marks
+        .iter()
+        .enumerate()
+        .map(|(index, mark)| {
+            let next = marks.get(index + 1);
+            log.iter()
+                .filter(|(at, _)| at > mark && next.is_none_or(|next| at < next))
+                .find(|(_, moment)| *moment == Moment::Presented)
+                .map(|(at, _)| *at)
+        })
+        .collect();
+    table(&steps, &shown, log)
 }
 
 /// The rows for what a person did, from the arrival of each event on.
@@ -140,13 +187,13 @@ pub fn recorded_rows(log: &[(Instant, Moment)]) -> Vec<Row> {
         let mut next = 0..;
         shown_at(log, steps.len(), |_, _| next.next())
     };
-    let mut rows = table(&steps, &shown, log);
+    let mut rows = table(&timed(&steps), &shown, log);
     // Frames are only counted while one thing follows another at once.
     rows.iter_mut().for_each(|row| row.frames = None);
     rows
 }
 
-fn table(steps: &[Sent], shown_at: &[Option<Instant>], log: &[(Instant, Moment)]) -> Vec<Row> {
+fn table(steps: &[Timed], shown_at: &[Option<Instant>], log: &[(Instant, Moment)]) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::new();
     for (index, step) in steps.iter().enumerate() {
         let Some(name) = step.name else { continue };
@@ -205,7 +252,7 @@ fn table(steps: &[Sent], shown_at: &[Option<Instant>], log: &[(Instant, Moment)]
         });
     }
     for row in &mut rows {
-        let of_row = |(step, _): &(&Sent, _)| step.name == Some(row.name) && !step.settles;
+        let of_row = |(step, _): &(&Timed, _)| step.name == Some(row.name) && !step.settles;
         let mut of_row = steps.iter().zip(shown_at).filter(of_row);
         let Some((began, _)) = of_row.next() else {
             continue;

@@ -36,6 +36,7 @@ if ($Out -eq "") {
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
 $Board = "testdata\routing-corpus\tokay-lite-rev3-2.snxpcb"
+$LargeBoard = "testdata\routing-corpus\haasoscope-pro-adc.snxpcb"
 $Footprint = "assets\stock-library\footprints\01a229f1-29e1-718d-b3fd-98f731149fe4.snxfpt"
 $Symbol = "assets\stock-library\symbols\Q_NMOS.snxsym"
 $Library = "docs\fixtures\library-format\library\Conformance.snxlib"
@@ -44,6 +45,9 @@ $Library = "docs\fixtures\library-format\library\Conformance.snxlib"
 $Scenarios = @(
     @{ Name = "sheet"; Document = "sample"; Extra = @{} },
     @{ Name = "board"; Document = $Board; Extra = @{} },
+    @{ Name = "board-large"; Document = $LargeBoard; Extra = @{} },
+    @{ Name = "sheet-and-board-tabs"; Document = "sample"; Extra = @{ SIGNEX_BENCH_ALSO = $Board } },
+    @{ Name = "sheet-edge-pan-off"; Document = "sample"; Extra = @{ SIGNEX_BENCH_EDGE_PAN = "off" } },
     @{ Name = "sheet-selected"; Document = "sample"; Extra = @{ SIGNEX_BENCH_SELECTED = "1" } },
     @{ Name = "board-selected"; Document = $Board; Extra = @{ SIGNEX_BENCH_SELECTED = "1" } },
     @{ Name = "footprint"; Document = $Footprint; Extra = @{} },

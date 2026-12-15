@@ -717,3 +717,38 @@ fn small_marquees_and_moves_back_are_let_go_of() {
         "the press is no double click"
     );
 }
+
+/// The theme switches the app makes are timed from each mark to the first
+/// frame after it; a switch that drew nothing counts as unseen.
+#[test]
+fn an_app_row_is_timed_from_its_mark_to_the_next_frame() {
+    let start = Instant::now();
+    let after = |ms: u64| start + Duration::from_millis(ms);
+    let log = vec![
+        (
+            after(1),
+            Moment::Worked(Stage::Update, Duration::from_millis(1)),
+        ),
+        (after(2), Moment::Handled { redraws: true }),
+        (
+            after(3),
+            Moment::Worked(Stage::Draw, Duration::from_millis(1)),
+        ),
+        (after(5), Moment::Presented),
+        (after(101), Moment::Handled { redraws: false }),
+    ];
+    let rows = super::report::app_row("theme", &[start, after(100)], &log);
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!((row.shown.len(), row.unseen, row.drawn), (1, 1, 1));
+    assert!(
+        (row.shown[0].first - 5.0).abs() < 0.01,
+        "{}",
+        row.shown[0].first
+    );
+    assert!(
+        (row.shown[0].stages[0] - 1.0).abs() < 0.01,
+        "the update counts"
+    );
+    assert_eq!(row.frames, None, "each switch rests");
+}

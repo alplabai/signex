@@ -5,12 +5,14 @@
 
 use std::path::PathBuf;
 
+use signex_types::theme::ThemeId;
+
 use iced::advanced::widget::operation::{Operation, Outcome, Text};
 use iced::advanced::widget::{Id, operate};
 use iced::{Point, Rectangle, Subscription, Task};
 
 use super::pan_zoom_bench::{selected_adapter, write_file};
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, UiMsg};
 use crate::input_bench::{
     self, Facts, InputBench, InputBenchConfig, InputBenchMsg, LOAD_TIMEOUT, Phase, Player, Row,
     Run, SETTLE, Shown, Source, Targets,
@@ -189,8 +191,10 @@ impl Signex {
                 self.input_bench_failed(why)
             }
             InputBenchMsg::Finished(Ok(sent)) => {
-                self.write_input_bench(move || input_bench::measured(&sent))
+                bench.sent = sent;
+                self.switch_input_bench_theme()
             }
+            InputBenchMsg::ThemeRested => self.switch_input_bench_theme(),
             InputBenchMsg::Written(Ok(())) => self.flush_quit_writes_then(iced::exit()),
         }
     }
@@ -291,6 +295,28 @@ impl Signex {
 
     /// The table of `rows` on the terminal, and in the files asked for. It
     /// names no file and no person: it is for pasting into an issue.
+    /// The next theme switch, timed from here to its frame; after the last
+    /// one, the table.
+    fn switch_input_bench_theme(&mut self) -> Task<Message> {
+        let theme = match self.ui_state.theme_id {
+            ThemeId::GraphiteLight => ThemeId::GraphiteDark,
+            ThemeId::GraphiteDark => ThemeId::GraphiteLight,
+        };
+        let Some(bench) = self.input_bench.as_mut() else {
+            return Task::none();
+        };
+        if bench.themes.len() == input_bench::THEME_SWITCHES {
+            let (sent, themes) = (std::mem::take(&mut bench.sent), bench.themes.clone());
+            return self.write_input_bench(move || input_bench::measured(&sent, &themes));
+        }
+        bench.themes.push(iced::time::Instant::now());
+        let rested = Task::future(async {
+            tokio::time::sleep(input_bench::THEME_REST).await;
+            Message::InputBench(InputBenchMsg::ThemeRested)
+        });
+        Task::batch([Task::done(Message::Ui(UiMsg::ThemeChanged(theme))), rested])
+    }
+
     fn write_input_bench(&self, rows: impl FnOnce() -> Vec<Row> + Send + 'static) -> Task<Message> {
         let Some(bench) = &self.input_bench else {
             return Task::none();
