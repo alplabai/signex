@@ -261,9 +261,13 @@ impl Player {
         let mut sent = Vec::with_capacity(steps.len());
         let mut due = std::time::Instant::now();
         let mut rested = true;
+        // When the last input that the system passes on was sent: a move to
+        // where the pointer already is makes no event.
+        let mut awaited = None;
         for step in steps {
             wait_until(due);
             if rested {
+                wait_for_arrival(awaited);
                 wait_for_rest();
             }
             rested = step.settles();
@@ -280,8 +284,12 @@ impl Player {
                 }
                 sent_to.push_back(to);
             }
+            let comes = !matches!(action, Action::Move(to) if to.distance(at) < 0.5);
             let at = std::time::Instant::now();
             self.send(action)?;
+            if comes {
+                awaited = Some(at);
+            }
             sent.push(Sent {
                 at,
                 name: step.name,
@@ -292,6 +300,7 @@ impl Player {
             due = due.max(at - Duration::from_millis(1)) + step.then;
         }
         wait_until(due);
+        wait_for_arrival(awaited);
         Ok(sent)
     }
 
@@ -312,6 +321,18 @@ impl Drop for Player {
         {
             tracing::error!(why, "the input bench could not release the button");
         }
+    }
+}
+
+/// Until the event loop has received what was sent last: a loop stuck in a
+/// long piece of work tells nothing, and that would look like rest.
+fn wait_for_arrival(sent: Option<std::time::Instant>) {
+    let Some(sent) = sent else {
+        return;
+    };
+    let give_up = std::time::Instant::now() + Duration::from_secs(30);
+    while std::time::Instant::now() < give_up && !log::arrived_since(sent) {
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
