@@ -333,16 +333,28 @@ impl Signex {
         (bounds.width > 0.0 && bounds.height > 0.0).then_some(bounds)
     }
 
-    /// The part nearest to the middle of the canvas, in the window.
-    fn input_bench_part(&self) -> Option<Point> {
+    /// The part nearest to the middle of the canvas, in the window. On a board
+    /// one whose own body a click there picks, not a pad or a track on it: only
+    /// that drags.
+    fn input_bench_part(&mut self) -> Option<Point> {
         let canvas = self.input_bench_canvas()?;
         let parts: Vec<Point> = if let Some(board) = self.active_pcb() {
+            let places: Vec<_> = (board.footprints.iter())
+                .map(|part| (part.uuid, part.position))
+                .collect();
+            let picked = |app: &mut Self, (id, at)| {
+                let item = app.with_pcb_selection(|sel, board| sel.item_at(board, at, 0.05));
+                item.flatten() == Some(pcb_geom::ItemRef::Footprint(id))
+            };
+            let bodies: Vec<_> = places
+                .into_iter()
+                .filter(|place| picked(self, *place))
+                .collect();
             let camera = self.interaction_state.pcb_canvas.camera_ref();
             let on_screen = |at: signex_types::pcb::Point| {
                 camera.world_to_screen(Point::new(at.x as f32, at.y as f32))
             };
-            let footprints = board.footprints.iter();
-            footprints.map(|part| on_screen(part.position)).collect()
+            bodies.into_iter().map(|(_, at)| on_screen(at)).collect()
         } else {
             let (x, y, scale) = self.interaction_state.active_canvas().live_camera();
             let sheet = self.active_schematic()?;
