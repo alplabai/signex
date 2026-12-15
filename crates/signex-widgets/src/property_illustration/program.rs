@@ -10,6 +10,7 @@ use super::geometry::Fit;
 use super::hover::{IllustrationHover, IllustrationMsg};
 use super::illustration::Illustration;
 use super::label_room::LabelRoom;
+use super::memo::{DrawKey, Memo};
 use super::metrics::Metrics;
 use super::palette::Palette;
 
@@ -45,6 +46,14 @@ impl canvas::Program<IllustrationMsg> for IllustrationProgram {
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
+        self.paint(&mut frame, bounds);
+        vec![frame.into_geometry()]
+    }
+}
+
+impl IllustrationProgram {
+    /// The drawing into `frame`, `bounds` in size.
+    fn paint(&self, frame: &mut canvas::Frame, bounds: Rectangle) {
         let painter = Painter {
             fit: self.fit(bounds),
             metrics: self.metrics,
@@ -57,14 +66,40 @@ impl canvas::Program<IllustrationMsg> for IllustrationProgram {
             bounds.size(),
         );
         for (part, shift) in self.illustration.visible_parts().zip(shifts) {
-            painter.part(
-                &mut frame,
-                part,
-                self.hover.is_part_highlighted(part),
-                shift,
-            );
+            painter.part(frame, part, self.hover.is_part_highlighted(part), shift);
         }
-        vec![frame.into_geometry()]
+    }
+}
+
+/// [`IllustrationProgram`] that keeps its drawing, and the height
+/// [`LabelRoom`] works out, from one frame to the next while nothing it
+/// shows changes (#3946).
+struct Kept(IllustrationProgram);
+
+impl canvas::Program<IllustrationMsg> for Kept {
+    type State = Memo;
+
+    fn draw(
+        &self,
+        state: &Memo,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let program = &self.0;
+        // The font is the one the app launched with; it does not change.
+        let _ = state.keep_if_same(DrawKey {
+            illustration: program.illustration.clone(),
+            hover: program.hover.clone(),
+            palette: program.palette,
+            metrics: program.metrics,
+            size: bounds.size(),
+        });
+        let drawing = state.cache.draw(renderer, bounds.size(), |frame| {
+            program.paint(frame, bounds)
+        });
+        vec![drawing]
     }
 }
 
@@ -143,7 +178,7 @@ pub fn property_illustration<'a>(
 ) -> Element<'a, IllustrationMsg> {
     let program = program_of(illustration.clone(), hover, tokens, text_size);
     let metrics = program.metrics;
-    let canvas: Element<'a, IllustrationMsg> = Canvas::new(program)
+    let canvas: Element<'a, IllustrationMsg> = Canvas::new(Kept(program))
         .width(Length::Fill)
         .height(Length::Fill)
         .boxed();

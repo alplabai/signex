@@ -47,7 +47,7 @@ pub enum TextRole {
 }
 
 /// A free label.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TextLabel {
     pub at: Point,
     pub text: Text,
@@ -60,7 +60,7 @@ pub struct TextLabel {
 ///
 /// A span too short to hold both heads is drawn with the heads outside,
 /// pointing in, on a line that runs past both ends.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Callout {
     pub from: Point,
     pub to: Point,
@@ -99,7 +99,7 @@ impl Callout {
 }
 
 /// A leader: a dot on the object, a line out to a label.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Leader {
     pub at: Point,
     pub label_at: Point,
@@ -108,7 +108,7 @@ pub struct Leader {
 }
 
 /// One drawing primitive.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Primitive {
     Line {
         from: Point,
