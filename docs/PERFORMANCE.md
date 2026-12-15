@@ -68,6 +68,24 @@ SIGNEX_BENCH_INPUT=sample target/release/signex
 - The time starts when the event is sent, so a wait in the system's queue is
   in it.
 
+### Every scenario at once on Windows
+
+`scripts/input_bench.ps1` runs them all: the sheet and the board, each also
+with a part selected, a footprint, a symbol, a library and the board in 3D.
+From the repository root in PowerShell:
+
+```powershell
+.\scripts\input_bench.ps1
+```
+
+- It builds a release `signex.exe` with the bench when there is none
+  (`-Exe` names another), and writes each table and its CSV into a new
+  `input-bench-<date>` folder, with `summary.txt` holding all the tables.
+- Close other programs and plug the laptop in first. Then do not touch the
+  mouse or the keyboard until it says it is done, about 8 minutes: the bench
+  moves the real mouse, and a move of yours stops the scenario that runs.
+- A scenario without a table is named at the end; its `.log` says why.
+
 ### What it checks first
 
 Before it measures, the script does each of its actions once and looks whether
