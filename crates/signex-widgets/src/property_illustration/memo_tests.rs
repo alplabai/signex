@@ -7,6 +7,27 @@ use super::{DrawInputs, Memo};
 
 const W: FieldId = FieldId::new("w");
 
+/// `notes` notes that all want the middle of a drawing four captions tall,
+/// as the callout layout's own test builds it (#3346): the fewer fit in a
+/// row, the taller it grows, so the height follows the width, the number
+/// of labels and the text size.
+fn crowded(notes: usize) -> Illustration {
+    (0..notes).fold(
+        Illustration::new(200.0, 20.0).height_em(4.0),
+        |drawing, i| {
+            drawing.part(Part::label(
+                TextLabel {
+                    at: Point::new(100.0, 10.0),
+                    text: signex_i18n::UserText::new(format!("Note {i:02} mm")).into(),
+                    anchor: Anchor::Middle,
+                    role: TextRole::Note,
+                },
+                Ink::Faint,
+            ))
+        },
+    )
+}
+
 /// A drawing with one labelled part linked to `W`.
 fn drawing(label: &'static str) -> Illustration {
     let text = TextLabel {
@@ -41,14 +62,13 @@ fn shown(
 fn the_height_is_kept_for_the_same_inputs_only() {
     let memo = Memo::default();
     let metrics = Metrics::new(10.0);
-    let long = drawing("A much longer label than the drawing is wide");
-    let (wide, narrow) = (400.0, 60.0);
+    let (long, short) = (crowded(10), crowded(3));
+    let (wide, narrow) = (600.0, 120.0);
     assert_ne!(
         fitted_height(&long, wide, &metrics),
         fitted_height(&long, narrow, &metrics),
         "the widths must give different heights"
     );
-    let short = drawing("W");
     assert_ne!(
         fitted_height(&long, narrow, &metrics),
         fitted_height(&short, narrow, &metrics),
