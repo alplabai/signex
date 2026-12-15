@@ -91,13 +91,18 @@ pub fn bin_name() -> MessageId {
 /// A test bin. Every path moved is recorded in `moved`; with `store` set the
 /// item is moved into that folder (under a numbered sub-folder, so two items
 /// with one name do not collide), else it is removed. With `refuse` set every
-/// move fails with it and nothing is touched.
+/// move fails with it and nothing is touched; with `deny_on_refuse` set too,
+/// that folder refuses new files from the refusal until the bin is dropped.
 #[cfg(any(test, feature = "__internal_tests"))]
 #[derive(Debug, Clone, Default)]
 pub struct FakeBin {
     pub moved: Arc<Mutex<Vec<PathBuf>>>,
     pub store: Option<PathBuf>,
     pub refuse: Option<BinRefusal>,
+    #[cfg(test)]
+    pub deny_on_refuse: Option<PathBuf>,
+    #[cfg(test)]
+    denied: Arc<Mutex<Vec<crate::test_support::DenyNewFiles>>>,
 }
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -118,6 +123,26 @@ impl FakeBin {
         }
     }
 
+    /// A bin that refuses every move with `refusal` and, from the first
+    /// refusal until the bin is dropped, makes `dir` refuse new files.
+    #[cfg(test)]
+    pub fn refusing_and_denying_new_files(refusal: BinRefusal, dir: &Path) -> Self {
+        Self {
+            deny_on_refuse: Some(dir.to_path_buf()),
+            ..Self::refusing(refusal)
+        }
+    }
+
+    #[cfg(test)]
+    fn deny_new_files_on_refuse(&self) {
+        if let Some(dir) = &self.deny_on_refuse {
+            self.denied
+                .lock()
+                .expect("the test bin's deny lock")
+                .push(crate::test_support::DenyNewFiles::on(dir));
+        }
+    }
+
     /// The paths moved so far, in order.
     pub fn moved(&self) -> Vec<PathBuf> {
         self.moved.lock().map(|m| m.clone()).unwrap_or_default()
@@ -131,6 +156,8 @@ impl FakeBin {
 
     fn move_to_bin(&self, path: &Path) -> Result<(), BinRefusal> {
         if let Some(refusal) = &self.refuse {
+            #[cfg(test)]
+            self.deny_new_files_on_refuse();
             return Err(refusal.clone());
         }
         let failed = |e: std::io::Error| BinRefusal::Failed(e.to_string());

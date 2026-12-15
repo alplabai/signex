@@ -14,6 +14,7 @@ use signex_types::schematic::{LabelType, SchematicSheet, net_label_name};
 use uuid::Uuid;
 
 use super::level1::Cluster;
+use crate::PointMap;
 use crate::build::best_net_name_of;
 use crate::signature::NetSignature;
 use crate::uf::Key;
@@ -140,8 +141,9 @@ fn join_by_name(clusters: &[(Key, &Cluster)]) -> Vec<usize> {
 fn accumulate<'a>(
     clusters: &[(Key, &'a Cluster)],
     uf: &mut [usize],
-) -> (HashMap<usize, Acc<'a>>, Vec<usize>) {
-    let mut classes: HashMap<usize, Acc<'a>> = HashMap::new();
+) -> (PointMap<usize, Acc<'a>>, Vec<usize>) {
+    let mut classes: PointMap<usize, Acc<'a>> =
+        PointMap::with_capacity_and_hasher(clusters.len(), Default::default());
     let mut class_of: Vec<usize> = Vec::with_capacity(clusters.len());
     for (at, (root, cluster)) in clusters.iter().enumerate() {
         let class = root_of(uf, at);
@@ -162,7 +164,7 @@ fn accumulate<'a>(
 
 /// The signature of every class that is a net, with its class, sorted.
 fn signatures(
-    classes: HashMap<usize, Acc<'_>>,
+    classes: PointMap<usize, Acc<'_>>,
     sheet: &SchematicSheet,
 ) -> Vec<(NetSignature, usize)> {
     let order: OnceCell<HashMap<Uuid, usize>> = OnceCell::new();
@@ -196,12 +198,12 @@ fn signatures(
 pub(super) fn merge(clusters: &[(Key, &Cluster)], sheet: &SchematicSheet) -> Merged {
     let mut uf = join_by_name(clusters);
     let (classes, class_of) = accumulate(clusters, &mut uf);
-    let ids: HashMap<usize, Key> = classes
+    let ids: PointMap<usize, Key> = classes
         .iter()
         .map(|(class, acc)| (*class, acc.id.unwrap_or_default()))
         .collect();
     let nets = signatures(classes, sheet);
-    let position: HashMap<usize, usize> = nets
+    let position: PointMap<usize, usize> = nets
         .iter()
         .enumerate()
         .map(|(at, (_, class))| (*class, at))
