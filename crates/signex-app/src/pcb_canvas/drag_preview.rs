@@ -10,13 +10,14 @@
 //! ratsnest, which the small scene carries while the carry lasts (#2379).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use iced::widget::canvas;
 use iced::{Rectangle, Renderer};
-use pcb_geom::{BoardTextField, TrackEnds};
+use pcb_geom::{BoardTextField, TrackEnds, ZoneFills};
 use signex_gfx::scene::Scene;
 use signex_renderer::pcb::{BoardPaint, FootprintTextInput, PcbSnapshot};
-use signex_types::pcb::Point;
+use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::board_text::paint_texts;
@@ -41,6 +42,28 @@ pub(super) struct DragPreview {
     held: Option<PcbSnapshot>,
     /// The carried footprints at their offset.
     moving: Option<MovingScene>,
+    /// The board under the carry and its pour fills (#3957).
+    pours: Option<Arc<PourBase>>,
+    /// How many times `moving` was built since the preview began (#3957).
+    #[cfg(test)]
+    moving_builds: usize,
+}
+
+/// The board a drag preview leaves in place and its pour fills, read once
+/// when the carry starts: each step refills from them only the pours the
+/// carried copper can change (#3957).
+#[derive(Debug)]
+pub struct PourBase {
+    board: PcbBoard,
+    fills: ZoneFills,
+}
+
+impl PourBase {
+    /// The fills of `after`, the board as a step leaves it, the same as
+    /// `pcb_geom::zone_fills` gives them.
+    pub fn fills_of(&self, after: &PcbBoard) -> ZoneFills {
+        pcb_geom::zone_fills_after(&self.board, &self.fills, after)
+    }
 }
 
 #[derive(Debug)]
@@ -103,7 +126,23 @@ impl PcbCanvas {
             following,
             held,
             moving: None,
+            pours: None,
+            #[cfg(test)]
+            moving_builds: 0,
         });
+    }
+
+    /// Keep `board`, the board the preview leaves in place, and its pour
+    /// `fills` for [`Self::drag_pour_base`]; nothing without a preview.
+    pub fn keep_drag_pour_base(&mut self, board: PcbBoard, fills: ZoneFills) {
+        if let Some(preview) = self.drag_preview.as_mut() {
+            preview.pours = Some(Arc::new(PourBase { board, fills }));
+        }
+    }
+
+    /// The board the preview leaves in place and its pour fills, if kept.
+    pub fn drag_pour_base(&self) -> Option<Arc<PourBase>> {
+        self.drag_preview.as_ref()?.pours.clone()
     }
 
     /// The tracks that follow the carried pads, as the preview began with
@@ -134,7 +173,18 @@ impl PcbCanvas {
                 bounds,
                 texts: snapshot.texts,
             });
+            #[cfg(test)]
+            {
+                preview.moving_builds += 1;
+            }
         }
+    }
+
+    /// How many times the carried footprints' scene was built since the
+    /// preview began; 0 without a preview.
+    #[cfg(test)]
+    pub(crate) fn drag_preview_moving_builds(&self) -> usize {
+        self.drag_preview.as_ref().map_or(0, |p| p.moving_builds)
     }
 
     /// End a drag preview: the board content is the snapshot it replaced.

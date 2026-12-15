@@ -12,7 +12,7 @@ pub const DEFAULT_HEIGHT_EM: f32 = 16.0;
 
 /// One drawn part: a primitive, its style, the fields it shows and the
 /// feature switch it depends on.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Part {
     pub primitive: Primitive,
     pub style: Style,
@@ -85,7 +85,7 @@ impl Part {
 }
 
 /// A property illustration: parts in drawing order on a view box.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Illustration {
     view: Size,
     height_em: f32,
