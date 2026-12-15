@@ -17,6 +17,8 @@ pub enum Expects {
     Cursor,
     Selected(bool),
     Zoom,
+    /// The one part selected has a new place.
+    PartMoved,
     /// The picture in this part of the window, in logical pixels.
     Picture(Rectangle),
     /// Nothing that can be told from outside.
@@ -36,12 +38,21 @@ pub struct Facts {
     pub cursor: (f64, f64),
     pub selected: bool,
     pub zoom: f64,
+    /// Where the one selected part is, if one part is all that is selected.
+    pub part: Option<(f64, f64)>,
 }
 
 impl Check {
     /// Why the action did not do what it should, if so.
     pub fn failure(&self, before: &Facts, after: &Facts, shown: &Shown) -> Option<String> {
+        if self.expects == Expects::PartMoved && (before.part.is_none() || after.part.is_none()) {
+            return Some(format!(
+                "\"{}\" picked the wrong thing: no part alone is selected",
+                self.name
+            ));
+        }
         let done = match &self.expects {
+            Expects::PartMoved => before.part != after.part,
             Expects::Cursor => before.cursor != after.cursor,
             Expects::Selected(selected) => after.selected == *selected,
             Expects::Zoom => before.zoom != after.zoom,
@@ -130,10 +141,16 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
             drag.into_iter().chain(moves).chain([go(away)]).collect(),
             Expects::Picture(around(away, Size::new(60.0, 40.0))),
         );
+        add("drop it", vec![release()], Expects::PartMoved);
+        let back = (1..=20).rev().map(|n| {
+            let way = Vector::new(n as f32 * 3.0, n as f32 * 2.0);
+            step(Action::Move(part + way), MOVE)
+        });
+        let steps = [go(away), press()].into_iter().chain(back);
         add(
             "put it back",
-            vec![go(part), release()],
-            Expects::Selected(true),
+            steps.chain([go(part), release()]).collect(),
+            Expects::PartMoved,
         );
         add("deselect", click(empty), Expects::Selected(false));
     }

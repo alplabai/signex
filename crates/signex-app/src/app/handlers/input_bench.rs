@@ -183,7 +183,29 @@ impl Signex {
             cursor: (self.ui_state.cursor_x, self.ui_state.cursor_y),
             selected,
             zoom,
+            part: self.input_bench_selected_part(),
         }
+    }
+
+    /// Where the one selected part is: a footprint, or a symbol on a sheet.
+    fn input_bench_selected_part(&self) -> Option<(f64, f64)> {
+        let interaction = &self.interaction_state;
+        if let Some(board) = self.active_pcb() {
+            let selection = interaction.pcb_selection.selection();
+            let mut items = selection.items();
+            let (Some(pcb_geom::ItemRef::Footprint(id)), None) = (items.next(), items.next())
+            else {
+                return None;
+            };
+            let part = board.footprints.iter().find(|part| part.uuid == id)?;
+            return Some((part.position.x, part.position.y));
+        }
+        let [item] = &interaction.active_canvas().selected[..] else {
+            return None;
+        };
+        let sheet = self.active_schematic()?;
+        let part = sheet.symbols.iter().find(|part| part.uuid == item.uuid)?;
+        Some((part.position.x, part.position.y))
     }
 
     /// Where the picture of the check at hand goes: beside the table.
