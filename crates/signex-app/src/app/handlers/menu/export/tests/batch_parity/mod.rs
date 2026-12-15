@@ -29,6 +29,7 @@ mod job_ports;
 mod library;
 mod outjob;
 mod package;
+mod skipped_sheet_parity;
 
 /// The day both clocks are pinned to.
 const DAY: (i32, u32, u32) = (2026, 11, 27);
@@ -88,6 +89,8 @@ pub(super) enum Fixture {
     /// [`Self::Board`] whose project stores DRC rules that make run notes
     /// and no finding (the DRC note parity test, #3675).
     BoardNotes,
+    /// [`Self::Hier`] with no child sheet file (the Validate parity, #3920).
+    HierMissingChild,
 }
 
 impl Fixture {
@@ -99,7 +102,7 @@ impl Fixture {
     fn name(self) -> &'static str {
         match self {
             Self::Flat | Self::JobImage | Self::JobImageMissing => "flat",
-            Self::Hier | Self::JobPorts => "hier",
+            Self::Hier | Self::JobPorts | Self::HierMissingChild => "hier",
             Self::Variant => "variant",
             Self::ErcWaived => "erc_waived",
             Self::ErcError => "erc_error",
@@ -199,6 +202,10 @@ impl Fixture {
                 ("top.snxsch", fixture_file!("hier/top.snxsch")),
                 ("stage.snxsch", job_ports::stage()),
             ],
+            Self::HierMissingChild => vec![
+                ("hier.snxprj", fixture_file!("hier/hier.snxprj")),
+                ("top.snxsch", fixture_file!("hier/top.snxsch")),
+            ],
             Self::Board => vec![
                 ("board.snxprj", fixture_file!("board/board.snxprj")),
                 ("main.snxsch", fixture_file!("flat/main.snxsch")),
@@ -243,7 +250,8 @@ impl Fixture {
             | Self::Board
             | Self::BoardCrowded
             | Self::BoardModels
-            | Self::BoardNotes => vec![None],
+            | Self::BoardNotes
+            | Self::HierMissingChild => vec![None],
         }
     }
 }

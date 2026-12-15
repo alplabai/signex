@@ -33,14 +33,16 @@ mod printed_variant;
 
 pub use cross_refs::{BuiltinTemplates, FrameTemplates, project_cross_refs, zone_of};
 pub use issues::{
-    ContextIssues, ScopeWalk, issue_messages, netlist_is_incomplete, shared_reference_refusal,
-    stitch_issue_message,
+    ContextIssues, ScopeWalk, erc_unchecked_lines, issue_messages, netlist_is_incomplete,
+    shared_reference_refusal, stitch_issue_message,
 };
 pub use metadata::{apply_printed_variant, export_metadata};
 pub use numbering::ScopeNumbering;
 pub use pages::{netlist_placements, stamp_channel_designators};
 pub use printed_variant::{UnknownVariant, printed_variant_name};
 
+#[cfg(test)]
+mod erc_lines_tests;
 #[cfg(test)]
 mod tests;
 

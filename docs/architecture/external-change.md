@@ -3,6 +3,14 @@
 A save must write the file the document is, and must not overwrite or invent
 what the user did not mean.
 
+This page describes today's code. The decided end state (every write carries
+an expectation, one write ledger, `SaveBarrier` removed) is in
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1). It
+changes Overwrite below: the one-time consent covers only the version the
+user was shown (`Version(seen)`, write-ledger.md C7), so a further change asks
+again; it also gives `.snxprj`, sheets without a baseline and History restore
+an expectation (write-ledger.md B3, B4, B8).
+
 ## Missing folder (#1828)
 
 `atomic_write` creates parent folders, which is right for New Project, exports
@@ -63,7 +71,8 @@ the save ledger (Save All lists it), and the notice card offers:
   of being replaced. A file deleted or moved away is written; a gone folder
   raises Folder Missing on Disk, as Ctrl+S does.
 - **Overwrite** (Missing: Re-create): one save that is not compared; a failed
-  write leaves the baseline, so the next save asks again.
+  write leaves the baseline, so the next save asks again. (Decided end state:
+  compared against the version the card showed, write-ledger.md C7.)
 - **Reload from disk**: read and parse the file on a worker, then replace the
   document as a History restore does. The unsaved edits are dropped only when
   the read succeeded and the document did not change meanwhile: the Reload
