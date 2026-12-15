@@ -66,8 +66,9 @@ impl TourFacts {
     }
 }
 
-/// The card for the main window's corner, by itself: the caller places it, and stops the pointer and the wheel
-/// at the card. At the whole window it would cut off everything below.
+/// The card for the main window's corner, by itself: the caller places it,
+/// and stops the pointer and the wheel at the card. At the whole window it
+/// would cut off everything below.
 pub fn view<'a>(i18n: &I18n, tokens: &'a ThemeTokens, facts: &TourFacts) -> Element<'a, Message> {
     build(i18n, tokens, facts, false)
 }

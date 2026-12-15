@@ -517,8 +517,9 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
 }
 
 /// Whether this overlay, once painted, takes the cursor off the canvas, so
-/// the hover card must not show. Surfaces only: not the paused-placement
-/// banner, the text editor, the dock drop preview or floating panels.
+/// the hover card must not show. Surfaces only: not the text editor or the dock
+/// drop preview, nor what guards only its own card or bar (the paused-placement
+/// banner, the first-start card, floating panels).
 pub(crate) fn covers_canvas_hover(id: OverlayId) -> bool {
     swallows_scroll(id) && !matches!(id, OverlayId::TextEdit | OverlayId::DockDragZone)
 }

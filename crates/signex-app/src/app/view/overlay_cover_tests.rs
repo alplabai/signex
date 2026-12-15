@@ -411,3 +411,25 @@ fn nothing_gets_past_a_dialog_in_the_main_window() {
     sent.extend(dragged(&app, main, beside));
     assert!(!sent.iter().any(is_canvas), "past the dialog: {sent:?}");
 }
+
+/// On a board the card goes with a pan, a step of the wheel or a right
+/// click, as before; a left click selects and leaves it (#1994).
+#[test]
+fn on_a_board_the_card_goes_as_before() {
+    let notch = mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 };
+    for (gesture, closes) in [("wheel", true), ("left click", false)] {
+        let (mut app, main) = board_app();
+        app.ui_state.first_run_tour_open = true;
+        let canvas = app.canvas_bounds();
+        let at = Point::new(canvas.x + canvas.width / 4.0, canvas.center().y);
+        let sent = match gesture {
+            "wheel" => messages_on_scroll_at(app.view(main), WINDOW, at, notch),
+            _ => messages_on_click_at(app.view(main), WINDOW, None, at),
+        };
+        assert!(sent.iter().any(is_canvas), "{gesture}: {sent:?}");
+        for message in sent {
+            let _ = app.update(message);
+        }
+        assert_eq!(!app.ui_state.first_run_tour_open, closes, "{gesture}");
+    }
+}
