@@ -8,7 +8,7 @@ use signex_i18n::{Localized, UserText};
 /// Text for a house widget. It is built from a catalog message
 /// ([`Localized`]), from text the user wrote ([`UserText`]), or, for text not
 /// yet migrated to the catalog, from [`raw`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Label<'a>(Cow<'a, str>);
 
 impl From<Localized> for Label<'_> {
