@@ -617,6 +617,28 @@ impl<'a, M> Capture<'a, M> {
     /// pixels, for comparing what two views look like (a selected control,
     /// not just a label).
     pub(crate) fn pixels(&mut self) -> Vec<u8> {
+        self.pixels_at(1.0)
+    }
+
+    /// The next view of the same window, its widgets' state kept, as the
+    /// runtime rebuilds the view after a message; `window` may be resized.
+    pub(crate) fn replace(
+        &mut self,
+        mut element: Element<'a, M, Theme, iced::Renderer>,
+        window: Size,
+    ) {
+        self.tree.diff(&mut element);
+        element.layout(
+            &mut self.tree,
+            &self.renderer,
+            &layout::Limits::new(Size::ZERO, window),
+        );
+        self.element = element;
+        self.window = window;
+    }
+
+    /// [`Self::pixels`] at `scale` device pixels a logical pixel.
+    pub(crate) fn pixels_at(&mut self, scale: f32) -> Vec<u8> {
         use iced::advanced::renderer::Headless as _;
         // As the runtime does before every frame: a redraw sets each
         // widget's status (a button that never saw one draws as disabled).
@@ -640,8 +662,11 @@ impl<'a, M> Capture<'a, M> {
             panic!("the probe renderer is the software one");
         };
         software.screenshot(
-            Size::new(self.window.width as u32, self.window.height as u32),
-            1.0,
+            Size::new(
+                (self.window.width * scale) as u32,
+                (self.window.height * scale) as u32,
+            ),
+            scale,
             iced::Color::BLACK,
         )
     }
