@@ -56,3 +56,31 @@ fn a_sheet_waiting_for_symbol_bodies_does_not_fail_the_erc() {
         "{outcome:?}"
     );
 }
+
+/// #3920: two sheet files the project cannot tell apart fail Validate's ERC,
+/// with the line the app's Validate says. The fold is set here so the test
+/// does not depend on the host's file system.
+#[test]
+fn two_sheet_files_the_project_cannot_tell_apart_fail_the_erc() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Off)));
+    let (mut project, mut set) =
+        crate::project::read_project(&files, std::path::Path::new("/work/p/p.snxprj"))
+            .expect("the project reads");
+    project.fold = signex_types::path_key::CaseFold::FOLD;
+    let root = set.assembled.sheets[&PathBuf::from("/work/p/root.snxsch")].clone();
+    set.assembled
+        .sheets
+        .insert(PathBuf::from("/work/p/ROOT.snxsch"), root);
+    let mut notes = Vec::new();
+
+    let outcome = crate::outjob::validate::run(&files, &project, &set, None, (0, 0), &mut notes);
+
+    assert!(outcome.failing.contains(&"erc"), "{outcome:?}");
+    assert!(
+        outcome
+            .lines
+            .iter()
+            .any(|line| line.contains("are indistinguishable to this project")),
+        "{outcome:?}"
+    );
+}
