@@ -103,6 +103,27 @@ pub fn issue_messages(
     out
 }
 
+/// The ERC check's lines for what the run could not check, in the words the
+/// app's Validate and `signex-batch outjob` both use (#3920): each sheet that
+/// could not be read, each sheet that was not found, then each issue the
+/// stitcher reported. Each is a warning, so each fails Validate (#3887).
+pub fn erc_unchecked_lines(
+    unreadable: &[(PathBuf, String)],
+    absent: &[PathBuf],
+    stitch: &[StitchIssue],
+) -> Vec<String> {
+    let unread = unreadable
+        .iter()
+        .map(|(path, why)| format!("ERC: sheet {} {why}", path.display()));
+    let missing = absent
+        .iter()
+        .map(|path| format!("ERC: sheet {} was not found", path.display()));
+    unread
+        .chain(missing)
+        .chain(stitch.iter().map(stitch_issue_message))
+        .collect()
+}
+
 /// The line for one issue the stitcher reported in-band. Every consumer of
 /// [`signex_net::build_project_netlist`] must surface its issues: the netlist
 /// is always produced, so a dropped `MissingChild` means an exported netlist
