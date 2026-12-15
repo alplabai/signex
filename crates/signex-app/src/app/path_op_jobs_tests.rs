@@ -265,6 +265,10 @@ impl SavedProjectFile for WriteThenFail {
             source: std::io::Error::other("flush failed"),
         })
     }
+
+    fn write_bytes(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        LocalSavedProject.write_bytes(path, bytes)
+    }
 }
 
 /// E4 item 8, today's behaviour and not a judgement: a project write that
@@ -375,6 +379,54 @@ fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
         sheets_in(&project_path).is_empty(),
         "the entry stays dropped"
     );
+}
+
+/// #3960: the bin refuses after the entry was dropped from a linked project
+/// file; the original bytes go back through the link, which stays a link.
+#[cfg(unix)]
+#[test]
+fn a_refused_delete_restores_a_linked_project_file_through_the_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Power.snxsch");
+    std::fs::write(&target, b"x").unwrap();
+    let real = project_listing(elsewhere.path(), "Power.snxsch");
+    let original = std::fs::read(&real).unwrap();
+    let project_path = dir.path().join("proj.snxprj");
+    std::os::unix::fs::symlink(&real, &project_path).unwrap();
+    let saves = DocumentSaves::default();
+    let job = DeleteJob {
+        bin: crate::io_ports::RecycleBin::Fake(crate::io_ports::FakeBin::refusing(
+            crate::io_ports::BinRefusal::NoBin,
+        )),
+        target: target.clone(),
+        project_root: Some(dir.path().to_path_buf()),
+        shared_libraries: Vec::new(),
+        saves: saves.barrier(),
+        project: Some((project_path.clone(), Default::default())),
+    };
+
+    let (io, entry) = job.delete_and_drop_entry();
+
+    assert!(
+        matches!(io, DeleteIo::NotBinned(crate::io_ports::BinRefusal::NoBin)),
+        "{io:?}"
+    );
+    assert!(matches!(entry, EntryPatch::NotListed));
+    assert_eq!(std::fs::read(&target).unwrap(), b"x", "nothing was deleted");
+    assert!(
+        std::fs::symlink_metadata(&project_path)
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the project file stays a link"
+    );
+    assert_eq!(
+        std::fs::read(&real).unwrap(),
+        original,
+        "the target is restored"
+    );
+    assert_eq!(sheets_in(&real), vec!["Power.snxsch".to_string()]);
 }
 
 /// E4 item 7, today's behaviour and not a judgement: a target already gone

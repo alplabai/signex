@@ -1,5 +1,6 @@
 //! The saved `.snxprj` as a shell port (#3829): the read and the write a
-//! library rename's re-point of the project file does, on the local disk.
+//! library rename's re-point of the project file does, and a delete's restore
+//! of its original bytes (#3960), on the local disk.
 
 use std::path::Path;
 
@@ -33,5 +34,9 @@ impl SavedProjectFile for LocalSavedProject {
         };
         let bytes = encode_project(data).map_err(|e| io(std::io::Error::other(e.to_string())))?;
         signex_types::atomic_io::atomic_write_existing_dir(path, &bytes).map_err(io)
+    }
+
+    fn write_bytes(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+        signex_types::atomic_io::atomic_write_existing_dir(path, bytes)
     }
 }
