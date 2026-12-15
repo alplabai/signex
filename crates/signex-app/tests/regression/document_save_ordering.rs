@@ -272,6 +272,69 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
     );
 }
 
+/// The restore job's own barrier wait (`RestoreJob::run`), apart from the
+/// refusal above: a restore of another sheet is not refused, and its worker
+/// must not write until every document write in flight has finished.
+#[test]
+fn a_restore_of_another_sheet_waits_in_the_barrier_for_the_write_in_flight() {
+    signex_library::git_identity::test_identity::install();
+    let tmp = TempDir::new().unwrap();
+    let saving: PathBuf = tmp.path().join("Power.snxsch");
+    let other: PathBuf = tmp.path().join("Logic.snxsch");
+    std::fs::write(&saving, b"on disk").unwrap();
+    let restored = sheet_text("A4");
+    std::fs::write(&other, &restored).unwrap();
+    let repo = LocalGitProjectAdapter::open_or_init(tmp.path().to_path_buf()).unwrap();
+    let sha = repo
+        .commit_path(Path::new("Logic.snxsch"), "add sheet")
+        .unwrap()
+        .expect("the sheet changed, so a commit is made")
+        .to_string();
+    let before = sheet_text("A3");
+    std::fs::write(&other, &before).unwrap();
+    let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &saving);
+    let driver = start_gated_save(&mut app, &entered);
+
+    // Show the other, clean sheet and click Restore on its listed history.
+    let mut engine = signex_engine::Engine::new(sheet("A3")).unwrap();
+    engine.set_path(Some(other.clone()));
+    app.document_state.engines.insert(other.clone(), engine);
+    app.document_state.tabs.push(TabInfo {
+        title: "other".into(),
+        path: other.clone(),
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = 1;
+    app.document_state.active_path = Some(other.clone());
+    crate::settle_support::list_active_history(&mut app);
+    let releaser = release_once_waiting(&app, proceed);
+    let restore = app.update(Message::Dock(DockMessage::Panel(
+        PanelMsg::HistoryRestoreClicked { sha },
+    )));
+    assert!(
+        app.document_state.pending_restores.contains(&other),
+        "the restore of a sheet that is not saving starts"
+    );
+    let restoring = std::thread::spawn(move || run(restore));
+
+    assert!(
+        releaser.join().unwrap(),
+        "the restore never waited for the write in flight"
+    );
+    for message in driver.join().unwrap() {
+        let _ = app.update(message);
+    }
+    for message in restoring.join().unwrap() {
+        let _ = app.update(message);
+    }
+    assert_eq!(
+        std::fs::read_to_string(&other).unwrap(),
+        restored,
+        "the restore landed once the write was done"
+    );
+}
+
 #[test]
 fn deleting_a_file_waits_for_its_in_flight_save_and_it_stays_deleted() {
     let tmp = TempDir::new().unwrap();
