@@ -7,8 +7,10 @@ build, 2026-11-06, trunk `685badd3b`.
 
 ## Decision
 
-Hakan, 2026-11-06: the schematic moves to the GPU path (#199), and the canvas
-stays the default until it does. The blocker for both paths is rotated text
+Hakan, 2026-11-06: the schematic moves to the GPU path (#199). It has: since
+2026-12-08 (DECISIONS, "Hardware acceleration", Caner) sheets draw on the GPU
+mount by default, and only software graphics drivers fall back to the canvas.
+Boards stay on the canvas. The blocker for both paths is rotated text
 (finding 1 below), tracked in signex #2128 and alplabai/iced#38. Direction, per
 the #2022 Lyon decision: rotated glyphs come from Lyon outlines tessellated
 once and cached per (font, glyph, tolerance bucket) in glyph-local coordinates,
