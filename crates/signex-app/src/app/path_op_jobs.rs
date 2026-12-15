@@ -364,15 +364,6 @@ impl DeleteJob {
     /// entry back, so disk never holds a project naming a deleted file nor an
     /// orphaned file the project forgot.
     fn delete_and_drop_entry(&self) -> (DeleteIo, EntryPatch) {
-        self.delete_and_drop_entry_with(signex_types::atomic_io::atomic_write)
-    }
-
-    /// [`Self::delete_and_drop_entry`] with the original project bytes put
-    /// back by `restore`, so a test can fail it (write-ledger E4 item 5).
-    fn delete_and_drop_entry_with(
-        &self,
-        restore: impl FnOnce(&Path, &[u8]) -> std::io::Result<()>,
-    ) -> (DeleteIo, EntryPatch) {
         let original = self
             .project
             .as_ref()
@@ -401,7 +392,8 @@ impl DeleteJob {
         // The entry is gone from the saved project: put the original bytes
         // back, and when that is impossible say the project is stale.
         let restored = match &original {
-            Some(original) => restore(file, original).map_err(|back| back.to_string()),
+            Some(original) => signex_types::atomic_io::atomic_write(file, original)
+                .map_err(|back| back.to_string()),
             None => Err("the original could not be read".to_string()),
         };
         match restored {

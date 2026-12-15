@@ -332,8 +332,9 @@ fn sheets_in(project_path: &Path) -> Vec<String> {
 }
 
 /// E4 item 5, today's behaviour and not a judgement: the bin refuses after
-/// the entry was dropped, and putting the original project bytes back fails
-/// too. Nothing is deleted and the saved project no longer lists the file.
+/// the entry was dropped, and the project folder then refuses the write that
+/// would put the original project bytes back. Nothing is deleted and the
+/// saved project no longer lists the file.
 #[test]
 fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
     let dir = tempfile::tempdir().unwrap();
@@ -342,9 +343,12 @@ fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
     let project_path = project_listing(dir.path(), "Power.snxsch");
     let saves = DocumentSaves::default();
     let job = DeleteJob {
-        bin: crate::io_ports::RecycleBin::Fake(crate::io_ports::FakeBin::refusing(
-            crate::io_ports::BinRefusal::NoBin,
-        )),
+        bin: crate::io_ports::RecycleBin::Fake(
+            crate::io_ports::FakeBin::refusing_and_denying_new_files(
+                crate::io_ports::BinRefusal::NoBin,
+                dir.path(),
+            ),
+        ),
         target: target.clone(),
         project_root: Some(dir.path().to_path_buf()),
         shared_libraries: Vec::new(),
@@ -352,16 +356,18 @@ fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
         project: Some((project_path.clone(), Default::default())),
     };
 
-    let (io, entry) =
-        job.delete_and_drop_entry_with(|_, _| Err(std::io::Error::other("restore refused")));
+    let (io, entry) = job.delete_and_drop_entry();
+    // The bin holds the folder's deny; dropping it lets the folder take files again.
+    drop(job);
 
     let DeleteIo::FailedProjectStale(why) = io else {
         panic!("expected FailedProjectStale, got {io:?}");
     };
     assert!(
-        why.contains("could not be restored (restore refused)"),
+        why.contains("could not be moved to the bin (its folder has no recycle bin)"),
         "{why}"
     );
+    assert!(why.contains("could not be restored ("), "{why}");
     assert!(why.contains(&project_path.display().to_string()), "{why}");
     assert!(matches!(entry, EntryPatch::NotListed));
     assert_eq!(std::fs::read(&target).unwrap(), b"x", "nothing was deleted");
