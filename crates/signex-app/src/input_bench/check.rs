@@ -152,6 +152,11 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     checks
 }
 
+/// So far apart two colours may be and still count as the same: a graphics
+/// path that works on several threads draws a picture a step differently
+/// from one time to the next.
+const SAME: u8 = 2;
+
 /// A part of the screen, 4 bytes a pixel, the last one without a meaning.
 #[derive(Clone, PartialEq)]
 pub struct Picture {
@@ -184,7 +189,8 @@ impl Picture {
         for (at, (one, two)) in (0..).zip(pixels) {
             let (x, y) = (at % self.width, at / self.width);
             let inside = part.is_none_or(|part| part.contains(Point::new(x as f32, y as f32)));
-            if one[..3] != two[..3] && inside {
+            let apart = (one[..3].iter().zip(&two[..3])).any(|(a, b)| a.abs_diff(*b) > SAME);
+            if apart && inside {
                 let (left, top, right, bottom) = found.unwrap_or((x, y, x, y));
                 found = Some((left.min(x), top.min(y), right.max(x), bottom.max(y)));
             }

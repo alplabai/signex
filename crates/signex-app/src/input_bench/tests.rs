@@ -250,10 +250,13 @@ fn a_difference_is_found_where_it_is() {
     assert_eq!(none.difference(&some, None), Some(all));
     assert_eq!(none.difference(&some, part(6.0, 0.0)), None);
     assert!(none.difference(&some, part(1.0, 2.0)).is_some());
-    // The fourth byte has no meaning.
+    // The fourth byte has no meaning, and a step or two of a colour is none.
     let mut other = picture(&[]);
     other.pixels[3] = 9;
+    other.pixels[4] = 2;
     assert_eq!(none.difference(&other, None), None);
+    other.pixels[4] = 3;
+    assert!(none.difference(&other, None).is_some());
 }
 
 /// A window that takes no mouse has to stop the run at each of them.
