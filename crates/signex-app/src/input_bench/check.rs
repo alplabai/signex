@@ -105,7 +105,7 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     };
 
     let canvas = targets.canvas;
-    let empty = Point::new(canvas.x + 24.0, canvas.y + canvas.height - 24.0);
+    let empty = targets.empty;
     let [first, second, _] = targets.menu;
     add(
         "move on the canvas",

@@ -128,6 +128,9 @@ impl Signex {
                 };
                 // The drag of a part on a board does not move it yet; see #3946.
                 targets.drags = !self.has_active_pcb();
+                if let Some(empty) = self.input_bench_empty_board_spot() {
+                    targets.empty = empty;
+                }
                 let player = match Player::new(window, scale) {
                     Ok(player) => player,
                     Err(why) => return self.input_bench_failed(why),
@@ -404,6 +407,33 @@ impl Signex {
         Some(Point::new(canvas.x + nearest.x, canvas.y + nearest.y))
     }
 
+    /// On a board, a spot clear of the canvas's own controls (the axes at the
+    /// foot on the left, the zoom at the foot on the right) where a click
+    /// picks nothing, as far as a click reaches.
+    fn input_bench_empty_board_spot(&mut self) -> Option<Point> {
+        if !self.has_active_pcb() {
+            return None;
+        }
+        let canvas = self.input_bench_canvas()?;
+        let scale = self.interaction_state.pcb_canvas.camera_ref().scale();
+        let reach = crate::pcb_canvas::hover_reach_mm(scale);
+        let candidates = [
+            Point::new(40.0, 40.0),
+            Point::new(40.0, canvas.height / 2.0),
+            Point::new(canvas.width - 40.0, 40.0),
+        ];
+        candidates.into_iter().find_map(|local| {
+            let world = self
+                .interaction_state
+                .pcb_canvas
+                .camera_ref()
+                .screen_to_world(local);
+            let at = signex_types::pcb::Point::new(f64::from(world.x), f64::from(world.y));
+            let item = self.with_pcb_selection(|sel, board| sel.item_at(board, at, reach));
+            (item.flatten().is_none()).then(|| Point::new(canvas.x + local.x, canvas.y + local.y))
+        })
+    }
+
     fn locate_for_input_bench(&self) -> Task<Message> {
         let Some(main) = self.ui_state.main_window_id else {
             return Task::none();
@@ -495,6 +525,7 @@ fn targets(
         .map(<[Point; 2]>::from);
     Some(Targets {
         drags: true,
+        empty: Point::new(canvas.x + 24.0, canvas.y + canvas.height - 24.0),
         menu,
         buttons,
         quiet,

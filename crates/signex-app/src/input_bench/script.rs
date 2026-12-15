@@ -66,6 +66,8 @@ pub struct Targets {
     pub part: Option<Point>,
     /// Whether the part is dragged: not on a board for now (#3946).
     pub drags: bool,
+    /// A place on the canvas where a click selects nothing.
+    pub empty: Point,
 }
 
 struct Script(Vec<Step>);
@@ -115,7 +117,7 @@ pub fn script(targets: &Targets) -> Vec<Step> {
     }
 
     let canvas = targets.canvas;
-    let empty = Point::new(canvas.x + 24.0, canvas.y + canvas.height - 24.0);
+    let empty = targets.empty;
     if let Some(part) = targets.part {
         for _ in 0..10 {
             script.go(part);
