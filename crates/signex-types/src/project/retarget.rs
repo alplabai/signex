@@ -15,6 +15,11 @@ pub trait SavedProjectFile {
     /// Blocking: replace the project saved at `path` with `data` all at once.
     /// A link to a regular file is written through and stays a link.
     fn write(&self, path: &Path, data: &ProjectData) -> Result<(), ProjectError>;
+
+    /// Blocking: put `bytes` back as the project saved at `path`, byte for
+    /// byte (a delete's restore, #3960). A link to a regular file is written
+    /// through and stays a link; a missing folder is not created.
+    fn write_bytes(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()>;
 }
 
 /// [`super::retarget_library_entry`] through `files`. The file is read

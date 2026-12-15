@@ -390,9 +390,12 @@ impl DeleteJob {
             return (DeleteIo::NotBinned(refusal), EntryPatch::NotListed);
         };
         // The entry is gone from the saved project: put the original bytes
-        // back, and when that is impossible say the project is stale.
+        // back, and when that is impossible say the project is stale. Through
+        // the port, so a linked project file stays a link (#3960).
+        let saved: &dyn SavedProjectFile = &LocalSavedProject;
         let restored = match &original {
-            Some(original) => signex_types::atomic_io::atomic_write(file, original)
+            Some(original) => saved
+                .write_bytes(file, original)
                 .map_err(|back| back.to_string()),
             None => Err("the original could not be read".to_string()),
         };

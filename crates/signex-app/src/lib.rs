@@ -56,6 +56,7 @@ pub mod frame_probe;
 pub mod gpu_backend;
 pub mod gpu_check;
 pub mod headless;
+pub(crate) mod hover_hold;
 pub mod icons;
 pub mod io_ports;
 pub mod library_import;
