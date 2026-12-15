@@ -76,6 +76,26 @@ fn a_view_keeps_exactly_the_dashes_that_can_show() {
     }
 }
 
+/// A dash that ends just outside the view still shows through its stroke's
+/// half width and smoothing, so the view is grown before the dashes are laid.
+/// Here one dash ends 1 px left of the view: it is kept. The dash before it
+/// ends 14 px left, past the margin, and is dropped.
+#[test]
+fn a_dash_ending_just_outside_the_view_is_kept() {
+    let view = Rectangle::new(Point::new(0.0, 0.0), Size::new(800.0, 600.0));
+    let (p0, p1) = (Point::new(-139.0, 300.0), Point::new(500.0, 300.0));
+    let kept = dash_segments(p0, p1, PATTERN, 1.0, Some(view));
+    assert!(
+        kept.contains(&(Point::new(-9.0, 300.0), Point::new(-1.0, 300.0))),
+        "the dash ending 1 px left of the view was dropped: {:?}",
+        kept.first()
+    );
+    assert!(
+        !kept.contains(&(Point::new(-22.0, 300.0), Point::new(-14.0, 300.0))),
+        "a dash ending 14 px left of the view was kept"
+    );
+}
+
 /// A line many times the view's length lays about the view's share of dashes.
 #[test]
 fn a_long_line_lays_only_the_dashes_in_view() {
