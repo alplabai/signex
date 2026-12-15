@@ -18,6 +18,7 @@ use super::{
     SegmentIndex, best_net_name, build_netlist, collect_net_labels, collect_terminals_at,
     merged_connectivity, point_on_segment, power_name_carriers, pt_key,
 };
+use crate::PointMap;
 use crate::join_rule::{NetNames, needs_allow_merge};
 use crate::uf::Key;
 
@@ -313,7 +314,7 @@ pub fn wire_intent(
 /// Every name of the net the key of `p` is in, best first.
 fn names_at_point(
     sheet: &SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut PointMap<Key, Key>,
     p: &Point,
 ) -> Vec<String> {
     let root = crate::uf::find(parent, pt_key(p));
@@ -324,7 +325,7 @@ fn names_at_point(
 /// name by the netlist's rule first.
 pub(super) fn names_of_root(
     sheet: &SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut PointMap<Key, Key>,
     root: Key,
 ) -> Vec<String> {
     let labels = collect_net_labels(sheet, parent);
@@ -357,7 +358,7 @@ pub(super) fn names_of_root(
 /// name (`docs/CLI.md`, "Why `allow_merge`").
 pub(super) fn net_names_of_root(
     sheet: &SchematicSheet,
-    parent: &mut HashMap<Key, Key>,
+    parent: &mut PointMap<Key, Key>,
     root: Key,
 ) -> NetNames {
     let mut names = NetNames::default();

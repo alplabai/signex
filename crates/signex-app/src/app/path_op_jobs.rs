@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_types::project::{LibraryRetarget, retarget_library_entry_with};
+use signex_types::project::{LibraryRetarget, SavedProjectFile, retarget_library_entry_with};
 
 use crate::app::parent_reference_disk::{ParentDiskOutcomes, Renamed, patch_parents};
 use crate::app::path_ops::ReferenceRewrite;
@@ -201,7 +201,16 @@ fn folder_lists_name(path: &Path) -> bool {
 /// that fails puts the file back under `from`. No step replaces a file that
 /// appeared at its destination meanwhile (#3750).
 fn move_via_temp_name(from: &Path, to: &Path) -> Result<(), RenameIoError> {
-    use crate::io_ports::move_no_replace;
+    move_via_temp_name_with(from, to, crate::io_ports::move_no_replace)
+}
+
+/// [`move_via_temp_name`] with every step done by `move_no_replace`, so a
+/// test can fail one step (write-ledger E4 item 8).
+fn move_via_temp_name_with(
+    from: &Path,
+    to: &Path,
+    mut move_no_replace: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), RenameIoError> {
     let os = |e: std::io::Error| RenameIoError::Os(e.to_string());
     let temp = unused_sibling_name(from).ok_or_else(|| {
         RenameIoError::Os("no free temporary name for a case-only rename".to_string())
@@ -237,6 +246,13 @@ pub struct LibraryRenameJob {
 
 impl LibraryRenameJob {
     pub fn run(self) -> LibraryRenameIo {
+        // Through the port, so a linked project file stays a link (#3829).
+        self.run_with(&LocalSavedProject)
+    }
+
+    /// [`Self::run`] writing the project file through `saved`, so a test can
+    /// fail that write (write-ledger E4 item 8).
+    fn run_with(self, saved: &dyn SavedProjectFile) -> LibraryRenameIo {
         self.saves.wait();
         match move_file(&self.old, &self.new) {
             Err(RenameIoError::TargetExists) => return LibraryRenameIo::TargetExists,
@@ -247,8 +263,6 @@ impl LibraryRenameJob {
             Ok(()) => {}
         }
         let new_name = self.new.file_name().unwrap_or_default();
-        // Through the port, so a linked project file stays a link (#3829).
-        let saved = &LocalSavedProject;
         match retarget_library_entry_with(saved, &self.project_path, &self.old, new_name) {
             Ok(outcome) => LibraryRenameIo::Moved(outcome),
             Err(e) => LibraryRenameIo::ProjectNotPatched {

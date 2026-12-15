@@ -1,8 +1,6 @@
 //! Deriving a sheet against the base: what changed, which clusters that can
 //! reach, and the nets of the sheet with those clusters rebuilt.
 
-use std::collections::{HashMap, HashSet};
-
 use signex_types::schematic::{Point, SchematicSheet};
 use uuid::Uuid;
 
@@ -14,6 +12,7 @@ use super::{Elem, NetBase, sheet_pin_list};
 use crate::build::{SegmentIndex, pt_key};
 use crate::signature::{NetSignature, net_signatures_at, query_node};
 use crate::uf::{Key, find};
+use crate::{PointMap, PointSet};
 
 /// A later sheet against the base, element kind by element kind.
 pub(super) struct Diffs {
@@ -183,13 +182,13 @@ impl NetBase {
     /// dot or label there is anchored to one of them, and an endpoint there
     /// takes the anchor away). A label, dot or child-sheet pin lying on an
     /// added or dropped wire is reached through its own key the same way.
-    pub(super) fn reach(&self, keys: Vec<Key>, segments: &[(Key, Key)]) -> HashSet<Key> {
+    pub(super) fn reach(&self, keys: Vec<Key>, segments: &[(Key, Key)]) -> PointSet<Key> {
         let mut work = keys;
         for &(a, b) in segments {
             work.extend(self.items.on_segment(a, b));
         }
-        let mut region: HashSet<Key> = HashSet::new();
-        let mut expanded: HashSet<Key> = HashSet::new();
+        let mut region: PointSet<Key> = PointSet::default();
+        let mut expanded: PointSet<Key> = PointSet::default();
         while let Some(key) = work.pop() {
             if !expanded.insert(key) {
                 continue;
@@ -207,7 +206,7 @@ impl NetBase {
     /// and everything added or changed.
     pub(super) fn region_sheet(
         &self,
-        region: &HashSet<Key>,
+        region: &PointSet<Key>,
         d: &Diffs,
         cand: &SchematicSheet,
     ) -> (SchematicSheet, Vec<(Uuid, Point)>) {
@@ -216,7 +215,7 @@ impl NetBase {
             ..SchematicSheet::default()
         };
         let mut pins: Vec<(Uuid, Point)> = Vec::new();
-        let mut taken: HashSet<Elem> = HashSet::new();
+        let mut taken: PointSet<Elem> = PointSet::default();
         for root in region {
             for &elem in self.buckets.get(root).map(Vec::as_slice).unwrap_or(&[]) {
                 if taken.insert(elem) {
@@ -278,12 +277,12 @@ impl NetBase {
     /// every wire through it is in the region's index.
     pub(super) fn locate(
         at: &[(Key, bool)],
-        parent: &mut HashMap<Key, Key>,
+        parent: &mut PointMap<Key, Key>,
         index: &SegmentIndex,
-        rebuilt_at: &HashMap<Key, usize>,
+        rebuilt_at: &PointMap<Key, usize>,
         merged: &Merged,
     ) -> Vec<(Key, Option<usize>)> {
-        let by_id: HashMap<Key, Option<usize>> = merged.of_cluster.iter().copied().collect();
+        let by_id: PointMap<Key, Option<usize>> = merged.of_cluster.iter().copied().collect();
         at.iter()
             .map(|&(key, on_interior)| {
                 let root = find(parent, query_node(key, on_interior, index));
@@ -320,7 +319,7 @@ impl NetBase {
         all.extend(clusters.iter().map(|(root, cluster)| (*root, cluster)));
         let merged = merge(&all, cand);
 
-        let rebuilt_at: HashMap<Key, usize> = all[rebuilt..]
+        let rebuilt_at: PointMap<Key, usize> = all[rebuilt..]
             .iter()
             .enumerate()
             .map(|(i, (root, _))| (*root, rebuilt + i))

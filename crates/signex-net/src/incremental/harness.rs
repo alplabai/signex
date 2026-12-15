@@ -6,11 +6,12 @@
 //! them by name. Why a cluster away from the change keeps its joins:
 //! `docs/INCREMENTAL_NETS.md`, "Signal harnesses".
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::NetBase;
 use super::level1::Cluster;
 use crate::uf::{Key, find};
+use crate::{PointMap, PointSet};
 
 /// Entry point -> the least entry point it is joined to
 /// (`crate::harness::entry_joins`).
@@ -20,11 +21,11 @@ pub(super) type Joins = HashMap<Key, Key>;
 /// making an empty cluster where there is none: a bare wire, or the point
 /// alone, is still part of the joined net, and its root can be the net's id.
 pub(super) fn tag(
-    clusters: &mut HashMap<Key, Cluster>,
+    clusters: &mut PointMap<Key, Cluster>,
     joins: impl IntoIterator<Item = (Key, Key)>,
     mut root: impl FnMut(Key) -> Key,
 ) {
-    let mut touched: HashSet<Key> = HashSet::new();
+    let mut touched: PointSet<Key> = PointSet::default();
     for (point, join) in joins {
         let at = root(point);
         clusters.entry(at).or_default().harness.push(join);
@@ -60,9 +61,9 @@ impl NetBase {
     pub(super) fn tag_rebuilt(
         &self,
         joins: &Joins,
-        region: &HashSet<Key>,
-        parent: &mut HashMap<Key, Key>,
-        clusters: &mut HashMap<Key, Cluster>,
+        region: &PointSet<Key>,
+        parent: &mut PointMap<Key, Key>,
+        clusters: &mut PointMap<Key, Cluster>,
     ) {
         let inside = joins
             .iter()
