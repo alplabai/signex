@@ -373,7 +373,8 @@ fn a_delete_whose_project_cannot_be_put_back_reports_the_project_stale() {
 
 /// E4 item 7, today's behaviour and not a judgement: a target already gone
 /// is an orphan, and its entry is dropped from the saved project without
-/// waiting for a write in flight to that very file.
+/// waiting for a write in flight. The barrier is not per path: any write in
+/// flight would hold a waiting job, this one included.
 #[test]
 fn an_orphan_delete_drops_the_entry_without_waiting_for_a_write_in_flight() {
     let dir = tempfile::tempdir().unwrap();
