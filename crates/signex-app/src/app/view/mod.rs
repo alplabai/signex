@@ -765,6 +765,8 @@ mod active_bar_dismiss_tests;
 #[cfg(test)]
 mod active_bar_span_tests;
 #[cfg(test)]
+mod board_hover_tests;
+#[cfg(test)]
 mod canvas_marks_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
