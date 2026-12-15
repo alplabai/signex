@@ -24,6 +24,10 @@ impl SavedProjectFile for InMemory {
         self.written.borrow_mut().push(written);
         Ok(())
     }
+
+    fn write_bytes(&self, _path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
+        unreachable!("a library re-point writes project data, never raw bytes")
+    }
 }
 
 fn project(kind: &str) -> ProjectData {
