@@ -264,14 +264,18 @@ impl Player {
         // When the last input that the system passes on was sent: a move to
         // where the pointer already is makes no event.
         let mut awaited = None;
+        let mut checked = None;
         for step in steps {
             wait_until(due);
             if rested {
                 wait_for_arrival(awaited);
                 wait_for_rest();
             }
+            if check_due(rested, checked, std::time::Instant::now()) {
+                self.pointer.still_ours()?;
+                checked = Some(std::time::Instant::now());
+            }
             rested = step.settles();
-            self.pointer.still_ours()?;
             let at = self.pointer.place()?;
             let ours = |to: &iced::Point| to.distance(at) <= 3.0;
             if !sent_to.is_empty() && !sent_to.iter().any(ours) {
@@ -322,6 +326,16 @@ impl Drop for Player {
             tracing::error!(why, "the input bench could not release the button");
         }
     }
+}
+
+/// How often a stream of steps checks that the window is still ours: each
+/// check asks the window system several times, which would slow a fast row.
+const CHECK_EVERY: Duration = Duration::from_millis(50);
+
+/// Whether the window is checked before this step: after a rest, always;
+/// within a stream, every [`CHECK_EVERY`].
+fn check_due(rested: bool, checked: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    rested || checked.is_none_or(|at| now.duration_since(at) >= CHECK_EVERY)
 }
 
 /// Until the event loop has received what was sent last: a loop stuck in a

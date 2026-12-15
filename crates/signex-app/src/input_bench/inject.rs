@@ -80,7 +80,8 @@ mod x11 {
 
         /// Whether what is sent still goes to our window where it was: it
         /// has the focus (or, without a window manager, the pointer), and it
-        /// has not moved.
+        /// has not moved. A popup of another program that takes no focus is
+        /// not seen; the pointer check of each step still stops on a move.
         pub fn still_ours(&self) -> Result<(), String> {
             let focus = self.connection.get_input_focus().map_err(told)?;
             let focus = focus.reply().map_err(told)?.focus;

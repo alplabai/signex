@@ -336,3 +336,19 @@ fn the_environment_turns_it_on() {
         assert!(source(ENV_RECORD, odd).is_err(), "{odd}");
     }
 }
+
+/// A stream of fast steps checks the window every 50 ms, not at each step;
+/// after a rest it always checks.
+#[test]
+fn a_stream_checks_the_window_now_and_then() {
+    let start = std::time::Instant::now();
+    let after = |ms| start + Duration::from_millis(ms);
+    assert!(super::check_due(false, None, start), "the first step");
+    assert!(!super::check_due(false, Some(start), after(1)));
+    assert!(!super::check_due(false, Some(start), after(49)));
+    assert!(super::check_due(false, Some(start), after(50)));
+    assert!(
+        super::check_due(true, Some(start), after(1)),
+        "after a rest"
+    );
+}
