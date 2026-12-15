@@ -379,11 +379,14 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
 
         // Their layers are window-sized positioners (a `Fill` column, the zoom
         // pill's `Translate`): a guard there took the wheel over the whole
-        // canvas. The builders guard the bar, pill and dropdown themselves
+        // canvas, and with the cursor everything else in the window (#3951).
+        // The builders guard the bar, pill, card, panel and dropdown themselves
         // (`overlays::scroll_guard`).
         OverlayId::PlacementPaused
         | OverlayId::AgentApproval
         | OverlayId::ShellToasts
+        | OverlayId::FirstRunTour
+        | OverlayId::FloatingPanels
         | OverlayId::SchematicActiveBar
         | OverlayId::FootprintActiveBar
         | OverlayId::SymbolEditorActiveBar
@@ -421,7 +424,6 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::TitleBarPopover
         | OverlayId::PaneMenu
         | OverlayId::DockDragZone
-        | OverlayId::FloatingPanels
         | OverlayId::Preferences
         | OverlayId::FindReplace
         | OverlayId::FindSimilar
@@ -435,7 +437,6 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::KeyboardShortcuts
         | OverlayId::About
         | OverlayId::PassiveCalculator
-        | OverlayId::FirstRunTour
         | OverlayId::AutosaveRecovery
         | OverlayId::RenameDialog
         | OverlayId::RemoveDialog
@@ -519,11 +520,7 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
 /// the hover card must not show. Surfaces only: not the paused-placement
 /// banner, the text editor, the dock drop preview or floating panels.
 pub(crate) fn covers_canvas_hover(id: OverlayId) -> bool {
-    swallows_scroll(id)
-        && !matches!(
-            id,
-            OverlayId::TextEdit | OverlayId::DockDragZone | OverlayId::FloatingPanels
-        )
+    swallows_scroll(id) && !matches!(id, OverlayId::TextEdit | OverlayId::DockDragZone)
 }
 
 /// Tag the Active Bar and context-menu messages of overlay `layers` painted

@@ -7,7 +7,9 @@ use signex_types::schematic::{Point as SheetPoint, Symbol};
 use super::*;
 use crate::canvas::CanvasEvent;
 use crate::canvas::overlay_camera_tests::graphite_app_showing;
-use crate::layout_probe::{lay_out_texts, messages_for_moves};
+use crate::layout_probe::{
+    lay_out_texts, messages_for_moves, messages_on_click_at, messages_on_scroll_at,
+};
 
 const WINDOW: Size = Size::new(1400.0, 900.0);
 const R6: uuid::Uuid = uuid::Uuid::from_u128(6);
@@ -134,4 +136,56 @@ fn leaving_the_canvas_clears_the_symbol_card() {
     }
     assert_eq!(app.interaction_state.hover_symbol_uuid, None);
     assert!(!card_shown(&app, main), "the card stayed up");
+}
+
+/// The card of the first start lies in one corner (#3951). Everywhere else a
+/// hover, a press and the wheel do what they do without it, and a press on
+/// the canvas closes it (#1994).
+#[test]
+fn the_first_start_card_holds_nothing_back_around_it() {
+    let notch = iced::mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 };
+    let (mut app, main) = app();
+    let canvas = app.canvas_bounds();
+    // The canvas, a button of the bar over it, and labels of the menu bar,
+    // the panels and the status bar.
+    let mut points = vec![
+        canvas.center(),
+        Point::new(canvas.center().x, canvas.y + 28.0),
+    ];
+    let labels = lay_out_texts(app.view(main), WINDOW);
+    points.extend(labels.iter().step_by(5).map(|label| label.bounds.center()));
+    app.ui_state.first_run_tour_open = true;
+    let texts = lay_out_texts(app.view(main), WINDOW);
+    let got_it = crate::layout_probe::find(&texts, "Got it").bounds.center();
+    let title = crate::layout_probe::find(&texts, "Welcome to Signex").bounds;
+    let is_around = |at: &Point| at.x < title.x - 30.0 || at.y < title.y - 30.0;
+    let mut answered = 0;
+    for at in points.into_iter().filter(is_around) {
+        let mut with = Vec::new();
+        for open in [false, true] {
+            // A new one each time: the wheel zooms.
+            let (mut app, _) = self::app();
+            app.ui_state.main_window_id = Some(main);
+            app.ui_state.first_run_tour_open = open;
+            let hovered = messages_for_moves(app.view(main), WINDOW, &[at]);
+            let pressed = messages_on_click_at(app.view(main), WINDOW, None, at);
+            let scrolled = messages_on_scroll_at(app.view(main), WINDOW, at, notch);
+            answered += usize::from(open && !pressed.is_empty());
+            with.push(format!("{hovered:?} {pressed:?} {scrolled:?}"));
+        }
+        assert_eq!(with[0], with[1], "at {at}");
+    }
+    assert!(answered >= 5, "only {answered} places take a press");
+
+    // The card keeps the pointer and the wheel from what is under it.
+    let hovered = messages_for_moves(app.view(main), WINDOW, &[got_it]);
+    assert!(!saw_cursor_at(&hovered), "through the card: {hovered:?}");
+    let scrolled = messages_on_scroll_at(app.view(main), WINDOW, got_it, notch);
+    let reached = |m: &Message| matches!(m, Message::CanvasEvent(_) | Message::Dock(_));
+    assert!(!scrolled.iter().any(reached), "{scrolled:?}");
+
+    for message in messages_on_click_at(app.view(main), WINDOW, None, canvas.center()) {
+        let _ = app.update(message);
+    }
+    assert!(!app.ui_state.first_run_tour_open, "the card stayed");
 }
