@@ -59,7 +59,7 @@ fn a_sheet_waiting_for_symbol_bodies_does_not_fail_the_erc() {
 
 /// #3920: two sheet files the project cannot tell apart fail Validate's ERC,
 /// with the line the app's Validate says. The fold is set here so the test
-/// does not hang on the host's file system.
+/// does not depend on the host's file system.
 #[test]
 fn two_sheet_files_the_project_cannot_tell_apart_fail_the_erc() {
     let files = one_part_project(Some(only_part_without_value(Severity::Off)));
