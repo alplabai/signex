@@ -10,6 +10,7 @@ use iced::{Element, Event, Length, Rectangle, Renderer, Size, Theme};
 
 use super::callout_layout::fitted_height;
 use super::illustration::Illustration;
+use super::memo::Memo;
 use super::metrics::Metrics;
 
 /// The drawing `content` (full width, full height) laid out as tall as
@@ -58,7 +59,15 @@ impl<Message> Widget<Message, Theme, Renderer> for LabelRoom<'_, Message> {
         // `bounds` is infinite on an unbounded axis: no width to grow at, no
         // cap on the height.
         let room = limits.bounds();
-        let wanted = fitted_height(&self.illustration, room.width, &self.metrics);
+        // The illustration canvas keeps the height it worked out last.
+        let memo = match &tree.state {
+            widget::tree::State::Some(state) => state.downcast_ref::<Memo>(),
+            widget::tree::State::None => None,
+        };
+        let wanted = match memo {
+            Some(memo) => memo.fitted_height(&self.illustration, room.width, &self.metrics),
+            None => fitted_height(&self.illustration, room.width, &self.metrics),
+        };
         let height = wanted.min(room.height).max(limits.min.height);
         let exact = Limits::with_flags(
             Size::new(limits.min.width, height),

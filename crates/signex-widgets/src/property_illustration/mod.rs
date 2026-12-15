@@ -25,6 +25,7 @@ mod geometry;
 mod hover;
 mod illustration;
 mod label_room;
+mod memo;
 mod metrics;
 mod obstacles;
 mod palette;

@@ -163,6 +163,8 @@ mod wire_style_rows;
 #[cfg(test)]
 mod contrast_tests;
 #[cfg(test)]
+mod illustration_picture_tests;
+#[cfg(test)]
 mod planned_tests;
 #[cfg(test)]
 mod scroll_margin_tests;
