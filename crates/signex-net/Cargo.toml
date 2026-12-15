@@ -9,7 +9,7 @@ license.workspace = true
 signex-types.workspace = true
 uuid.workspace = true
 # PointMap / PointSet (src/point_hash.rs, #3946).
-rustc-hash = { workspace = true }
+foldhash = { workspace = true }
 
 # GH #548 — inherit [workspace.lints.rust] (unused_must_use = deny).
 [lints]

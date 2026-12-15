@@ -572,13 +572,10 @@ pub fn flood_net_elements(sheet: &SchematicSheet, target_wire: Uuid) -> Option<F
     Some(FloodElements { wires, junctions })
 }
 
-/// The per-sheet union-find after physical connectivity ([`SheetConnectivity`])
-/// plus same-name label anchoring and on-sheet merging — the "level 1" analysis
-/// shared by [`build_netlist`] and the cross-sheet project stitcher. Every union
-/// (wire, junction, and label anchoring) completes here, before any root is
-/// sampled: sampling a root and then mutating the map again is a correctness
-/// hazard the two-level stitcher relies on this to avoid. The derivations
-/// read it as [`logical_connectivity`]; this std-map copy is for the tests.
+/// A std-map copy of the fully merged per-sheet union-find, for the tests that
+/// compare against a std `HashMap`. Code reads the union-find through
+/// [`logical_connectivity`] (or [`merged_sheet`]), whose every union completes
+/// before any root is sampled.
 #[cfg(test)]
 pub(crate) fn merged_sheet_parent(sheet: &SchematicSheet) -> HashMap<Key, Key> {
     merged_connectivity(sheet).parent.into_iter().collect()
@@ -596,8 +593,8 @@ pub(crate) fn merged_sheet(sheet: &SchematicSheet) -> MergedSheet<'_> {
     let (segments, junctions) = wire_geometry(sheet);
     let ports = joinable_ports_in(sheet, &segments, &junctions);
     let conn = merged_from(sheet, &segments, &junctions, &ports);
-    // The netlist, the stitcher and the net parameters keep a std map; the
-    // per-step derivations (`signature`, `incremental`) read the point map.
+    // A std copy only because a test destructures `MergedSheet` into a closure
+    // typed on std's `HashMap` (build/tests/pin_contact_and_power.rs:224-226).
     MergedSheet {
         parent: conn.parent.into_iter().collect(),
         ports,

@@ -6987,7 +6987,7 @@ dependencies = [
 name = "signex-net"
 version = "26.12.0"
 dependencies = [
- "rustc-hash 2.1.2",
+ "foldhash 0.2.0",
  "signex-types",
  "uuid",
 ]
