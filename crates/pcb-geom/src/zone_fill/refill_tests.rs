@@ -1,6 +1,8 @@
 //! #3957: a refill gives the same fills as filling the whole board, and the
-//! set of pours it fills again holds each rule's pours. Every routing corpus
-//! board is pinned in `signex-engine`'s `tests/routing/zone_refill_corpus.rs`.
+//! set of pours it fills again holds each rule's pours. Real boards are in
+//! `signex-engine`'s `tests/routing/zone_refill_corpus.rs`: per PR the fixed
+//! routing boards and three parts of one corpus board, and an `#[ignore]`d
+//! release test sampling eight parts of every routing corpus board.
 
 use super::*;
 use crate::tool_fixture::{empty_board, pad_part, track, zone};

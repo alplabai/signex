@@ -1075,8 +1075,11 @@ cursor) is drawn as its outline alone.
 A drag step, a drop and an undo fill again only the pours the change can
 reach (#3957): `pcb_geom::zone_fills_after` takes the fills of the board
 before and keeps every other pour's fill. The result is the same as
-`zone_fills` of the new board; a test pins that on every routing corpus
-board (`crates/signex-engine/tests/routing/zone_refill_corpus.rs`).
+`zone_fills` of the new board. `crates/signex-engine/tests/routing/zone_refill_corpus.rs`
+pins it per PR on every footprint of the fixed routing boards and on three
+parts of `tokay-lite-rev3-2` (skipped, with a note, when that file is a Git
+LFS pointer); its `#[ignore]`d release test samples eight seeded parts of
+every routing corpus board, each moved as a drop and as a drag.
 
 What one pour's fill reads: its own zone and the board's clearance rule;
 the pads, free pads, tracks, free arcs, vias, and drawings and strings on
