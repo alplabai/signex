@@ -49,7 +49,7 @@ pub(super) fn refill(
     let complete = order
         .iter()
         .all(|&index| affected.contains(&index) || kept(index).is_some());
-    complete.then(|| fill_keeping(after, order, true, |index| kept(index).map(Result::cloned)))
+    complete.then(|| fill_keeping(after, order, true, |index| kept(index).map(|r| r.cloned())))
 }
 
 #[cfg(test)]
