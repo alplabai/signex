@@ -593,8 +593,9 @@ pub(crate) fn merged_sheet(sheet: &SchematicSheet) -> MergedSheet<'_> {
     let (segments, junctions) = wire_geometry(sheet);
     let ports = joinable_ports_in(sheet, &segments, &junctions);
     let conn = merged_from(sheet, &segments, &junctions, &ports);
-    // A std copy only because a test destructures `MergedSheet` into a closure
-    // typed on std's `HashMap` (build/tests/pin_contact_and_power.rs:224-226).
+    // A std copy: `build_netlist` hands `parent` to `harness::sample`, which takes
+    // std's `HashMap`, and a test destructures `MergedSheet` into a closure typed
+    // on it (build/tests/pin_contact_and_power.rs:224-226).
     MergedSheet {
         parent: conn.parent.into_iter().collect(),
         ports,
