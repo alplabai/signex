@@ -147,7 +147,8 @@ impl FootprintCanvas<'_> {
                     }),
                 }));
             }
-            return None;
+            // A collapsed frame: the preview drawn so far goes (#3968).
+            return Some(canvas::Action::request_redraw());
         }
         // v0.26-I / v0.27 — empty-canvas drag with motion armed a
         // rubber-band on press; commit it now.
