@@ -26,7 +26,9 @@ use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
 use crate::board::LoadedBoard;
-use crate::erc::{project_report, unread_sheet_notes};
+use signex_output::context::erc_unchecked_lines;
+
+use crate::erc::{project_report, refused_page_notes};
 use crate::files::ProjectFiles;
 use crate::library_columns::declared_libraries;
 use crate::project::{Project, SheetSet};
@@ -58,8 +60,14 @@ pub(super) fn run(
     // in the app's report (#3887). The run's notes say them too, led by
     // `Export Job:`, not `ERC:`, so standard error says each under both
     // labels (#3921). A sheet waiting for symbol bodies was read, so it
-    // stays a run note only.
-    let mut warnings = unread_sheet_notes(set, "ERC");
+    // stays a run note only. The stitcher's issues fail Validate here as in
+    // the app, from the same lines (#3920).
+    let mut warnings = erc_unchecked_lines(
+        &set.assembled.failed,
+        &set.assembled.absent,
+        &report.stitch_issues,
+    );
+    warnings.extend(refused_page_notes(set, "ERC"));
     warnings.extend(erc_notes);
     let check = CheckReport::new("erc", findings, Vec::new(), Vec::new(), warnings);
     let mut outcome = ValidateOutcome::default();
