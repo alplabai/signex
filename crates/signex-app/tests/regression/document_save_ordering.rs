@@ -18,6 +18,7 @@ use signex_app::app::{
 use signex_app::dock::DockMessage;
 use signex_app::panels::PanelMsg;
 use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_i18n::RenderTranslatable as _;
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::project::ProjectData;
 use signex_types::schematic::SchematicSheet;
@@ -213,6 +214,9 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         .expect("the sheet changed, so a commit is made")
         .to_string();
     let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &path);
+    // The list is loaded, so the clicks reach the in-flight-save check
+    // instead of the "history is not loaded" refusal before it.
+    crate::settle_support::list_active_history(&mut app);
     let click = |app: &mut Signex| {
         app.update(Message::Dock(DockMessage::Panel(
             PanelMsg::HistoryRestoreClicked { sha: sha.clone() },
@@ -230,6 +234,17 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
         assert!(run(task).is_empty(), "no restore worker was started");
     }
     assert!(!app.document_state.pending_restores.contains(&path));
+    let refusal = app
+        .document_view
+        .error_notice
+        .take()
+        .expect("the restore was refused with a notice")
+        .detail
+        .render_en_us();
+    assert!(
+        refusal.contains("is still saving"),
+        "refused for the in-flight save, not another reason: {refusal}"
+    );
     proceed.send(()).unwrap();
     for message in driver.join().unwrap() {
         let _ = app.update(message);
