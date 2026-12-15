@@ -5,6 +5,9 @@
 //! other nets' pours filled before it, and the pockets that cut into its
 //! layer (#3206).
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::PcbLayer;
@@ -33,6 +36,18 @@ pub(super) struct Obstacles<'a> {
     pub reach: RectNm,
     /// The fills of the pours filled before this one (a higher priority).
     pub earlier: &'a [ZoneFill],
+    /// Earlier fills already grown in this fill run.
+    pub grown: &'a GrownFills,
+}
+
+/// Earlier fills' pieces grown by a distance, kept for one fill run
+/// (#3946): every pour on a layer grows the fills before it, so a big
+/// plane's fill was grown again for each later pour that it reaches. Keyed
+/// on the fill, the distance and the pieces taken, the inputs of the
+/// offset, so a kept result is the one the offset would give again.
+#[derive(Default)]
+pub(super) struct GrownFills {
+    done: RefCell<BTreeMap<(usize, i64, Vec<usize>), Vec<Polygon>>>,
 }
 
 impl Obstacles<'_> {
@@ -55,19 +70,29 @@ impl Obstacles<'_> {
     /// offset's rounded corners fall inside the true arc by at most the
     /// chord sag, so the offset adds it back.
     fn grown_areas(&self, areas: &[Polygon], out: &mut Vec<Polygon>) {
-        let near: Vec<Polygon> = areas
-            .iter()
-            .filter(|area| {
-                area.bounds()
-                    .is_some_and(|b| b.inflate(self.clearance).intersects(&self.reach))
-            })
-            .cloned()
+        let near: Vec<Polygon> = (self.near(areas).into_iter())
+            .map(|i| areas[i].clone())
             .collect();
         if near.is_empty() {
             return;
         }
-        let by = self.clearance + chord_sag(self.clearance) + 2;
-        out.extend(offset(&near, by));
+        out.extend(offset(&near, self.grown_by()));
+    }
+
+    /// The indices of `areas` that can reach the fill once grown.
+    fn near(&self, areas: &[Polygon]) -> Vec<usize> {
+        (areas.iter().enumerate())
+            .filter(|(_, area)| {
+                area.bounds()
+                    .is_some_and(|b| b.inflate(self.clearance).intersects(&self.reach))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// How far an area grows: the clearance and the chord sag.
+    fn grown_by(&self) -> i64 {
+        self.clearance + chord_sag(self.clearance) + 2
     }
 
     pub(super) fn collect(&self) -> Vec<Polygon> {
@@ -172,12 +197,27 @@ impl Obstacles<'_> {
 
     /// The fills of other nets' pours on the layer that filled before this
     /// one, grown by this pour's clearance (pour-to-pour clearance). A pour
-    /// of the same net may overlap them.
+    /// of the same net may overlap them. A fill grown before by the same
+    /// distance, from the same pieces, is taken from `grown`.
     fn earlier_fills(&self, out: &mut Vec<Polygon>) {
+        let by = self.grown_by();
         for fill in self.earlier {
-            if fill.layers & self.layers != 0 && self.clears(fill.net) {
-                self.grown_areas(&fill.pieces, out);
+            if fill.layers & self.layers == 0 || !self.clears(fill.net) {
+                continue;
             }
+            let near = self.near(&fill.pieces);
+            if near.is_empty() {
+                continue;
+            }
+            let mut done = self.grown.done.borrow_mut();
+            let grown = done
+                .entry((fill.index, by, near))
+                .or_insert_with_key(|(_, _, near)| {
+                    let pieces: Vec<Polygon> =
+                        near.iter().map(|&i| fill.pieces[i].clone()).collect();
+                    offset(&pieces, by)
+                });
+            out.extend(grown.iter().cloned());
         }
     }
 
