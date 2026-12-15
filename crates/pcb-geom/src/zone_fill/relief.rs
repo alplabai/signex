@@ -118,10 +118,27 @@ pub(super) fn joined(fill: Vec<Polygon>, spokes: &[Polygon]) -> Vec<Polygon> {
     if spokes.is_empty() {
         return fill;
     }
+    let boxes: Vec<Option<RectNm>> = fill.iter().map(Polygon::bounds).collect();
     union(&fill, spokes)
         .into_iter()
-        .filter(|piece| !intersection(std::slice::from_ref(piece), &fill).is_empty())
+        .filter(|piece| meets_fill(piece, &fill, &boxes))
         .collect()
+}
+
+/// Whether `piece` and `fill` overlap, as `intersection(piece, fill)` not
+/// being empty. The fill's pieces come out of one overlay and do not
+/// overlap, so it is tried one fill piece at a time, and only those whose
+/// box meets the piece's: one overlay of each piece with the whole fill of
+/// a big plane was most of that plane's fill time (#3946).
+fn meets_fill(piece: &Polygon, fill: &[Polygon], boxes: &[Option<RectNm>]) -> bool {
+    let one = std::slice::from_ref(piece);
+    let Some(reach) = piece.bounds() else {
+        return !intersection(one, fill).is_empty();
+    };
+    fill.iter()
+        .zip(boxes)
+        .filter(|(_, b)| b.is_none_or(|b| b.intersects(&reach)))
+        .any(|(f, _)| !intersection(one, std::slice::from_ref(f)).is_empty())
 }
 
 #[cfg(test)]
