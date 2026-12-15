@@ -248,7 +248,9 @@ fn a_case_only_rename_that_cannot_move_back_names_the_temporary_file() {
 }
 
 /// The project file on disk, whose write puts the new bytes in place and
-/// then reports an error, as a flush that fails after the rename would.
+/// then reports an error. The local adapter cannot do this today (its folder
+/// sync after the rename is best effort); another `SavedProjectFile` adapter,
+/// or a rename that reports an error after taking effect, could.
 struct WriteThenFail;
 
 impl SavedProjectFile for WriteThenFail {
