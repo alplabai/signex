@@ -38,9 +38,12 @@ jobs:
         with:
           toolchain: nightly-2026-10-01
 
+      # Saved from trunk only, like ci.yml: a PR's own entry only fills the
+      # 10 GB repo cache and evicts trunk's (#3946).
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: fuzz
+          save-if: ${{ github.ref == 'refs/heads/trunk' }}
 
       - name: Install cargo-fuzz
         run: cargo +nightly-2026-10-01 install cargo-fuzz --locked

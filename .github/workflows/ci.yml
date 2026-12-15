@@ -813,9 +813,12 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
+      # Saved from the nightly schedule only: this rarely run job's ~0.7 GB
+      # entry kept the repo cache at its 10 GB limit, which evicted the test
+      # job's entry on every lockfile change (#3946).
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+          save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Test (postgres)
         run: cargo test -p signex-library-server --test integration_db -- --ignored
@@ -929,7 +932,8 @@ jobs:
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target
-          save-if: ${{ github.ref == 'refs/heads/trunk' }}
+          # Saved from the nightly schedule only (~0.8 GB): see library-server-pg.
+          save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Build the test runtime
         run: bash scripts/build_test_python_runtime.sh "$RUNNER_TEMP/signex-data"
