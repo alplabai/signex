@@ -273,7 +273,7 @@ fn an_action_that_does_nothing_is_noticed() {
         cursor: (0.0, 210.0),
         selected: false,
         zoom: 81.0,
-        part: Some((10.0, 20.0)),
+        part: None,
     };
     let shown = Shown {
         before: picture(&[]),
@@ -289,10 +289,14 @@ fn an_action_that_does_nothing_is_noticed() {
     // Nothing was selected before it either; "select a part" stands for it.
     assert_eq!(passes, ["deselect"]);
     // A pad picked in place of the part says so.
-    let no_part = Facts { part: None, ..dead };
-    let drop = checks.iter().find(|check| check.name == "drop it");
-    let why = drop.and_then(|check| check.failure(&no_part, &no_part, &shown));
-    assert!(why.is_some_and(|why| why.contains("picked the wrong thing")));
+    for name in ["select a part", "drop it"] {
+        let check = checks.iter().find(|check| check.name == name);
+        let why = check.and_then(|check| check.failure(&dead, &dead, &shown));
+        assert!(
+            why.is_some_and(|why| why.contains("picked the wrong thing")),
+            "{name}"
+        );
+    }
     let held = checks
         .iter()
         .flat_map(|check| &check.steps)

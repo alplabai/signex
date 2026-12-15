@@ -19,6 +19,7 @@ mod ext_marks;
 #[cfg(test)]
 mod frame_bench_tests;
 mod gesture;
+pub(crate) use gesture::hover_reach_mm;
 mod grid;
 mod highlight;
 pub mod layer_style;

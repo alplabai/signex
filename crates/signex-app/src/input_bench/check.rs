@@ -17,6 +17,8 @@ pub enum Expects {
     Cursor,
     Selected(bool),
     Zoom,
+    /// One part, and nothing else, is selected.
+    PartSelected,
     /// The one part selected has a new place.
     PartMoved,
     /// The picture in this part of the window, in logical pixels.
@@ -45,13 +47,17 @@ pub struct Facts {
 impl Check {
     /// Why the action did not do what it should, if so.
     pub fn failure(&self, before: &Facts, after: &Facts, shown: &Shown) -> Option<String> {
-        if self.expects == Expects::PartMoved && (before.part.is_none() || after.part.is_none()) {
+        let part = |facts: &Facts| facts.part.is_some();
+        let needs_before = self.expects == Expects::PartMoved;
+        let needs_part = matches!(self.expects, Expects::PartMoved | Expects::PartSelected);
+        if needs_part && (!part(after) || needs_before && !part(before)) {
             return Some(format!(
                 "\"{}\" picked the wrong thing: no part alone is selected",
                 self.name
             ));
         }
         let done = match &self.expects {
+            Expects::PartSelected => true,
             Expects::PartMoved => before.part != after.part,
             Expects::Cursor => before.cursor != after.cursor,
             Expects::Selected(selected) => after.selected == *selected,
@@ -129,7 +135,7 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     add("open a menu", click(first), Expects::Picture(list));
     add("close it", click(first), Expects::Picture(list));
     if let Some(part) = targets.part {
-        add("select a part", click(part), Expects::Selected(true));
+        add("select a part", click(part), Expects::PartSelected);
         let drag = [step(Action::Move(part), REST), press()];
         let moves = (1..=20).map(|n| {
             let way = Vector::new(n as f32 * 3.0, n as f32 * 2.0);

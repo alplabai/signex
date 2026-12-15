@@ -364,8 +364,11 @@ impl Signex {
             let places: Vec<_> = (board.footprints.iter())
                 .map(|part| (part.uuid, part.position))
                 .collect();
+            // As far as a click there reaches: a pad near the origin wins.
+            let scale = self.interaction_state.pcb_canvas.camera_ref().scale();
+            let reach = crate::pcb_canvas::hover_reach_mm(scale);
             let picked = |app: &mut Self, (id, at)| {
-                let item = app.with_pcb_selection(|sel, board| sel.item_at(board, at, 0.05));
+                let item = app.with_pcb_selection(|sel, board| sel.item_at(board, at, reach));
                 item.flatten() == Some(pcb_geom::ItemRef::Footprint(id))
             };
             let bodies: Vec<_> = places
