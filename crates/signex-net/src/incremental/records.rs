@@ -8,6 +8,7 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
+use crate::PointMap;
 use crate::build::{point_on_segment, pt_key};
 use crate::uf::Key;
 
@@ -172,13 +173,13 @@ fn cell_of(k: Key) -> Cell {
 /// Points that can sit in the interior of a wire (labels, junction dots,
 /// child-sheet pins), found by the segment they lie on.
 pub(super) struct ItemGrid {
-    cells: HashMap<Cell, Vec<Key>>,
+    cells: PointMap<Cell, Vec<Key>>,
     all: Vec<Key>,
 }
 
 impl ItemGrid {
     pub(super) fn new(keys: impl IntoIterator<Item = Key>) -> Self {
-        let mut cells: HashMap<Cell, Vec<Key>> = HashMap::new();
+        let mut cells: PointMap<Cell, Vec<Key>> = PointMap::default();
         let mut all = Vec::new();
         for key in keys {
             cells.entry(cell_of(key)).or_default().push(key);

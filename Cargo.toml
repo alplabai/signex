@@ -111,6 +111,10 @@ toml_edit = "0.22"
 # Identity
 uuid = { version = "1.23.1", features = ["v7", "serde"] }
 
+# Fast hasher for the integer point and index maps of connectivity (#3946).
+# The 2.1.2 the renderer stack already builds, so it adds no crate.
+rustc-hash = "2"
+
 # Error handling
 thiserror = "2"
 anyhow = "1"
