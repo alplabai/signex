@@ -4,8 +4,10 @@
 //!
 //! - `SIGNEX_BENCH_RECORD=<seconds>` records while a person uses the app:
 //!   from the arrival of each mouse event to the frame that shows it.
-//! - `SIGNEX_BENCH_INPUT=<sheet or board, or "sample">` opens a copy of the
-//!   document and moves the real pointer over its own window itself.
+//! - `SIGNEX_BENCH_INPUT=<a document, or "sample">` opens a copy of the
+//!   document and moves the real pointer over its own window itself: a
+//!   sheet, a board, a footprint, a symbol or a library. With
+//!   `SIGNEX_BENCH_VIEW=3d` a board is shown and measured in 3D.
 //!
 //! [`script`] and [`report`] are pure. [`inject`] talks to the operating
 //! system, [`log`] listens to the event loop, and
@@ -34,6 +36,10 @@ pub use script::{Step, Targets, script};
 pub const ENV_DOCUMENT: &str = "SIGNEX_BENCH_INPUT";
 /// The sheet that comes with the app.
 pub const SAMPLE: &str = "sample";
+/// `3d`: the board is measured in its 3D view.
+pub const ENV_VIEW: &str = "SIGNEX_BENCH_VIEW";
+/// `1`: the moves are measured with the part selected.
+pub const ENV_SELECTED: &str = "SIGNEX_BENCH_SELECTED";
 /// How many seconds to record a person's use.
 pub const ENV_RECORD: &str = "SIGNEX_BENCH_RECORD";
 /// Where the table goes beside the terminal (default: nowhere). Every single
@@ -58,6 +64,10 @@ pub enum Source {
 pub struct InputBenchConfig {
     pub source: Source,
     pub out: Option<PathBuf>,
+    /// A board is measured in its 3D view.
+    pub view_3d: bool,
+    /// The moves are measured with the part selected.
+    pub selected: bool,
 }
 
 impl InputBenchConfig {
@@ -96,7 +106,22 @@ impl InputBenchConfig {
             }
         };
         let out = value(ENV_OUT).map(|out| cwd.join(PathBuf::from(out)));
-        Some(Ok(Self { source, out }))
+        let view_3d = match value(ENV_VIEW) {
+            None => false,
+            Some(view) if view == "3d" => true,
+            Some(view) => return Some(Err(format!("{ENV_VIEW} must be 3d, got {view:?}"))),
+        };
+        let selected = match value(ENV_SELECTED) {
+            None => false,
+            Some(on) if on == "1" => true,
+            Some(on) => return Some(Err(format!("{ENV_SELECTED} must be 1, got {on:?}"))),
+        };
+        Some(Ok(Self {
+            source,
+            out,
+            view_3d,
+            selected,
+        }))
     }
 
     /// For a script: a folder of its own with a copy of the document, and the
@@ -113,6 +138,13 @@ impl InputBenchConfig {
         // As on the second day: the card of the first start is closed.
         crate::fonts::write_first_run_tour_dismissed(true);
         match &self.source {
+            // A library brings its folder: its parts are files beside it.
+            Source::Document(document) if is_library(document) => {
+                let from = document.parent().unwrap_or(Path::new("."));
+                let to = folder.join("library");
+                copy_tree(from, &to).map_err(|error| error.to_string())?;
+                Ok(Some(to.join(document.file_name().unwrap_or_default())))
+            }
             Source::Document(document) => {
                 let name = document.file_name().unwrap_or_default();
                 let copy = folder.join(name);
@@ -126,6 +158,26 @@ impl InputBenchConfig {
             }
         }
     }
+}
+
+fn is_library(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension == "snxlib")
+}
+
+/// `from` and all in it, as `to`.
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 /// What the bench reports to the app.

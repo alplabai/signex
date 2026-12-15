@@ -68,6 +68,15 @@ pub struct Targets {
     pub drags: bool,
     /// A place on the canvas where a click selects nothing.
     pub empty: Point,
+    /// The app tells the bench where the pointer is and how far it zooms:
+    /// on a sheet or a board. Elsewhere the checks look at the picture.
+    pub knows_view: bool,
+    /// Where a drag turns the 3D view.
+    pub orbit: Option<Point>,
+    /// The wheel zooms the canvas: not in the library, which has no zoom.
+    pub wheels: bool,
+    /// The moves over the window run with the part selected.
+    pub keeps_selected: bool,
 }
 
 struct Script(Vec<Step>);
@@ -144,9 +153,32 @@ pub fn script(targets: &Targets) -> Vec<Step> {
             script.click();
         }
     }
-    script.go(canvas.center());
-    for up in [true, false].into_iter().cycle().take(20) {
-        script.add("wheel step", Action::Scroll { up }, REST);
+    if targets.part.is_none() {
+        for _ in 0..10 {
+            script.go(empty);
+            script.add("canvas: press", Action::Press, REST);
+            script.add("canvas: release", Action::Release, REST);
+        }
+    }
+    if let Some(orbit) = targets.orbit {
+        for (name, count, every) in [("orbit", 120, MOVE), ("orbit, fast mouse", 1500, FAST)] {
+            script.go(orbit);
+            script.add(None, Action::Press, REST);
+            for to in circles(orbit, count) {
+                script.add(name, Action::Move(to), every);
+            }
+            script.add(None, Action::Release, 4 * REST);
+        }
+    }
+    if targets.wheels {
+        script.go(canvas.center());
+        for up in [true, false].into_iter().cycle().take(20) {
+            script.add("wheel step", Action::Scroll { up }, REST);
+        }
+    }
+    if let Some(part) = targets.part.filter(|_| targets.keeps_selected) {
+        script.go(part);
+        script.click();
     }
     for (name, place) in &targets.quiet {
         for to in sweeps(*place, 200) {

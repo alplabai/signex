@@ -100,6 +100,14 @@ impl Signex {
             InputBenchMsg::Ticked(at) => match bench.phase {
                 Phase::Loading { since } => {
                     let since = since.unwrap_or(at);
+                    let wants_3d = bench.config.view_3d;
+                    if wants_3d && self.has_active_pcb() && self.board_3d_in_view().is_none() {
+                        return self.handle_board_3d(crate::app::Board3dMsg::Toggled);
+                    }
+                    let canvas = canvas.filter(|_| !wants_3d || self.board_3d_in_view().is_some());
+                    let Some(bench) = self.input_bench.as_mut() else {
+                        return Task::none();
+                    };
                     if canvas.is_some() {
                         bench.phase = Phase::Settling { until: at + SETTLE };
                     } else if at - since > LOAD_TIMEOUT {
@@ -121,14 +129,23 @@ impl Signex {
                 scale,
                 labels,
             } => {
-                let part = self.input_bench_part();
+                let in_3d = self.board_3d_in_view().is_some();
+                let flat = !in_3d && (self.has_active_pcb() || self.has_active_schematic());
+                let part = self.input_bench_part().filter(|_| flat);
                 let Some(mut targets) = canvas.and_then(|canvas| targets(canvas, part, &labels))
                 else {
                     return self.input_bench_failed("nothing to point at".into());
                 };
                 // The drag of a part on a board does not move it yet; see #3946.
                 targets.drags = !self.has_active_pcb();
-                if let Some(empty) = self.input_bench_empty_board_spot() {
+                targets.knows_view = flat;
+                targets.orbit = in_3d.then(|| targets.canvas.center());
+                targets.wheels = self.input_bench_tab_kind() != Some("library");
+                targets.keeps_selected = self
+                    .input_bench
+                    .as_ref()
+                    .is_some_and(|bench| bench.config.selected);
+                if let Some(empty) = self.input_bench_empty_board_spot().filter(|_| flat) {
                     targets.empty = empty;
                 }
                 let player = match Player::new(window, scale) {
@@ -275,11 +292,16 @@ impl Signex {
         let out = bench.config.out.clone();
         let (document, parts, gpu) = if let Some(board) = self.active_pcb() {
             let gpu = self.pcb_on_gpu(&self.interaction_state.pcb_canvas);
-            ("board", board.footprints.len(), gpu)
+            let document = if self.board_3d_in_view().is_some() {
+                "board-3d"
+            } else {
+                "board"
+            };
+            (document, board.footprints.len(), gpu)
         } else if let Some(sheet) = self.active_schematic() {
             ("sheet", sheet.symbols.len(), self.schematic_on_gpu())
         } else {
-            ("none", 0, false)
+            (self.input_bench_tab_kind().unwrap_or("none"), 0, false)
         };
         let canvas = self.input_bench_canvas().unwrap_or_default();
         let build = if cfg!(debug_assertions) {
@@ -361,14 +383,39 @@ impl Signex {
 
     /// The canvas of the open document in the window, once it is laid out.
     fn input_bench_canvas(&self) -> Option<Rectangle> {
-        let bounds = if self.has_active_pcb() {
+        let bounds = if let Some(view) = self.board_3d_in_view() {
+            let ([x, y], [width, height]) = (view.origin, view.viewport);
+            Rectangle {
+                x,
+                y,
+                width,
+                height,
+            }
+        } else if self.has_active_pcb() {
             self.interaction_state.pcb_canvas.viewport_bounds()
         } else if self.has_active_schematic() {
             self.interaction_state.active_canvas().viewport_bounds()
+        } else if self.input_bench_tab_kind().is_some() {
+            // The editors keep no bounds of their own: the document area.
+            self.document_area_in(None)
         } else {
             return None;
         };
         (bounds.width > 0.0 && bounds.height > 0.0).then_some(bounds)
+    }
+
+    /// The kind of the tab in front, where it is an editor or the library.
+    fn input_bench_tab_kind(&self) -> Option<&'static str> {
+        let tab = self
+            .document_state
+            .tabs
+            .get(self.document_state.active_tab)?;
+        match tab.kind {
+            crate::app::TabKind::FootprintEditor(_) => Some("footprint"),
+            crate::app::TabKind::SymbolEditor(_) => Some("symbol"),
+            crate::app::TabKind::LibraryBrowser(_) => Some("library"),
+            _ => None,
+        }
     }
 
     /// The part nearest to the middle of the canvas, in the window. On a board
@@ -529,6 +576,10 @@ fn targets(
         .zip(tab("Projects"))
         .map(<[Point; 2]>::from);
     Some(Targets {
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
         drags: true,
         empty: Point::new(canvas.x + 24.0, canvas.y + canvas.height - 24.0),
         menu,

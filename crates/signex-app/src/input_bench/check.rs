@@ -107,10 +107,24 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     let canvas = targets.canvas;
     let empty = targets.empty;
     let [first, second, _] = targets.menu;
+    // Where the app tells nothing, the picture shows that the canvas took
+    // the input.
+    let whole = |done| {
+        if targets.knows_view {
+            done
+        } else {
+            Expects::Picture(canvas)
+        }
+    };
+    let moved = if targets.knows_view {
+        Expects::Cursor
+    } else {
+        Expects::Nothing
+    };
     add(
         "move on the canvas",
         vec![go(canvas.center()), go(empty)],
-        Expects::Cursor,
+        moved,
     );
     add(
         "hover a button",
@@ -164,9 +178,23 @@ pub fn checks(targets: &Targets) -> Vec<Check> {
     if targets.part.is_some() {
         add("deselect", click(empty), Expects::Selected(false));
     }
-    for (name, up) in [("wheel up", true), ("wheel down", false)] {
+    if let Some(orbit) = targets.orbit {
+        let turn =
+            (1..=20).map(|n| step(Action::Move(orbit + Vector::new(n as f32 * 4.0, 0.0)), MOVE));
+        let steps = [go(orbit), press()]
+            .into_iter()
+            .chain(turn)
+            .chain([release()]);
+        add("orbit", steps.collect(), Expects::Picture(canvas));
+    }
+    let wheels = if targets.wheels {
+        [("wheel up", true), ("wheel down", false)].as_slice()
+    } else {
+        &[]
+    };
+    for &(name, up) in wheels {
         let steps = vec![go(canvas.center()), step(Action::Scroll { up }, REST)];
-        add(name, steps, Expects::Zoom);
+        add(name, steps, whole(Expects::Zoom));
     }
     for (name, place) in &targets.quiet {
         let moves = (0..20).map(|n| place.position() + Vector::new(n as f32 * 4.0, 4.0));

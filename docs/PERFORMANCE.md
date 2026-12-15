@@ -48,10 +48,18 @@ SIGNEX_BENCH_INPUT=sample target/release/signex
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `SIGNEX_BENCH_INPUT` | `sample` for the sheet that comes with the app, or a `.snxsch` or `.snxpcb` file. | unset: off |
+| `SIGNEX_BENCH_INPUT` | `sample` for the sheet that comes with the app, or a `.snxsch`, `.snxpcb`, `.snxfpt`, `.snxsym` or `.snxlib` file. A library is copied with its folder. | unset: off |
+| `SIGNEX_BENCH_VIEW` | `3d`: a board is measured in its 3D view, with a left drag that turns it. | unset: flat |
+| `SIGNEX_BENCH_SELECTED` | `1`: the moves over the window run with the part selected, so the Properties panel shows it. | unset: nothing selected |
 | `SIGNEX_BENCH_RECORD` | Seconds to record a person, 1 to 3600. Goes before the script. | unset: off |
 | `SIGNEX_BENCH_OUT` | A file for the table, with every single time in a `.csv` beside it. | the terminal only |
 
+- In the footprint and symbol editors, the library and the 3D view the app tells
+  the bench no place and no zoom, so its checks compare the picture of the
+  canvas there, and a click on the canvas is measured in place of a selection.
+  The library has no zoom, so it has no wheel row. A copy of the stock library
+  that comes with the app does not open (the app uses its own); point it at
+  another library.
 - It works on a copy in a temporary folder, with settings of its own in there,
   and the folder goes at the end. Your settings, recent files and documents are
   neither read nor changed.

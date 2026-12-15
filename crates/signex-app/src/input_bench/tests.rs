@@ -152,6 +152,10 @@ fn moves_that_follow_each_other_are_apart() {
         part: Some(Point::new(700.0, 400.0)),
         drags: true,
         empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
     };
     let steps = script(&targets);
     let moves: Vec<_> = steps
@@ -272,6 +276,10 @@ fn an_action_that_does_nothing_is_noticed() {
         part: Some(Point::new(700.0, 400.0)),
         drags: true,
         empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: false,
     };
     let dead = Facts {
         cursor: (0.0, 210.0),
@@ -350,5 +358,121 @@ fn a_stream_checks_the_window_now_and_then() {
     assert!(
         super::check_due(true, Some(start), after(1)),
         "after a rest"
+    );
+}
+
+/// In an editor or the 3D view the app tells no zoom: a window that takes no
+/// mouse still stops the run, at every check that changes the picture.
+#[test]
+fn a_dead_3d_view_is_noticed() {
+    let canvas = Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0));
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas,
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: false,
+        orbit: Some(canvas.center()),
+        wheels: true,
+        keeps_selected: false,
+    };
+    let moving = Facts {
+        cursor: (0.0, 210.0),
+        selected: false,
+        zoom: 81.0,
+        part: None,
+    };
+    let zoomed = Facts {
+        cursor: (5.0, 1.0),
+        zoom: 90.0,
+        ..moving
+    };
+    let shown = Shown {
+        before: picture(&[]),
+        after: picture(&[]),
+        scale: 1.0,
+    };
+    let checks = checks(&targets);
+    let passes: Vec<_> = checks
+        .iter()
+        .filter(|check| check.failure(&moving, &zoomed, &shown).is_none())
+        .map(|check| check.name)
+        .collect();
+    // Facts that change do not count where the app tells nothing.
+    assert_eq!(passes, ["move on the canvas"]);
+    let steps = script(&targets);
+    for row in [
+        "orbit",
+        "orbit, fast mouse",
+        "canvas: press",
+        "canvas: release",
+    ] {
+        assert!(steps.iter().any(|step| step.name == Some(row)), "{row}");
+    }
+    assert!(!steps.iter().any(|step| step.name == Some("select: press")));
+}
+
+/// The library has no zoom: no wheel row and no wheel check there.
+#[test]
+fn without_a_zoom_the_wheel_is_left_out() {
+    let canvas = Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0));
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas,
+        part: None,
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: false,
+        orbit: None,
+        wheels: false,
+        keeps_selected: false,
+    };
+    assert!(
+        !script(&targets)
+            .iter()
+            .any(|step| matches!(step.action, Action::Scroll { .. }))
+    );
+    assert!(
+        !checks(&targets)
+            .iter()
+            .any(|check| check.name.starts_with("wheel"))
+    );
+}
+
+/// With the part kept selected, a click on it comes before the moves.
+#[test]
+fn the_moves_can_run_with_the_part_selected() {
+    let part = Point::new(700.0, 400.0);
+    let targets = Targets {
+        menu: [20.0, 60.0, 100.0].map(|x| Point::new(x, 12.0)),
+        buttons: None,
+        quiet: Vec::new(),
+        canvas: Rectangle::new(Point::new(300.0, 80.0), Size::new(900.0, 700.0)),
+        part: Some(part),
+        drags: false,
+        empty: Point::new(324.0, 756.0),
+        knows_view: true,
+        orbit: None,
+        wheels: true,
+        keeps_selected: true,
+    };
+    let steps = script(&targets);
+    let first_move = steps
+        .iter()
+        .position(|step| step.name == Some("move on the canvas"))
+        .expect("moves");
+    let before = &steps[..first_move];
+    let last_press = before
+        .iter()
+        .rposition(|step| step.action == Action::Press)
+        .expect("a press");
+    assert!(
+        matches!(before[last_press - 1].action, Action::Move(at) if at == part),
+        "the last click before the moves is on the part"
     );
 }

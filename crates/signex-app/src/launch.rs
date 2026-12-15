@@ -196,9 +196,14 @@ pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced
     };
     #[cfg(not(feature = "input-bench"))]
     let input_bench: Option<InputBenchSetup> = {
-        let asked = ["SIGNEX_BENCH_INPUT", "SIGNEX_BENCH_RECORD"]
-            .into_iter()
-            .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
+        let asked = [
+            "SIGNEX_BENCH_INPUT",
+            "SIGNEX_BENCH_RECORD",
+            "SIGNEX_BENCH_VIEW",
+            "SIGNEX_BENCH_SELECTED",
+        ]
+        .into_iter()
+        .find(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()));
         if let Some(key) = asked {
             refuse(format!(
                 "{key}: this build has no input bench (--features input-bench)"
