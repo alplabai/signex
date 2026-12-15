@@ -40,14 +40,15 @@ pub(super) struct Obstacles<'a> {
     pub grown: &'a GrownFills,
 }
 
-/// Earlier fills' pieces grown by a distance, kept for one fill run
-/// (#3946): every pour on a layer grows the fills before it, so a big
-/// plane's fill was grown again for each later pour that it reaches. Keyed
-/// on the fill, the distance and the pieces taken, the inputs of the
-/// offset, so a kept result is the one the offset would give again.
+/// Earlier fills grown whole by a distance, kept for one fill run (#3946):
+/// every pour on a layer grows the fills before it, so a big plane's fill
+/// was grown again for each later pour that it reaches. Only a fill taken
+/// whole is kept (that is where the reuse is), so the key, the fill and
+/// the distance, is the offset's whole input and a kept result is the one
+/// the offset would give again. A fill taken in part is grown each time.
 #[derive(Default)]
 pub(super) struct GrownFills {
-    done: RefCell<BTreeMap<(usize, i64, Vec<usize>), Vec<Polygon>>>,
+    done: RefCell<BTreeMap<(usize, i64), Vec<Polygon>>>,
 }
 
 impl Obstacles<'_> {
@@ -209,14 +210,13 @@ impl Obstacles<'_> {
             if near.is_empty() {
                 continue;
             }
+            if near.len() < fill.pieces.len() {
+                let pieces: Vec<Polygon> = near.iter().map(|&i| fill.pieces[i].clone()).collect();
+                out.extend(offset(&pieces, by));
+                continue;
+            }
             let mut done = self.grown.done.borrow_mut();
-            let grown = done
-                .entry((fill.index, by, near))
-                .or_insert_with_key(|(_, _, near)| {
-                    let pieces: Vec<Polygon> =
-                        near.iter().map(|&i| fill.pieces[i].clone()).collect();
-                    offset(&pieces, by)
-                });
+            let grown = (done.entry((fill.index, by))).or_insert_with(|| offset(&fill.pieces, by));
             out.extend(grown.iter().cloned());
         }
     }

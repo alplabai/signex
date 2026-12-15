@@ -121,3 +121,7 @@ impl NetCopper {
                 .any(|a| areas_meet(a, piece))
     }
 }
+
+#[cfg(test)]
+#[path = "islands_tests.rs"]
+mod tests;

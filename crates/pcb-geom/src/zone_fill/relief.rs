@@ -126,10 +126,11 @@ pub(super) fn joined(fill: Vec<Polygon>, spokes: &[Polygon]) -> Vec<Polygon> {
 }
 
 /// Whether `piece` and `fill` overlap, as `intersection(piece, fill)` not
-/// being empty. The fill's pieces come out of one overlay and do not
-/// overlap, so it is tried one fill piece at a time, and only those whose
-/// box meets the piece's: one overlay of each piece with the whole fill of
-/// a big plane was most of that plane's fill time (#3946).
+/// being empty. The overlay reads `fill` with the NonZero rule, so `fill`
+/// is the set union of its pieces and `piece ∩ fill` is the union of
+/// `piece ∩ f` over them: it is tried one fill piece at a time, and only
+/// those whose box meets the piece's. One overlay of each piece with the
+/// whole fill of a big plane was most of that plane's fill time (#3946).
 fn meets_fill(piece: &Polygon, fill: &[Polygon], boxes: &[Option<RectNm>]) -> bool {
     let one = std::slice::from_ref(piece);
     let Some(reach) = piece.bounds() else {
