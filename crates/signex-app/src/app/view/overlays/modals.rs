@@ -244,11 +244,17 @@ impl Signex {
         let ui = &self.ui_state;
         let facts =
             crate::first_run_tour::TourFacts::read(ui.wheel_mode, &ui.active_keymap, &ui.i18n);
-        Some(crate::first_run_tour::view(
-            &ui.i18n,
-            &self.document_view.panel_ctx.tokens,
-            &facts,
-        ))
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let card = crate::first_run_tour::view(&ui.i18n, tokens, &facts);
+        Some(
+            iced::widget::container(super::scroll_guard(card))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .padding(crate::first_run_tour::MARGIN)
+                .align_x(iced::alignment::Horizontal::Right)
+                .align_y(iced::alignment::Vertical::Bottom)
+                .boxed(),
+        )
     }
 
     /// The recovery-copy prompt (#1164); shows the first queued offer.

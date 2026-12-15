@@ -781,6 +781,8 @@ mod hover_through_tests;
 #[cfg(test)]
 mod menu_dismiss_tests;
 #[cfg(test)]
+mod overlay_cover_tests;
+#[cfg(test)]
 mod overlay_paint_tests;
 #[cfg(test)]
 mod panel_chrome_tests;

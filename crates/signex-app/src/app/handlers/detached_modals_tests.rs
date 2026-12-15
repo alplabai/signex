@@ -23,7 +23,7 @@ fn window_size(app: &Signex, id: iced::window::Id, modal: ModalId) -> iced::Size
 }
 
 /// Put `modal` in its open state, the way its open site does.
-fn open(app: &mut Signex, modal: ModalId) {
+pub(crate) fn open(app: &mut Signex, modal: ModalId) {
     let ui = &mut app.ui_state;
     match modal {
         ModalId::NewProject => {
@@ -231,7 +231,7 @@ fn open(app: &mut Signex, modal: ModalId) {
 
 /// Every followed dialog the fixtures can open (the netlist prompt needs a
 /// whole export context and has its own test).
-fn testable() -> impl Iterator<Item = ModalId> {
+pub(crate) fn testable() -> impl Iterator<Item = ModalId> {
     FOLLOWED
         .into_iter()
         .filter(|m| *m != ModalId::NetlistIncompletePrompt)

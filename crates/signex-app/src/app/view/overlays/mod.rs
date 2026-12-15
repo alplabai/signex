@@ -422,9 +422,13 @@ impl Signex {
                 let fp = &document.dock.floating[i];
                 out.push(
                     signex_widgets::Translate::new(
-                        panel_widget
-                            .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)))
-                            .boxed(),
+                        scroll_guard(
+                            panel_widget
+                                .map(move |msg| {
+                                    self.scope_dock_message(window_id, Message::Dock(msg))
+                                })
+                                .boxed(),
+                        ),
                         (fp.x, fp.y),
                     )
                     .boxed(),
